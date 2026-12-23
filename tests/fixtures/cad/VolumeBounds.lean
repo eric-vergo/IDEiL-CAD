@@ -501,7 +501,8 @@ def tipped (s : Solid) (cos sin : Surd) : Res Solid := s.turned cos sin
 #cad tipped (block (vec 0 0 0) (vec 3 1 1)) (degrees 22.5).1 (degrees 22.5).2
 
 -- A command that waits no time (`cad.timeout 0`) shows the result that the same command with bounds
--- has left in the memo; one for another solid, or with another value of a definition, has none.
+-- has left in the memo; one for another solid, or with another value of a definition, never shows
+-- that result: it has none, or its own where the measuring was quicker than the command.
 open Lean Elab Command in
 run_cmd do
   let run := fun (ms : Nat) (t : Term) => do
@@ -522,14 +523,14 @@ run_cmd do
   let again ← run 0 (← `(block (vec 0 0 0) (vec 2 3 41)))
   unless shows again "246" do throwError "the same command without waiting: {again}"
   let other ← run 0 (← `(block (vec 0 0 0) (vec 2 3 43)))
-  unless late other do throwError "another solid without waiting: {other}"
+  unless late other || shows other "258" do throwError "another solid without waiting: {other}"
   -- one name with two values, each in a state of its own
   for (n, v) in [(47, "282"), (53, "318")] do
     let state ← get
     elabCommand (← `(command| def memoHeight : Rat := $(quote n)))
     let t ← `(block (vec 0 0 0) (vec 2 3 (Surd.ofRat memoHeight)))
     let before ← run 0 t
-    unless late before do throwError "memoHeight = {n}, before its value is there: {before}"
+    unless late before || shows before v do throwError "memoHeight = {n}, before its value is there: {before}"
     let value ← run 600000 t
     unless shows value v do throwError "memoHeight = {n}: {value}"
     let after ← run 0 t
