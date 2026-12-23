@@ -73,8 +73,8 @@ that the face was made somewhere inside a piece, that piece. -/
 def Links.makers (l : Links) (f : Nat) : Array Nat :=
   (l.faces.getD f #[]).extract 0 (max 1 (l.made.getD f 0))
 
-/-- The pieces that made the part `p`, what the view marks in the text for it: a face's makers; for an
-edge a piece that made both its faces, or, when there is none, the first maker of each. -/
+/-- The pieces that made the part `p`, what the view marks in the text for it: a face's makers; for
+an edge a piece that made both its faces, or, when there is none, the first maker of each. -/
 def Links.sources (l : Links) (s : Shape) (p : Part) : Array Nat :=
   match p with
   | .face f => l.makers f
