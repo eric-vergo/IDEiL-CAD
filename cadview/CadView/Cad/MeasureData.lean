@@ -687,12 +687,15 @@ private def sameValues (v w : Val) (a b : Option Val) : Put Unit := fun s => do
   guard (l.bytes == r.bytes)
   return ((), s)
 
+private def putFaces : List (String × Int) → Put Unit :=
+  putList fun (k, n) => do putText k; putInt n
+
 private def putMeasured (m : Measured) (w : KernelWord) (check : BoundsCheck) : Put Unit := do
   let ⟨⟨vol, area, faces, edges, vertices, mark⟩, v, a⟩ := m
   let ⟨boundary, signs, exact⟩ := w
   putEnclosed v
   putOpt putEnclosed a
-  putList (fun (k, n) => do putText k; putInt n) faces
+  putFaces faces
   putNat edges
   putNat vertices
   putMark mark
@@ -710,13 +713,17 @@ private def faceKinds : List String :=
     "parallel of an ellipse", "parallel of an elliptic plate", "slope round an ellipse",
     "round along an ellipse", "turned conic", "turned cubic", "saddle"]
 
-private def getMeasured : Get Outcome := do
-  let v ← getEnclosed
-  let a ← getOpt getEnclosed
+private def getFaces : Get (List (String × Int)) := do
   let faces ← getList (do return (← getText, ← getInt))
   guard (faces.length ≤ faceKinds.length && (faces.map Prod.fst).eraseDups.length == faces.length)
   for (k, n) in faces do
     guard (n != 0 && faceKinds.contains k)
+  return faces
+
+private def getMeasured : Get Outcome := do
+  let v ← getEnclosed
+  let a ← getOpt getEnclosed
+  let faces ← getFaces
   let edges ← getNat
   let vertices ← getNat
   let mark ← getMark
@@ -737,6 +744,12 @@ private def putOutcome : Outcome → Put Unit
   | .failed why => do emit 1; putRefusal 0 why
   | .contradicted c => do emit 2; putContradiction c
   | .measured m w check => do emit 3; putMeasured m w check
+  | .counted c why => do
+    emit 4
+    putOpt putFaces c.faces
+    putNat c.edges
+    putNat c.vertices
+    putRefusal 0 why
 
 private def getOutcome : Get Outcome := do
   match ← takeByte with
@@ -744,6 +757,9 @@ private def getOutcome : Get Outcome := do
   | 1 => return .failed (← getRefusal 0)
   | 2 => return .contradicted (← getContradiction)
   | 3 => getMeasured
+  | 4 =>
+    let counts : Counts := ⟨← getOpt getFaces, ← getNat, ← getNat⟩
+    return .counted counts (← getRefusal 0)
   | _ => failure
 
 private def encode (limit : Nat) (write : Put Unit) : Option ByteArray := do
@@ -765,7 +781,7 @@ def comparable? (o : Outcome) : Option ByteArray := do
 /-- Read only complete ordinary outcomes from the import cache. -/
 def cachedOutcome? (b : ByteArray) : Option Outcome := decode maxReply b getOutcome
 
-private def header := "CADM".toUTF8.push 3 ++ kernelRevision.toUTF8
+private def header := "CADM".toUTF8.push 4 ++ kernelRevision.toUTF8
 
 private def depthOk (n : Nat) : Bool := n ≤ maxBoundsDepth || n == noComparison
 
@@ -845,7 +861,8 @@ def capture (depth : Nat) (result : Bool) (v : Res Solid) : Candidate :=
   let outcome := measureRes depth v
   match outcome with
   | .measured .. => ⟨outcome, recipe? result v⟩
-  | .failed .. => ⟨outcome, if (v.toOption.bind badNumber?).isSome then none else recipe? result v⟩
+  | .failed .. | .counted .. =>
+    ⟨outcome, if (v.toOption.bind badNumber?).isSome then none else recipe? result v⟩
   | .refused .. | .contradicted .. => ⟨outcome, none⟩
 
 /-- The candidate `c` of the solid `s`, its volume compared with leancad's bounds at the depth

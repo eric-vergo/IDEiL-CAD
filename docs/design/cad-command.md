@@ -845,6 +845,15 @@ solid ends inside the box of its recipe, made a sixteenth larger, and gives no b
   the reason why there are none stands under it.
 - **No boundary.** Where leancad does not build or measure the boundary, the bounds are the message, and the
   reason is a warning. Without bounds it stays an error, which says why there are none.
+- **No measure.** leancad can find a boundary and have no measure for one of its faces, as for a ring cut
+  along its tube (`LeanKernel.Brep.account`). Then the message has the numbers of faces, edges and vertices
+  as well (`Outcome.counted`). They are marked approximate always, since nothing confirms them, and where
+  leancad does not tell the number of faces the message says so.
+- **A shell with no hollow.** leancad measures a shell whose wall fills the solid, and says so when it is
+  asked (`LeanKernel.Solid.shellFills`, `hollowedFills`). `#cad` asks for each call of `shell` or
+  `hollowed` in the term, in the steps of a `do` block and in the definitions of the file (`wallCalls`), four at
+  most, and warns at the call, or at the term with the name of the definition. The answer has two seconds.
+  No warning means "not shown": a call in a branch or in a function that is an argument is not looked at.
 - **When.** The bounds need the recipe alone. The command starts them when it has the recipe, beside the
   measurement (`startBounds`). With an engine that elaborates a command again, it waits half a second
   for them beside a value, and then says that they are being computed; they come by themselves as a late
@@ -1637,6 +1646,9 @@ matter of the lane `cad`.
     coefficient. Then it reads each closed form in the messages of the same run and compares it with
     the decimal beside it. No term may be a 0 that says nothing. Texts that are wrong for their value
     (`27 - 0 + (1/2)·√(2 + √2)·π`) must be told from it;
+  - `Walls.lean`: a ring cut through its tube and through its hole, with the counts of the boundary and no
+    volume; shells and hollowed blocks with a wall that fills them, in the term, in a step and in a
+    definition with an argument, with the warning, and with a thinner wall, or in a branch, with none;
   - `VolumeBounds.lean`: a block cut by a cone, less a post with a round notch, with its values at
     the default depth and at depth 4, and the part of that post under the cone, whose volume and the
     first add up to that of the block cut by the cone; the outside of a ball, refused; the ball whose
