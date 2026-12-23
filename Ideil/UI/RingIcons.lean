@@ -100,10 +100,14 @@ def table : Array (String × Icon) := #[
   ("constrain-perpendicular", { lines := "M2.5 13H13.5M8 13V3" }),
   ("constrain-tangent", { lines := "M2 13H14M4 8.5a4 4 0 1 0 8 0a4 4 0 1 0 -8 0Z" }),
   ("constrain-equal", { lines := "M3 6H13M3 10H13" }),
-  ("constrain-midpoint", { fills := #[(dot "8" "8", 100)], lines := "M2 8H14M2 5V11M14 5V11" }),
-  ("constrain-concentric", { lines := "M2.5 8a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0Z" ++
-                                      "M5.75 8a2.25 2.25 0 1 0 4.5 0a2.25 2.25 0 1 0 -4.5 0Z" }),
-  ("constrain-symmetric", { lines := "M3 5V11L6 8ZM13 5V11L10 8Z", dashes := "M8 2V14" })]
+  ("constrain-radius", { fills := #[(dot "8" "8", 100)],
+                         lines := "M2.5 8a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0ZM8 8L12 4.2" }),
+  ("constrain-angle", { lines := "M13.5 13H2.5L11 3.5M9.5 13A7 7 0 0 0 7.2 7.8" }),
+  ("constrain-on-line", { fills := #[(dot "8" "8", 100)], lines := "M2.5 13.5L13.5 2.5" }),
+  ("constrain-on-circle", { fills := #[(dot "11.9" "4.1", 100)],
+                            lines := "M2.5 8a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0Z" }),
+  ("constrain-touches", { lines := "M1.5 8a3.25 3.25 0 1 0 6.5 0a3.25 3.25 0 1 0 -6.5 0Z" ++
+                                   "M8 8a3.25 3.25 0 1 0 6.5 0a3.25 3.25 0 1 0 -6.5 0Z" })]
 
 /-- The drawn icon `name`. -/
 def icon? (name : String) : Option Icon := (table.find? (·.1 == name)).map (·.2)
