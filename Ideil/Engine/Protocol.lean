@@ -232,6 +232,9 @@ structure CadSketchEntity where
   kind : CadEntityKind := .point
   /-- Its name in the source. -/
   name : String := ""
+  /-- The variable that its statement binds, for a new statement about it; empty when there is
+  none. -/
+  var : String := ""
   /-- The places in `CadSketchData.entities` of its points: none for a point; two ends; a centre; a
   centre, start and end. -/
   points : Array Nat := #[]
@@ -259,7 +262,19 @@ structure CadSketchConstraint where
   dimension? : Option Range := none
   deriving BEq, Repr, Inhabited, ToJson, FromJson
 
-/-- The most entities, and the most constraints, in an answer to `Req.cadSketch`. -/
+/-- A `place` statement of a sketch. -/
+structure CadSketchPlace where
+  /-- The place of its point in `CadSketchData.entities`. -/
+  point : Nat := 0
+  /-- The statement. -/
+  range? : Option Range := none
+  /-- Its first number, when both are written out. -/
+  x? : Option Range := none
+  /-- Its second number, when both are written out. -/
+  y? : Option Range := none
+  deriving BEq, Repr, Inhabited, ToJson, FromJson
+
+/-- The most entities, the most constraints and the most places in an answer to `Req.cadSketch`. -/
 def maxSketchParts : Nat := 4096
 
 /-- The answer to `Req.cadSketch`. -/
@@ -272,6 +287,8 @@ structure CadSketchData where
   entities : Array CadSketchEntity := #[]
   /-- The constraints in the order of the source. -/
   constraints : Array CadSketchConstraint := #[]
+  /-- The places in the order of the source. -/
+  places : Array CadSketchPlace := #[]
   /-- The numbers as binary64 words, in the order of the entities: two for a point, one, the radius,
   for a circle or an arc, none for the others. -/
   values : Array UInt64 := #[]
