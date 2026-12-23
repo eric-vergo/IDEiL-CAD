@@ -52,6 +52,8 @@ tag := "api-Ideil.UI.EngineBridge.Ops-defs"
 
 {apiDecl Ideil.UI.EngineBridge.runOp}
 
+{apiDecl Ideil.UI.EngineBridge.endLookup}
+
 {apiDecl Ideil.UI.EngineBridge.poolSharing}
 
 {apiDecl Ideil.UI.EngineBridge.poolKey}
