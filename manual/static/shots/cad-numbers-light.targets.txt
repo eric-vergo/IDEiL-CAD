@@ -1,0 +1,37 @@
+#window 1300 760
+#cell 700 1800 177 41
+#tile 0 3 137 37 53 87
+#tile 137 2 40 38 1016 65
+card:title 0 0 1300 32
+card:activity 4 32 44 724
+card:editor 52 32 1244 724
+tile:editor 53 87 959 668
+tile:infoview 1016 65 280 690
+activity:explorer 4 32 44 44
+activity:search 4 76 44 44
+activity:scm 4 120 44 44
+activity:blueprint 4 164 44 44
+activity:docs 4 208 44 44
+activity:settings 4 712 44 44
+tab:Plate.lean 53 33 144 32
+tab.close:Plate.lean 173 39 20 20
+tab.check:0 83 33 86 32
+tabs.split 958 38 22 22
+tabs.more 984 38 22 22
+gutter.mark:21 88 447 7 18
+crumb:0 73 65 82 22
+infoview.strip 1017 33 278 32
+infoview.tab 1017 33 128 32
+infoview.pin 1239 38 22 22
+infoview.pause 1265 38 22 22
+infoview.section:Tactic_state 1023 65 272 18
+infoview.section:Messages 1023 101 272 18
+infoview.section:All_Messages 1023 425 272 18
+infoview.restart 1027 453 91 26
+title.menu 88 5 22 22
+title.back 114 5 22 22
+title.forward 138 5 22 22
+title.sidebar 1214 5 22 22
+title.panel 1240 5 22 22
+title.infoview 1266 5 22 22
+title.centre 403 5 494 22

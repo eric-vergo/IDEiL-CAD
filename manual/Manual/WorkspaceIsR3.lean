@@ -15,7 +15,8 @@ tag := "workspace-is-real-space"
 %%%
 
 The CAD view shows solids. This chapter tells you which points of space a solid is, what has a
-proof, and what does not have a proof.
+proof, and what does not have a proof. `#cad` can also show a set of Mathlib
+({ref "workspace-sets"}[Sets of Mathlib]).
 
 # From a Recipe to a Set of Points
 %%%
@@ -37,34 +38,6 @@ statements write this set as `s.regular`, and the point set as `s.points`.
 The kernel writes a coordinate with rational numbers, `+`, `-`, `·`, `/` and square roots. Thus
 the kernel cannot write each point of space. But such points are in each ball, and the size of the
 ball is not important.
-
-# A Set of Mathlib in the CAD View
-%%%
-tag := "workspace-sets"
-%%%
-
-The library `SpaceView` is in the package `space/` of the repository. It is not in the app,
-because it uses Mathlib. In a file that imports it, `#cad` accepts a set of Mathlib:
-
-```
-import SpaceView
-#cad (Metric.closedBall (0 : LeanKernel.Space) 1)
-```
-
-The CAD view shows the ball, and the command writes two messages:
-
-* The first message is about the set. It starts with "Proved: this set is the solid shown." The
-  message gives the theorem. When a check of the theorem fails, the message starts with "Claimed,
-  not proved:" and gives the reason.
-* The second message gives the volume and the area. It is the message that the same solid gets
-  without the set, with the same labels.
-
-The first message does not make the second message stronger. "This set is the solid shown" does
-not tell you that a volume is correct. The label "exact, not proved" of a volume does not change.
-
-Some sets are not the solid of a recipe, for example a ball with the radius π. When Lean finds two
-solids with the set between them, `#cad` shows the two solids. Then the message starts with
-"Proved: this set lies between the two solids shown."
 
 # Three Solids
 %%%

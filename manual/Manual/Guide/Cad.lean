@@ -1,0 +1,566 @@
+/-
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+-/
+import VersoManual
+import Manual.Meta
+
+open Verso.Genre Manual
+open IdeilManual
+
+#doc (Manual) "Computer-Aided Design" =>
+%%%
+tag := "cad"
+htmlSplit := .never
+%%%
+
+In IDEiL a part is text. You write the part in a Lean file, and the CAD view shows its solid beside
+the file. The kernel *leancad* calculates the solid with exact numbers. The app contains leancad, so
+you install nothing more.
+
+This chapter is for a reader who knows CAD. You do not write a proof here, and the first part needs
+only the Lean that you see on this page.
+
+# A First Part
+%%%
+tag := "cad-first"
+%%%
+
+Make a block with a hole and a chamfer, and read its volume.
+
+1. Open a folder that you trust ({ref "workspace-trust"}[Workspace Trust]).
+2. Run {cmd}[File: New File], and save the file as `Plate.lean`.
+3. Write this text in the file:
+
+```
+import CadView
+
+open LeanKernel Solid
+
+/-- A block of 40 by 30 by 10. -/
+def base : Solid :=
+  block (vec 0 0 0) (vec 40 30 10)
+
+#cad base
+```
+
+4. Run {cmd}[CAD: Open CAD View to the Side]. The block comes into view beside the file.
+5. Press {menu}[Iso] above the picture.
+
+`block` takes two opposite corners, the one with the smaller coordinates first. The volume is at the
+end of the line with `#cad`.
+
+6. Add the hole before the line with `#cad`, and change that line to `#cad drilled`:
+
+```
+/-- The block with a hole of radius 6. -/
+def drilled : Solid :=
+  base \ cylinder (vec 20 15 (-1)) (vec 20 15 11) 6
+```
+
+`\` cuts the second solid out of the first one. `cylinder` takes the two ends of its axis and the
+radius. The cylinder starts below the block and ends above it, so the hole goes through.
+
+7. Add the chamfer, and change the last line to `#cad plate`:
+
+```
+/-- The part, with a chamfer of 3 along an edge. -/
+def plate : Solid :=
+  drilled ∩ halfSpace (vec 1 0 1) 47
+```
+
+`∩` keeps what is in the two solids. This half-space contains the points with `x + z ≤ 47`. The edge
+is at `x = 40` and `z = 10`, where the sum is 50. Thus the cut goes 3 back along each face.
+
+:::shot "cad-first" "A file with a block, a hole and a chamfer, and the solid in the CAD view"
+The part and its solid. After each edit, the view replaces the picture when the new one is ready.
+:::
+
+8. Put the cursor on the line with `#cad`, and open the infoview ({ref "infoview"}[The Infoview]).
+
+:::shot "cad-numbers" "The volume, the area and the boundary of the part in the infoview"
+The message of `#cad plate`: the volume with its bounds, the area, and the count of faces, edges and
+vertices.
+:::
+
+The volume has two numbers here: a formula that is "exact, not proved", and an interval that is
+"guaranteed". {ref "cad-numbers"}[The Words Beside a Number] tells you what each word means.
+
+The operation `bevelled` makes a chamfer on the edges that you select by a condition, and `filleted`
+makes a round. leancad first calculates the boundary of the solid to find these edges. For that
+reason the numbers of the result have a weaker word.
+
+`#cad` works in a file outside each project, and in a project with the Lean version of
+IDEiL. For a project with a different version, the message at the import tells you what to do.
+
+# The CAD View
+%%%
+tag := "cad-view"
+%%%
+
+{cmd}[CAD: Open CAD View to the Side] is in the palette, in the {menu}[View] menu, and in the
+context menu of a file with a `#cad` command. The view first shows the solid of the line with the
+cursor. The row {menu}[Solids] lists each solid by the line of its command. Press one, or use the
+keys `[` and `]`, to see it. A command without a solid, for example one with an error,
+says so in the view. The terminal editor has no CAD view.
+
+:::table +header
+* * To do this
+  * Mouse
+  * Trackpad
+  * Keys
+* * Turn the solid
+  * middle button and a move
+  * two fingers
+  * arrow keys, 15 degrees each
+* * Move the picture
+  * {kbd}[Shift], middle button and a move
+  * {kbd}[Shift] and two fingers
+  * —
+* * Zoom at the pointer
+  * wheel
+  * pinch
+  * {kbd}[+] and {kbd}[-]
+* * See the full solid
+  * {menu}[Fit]
+  * {menu}[Fit]
+  * {kbd}[f]
+* * See the full selection
+  * {menu}[Fit Selection]
+  * {menu}[Fit Selection]
+  * {kbd}[F]
+:::
+
+A Magic Mouse is a trackpad in this table. {ref "config-file"}[The settings] have a switch for a
+SpaceMouse.
+
+The buttons above the picture have a key and a command each:
+
+:::table +header
+* * View
+  * Key
+  * Command
+* * front, back
+  * {kbd}[1], {kbd}[2]
+  * {cmd}[CAD: Front View], {cmd}[CAD: Back View]
+* * left, right
+  * {kbd}[3], {kbd}[4]
+  * {cmd}[CAD: Left View], {cmd}[CAD: Right View]
+* * top, bottom
+  * {kbd}[5], {kbd}[6]
+  * {cmd}[CAD: Top View], {cmd}[CAD: Bottom View]
+* * isometric
+  * {kbd}[7]
+  * {cmd}[CAD: Isometric View]
+:::
+
+{cmd}[CAD: Fit View] and {cmd}[CAD: Fit Selection] set the scale. {cmd}[CAD: Refresh View] asks
+again for a picture that failed.
+
+*The picture is always approximate.* The rows below the picture say how the view draws the solid:
+
+* Usually the graphics processor (GPU) draws triangles near the solid. A note can name faces that
+  have no triangles. You cannot select such a face, but you can select its edges.
+* Without triangles or without the GPU, the CAD worker calculates a picture. It has `z` up, so the
+  top view then shows only the edges.
+
+After an edit, the view keeps the last picture and says that it is out of date. The new picture
+then replaces it. The same occurs after a build of a module that the file imports. If you close the
+tab of the file, the view keeps the last text and says so.
+
+The CAD worker is a separate Lean process, and it uses about as much memory as the Lean process of
+the file. It operates while the view is open, also when a different tab is in front of the view.
+Text from the worker comes after the words `CAD worker:`. In a folder that you do not trust, the
+view shows nothing and says so.
+
+{kbd}[Esc] first clears the selection. Without a selection, it closes the tab.
+
+IDEiL itself contains a part of the library of the CAD view. In a project with its own copy of that
+library, the embedded engine ({env}`IDEIL_ENGINE`=`embedded`) does not check a file whose imports go
+to that copy. It says so. This is also true when you add such an import, or when you go to such a
+file in a different tab. The supervised engine, the default, checks it.
+
+# From a Face to the Text, and Back
+%%%
+tag := "cad-select"
+%%%
+
+The view shows the name of the face or edge below the pointer. Click to select it. The editor marks
+the text that made it, and moves to that text. The cursor stays where it is.
+
+:::shot "cad-select" "The wall of the hole is selected, and the text of the cylinder has a mark"
+A click on the wall of the hole marks the cylinder in the file.
+:::
+
+* {kbd}[Enter] or {cmd}[CAD: Reveal Source of Selection] puts the cursor in that text.
+* {kbd}[Shift] with a click adds a part to the selection or removes it.
+* {kbd}[n] or {cmd}[CAD: Select Next Part under the Pointer] selects the part behind.
+* A click beside the solid, {kbd}[Esc] or {cmd}[CAD: Clear Selection] selects nothing.
+
+In the other direction, put the cursor in a piece of the text. The faces that this piece made become
+bright. {cmd}[CAD: Select What the Source Here Makes] selects them.
+
+If two pieces of text made a face, the editor marks the two pieces. After an edit, the view finds
+the selected parts again. When it is not certain of a part, it removes that part from the selection
+and says so.
+
+# Rings
+%%%
+tag := "cad-rings"
+%%%
+
+A ring is a round menu of up to eight commands over the picture.
+
+* Hold the right button for the ring that agrees with what is below the pointer. A short right click
+  opens the usual menu.
+* Hold {kbd}[Ctrl] and {kbd}[Shift], and press the left, middle or right button, for the first,
+  second or third ring. Use the Ctrl key, not Cmd. The default rings are for the views, the
+  selection and the sketch.
+* Move to a command and release the button to run it. The center of the ring shows the name.
+* Move back to the center and release the button, or press {kbd}[Esc], to run nothing.
+
+A fast stroke operates before the ring is visible. The status then says which command ran. Near an
+edge of the view, the full ring moves away from the edge.
+
+{cmd}[CAD: Open Ring 1], {cmd}[CAD: Open Ring 2] and {cmd}[CAD: Open Ring 3] open a ring without a
+button. The arrow keys then mark a command, and {kbd}[Enter] or a click runs it.
+
+To change the first ring, add a line to the settings file. The names go clockwise from the top, and
+an empty name leaves an empty place:
+
+```
+ring1 = cadTop,cadRight,,cadFit
+```
+
+{ref "config-file"}[The settings] list the keys for the size, the look and the times of the rings.
+
+# Sketches
+%%%
+tag := "cad-sketch"
+%%%
+
+A sketch is a drawing in a plane. It has points, lines, segments, circles and arcs, with constraints
+between them. A file that has `import SketchView` can contain one:
+
+```
+import SketchView
+
+open LeanKernel Sketch.Build
+
+def triangle : Sketch := sketch do
+  let a ← point "A"
+  let b ← point "B"
+  let c ← point "C"
+  let ab ← segment "AB" a b
+  let bc ← segment "BC" b c
+  let ca ← segment "CA" c a
+  fix a 0 0
+  horizontal ab
+  place b 4 0
+  place c 1 3
+
+#sketch triangle
+```
+
+`#sketch` says if the constraints fix the sketch, and how much is still free. It also names the
+constraints that repeat the others, and those that are in a conflict. A `place` line says where the
+view draws a free point. It is not a constraint.
+
+{cmd}[CAD: Sketch Mode] shows the sketch from above.
+
+:::shot "cad-sketch" "A triangle in sketch mode, with its constraints in a list at the left"
+The point A is fixed. The other two corners are free.
+:::
+
+The colors tell you the state of each part:
+
+:::table +header
+* * Color
+  * State
+  * What you can do
+* * green
+  * The constraints fix the part.
+  * Change a number, or delete a constraint.
+* * blue
+  * The part is free.
+  * Drag it, or add a constraint.
+* * red
+  * The part is in a conflict.
+  * Delete or change one of the constraints that `#sketch` names.
+:::
+
+The row below the picture says the same in words for the part below the pointer. The list at the
+left has the constraints. Point to one to see its parts, or click it to go to its statement.
+
+The buttons above the picture have the tools and the constraints that agree with the selection. The
+ring of the right button has the same commands.
+
+* *Drag* a free point. The numbers of its `place` line change in the file while you move. One undo
+  takes the full drag back, and {kbd}[Esc] stops it. The picture is approximate during the drag.
+  When you release the button, the exact solver reads the new text.
+* *Draw* with {cmd}[Sketch: Draw Point], {cmd}[Sketch: Draw Line], {cmd}[Sketch: Draw Segment],
+  {cmd}[Sketch: Draw Run of Segments], {cmd}[Sketch: Draw Circle] or {cmd}[Sketch: Draw Arc]. Then
+  click the places. A click on a point uses that point. A run of segments ends at a point of the
+  sketch, at its first point, with {kbd}[Enter], or with a double click.
+* *Constrain* the selection. The row below the picture names the constraints that agree with it, and
+  each has a command. For a length, a radius or an angle, type a number such as `5`, `1/3` or
+  `√2 + 1`. {cmd}[Sketch: Change Number] changes it.
+* *Delete* with {kbd}[Delete] or {cmd}[Sketch: Delete Selection]. This also deletes the statements
+  that use a deleted part, and the view says how many.
+
+Each change is an edit of the file. {kbd}[Esc] stops the drag, then removes the points that you
+placed, then the tool, then the selection. It does not close the view. The view can show a sketch
+that is not a `sketch do` block of the file, but it cannot change it. The view then says why.
+
+# Lofts
+%%%
+tag := "cad-lofts"
+%%%
+
+A loft goes through outlines at increasing heights. `Loft.through` takes the list of outlines:
+
+```
+import CadView
+
+open LeanKernel
+
+def squares : List Loft.Outline :=
+  [.square 40 0, (Loft.Outline.square 30 30).turned 45, .square 20 60]
+
+def tower : Res Loft :=
+  Loft.through squares
+
+#cad tower
+```
+
+The two numbers of `.square` are the length of its side and its height. The three outlines alone do
+not fix the shape. You also select the skin, the corners that belong together, and the two ends:
+
+:::table +header
+* * Choice
+  * What it makes
+  * In the text
+* * {cmd}[Loft: Smooth Skin] (default)
+  * One smooth surface through all outlines.
+  * `skin := .smooth`
+* * {cmd}[Loft: Straight Skin]
+  * Straight lines from each outline to the next one.
+  * `skin := .straight`
+* * {cmd}[Loft: Match: Least Twist] (default)
+  * leancad joins the corners with the smallest turn between the outlines. If the outlines have
+    different numbers of corners, it uses the direction.
+  * `matching := .leastTwist`
+* * {cmd}[Loft: Match: By Direction]
+  * Corners in the same direction from the center belong together.
+  * `matching := .byDirection`
+* * {cmd}[Loft: Match: By Hand]
+  * You write the pairs of corners.
+  * `matching := .byHand`
+* * {cmd}[Loft: Match: In Order]
+  * The first corner goes to the first one, the second to the second one.
+  * `matching := .inOrder`
+* * {cmd}[Loft: Match: Numbered Corners]
+  * You write the number of the first corner of each outline.
+  * `matching := .starting`
+* * {cmd}[Loft: Lower End: Free], {cmd}[Loft: Upper End: Free] (default)
+  * The skin leaves the outline in the direction that the other outlines give.
+  * `below := .free`, `above := .free`
+* * {cmd}[Loft: Lower End: Square], {cmd}[Loft: Upper End: Square]
+  * The skin leaves the outline at a right angle to its plane. This needs a smooth skin.
+  * `below := .square`, `above := .square`
+:::
+
+You can change the kind in these ways:
+
+* *In the view:* hold the right button over the loft. The ring has the upper end at the top and the
+  lower end at the bottom. The other skin is on the left, and the matches are on the right.
+* *In a list:* run {cmd}[CAD: Change the Loft's Kind…] with the cursor on the loft, or
+  {cmd}[Quick Fix…]. A short right click in the view opens a menu with the same choices.
+* *In the text:* write the argument. Change the first value of an angle, a height or a corner number
+  there also.
+
+The list and {cmd}[Quick Fix…] have two more choices for an end: an angle to the plane, and a height
+up to which the skin keeps its direction.
+
+:::shot "cad-loft-ring" "A loft in the CAD view with the ring of its kinds"
+The ring over the loft. The name of the marked choice is in the center.
+:::
+
+Each choice changes one argument in the text, and one undo takes it back. The choice that applies
+has a colored border in the ring and a check mark in the menu. A choice that leancad does not
+accept for this loft is gray, and the status says why.
+
+If leancad refuses a loft, the reason is at the call and there is no picture. The ring then opens at
+each place of the view, so you can select a different kind.
+
+leancad gives bounds on the volume of a loft, but no exact volume and no area.
+{ref "cad-numbers"}[The Words Beside a Number] has the word for these bounds.
+
+# Sets of Mathlib
+%%%
+tag := "workspace-sets"
+%%%
+
+`#cad` can also show a set of Mathlib, for example a closed ball. This needs the library
+`SpaceView` from the package `space/` of the repository. It is not in the app, because it uses
+Mathlib. The first picture of such a file takes longer, because Lean must read a part of Mathlib.
+
+```
+import SpaceView
+#cad (Metric.closedBall (0 : LeanKernel.Space) 1)
+```
+
+The view shows the ball, and the command writes two messages:
+
+* The first message is about the set. It starts with "Proved: this set is the solid shown." The
+  message gives the theorem. When a check of the theorem fails, the message starts with "Claimed,
+  not proved:" and gives the reason.
+* The second message gives the volume and the area. It is the message that the same solid gets
+  without the set, with the same words.
+
+The first message does not make the second message stronger. "This set is the solid shown" does not
+tell you that a volume is correct.
+
+Some sets are not the solid of a recipe, for example a ball with the radius π. When Lean finds two
+solids with the set between them, `#cad` shows the two solids. Then the message starts with "Proved:
+this set lies between the two solids shown." For a set without a recipe, an error names the part of
+the set that has none.
+
+{ref "workspace-is-real-space"}[Workspace is R^3] tells you which points a solid is, and lists the
+theorems about them.
+
+# A STEP File
+%%%
+tag := "cad-step"
+%%%
+
+leancad writes a solid as a STEP file for other CAD programs. The app has no menu item for this. Add
+these lines at the end of the file of {ref "cad-first"}[the first part]:
+
+```
+#eval show IO Unit from do
+  match plate.step "plate" with
+  | .ok text => IO.FS.writeFile "/Users/me/plate.step" text
+  | .error why => throw (IO.userError why.why)
+```
+
+Write the full path of a folder of yours in place of `/Users/me`. Lean writes the file each time
+that it checks these lines, so also after an edit. Delete the lines when you have the file. If
+`plate` has the type `Res Solid`, write `(plate >>= (·.step "plate"))` as the term after `match`.
+
+The unit of the file is the millimeter. The coordinates are decimal numbers, so a STEP file is
+approximate, also for a solid with exact numbers.
+
+leancad reads the file that it wrote and compares it with the solid. The line `FILE_DESCRIPTION`
+near the start of the file has the result:
+
+* *`checked against its solid within 1.E-7`*: each edge and each face of the file is within this
+  length of the solid. The power of ten depends on the size of the solid. A part of this check has a
+  proof, and tests cover the remainder.
+* *`not checked:`* and a list: leancad did not decide the items of the list. The file is not
+  necessarily wrong. Compare the volume in the other program with the volume that `#cad` shows.
+
+When the comparison finds a difference, leancad refuses the file, and the reason is at `#eval`.
+
+# The Words Beside a Number
+%%%
+tag := "cad-numbers"
+%%%
+
+Each number of `#cad` has a word that tells you how far you can rely on it. A volume can have two
+numbers, each with its own word. A decimal beside a formula is always rounded.
+
+:::table +header
+* * The word
+  * What it rests on
+  * What to do
+* * `guaranteed`, beside a volume such as `12.5664 ± 0.0005`
+  * Lean has checked a proof that the volume of the recipe, as it is written down, lies in the
+    printed interval whenever this program gives one. It still rests on Lean itself, and on the
+    compiler and libraries that made the machine code. It also rests on the few lines that write and
+    carry the numbers, and on the computer. The *recipe* is the list of shapes and operations that
+    the term stands for. IDEiL checked it against the term.
+  * Use the interval. Make sure that the recipe is the part that you mean. More words can follow:
+    "for a recipe marked rounded", "for a recipe marked approximate" or "for a recipe that can hold
+    rounded numbers". Then a surface or a number in the recipe is, or can be, only near the true
+    one. The interval is for the recipe with that number.
+* * `exact, not proved`
+  * The exact arithmetic of leancad gave the formula. IDEiL checked the recipe against the term, and
+    a separate program confirmed the measurement. No proof covers the measurement.
+  * Use the value. Where a proof is necessary, use the guaranteed interval. An area or a count of
+    faces has no guaranteed interval.
+* * `computed bounds, not proved`, beside the volume of a loft
+  * leancad calculated the interval from the outlines and the choices of the loft, and IDEiL ran the
+    calculation in a separate program. No proof covers the calculation.
+  * Use the interval as a calculation, not as a proof.
+* * `computed bounds, not confirmed`
+  * The calculation gave the interval, but nothing confirmed the recipe or the program. Causes are
+    a check of the recipe that Lean did not complete in time, a loft joined to a solid, and stock
+    Lean.
+  * Read the warning. For a chamfer or a round, a cut as in {ref "cad-first"}[the first part] can
+    give the stronger word.
+* * `approximate`
+  * leancad used rounded numbers for a part of the result, or IDEiL did not confirm an exact one.
+    The decimal has no known error.
+  * Read the warning at the term, which names the cause. If the volume also has an interval, use
+    that with its own word.
+* * No number, and an error
+  * leancad refused a part of the term, or the measurement disagrees with the bounds. A term that
+    uses `sorry` or an added axiom also gets no number.
+  * Read the reason at the smallest part that caused it. Often it says what to change, for example a
+    radius of 0. After a disagreement, do not rely on a different number for this solid.
+:::
+
+*None of these words says that your part is the part that you need.* The words also speak only about
+the output of `#cad` itself. A file, or a module that it imports, can run code of its own while Lean
+reads it. Such code can replace `#cad` or write the same words, and no word can show that. Trust a
+folder only when you trust its authors.
+
+Words can also come before a value, such as "from the last check" or "Dimensions was rebuilt since
+this file was checked". Such a value is from an earlier check. The file gets its new value when it
+is in front.
+
+## Volumes That Come Later
+%%%
+tag := "cad-late"
+%%%
+
+The message can come before the bounds. It then says "bounds on it are being computed", and the
+bounds come without an edit. If a solid needs more time than the limit of 30 seconds, write
+`set_option cad.timeout 60000 in` before `#cad`. The number is in milliseconds.
+
+When the comparison with the bounds of the recipe does not decide, a warning says that the volume
+was not compared. The number keeps its word.
+
+## Why a Number Is Only Approximate
+%%%
+tag := "cad-approximate"
+%%%
+
+Some terms always get the word "approximate", although Lean gives them an exact value:
+
+* A comparison of an enumeration that a different module of your project declares, for example `==`
+  from `deriving BEq`. Declare the enumeration in the same file.
+* A loop through an iterator of Lean's library, such as a `for` loop over a range `a...<b`. Write
+  the range as `[a:b]`.
+* An angle from `degrees` in a definition, because `degrees` rounds most angles. Write the angle in
+  the term after `#cad`. If leancad has its cosine and sine exactly, the value keeps the exact word.
+* A chamfer or a round on edges that a condition selects (`bevelled`, `filleted`).
+
+In stock Lean, an ordinary import has no confirmation, so each value is approximate.
+
+## Counts, and Theorems About a Solid
+%%%
+tag := "cad-linked"
+%%%
+
+The message counts the faces, edges and vertices of the boundary. Where a solid touches itself,
+leancad counts what two pieces share once for each piece. Thus two blocks that share only an edge
+have 24 edges and 16 vertices.
+
+`@[cad_proves plate]` before a theorem links it to the solid `plate`. The message of `#cad plate`
+then lists the theorem under "Theorems linked to this solid". Its statement speaks about the solid;
+the link check ignores an equality of the solid with itself. Read the statement. If it is longer
+than 256 characters, the message shows the first 256 and says so. A linked theorem does not prove
+the volume or a different value of the message. The mark beside the theorem shows if the re-check
+accepted it ({ref "marks-editor"}[In the Editor]).
