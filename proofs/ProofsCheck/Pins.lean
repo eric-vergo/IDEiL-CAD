@@ -605,7 +605,7 @@ def digests : Array (String × String) := #[
   ("CadView.Cad.showerUnsafe",
     "4971b02e6f08ca1efed0aa26b05565df922ce91ca3c3c3a6865f56c49e8ca3f5"),
   ("CadView.Cad.View.sameEnv",
-    "0000000000000000000000000000000000000000000000000000000000000000"),
+    "98b815290273d4ad089e19d47d56e7a8dcd122a6a1a4ed4e26f2eda4534669b3"),
   ("CadView.Cad.View.sameEnvUnsafe",
     "96e6d6b73e6240adf53054ca07eaca9de8933f960d4ae634f09a5ea484ffe2d3"),
   ("CadView.Cad.evalMark",
