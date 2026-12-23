@@ -21,14 +21,14 @@ wait 300
 shot ring_after.png
 # near the left edge: drawn moved inward, whole
 mouse click @text:[Iso]
-mouse press @tile:editor by -235 -190 right
+mouse press @tile:editor by -205 -190 right
 wait 500
 shot ring_edge.png
-mouse drag @tile:editor by -30 -100 right
+mouse drag @tile:editor by -40 -150 right
 wait 300
 shot ring_edge_marked.png
 key Esc
-mouse release @tile:editor by -30 -100 right
+mouse release @tile:editor by -40 -150 right
 expect kind = cad
 # a short click opens the ordinary menu
 mouse press @tile:editor by 0 -40 right
