@@ -163,7 +163,7 @@ pin IdeilManual.Figures.Proofs.textLeft 881777800
 pin IdeilManual.Figures.Proofs.textRight 3517653902
 pin IdeilManual.Figures.Proofs.tinted 1198506609
 figure IdeilManual.Figures.Proofs.wheelFigure
-theorem IdeilManual.Figures.Proofs.wheelFigure_spec 357112400
+theorem IdeilManual.Figures.Proofs.wheelFigure_spec 1962935744
 pin Ideil.Term.instBEqMouseKind 2781500548
 pin Ideil.Term.instBEqMouseKind.beq 4204458776
 pin Ideil.UI.Wheel.distanceU 1872839630
@@ -180,7 +180,7 @@ pin IdeilManual.Figures.Proofs.textAt 411815848
 pin IdeilManual.Figures.Proofs.textLeft 881777800
 pin IdeilManual.Figures.Proofs.textRight 3517653902
 pin IdeilManual.Figures.Proofs.tinted 1198506609
-pin IdeilManual.Figures.Proofs.wheelEvents 1278539035
+pin IdeilManual.Figures.Proofs.wheelEvents 3846182656
 pin IdeilManual.Figures.Proofs.wheelFigure 1080805875
 pin IdeilManual.Figures.Proofs.wheelPicture 2535770810
 pin IdeilManual.Figures.Proofs.wheelPoints 647325927
