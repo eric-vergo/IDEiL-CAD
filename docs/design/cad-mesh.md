@@ -448,7 +448,9 @@ Each of these, planted in the code, fails the unit:
 * the turn between chords not checked: the arcs of half a thin cylinder turn by 90°;
 * flips by bound in place of the Delaunay flips: the ring torus less a ball is refused or not
   closed;
-* a requested deviation of 0, below 0, NaN or infinite let through: those cases draw faces.
+* a requested deviation of 0, below 0, NaN or infinite let through: those cases draw faces;
+* the bound of a chord on a crossing with 40 in place of 8: the check of its arcs fails;
+* that bound taken as the diagonal of the arc's box alone: the check of its fall fails.
 
 Two faults that no test finds: leaving out the flips that remove flat triangles (the Delaunay flips
 remove them too, and `refine` refuses a face where one is left), and dropping the factor 2 on the
