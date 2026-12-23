@@ -1313,7 +1313,7 @@ private partial def runCad (host : Measure.Host) (stx : Syntax) (before : Enviro
       logErrorAt all[i]!.stx (refusedText ws proofs)
     discard <| publish session prior false
     return
-  let bounded := cad.bounds.get (← getOptions) && ms != 0
+  let bounded := cad.bounds.get (← getOptions)
   -- bounds of the recipe take the place of the comparison, which is made only where there are none
   let first := if bounded then noComparison else depth
   let started ← IO.mkRef false
