@@ -108,12 +108,16 @@ def sketchOf (d : Ideil.Engine.Protocol.CadSketchData) : Cad.SketchData :=
     refusal := Ideil.Term.Screen.safeText d.refusal, insert? := d.insert?,
     values := ⟨d.values.map Float.ofBits⟩,
     entities := d.entities.map fun e =>
-      { kind := kindOf e.kind, name := Ideil.Term.Screen.safeText e.name, points := e.points,
-        ccw := e.ccw, state := stateOf e.state, range? := e.range?.map rangeOf },
+      { kind := kindOf e.kind, name := Ideil.Term.Screen.safeText e.name, var := e.var,
+        points := e.points, ccw := e.ccw, state := stateOf e.state,
+        range? := e.range?.map rangeOf },
     constraints := d.constraints.map fun c =>
       { text := Ideil.Term.Screen.safeText c.text, entities := c.entities, state := stateOf c.state,
         repeats := c.repeats, range? := c.range?.map rangeOf,
-        dimension? := c.dimension?.map rangeOf } }
+        dimension? := c.dimension?.map rangeOf },
+    places := d.places.map fun p =>
+      { point := p.point, range? := p.range?.map rangeOf, x? := p.x?.map rangeOf,
+        y? := p.y?.map rangeOf } }
 where
   /-- The kind of an entity. -/
   kindOf : Ideil.Engine.Protocol.CadEntityKind → Cad.EntityKind

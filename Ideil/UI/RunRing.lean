@@ -21,11 +21,14 @@ open Ideil.Term
 
 namespace State
 
-/-- The mouse of the ring layer. `none` means that the event is not for a ring. -/
-def ringMouse (_s : State) (_a : Cad.At) (_m : Mouse) : Option (State × Array Cmd) := none
+/-- The mouse of the ring layer; `run` runs a command. `none` means that the event is not for a
+ring. -/
+def ringMouse (_run : Command → State → State × Array Cmd) (_s : State) (_a : Cad.At)
+    (_m : Mouse) : Option (State × Array Cmd) := none
 
-/-- The keys of an open ring. `none` means that the key is not for a ring. -/
-def ringKey (_s : State) (_k : Key) : Option (State × Array Cmd) := none
+/-- The keys of an open ring; `run` runs a command. `none` means that the key is not for a ring. -/
+def ringKey (_run : Command → State → State × Array Cmd) (_s : State) (_k : Key) :
+    Option (State × Array Cmd) := none
 
 /-- The rings after time passed: `update` runs it at each tick of the clock. -/
 def ringTick (s : State) : State := s
