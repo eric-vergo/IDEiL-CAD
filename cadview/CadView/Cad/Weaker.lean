@@ -782,17 +782,17 @@ of declarations (`LeanExport`); the app's engine library links that library, and
 programs link the exporter. -/
 def toolchainRoots : Array Name := #[`Lake, `LakeMain, `LeanExport, `LeanIR, `LeanChecker, `Leanc]
 
-/-- The packages whose compiled code the app's programs hold, each under symbols that begin with
-the package's prefix (`mkPackageSymbolPrefix`: `lp_`, the package's name mangled, and `_`): the
-app's own (`ideil`), the libraries that it links (`leantex`, `pilean`), this library (`cadview`)
-and leancad (`leancad`). A module of a project in a package of that name, or of a copy of such a
-package that a project requires, is compiled under the same symbols, and a module of a package whose
-name begins with one of these and `_` or a character that is written as `_x`, `_u` or `_U` can be
-compiled under one of them (`appPackageOf?`). leancad's kernel itself is trusted, and a copy of it other than the one this
-package was built with is found by its declarations and the code that runs in their place
-(`kernelDiffers?`). A test reads the symbols of the app's programs and of the libraries they load,
-and fails on a symbol of a package that begins with none of these prefixes and on a name that a file
-can declare and that this rule does not cover. -/
+/-- The packages whose compiled code the app's programs hold, each under symbols that begin with the
+package's prefix (`mkPackageSymbolPrefix`: `lp_`, the package's name mangled, and `_`): the app's
+own (`ideil`), the libraries that it links (`leantex`, `pilean`), this library (`cadview`) and
+leancad (`leancad`). A module of a project in a package of that name, or of a copy of such a package
+that a project requires, is compiled under the same symbols, and a module of a package whose name
+begins with one of these and `_` or a character that is written as `_x`, `_u` or `_U` can be
+compiled under one of them (`appPackageOf?`). leancad's kernel itself is trusted, and a copy of it
+other than the one this package was built with is found by its declarations and the code that runs
+in their place (`kernelDiffers?`). A test reads the symbols of the app's programs and of the
+libraries they load, and fails on a symbol of a package that begins with none of these prefixes and
+on a name that a file can declare and that this rule does not cover. -/
 def appPackages : Array PkgId := #["ideil", "leantex", "pilean", "cadview", "leancad"]
 
 /-- True if the mangled name of a constant can begin as `rest` does (`Name.mangle`). The first
@@ -806,17 +806,17 @@ def beginsName (rest : String) : Bool :=
 
 /-- The package of the app's programs (`appPackages`) under whose symbols the symbol `stem` can be:
 it begins with the prefix of the package (`mkPackageSymbolPrefix`), and what follows can be a
-constant's name (`beginsName`). The result is `none` when there is no such package. A symbol does not show where the name of its package ends:
-Lean writes it as `lp_`, the package's name mangled (every `_` doubled, a character other than a
-letter or a digit written as `_x`, `_u` or `_U` and its code), `_`, and the constant's name
-mangled, and a first component of the name that begins with `_` adds one more. So `_foo` in the
-package `cadview` and `foo` in the package `cadview_` have the same symbol, `lp_cadview___foo`.
-A symbol that a constant of any package shares with a constant of a package `p` of the list begins
-with the prefix of `p`, as every symbol of `p` does; so the question is decided by the symbol's
-text, whatever package the constant is compiled in. A package whose symbols can be symbols of `p`
-(`cadview_`, `cadview-tools`) gets the answer `p`. The symbols of `leancad_proofs` begin with
-`lp_leancad__proofs_`, and no name begins with `_p` when it is mangled, so no symbol of `leancad` is
-one of them, and they get the answer `none`. -/
+constant's name (`beginsName`). The result is `none` when there is no such package. A symbol does
+not show where the name of its package ends: Lean writes it as `lp_`, the package's name mangled
+(every `_` doubled, a character other than a letter or a digit written as `_x`, `_u` or `_U` and its
+code), `_`, and the constant's name mangled, and a first component of the name that begins with `_`
+adds one more. So `_foo` in the package `cadview` and `foo` in the package `cadview_` have the same
+symbol, `lp_cadview___foo`. A symbol that a constant of any package shares with a constant of a
+package `p` of the list begins with the prefix of `p`, as every symbol of `p` does; so the question
+is decided by the symbol's text, whatever package the constant is compiled in. A package whose
+symbols can be symbols of `p` (`cadview_`, `cadview-tools`) gets the answer `p`. The symbols of
+`leancad_proofs` begin with `lp_leancad__proofs_`, and no name begins with `_p` when it is mangled,
+so no symbol of `leancad` is one of them, and they get the answer `none`. -/
 def appPackageOf? (stem : String) : Option PkgId :=
   appPackages.find? fun p =>
     let begin_ := mkPackageSymbolPrefix (some p)
