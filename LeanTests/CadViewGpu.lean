@@ -194,6 +194,14 @@ def drawn (check : Check) (bytes : ByteArray) : IO Unit := do
   -- nothing changed: nothing is sent
   let (s, held, c2) ← gpuFrame r held sh.st
   check "cad view gpu: a frame with nothing changed sends nothing" c2.isEmpty s!"{c2.size}"
+  -- a menu and a list over the view: the picture stays below them
+  for (what, c) in [("a menu", Command.contextMenu), ("a list", .palette)] do
+    let over := settle (Command.run c s).1
+    let (over, held', cs) ← gpuFrame r held over
+    check s!"cad view gpu: {what} over the view leaves the picture and sends nothing"
+      (over.overlay.isSome && cs.isEmpty && (targetQuads over).size == 1 &&
+        (frame over).images.size == 1 && held'.views.size == held.views.size)
+      s!"{over.overlay.isSome} {cs.size} {(targetQuads over).size}"
   -- a standard view: one draw with the new matrices
   let s := settle (s.cadAct (.view .top)).1
   let (s, held, c3) ← gpuFrame r held s

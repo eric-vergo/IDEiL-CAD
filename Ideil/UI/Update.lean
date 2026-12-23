@@ -100,7 +100,9 @@ def quickPickAccept (s : State) (q : QuickPickState) : State × Array Cmd :=
     | some (.codeAction i) => (s0.restorePreview q).applyCodeAction i
     | some (.cadLoft id) =>  -- a kind of the loft in a CAD view
       match s0.cur.kind.cadSrc? with
-      | some src => s0.loftChoose src id
+      | some src =>
+        let (s, cs) := s0.loftChoose src id
+        (s.noticed s0, cs)
       | none => (s0, #[])
     | some (.leanDecl root n) =>  -- a web page's declarations
       (s0.withMessage s!"Looking for {n} in the project…", #[.io (.findDecl root n)])

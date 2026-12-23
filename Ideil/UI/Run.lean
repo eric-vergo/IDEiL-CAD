@@ -83,6 +83,11 @@ abbrev CommandHandler := Command → State → Option (State × Array Cmd)
 
 namespace Command
 
+/-- The handler `h` of commands of a CAD view: what they say replaces the last such notice
+(`State.noticed`). -/
+def inCad (h : CommandHandler) : CommandHandler := fun c s =>
+  (h c s).map fun (s', cs) => (s'.noticed s, cs)
+
 /-- The handlers of the command families, highest precedence first. -/
 def handlers : List CommandHandler := [
   RunPanel.handle,  -- find, panel tabs, next / previous diagnostic (before core), back / forward
@@ -101,7 +106,7 @@ def handlers : List CommandHandler := [
   -- find / replace in files, Search: Run Last Search Again
   RunSearch.handle,
   RunDiff.handle,  -- diff with HEAD / another file, the Comparator audit
-  RunLoft.handle,  -- the kind of the loft in a CAD view (before Quick Fix)
+  inCad RunLoft.handle,  -- the kind of the loft in a CAD view (before Quick Fix)
   CodeActions.handle,  -- Quick Fix… (Alt-Enter; GUI Ctrl-. / Cmd-.)
   RunDisk.handle,  -- File: Revert File
   RunWorkspace.handle,  -- Open Folder / File / Recent, Welcome, Close Folder
@@ -110,10 +115,10 @@ def handlers : List CommandHandler := [
   RunEol.handle,  -- Change End of Line Sequence
   RunMru.handle,  -- Palette: Clear Recently Used
   RunMarkdown.handle,  -- Markdown: Open Preview (to the Side)
-  RunCad.handle,  -- CAD: Open CAD View to the Side, the views and Fit
-  RunCadSelect.handle,  -- CAD: the selection and its source
-  RunRing.handle,  -- CAD: the rings
-  RunSketch.handle,  -- CAD: sketch mode
+  inCad RunCad.handle,  -- CAD: Open CAD View to the Side, the views and Fit
+  inCad RunCadSelect.handle,  -- CAD: the selection and its source
+  inCad RunRing.handle,  -- CAD: the rings
+  inCad RunSketch.handle,  -- CAD: sketch mode
   RunSplit.handle,  -- the split editor
   RunWeb.handle,  -- Open URL in Web View, Close Web View
   -- a project without a Verso blueprint: its generated site (before the Verso blueprint's)

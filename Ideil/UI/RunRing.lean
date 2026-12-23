@@ -96,8 +96,9 @@ def withRing (s : State) (o : Ring.Open) : State :=
   match o.slot? with
   | some c =>
     let k := s.ringLook
-    if let some why := c.why? then s.withMessage s!"{c.name}: {why}" else
-    if s.uiMetrics.widthPt k.labelSize 600 c.name > k.hubRoom then s.withMessage c.name else s
+    let said (m : String) : State := (s.withMessage m).noticed s
+    if let some why := c.why? then said s!"{c.name}: {why}" else
+    if s.uiMetrics.widthPt k.labelSize 600 c.name > k.hubRoom then said c.name else s
   | none => s
 
 /-- Runs the command of the place `c` and closes the ring. The status names the command when it says
@@ -105,9 +106,10 @@ nothing itself: after a quick stroke, nothing else tells which one it was. -/
 def ringRun (run : Command → State → State × Array Cmd) (s : State) (c : Ring.Slot) :
     State × Array Cmd :=
   let s := { s with ring := none }
-  if let some why := c.why? then s.say s!"{c.name}: {why}" else
+  let said (m : String) (s : State) : State := (s.withMessage m).noticed s
+  if let some why := c.why? then (said s!"{c.name}: {why}" s, #[]) else
   let (s', cs) := run c.command s
-  (if s'.message == s.message && s'.overlay.isNone then s'.withMessage c.name else s', cs)
+  (if s'.message == s.message && s'.overlay.isNone then said c.name s' else s', cs)
 
 /-- The ring that the press `m` opens. -/
 def ringOfPress? (m : Mouse) : Option Ring.Which :=

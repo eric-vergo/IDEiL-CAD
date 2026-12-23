@@ -113,6 +113,13 @@ points of the picture's cells), `none` without it. -/
 def geom? (l : Layout) (p : Cad.Pane) : Option Cad.Pane.Geom :=
   (picturePt? l (deviceRows p)).map fun r => p.geom r.x r.y r.w r.h
 
+/-- True when the pixels of the CAD view in the active tab of `s` are drawn. With pixel chrome,
+menus, lists and dialogs are drawn over them; without it, an overlay is in the cells below a
+picture, and the view shows none. The key reference covers the view. -/
+def drawsPixels (s : State) (l : Layout) : Bool :=
+  s.isGui && !l.tooSmall && (s.overlay.isNone || l.px.isSome) && s.mode == .normal &&
+    s.cur.kind.isCad
+
 /-- The view's square of `g` in whole points (left, top, side): where the 3D pass's target is
 shown. -/
 def squarePt (g : Cad.Pane.Geom) : Nat × Nat × Nat :=

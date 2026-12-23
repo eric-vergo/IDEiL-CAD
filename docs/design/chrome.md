@@ -202,7 +202,8 @@ details, by module:
 - **Toasts** (`PxDialog`): the reducer has one message line; it becomes a notification toast 450 wide, 7 in
   from the right, above the status area, radius 8, the severity icon and the text wrapped to 3 lines, with a
   close button. A replaced message that was shown for at least 2 s is kept as an older toast
-  (`State.toastStack`, `PxDialog.noteMessage`): at most 2, each for 10 s; a message replaced sooner was a step of
+  (`State.toastStack`, `PxDialog.noteMessage`): at most 2, each for 10 s; a notice of a CAD view's command takes
+  the place of the one before it (`State.cadNotice`); a message replaced sooner was a step of
   a flow and is not kept. The reducer clearing its message clears them all.
 - **Tooltips** (`PxTargets.tooltipText`): icon-only controls (the activity bar, the title row's toggles, the
   tab strip's and the panel's actions, the infoview's pin and pause, the side bar title's actions, a toast's

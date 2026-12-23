@@ -130,6 +130,11 @@ def withMessage (s : State) (m : String) : State := { s with message := m }
 /-- A reducer step that only sets the message (no commands). -/
 def say (s : State) (m : String) : State × Array Cmd := (s.withMessage m, #[])
 
+/-- `s`, made from `before` by a command of a CAD view: a message that the command wrote is noted as
+such (`State.cadNotice`). -/
+def noticed (s before : State) : State :=
+  if s.message == before.message then s else { s with cadNotice := s.message }
+
 /-- How many short forms `State.messageShorts` keeps (the current toast and the stacked ones). -/
 def shortsMax : Nat := 4
 

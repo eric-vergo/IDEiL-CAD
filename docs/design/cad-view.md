@@ -130,7 +130,8 @@ background too.
 
 A mesh key pairs the tab number and a scene counter. The first draw converts the decoded arrays
 with `Mesh.ofTable` and sends one upload and one draw. A camera move sends one draw with new
-orthographic matrices. With the same camera, style and target the view can reuse the last draw.
+orthographic matrices. A menu, a list, a dialog and the notices are drawn over the picture, which
+stays (`RunCad.drawsPixels`); only the key reference covers it. With the same camera, style and target the view can reuse the last draw.
 The camera requests no picture while the GPU draws, including in Top. A new scene frees the old
 mesh. Closing a tab or returning to the CPU path frees its mesh and target. The native close
 frees all GPU resources.

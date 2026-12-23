@@ -93,6 +93,8 @@ tag := "api-Ideil.UI.State.Access-defs"
 
 {apiDecl Ideil.UI.State.say}
 
+{apiDecl Ideil.UI.State.noticed}
+
 {apiDecl Ideil.UI.State.shortsMax}
 
 {apiDecl Ideil.UI.State.withMessageShort}
