@@ -9,8 +9,8 @@ import CadView
 
 Two rings (tori), each through the hole of the other, without touching. leancad writes no exact
 curve for the crossing of two tori, so its tracer decides in floating point whether and where they
-meet; it keeps no traced edge here. The values are approximate, and `#cad` says so with a warning
-that names the two surfaces.
+meet; it keeps no traced edge here. `#cad` gives bounds on the volume, which it calculates from the
+recipe alone. The area is approximate, and a warning names the two surfaces.
 -/
 
 open LeanKernel Solid
@@ -23,7 +23,7 @@ def rings : Solid :=
 
 /-- A ring cut by an inclined plane through its centre. leancad calculates the curves around
 the tube and builds the boundary. It cannot measure the faces along these curves, so
-`#cad` gives leancad's reason as an error at the term. -/
+`#cad` gives bounds on the volume alone, and leancad's reason as a warning. -/
 def cutRing : Solid := ring (vec 0 0 0) (vec 0 0 1) 2 (1 / 2) ∩ halfSpace (vec 1 0 1) 0
 
 #cad cutRing

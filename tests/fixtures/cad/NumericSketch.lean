@@ -12,7 +12,7 @@ The equal legs of a right triangle with hypotenuse 5 require simultaneous placem
 The approximate extrusion rounds both legs to 3.536 and has height 1.
 -/
 
-open LeanKernel Sketch.Build
+open LeanKernel Sketch.Build set_option cad.bounds false
 
 /-- The triangle has no first construction step after the origin. -/
 def isosceles : Sketch := sketch do

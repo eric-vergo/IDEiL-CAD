@@ -13,7 +13,7 @@ depends on finalizers. The caller drains both output pipes and checks the result
 
 ## Main definitions
 
-* `main`: read a single bounded frame, measure it, flush the response and exit.
+* `main`: read a single bounded frame, measure it or bound its volume, flush the response and exit.
 
 ## Tags
 
@@ -54,8 +54,15 @@ private def run : IO Unit := do
   watchdog left
   let body ← readExactly input (n - attemptSize)
   monitor input
-  let some r := request? body | IO.Process.forceExit 43
-  let some bytes := replyFrame? a r (measure r) | IO.Process.forceExit 47
+  let answer? ← match boundsRequest? body with
+    | some r =>
+      -- the bounds found so far are written before the deadline
+      let last := a.deadline.toNat - min 1000 (left / 4)
+      pure <| boundsReplyFrame? a r (← boundsUntil r.value (do return (← IO.monoMsNow) ≥ last))
+    | none =>
+      let some r := request? body | IO.Process.forceExit 43
+      pure (replyFrame? a r (measure r))
+  let some bytes := answer? | IO.Process.forceExit 47
   if (← IO.monoMsNow) ≥ a.deadline.toNat then IO.Process.forceExit 42
   let output ← IO.getStdout
   output.write bytes

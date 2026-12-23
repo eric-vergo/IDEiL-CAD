@@ -13,14 +13,14 @@ type Part.lean
 key Enter
 expect_row -1 embedded idle
 type import CadView<Enter>import Dimensions<Enter>open LeanKernel Solid<Enter>#cad block (vec 0 0 0) (vec 2 3 (Surd.ofRat (height : Rat)))
-expect volume 24: exact, not proved
+expect volume 24, exact, not proved
 key C-s
 expect Saved
 key C-Home
 key Enter
 key C-End
 type <Enter>#cad block (vec 0 0 0) (vec 1 1 (Surd.ofRat (height : Rat)))
-expect volume 4: exact, not proved
+expect volume 4, exact, not proved
 expect_not untracked import
 env IDEIL_ENGINE=supervised
 open $TMP/q 160x40
@@ -32,13 +32,13 @@ type Part.lean
 key Enter
 expect_row -1 supervised idle
 type import CadView<Enter>import Dimensions<Enter>open LeanKernel Solid<Enter>#cad block (vec 0 0 0) (vec 2 3 (Surd.ofRat (height : Rat)))
-expect volume 24: exact, not proved
+expect volume 24, exact, not proved
 key C-s
 expect Saved
 key C-Home
 key Enter
 key C-End
 type <Enter>#cad block (vec 0 0 0) (vec 1 1 (Surd.ofRat (height : Rat)))
-expect volume 4: exact, not proved
+expect volume 4, exact, not proved
 expect_not untracked import
 shot new_cad_file_explorer

@@ -25,10 +25,10 @@ private def otherBox : Solid :=
   match sample with
   | .prim sides _ => .prim sides (some ⟨(0, 0, 0), (2, 3, 5)⟩)
   | s => s
-private def namedBlock : Solid := .note ⟨.rounded, ["width", "高さ", "width"]⟩ sample
-private def otherNames : Solid := .note ⟨.rounded, ["width", "width", "高さ"]⟩ sample
-private def otherMark : Solid := .note ⟨.exact, ["width", "高さ", "width"]⟩ sample
-private def nestedMarks : Solid := .note ⟨.approximate, []⟩ (namedBlock ∪ otherMark)
+private def namedBlock : Solid := .note ⟨.rounded, ["width", "高さ", "width"], []⟩ sample
+private def otherNames : Solid := .note ⟨.rounded, ["width", "width", "高さ"], []⟩ sample
+private def otherMark : Solid := .note ⟨.exact, ["width", "高さ", "width"], []⟩ sample
+private def nestedMarks : Solid := .note ⟨.approximate, [], []⟩ (namedBlock ∪ otherMark)
 
 private def success : Res Solid := .ok sample
 private def failureResult : Res Solid := .error "No solid"
@@ -104,7 +104,7 @@ private def every : Solid :=
 
 private def refused : Solid :=
   .refused ⟨.invalid, "The part is empty.", [.number radical, .point p, .surf (.sphere q 4),
-    .measure ⟨[(⟨1, [2], [⟨.over 3, 4, 5, 6, 7, 8⟩]⟩, 9)]⟩]⟩
+    .measure ⟨[(⟨1, [2], [⟨.over 3, 4, 5, 6, 7, 8⟩]⟩, 9)]⟩], none⟩
 
 private def awkward : Solid := .diff (.union every refused) (.inter sample changed)
 
@@ -162,7 +162,7 @@ private def nestedAngle : CoreM Unit := do
 run_cmd Elab.Command.liftTermElabM do
   let env ← getEnv
   let ms := env.header.moduleNames.filter (·.getRoot == `LeanKernel)
-  unless ms.size == 50 && kernelModules.size == ms.size && ms.all isKernel &&
+  unless ms.size == 65 && kernelModules.size == ms.size && ms.all isKernel &&
       isKernel `LeanKernel.Tags && isKernel `LeanKernel.Tubed do
     throwError "unexpected kernel modules {ms}"
   let missing ← uncoveredReaders env

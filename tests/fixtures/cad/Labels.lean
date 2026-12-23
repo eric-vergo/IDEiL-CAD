@@ -13,7 +13,7 @@ text that is not ASCII), a failure of the boundary at the whole term, an operati
 theorems linked to a solid or refused by the link check.
 -/
 set_option cad.timeout 600000 -- so that no message depends on how long leancad takes
-open LeanKernel Solid
+open LeanKernel Solid set_option cad.bounds false
 
 /-- The unit cube with a ball of radius 1 about its corner. -/
 def cubeAndBall : Solid := block (vec 0 0 0) (vec 1 1 1) ∪ ball (vec 0 0 0) 1

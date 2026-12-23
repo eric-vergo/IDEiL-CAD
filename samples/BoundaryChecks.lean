@@ -13,7 +13,7 @@ commands compare operations that leave a part open with a cut that supplies the 
 The last ones have a recipe with a mark, and terms that take the mark off or write one.
 -/
 
-open LeanKernel Solid
+open LeanKernel Solid set_option cad.bounds false
 
 namespace BoundaryChecks
 

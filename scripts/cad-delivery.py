@@ -50,7 +50,8 @@ RUNTIME = ["libleanshared.dylib", "libleanshared_1.dylib", "libleanshared_2.dyli
 KERNEL_MODULES = """Surd Interval Integral Val Surf Refusal Tol Trace Alg Along Tubed Curve Solid Bounds
 Brep Crossing Measure Checked Tags Ops Fit Step Skin Edit Knit Net Sweep Roll Touch Blend Carry Around
 Lofted Closed Loft Mould Thread Offset Ellipsoid Follow Round Plainer Bodies Pipe Cast Carried Spin Slide
-Draw"""
+Draw Held LoftBody LoftBuilt LoftCells LoftDraw LoftOutline LoftPair LoftShown NetMesh Patch PatchCell Tight
+TightGraph TightPoly TightWords"""
 KERNEL_NAMES = ["LeanKernel"] + ["LeanKernel/" + n for n in KERNEL_MODULES.split()]
 # CadView imports the umbrella module. Its camera also imports LeanKernel.Draw directly, the printer of
 # closed forms LeanKernel.Val, and the check of a recipe's numbers LeanKernel.Brep.
@@ -60,7 +61,7 @@ DATA_NAMES = ["CadView/" + n for n in ("Scene/Basic", "Scene/Format", "Cad/Exact
                                         "Cad/MeasureData")]
 CAD_NAMES = DATA_NAMES + ["CadView", "CadView/Cad", "CadView/Scene", "CadView/Scene/Encode",
                           "CadView/Scene/Decode"] + ["CadView/Cad/" + n for n in """
-Link Weaker Recheck Record MeasureBind MeasurePolicy MeasureParent MeasureMemo Source Start Dispatch Command Cast
+Link Weaker Recheck Record MeasureBind MeasurePolicy MeasureParent MeasureMemo Source Start Shown Dispatch Command Cast
 View
 Mesh/Chart Mesh/Curve Mesh/Crossing Mesh/Polygon Mesh/Surface Mesh/Face Mesh MeasurePin""".split()]
 # The sketcher with the command `#sketch`. It has no plugin.

@@ -53,10 +53,12 @@ private def inputs : CoreM Unit := do
   check "unknown constructor" ((request? (key.set! (key.size - 3) 255)).isNone)
   check "version" ((request? (key.set! 4 3)).isNone)
   check "different schema" ((request? (key.set! 4 1)).isNone)
-  let noted := Solid.note ⟨.rounded, []⟩ empty
+  let noted := Solid.note ⟨.rounded, [], []⟩ empty
   let some k := payload? { req with value := .ok noted } | throwError "note encoding"
-  check "unknown mark" ((request? (k.set! (k.size - 5) 3)).isNone)
-  let bad := Solid.note ⟨.exact, ["line\nbreak"]⟩ empty
+  -- the mark, no tags, no names of surfaces, and the recipe
+  check "mark" (k[k.size - 6]! == 1 && (request? (k.set! (k.size - 6) 2)).isSome)
+  check "unknown mark" ((request? (k.set! (k.size - 6) 3)).isNone)
+  let bad := Solid.note ⟨.exact, ["line\nbreak"], []⟩ empty
   check "tag text" ((payload? { req with value := .ok bad }).isNone)
   -- The last four bytes are the empty recipe. Each single-byte angle takes nine bytes.
   let row := key.size - 4 - 18
@@ -127,7 +129,7 @@ private def policy : CoreM Unit := do
       label == .approximate && weak.failure.map Failure.words ==
         some "Lean could not confirm that this recipe is the value of the term.")
     check "approximate text" (reportText label report ==
-      "volume about 24.000000: approximate\narea about 52.000000: approximate\n\
+      "volume about 24.000000, approximate\narea about 52.000000, approximate\n\
       boundary 6 plane faces, 12 edges, 8 vertices: approximate\nApproximate: the warnings say why.")
   let some altered := proposed? build 7 false c #[angle] | throwError "alternate"
   let .ok another ← (bindRequest b build 7 false term #[mkConst ``angle] altered).run

@@ -31,8 +31,10 @@ in the same way every definition of `LeanKernel` that the term names. The kernel
 check the original term against the entire quoted recipe. All attempts use the same remaining budget. The temporary declaration and
 the resulting environment are discarded. Each eligible closed angle has its own check at type
 `Rat`. A part used for localization requires the same check against that part. All these checks
-share a budget of 200,000,000 raw heartbeats on one task, with a recursion limit of 4,000 per
-kernel call. Cancellation propagates.
+share a budget of 40,000,000 raw heartbeats on one task (about 4 GB at the worst), with a recursion limit of 4,000 per
+kernel call, and end at the deadline of the command (`Budget.within`): a task sets the token that the
+kernel asks, at the deadline or when the command is cancelled. A check that is cut short confirms
+nothing.
 
 That equality concerns the inputs. It gives no theorem about volume, area or the meaning of a
 solid. It also cannot identify a running program. The caller must establish the origin of the
@@ -145,6 +147,12 @@ the leases one by one, and types in files while both engines and the worker chec
 The worker of the CAD view has no lease, because its `#cad` measures nothing. A scene and a
 picture have the version of the text that they show (`cad-worker.md`, "The supervisor").
 
+A request for bounds on the volume is the four bytes `CADB` and then the request for a report. The
+deadline of the attempt is the limit of the work, and the program writes what it has found shortly
+before it. The answer is `CADB`, the header of the request, and either two rational numbers, whether they
+are as close together as wanted and the number of cells looked at, or a sentence that says why there are
+no bounds (`boundsReplyFrame?`). Numbers too long for the format are rounded outward.
+
 ## Lifetime and use of results
 
 A verified host installs the command through `installCadBridge` in `Dispatch.lean` during
@@ -165,7 +173,7 @@ command whose lease ended says nothing. Loss of verification allows only
 an ordinary diagnostic. Importing `Command.lean` on its own supplies no authorization.
 
 `MeasureParent.lean` starts the program by its absolute path with a fresh environment and
-a private working directory. One calculation at a time can hold the process slot. The
+a private working directory. One calculation at a time can hold the process slot, and two of bounds have places of their own. The
 command checks for cancellation while waiting for the slot and while using the pipes.
 The supervising task reaps the program and joins the pipe tasks before releasing the slot.
 `MeasureMemo.lean` shares 32 MiB per import among the keys and data of ordinary evaluations,

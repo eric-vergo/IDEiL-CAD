@@ -1596,18 +1596,18 @@ class VerdictGroundTest(unittest.TestCase):
         _, client, other = self.drawings()
         app = self.start_with_messages([client, other], engine)
         app.send_keys("<F10>")
-        app.wait_for(r"Client\.lean:4:6 info: volume 24: exact, not proved", timeout=180)
+        app.wait_for(r"Client\.lean:4:6 info: volume 24, exact, not proved", timeout=180)
         app.wait_for(r"Client\.lean ✓✓", timeout=60)
         app.send_keys(NEXT_TAB)
         app.wait_for(r"Client\.lean:4:6 info: from the last check: volume 24: exact", timeout=30)
-        self.old_volume_has_words(app, 24, r"Other\.lean:4:6 info: volume 48: exact, not proved", 180)
+        self.old_volume_has_words(app, 24, r"Other\.lean:4:6 info: volume 48, exact, not proved", 180)
         self.write("Dimensions.lean", "def height : Nat := 5\n")
         self.assertEqual(self.build("Dimensions"), 0)
-        self.old_volume_has_words(app, 24, r"Other\.lean:4:6 info: volume 60: exact, not proved", 180)
+        self.old_volume_has_words(app, 24, r"Other\.lean:4:6 info: volume 60, exact, not proved", 180)
         led, _ = self.volume_rows(app, 24)
         self.assertEqual(len(led), 1, app.text())
         app.send_keys(NEXT_TAB)
-        self.old_volume_has_words(app, 24, r"Client\.lean:4:6 info: volume 30: exact, not proved", 180)
+        self.old_volume_has_words(app, 24, r"Client\.lean:4:6 info: volume 30, exact, not proved", 180)
 
     def test_old_volume_in_a_hidden_tab_supervised(self):
         """The supervised engine."""
@@ -1630,7 +1630,7 @@ class VerdictGroundTest(unittest.TestCase):
         app.send_keys("<Enter>")
         app.wait_for(r"#cad block.*volume 24: exact", timeout=180)
         app.send_keys("<F10>")
-        app.wait_for(r"Client\.lean:4:6 info: volume 24: exact, not proved", timeout=30)
+        app.wait_for(r"Client\.lean:4:6 info: volume 24, exact, not proved", timeout=30)
         app.wait_for(r"Client\.lean ✓✓", timeout=60)
         app.send_keys("<C-k>o")
         app.wait_for(r"Client\.lean:4:6 info: from the last check: volume 24: exact", timeout=30)
@@ -1648,7 +1648,7 @@ class VerdictGroundTest(unittest.TestCase):
         led, _ = self.volume_rows(app, 24)
         self.assertEqual(len(led), 2, app.text())
         app.send_keys("<C-k>o")
-        self.old_volume_has_words(app, 24, r"Client\.lean:4:6 info: volume 30: exact, not proved", 180)
+        self.old_volume_has_words(app, 24, r"Client\.lean:4:6 info: volume 30, exact, not proved", 180)
 
     def test_old_volume_in_the_other_group_supervised(self):
         """The supervised engine."""
@@ -1675,7 +1675,7 @@ class VerdictGroundTest(unittest.TestCase):
         app.wait_for(r"Client\.lean ✓", timeout=180)
         app.send_keys("<C-End>-- a comment<F10>")
         app.wait_for(r"Client\.lean\*", timeout=30)
-        app.wait_for(r"Client\.lean:4:6 info: volume 24: exact, not proved", timeout=60)
+        app.wait_for(r"Client\.lean:4:6 info: volume 24, exact, not proved", timeout=60)
 
         def build():
             """Gives `Dimensions` the height 5 and builds it, as in a terminal."""
@@ -1698,7 +1698,7 @@ class VerdictGroundTest(unittest.TestCase):
         # and the first command of the new check can give the new one, which has none yet)
         app.wait_for(r"(since this file was checked|not confirmed yet): volume (24|30)", timeout=60)
         os.unlink(closed)
-        errors = r"(?s)Client\.lean:4:6 info: volume 30: exact, not proved.*Client\.lean:5:\d+ error"
+        errors = r"(?s)Client\.lean:4:6 info: volume 30, exact, not proved.*Client\.lean:5:\d+ error"
         self.old_volume_has_words(app, 24, errors, 180)
         end = time.time() + 8
         while time.time() < end:
@@ -1764,7 +1764,7 @@ class VerdictGroundTest(unittest.TestCase):
         no_volume_for(0.5)
         app.send_keys("<F10>")
         for line, volume in ((8, 24), (9, 30)):
-            app.wait_for(r"Typed\.lean:%d:6 info: volume %d: exact, not proved" % (line, volume),
+            app.wait_for(r"Typed\.lean:%d:6 info: volume %d, exact, not proved" % (line, volume),
                          timeout=180)
         # (the label of a command that has no document, and its warning)
         self.assertNotRegex(app.text(), r"volume about|could not confirm the origin")

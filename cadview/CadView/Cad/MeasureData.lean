@@ -38,7 +38,7 @@ def maxReply : Nat := 1024 * 1024
 def maxAngles : Nat := 256
 
 /-- The exact kernel revision whose constructors and results this format represents. -/
-def kernelRevision : String := "a2dac09e2f4303bcd7347a283300dc3596771f6e"
+def kernelRevision : String := "ab4ed58f17ea1870505e04b2e1b28bd3df564752"
 
 /-- Data shared by equal measurements in the same build. The host supplies a 32-byte identity
 of the verified build. The identity is a key and cannot authenticate a program. -/
@@ -514,13 +514,14 @@ private def getOperand (d : Nat) : Get Refusal.Operand := do
   | _ => failure
 
 private def putRefusal (d : Nat) (r : Refusal) : Put Unit := do
-  let ⟨k, why, ops⟩ := r
+  let ⟨k, why, ops, operation⟩ := r
   putKind k
   putText why
   putList (putOperand d) ops
+  putOpt putText operation
 
 private def getRefusal (d : Nat) : Get Refusal := do
-  return ⟨← getKind, ← getText, ← getList (getOperand d)⟩
+  return ⟨← getKind, ← getText, ← getList (getOperand d), ← getOpt getText⟩
 
 private def putBox (b : Box) : Put Unit := do
   let ⟨(x, y, z), (u, v, w)⟩ := b
@@ -553,10 +554,11 @@ private def putSolid : Solid → Put Unit :=
     | .inter a b => emit 2; return [a, b]
     | .diff a b => emit 3; return [a, b]
     | .refused why => emit 4; putRefusal (d + 1) why; return []
-    | .note ⟨mark, tags⟩ child =>
+    | .note ⟨mark, tags, sides⟩ child =>
       emit 5
       putMark mark
       putList putText tags
+      putList (fun (a, names) => do putSurf (d + 1) a; putList putText names) sides
       return [child]) 0
 
 private def getSolid : Get Solid :=
@@ -570,7 +572,8 @@ private def getSolid : Get Solid :=
     | 3 => return .next fun a => .next fun b => .leaf (.diff a b)
     | 4 => return .leaf (.refused (← getRefusal (d + 1)))
     | 5 =>
-      let note : Note := ⟨← getMark, ← getList getText⟩
+      let note : Note := ⟨← getMark, ← getList getText,
+        ← getList (do return (← getSurf (d + 1), ← getList getText))⟩
       return .next fun child => .leaf (.note note child)
     | _ => failure) 0
 
@@ -814,25 +817,43 @@ private def envelopeBytes : Nat := 4 + attemptSize
 def payload? (r : Request) : Option ByteArray :=
   encode (maxRequest - envelopeBytes) (putRequest r)
 
+/-- The bytes of a recipe alone, `none` when it is too large. They are the proposal for a request
+(`proposed?`). -/
+def recipe? (result : Bool) (v : Res Solid) : Option ByteArray :=
+  encode maxRequest (putRecipe result v)
+
 /-- The ordinary outcome and a capped proposal. A refusal needs no proposal. -/
 structure Candidate where
   /-- The ordinary computation that the command already requested. -/
   outcome : Outcome
-  /-- Recipe bytes only, absent when the computation failed or the recipe is too large. -/
+  /-- Recipe bytes only, absent when a part was refused, when the report contradicts its bounds or
+  when the recipe is too large. After a failure of the boundary they serve its bounds. -/
   recipe : Option ByteArray
+
+/-- The bytes of the recipe of `v` when leancad can look for bounds on its volume. -/
+def boundable? (result : Bool) (v : Res Solid) : Option ByteArray := do
+  let .ok s := v | none
+  guard (s.no.isNone && (badNumber? s).isNone)
+  recipe? result v
 
 /-- Callback for the ordinary evaluation. Compute both results from one value. -/
 def capture (depth : Nat) (result : Bool) (v : Res Solid) : Candidate :=
   let outcome := measureRes depth v
   match outcome with
-  | .measured .. => ⟨outcome, encode maxRequest (putRecipe result v)⟩
-  | .refused .. | .failed .. | .contradicted .. => ⟨outcome, none⟩
+  | .measured .. => ⟨outcome, recipe? result v⟩
+  | .failed .. => ⟨outcome, if (v.toOption.bind badNumber?).isSome then none else recipe? result v⟩
+  | .refused .. | .contradicted .. => ⟨outcome, none⟩
+
+/-- The request for the recipe with the bytes `recipe` (`recipe?`). -/
+def proposedFor? (build : ByteArray) (depth : Nat) (result : Bool) (recipe : ByteArray)
+    (angles : Array Rat := #[]) : Option ByteArray := do
+  let v ← decode maxRequest recipe (getRecipe result)
+  payload? ⟨build, depth, result, v, angles⟩
 
 /-- Add the current options and ordered angles to a bounded proposal before the kernel check. -/
 def proposed? (build : ByteArray) (depth : Nat) (result : Bool) (c : Candidate)
     (angles : Array Rat) : Option ByteArray := do
-  let v ← decode maxRequest (← c.recipe) (getRecipe result)
-  payload? ⟨build, depth, result, v, angles⟩
+  proposedFor? build depth result (← c.recipe) angles
 
 /-- Read the complete bytes that will go to the measuring program. -/
 def request? (bytes : ByteArray) : Option Request :=
@@ -902,5 +923,76 @@ def replyOf? (a : Attempt) (r : Request) (bytes : ByteArray) : Option Reply := d
       guard ((← getFixed 2) == i && (← getRat) == r.angles[i]!)
       marks := marks.push (← getMark)
     return ⟨← getOutcome, marks⟩
+
+/-! ### Bounds on the volume
+
+A request for bounds is the request for a report with four bytes before it. The deadline of its
+attempt is the limit of the work: the program gives the bounds that it has found by then. -/
+
+/-- Tight bounds on a volume, or the reason why there are none. -/
+abbrev BoundsAnswer := Except String VolumeBounds
+
+/-- What the bounds may cost: as close together as `LeanKernel.Tight.Ask` wants them, with no limit
+of cells, since the caller stops by the clock, and with its limit of memory. -/
+def boundsAsk : Tight.Ask := { cells := 100000000 }
+
+/-- Bounds on the volume of the recipe `v`, by the work done until `stop` says so. A number that
+leancad's exact arithmetic does not cover gives none. -/
+def boundsUntil {m : Type → Type} [Monad m] (v : Res Solid) (stop : m Bool) : m BoundsAnswer := do
+  let .ok s := v | return .error "leancad refused the solid"
+  if let some why := badNumber? s then return .error why.why
+  match ← s.volumeWithinUntil stop boundsAsk with
+  | .ok a => return .ok { a with mark := s.exactness }
+  | .error why => return .error why.why
+
+private def boundsMark : ByteArray := "CADB".toUTF8
+
+/-- The frame that asks for bounds on the volume of the recipe in the payload `bytes`. -/
+def boundsFrame? (a : Attempt) (bytes : ByteArray) : Option ByteArray :=
+  frame? maxRequest a (boundsMark ++ bytes)
+
+/-- The request in the body of a frame that asks for bounds, `none` for any other body. -/
+def boundsRequest? (body : ByteArray) : Option Request := do
+  guard (body.extract 0 boundsMark.size == boundsMark)
+  request? (body.extract boundsMark.size body.size)
+
+-- Bounds that are too long for the format go outward to it, so that they hold still.
+private def putAnswer (a : Tight.Answer) : Put Unit := fun s =>
+  let put (lo hi : Rat) : Put Unit := do
+    putBounds (lo, hi)
+    putBool a.reached
+    putNat a.cells
+  ((put a.lo a.hi).run s).orElse fun _ =>
+    let (lo, hi) := outward 512 a.lo a.hi
+    (put lo hi).run s
+
+private def getAnswer : Get Tight.Answer := do
+  let (lo, hi) ← getBounds
+  return ⟨lo, hi, ← getBool, ← getNat⟩
+
+/-- Write the answer to the request `r` for bounds. -/
+def boundsReplyFrame? (a : Attempt) (r : Request) (answer : BoundsAnswer) : Option ByteArray := do
+  let b ← encode (maxReply - envelopeBytes) do
+    appendBytes boundsMark
+    putHeader r
+    match answer with
+    | .ok x => emit 1; putAnswer x.toAnswer
+    | .error why => emit 0; putText why
+  frame? maxReply a b
+
+/-- Check the answer to the request `r` for bounds of this attempt (as `replyOf?`). -/
+def boundsReplyOf? (a : Attempt) (r : Request) (bytes : ByteArray) : Option BoundsAnswer := do
+  let (attempt, b) ← unframe? maxReply bytes
+  guard (attempt == a)
+  decode maxReply b do
+    guard ((← takeBytes boundsMark.size) == boundsMark)
+    let (build, depth, result, count) ← getHeader
+    guard (build == r.build && depth == r.depth && result == r.result && count == r.angles.size)
+    match ← takeByte with
+    | 1 =>
+      let .ok s := r.value | failure
+      return .ok { (← getAnswer) with mark := s.exactness }
+    | 0 => return .error (← getText)
+    | _ => failure
 
 end CadView.Cad.Measure

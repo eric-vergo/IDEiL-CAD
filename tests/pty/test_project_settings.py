@@ -297,7 +297,7 @@ class InstalledAppTest(unittest.TestCase):
                 app.wait_for(r'\$ \S+/Contents/MacOS/cad-entry --lake \S+ build --no-ansi', timeout=60)
                 app.wait_for(r'Build: exit 0 in', timeout=600)
                 app.send_keys('<Esc><F10>')
-                app.wait_for(r'Client\.lean:4:6 info: volume 24: exact, not proved', timeout=180)
+                app.wait_for(r'Client\.lean:4:6 info: volume 24, exact, not proved', timeout=180)
                 self.assertNotIn('imports not built', app.text())
                 app.close()
         # One private Lake serves both projects.

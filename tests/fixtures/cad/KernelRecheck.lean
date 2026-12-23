@@ -20,7 +20,7 @@ checked as a safe definition. An opaque constant of Lake, a module of the toolch
 of Lean's own library, is approximate.
 -/
 
-open LeanKernel Solid
+open LeanKernel Solid set_option cad.bounds false
 
 set_option debug.skipKernelTC true in
 /-- A false statement, admitted without the kernel's check. -/

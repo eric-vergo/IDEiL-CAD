@@ -15,7 +15,7 @@ correctness of the measurement. No project instance, tactic or evaluation is use
 
 ## Main definitions
 
-* `CadView.Cad.Measure.Budget.start`: one budget for a command, including its parts.
+* `CadView.Cad.Measure.Budget.within`: one budget for a command, including its parts.
 * `CadView.Cad.Measure.bindRequest`: check a proposal and all its angle rows.
 
 ## Tags
@@ -149,8 +149,12 @@ private def kindQ : Refusal.Kind → Expr
   | .contradicted => mkConst ``Refusal.Kind.contradicted
 
 private def refusalQ (r : Refusal) : Expr :=
-  mkApp3 (mkConst ``Refusal.mk) (kindQ r.kind) (mkStrLit r.why)
-    (listQ (mkConst ``Refusal.Operand) operandQ r.operands)
+  let string := mkConst ``String
+  let operation := match r.operation with
+    | none => mkApp (mkConst ``Option.none [0]) string
+    | some op => mkApp2 (mkConst ``Option.some [0]) string (mkStrLit op)
+  mkApp4 (mkConst ``Refusal.mk) (kindQ r.kind) (mkStrLit r.why)
+    (listQ (mkConst ``Refusal.Operand) operandQ r.operands) operation
 
 private def cornerQ (p : Rat × Rat × Rat) : Expr :=
   let r := mkConst ``Rat
@@ -163,12 +167,17 @@ private def boxQ : Option Box → Expr
     mkApp2 (mkConst ``Option.some [0]) (mkConst ``Box) q
 
 private def noteQ (note : LeanKernel.Note) : Expr :=
-  let ⟨mark, tags⟩ := note
+  let ⟨mark, tags, sides⟩ := note
   let m := match mark with
     | .exact => mkConst ``Exactness.exact
     | .rounded => mkConst ``Exactness.rounded
     | .approximate => mkConst ``Exactness.approximate
-  mkApp2 (mkConst ``LeanKernel.Note.mk) m (listQ (mkConst ``String) mkStrLit tags)
+  let string := mkConst ``String
+  let names := listQ string mkStrLit
+  let surf := mkConst ``Surf
+  let many := mkApp (mkConst ``List [0]) string
+  mkApp3 (mkConst ``LeanKernel.Note.mk) m (names tags)
+    (listQ (prodQ surf many) (fun (s, l) => pairQ surf many (surfQ s) (names l)) sides)
 
 private def solidQ : Solid → Expr
   | .prim ss box =>
@@ -211,10 +220,14 @@ inductive Failure where
   | timeout
   /-- No complete, comparable reply arrived for these inputs. -/
   | reply
+  /-- The measuring program needed too much memory. -/
+  | memory
   deriving BEq
 
-/-- The limit in raw heartbeats shared by all equality checks of a command. -/
-def maxFuel : Nat := 200000000
+/-- The limit in raw heartbeats shared by all equality checks of a command. A raw heartbeat is one
+small allocation of Lean's kernel, so this limits its memory too: to about 4 GB at the worst.
+Lengths from an angle halved a few times need up to 20,000,000. -/
+def maxFuel : Nat := 40000000
 
 /-- A command-local allowance. Use it only on the task that created it. -/
 structure Budget where
@@ -222,11 +235,39 @@ structure Budget where
   private first : Nat
   private last : IO.Ref Nat
   private cap : Nat
+  private cut : IO.CancelToken
 
-/-- Start the allowance before decoding or quoting any of the proposed inputs. -/
-def Budget.start (cap : Nat := maxFuel) : BaseIO Budget := do
+/-- Cut the checks of the allowance when `deadline` has passed or `cancel?` is set. Lean's kernel
+asks one token, so a task watches both. -/
+private partial def Budget.watch (deadline : Nat) (cancel? : Option IO.CancelToken)
+    (cut : IO.CancelToken) (done : IO.Ref Bool) : BaseIO Unit := do
+  if ← done.get then return
+  let canceled ← match cancel? with
+    | some tk => tk.isSet
+    | none => pure false
+  if canceled || (← IO.monoMsNow) ≥ deadline then cut.set
+  else
+    IO.sleep 20
+    Budget.watch deadline cancel? cut done
+
+/-- Do `act` with an allowance, started before any of the proposed inputs is decoded or quoted. No
+check goes on after `deadline`, in milliseconds on the monotonic clock. -/
+def Budget.within {α : Type} (deadline : Nat) (act : Budget → CoreM α) (cap : Nat := maxFuel) :
+    CoreM α := do
   let n ← IO.getNumHeartbeats
-  return ⟨n, ← IO.mkRef n, min cap maxFuel⟩
+  let cut ← IO.CancelToken.new
+  let done ← IO.mkRef false
+  discard <| BaseIO.asTask (prio := .dedicated)
+    (Budget.watch deadline (← readThe Core.Context).cancelTk? cut done)
+  try act ⟨n, ← IO.mkRef n, min cap maxFuel, cut⟩ finally done.set true
+
+/-- As `Budget.within`, with no limit of time. -/
+def Budget.start (cap : Nat := maxFuel) : CoreM Budget := do
+  let n ← IO.getNumHeartbeats
+  let cut ← match (← readThe Core.Context).cancelTk? with
+    | some tk => pure tk
+    | none => IO.CancelToken.new
+  return ⟨n, ← IO.mkRef n, min cap maxFuel, cut⟩
 
 private abbrev Check := ExceptT Failure CoreM
 
@@ -235,9 +276,10 @@ private def fuel (b : Budget) : Check USize := do
   let n ← IO.getNumHeartbeats
   let prev ← b.last.get
   let left := b.cap - (n - b.first)
-  if n < prev || left == 0 || left ≥ USize.size then throwThe Failure .budget
+  if n < prev || left == 0 || n + left ≥ USize.size then throwThe Failure .budget
   b.last.set n
-  return left.toUSize
+  -- (the kernel compares its limit with the count of the whole thread)
+  return (n + left).toUSize
 
 -- Well-founded recursion in leancad's arithmetic on nested radicals has opaque
 -- termination evidence. Expose a bounded number of steps, using the very same
@@ -291,15 +333,16 @@ private def angleProof? (env : Environment) (ty e : Expr) (roots : Array Name) :
 
 private def accepts (b : Budget) (ty e q proof : Expr) (bad : Failure) : Check Bool := do
   let env := (← getEnv).toKernelEnv
-  let cancelTk? := (← readThe Core.Context).cancelTk?
   let decl := Declaration.thmDecl {
     name := freshCheckName env, levelParams := []
     type := mkApp3 (mkConst ``Eq [1]) ty e q
     value := proof }
   let remaining ← fuel b
-  let verdict := env.addDeclCore remaining 4000 decl cancelTk?
+  let verdict := env.addDeclCore remaining 4000 decl (some b.cut)
   if let .error .interrupted := verdict then
-    liftM (m := CoreM) (throw (.internal interruptExceptionId) : CoreM Unit)
+    -- the command itself was cancelled, or its time is over
+    Core.checkInterrupted
+    throwThe Failure .timeout
   discard <| fuel b
   match verdict with
   | .error .deterministicTimeout | .error .excessiveMemory | .error .deepRecursion =>
@@ -382,21 +425,30 @@ structure BoundRequest where
   bytes : ByteArray
   /-- The decoded inputs for reply validation. -/
   request : Request
+  private term : Expr
 
 /-- Check the outgoing bytes against the instantiated term and ordered closed angle arguments.
 Use the same budget to check any diagnostic part. A part must be checked against its own term.
-The checks add no declarations to the elaborator's environment. -/
+The checks add no declarations to the elaborator's environment. `known?` is an earlier result for
+the same environment: its recipe is not checked again for the same term. -/
 def bindRequest (b : Budget) (build : ByteArray) (depth : Nat) (result : Bool) (e : Expr)
-    (angles : Array Expr) (bytes : ByteArray) : ExceptT Failure CoreM BoundRequest := do
+    (angles : Array Expr) (bytes : ByteArray) (known? : Option BoundRequest := none) :
+    ExceptT Failure CoreM BoundRequest := do
+  if ← b.cut.isSet then
+    Core.checkInterrupted
+    throwThe Failure .timeout
   discard <| fuel b
   let some r := request? bytes | throwThe Failure .data
   unless r.build == build && depth == r.depth && result == r.result &&
       angles.size == r.angles.size do throwThe Failure .data
   let some (ty, q) := valueQ r | throwThe Failure .data
-  checkEq b ty e q .recipe
+  -- the same recipe was accepted for the same term by this command
+  let known := known?.any fun k => k.term == e && k.request.result == result &&
+    recipe? result k.request.value == recipe? result r.value
+  unless known do checkEq b ty e q .recipe
   for i in [:angles.size] do
     checkEq b (mkConst ``Rat) angles[i]! (ratQ r.angles[i]!) (.angle i)
   discard <| fuel b
-  return ⟨bytes, r⟩
+  return ⟨bytes, r, e⟩
 
 end CadView.Cad.Measure

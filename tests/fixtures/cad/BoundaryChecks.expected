@@ -1,34 +1,34 @@
-32:6-32:19 error: leancad did not build or measure the boundary of this solid: the solid is not shown to have an end. It is about a plane ((1, 0, 0) · x = 0).
-33:6-33:29 error: leancad refused this part: a solid slid that goes on without end
-34:6-34:32 error: leancad refused this part: a solid turned whole that goes on without end
-35:6-35:46 error: leancad refused this part: a solid turned that goes on without end
+32:6-32:19 error: leancad did not build or measure the boundary of this solid: the solid is not shown to have an end: no end is found for the part bounded by a plane ((1, 0, 0) · x = 0); cut it off, for instance by `∩` with a block. It is about a plane ((1, 0, 0) · x = 0).
+33:6-33:29 error: leancad refused this part: a solid slid that goes on without end; cut it off, for instance by `∩` with a block
+34:6-34:32 error: leancad refused this part: a solid turned whole that goes on without end; cut it off, for instance by `∩` with a block
+35:6-35:46 error: leancad refused this part: a solid turned that goes on without end; cut it off, for instance by `∩` with a block
 36:6-36:10 warning: Not exact here, so the values of this solid are approximate: BoundaryChecks.flat gives a part of the recipe a box by hand (LeanKernel.Solid.prim), and leancad measures that part by its box without checking that the box holds it.
-36:6-36:33 info: volume about 0.261799: approximate⏎area about 2.896119: approximate⏎boundary 1 cone face, 3 plane faces, 6 edges, 4 vertices: approximate⏎Approximate: the warnings say why.
-37:6-37:50 error: leancad refused this part: an outline that is not simple: its sides from (0, 0) to (2, 2) and from (2, 0) to (0, 1) meet
-38:6-38:48 error: leancad refused this part: an outline that reaches past the axis, to ρ below 0
-39:6-39:55 error: leancad refused this part: a turned conic whose numbers are not those of a surface of its kind
+36:6-36:33 info: volume about 0.261799, approximate⏎area about 2.896119, approximate⏎boundary 1 cone face, 3 plane faces, 6 edges, 4 vertices: approximate⏎Approximate: the warnings say why.
+37:6-37:50 error: leancad refused this part: an outline that crosses or touches itself: its sides from (0, 0) to (2, 2) and from (2, 0) to (0, 1) meet at (2/3, 2/3), and may meet only where one ends and the next starts
+38:6-38:48 error: leancad refused this part: an outline that reaches past the axis, to ρ below 0, at (-1, 0): ρ is the distance from the axis
+39:6-39:55 error: leancad refused this part: a turned conic whose numbers are not those of a surface of its kind: a size, a radius or a distance of 0 or less gives one
 40:6-40:66 error: leancad did not build or measure the boundary of this solid: a turned conic's face that reaches its axis is not measured. It is about a turned conic.
-41:6-41:17 error: leancad refused this part: a hull of points that span no solid: fewer than four, or all in one plane
+41:6-41:17 error: leancad refused this part: a hull of points that span no solid: fewer than four, or all in one plane; add a point off that plane
 42:6-42:19 error: leancad did not build or measure the boundary of the whole term at surfaces of this part: a plane ((1, 0, 0) · x = 0)
-42:6-42:30 error: leancad did not build or measure the boundary of this solid: the solid is not shown to have an end. It is about a plane ((1, 0, 0) · x = 0).
-43:6-46:22 error: leancad did not build or measure the boundary of this solid: the solid is not shown to have an end. It is about a sphere (about (0, 0, 0), r² = 1).
+42:6-42:30 error: leancad did not build or measure the boundary of this solid: the solid is not shown to have an end: no end is found for the part bounded by a plane ((1, 0, 0) · x = 0); cut it off, for instance by `∩` with a block. It is about a plane ((1, 0, 0) · x = 0).
+43:6-46:22 error: leancad did not build or measure the boundary of this solid: the solid is not shown to have an end: no end is found for the part bounded by a sphere (about (0, 0, 0), r² = 1); cut it off, for instance by `∩` with a block. It is about a sphere (about (0, 0, 0), r² = 1).
 43:48-43:56 error: leancad did not build or measure the boundary of the whole term at surfaces of this part: a sphere (about (0, 0, 0), r² = 1)
 53:6-53:12 warning: Not exact here, so the values of this solid are approximate: BoundaryChecks.capped uses LeanKernel.Solid.boxed, which bounds a solid by a box from the boundary that leancad found for the solid it is given, so the command keeps the weaker label even if the recipe is marked exact.
-53:6-53:12 info: volume about 31.415927: approximate⏎area about 69.115038: approximate⏎boundary 1 cylinder face, 2 plane faces, 2 edges, 0 vertices: approximate⏎Approximate: the warnings say why.
-58:6-58:11 info: volume 6: exact, not proved (about 6.000000: approximate)⏎area 22: exact, not proved (about 22.000000: approximate)⏎boundary 6 plane faces, 12 edges, 8 vertices: exact, not proved⏎Exact, not proved: closed forms from leancad's exact arithmetic. No proof checks them.
+53:6-53:12 info: volume about 31.415927, approximate⏎area about 69.115038, approximate⏎boundary 1 cylinder face, 2 plane faces, 2 edges, 0 vertices: approximate⏎Approximate: the warnings say why.
+58:6-58:11 info: volume 6, exact, not proved⏎area 22, exact, not proved⏎boundary 6 plane faces, 12 edges, 8 vertices: exact, not proved⏎Exact, not proved: closed forms from leancad's exact arithmetic, each with a decimal rounded to 6 places. No proof checks them.
 59:6-59:29 warning: Not exact here, so the values of this solid are approximate: leancad marks an input of this recipe as rounded.
-59:6-59:29 info: volume about 6.000000: approximate⏎area about 22.000000: approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
+59:6-59:29 info: volume about 6.000000, approximate⏎area about 22.000000, approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
 60:6-60:33 warning: Not exact here, so the values of this solid are approximate: leancad marks this recipe or its boundary as approximate.
-60:6-60:33 info: volume about 6.000000: approximate⏎area about 22.000000: approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
+60:6-60:33 info: volume about 6.000000, approximate⏎area about 22.000000, approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
 67:6-67:12 warning: Not exact here, so the values of this solid are approximate: leancad marks an input of this recipe as rounded; BoundaryChecks.tilted uses LeanKernel.degrees, which rounds an angle whose cosine and sine are not square roots to a nearby rational rotation, so the command keeps the weaker label even if the recipe is marked exact.
-67:6-67:12 info: volume about 6.000000: approximate⏎area about 22.000000: approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
+67:6-67:12 info: volume about 6.000000, approximate⏎area about 22.000000, approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
 68:6-68:28 warning: Not exact here, so the values of this solid are approximate: BoundaryChecks.tilted uses LeanKernel.degrees, which rounds an angle whose cosine and sine are not square roots to a nearby rational rotation, so the command keeps the weaker label even if the recipe is marked exact.
-68:6-68:28 info: volume about 6.000000: approximate⏎area about 22.000000: approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
+68:6-68:28 info: volume about 6.000000, approximate⏎area about 22.000000, approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
 69:6-69:32 warning: Not exact here, so the values of this solid are approximate: BoundaryChecks.tilted uses LeanKernel.degrees, which rounds an angle whose cosine and sine are not square roots to a nearby rational rotation, so the command keeps the weaker label even if the recipe is marked exact.
-69:6-69:32 info: volume about 6.000000: approximate⏎area about 22.000000: approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
+69:6-69:32 info: volume about 6.000000, approximate⏎area about 22.000000, approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
 70:6-72:18 warning: Not exact here, so the values of this solid are approximate: BoundaryChecks.tilted uses LeanKernel.degrees, which rounds an angle whose cosine and sine are not square roots to a nearby rational rotation, so the command keeps the weaker label even if the recipe is marked exact.
-70:6-72:18 info: volume about 6.000000: approximate⏎area about 22.000000: approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
+70:6-72:18 info: volume about 6.000000, approximate⏎area about 22.000000, approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
 73:6-73:79 warning: Not exact here, so the values of this solid are approximate: LeanKernel.Angle.ofDegrees uses LeanKernel.degrees, which rounds an angle whose cosine and sine are not square roots to a nearby rational rotation, so the command keeps the weaker label even if the recipe is marked exact.
-73:6-73:79 info: volume about 6.000000: approximate⏎area about 22.000000: approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
+73:6-73:79 info: volume about 6.000000, approximate⏎area about 22.000000, approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
 74:6-74:77 warning: Not exact here, so the values of this solid are approximate: leancad marks the angle 20 of LeanKernel.degrees rounded (LeanKernel.degreesExactness): degrees gives the cosine and sine of a nearby angle, so the values are exact only for a solid near this one; LeanKernel.degrees rounds an angle whose cosine and sine are not square roots to a nearby rational rotation, so the command keeps the weaker label even if the recipe is marked exact.
-74:6-74:77 info: volume about 6.000000: approximate⏎area about 22.000000: approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
+74:6-74:77 info: volume about 6.000000, approximate⏎area about 22.000000, approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.

@@ -376,6 +376,16 @@ of any word above.
   format, the label byte `exact` of a face or an edge (`docs/design/cad-scene-format.md`, "Labels").
   The CAD view reads no label from a scene: it shows every part of a scene as approximate, and never
   says "exact" (`docs/design/cad-view.md`, "Labels").
+- **guaranteed.** Two numbers that the volume lies between, written as one number with
+  a ±, computed by leancad from the recipe alone (`LeanKernel.Solid.volumeWithin`). Lean's kernel accepted the
+  recipe for the term, and the separate measuring program computed the numbers. Theorems of leancad cover that
+  calculation and the printed interval, with no condition that no program tests
+  (`LeanKernel.Solid.volumeWithinUntil_spec`, `volumeWithin_shown`; `cadview/CadView/Cad/Report.lean`
+  `boundsLabel`). It is a claim about the recipe as it is written down, so more words follow where the
+  recipe is marked rounded or approximate, or can hold rounded numbers (`boundsWords`). It still rests on
+  Lean, on the compiler and the libraries that made the program, on the code that writes and carries the
+  numbers, and on the machine that ran it. Where the recipe or the program is not
+  confirmed, the label is "computed bounds, not confirmed".
 - **approximate.** Everything else: every decimal (also the one beside an exact closed form), the
   values of a solid that fails either test, and every picture or mesh, a whole scene included. The
   warnings of `#cad` say why at the part of the term that made it so. Where it appears: the messages

@@ -26,7 +26,7 @@ named other code is not shown again once it names Lean's code, also when the att
 same value.
 -/
 
-open LeanKernel Solid
+open LeanKernel Solid set_option cad.bounds false
 
 /-! ## Lean's own index: exact, not proved -/
 

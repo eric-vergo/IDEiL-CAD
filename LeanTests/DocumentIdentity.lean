@@ -130,8 +130,8 @@ def shown (ms : Array String) (n : Nat) (auto : Bool) : Bool :=
 
 /-- The messages have the exact sizes of `block n`. -/
 def measured (ms : Array String) (n : Nat) : Bool :=
-  mentions ms s!"volume {6 * n}: exact, not proved" &&
-    mentions ms s!"area {12 + 10 * n}: exact, not proved"
+  mentions ms s!"volume {6 * n}, exact, not proved" &&
+    mentions ms s!"area {12 + 10 * n}, exact, not proved"
 
 /-! ## 1. Paths -/
 

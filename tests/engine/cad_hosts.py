@@ -86,20 +86,20 @@ def run(cwd, *args, env=None, status=0):
 def exact(text, height=4):
     """Require both exact numbers, once each, with the edited dimensions."""
     for part, number in (("volume", 6 * height), ("area", 12 + 10 * height)):
-        if text.count(f"{part} {number}: exact, not proved") != 1:
+        if text.count(f"{part} {number}, exact, not proved") != 1:
             raise AssertionError(text)
 
 
 def approx(text):
     """An ordinary result needs both the weaker mark and the reason."""
-    if "could not confirm the origin" not in text or ": approximate" not in text or "exact, not proved" in text:
+    if "could not confirm the origin" not in text or ", approximate" not in text or "exact, not proved" in text:
         raise AssertionError(text)
 
 
 def compilation(text):
     """A log may outlive its inputs, even if another tool prints only the value."""
     for item in ("volume ", "area ", "boundary "):
-        rows = [line for line in text.splitlines() if item in line]
+        rows = [line for line in text.splitlines() if item in line and not line.startswith("Guaranteed: ")]
         assert len(rows) == 1 and rows[0].endswith("(at compilation)"), text
     assert "Stock Lake with --old can show it after inputs change." in text, text
 
@@ -281,11 +281,12 @@ def profiles(work, stage):
             if i == 4:
                 assert "Replayed " + name in out, out
             if name == "Angles":
-                assert out.count("volume 24: exact, not proved") == 2, out
+                assert out.count("volume 24, exact, not proved") == 2, out
                 exact(out, 5)
                 exact(out, 8)
-                assert "volume 1: exact, not proved" in out and "marks the angle 20" in out, out
-                assert "volume about 0.181985: approximate" in out and "has not finished" not in out, out
+                assert "volume 1, exact, not proved" in out and "marks the angle 20" in out, out
+                assert re.search(r"volume 0\.18198\d+ ± 0\.0\d+, guaranteed, for a recipe marked rounded( \(at compilation\))?\n", out), out
+                assert "has not finished" not in out, out
             elif name == "Controls":
                 assert "CAD measurement controls passed" in out, out
             else:
@@ -362,7 +363,7 @@ def lake_replay(work, stage):
     for argv in (("env", "lean", "Sample.lean"), ("build", "--old", "Sample"), ("build", "Sample")):
         out = run(work, lake, *argv)
         approx(out)
-        assert "volume about 24.000000:" in out and "area about 52.000000:" in out, out
+        assert "volume about 24.000000, approximate" in out and "area about 52.000000, approximate" in out, out
     for item in ("CadView.olean", "CadView"):
         (modules / item).rename(work / item)
     exact(run(work, lake, "env", "lean", "Sample.lean"))
@@ -409,7 +410,7 @@ def query_replay(work, stage):
             for argv in (("env", "lean", client), ("query-kind", target, "--old")):
                 out = run(project, lake, *argv)
                 approx(out)
-                assert "volume about 36.000000:" in out and "area about 72.000000:" in out, out
+                assert "volume about 36.000000, approximate" in out and "area about 72.000000, approximate" in out, out
                 assert "Replayed Client" not in out, out
             for item in (root, root + ".olean"):
                 (modules / item).rename(project / (item + target))
@@ -1188,7 +1189,7 @@ def project_settings(work, stage, terminal, build):
                 exact(out)
             else:
                 assert not any(s in out for s in ("volume 24", "area 52", "exact, not proved",
-                                                  ": approximate")), out
+                                                  ", approximate", " ± ")), out
                 assert expected in out, out
             if stale:
                 assert "project:" in out and "not applied" in out, out
@@ -1548,7 +1549,7 @@ def worker(build, work, tc, shared, plugin, dynamic=False, cad=False, project_fi
                 for seq in (2, 3, 4):
                     out = idle(seq)
                     approx(out)
-                    assert "volume about 30.000000:" in out and "area about 62.000000:" in out, out
+                    assert "volume about 30.000000, approximate" in out and "area about 62.000000, approximate" in out, out
                     assert ask("loadedLibs")["libs"]["paths"] == extras + [str(kernel), str(view)]
                     if seq == 2:
                         ask(dict(update=dict(version=1, text=text + "\n")))
@@ -1577,7 +1578,7 @@ def worker(build, work, tc, shared, plugin, dynamic=False, cad=False, project_fi
             ask(dict(update=dict(version=2, text=base + BLOCK.format(6))))
             output = idle(3 + offset)
             exact(output, 6)
-            assert "volume 42:" not in output, output
+            assert "volume 42" not in output, output
             ask(dict(openDoc=dict(path=str(work / "Other.lean"), text="import LeanKernel\n")))
             assert idle(4 + offset) == "", last
             ask(dict(openDoc=dict(path=path, text=text)))
@@ -1662,7 +1663,7 @@ def said(result):
 
 def measured(text):
     """Every volume and area that a text reports, with its number and label."""
-    rows = re.findall(r"\b(volume|area)(?: about)? ([0-9]+(?:\.[0-9]+)?): (exact, not proved|approximate)", text)
+    rows = re.findall(r"\b(volume|area)(?: about)? ([0-9]+(?:\.[0-9]+)?), (exact, not proved|approximate)", text)
     return sorted((part, float(number), label) for part, number, label in rows)
 
 
