@@ -292,9 +292,9 @@ themselves, under the value, and the value stays. -/
 def bounds (check : Check) : IO Unit := do
   let ring := "import CadView\nopen LeanKernel Solid\n#cad ring (vec 0 0 0) (vec 0 0 1) 2 (1 / 2)\n"
   eachDesk "" ring fun d => do
-    let read : IO String := return "\n".intercalate
-      ((← d.eng.diagnostics).map (·.message)).toList
-    let first := "\n".intercalate (← settled d.eng).toList
+    let joined (ms : Array String) : String := "\n".intercalate ms.toList
+    let read : IO String := return joined ((← d.eng.diagnostics).map (·.message))
+    let first := joined (← settled d.eng)
     check s!"{d.kind}: the exact volume does not wait for its bounds"
       (first.contains "volume π² = 9.869604, exact, not proved" &&
         first.contains "bounds on it are being computed") first
