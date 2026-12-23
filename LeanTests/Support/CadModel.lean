@@ -29,10 +29,11 @@ private def facesAt (s : Shape) (p : Vec3) : Array Nat :=
       let (a, b, c) := Pick.corners s (f.firstTri + k)
       at_ a || at_ b || at_ c
 
-/-- `s` with the kind of each face, told by its triangles, and the faces of each edge: those with a
-corner at each of three points of it. -/
+/-- `s` with the kind of each face, told by its triangles when it has any, and the faces of each
+edge: those with a corner at each of three points of it. -/
 def withParts (s : Shape) : Shape := Id.run do
   let faces := s.faces.map fun f =>
+    if f.triCount == 0 then f else
     { f with surface := if V.norm (s.faceMiddle f).2 > 0.99 then "plane" else "cylinder" }
   let mut edgeParts := #[]
   for i in [0:s.edgeParts.size] do
