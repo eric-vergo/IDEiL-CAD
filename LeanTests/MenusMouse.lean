@@ -115,7 +115,9 @@ def exempt : Array (Command × String) := #[
   (.blueprintScaffold, "palette; it writes a new folder, from the generated site it reads"),
   (.blueprintMigrateComparator, "palette; a refused generation's message line names it"),
   (.changeEol, "palette; the status bar's LF / CRLF item (VS Code has no menu entry for it)"),
-  (.cadRing 0, "mouse"), (.cadRing 1, "mouse"), (.cadRing 2, "mouse")]
+  (.cadRing 0, "mouse"), (.cadRing 1, "mouse"), (.cadRing 2, "mouse")] ++
+  -- the parts of the CAD view that are not complete (`Cad.Ready`)
+  (Command.all.filter fun c => c.hidden && (c.isCadSelect || c.isCadSketch)).map (·, "hidden")
 
 private def part1 (check : Check) : IO Unit := do
   -- 1. the bar and the tree
