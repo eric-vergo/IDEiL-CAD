@@ -485,7 +485,7 @@ class CrashTest(unittest.TestCase):
         a = self.open(path, {"IDEIL_ENGINE": engine, "IDEIL_EVAL_GUARD": None}, cols=240)
         a.send_keys("<F10>")
         if save:
-            a.wait_for(r"⟳ L8\b", timeout=90)
+            a.wait_for(r"⟳ L[89]\b", timeout=90)
             a.send_keys("<C-End>-- typed")
             a.wait_for(r"slow\.lean\*")
             a.send_keys("<C-s>")

@@ -606,6 +606,8 @@ almost no CPU, for any load of the machine, so its total never grows.
 leancad can continue to compute a solid after its `#cad` stopped waiting. The worker counts these
 computations ({name}`Ideil.Engine.Computing`). While one of them is for a solid of the present text,
 the rule does not replace the worker, because a new worker would start the same computation again.
+When such a computation ends, the engine elaborates the same text again from that `#cad` on
+({name}`Ideil.Engine.Embedded.cutFrom?`). Thus the number comes by itself.
 This also applies when you type around the solid: the computation goes on for the new text, and
 leancad computes the solid one time. When the text no longer has the solid, the rule replaces the
 worker.

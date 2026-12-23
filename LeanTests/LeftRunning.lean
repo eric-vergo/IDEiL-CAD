@@ -18,8 +18,8 @@ IDEiL does then (`docs/design/cad-command.md`, "Cost"):
    command of the present text, and its number comes when this command is elaborated again. It is
    not computed two times.
 3. **Nobody types** (`itself`): the number comes by itself when the computation has ended, and until
-   then the message says that the solid is still being measured. After an edit only the number of the
-   new text comes.
+   then the message says that the solid is still being measured. After an edit only the number of
+   the new text comes.
 4. **The end of a command** (`gone`, `untrusted`): an edit, a restart, another import, another file
    and the end of trust, while a command waits for a computation that another one started. No number
    of the text, the import or the document before is shown.
@@ -385,7 +385,8 @@ def program (check : Check) : IO Unit := do
 /-- Every check. -/
 def run (check : Check) : IO Unit := do
   runParts decl_name% check
-    [("engines", engines), ("typed", typed), ("itself", itself), ("gone", gone), ("untrusted", untrusted)]
+    [("engines", engines), ("typed", typed), ("itself", itself), ("gone", gone),
+      ("untrusted", untrusted)]
   program check
 
 end LeanTests.LeftRunning
