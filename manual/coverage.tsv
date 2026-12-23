@@ -805,10 +805,6 @@ behaviour	Triangles with a stated bound for a solid's boundary	arch-project-cad-
 behaviour	The deviation of a scene	arch-project-cad-worker
 behaviour	A scene names its parts	arch-project-cad-worker
 behaviour	The layers of the CAD view	cad-view
-behaviour	`@[cad_proves s]` links a theorem to a solid	marks
-behaviour	`#cad` gives bounds on the volume	marks-editor
-behaviour	`#cad` waits for leancad	marks
-behaviour	`#cad` takes a loft	cad-view
 behaviour	A Lean file on the screen beside a focused tab	cad-view
 behaviour	After the line of a `#cad` that has a warning	diagnostics
 behaviour	`@[cad_proves s]` links a theorem to a solid	cad-linked

@@ -44,7 +44,11 @@ tag := "api-Ideil.Project.CadWorker-types"
 
 {apiDecl Ideil.Project.CadWorker.DocVersion}
 
+{apiDecl Ideil.Project.CadWorker.Loading}
+
 {apiDecl Ideil.Project.CadWorker.Session}
+
+{apiDecl Ideil.Project.CadWorker.Progress}
 
 {apiDecl Ideil.Project.CadWorker.NotReady}
 
@@ -110,6 +114,14 @@ tag := "api-Ideil.Project.CadWorker-defs"
 {apiDecl Ideil.Project.CadWorker.missingText}
 
 {apiDecl Ideil.Project.CadWorker.lateText}
+
+{apiDecl Ideil.Project.CadWorker.importPlan}
+
+{apiDecl Ideil.Project.CadWorker.Progress.look}
+
+{apiDecl Ideil.Project.CadWorker.stillText}
+
+{apiDecl Ideil.Project.CadWorker.longImportText}
 
 {apiDecl Ideil.Project.CadWorker.closedText}
 

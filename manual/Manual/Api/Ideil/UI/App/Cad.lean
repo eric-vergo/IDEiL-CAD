@@ -61,6 +61,8 @@ tag := "api-Ideil.UI.App.Cad-defs"
 
 {apiDecl Ideil.UI.App.Cad.outdated}
 
+{apiDecl Ideil.UI.App.Cad.loadingNow}
+
 {apiDecl Ideil.UI.App.Cad.sync}
 
 {apiDecl Ideil.UI.App.Cad.closeAll}
