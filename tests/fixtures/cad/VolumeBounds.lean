@@ -545,7 +545,9 @@ def slow : Solid := ring (vec 0 0 0) (vec 0 0 1) 3 1 ∪
 -- take the place of the comparison: here its warning shows that it was made.
 open Lean Elab Command in
 run_cmd do
-  for ms in [100, 200, 400, 800, 1600, 3200, 6400, 12800] do
+  -- the whole numbers before and after the sign of the printed bounds
+  let whole := fun (t : String) => ((t.takeWhile Char.isDigit).toString.toNat?).getD 0
+  let run := fun (ms : Nat) => do
     let before := (← get).messages
     modify ({ · with messages := {} })
     withScope (fun s => { s with
@@ -553,12 +555,20 @@ run_cmd do
       elabCommand (← `(command| #cad slow))
     let said ← (← get).messages.toList.mapM (·.data.toString)
     modify ({ · with messages := before })
-    -- the whole numbers before and after the sign of the printed bounds
-    let whole := fun (t : String) => ((t.takeWhile Char.isDigit).toString.toNat?).getD 0
+    return said
+  for ms in [100, 200, 400, 800, 1600, 3200, 6400, 12800] do
+    let mut said ← run ms
+    -- the editor shows the value first; the bounds are there when their time is over
+    if said.any (·.contains "are being computed") then
+      IO.sleep (ms + 1000).toUInt32
+      said ← run ms
     let some text := said.find? fun t => (t.splitOn "\n").any (·.startsWith "area ") | continue
-    let [x, y] := (((text.splitOn "confirmed: ").getD 1 "").splitOn " ± ") | continue
+    -- the bounds stand beside the value, or in its place once Lean has checked them
+    let shown := if (text.splitOn "confirmed: ").length == 2 then
+      (text.splitOn "confirmed: ").getD 1 "" else (text.dropPrefix "volume ").toString
+    let [x, y] := shown.splitOn " ± " | continue
     if whole y * 50 > whole x then
       unless said.any fun t => (t.splitOn "was not compared with bounds:").length == 2 do
         throwError "with a limit of {ms} ms: {said}"
       return
-  throwError "no limit gave wide bounds beside a value"
+  throwError "no limit gave wide bounds"
