@@ -16,7 +16,7 @@ theorem about the set changes no label is tested by `#label`: the messages about
 are those of its recipe.
 -/
 
-open Lean Elab Command Metric Set LeanKernel
+open Lean Elab Command Metric Set LeanKernel SpaceView
 
 namespace SetCases
 
@@ -105,7 +105,8 @@ noncomputable abbrev disc : Set Space := solidCylinder (0 : Space) !₂[0, 0, 1]
   never "this set is" "Claimed" in
 #cad (closedBall (0 : Space) Real.pi)
 
-#says "Proved: this set lies between the two solids shown." never "this set is" "Claimed" in
+#says "Proved: this set lies between the two solids shown." never "this set is" "Claimed"
+  "Not exact here" in
 #cad quarticBall
 
 /-! ### Sets that are not shown -/
@@ -165,6 +166,78 @@ instance byForgery : Representable huge := ⟨.ball (vec 0 0 0) 1, forged⟩
 #says "Claimed, not proved: this set is the solid shown." "Lean's kernel does not accept" never
   "Proved:" in
 #cad huge
+
+/-! The theorem holds, and compiled code runs another solid than that of the theorem. -/
+
+/-- The ball of radius two. -/
+def two : Solid := .ball (vec 0 0 0) 2
+
+/-- The ball of radius one, run as that of radius two. -/
+@[implemented_by two] def one : Solid := .ball (vec 0 0 0) 1
+
+/-- The unit ball, by a recipe that is run as another one. -/
+noncomputable def swapped : Set Space := closedBall 0 1
+
+instance bySwap : Representable swapped :=
+  ⟨one, Representable.represents (A := closedBall (0 : Space) 1)⟩
+
+#says "Claimed, not proved: this set is the solid shown." "one is run as" "implemented_by"
+  "need not be the solid of the theorem" never "Proved:" in
+#cad swapped
+
+/-- The number two. -/
+def rTwo : Surd := 2
+
+/-- The number one, run as two. -/
+@[implemented_by rTwo] def rOne : Surd := 1
+
+/-- The unit ball, by a recipe with a number that is run as another one. -/
+noncomputable def resized : Set Space := closedBall 0 1
+
+instance byNumber : Representable resized :=
+  ⟨.ball (vec 0 0 0) rOne, Representable.represents (A := closedBall (0 : Space) 1)⟩
+
+#says "Claimed, not proved: this set is the solid shown." "rOne is run as" never "Proved:" in
+#cad resized
+
+/-- The number one, by a definition that uses `rOne`. -/
+def rMid : Surd := rOne
+
+/-- The unit ball, with the other code one definition further down. -/
+noncomputable def deeper : Set Space := closedBall 0 1
+
+instance byDepth : Representable deeper :=
+  ⟨.ball (vec 0 0 0) rMid, Representable.represents (A := closedBall (0 : Space) 1)⟩
+
+#says "Claimed, not proved: this set is the solid shown." "rOne is run as" never "Proved:" in
+#cad deeper
+
+/-- The unit ball between two solids, of which the inner one is run as another one. -/
+noncomputable def innerSwap : Set Space := closedBall 0 1
+
+/-- The unit ball between two solids, of which the outer one is run as another one. -/
+noncomputable def outerSwap : Set Space := closedBall 0 1
+
+/-- The unit ball lies between itself and itself. -/
+theorem unit_sandwiches :
+    (Solid.ball (vec 0 0 0) 1).Sandwiches (.ball (vec 0 0 0) 1) (closedBall (0 : Space) 1) :=
+  (Between.ofBall (0 : Space) 1 1 1 (by norm_num) (by norm_num) (by norm_num)).sandwiches
+
+instance : Between innerSwap := ⟨one, .ball (vec 0 0 0) 1, unit_sandwiches⟩
+
+instance : Between outerSwap := ⟨.ball (vec 0 0 0) 1, one, unit_sandwiches⟩
+
+#says "Claimed, not proved: this set lies between the two solids shown." "one is run as" never
+  "Proved:" in
+#cad innerSwap
+
+#says "Claimed, not proved: this set lies between the two solids shown." "one is run as" never
+  "Proved:" in
+#cad outerSwap
+
+#says "Claimed, not proved: this set is the solid shown." "cad.scanBudget" never "Proved:" in
+set_option cad.scanBudget 1 in
+#cad (closedBall (0 : Space) 1)
 
 end Wrong
 

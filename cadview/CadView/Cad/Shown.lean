@@ -25,7 +25,11 @@ keeps it as a theorem of the file. The word "proved" stands before it only when 
   the same name does not pass;
 * the theorem rests on Lean's three standard axioms and no other, so not on `sorry`;
 * Lean's kernel accepts it again, with everything that it uses outside Lean's own library, leancad
-  and Mathlib (`CadView.Cad.recheck`). Mathlib is taken as it was built, and the message says so.
+  and Mathlib (`CadView.Cad.recheck`). Mathlib is taken as it was built, and the message says so;
+* no scan of a solid of the claim finds code that need not compute the value of a constant in Lean's
+  logic (`CadView.Cad.otherSolid?`). The theorem is about the recipe in Lean's logic, and the solid
+  that is shown comes from compiled code: with an `implemented_by` in the recipe, for example, the
+  two can be different solids.
 
 Else the claim is shown as a claim, with the reason. The claim is a message of its own. The values
 of the solid and their labels are those that the same solid gets by itself, and nothing here
@@ -36,6 +40,7 @@ computes for the recipe.
 
 * `CadView.Cad.Claim`: what a library gives.
 * `CadView.Cad.Shower`, the attribute `cad_shows`: how it gives it.
+* `CadView.Cad.otherSolid?`: whether compiled code can show another solid than that of the theorem.
 * `CadView.Cad.Standing`, `CadView.Cad.judge`: whether the claim is proved.
 * `CadView.Cad.shownBy?`: the solids of a term, with the claim reported.
 
@@ -179,6 +184,24 @@ def builtMathlib (env : Environment) : Std.HashSet Name :=
   let ms := mathlibOf env
   if modulesDigest ms == knownMathlib then ms else {}
 
+/-- Why the solid that compiled code computes for the closed recipe `e` need not be the value of `e`
+in Lean's logic, or `none`: the scan of `e` (`CadView.Cad.scan`) stops at `budget`, finds a constant
+that is run as other code (`CadView.Cad.Scan.otherCode`), or meets a proof on which the code relies
+and which rests on `sorry` or on an axiom that is not one of Lean's three (`unprovedProofs`; the
+lemma of a replacement by `@[csimp]` is one). A box or a surface given by hand is no such reason:
+it is a part of the recipe. -/
+def otherSolid? (e : Expr) (budget : Nat) : MetaM (Option String) := do
+  let s ← scan (← getEnv) e budget (forms := ← csimpForms)
+  let tail := "so the solid shown need not be the solid of the theorem"
+  unless s.complete do
+    return some s!"the scan of the code of a solid stopped at its budget of {budget} constants \
+      (cad.scanBudget), {tail}"
+  if let some w := s.otherCode[0]? then return some s!"{userName w.name} {w.why}, {tail}"
+  if let some (c, _) := (← unprovedProofs s)[0]? then
+    return some s!"the code of a solid relies on {userName c}, which is not proved from Lean's \
+      three standard axioms, {tail}"
+  return none
+
 /-- What can be said of a claim. -/
 inductive Standing where
   /-- The theorem is proved, as the module docstring says. -/
@@ -187,8 +210,9 @@ inductive Standing where
   | claimed (why : String)
   deriving Inhabited, BEq
 
-/-- Whether the theorem `thm` of the claim `c` is proved. -/
-def judge (c : Claim) (thm : Name) (budget : Nat) : CoreM Standing := do
+/-- Whether the theorem `thm` of the claim `c` is proved, of the solids that are shown. The scan of
+each solid looks at no more than `scanBudget` constants. -/
+def judge (c : Claim) (thm : Name) (budget scanBudget : Nat) : MetaM Standing := do
   let env ← getEnv
   let known := knownMeanings.find? (·.1 == c.relation)
   unless known.isSome && meaningDigest env c.relation == known.map (·.2) do
@@ -205,6 +229,8 @@ def judge (c : Claim) (thm : Name) (budget : Nat) : CoreM Standing := do
   if let some f := faults[0]? then
     let more := if faults.size > 1 then s!" (and {faults.size - 1} more)" else ""
     return .claimed s!"{faultText f}{more}"
+  for s in c.solids do
+    if let some why ← otherSolid? s scanBudget then return .claimed why
   return .proved
 where
   /-- Why Lean's kernel did not accept the theorem again. -/
@@ -241,9 +267,10 @@ def Claim.words (c : Claim) (standing : Standing) (thm : Name) (statement : Stri
 
 /-- The solids by which a library shows the closed term `A`, which has no type of solids, each
 with the words that stand before its values; `none` when no library shows terms of its type. With
-`say` the claim is judged and reported at `t`, under the name `thm` for its theorem. A library
-that gives what is no solid or no proof is an error. -/
-def shownBy? (t : Syntax) (A : Expr) (thm : Name) (say : Bool) :
+`say` the claim is judged and reported at `t`, under the name `thm` for its theorem, with
+`scanBudget` for the scan of each solid. A library that gives what is no solid or no proof is an
+error. -/
+def shownBy? (t : Syntax) (A : Expr) (thm : Name) (say : Bool) (scanBudget : Nat) :
     TermElabM (Option (Array (Expr × Option String))) := do
   for n in showers.getState (← getEnv) do
     let some c ← withRef t ((← shower n) A) | continue
@@ -262,7 +289,7 @@ def shownBy? (t : Syntax) (A : Expr) (thm : Name) (say : Bool) :
         of{indentExpr statement}"
     addDecl (.thmDecl { name := thm, levelParams := [], type := statement, value := proof })
     if say then
-      let standing ← judge c thm (cad.claimBudget.get (← getOptions))
+      let standing ← judge c thm (cad.claimBudget.get (← getOptions)) scanBudget
       logInfoAt t (c.words standing thm (← ppExpr statement).pretty)
     return some <| match c with
       | .is s _ => #[(s, none)]

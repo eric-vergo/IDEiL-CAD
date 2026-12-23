@@ -336,7 +336,8 @@ of any word above.
   set of Mathlib is the solid shown, or lies between the two solids shown (`cadview/CadView/Cad/Shown.lean`
   `judge`). `#cad` adds the statement to the file as a theorem and says "Proved:" when it rests on Lean's
   three standard axioms alone and Lean's kernel accepts it again, with Lean's library, leancad's kernel
-  and Mathlib taken as built. Else it says "Claimed, not proved:" with the reason. The message says that
+  and Mathlib taken as built, and the scan of the recipe finds no compiled code that need not compute
+  the value of a constant (`implemented_by`, for example). Else it says "Claimed, not proved:" with the reason. The message says that
   it is not about the volume and the area.
 - **exact, not proved.** A closed form from leancad's exact arithmetic (`4 - 1/16·π`) that no proof
   checks. It requires live authorization from a verified host. Lean's kernel must accept

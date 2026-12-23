@@ -270,8 +270,11 @@ Two further conditions apply to the label. Both reports must pass the first one.
    `_u` or `_U` and their code), `_` and the name mangled, so `_foo` in the package `cadview`
    and `foo` in a package `cadview_` share `lp_cadview___foo`. A symbol that a constant of any
    package shares with one of a package of the list begins with that package's prefix, so the
-   rule reaches every such constant; a project in a package whose symbols begin so (`cadview_`,
-   `cadview_extra`, `cadview-tools`) gets the weaker label for all its constants. A symbol
+   rule reaches every such constant; a project in a package whose symbols can be such ones
+   (`cadview_`, `cadview-tools`) gets the weaker label for all its constants. A mangled name begins
+   with a letter, a digit, `__`, `_x`, `_u` or `_U` (`beginsName`), so a symbol that goes on
+   otherwise after the prefix is none of that package's: those of the packages `cadview_extra` and
+   `leancad_proofs` (`lp_leancad__proofs_…`) are free. A symbol
    without a package names one name only (Lean's mangling of a name has an inverse,
    `Name.demangle`). A test reads every symbol of compiled Lean code in the programs and
    libraries (below), and fails on a symbol of a package that begins with no prefix of the list,
@@ -899,7 +902,11 @@ recipes the values come after the words "The inner solid:" and "The outer solid:
 The claim begins with "Proved:" only when the relation is the one of leancad's proofs, by its digest
 (`knownMeanings`), leancad's kernel is the one of this library, the theorem rests on Lean's three
 standard axioms alone, and Lean's kernel accepts it again with everything that it uses outside Lean's
-library, leancad's kernel and Mathlib (`judge`). Else it begins with "Claimed, not proved:" and says why.
+library, leancad's kernel and Mathlib (`judge`). The theorem is about the recipe in Lean's logic, and
+the solid that is shown comes from compiled code. So the scan of each recipe must also find no code
+that need not compute the value of a constant (`otherSolid?`: `implemented_by`, `extern`, `export`, an
+initialization, a `partial` or opaque definition, a lemma of a replacement that is not proved), and it
+must not stop at `cad.scanBudget`. Else it begins with "Claimed, not proved:" and says why.
 
 ## The record for other tools
 
@@ -1459,7 +1466,7 @@ matter of the lane `cad`.
     not read back as a name, and on a name that a file can declare under one of them (a constant
     that `import CadView` does not hold, the compiler's own parts cut off) that `heldUnder?`
     leaves exact; it first reads planted symbols (`_foo` of `cadview`, the private `le32` of
-    CadView, packages `ideil_extra` and `ideil-tools`, Lake's `zpad`: passed; packages
+    CadView, a package `ideil-tools`, Lake's `zpad`: passed; packages `ideil_extra`,
     `cadviewx` and `mathlib`, a symbol that does not read back, a free name: reported);
   - `imported/`: modules of a project built by stock `lean`, with files that import them, in the
     verified private `lean`: a bound admitted without the kernel's check, which the kernel checks

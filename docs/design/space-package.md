@@ -77,7 +77,11 @@ only when all of these hold (`CadView.Cad.judge`):
   library, leancad's kernel and Mathlib (`CadView.Cad.recheck`). A declaration that was put into the file
   past the kernel is refused here. The modules of Mathlib that are taken as they were built are those
   that `SpaceView` imports, and `cadview/` holds a digest of their names (`CadView.Cad.knownMathlib`).
-  So a module of a project under the name `Mathlib.…` is checked like the rest of the project.
+  So a module of a project under the name `Mathlib.…` is checked like the rest of the project;
+- the scan of each recipe finds no compiled code that need not compute the value of a constant in Lean's
+  logic (`CadView.Cad.otherSolid?`). The theorem is about the recipe in Lean's logic, and the drawing and
+  the numbers come from compiled code. With `@[implemented_by two] def one`, for example, `#cad` shows
+  the solid `two`.
 
 Else the sentence begins "Claimed, not proved:" and gives the reason. Mathlib and Lean's library are
 taken as they were built, and the message says so. The check runs in the process that elaborates the

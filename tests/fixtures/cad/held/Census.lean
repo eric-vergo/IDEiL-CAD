@@ -117,15 +117,16 @@ def census (env : Environment) (syms : Array String) :
 
 /-- Planted symbols, each with whether the census must report a fault for it: the private `_foo`
 of `cadview` and `foo` of a package `cadview_`, which share a symbol; the private `le32` of
-CadView, whose symbol a constant of a package `cadview_` can have; symbols of packages named
-`ideil_extra` and `ideil-tools`, whose prefixes begin with that of `ideil`; an initialization of
-leancad; Lake's `zpad` and its boxed form (passed, as the rule weakens each); a package named
-`cadviewx` and one named `mathlib`, outside the app's packages; a symbol without a package that does
+CadView, whose symbol a constant of a package `cadview_` can have; a symbol of
+a package named `ideil-tools`, whose prefix begins with that of `ideil`; an initialization of
+leancad; Lake's `zpad` and its boxed form (passed, as the rule weakens each); packages named
+`ideil_extra`, under whose symbols no constant of `ideil` can be, `cadviewx` and `mathlib`, outside
+the app's packages; a symbol without a package that does
 not read back as a name; and a name that a file can declare and that no rule covers (each a fault). -/
 def plantedSymbols : List (String × Bool) :=
   [("_lp_cadview___foo", false),
    ("_lp_cadview___private_CadView_Scene_Decode_0__CadView_Scene_le32", false),
-   ("_lp_ideil__extra_Foo_bar", false), ("_lp_ideil_x2dtools_Foo_baz", false),
+   ("_lp_ideil__extra_Foo_bar", true), ("_lp_ideil_x2dtools_Foo_baz", false),
    ("__init_lp_leancad_LeanKernel_planted", false), ("_l_Lake_zpad", false),
    ("_l_Lake_zpad___boxed", false), ("_lp_cadviewx_Foo_bar", true),
    ("_lp_mathlib_Foo_bar", true), ("_l_Foo_00bar", true), ("_l_Census_planted", true)]

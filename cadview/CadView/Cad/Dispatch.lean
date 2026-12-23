@@ -938,7 +938,7 @@ private partial def runCad (host : Measure.Host) (stx : Syntax) (solid? : Option
   -- a term of another type is shown by solids when a library says how (`CadView.Cad.Shown`)
   if (← solidKind? ty).isNone && !e.hasMVar && !e.hasFVar then
     let thm := freshName (← getEnv) ((← getEnv).mainModule ++ `_cadSet)
-    if let some solids ← shownBy? t e thm (say := cad.evaluate.get (← getOptions)) then
+    if let some solids ← shownBy? t e thm (say := cad.evaluate.get (← getOptions)) budget then
       for (s, words?) in solids do
         if let some words := words? then
           if cad.evaluate.get (← getOptions) then logInfoAt t words
