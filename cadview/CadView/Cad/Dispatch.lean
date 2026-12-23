@@ -1289,8 +1289,8 @@ private def elabCadWith (host : Measure.Host) : CommandElab := fun stx => liftTe
       boundsNow session (some job) limit patience
     Core.checkInterrupted
     if (← session.status) == .stale then return
-    -- (leancad's own work on a loft uses floating point, and the scan cannot tell it from that of the
-    -- outlines, so only the functions that round count, which outlines have their numbers from)
+    -- (leancad's own work on a loft uses floating point, and the scan cannot tell it from that of
+    -- the outlines, so only the functions that round count, which give outlines their numbers)
     let rounds := !s.complete || s.hits.any fun (w, _) => w.unmarked && w.why != floatWhy
     let bounds := bounds.knowing #[] rounds
     reportLoft whole trees bounds
