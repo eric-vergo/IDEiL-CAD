@@ -187,8 +187,8 @@ def codeActionsAnswer (s : State) (id : Nat) (cas : Array UICodeAction) : State 
         else cas
       | _, _ => cas
     let s := s.modifyDoc fun d =>
-      let t := { d.caTrack with req? := none, openOnAnswer := false, loftOnly := false,
-                              point? := none }
+      let t := { d.caTrack with
+        req? := none, openOnAnswer := false, loftOnly := false, point? := none }
       { d with codeActions := some (l, g, stored), caTrack := t }
     let here := l == s.buf.cur.line && g == s.cur.editGen
     if point?.isSome then
