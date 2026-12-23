@@ -301,7 +301,7 @@ def bounds (check : Check) : IO Unit := do
     let bad ← IO.mkRef (none : Option String)
     waitCheck check s!"{d.kind}: the bounds come by themselves" (do
       let now ← read
-      unless now.contains "volume π² = 9.869604, exact, not proved" do bad.modify (·.or (some now))
+      unless now.contains "volume π^2 = 9.869604, exact, not proved" do bad.modify (·.or (some now))
       return now.contains "(guaranteed: 9.8") 90000
     check s!"{d.kind}: and the value stays until then" (← bad.get).isNone s!"{← bad.get}"
 
