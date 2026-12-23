@@ -12,14 +12,14 @@ and prove theorems about that set. The package `space/` uses them for two things
 ## A package of its own
 
 The package requires `cadview/` by path, leancad and leancad's proofs at one revision, and through the
-proofs Mathlib. Nothing requires the package: not `cadview/`, not the root package, not the app. So
-the app and the ordinary build stay free of Mathlib, and `import CadView` takes no more memory than
-before.
+proofs Mathlib and LeanCert, which finds bounds on functions of one variable (Apache License 2.0).
+Nothing requires the package: not `cadview/`, not the root package, not the app. So the app and the
+ordinary build stay free of both, and `import CadView` takes no more memory than before.
 
 `scripts/space.sh` has the package's commands. It runs those of `scripts/sketch-proofs.sh` for this
 package. `fill` makes the package folder from what is on the machine: leancad and its proofs are
-copies, and Mathlib is a link to one built folder without write permission, which all worktrees read.
-Nothing is fetched, and Mathlib is not built.
+copies, and Mathlib, LeanCert and what they need are links to one built folder without write permission,
+which all worktrees read. Nothing is fetched, and neither of the two is built.
 
 ## A set in `#cad`
 

@@ -366,7 +366,7 @@ plane is the subject of the next section.
 ## What the checker proves over the real numbers
 
 `sketch-proofs/` is a Lake package of its own. It requires the sketch package, leancad's own proofs
-and, through them, Mathlib. No other package requires it. Nothing of it is in the app, in the root's
+and, through them, Mathlib and LeanCert. No other package requires it. Nothing of it is in the app, in the root's
 package folder or in the sealed build. A file that uses its theorems belongs to a workspace that
 requires it.
 
