@@ -261,6 +261,16 @@ def failures (env : Environment) : IO (Array String) := do
     rest
     check "and the sketch as it was" ((← text) == before &&
       (← pane).sketch.data?.any (·.at? 2 == some (1, 3)))
+  -- a release that went to another window
+  within env (file triangle) do
+    mouse .press 1 3
+    mouse .drag 1.5 3.25
+    answer
+    let moved ← text
+    mouse .drag 2.5 2 (button := .none)
+    rest
+    check "a drag whose release never came ends where it was" ((← text) == moved &&
+      (← pane).sketch.hold?.isNone)
   -- an edit from elsewhere during a drag, and a fixed point
   within env (file triangle) do
     mouse .press 1 3

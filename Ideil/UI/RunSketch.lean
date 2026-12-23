@@ -177,7 +177,7 @@ def sketchFollow (s : State) (src : System.FilePath) : State × Array Cmd := Id.
   let some d := p.sketch.data? | return (s, #[])
   let ends := h.released && p.sketch.dragged ≥ last
   let done (s : State) : State := if ends then s.modifyCad src dropped else s
-  if d.values.size != h.data.values.size then
+  if d.decl != h.data.decl || d.values.size != h.data.values.size then
     return (s.modifyCad src dropped).noteCad src "The sketch is another one now, so the drag ended"
   -- no move succeeded, so the numbers of the source stand
   if !h.wrote && d.values.data == h.data.values.data then return (done s, #[.redraw])
@@ -266,6 +266,18 @@ private def onFirst? (p : Cad.Pane) (g : Cad.Pane.Geom) (at_ : Float × Float) :
   guard (((q.1 - at_.1) ^ 2 + (q.2 - at_.2) ^ 2).sqrt ≤ Cad.pointReach)
   return first
 
+/-- The button is up: the drag of the view of `src` ends with the answer to its last move, which may
+be there already. -/
+private def sketchLetGo (s : State) (src : System.FilePath) : State × Array Cmd :=
+  let q := ((s.paneOf? src).getD {}).sketch
+  match q.hold? with
+  | none => (s, #[])
+  | some h =>
+    if q.drag?.isNone then (s.modifyCad src dropped, #[.redraw]) else
+    let s := s.modifyCad src fun p =>
+      { p with sketch := { p.sketch with hold? := some { h with released := true } } }
+    if q.drag?.any (·.2 ≤ q.dragged) then s.sketchFollow src else (s, #[.redraw])
+
 /-- The mouse of sketch mode. `none` means that the event is not for it. -/
 def sketchMouse (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cmd) := do
   let p := s.cur.cad
@@ -310,7 +322,8 @@ def sketchMouse (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cm
       return set s fun k => { k with picked, hold?, drag? := none, dragged := 0, note := "" }
   | .drag =>
     if m.button == .none then
-      -- the pointer moves with no button held
+      -- the pointer moves with no button held; a press whose release went elsewhere ends here
+      if p.sketch.hold?.any (!·.released) then return s.sketchLetGo a.src
       let pointed := match row? with
         | some k => ((d.constraints[k]?).map (·.entities)).getD #[]
         | none => (d.under? p.camera g at_).toArray
@@ -333,13 +346,7 @@ def sketchMouse (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cm
     | none => return (s, #[])
   | .release =>
     if m.button != .left || p.owner != some .sketch then none
-    let some h := p.sketch.hold? | return (s, #[])
-    if p.sketch.drag?.isNone then return set s fun k => { k with hold? := none }
-    let s := s.modifyCad a.src fun p =>
-      { p with sketch := { p.sketch with hold? := some { h with released := true } } }
-    -- the last move may be answered already
-    if p.sketch.drag?.any (·.2 ≤ p.sketch.dragged) then return s.sketchFollow a.src
-    return (s, #[.redraw])
+    return s.sketchLetGo a.src
   | _ => none
 
 /-- Deletes what is selected in the view of `src`. -/
