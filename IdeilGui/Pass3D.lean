@@ -145,9 +145,11 @@ structure Draw where
   normal : Vector UInt32 9
   /-- The style. -/
   style : Style
-  /-- The runs of triangles with a color of their own, in the order of the mesh, none over another. -/
+  /-- The runs of triangles with a color of their own, in the order of the mesh, none over
+  another. -/
   faces : Array Span := #[]
-  /-- The runs of segments with a color of their own, in the order of the mesh, none over another. -/
+  /-- The runs of segments with a color of their own, in the order of the mesh, none over
+  another. -/
   edges : Array Span := #[]
 deriving Repr, BEq, DecidableEq, Inhabited
 
@@ -443,7 +445,8 @@ structure HeldMesh where
   segs : Nat
 deriving Repr, BEq, Inhabited
 
-/-- What the C side holds: the meshes, the ids of the 3D targets, and whether the pass is available. This is the model of its checks that the stub backend answers with. -/
+/-- What the C side holds: the meshes, the ids of the 3D targets, and whether the pass is available.
+This is the model of its checks that the stub backend answers with. -/
 structure Model where
   /-- The meshes held. -/
   meshes : Array HeldMesh := #[]

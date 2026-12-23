@@ -53,7 +53,7 @@ int ideil_r_pass3d_ready(void) {  /* the pipelines made once (see the header) */
 }
 static void color(float o[4], uint32_t c) {  /* 0xRRGGBBAA as four floats from 0 to 1 */
   for (int i = 0; i < 4; i++) o[i] = (float)(c >> (24 - 8 * i) & 255) / 255.0f; }
-static uint32_t word(const void *p, size_t i) { uint32_t v; memcpy(&v, (const char *)p + 4 * i, 4); return v; }  /* word i of p */
+static uint32_t word(const void *p, size_t i) { uint32_t v; memcpy(&v, (const char *)p + 4 * i, 4); return v; }  /* the word i of p, aligned or not */
 /* The n triangles from `first` on of the index buffer ix, or (ix NULL) the n segments, in the color c. */
 static void part(id<MTLRenderCommandEncoder> e, void *ix, uint32_t first, uint32_t n, uint32_t c) {
   float k[4]; color(k, c); [e setFragmentBytes:k length:sizeof k atIndex:0];

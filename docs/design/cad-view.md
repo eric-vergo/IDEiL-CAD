@@ -122,6 +122,12 @@ stays empty. The background and edges use the editor background and text colors.
 message names kinds of faces without triangles. An edit leaves the old mesh on screen marked
 out of date, its colors halfway to the background, until the new scene replaces it.
 
+The marked parts of the scene (selected, or pointed at) go with the draw as runs of the mesh with a
+color of their own (`CadGpu.marksOf`; "Marked faces and edges" in `pass3d.md`): a marked face is
+filled in the mark's orange and shaded as the others, a marked edge is three times as wide. A change
+of the marks sends one draw; the same marks send nothing. Out of date, the marks are halfway to the
+background too.
+
 A mesh key pairs the tab number and a scene counter. The first draw converts the decoded arrays
 with `Mesh.ofTable` and sends one upload and one draw. A camera move sends one draw with new
 orthographic matrices. With the same camera, style and target the view can reuse the last draw.

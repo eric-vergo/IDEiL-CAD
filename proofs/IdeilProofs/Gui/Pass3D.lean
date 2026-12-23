@@ -13,10 +13,10 @@ statements are about the words: a float travels as the bits of a 32-bit float, s
 payload and a negative zero come back as the same words.
 
 The encoder writes the bytes that the spec `Cmd.bytes` gives, one command after the other. The
-decoder gives back the commands of those bytes, when the counts of every upload and of
-every draw's spans fit their words (`Cmd.Fits`). It is not proved that the C side (`c/ideil_gui_pass3d.c`) reads the bytes as
-`decode` does. This agreement is read from the source, and the test program `ideil-pass3d-test`
-draws with the bytes that `encode` writes.
+decoder gives back the commands of those bytes, when the counts of every upload and of every
+draw's spans fit their words (`Cmd.Fits`). It is not proved that the C side
+(`c/ideil_gui_pass3d.c`) reads the bytes as `decode` does. This agreement is read from the source,
+and the test program `ideil-pass3d-test` draws with the bytes that `encode` writes.
 
 The model of the C side's checks (`Model.run`) accepts a draw that is well formed, and a draw that
 it accepts has no span past the mesh.
@@ -232,7 +232,8 @@ private theorem length_le_flatMap (cs : List Cmd) :
     omega
 
 /-- For every array of commands `cs` whose uploads have fewer than `2 ^ 32` records in each of
-their arrays, and whose draws have fewer than `2 ^ 32` spans of each kind (`∀ c ∈ cs, c.Fits`), `decode (encode cs) = some cs`. -/
+their arrays, and whose draws have fewer than `2 ^ 32` spans of each kind (`∀ c ∈ cs, c.Fits`),
+`decode (encode cs) = some cs`. -/
 theorem decode_encode (cs : Array Cmd) (h : ∀ c ∈ cs, c.Fits) :
     decode (encode cs) = some cs := by
   have hs : (encode cs).size = (encode cs).data.toList.length := by
