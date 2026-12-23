@@ -31,7 +31,7 @@ in the same way every definition of `LeanKernel` that the term names. The kernel
 check the original term against the entire quoted recipe. All attempts use the same remaining budget. The temporary declaration and
 the resulting environment are discarded. Each eligible closed angle has its own check at type
 `Rat`. A part used for localization requires the same check against that part. All these checks
-share a budget of 200,000,000 raw heartbeats on one task, with a recursion limit of 4,000 per
+share a budget of 40,000,000 raw heartbeats on one task (about 4 GB at the worst), with a recursion limit of 4,000 per
 kernel call, and end at the deadline of the command (`Budget.within`): a task sets the token that the
 kernel asks, at the deadline or when the command is cancelled. A check that is cut short confirms
 nothing.
