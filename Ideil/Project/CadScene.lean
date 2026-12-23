@@ -125,9 +125,9 @@ def Session.answerOf {α : Type} (s : Session) (req : Nat → Req) (ms : Nat) (w
   | .ok resp =>
     if let some why ← s.refusal then return .error why
     if let some why ← s.settingsWarning? then return .error why
-    let (dv, text) ← s.doc.get
-    if dv != v then return .error staleText
-    return take resp v text
+    let d ← s.doc.get
+    if d.version != v then return .error staleText
+    return take resp v d.text
 
 /-- Which source text made each face of the scene `hash` of `decl`, checked (`checkLinks`). -/
 def Session.links (s : Session) (decl : Lean.Name) (hash : String) :
