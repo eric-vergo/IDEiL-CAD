@@ -524,7 +524,7 @@ def cadMessages (lead : String := "") : Array Diag :=
     notResults.map (message .info 2) ++ cadResults.map (message .error 3)
 
 /-- A terminal editor with `a.lean` in front of `b.lean`, the infoview, and the Problems list. The
-engine finished `a.lean`, which has the two results of `cadResults`. -/
+engine finished `a.lean`, which has the first two results of `cadResults`. -/
 def drawing : State :=
   let doc (p : String) : EditorDoc :=
     { buf := Buffer.ofString "#cad a\n#cad b\n", doc := { path := s!"/w/{p}" } }
@@ -533,7 +533,7 @@ def drawing : State :=
     { s with prefs := { s.prefs with infoview := true, infoWidth := 130 } }).1
   let d := s.docs[0]!
   s.reported (report d.doc.path (some d.editGen) (some .ready)
-    (ds? := some (cadMessages.extract 0 cadResults.size)))
+    (ds? := some (cadMessages.extract 0 2)))
 
 /-- What stands before each "volume 24" in the rows of the screen that `s` draws. -/
 def beforeVolumes (s : State) : List String :=
