@@ -37,8 +37,8 @@ into its parent folder's `.lake`.
 
 Three checks keep it so. In this checkout's workspace an import of IDEiL from the package would
 still build, so the layer check (`scripts/layer-check.sh`, a stage of the gate and of `qa.sh`)
-refuses any import in `sketch/` outside its own libraries, `LeanKernel` and `Lean`, which `SketchView`
-alone imports (the `isolated` row of `scripts/layers.txt`). The pin check (`scripts/toolchain-suites-check.py`, rule
+refuses any import in `sketch/` outside its own libraries and `LeanKernel` (the `isolated` row of
+`scripts/layers.txt`); `SketchView` alone may import Lean (the `isolated-library` row). The pin check (`scripts/toolchain-suites-check.py`, rule
 H) compares leancad's revision in `sketch/lake-manifest.json` and in `sketch/lakefile.toml` with the
 root's manifest; a leancad bump changes all three. `tests/build/sketch_standalone.sh` checks the
 pins first, then builds the package alone with plain Lake and elaborates a file that imports it
