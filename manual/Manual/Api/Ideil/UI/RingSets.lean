@@ -19,7 +19,7 @@ tag := "api-Ideil.UI.RingSets"
 shortTitle := "UI.RingSets"
 %%%
 
-*Layer:* {ref "api-layer-ui"}[UI]
+*Layer:* {ref "api-layer-ui"}[UI] · *Architecture:* {ref "arch-ui-workspace"}[Around the Editor]
 
 {apiModule Ideil.UI.RingSets}
 
@@ -54,7 +54,5 @@ tag := "api-Ideil.UI.RingSets-defs"
 {apiDecl Ideil.UI.RingSets.user}
 
 {apiDecl Ideil.UI.RingSets.badNames}
-
-{apiDecl Ideil.UI.RingSets.fitting}
 
 {apiDecl Ideil.UI.RingSets.context}

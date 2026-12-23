@@ -60,8 +60,21 @@ def independent (j : Array Vector) : Array Nat := Id.run do
       indices := indices.push i
   return indices
 
-/-- The normal equations of the rows `j` with the errors `r`: the matrix with the right side as its
-last column. -/
+/-- For each unknown the later unknowns that its row of the normal equations can name while the
+earlier ones are eliminated, in increasing order. An equation ties the unknowns that it reads, and
+eliminating an unknown ties those that it names. -/
+private def links (eqs : Array Equation) (n : Nat) : Array (Array Nat) := Id.run do
+  let tie := fun (g : Array (Array Nat)) (named : Array Nat) =>
+    named.foldl (init := g) fun g i => g.modify i fun row =>
+      named.foldl (init := row) fun row k => if k > i && !row.contains k then row.push k else row
+  let mut g := eqs.foldl (init := Array.replicate n #[]) fun g f => tie g f.reads
+  for i in [0:n] do
+    let row := g[i]!.qsort (· < ·)
+    g := tie (g.set! i row) row
+  return g
+
+/-- The upper triangle of the normal equations of the rows `j` with the errors `r`, with the right
+side as the last column. -/
 private def normal (eqs : Array Equation) (j : Array Vector) (r : Vector) (n : Nat) :
     Array Vector := Id.run do
   let mut a := Array.replicate n (Array.replicate (n + 1) 0.0)
@@ -71,30 +84,36 @@ private def normal (eqs : Array Equation) (j : Array Vector) (r : Vector) (n : N
     for i in reads do
       let u := row[i]!
       a := a.modify i fun line =>
-        let line := reads.foldl (init := line) fun line k => line.modify k (· + u * row[k]!)
+        let line := reads.foldl (init := line) fun line k =>
+          if k < i then line else line.modify k (· + u * row[k]!)
         line.modify n (· - u * r[q]!)
   return a
 
-/-- Solve the normal equations `m`, damped, by elimination. Damping makes the matrix positive
-definite in exact arithmetic. Reject a nonpositive pivot or nonfinite step. -/
-private def step (m : Array Vector) (damping : Float) : Option Vector := do
+/-- Solve the normal equations `m`, damped, by elimination in the order of the unknowns. Only the
+entries that `named` (`links`) allows are visited. Damping makes the matrix positive definite in
+exact arithmetic. Reject a nonpositive pivot or nonfinite step. -/
+private def step (named : Array (Array Nat)) (m : Array Vector) (damping : Float) :
+    Option Vector := do
   let n := m.size
-  let mut a := m.mapIdx fun i line => line.modify i (· + damping)
-  guard (a.all (·.all Float.isFinite))
+  let mut a := m
   for i in [0:n] do
-    let pivot := a[i]!
-    guard (pivot.all Float.isFinite)
-    guard (pivot[i]! > 0)
-    for k in [i+1:n] do
-      let f := a[k]![i]! / pivot[i]!
+    a := a.modify i (·.modify i (· + damping))
+    let row := a[i]!
+    let (pivot, rhs, later) := (row[i]!, row[n]!, named[i]!)
+    guard (pivot.isFinite && pivot > 0 && rhs.isFinite)
+    for k in later do
+      let f := row[k]! / pivot
+      guard f.isFinite
       if f != 0 then
-        a := a.set! k (Array.zipWith (fun x y => x - f * y) a[k]! pivot)
+        a := a.modify k fun line =>
+          let line := later.foldl (init := line) fun line l =>
+            if l < k then line else line.modify l (· - f * row[l]!)
+          line.modify n (· - f * rhs)
   let mut delta := Array.replicate n 0.0
   for k in [0:n] do
     let i := n - 1 - k
     let row := a[i]!
-    let mut rhs := row[n]!
-    for l in [i+1:n] do rhs := rhs - row[l]! * delta[l]!
+    let rhs := named[i]!.foldl (init := row[n]!) fun rhs l => rhs - row[l]! * delta[l]!
     let d := rhs / row[i]!
     guard d.isFinite
     delta := delta.set! i d
@@ -107,23 +126,29 @@ def enough : Float := 1e-26
 
 /-- Take at most 48 trials. Keep a trial only if it reduces the error. Decrease damping
 after improvement and increase it after rejection. Stop when the sum of squared errors is at most
-`stop`. The caller checks the final residual. -/
-def minimize (eqs : Array Equation) (start : Vector) (stop : Float := enough) : Vector := Id.run do
+`stop`, or a nearly undamped trial takes at most the part `gain` off it. The caller checks the final
+residual. -/
+def minimize (eqs : Array Equation) (start : Vector) (stop : Float := enough)
+    (gain : Float := 1e-9) : Vector := Id.run do
   let mut x := start
   let mut r := eqs.map (·.error x)
   let mut cost := dot r r
   let mut damping := 1e-3
+  let named := links eqs x.size
   let mut m := if cost > stop then normal eqs (jacobian eqs x) r x.size else #[]
   for _ in [0:48] do
     if cost ≤ stop || !cost.isFinite then break
-    let some d := step m damping | break
+    let some d := step named m damping | break
     let next := Array.zipWith (· + ·) x d
     let errors := eqs.map (·.error next)
     let trial := dot errors errors
     if trial < cost && errors.all Float.isFinite then
+      -- nearly undamped steps that gain nothing: the equations contradict each other
+      let settled := damping ≤ 1e-3 && cost - trial ≤ gain * cost
       x := next
       r := errors
       cost := trial
+      if settled then break
       if cost > stop then m := normal eqs (jacobian eqs x) r x.size
       damping := max 1e-15 (damping / 5)
     else

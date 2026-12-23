@@ -1234,6 +1234,11 @@ def allowedReplacements : Array Replacement :=
       why := "evaluate the generated angle and its candidate mark in the compiler",
       declDigest := Pins.digestOf "CadView.Cad.evalMark",
       implDigest := Pins.digestOf "CadView.Cad.evalMarkUnsafe" },
+    { decl := "CadView.Cad.Source.noteOne", impl := "CadView.Cad.Source.noteOneUnsafe",
+      why := "an `opaque` to the kernel; run, the solid with a note that names a new entry of the \
+        list of the evaluation under way (the links from faces to the source)",
+      declDigest := Pins.digestOf "CadView.Cad.Source.noteOne",
+      implDigest := Pins.digestOf "CadView.Cad.Source.noteOneUnsafe" },
     { decl := "Ideil.Engine.CadAnswer.evalEntry", impl := "Ideil.Engine.CadAnswer.evalEntryUnsafe",
       why := "an `opaque` to the kernel; run, `Lean.Environment.evalConst` of an entry point of \
         the CAD view library, after `entryRefusal` found it declared in that library's module with \

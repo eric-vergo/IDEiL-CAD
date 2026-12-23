@@ -59,4 +59,41 @@ mouse release @tile:editor by -35 -149
 mouse click @tab:2:SketchTriangle.lean
 expect tab = SketchTriangle.lean
 expect line ~ place c 1 3
+# the row of tools: the constraints that fit two selected sides, the name of a button, a press on Equal Length
+mouse press @tile:editor2 by 0 0
+mouse release @tile:editor2 by 0 0
+expect kind = cad
+expect 60000 cad ~ stale=false
+key Esc
+mouse press @tile:editor by 0 134
+mouse release @tile:editor by 0 134
+mouse press @tile:editor by 78 -36 left +shift
+mouse release @tile:editor by 78 -36 left +shift
+expect cadtext ~ Constraints that fit: Angle, Parallel, Perpendicular, Equal Length
+move @tile:editor by 134 -277
+expect chrome ~ Equal Length
+wait 200
+shot cad_sketch_row.png
+# the ring of the right button over the selection has the same constraints
+mouse press @tile:editor by 0 134 right
+wait 500
+shot cad_sketch_ring.png
+expect chrome ~ Constrain
+key Esc
+mouse release @tile:editor by 0 134 right
+expect kind = cad
+mouse press @tile:editor by 134 -277
+mouse release @tile:editor by 134 -277
+expect 60000 cadtext ~ 2 degrees of freedom left
+# Esc once too often: the view stays
+key Esc
+key Esc
+key Esc
+expect kind = cad
+mouse click @tab:2:SketchTriangle.lean
+expect tab = SketchTriangle.lean
+key C-g
+type 29:3
+key Enter
+expect line ~ equalLength ab bc
 quit

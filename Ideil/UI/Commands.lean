@@ -534,7 +534,8 @@ def all : Array Command := #[
   cadRevealSource, cadRevealInView, cadClearSelection, cadSelectNext, cadFitSelection,
   cadRing 0, cadRing 1, cadRing 2,
   cadSketchMode, cadSketchTool .select, cadSketchTool (.draw .point), cadSketchTool (.draw .line),
-  cadSketchTool (.draw .segment), cadSketchTool (.draw .circle), cadSketchTool (.draw .arc),
+  cadSketchTool (.draw .segment), cadSketchTool .run, cadSketchTool (.draw .circle),
+  cadSketchTool (.draw .arc),
   cadConstrain .fix, cadConstrain .coincident, cadConstrain .distance, cadConstrain .distanceTo,
   cadConstrain .radius, cadConstrain .angle, cadConstrain .parallel, cadConstrain .perpendicular,
   cadConstrain .horizontal, cadConstrain .vertical, cadConstrain .equalLength,
@@ -740,6 +741,7 @@ def title : Command → String
   | cadSketchMode => "CAD: Sketch Mode"
   | cadSketchTool .select => "Sketch: Select"
   | cadSketchTool (.draw k) => s!"Sketch: Draw {k.word}"
+  | cadSketchTool .run => "Sketch: Draw Run of Segments"
   | cadConstrain k => s!"Sketch: Constrain {k.word}"
   | cadSketchDelete => "Sketch: Delete Selection"
   | cadSketchDimension => "Sketch: Change Number"
@@ -831,6 +833,7 @@ def key (c : Command) : String :=
   match c with
   | cadRing i => s!"cadRing{i.val + 1}"
   | cadSketchTool .select => "cadSketchSelect"
+  | cadSketchTool .run => "cadDrawRun"
   | cadSketchTool (.draw k) => "cadDraw" ++ (last (repr k).pretty).capitalize
   | cadConstrain k => "cadConstrain" ++ (last (repr k).pretty).capitalize
   | _ => last (repr c).pretty

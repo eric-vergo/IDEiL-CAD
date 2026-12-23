@@ -222,9 +222,10 @@ def writeRecoveryLater (p : System.FilePath) (d : EditorDoc) (head : Backup := {
                    head := { head with view := some (d.doc.finalNewline, d.doc.crlf) } }
 
 /-- The copies of earlier sessions that the user was told about or loaded (`openMessage`, File ▸
-Restore from Recovery Copy): a save of their file removes them (`dropRecoveryOf`). No other copy of
-another instance is removed by a save, so a copy that an instance which ended left of a file that
-this one saves stays for the next start, which offers it. -/
+Restore from Recovery Copy): a save of their file removes them (`dropRecoveryOf`). A copy that the
+command did not load, because the tab would lose unsaved changes (`State.restoreLoses`), is not one
+of them. No other copy of another instance is removed by a save, so a copy that an instance which
+ended left of a file that this one saves stays for the next start, which offers it. -/
 initialize toldCopies : IO.Ref (Array System.FilePath) ← IO.mkRef #[]
 
 /-- After `p` was saved, its recovery copy is removed: this instance's copy of it, and each copy

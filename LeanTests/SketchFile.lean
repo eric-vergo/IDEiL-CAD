@@ -4,6 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.Engine.SketchAnswer
 import LeanTests.SketchStates
+import LeanTests.Support.Timing
 import SketchView
 
 /-!
@@ -251,9 +252,7 @@ run_cmd do
 /-- Drag each point of each sample, as it is and with a constraint taken out, in small steps. -/
 def run (check : Check) : IO Unit := do
   for (name, s) in SketchStates.samples do
-    let mut worst := 0
-    let mut total := 0
-    let mut moves := 0
+    let mut times : Array Support.Span := #[]
     let mut bad := ""
     for k in [0:s.constraints.length + 1] do
       let s := { s with constraints := s.constraints.eraseIdx k }
@@ -264,20 +263,22 @@ def run (check : Check) : IO Unit := do
         let mut x := start.values
         let (a, b) := l.point x p
         for n in [1:4] do
-          let t0 ← IO.monoNanosNow
           let to := (a + 0.05 * n.toFloat, b + 0.03 * n.toFloat)
-          let r := Sketch.Numeric.preview s x (some (p, to)) (stop := Sketch.Numeric.quick)
+          let (r, time) ← Support.timeOfPure fun _ =>
+            Sketch.Numeric.preview s x (some (p, to)) (stop := Sketch.Numeric.quick)
           let ok := match r with
             | .ok v => v.visible.values.all Float.isFinite && v.visible.values.size == x.size
             | .error _ => false
           unless ok do bad := s!"{bad} point {p} without {k}"
-          let us := ((← IO.monoNanosNow) - t0) / 1000
-          worst := max worst us; total := total + us; moves := moves + 1
+          times := times.push time
           if let .ok v := r then x := v.visible.values
-    check s!"sketch drag: {name} gives finite numbers at every move" (bad.isEmpty && moves > 0) bad
-    check s!"sketch drag: a move of {name} takes under a quarter of a second" (worst < 250000)
-      s!"worst {worst} µs"
+    check s!"sketch drag: {name} gives finite numbers at every move" (bad.isEmpty && !times.isEmpty)
+      bad
+    let worst := Support.Span.largest times
+    Support.loadBoundTime check s!"sketch drag: a move of {name} takes under a quarter of a second"
+      worst (.ofMs 250) (strict := true)
     if (← IO.getEnv "IDEIL_SKETCH_TIMES").isSome then
-      IO.println s!"{name}: {moves} moves, mean {total / max moves 1} µs, worst {worst} µs"
+      let mean := Support.Span.sum times / max times.size 1
+      Support.say note!"{name}: {times.size} moves, mean {mean.usText} µs, worst {worst.usText} µs"
 
 end LeanTests.SketchFile

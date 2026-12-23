@@ -24,7 +24,7 @@ shortTitle := "IdeilGui.Pass3D"
 
 *Proved properties:*
 {ref "proved-IdeilProofs.Gui.Pass3D"}[The encoding of the commands of the 3D pass]: `decode_encode`,
-`encode_data`, `fits_example`
+`encode_data`, `fits_example`, `run_draw_done`, `span_le_of_run_draw_done`
 
 {apiModule IdeilGui.Pass3D}
 
@@ -43,11 +43,15 @@ tag := "api-IdeilGui.Pass3D-types"
 
 {apiDecl IdeilGui.Pass3D.Style}
 
+{apiDecl IdeilGui.Pass3D.Span}
+
 {apiDecl IdeilGui.Pass3D.Draw}
 
 {apiDecl IdeilGui.Pass3D.Cmd}
 
 {apiDecl IdeilGui.Pass3D.Answer}
+
+{apiDecl IdeilGui.Pass3D.HeldMesh}
 
 {apiDecl IdeilGui.Pass3D.Model}
 
@@ -56,6 +60,10 @@ tag := "api-IdeilGui.Pass3D-types"
 tag := "api-IdeilGui.Pass3D-defs"
 %%%
 
+{apiDecl IdeilGui.Pass3D.markFloor}
+
+{apiDecl IdeilGui.Pass3D.maxSpans}
+
 {apiDecl IdeilGui.Pass3D.Vertex.words}
 
 {apiDecl IdeilGui.Pass3D.Tri.words}
@@ -63,6 +71,10 @@ tag := "api-IdeilGui.Pass3D-defs"
 {apiDecl IdeilGui.Pass3D.Point.words}
 
 {apiDecl IdeilGui.Pass3D.Style.words}
+
+{apiDecl IdeilGui.Pass3D.Span.words}
+
+{apiDecl IdeilGui.Pass3D.Draw.head}
 
 {apiDecl IdeilGui.Pass3D.Draw.words}
 
@@ -92,6 +104,8 @@ tag := "api-IdeilGui.Pass3D-defs"
 
 {apiDecl IdeilGui.Pass3D.readPoint}
 
+{apiDecl IdeilGui.Pass3D.readSpan}
+
 {apiDecl IdeilGui.Pass3D.Draw.ofWords}
 
 {apiDecl IdeilGui.Pass3D.readMesh}
@@ -119,6 +133,10 @@ tag := "api-IdeilGui.Pass3D-defs"
 {apiDecl IdeilGui.Pass3D.capBytes}
 
 {apiDecl IdeilGui.Pass3D.Mesh.indicesFit}
+
+{apiDecl IdeilGui.Pass3D.spansFrom}
+
+{apiDecl IdeilGui.Pass3D.spansFit}
 
 {apiDecl IdeilGui.Pass3D.Model.bytes}
 

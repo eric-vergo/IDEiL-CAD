@@ -32,13 +32,35 @@ tag := "api-Ideil.UI.CadLinks-types"
 
 {apiDecl Ideil.UI.Cad.Links}
 
+{apiDecl Ideil.UI.Cad.Change}
+
 # Definitions
 %%%
 tag := "api-Ideil.UI.CadLinks-defs"
 %%%
 
-{apiDecl Ideil.UI.Cad.Links.of}
+{apiDecl Ideil.UI.Cad.Links.around}
+
+{apiDecl Ideil.UI.Cad.Links.makers}
+
+{apiDecl Ideil.UI.Cad.Links.sources}
+
+{apiDecl Ideil.UI.Cad.Links.pieceAt?}
 
 {apiDecl Ideil.UI.Cad.Links.at}
 
+{apiDecl Ideil.UI.Cad.Links.within}
+
 {apiDecl Ideil.UI.Cad.Links.homes}
+
+{apiDecl Ideil.UI.Cad.TextRange}
+
+{apiDecl Ideil.UI.Cad.Change.between}
+
+{apiDecl Ideil.UI.Cad.Change.places}
+
+{apiDecl Ideil.UI.Cad.Change.ranges}
+
+{apiDecl Ideil.UI.Cad.Links.piecesOn}
+
+{apiDecl Ideil.UI.Cad.Links.carried?}

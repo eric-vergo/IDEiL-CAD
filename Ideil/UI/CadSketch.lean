@@ -149,6 +149,8 @@ structure SketchPane where
   hold? : Option SketchHold := none
   /-- The entities under the pointer, or those of the constraint whose row is. -/
   pointed : Array Nat := #[]
+  /-- The button of the row of tools under the pointer (`Ideil.UI.SketchBar`). -/
+  barAt : Option Nat := none
   /-- The place of the pointer, for the line that a tool is drawing. -/
   pointer? : Option (Float × Float) := none
   /-- Take each new text of the document at once, not after a pause: set while a drag writes its

@@ -78,6 +78,9 @@ def table : Array (String × Icon) := #[
   -- the tools of a sketch
   ("sketch-line", { fills := #[(dot "3.5" "12.5" ++ dot "12.5" "3.5", 100)],
                     lines := "M3.5 12.5L12.5 3.5" }),
+  ("sketch-run", {
+    fills := #[(dot "2.5" "12.5" ++ dot "6" "4" ++ dot "10" "11" ++ dot "13.5" "3.5", 100)],
+    lines := "M2.5 12.5L6 4L10 11L13.5 3.5" }),
   ("sketch-arc", { fills := #[(dot "2.5" "12.5" ++ dot "12.5" "2.5", 100)],
                    lines := "M2.5 12.5A10 10 0 0 1 12.5 2.5" }),
   ("sketch-circle", { fills := #[("M7 8a1 1 0 1 0 2 0a1 1 0 1 0 -2 0Z", 100)],

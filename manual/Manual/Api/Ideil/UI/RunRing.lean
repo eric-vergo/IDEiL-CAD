@@ -36,6 +36,8 @@ tag := "api-Ideil.UI.RunRing-defs"
 
 {apiDecl Ideil.UI.State.ringPress}
 
+{apiDecl Ideil.UI.State.ringSelect}
+
 {apiDecl Ideil.UI.State.withRing}
 
 {apiDecl Ideil.UI.State.ringRun}

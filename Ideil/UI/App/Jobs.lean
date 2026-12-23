@@ -216,7 +216,11 @@ def runJob (pf : Platform) (sh : Shell) (job : AppJob) : IO Shell := do
       if let .ok (some b) ← Ideil.Project.Recovery.readCopy rp then
         answer := .recoveryImage p b
         unless own.contains rp do
-          toldCopies.modify fun cs => if cs.contains rp then cs else cs.push rp
+          -- (a copy that the tab does not take now stays when the file is saved: the command
+          -- restores it after the save)
+          let refused := sh.st.doc.path == p &&
+            sh.st.restoreLoses (b.readAt? sh.st.doc.mtime sh.st.doc.readAt)
+          toldCopies.modify fun cs => cs.filter (· != rp) ++ if refused then #[] else #[rp]
         break
     let t : Task (Except IO.Error Event) := .pure (.ok (Event.app answer))
     sh := { sh with jobs := sh.jobs.push t }
