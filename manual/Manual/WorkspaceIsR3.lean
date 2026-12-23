@@ -11,7 +11,7 @@ open IdeilManual
 
 #doc (Manual) "Workspace is R^3" =>
 %%%
-tag := "workspace-is-r3"
+tag := "workspace-is-real-space"
 %%%
 
 The CAD view shows solids. This chapter tells you which points of space a solid is, what has a
