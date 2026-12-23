@@ -178,10 +178,11 @@ def spawnWith {α : Type} (env : Environment) (opts : Options) (decl : Name) (re
 def spawnComputation (env : Environment) (opts : Options) (decl : Name) (result : Bool)
     (depth : Nat) : BaseIO Measure.Computation := do
   let recipe ← IO.Promise.new (α := Option ByteArray)
-  let whole ← BaseIO.asTask (prio := .dedicated) do
-    match evalWith env opts decl result id with
-    | .error e => recipe.resolve none; return .error e
-    | .ok v =>
+  -- (`spawnWith` keeps the evaluation inside a task: written into an action here, it would run before
+  -- the task is made)
+  let whole ← BaseIO.mapTask (t := spawnWith env opts decl result id) (prio := .dedicated) fun
+    | .error e => do recipe.resolve none; return .error e
+    | .ok v => do
       recipe.resolve (Measure.boundable? result v)
       return .ok (Measure.capture depth result v)
   return { recipe := recipe.resultD none, whole }
@@ -1121,7 +1122,8 @@ private def elabCadWith (host : Measure.Host) : CommandElab := fun stx => liftTe
   let deadline := began + max limit 5000
   let hosted := session.lease.late?.isSome
   -- (a limit above the usual one asks to wait)
-  let first := if hosted && ms ≤ cad.timeout.defValue then min ms longestWait else ms
+  let patient := !hosted || ms > cad.timeout.defValue
+  let first := if patient then ms else min ms longestWait
   let bounded := cad.bounds.get (← getOptions) && ms != 0
   let mut answer ← if ms == 0 && (← started.get) then pure none
     else awaitFor task (if bounded then min first boundsPatience else first) (some session)
@@ -1137,7 +1139,7 @@ private def elabCadWith (host : Measure.Host) : CommandElab := fun stx => liftTe
     let job := job?
     waitUntil session (← waits) do
       if ← IO.hasFinished task then return true
-      unless hosted && (← IO.monoMsNow) - began ≥ valuePatience do return false
+      unless !patient && (← IO.monoMsNow) - began ≥ valuePatience do return false
       match job with
       | some job => IO.hasFinished job.task
       | none => return false

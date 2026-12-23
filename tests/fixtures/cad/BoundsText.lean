@@ -3,6 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import CadView.Cad.Report
+import Lean.Data.Json
 
 /-!
 # The printed bounds hold the volume

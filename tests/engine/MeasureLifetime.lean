@@ -42,7 +42,7 @@ private def trial (root : System.FilePath) (b : BoundRequest) (target : String)
   let s ← withReader (fun _ => ctx) <| beginSession fun _ _ => do
     return ⟨1, build, some stage, fun publishing f => do
       if target == "cancel" && (← marker.pathExists) then tk.set
-      f (if publishing then .stale else .live)⟩
+      f (if publishing then .stale else .live), none⟩
   let result ← (calculate s b ((← IO.monoMsNow) + limit)).run
   unless ← cleaned.get do throwError "did not clean up {target}"
   unless (← (root / "scratch").readDir).isEmpty do throwError "scratch left after {target}"

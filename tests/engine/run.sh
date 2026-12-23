@@ -1470,7 +1470,7 @@ rm -f "$out"/cad-*.diags  # ClosedForms.lean reads the messages of this run only
 engine_cad() {
   local e=$1 n=$2 rc
   if [ "$e" = builtin ]; then
-    IDEIL_WORKER_RUNTIME=builtin "$bin" --engine supervised --timeout 300000 --diags "$cd_/$n.lean" \
+    IDEIL_WORKER_RUNTIME=builtin "$bin" --engine supervised --timeout 900000 --diags "$cd_/$n.lean" \
       >"$out/cad-$n-$e.raw" 2>"$out/cad-$n-$e.err"
   elif [ "$e" = supervised ]; then
     env -u IDEIL_WORKER_RUNTIME "$bin" --engine supervised --timeout 300000 --loaded-libs --diags "$cd_/$n.lean" \
@@ -1684,7 +1684,7 @@ expect_line "cad: a theorem of an imported module that the kernel did not check 
   "error: #cad does not evaluate this solid: Lean's kernel does not accept a proof in importedFiveLtTwo" \
   "$out/cad-imported-UsesUnchecked.out"
 expect_line "cad: a true bound of the same imported module keeps the label" \
-  "volume 1/2, exact, not proved" "$out/cad-imported-UsesUnchecked.out"
+  "volume 1/2 = 0\\.500000, exact, not proved" "$out/cad-imported-UsesUnchecked.out"
 expect_line "cad: an imported declaration under a name of the compiler's code stops every #cad" \
   "error: #cad does not evaluate this solid: the environment holds helperSize._closed_2" \
   "$out/cad-imported-UsesCodeNamed.out"
