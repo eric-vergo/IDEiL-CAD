@@ -175,7 +175,7 @@ def modulesDigest (ms : Std.HashSet Name) : UInt64 :=
 
 /-- The digest (`modulesDigest`) of the modules of Mathlib that `SpaceView` is built with.
 `scripts/space.sh gate` compares it. -/
-def knownMathlib : UInt64 := 6268606312913693353
+def knownMathlib : UInt64 := 15320289278978387605
 
 /-- The modules of Mathlib that a check of a claim takes as they were built: those that
 `SpaceView` is built with (`knownMathlib`), else none. A module of a project that is named like one
