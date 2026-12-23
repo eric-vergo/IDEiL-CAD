@@ -70,16 +70,18 @@ private def textOf (lines wild : Bool) : StateM Reader String := do
       s := s.push (alpha[(← Reader.below alpha.size)]!)
   return s
 
-/-- An optional source range from the input. -/
-private def sourceOf : StateM Reader (Option SourceRange) := do
-  if (← Reader.below 2) == 0 then return none
-  let a := (← Reader.byte) * 1000 + (← Reader.byte)
-  return some ⟨a.toUInt32, (a + (← Reader.byte)).toUInt32⟩
+/-- The places of at most two of `n` faces, in increasing order. -/
+private def facesOf (n : Nat) : StateM Reader (Array UInt32) := do
+  if n == 0 then return #[]
+  let a ← Reader.below n
+  let b ← Reader.below (n + 1)
+  if b == n then return #[]
+  return if a == b then #[a.toUInt32] else #[(min a b).toUInt32, (max a b).toUInt32]
 
 /-- A valid scene from the input's bytes: at most 7 vertices, 3 faces of at most 3 triangles,
-3 edges of 2 to 5 points, unique identifiers, a deviation of 0 or more, and the tight box of its
-points. With `wild`, its
-texts may hold characters that the text rule refuses (`textOf`), so the scene may not be valid. -/
+3 edges of 2 to 5 points, unique identifiers, edges of at most two faces, a deviation of 0 or more,
+and the tight box of its points. With `wild`, its texts may hold characters that the text rule
+refuses (`textOf`), so the scene may not be valid. -/
 def sceneOf (wild : Bool := false) : StateM Reader Scene := do
   let nv ← Reader.below 8
   let mut vertices : Array Float := #[]
@@ -93,7 +95,11 @@ def sceneOf (wild : Bool := false) : StateM Reader Scene := do
       triangles := triangles.push (← Reader.below nv).toUInt32
     let label := if (← Reader.below 2) == 0 then Label.approximate else .exact
     let id := (i * 256 + (← Reader.byte)).toUInt32
-    faces := faces.push { id, tag := ← textOf false wild, label, source := ← sourceOf, triangles }
+    let surface ← textOf false wild
+    let mut tags : Array String := #[]
+    for _ in [0:(← Reader.below 3)] do
+      tags := tags.push (← textOf false wild)
+    faces := faces.push { id, tags, surface, label, triangles }
   let mut edges : Array Edge := #[]
   for i in [0:(← Reader.below 4)] do
     let n := 2 + (← Reader.below 4)
@@ -102,8 +108,10 @@ def sceneOf (wild : Bool := false) : StateM Reader Scene := do
       points := points.push (← number)
     let label := if (← Reader.below 2) == 0 then Label.approximate else .exact
     let id := (i * 256 + (← Reader.byte)).toUInt32
-    let tag ← textOf false wild
-    edges := edges.push { id, tag, label, source := ← sourceOf, points := ⟨points⟩ }
+    let meet ← facesOf faces.size
+    let nth := (← Reader.byte).toUInt32
+    let steady := (← Reader.below 2) == 0
+    edges := edges.push { id, faces := meet, nth, steady, label, points := ⟨points⟩ }
   let deviation := Float.ofBits ((← number).toBits &&& 0x7FFFFFFFFFFFFFFF)
   let message ← textOf true wild
   let s : Scene := { deviation, vertices := ⟨vertices⟩, faces, edges, message }
@@ -117,7 +125,7 @@ private def setU32 (b : ByteArray) (i v : Nat) : ByteArray := Id.run do
   return b
 
 /-- Inputs of the decoder: an encoded scene as it is, mutated, or with a count set to a large
-number; or random bytes behind the magic, version 2 and the label 0. -/
+number; or random bytes behind the magic, version 3 and the label 0. -/
 private def decodeInput : Gen ByteArray := do
   let params ← Gen.bytesOver allBytes 300
   let b := (Reader.run params (sceneOf true)).encode
@@ -128,7 +136,7 @@ private def decodeInput : Gen ByteArray := do
     let big := #[2 ^ 32 - 1, 2 ^ 31, maxVertices, maxVertices + 1, 1000000, 65537]
     return setU32 b (72 + 4 * (← Gen.below 4)) (← Gen.pick big)
   | 4 => return setU32 b (← Gen.below (b.size + 1)) (← Gen.below (2 ^ 32))
-  | _ => return magic ++ ⟨#[2, 0, 0, 0, 0, 0, 0, 0]⟩ ++ (← Gen.bytesOver allBytes 200)
+  | _ => return magic ++ ⟨#[3, 0, 0, 0, 0, 0, 0, 0]⟩ ++ (← Gen.bytesOver allBytes 200)
 
 /-- Whether the points `xs` (three numbers each) are finite and lie in `box`, compared on each
 axis as the design note says (not through `Box.contains`). -/
@@ -181,15 +189,16 @@ private def textOk (lines : Bool) (cap : Nat) (s : String) : Bool :=
 rather than from the decoder, and using none of its checks (not `textCharOk`, not
 `Box.contains`, not `deviationOk`): finite numbers, a deviation that is 0 or positive and not a
 negative zero, every vertex and point in the box, every index below the vertex
-count, distinct identifiers among the faces and among the edges, source ranges in order and below
-the largest source file, edges of at least two points, texts within their rules, and every count
-within its cap. -/
+count, distinct identifiers among the faces and among the edges, the faces of an edge in increasing
+order and below the face count, edges of at least two points, texts within their rules, and every
+count within its cap. -/
 def wellFormed (s : Scene) : Bool :=
   let nv := s.vertexCount
   let lo := s.box.lo
   let hi := s.box.hi
-  let source (r : Option SourceRange) : Bool :=
-    r.all fun r => r.start ≤ r.stop && r.stop.toNat ≤ maxSourceBytes
+  let meet (fs : Array UInt32) : Bool :=
+    fs.size ≤ maxEdgeFaces && fs.all (·.toNat < s.faces.size) &&
+      (List.range (fs.size - 1)).all fun i => fs[i]! < fs[i + 1]!
   [lo.x, lo.y, lo.z, hi.x, hi.y, hi.z].all (·.isFinite) && lo.x ≤ hi.x && lo.y ≤ hi.y &&
     s.deviation.isFinite && s.deviation.toBits < 0x8000000000000000 &&
     lo.z ≤ hi.z && s.vertices.size % 6 == 0 && nv ≤ maxVertices &&
@@ -199,11 +208,12 @@ def wellFormed (s : Scene) : Bool :=
           (·.isFinite)) &&
     s.faces.size ≤ maxFaces && distinct (s.faces.map (·.id)) &&
     s.faces.all (fun f => f.triangles.size % 3 == 0 && f.triangles.all (·.toNat < nv) &&
-      source f.source && textOk false maxTagBytes f.tag) &&
+      f.tags.size ≤ maxFaceTags && f.tags.all (textOk false maxTagBytes) &&
+      textOk false maxSurfaceBytes f.surface) &&
     s.faces.foldl (fun n f => n + f.triangleCount) 0 ≤ maxTriangles &&
     s.edges.size ≤ maxEdges && distinct (s.edges.map (·.id)) &&
     s.edges.all (fun e => e.points.size % 3 == 0 && e.pointCount ≥ 2 &&
-      pointsIn s.box e.points.data && source e.source && textOk false maxTagBytes e.tag) &&
+      pointsIn s.box e.points.data && meet e.faces) &&
     s.edges.foldl (fun n e => n + e.pointCount) 0 ≤ maxPoints &&
     textOk true maxMessageBytes s.message
 

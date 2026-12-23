@@ -16,6 +16,7 @@ import LeanTests.BufferSplit
 import LeanTests.BuildVerify
 import LeanTests.BundledLibs
 import LeanTests.CadFrame
+import LeanTests.CadInput
 import LeanTests.CadKernel
 import LeanTests.CadMesh
 import LeanTests.CadScene
@@ -567,6 +568,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.Rings.run ck  -- the rings: strokes, places, icons, drawing, settings
   LeanTests.RingsMouse.run ck  -- the rings over a CAD view: gestures through the reducer
   LeanTests.CadViewGpu.run ck  -- the CAD view on the 3D pass: one upload, draws, fallbacks, label
+  LeanTests.CadInput.run ck  -- the CAD view's camera, layers, colours and worker messages
   LeanTests.CadFrame.run ck  -- a CAD picture's frame against its pixels; a refused solid
   LeanTests.BundledLibs.run ck  -- the libraries that come with the app: list, folders, rules
   LeanTests.SketchSteps.run ck  -- the sketcher's construction steps in exact numbers

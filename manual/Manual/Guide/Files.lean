@@ -943,7 +943,9 @@ show it, or use the keys `[` and `]` to step through the solids.
 The buttons above the picture, and their commands, turn the view:
 
 * {cmd}[CAD: Front View], {cmd}[CAD: Top View], {cmd}[CAD: Right View] and
-  {cmd}[CAD: Isometric View] turn the view to a standard view, with `z` up
+  {cmd}[CAD: Isometric View] turn the view to a standard view, with `z` up. The commands
+  {cmd}[CAD: Back View], {cmd}[CAD: Left View] and {cmd}[CAD: Bottom View] show the opposite sides;
+  they have no button
 * {cmd}[CAD: Fit View] (also {kbd}[f]) frames the whole solid
 * {cmd}[CAD: Refresh View] asks again for what failed.
 
@@ -962,7 +964,7 @@ A ring is a round menu of up to eight commands over the picture:
 Near an edge of the view the ring is drawn moved inward. The commands and the look of the rings are
 in the settings file ({ref "config-file"}[the settings]: `ring1`, `ringRadius` and the others).
 
-The GPU can draw the top view. The worker makes pictures only with `z` up, so in the top view
+The GPU can draw every standard view. The worker makes pictures only with `z` up, so in the top view
 without the GPU you see only the edges. The view follows its file: after an edit it keeps the last
 picture, says that it is out of date, and replaces it when the new one comes. It does the same after
 a build of a module that the file imports. If you close the

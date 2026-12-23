@@ -104,6 +104,8 @@ def exempt : Array (Command × String) := #[
   (.searchToggleCase, "button"), (.searchToggleWord, "button"), (.searchToggleRegex, "button"),
   (.toggleMathPreview, "palette (an experimental setting)"),
   (.toggleSpaceMouse, "palette (a CAD setting)"),
+  (.cadBack, "palette (a CAD view)"), (.cadLeft, "palette (a CAD view)"),
+  (.cadBottom, "palette (a CAD view)"),
   (.toggleSmoothScrolling, "palette (a setting, as VS Code's editor.smoothScrolling)"),
   (.trustManage, "palette; the restricted-mode banner's Trust…"),
   (.trustGrant, "hidden: the trust prompt's Trust button"),
@@ -116,8 +118,10 @@ def exempt : Array (Command × String) := #[
   (.blueprintMigrateComparator, "palette; a refused generation's message line names it"),
   (.changeEol, "palette; the status bar's LF / CRLF item (VS Code has no menu entry for it)"),
   (.cadRing 0, "mouse"), (.cadRing 1, "mouse"), (.cadRing 2, "mouse")] ++
-  -- the parts of the CAD view that are not complete (`Cad.Ready`)
-  (Command.all.filter fun c => c.hidden && (c.isCadSelect || c.isCadSketch)).map (·, "hidden")
+  -- the parts and sketch mode of a CAD view; the view's own menu has some of them when they are ready
+  Command.all.filterMap fun c =>
+    if (c.isCadSelect || c.isCadSketch) && !ctxCommands.contains c then
+      some (c, "palette, in a CAD view") else none
 
 private def part1 (check : Check) : IO Unit := do
   -- 1. the bar and the tree

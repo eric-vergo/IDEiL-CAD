@@ -499,7 +499,7 @@ def screen (s : State) (scr : Screen) (l : Layout := layout s) (embeds : Array E
   -- their ops draw, cut to what is shown; with the embedded frames' own and the hover's
   let shownFs := (scr.formulas.zip fms).map fun (d, (_, ms)) => { d with masks := ms }
   let formulas := shownFs ++ placed.flatMap (fun (e, _) => e.frame.formulas) ++
-    PxHover.formulaMasks s l
+    PxHover.formulaMasks s l ++ PxRing.formulaMasks s l
   -- the cell cursor only beside its point: a renderer that finds no point draws the cell
   -- cursor at its canvas cell, where the tiles no longer are (a UI input's caret, the partly
   -- shown row's caret, the terminal's block and a cursor under a menu have no point)

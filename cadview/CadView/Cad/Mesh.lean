@@ -40,7 +40,9 @@ that a part is exact in the scene format's sense.
 * `CadView.Cad.Mesh.Mesh`: a boundary's triangles, polylines and bounds.
 * `CadView.Cad.Mesh.tessellate`: the mesh of a boundary for a requested deviation.
 * `CadView.Cad.Mesh.sceneOf`: the scene of a boundary for a requested deviation.
-* `CadView.Cad.Mesh.faceId`, `CadView.Cad.Mesh.tagOf`.
+* `CadView.Cad.Mesh.faceId`, `CadView.Cad.Mesh.tagsOf`, `CadView.Cad.Mesh.edgeNames`: what tells
+  the parts apart.
+* `CadView.Cad.Mesh.Mesh.partScene`, `CadView.Cad.Mesh.Mesh.namedScene`: the scene with its parts.
 
 ## Tags
 
@@ -57,27 +59,34 @@ long as the surface keeps its index, and gives back the index (`id / 2`) and the
 (`id % 2`). -/
 def faceId (surf : Nat) (out : Bool) : Nat := 2 * surf + (if out then 0 else 1)
 
--- Preserve the ordered names, including empty ones. Lengths count UTF-8 bytes.
-private def appendNames (start : String) (names : List String) : Except String String := do
-  let mut text := start
-  for name in names do
+/-- The names of the face `f` as the scene holds them, in the kernel's order, and whether some were
+left out because a face holds no more than `Scene.maxFaceTags`. A name that the scene format does
+not hold (`Scene.textCharOk`, `Scene.maxTagBytes`) is refused. -/
+def tagsOf (f : FaceTags) : Except String (Array String × Bool) := do
+  for name in f.tags do
     if name.utf8ByteSize > Scene.maxTagBytes || !name.all (Scene.textCharOk false) then
       throw "invalid name on a CAD surface"
-    text := text ++ s!"{name.utf8ByteSize}:{name}"
-    if text.utf8ByteSize > Scene.maxTagBytes then throw "the CAD tag is too long"
-  return text
+  let names := f.tags.toArray
+  return (names.extract 0 Scene.maxFaceTags, names.size > Scene.maxFaceTags)
 
-/-- Encode each face name and its byte count in the order of the kernel's tags.
-An unnamed face has the empty tag. -/
-def tagOf (f : FaceTags) : Except String String := appendNames "" f.tags
-
-private def edgeTag (e : EdgeTags) : Except String String := do
-  if e.faces.all (·.tags.isEmpty) then return ""
-  let mut tag := s!"{e.nth}"
-  for f in e.faces do
-    tag ← appendNames (tag ++ s!"|{faceId f.surf f.out}/") f.tags
-    if tag.utf8ByteSize > Scene.maxTagBytes then throw "the CAD tag is too long"
-  return tag
+/-- What tells the edges of `b` apart, in the order of `Brep.edges`: the identifiers of the faces of
+each (`faceId`), each once and in increasing order; how many edges before it lie between the same
+faces, which is `LeanKernel.EdgeTags.nth`; and whether that number comes from exact numbers: no edge
+between those faces is on a traced curve, whose arcs are ordered in floating point. The work is
+linear in the edges. -/
+def edgeNames (b : Brep) : Array (Array Nat × Nat × Bool) := Id.run do
+  let key (e : Edge) : Array Nat :=
+    e.uses.foldl (init := #[]) fun acc u =>
+      let i := faceId u.surf u.out
+      if acc.contains i then acc else (acc.push i).insertionSort (· < ·)
+  let mut seen : Std.HashMap (Array Nat) (Nat × Bool) := {}
+  let mut out := #[]
+  for e in b.edges do
+    let k := key e
+    let (n, traced) := seen.getD k (0, false)
+    out := out.push (k, n)
+    seen := seen.insert k (n + 1, traced || e.curve matches .traced _)
+  return out.map fun (k, n) => (k, n, !(seen.getD k (0, false)).2)
 
 /-- A face of the mesh. -/
 structure MeshFace where
@@ -196,8 +205,11 @@ pole and omitting the single collapsed triangle per cell next to a pole. -/
 def remaining (b : Brep) (δ : Float) (caps : Scene.Caps := {}) : Except String Scene.Caps := do
   if b.edges.length > caps.edges || b.whole.length > caps.faces then throw budgetError
   let faces := (faceSides b).length
-  let fixed := Scene.headerBytes + caps.messageBytes + faces * Scene.faceMinBytes +
-    b.edges.length * (Scene.edgeMinBytes - Scene.edgeMinPoints * Scene.pointBytes)
+  let faceBytes := Scene.faceMinBytes + Scene.maxSurfaceBytes
+  let edgeBytes := Scene.edgeMinBytes - Scene.edgeMinPoints * Scene.pointBytes +
+    4 * Scene.maxEdgeFaces
+  let fixed := Scene.headerBytes + caps.messageBytes + faces * faceBytes +
+    b.edges.length * edgeBytes
   if faces > caps.faces || fixed > caps.fileBytes then throw budgetError
   let mut room := { caps with fileBytes := caps.fileBytes - fixed }
   let ss := b.surfs.toArray
@@ -440,8 +452,8 @@ def Mesh.message (m : Mesh) : String :=
     head ++ refused ++ String.join (lines.map (" " ++ · ++ ".")) ++ more
 
 /-- The scene of `m`: each face with triangles over vertices of its own (the points of the face,
-each with the face's normal there), each edge as a polyline, every part labeled approximate, with
-no tag and no source range, the deviation `Mesh.bound?` (or 0), and the message. A triangle
+each with the face's normal there), each edge as a polyline, every part labeled approximate, each
+face with the kind of its surface, the deviation `Mesh.bound?` (or 0), and the message. A triangle
 whose corners stand for fewer than three points (on a line that maps to one point) is left out. -/
 def Mesh.scene (m : Mesh) : Scene := Id.run do
   let mut vertices : Array Float := #[]
@@ -466,7 +478,7 @@ def Mesh.scene (m : Mesh) : Scene := Id.run do
         let (pa, pb, pc) := (s.corners[a]!.point, s.corners[b]!.point, s.corners[c]!.point)
         if pa != pb && pb != pc && pc != pa then
           tris := tris ++ #[index[a]!.toUInt32, index[b]!.toUInt32, index[c]!.toUInt32]
-    faces := faces.push { id := id.toUInt32, triangles := tris }
+    faces := faces.push { id := id.toUInt32, surface := f.kind, triangles := tris }
   let edges := m.edges.filterMap fun e =>
     if e.points.size < 2 then none else
     some { id := e.index.toUInt32
@@ -476,25 +488,45 @@ def Mesh.scene (m : Mesh) : Scene := Id.run do
                      message := m.message }
   return { s with box := s.tightBox }
 
-/-- Attach the names of the recipe's faces and edges by identifier. The edge's position
-among the edges with the same faces is part of its name. Reject invalid or oversized tags. -/
-def Mesh.namedScene (m : Mesh) (b : Brep) (s : Solid) : Except String Scene := do
+/-- `Mesh.scene` with, for each edge, the faces that meet in it and its place among the edges
+between them (`edgeNames`). An edge has no faces when the scene draws none of them, or more meet in
+it than the format holds. -/
+def Mesh.partScene (m : Mesh) (b : Brep) : Scene := Id.run do
   let scene := m.scene
+  let mut places : Std.HashMap Nat UInt32 := {}
+  for (f, i) in scene.faces.zipIdx do
+    places := places.insert f.id.toNat i.toUInt32
+  let names := edgeNames b
+  let edges := scene.edges.map fun e =>
+    match names[e.id.toNat]? with
+    | none => e
+    | some (ids, nth, steady) =>
+      let faces := (ids.filterMap (places.get? ·)).insertionSort (· < ·)
+      if faces.size != ids.size || faces.size > Scene.maxEdgeFaces then e
+      else { e with faces, nth := nth.toUInt32, steady }
+  return { scene with edges }
+
+/-- `Mesh.partScene` with the names that the recipe `s` gives each face (`tagsOf`). When a face has
+more names than the format holds, the message says that some are left out. -/
+def Mesh.namedScene (m : Mesh) (b : Brep) (s : Solid) : Except String Scene := do
+  let scene := m.partScene b
   if s.surfTags.all (·.2.isEmpty) then return scene
-  let mut names : Std.HashMap Nat String := {}
+  let mut names : Std.HashMap Nat (Array String) := {}
+  let mut cut := false
   for f in b.faceTags s do
-    names := names.insert (faceId f.surf f.out) (← tagOf f)
+    let (tags, more) ← tagsOf f
+    names := names.insert (faceId f.surf f.out) tags
+    cut := cut || more
   let faces ← scene.faces.mapM fun f => do
-    let some tag := names[f.id.toNat]? | throw "missing CAD face"
-    return { f with tag }
-  let tags := (b.edgeTags s).toArray
-  let edges ← scene.edges.mapM fun e => do
-    let some te := tags[e.id.toNat]? | throw "missing CAD edge"
-    return { e with tag := ← edgeTag te }
-  return { scene with faces, edges }
+    let some tags := names[f.id.toNat]? | throw "missing CAD face"
+    return { f with tags }
+  let note := if !cut then "" else
+    (if scene.message.isEmpty then "" else " ") ++
+      s!"Some faces have more than {Scene.maxFaceTags} names, and only the first are kept."
+  return { scene with faces, message := scene.message ++ note }
 
 /-- The scene of the boundary `b` for the requested deviation `δ` (`tessellate`, then
-`Mesh.scene`). -/
-def sceneOf (b : Brep) (δ : Float) : Scene := (tessellate b δ).scene
+`Mesh.partScene`). -/
+def sceneOf (b : Brep) (δ : Float) : Scene := (tessellate b δ).partScene b
 
 end CadView.Cad.Mesh
