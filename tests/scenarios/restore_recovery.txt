@@ -46,7 +46,7 @@ key F1
 type restore from
 expect File: Restore from Recovery Copy
 key Enter
-expect Not restored: save p\.lean or close it without saving first
+expect Not restored: p\.lean has unsaved changes that Undo could not bring back\. Save
 expect_row 0 ^   1  -- mine$
 expect_row 1 ^   2  def p := 1$
 key C-s
