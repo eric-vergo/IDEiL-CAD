@@ -116,13 +116,17 @@ def verdictOf (s : State) (d : EditorDoc) : DocVerdict :=
 
 /-! ### CAD results that are not confirmed now -/
 
-/-- True if the text `t` has a label of a CAD result, "exact, not proved" or "approximate".
+/-- True if the text `t` has a label of a CAD result: "exact, not proved", "approximate", or the label
+of bounds on a volume, "computed bounds, …" or "guaranteed".
 
 A message does not say which command wrote it. Thus IDEiL knows a CAD result only by the words that
 `CadView.Cad.reportText` gives it. This function and `isCadResult` are the only place of the editor
 that reads these words. -/
 def quotesCadResult (t : String) : Bool :=
-  t.contains ": exact, not proved" || t.contains ": approximate"
+  -- (the colon stands before the label of the counts, and of every value in a message that another
+  -- version of the library wrote)
+  #[", exact, not proved", ", approximate", ": exact, not proved", ": approximate",
+    ", computed bounds, ", ", guaranteed"].any t.contains
 
 /-- True if the message `x` is the result of a `#cad` command, or a failed `#guard_msgs` that quotes
 one. The first line of a result is the volume of the solid and the label of the volume

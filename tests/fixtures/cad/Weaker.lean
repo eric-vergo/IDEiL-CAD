@@ -37,7 +37,7 @@ as another function (`implemented_by`), approximate and evaluated. A function th
 arithmetic, as `LeanKernel.sinCos` does, is not found so: leancad was read for such functions.
 -/
 
-open LeanKernel Solid
+open LeanKernel Solid set_option cad.bounds false
 
 /-- A block whose values are exact. -/
 def part : Solid := block (vec 0 0 0) (vec 1 2 3)

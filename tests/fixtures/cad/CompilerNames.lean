@@ -17,7 +17,7 @@ declaration, and says which. Before the first one, and after a command that had 
 dropped again, a term is exact, not proved, with its own values.
 -/
 
-open LeanKernel Solid
+open LeanKernel Solid set_option cad.bounds false
 
 #cad block (vec 0 0 0) (vec 1 2 1)
 

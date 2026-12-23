@@ -167,6 +167,11 @@ tag := "marks-editor"
     about the output of `#cad` itself. A file, or a module that it imports, can run code of its own
     while Lean reads it. Such code can replace `#cad` or print the same words. No label can show
     that. Trust a folder only when you trust its authors.
+* * `computed bounds, not proved` beside a volume such as `12.5664 ± 0.0005`
+  * The volume lies between 12.5659 and 12.5669 by a calculation of leancad that uses only the
+    description of the solid, in whole numbers. IDEiL checked that description against the term and
+    ran the calculation in a separate program. Parts without an exact volume have this number too.
+  * That a proof checks the calculation. The words change when one does.
 * * `approximate` beside the measurement of a solid
   * Read the warning at the term or at the part that caused it. An ordinary import in
     stock Lean has no confirmation. A definition whose name the command saw exported
@@ -330,7 +335,7 @@ tag := "marks-editor"
   * That anything is wrong. It continues only for the time of one Lake lookup.
 * * `[leancad computing]` after the engine's name
   * Lean finished the file, but leancad still computes a solid in the process of the engine. The
-    command of the solid waited for its limit (`cad.timeout`, 15 seconds if you do not set it) and
+    command of the solid waited for its limit (`cad.timeout`, 30 seconds if you do not set it, and at most 15 seconds before a first message) and
     gave a warning. The number then appears by itself when the computation is complete: you do not
     have to type or save. Or you deleted the command. In the supervised engine,
     {cmd}[Lean: Restart Engine] ends the computation, and IDEiL ends it when the file no longer has

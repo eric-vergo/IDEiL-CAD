@@ -503,15 +503,16 @@ def boardRules (check : Check) : IO Unit := do
       (({ two with active := 1 }).verdictOf two.docs[0]!).engine == some (.seen, 0))
     s!"{repr (two.verdictOf two.docs[0]!).engine} {repr (two.verdictOf two.docs[1]!).engine}"
 
-/-- Two results of `#cad` with the labels that `CadView.Cad.reportText` gives them. -/
+/-- Results of `#cad` with the labels that `CadView.Cad.reportText` gives them. -/
 def cadResults : Array String :=
-  #["volume 24: exact, not proved (about 24.000000: approximate)\narea 52: exact, not proved",
-    "volume about 0.181985: approximate\narea about 3.1: approximate"]
+  #["volume 24, exact, not proved\narea 52, exact, not proved",
+    "volume about 0.181985, approximate\narea about 3.1, approximate",
+    "volume 12.5664 ± 0.0005, computed bounds, not proved", "volume 12.5664 ± 0.0005, guaranteed"]
 
 /-- Messages that are no such results: without a label, without the volume at the start, or with
 the label on another line. -/
 def notResults : Array String :=
-  #["volume 24", "the volume 24: exact, not proved", "volume control\n8: exact, not proved"]
+  #["volume 24", "the volume 24, exact, not proved", "volume control\n8, exact, not proved"]
 
 /-- Messages of a document, with `lead` before each result: the results, the others, and the texts
 of the results as errors. -/
@@ -575,7 +576,7 @@ def cad (check : Check) : IO Unit := do
   let guard : Diag :=
     { start := ⟨0, 0⟩, stop := ⟨0, 4⟩, severity := .error
       message := "❌️ Docstring on `#guard_msgs` does not match generated message:\n\n\
-      + info: volume 24: exact, not proved (about 24.000000: approximate)" }
+      + info: volume 24, exact, not proved" }
   let guarded := base.reported (report a (some g) (some .ready) (ds? := some #[guard]))
   let edited := guarded.modifyDoc fun d => { d with editGen := d.editGen + 1 }
   check "cad: a failed #guard_msgs that quotes a result has the words when it is not confirmed"
@@ -607,7 +608,7 @@ def cad (check : Check) : IO Unit := do
     (({ drawing with message, toastSeen := message }).applyEngineUpdate
       { path := some path, board := some then_.board, diagnostics := ds? }).message
   check "cad: the message line quotes a confirmed result while it is confirmed"
-    (quote.contains "volume 24: exact, not proved" && after quote drawing none == quote)
+    (quote.contains "volume 24, exact, not proved" && after quote drawing none == quote)
     s!"{quote} | {after quote drawing none}"
   check "cad: the message line does not keep a result that is not confirmed any more"
     (after quote outdated none == "") (after quote outdated none)

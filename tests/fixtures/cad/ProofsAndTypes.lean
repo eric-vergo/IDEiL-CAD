@@ -17,7 +17,7 @@ warning at that part only; an angle of `degrees` named only in a type is not ask
 error of a refused solid names no part of a type.
 -/
 
-open LeanKernel Solid CadView.Cad
+open LeanKernel Solid CadView.Cad set_option cad.bounds false
 
 /-- The six planes of the unit block. -/
 def unitSides : List (Surf × Bool) :=

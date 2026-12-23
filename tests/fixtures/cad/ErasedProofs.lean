@@ -24,7 +24,7 @@ evaluated either. Last, the same terms with real proofs in the same places keep 
 proved".
 -/
 
-open LeanKernel Solid
+open LeanKernel Solid set_option cad.bounds false
 
 /-- A third for `0` and a half for `1`; no other number is a case. -/
 def pick (n : Nat) (h : n < 2) : Rat :=

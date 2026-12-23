@@ -119,11 +119,20 @@ private def failed {α : Type} (t : Task (Except IO.Error α)) : BaseIO Bool := 
   unless ← IO.hasFinished t do return false
   return !t.get.isOk
 
-private def exchange (s : Session) (tool : Tool) (dir : FilePath) (deadline : Nat)
-    (bytes : ByteArray) : IO (Except Failure ByteArray) := do
+/-- The most memory that the measuring program may use, in kilobytes. -/
+def maxMemory : Nat := 4 * 1024 * 1024
+
+-- The memory that the process `pid` uses now, in kilobytes, as the system's `ps` gives it.
+private def memoryOf (pid : UInt32) : BaseIO Nat := do
+  let out ← (IO.Process.output {
+    cmd := "/bin/ps", args := #["-o", "rss=", "-p", toString pid], inheritEnv := false }).toBaseIO
+  return (out.toOption.bind (·.stdout.trimAscii.toString.toNat?)).getD 0
+
+private def exchange (tool : Tool) (dir : FilePath) (deadline : Nat)
+    (bytes : ByteArray) (wanted : BaseIO Bool) : IO (Except Failure ByteArray) := do
   let args := #["-i", s!"HOME={dir}", s!"CFFIXED_USER_HOME={dir}", s!"TMPDIR={dir}",
     "LEAN_NUM_THREADS=4", tool.executable.toString]
-  unless (← s.status) == .live do return .error .origin
+  unless ← wanted do return .error .origin
   if (← IO.monoMsNow) ≥ deadline then return .error .timeout
   let (input, child) ← (← IO.Process.spawn {
     cmd := "/usr/bin/env", args, inheritEnv := false, cwd := some dir
@@ -135,9 +144,13 @@ private def exchange (s : Session) (tool : Tool) (dir : FilePath) (deadline : Na
     input.write bytes
     input.flush : IO Unit)
   let reaped ← IO.mkRef false
+  let mut look := (← IO.monoMsNow) + 1000
   try
     repeat
-      unless (← s.status) == .live do return .error .origin
+      unless ← wanted do return .error .origin
+      if (← IO.monoMsNow) ≥ look then
+        if (← memoryOf child.pid) > maxMemory then return .error .memory
+        look := (← IO.monoMsNow) + 1000
       if (← IO.monoMsNow) ≥ deadline then return .error .timeout
       if (← failed out) || (← failed err) || (← failed writer) then return .error .reply
       if let some code ← child.tryWait then
@@ -163,20 +176,21 @@ private def exchange (s : Session) (tool : Tool) (dir : FilePath) (deadline : Na
       discard <| IO.wait out
       discard <| IO.wait err
 
-private def run (s : Session) (bound : BoundRequest) (a : Attempt) :
-    IO (Except Failure Completed) := do
+-- Run the program on one frame, for as long as `wanted` holds, and read its reply.
+private def run {α : Type} (s : Session) (a : Attempt) (frame : Option ByteArray)
+    (read : ByteArray → Option α) (wanted : BaseIO Bool) : IO (Except Failure α) := do
   let some stage := s.lease.tool | return .error .unavailable
   let (tool, cleanup) ← stage
   try
     unless tool.executable.isAbsolute && tool.scratch.isAbsolute do return .error .unavailable
-    let some bytes := requestFrame? a bound.bytes | return .error .data
+    let some bytes := frame | return .error .data
     let dir := tool.scratch / s!"measure-{a.id}"
     IO.FS.createDir dir
     try
-      match ← exchange s tool dir a.deadline.toNat bytes with
+      match ← exchange tool dir a.deadline.toNat bytes wanted with
       | .error why => return .error why
       | .ok response =>
-        let some done := accept? bound a response | return .error .reply
+        let some done := read response | return .error .reply
         return .ok done
     finally
       IO.FS.removeDir dir
@@ -192,6 +206,10 @@ def locked {α : Type} (act : BaseIO α) : BaseIO α := do
 
 private initialize slot : IO.Ref (Nat × Bool) ← IO.mkRef (0, false)
 
+-- How many computations of bounds run, and how many can.
+private initialize boundsBusy : IO.Ref Nat ← IO.mkRef 0
+private def boundsSlots : Nat := 2
+
 private def reserve : BaseIO (Option UInt64) := locked do
   let (n, busy) ← slot.get
   if busy || n ≥ UInt64.size then return none
@@ -201,7 +219,8 @@ private def reserve : BaseIO (Option UInt64) := locked do
 private def ownChild (s : Session) (bound : BoundRequest) (a : Attempt) :
     BaseIO (Except Failure Completed) := do
   try
-    match ← (run s bound a).toBaseIO with
+    let live := return (← s.status) == .live
+    match ← (run s a (requestFrame? a bound.bytes) (accept? bound a) live).toBaseIO with
     | .ok r => return r
     | .error _ => return .error .unavailable
   finally
@@ -226,5 +245,62 @@ def calculate (s : Session) (bound : BoundRequest) (deadline : Nat) :
       return ← ExceptT.mk (pure result)
     IO.sleep 2
   throwThe Failure .timeout
+
+/-! ### Bounds on the volume -/
+
+/-- Why there are no bounds, in the words of a message. -/
+def Failure.noBounds : Failure → String
+  | .timeout => "none were found within the time limit of #cad (cad.timeout)"
+  | .memory => "they need more memory than #cad gives them"
+  | why => why.words
+
+/-- True if some command still wants what is computed for the command of `s`: a document has it, or
+it belongs to no document and is not cancelled. -/
+def Session.wanted (s : Session) : BaseIO Bool := do
+  if s.lease.generation == 0 then
+    match s.cancel with
+    | some tk => return !(← tk.isSet)
+    | none => return true
+  s.lease.held
+
+-- True until `wanted` has been false for two seconds: after an edit above a command, the same
+-- command of the next text can take the computation over.
+private def patient (wanted : BaseIO Bool) : BaseIO (BaseIO Bool) := do
+  let since ← IO.mkRef (none : Option Nat)
+  return do
+    if ← wanted then
+      since.set none
+      return true
+    let now ← IO.monoMsNow
+    let first := (← since.get).getD now
+    since.set (some first)
+    return now - first < 2000
+
+/-- Bounds on the volume of the recipe of `bound`, by the verified measuring program for `s`, or in
+this process when `bound` is not given and the recipe is `value`. The work begins when one of the
+places for it is free, takes at most `limit` milliseconds and ends when nobody wants it. -/
+def calculateBounds (s : Session) (bound : Option BoundRequest) (value : LeanKernel.Res LeanKernel.Solid)
+    (limit : Nat) (wanted : BaseIO Bool) : BaseIO (BoundsAnswer) := do
+  let wanted ← patient wanted
+  repeat
+    unless ← wanted do return .error "the command is gone"
+    let free ← locked <| boundsBusy.modifyGet fun n =>
+      if n < boundsSlots then (true, n + 1) else (false, n)
+    if free then break
+    IO.sleep 20
+  try
+    let deadline := (← IO.monoMsNow) + limit
+    match bound with
+    | none =>
+      boundsUntil value do return (← IO.monoMsNow) ≥ deadline || !(← wanted)
+    | some bound =>
+      let id ← locked <| slot.modifyGet fun (n, busy) => (n, n + 1, busy)
+      let a := Attempt.mk id.toUInt64 s.lease.generation deadline.toUInt64
+      let read := boundsReplyOf? a bound.request
+      match ← (run s a (boundsFrame? a bound.bytes) read wanted).toBaseIO with
+      | .ok (.ok answer) => return answer
+      | .ok (.error why) => return .error why.noBounds
+      | .error _ => return .error Failure.unavailable.noBounds
+  finally locked <| boundsBusy.modify (· - 1)
 
 end CadView.Cad.Measure

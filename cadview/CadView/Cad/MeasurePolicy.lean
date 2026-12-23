@@ -53,7 +53,9 @@ def Failure.words : Failure → String
   | .budget => "Lean reached a resource limit while checking the CAD inputs."
   | .recipe => "Lean could not confirm that this recipe is the value of the term."
   | .angle i => s!"Lean could not confirm the value of CAD angle {i + 1}."
-  | .timeout => "The CAD measuring program did not finish within the time limit."
+  | .timeout => "The CAD measuring program or Lean's check of its inputs did not finish within the time \
+      limit."
+  | .memory => "The CAD measuring program needed more memory than #cad gives it."
   | .reply => "The CAD command did not receive a complete, comparable report for these inputs."
 
 /-- The report to render, before the host checks that publication is still allowed. -/

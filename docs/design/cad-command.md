@@ -4,8 +4,9 @@ A Lean file that imports `CadView` (the library of the package `cadview/`, which
 `docs/design/bundled-libraries.md`) can write `#cad t` for a solid `t` of leancad. While the file is
 elaborated, the command evaluates the solid and reports what leancad computes for it as ordinary
 messages at places in the source, so that every editor shows them, IDEiL and plain `lean` alike. Each
-value carries one of two labels, "exact, not proved" or "approximate"; the word "proved" belongs to a
-Lean theorem that IDEiL's re-check accepted, and `#cad` never says it.
+value carries one of two labels, "exact, not proved" or "approximate". The volume also has bounds
+from the recipe alone, with a label of their own, "computed bounds, not proved". The word "proved"
+belongs to a Lean theorem that IDEiL's re-check accepted, and `#cad` never says that a value is.
 
 The code is in `cadview/CadView/Cad/`:
 
@@ -43,19 +44,24 @@ error at the term that names its type.
 - **Values.** One information message at the term:
 
   ```
-  volume 4 - 1/16·π: exact, not proved (about 3.803650: approximate)
-  area 22 + 1/4·π: exact, not proved (about 22.785398: approximate)
+  volume 4 - 1/16·π = 3.803650, exact, not proved
+         (computed bounds, not proved: 3.80364 ± 0.00002)
+  area 22 + 1/4·π = 22.785398, exact, not proved
   boundary 6 plane faces, 2 cylinder faces, 16 edges, 8 vertices: exact, not proved
-  Exact, not proved: closed forms from leancad's exact arithmetic. No proof checks them.
+  Exact, not proved: closed forms from leancad's exact arithmetic, each with a decimal rounded to 6 places. No proof checks them.
+  Computed bounds, not proved: the volume of the recipe lies between them by leancad's calculation in whole numbers from the recipe alone. No proof covers that calculation yet.
   ```
+
+  A volume that is only approximate gives way to its bounds, and a solid without a boundary has them
+  too: "volume 4.935 ± 0.002, computed bounds, not proved" (section "The bounds on the volume").
 
   The counts are those of the boundary as leancad holds it, so what two pieces of a solid that
   touches itself share is counted once for each: two blocks that share only an edge have 24 edges
   and 16 vertices.
 
-  Every value says what was computed and carries its label; no number stands alone. A decimal is
-  always "approximate", also beside an exact closed form. When the label is approximate, the closed
-  form is left out and only the decimal is shown ("volume about 19.739209: approximate").
+  Every value says what was computed and carries its label; no number stands alone. The decimal
+  beside a closed form is rounded, as the last lines say; a whole number has none. When the label is approximate, the closed
+  form is left out and only the decimal is shown ("volume about 19.739209, approximate").
 
   `CadView.Cad.closedForm` writes every closed form that has a label. It turns leancad's value into a
   tree with the grammar of the text and writes the text from that tree alone, where a sum inside a
@@ -779,6 +785,44 @@ The check is about the recipe, not about the term. Arithmetic on such a number c
 the right form before a recipe is made: `Surd.ext 0 1 (-1) * Surd.ext 0 1 (-1)` is -1 for leancad.
 The recipe then holds -1, and the values are those of this recipe.
 
+## The bounds on the volume
+
+`LeanKernel.Solid.volumeWithin` computes two numbers from the recipe alone, close together. It looks at
+no boundary, so a lost edge or a face that does not close cannot make them wrong. It first shows that the
+solid ends inside the box of its recipe, made a sixteenth larger, and gives no bounds where it does not.
+
+    volume 12.5664 ± 0.0005, computed bounds, not proved
+    volume 4·π = 12.566371, exact, not proved
+           (computed bounds, not proved: 12.5664 ± 0.0005)
+
+- **What is printed** covers the whole interval: the middle is rounded, and the number after ± is rounded
+  up after that (`LeanKernel.Tight.Answer.told`). A wide ± is shown as it is.
+- **The label** is `CadView.Cad.boundsLabel`, the one place of these words, with `boundsMeaning` for the
+  last line of the message. It becomes "guaranteed" when the theorem on `volumeWithin` is proved without
+  a condition that no program tests. The bounds have it only when Lean's kernel accepted the recipe for
+  the term, the verified measuring program computed them, and the host confirms the command when
+  the message is published. All others are "computed bounds, not confirmed", also in stock Lean. They
+  stand in brackets under the value and never take its place.
+- **What they are bounds of.** The recipe. Where an operation rounded an angle or put a surface near
+  another one, that is the recipe with the rounding. The warnings name such places as before.
+- **An exact value outside its bounds** is an error, "The two volumes that leancad computes for this
+  solid disagree: …", and no value is shown. An approximate one outside them is not shown, and the area and
+  the counts of the same boundary are not either; the bounds stand alone.
+- **No boundary.** Where leancad does not build or measure the boundary, the bounds are the message, and the
+  reason is a warning. Without bounds it stays an error, which says why there are none.
+- **When.** The bounds need the recipe alone. The command starts them when it has the recipe, beside the
+  measurement (`startBounds`). With an engine that elaborates a command again, it waits half a second
+  for them beside a value, and then says that they are being computed; they come by themselves as a late
+  value does (section "Cost"). After two seconds without the exact value it shows the bounds
+  alone, and the exact value comes later. Plain `lean` waits for them.
+- **What they cost.** The work ends when the two numbers are within a hundred-thousandth of the volume, at
+  the limit `cad.timeout`, or at a limit of memory (about 200 MB of numbers), and gives what it has then.
+  At most two of these computations run at a time. `set_option cad.bounds false` turns them off.
+- **The memo** has the answer under the bytes of the recipe, also when there are no bounds. Bounds that a
+  time limit cut off are computed again for a longer limit.
+
+`boundsWarning?` (next section) is not shown when the tight bounds hold the value.
+
 ## The volume against its bounds
 
 leancad computes bounds on the volume of a recipe with a box: `LeanKernel.Solid.volumeBetween s n`
@@ -889,8 +933,12 @@ viewport asks for it, in a process that its supervisor can end.
 
 ## Cost
 
-leancad runs in a task of its own (dedicated thread) while the command waits for at most
-`cad.timeout` milliseconds (default 15,000). leancad's code cannot be stopped. A solid that takes
+`cad.timeout` (default 30,000 milliseconds) is the limit of the whole command: Lean's check of the
+recipe, the measuring program and the bounds end there, and a check that is cut short gives the
+weaker label. An option in a file changes it for the rest of the file. The measuring program is also
+stopped when it holds more than 4 GB. leancad's own computation in the process of the file runs in a task
+of its own (dedicated thread). The command waits for it to the same limit, but at most 15 seconds
+in an engine that elaborates it again later. That code cannot be stopped. A solid that takes
 longer gets a warning at the term, "leancad has not finished this solid after N ms", which says how to
 wait longer (`set_option cad.timeout`). In IDEiL's engines it also says that the solid is still being
 measured and that its number appears by itself (next section). Plain `lean` and the external engine
@@ -950,8 +998,9 @@ elaborates the same text again over the same import, from the highest such comma
   computation that a command left gave no value to keep (an evaluation that throws, a result over the
   limit of a reply). The command then shows this reason as its error. A command with a longer wait than
   the computation took starts it again.
-- *The label.* The independent measurement has the wait of the command. A solid that needs longer than
-  that is shown as approximate, with the reason. A longer `cad.timeout` gives it the time.
+- *The label.* The run that has the value from the memo has the whole of `cad.timeout` for the independent
+  measurement. A solid that needs longer than that is shown as approximate, with the reason. A longer
+  `cad.timeout` gives it the time.
 - *The cost.* The commands below the solid are elaborated one time more.
 
 Rejected: a number that the command's own task adds to the messages after its end (`Core.logSnapshotTask`).
@@ -1399,7 +1448,7 @@ matter of the lane `cad`.
     a generated index with the attribute put on afterwards; a definition under whose symbol another
     declaration of the file is exported; and two states in one process, the definition exported and
     then not, the second approximate because the name was exported when an earlier `#cad` reached it
-    (without the rule: "volume 8: exact, not proved" where the logic gives 4);
+    (without the rule: "volume 8, exact, not proved" where the logic gives 4);
   - `HeldCode.lean`: definitions of the file named under Lake, under the exporter of declarations
     and under another part of Lean's toolchain, each approximate with the symbol named; a definition
     of a module set to the package `sketch` (exact) and to `pilean` (approximate), then the same

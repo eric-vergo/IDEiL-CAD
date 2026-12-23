@@ -14,7 +14,7 @@ decide, and a recipe that gives no box, show the values with a warning. A term t
 box by hand, or a surface of most kinds, is approximate, with a warning at the part that gives it.
 -/
 
-open LeanKernel Solid CadView.Cad
+open LeanKernel Solid CadView.Cad set_option cad.bounds false
 
 /-- A block cut by a cone. -/
 def roof : Solid :=

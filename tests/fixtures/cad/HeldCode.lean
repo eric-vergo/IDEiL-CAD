@@ -21,7 +21,7 @@ this file, so the values are the same everywhere; the tests of `held/` use names
 app's programs and Lake's library hold.
 -/
 
-open LeanKernel Solid
+open LeanKernel Solid set_option cad.bounds false
 
 /-- Two more than its argument, in the namespace of Lake. -/
 def Lake.twoMore (n : Nat) : Nat := n + 2

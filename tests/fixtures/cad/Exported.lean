@@ -18,7 +18,7 @@ and so does a name that was exported when an earlier `#cad` of the process reach
 `decide` proves the values in Lean's logic; the values shown are those that the code computes.
 -/
 
-open LeanKernel Solid
+open LeanKernel Solid set_option cad.bounds false
 
 /-- One more than its argument, exported under the symbol of a function of Lean's own library. -/
 @[export l_Nat_nextPowerOfTwo] def oneMore (n : Nat) : Nat := n + 1

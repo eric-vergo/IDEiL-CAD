@@ -211,6 +211,8 @@ private inductive Datum where
   | failed (key : MemoKey) (why : String) (took : Nat)
   | angle (key : MemoKey) (rat : Rat) (mark : Exactness)
   | clean (result : Completed)
+  | boundsPending (key : ByteArray) (id : Nat) (answer : Task BoundsAnswer) (owner : Owner)
+  | bounds (key : ByteArray) (answer : BoundsAnswer) (limit : Nat)
 
 private def charge : Datum → Charge Unit
   | .pending key id .. => do chargeKey key; number id
@@ -226,11 +228,19 @@ private def charge : Datum → Charge Unit
     number r.num.natAbs
     number r.den
   | .clean c => add c.size
+  | .boundsPending key id .. => do add key.size; number id
+  | .bounds key answer limit => do
+    add key.size
+    number limit
+    match answer with
+    | .ok a => do number a.lo.num.natAbs; number a.lo.den; number a.hi.num.natAbs; number a.hi.den
+    | .error why => add why.utf8ByteSize
 
 private def kind : Datum → Nat
   | .whole .. | .pending .. | .failed .. => 0
   | .angle .. => 1
   | .clean .. => 2
+  | .boundsPending .. | .bounds .. => 3
 
 private abbrev Entries := Array (Datum × Nat)
 
@@ -352,6 +362,60 @@ def leave (s : Session) (key : MemoKey) (t : CandidateTask) : CoreM Bool := do
     return runs
   if runs then tell (t.map (sync := true) fun _ => ())
   return runs
+
+/-- The bounds on the volume of the recipe with the bytes `key`: from the memo, from the computation
+of them that runs, or from a new one (`calculateBounds`), which gets at most `limit` milliseconds.
+Bounds that a shorter limit cut off are computed again. The answer is kept also when there are no
+bounds, so that a command which is elaborated again does not start the same work. -/
+def boundsTask (s : Session) (key : ByteArray) (limit : Nat)
+    (start : BaseIO Bool → BaseIO BoundsAnswer) : CoreM (Task BoundsAnswer) := do
+  let ref := cache.getState (← getEnv)
+  let hit ← lookup ref fun
+    | .boundsPending k _ t owner => if k == key then some (t, some owner) else none
+    | .bounds k answer had =>
+      let enough := limit ≤ had || answer.toOption.any (·.reached)
+      if k == key && enough then some (.pure answer, none) else none
+    | _ => none
+  if let some (t, owner?) := hit then
+    if let some owner := owner? then owner.join s
+    return t
+  let id ← locked <| nextJob.modifyGet fun n => (n, n + 1)
+  let owner : Owner ← IO.mkRef (some s)
+  let wanted : BaseIO Bool := do
+    let some now ← owner.get | return false
+    now.wanted
+  let promise ← IO.Promise.new (α := BoundsAnswer)
+  let t := promise.resultD (.error "the computation did not finish")
+  save ref (.boundsPending key id t owner)
+  discard <| BaseIO.asTask (prio := .dedicated) do
+    let answer ← start wanted
+    if let some ref := ref then
+      let done := Datum.bounds key answer limit
+      let size := ((charge done).run 64).map Prod.snd
+      -- nobody waits for work that was dropped, and its entry says nothing
+      let kept ← wanted
+      locked <| ref.modify fun entries => Id.run do
+        let some i := entries.findIdx? (fun
+          | (.boundsPending _ token .., _) => token == id
+          | _ => false)
+          | return entries
+        let rest := entries.eraseIdx! i
+        return match size with
+          | some n => if kept then admit rest done n else rest
+          | none => rest
+    owner.set none
+    promise.resolve answer
+  return t
+
+/-- As `leave`, for the bounds `t` with the bytes `key`. -/
+def leaveBounds (s : Session) (key : ByteArray) (t : Task BoundsAnswer) : CoreM Bool := do
+  let some tell := s.lease.late? | return false
+  let runs ← lookup (cache.getState (← getEnv)) fun
+    | .boundsPending k .. => if k == key then some () else none
+    | _ => none
+  if runs.isNone then return false
+  tell (t.map (sync := true) fun _ => ())
+  return true
 
 /-- An evaluation of an angle that runs. -/
 private structure Turn where

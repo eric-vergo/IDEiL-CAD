@@ -83,13 +83,13 @@ def run(cwd, *args, env=None, status=0):
 def exact(text, height=4):
     """Require both exact numbers, once each, with the edited dimensions."""
     for part, number in (("volume", 6 * height), ("area", 12 + 10 * height)):
-        if text.count(f"{part} {number}: exact, not proved") != 1:
+        if text.count(f"{part} {number}, exact, not proved") != 1:
             raise AssertionError(text)
 
 
 def approx(text):
     """An ordinary result needs both the weaker mark and the reason."""
-    if "could not confirm the origin" not in text or ": approximate" not in text or "exact, not proved" in text:
+    if "could not confirm the origin" not in text or ", approximate" not in text or "exact, not proved" in text:
         raise AssertionError(text)
 
 
@@ -278,11 +278,11 @@ def profiles(work, stage):
             if i == 4:
                 assert "Replayed " + name in out, out
             if name == "Angles":
-                assert out.count("volume 24: exact, not proved") == 2, out
+                assert out.count("volume 24, exact, not proved") == 2, out
                 exact(out, 5)
                 exact(out, 8)
-                assert "volume 1: exact, not proved" in out and "marks the angle 20" in out, out
-                assert "volume about 0.181985: approximate" in out and "has not finished" not in out, out
+                assert "volume 1, exact, not proved" in out and "marks the angle 20" in out, out
+                assert "volume about 0.181985, approximate" in out and "has not finished" not in out, out
             elif name == "Controls":
                 assert "CAD measurement controls passed" in out, out
             else:
@@ -1185,7 +1185,7 @@ def project_settings(work, stage, terminal, build):
                 exact(out)
             else:
                 assert not any(s in out for s in ("volume 24", "area 52", "exact, not proved",
-                                                  ": approximate")), out
+                                                  ", approximate", " ± ")), out
                 assert expected in out, out
             if stale:
                 assert "project:" in out and "not applied" in out, out
@@ -1648,7 +1648,7 @@ def said(result):
 
 def measured(text):
     """Every volume and area that a text reports, with its number and label."""
-    rows = re.findall(r"\b(volume|area)(?: about)? ([0-9]+(?:\.[0-9]+)?): (exact, not proved|approximate)", text)
+    rows = re.findall(r"\b(volume|area)(?: about)? ([0-9]+(?:\.[0-9]+)?), (exact, not proved|approximate)", text)
     return sorted((part, float(number), label) for part, number, label in rows)
 
 

@@ -16,8 +16,9 @@ What the `#cad` command computes for a solid and how it says it. The computation
 boundary, and the comparison of its volume with the bounds that leancad computes for the recipe
 (`CadView.Cad.compareWithBounds`); a report whose volume or area contradicts them is never shown.
 The words follow `docs/proved/VOCABULARY.md`: a value is "exact, not proved" or "approximate",
-never proved (the label "proved" belongs to a theorem that IDEiL's re-check accepted), and every
-decimal is approximate. The bounds are never called proved: they are computed by compiled code, and
+never proved (the label "proved" belongs to a theorem that IDEiL's re-check accepted). The decimal
+beside a closed form is rounded. Tight bounds on the volume have a label of their own
+(`CadView.Cad.boundsLabel`). The bounds are never called proved: they are computed by compiled code, and
 the theorem that makes them bounds asks that every box of the recipe hold its part, which `#cad`
 does not establish.
 
@@ -27,6 +28,7 @@ does not establish.
 * `CadView.Cad.compareWithBounds`: the reported volume against the bounds that leancad computes
   for the recipe.
 * `CadView.Cad.labelWords`, `CadView.Cad.reportText`: the words of a label and of a report.
+* `CadView.Cad.Bounds`, `CadView.Cad.boundsLabel`: the bounds on the volume and their label.
 * `CadView.Cad.contradictionText`, `CadView.Cad.boundsWarning?`: the words of the comparison.
 
 ## Tags
@@ -225,6 +227,10 @@ def labelWords : Scene.Label → String
   | .exact => "exact, not proved"
   | .approximate => "approximate"
 
+/-- True if `d` is a decimal of zeros alone. -/
+private def allZeros (d : String) : Bool :=
+  d.all fun c => c == '0' || c == '.' || c == '-'
+
 /-- The decimal of `v` that `#cad` shows: "about" it to `places` places, or the words that say that
 it is not determined to them. A decimal of zeros alone says "not zero" when the enclosure lies to
 one side of zero. A decimal is always approximate. It reads `v.decimal` and the ends of `v.iv`, and
@@ -232,17 +238,93 @@ computes nothing from the value. -/
 def aboutText (v : Enclosed) : String :=
   match v.decimal with
   | some d =>
-    let zeros := d.all fun c => c == '0' || c == '.' || c == '-'
-    if zeros && (0 < v.iv.lo || v.iv.hi < 0) then s!"about {d}, not zero" else s!"about {d}"
+    if allZeros d && (0 < v.iv.lo || v.iv.hi < 0) then s!"about {d}, not zero" else s!"about {d}"
   | none => s!"not determined to {places} places"
 
-/-- The value `v` with the label `l`: the closed form when it is exact, with a decimal, and the
-decimal alone when it is approximate. A decimal is always approximate. It reads the texts of `v`
-and computes nothing from the value. -/
+/-- The closed form of `v` and its decimal to `places` places, `4·π = 12.566371`. A whole number
+stands alone, and so does a value whose decimal is not determined or has only zeros. -/
+def formText (v : Enclosed) : String :=
+  match v.decimal with
+  | some d => if allZeros d || v.form.all (fun c => c.isDigit || c == '-') then v.form
+    else s!"{v.form} = {d}"
+  | none => v.form
+
+/-- The value `v` with the label `l`: the closed form with a decimal when it is exact, and the
+decimal alone when it is approximate. It reads the texts of `v` and computes nothing from the
+value. -/
 def valueText (l : Scene.Label) (v : Enclosed) : String :=
   match l with
-  | .exact => s!"{v.form}: exact, not proved ({aboutText v}: approximate)"
-  | .approximate => s!"{aboutText v}: approximate"
+  | .exact => s!"{formText v}, {labelWords l}"
+  | .approximate => s!"{aboutText v}, {labelWords l}"
+
+/-! ### The bounds on the volume that a reader sees -/
+
+/-- The label of bounds on the volume from the recipe that Lean's kernel accepted for the term, by
+the verified measuring program. This is the one place of these words. They become "guaranteed" when
+the theorem on `LeanKernel.Solid.volumeWithin` is proved without a condition that no program
+tests. -/
+def boundsLabel : String := "computed bounds, not proved"
+
+/-- What the label `boundsLabel` says, for the last lines of a message. It belongs to that label. -/
+def boundsMeaning : String :=
+  "Computed bounds, not proved: the volume of the recipe lies between them by leancad's \
+    calculation in whole numbers from the recipe alone. No proof covers that calculation yet."
+
+/-- The label of bounds that were computed in the process of the command, which nothing confirms. -/
+def weakBoundsLabel : String := "computed bounds, not confirmed"
+
+/-- What a message says of the bounds on the volume (`LeanKernel.Solid.volumeWithin`). -/
+inductive Bounds where
+  /-- Nothing: they were not asked for. -/
+  | off
+  /-- They are being computed, and the command is elaborated again when they are there. -/
+  | running
+  /-- There are none, for this reason. -/
+  | none (why : String)
+  /-- The bounds. `confirmed` is true when the verified measuring program computed them from a
+  recipe that Lean's kernel accepted for the term. -/
+  | found (a : Tight.Answer) (confirmed : Bool)
+  deriving Inhabited
+
+/-- The bounds without the word for confirmed ones, for a command that may not give it. -/
+def Bounds.weak : Bounds → Bounds
+  | .found a _ => .found a false
+  | b => b
+
+/-- The label of bounds. -/
+def boundsWords (confirmed : Bool) : String := if confirmed then boundsLabel else weakBoundsLabel
+
+/-- How the volume `v` stands against the bounds `a`, from its enclosure alone. -/
+inductive Against where
+  /-- The enclosure lies within the bounds. -/
+  | inside
+  /-- The enclosure has no point in common with the bounds. -/
+  | outside
+  /-- Neither is shown. -/
+  | open_
+  deriving BEq
+
+/-- The volume `v` against the bounds `a`. -/
+def Enclosed.against (v : Enclosed) (a : Tight.Answer) : Against :=
+  if v.iv.hi < a.lo || a.hi < v.iv.lo then .outside
+  else if a.lo ≤ v.iv.lo && v.iv.hi ≤ a.hi then .inside
+  else .open_
+
+/-- The second line of a volume, in brackets under its value. -/
+private def under (t : String) : String := s!"\n       ({t})"
+
+/-- The first lines of a message: the volume `v` with the label `l`, and the bounds `b`. Confirmed
+bounds come first and alone where the value is only approximate, and beside an exact value. Bounds
+that nothing confirms never take the place of a value. `suffix` follows the first label. -/
+def volumeText (l : Scene.Label) (v : Enclosed) (b : Bounds) (suffix : String := "") : String :=
+  let value := s!"volume {valueText l v}{suffix}"
+  match b with
+  | .off => value
+  | .running => value ++ under "bounds on it are being computed"
+  | .none why => value ++ under s!"no bounds: {why}"
+  | .found a confirmed =>
+    if confirmed && l == .approximate then s!"volume {a.told}, {boundsWords confirmed}{suffix}"
+    else value ++ under s!"{boundsWords confirmed}: {a.told}"
 
 /-- `n` things of the name `one`, plural `many`. -/
 def count (n : Int) (one many : String) : String :=
@@ -253,22 +335,47 @@ def boundaryText (r : Report) : String :=
   let faces := r.faces.map fun (k, n) => count n s!"{k} face" s!"{k} faces"
   ", ".intercalate (faces ++ [count r.edges "edge" "edges", count r.vertices "vertex" "vertices"])
 
-/-- The report `m` in words, each value with the label `l`. The first line gives the volume
-and its label so that a single-line view can show both. -/
-def reportText (l : Scene.Label) (m : Measured) (compilation := false) : String :=
-  let atBuild := if compilation then " (at compilation)" else ""
+/-- What Lake does with a message that it saved at compilation. -/
+private def replayText (compilation : Bool) : String :=
+  if compilation then
+    "\nLake replays the saved result. Stock Lake with --old can show it after inputs change."
+  else ""
+
+private def atBuildText (compilation : Bool) : String :=
+  if compilation then " (at compilation)" else ""
+
+/-- The report `m` in words, each value with the label `l`, and the bounds `b` on the volume. The
+first line gives the volume and its label so that a single-line view can show both. -/
+def reportText (l : Scene.Label) (m : Measured) (compilation := false) (b : Bounds := .off) :
+    String :=
+  let atBuild := atBuildText compilation
   let area := match m.area with
     | some a => s!"area {valueText l a}"
     | none => "area: leancad does not measure it for this solid"
   let why := match l with
-    | .exact => "Exact, not proved: closed forms from leancad's exact arithmetic. No proof \
-        checks them."
+    | .exact => s!"Exact, not proved: closed forms from leancad's exact arithmetic, each with a \
+        decimal rounded to {places} places. No proof checks them."
     | .approximate => "Approximate: the warnings say why."
-  let replay := if compilation then
-    "\nLake replays the saved result. Stock Lake with --old can show it after inputs change."
-    else ""
-  s!"volume {valueText l m.volume}{atBuild}\n{area}{atBuild}\n\
-    boundary {boundaryText m.report}: {labelWords l}{atBuild}\n{why}{replay}"
+  let meaning := match b with
+    | .found _ true => s!"\n{boundsMeaning}"
+    | _ => ""
+  s!"{volumeText l m.volume b atBuild}\n{area}{atBuild}\n\
+    boundary {boundaryText m.report}: {labelWords l}{atBuild}\n{why}{meaning}\
+    {replayText compilation}"
+
+/-- The bounds `a` in words where there is no value beside them, with the reason `why`. -/
+def boundsAloneText (a : Tight.Answer) (confirmed : Bool) (why : String) (compilation := false) :
+    String :=
+  let meaning := if confirmed then s!"\n{boundsMeaning}" else ""
+  s!"volume {a.told}, {boundsWords confirmed}{atBuildText compilation}\n{why}{meaning}\
+    {replayText compilation}"
+
+/-- The error for a volume `v` of leancad's boundary that lies outside the bounds `a` that leancad
+computes from the recipe. It calls neither of them right. -/
+def disagreementText (v : Enclosed) (a : Tight.Answer) (advice : String) : String :=
+  s!"The two volumes that leancad computes for this solid disagree: {aboutText v} from its \
+    boundary, and {a.told} as bounds from its recipe alone. One of them is wrong, which is a \
+    defect of leancad.{advice} No value of this solid is shown."
 
 /-- The rational `q` as a decimal with `n` places, rounded exactly: down when `up` is false and up
 when it is true, so that a lower bound is shown no larger and an upper bound no smaller than it

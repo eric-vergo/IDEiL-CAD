@@ -12,7 +12,7 @@ values at once from the memo. The third asks for a solid that is not in the memo
 wait, and is shown as still being computed; its computation goes on after the command.
 -/
 
-open LeanKernel Solid
+open LeanKernel Solid set_option cad.bounds false
 
 /-- The cube of side 3 about the origin. -/
 def cube : Solid := block (vec (-3 / 2) (-3 / 2) (-3 / 2)) (vec (3 / 2) (3 / 2) (3 / 2))

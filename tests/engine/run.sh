@@ -739,7 +739,7 @@ for e in embedded supervised; do
     (cd "$lk/spell" && "$bin" --engine "$e" --timeout 60000 --diags "$f" >"$o" 2>"$o.err"); rc=$?
     want=1; [ "$f" = ../Aside.lean ] && want=0
     if [ $rc -eq 0 ] && [ ! -s "$o.err" ] && [ "$(wc -l <"$o")" -eq $((1 + want)) ] &&
-       grep -q '^3:[0-9-]*:[0-9]* info: volume 24: exact, not proved .*⏎area 52: exact, not proved ' "$o" &&
+       grep -q '^3:[0-9-]*:[0-9]* info: volume 24, exact, not proved⏎.*⏎area 52, exact, not proved⏎' "$o" &&
        [ "$(grep -c '^4:[0-9-]*:[0-9]* error: Unknown identifier `α`' "$o")" -eq $want ]; then pass=$((pass+1))
     else fail=$((fail+1)); echo "FAIL lookup: a file has its own settings and sizes when it is named $f [$e] (exit $rc)"; sed 's/^/    /' "$o" "$o.err"; fi
   done
@@ -1572,15 +1572,15 @@ check "cad: open solids and invalid outlines have specific refusals, a flat tria
 # the samples: an exact part with a linked theorem, the README's sponge, a refused part, a traced curve
 for n in PlateWithHoles Sponge RefusedPart TracedCurve DegenerateParts; do engine_cad supervised $n; done
 expect_line "cad: the plate with holes is exact, not proved" \
-  "^28:6-28:11 info: volume 4 - 1/16·π: exact, not proved " "$out/cad-PlateWithHoles-supervised.diags"
+  "^28:6-28:11 info: volume 4 - 1/16·π = 3\\.803650, exact, not proved⏎" "$out/cad-PlateWithHoles-supervised.diags"
 expect_line "cad: the plate names its linked theorem" \
   "Theorems linked to this solid⏎.*⏎plate_holds_centre : plate\.holds .* = true" "$out/cad-PlateWithHoles-supervised.diags"
 expect_line "cad: the sponge in the ball is exact, not proved" \
-  "^45:6-45:20 info: volume -1582/27 \\+ .*: exact, not proved " "$out/cad-Sponge-supervised.diags"
+  "^45:6-45:20 info: volume -1582/27 \\+ .*, exact, not proved⏎" "$out/cad-Sponge-supervised.diags"
 expect_line "cad: the refused part has the error at the refused cylinder" \
   "^20:3-20:49 error: leancad refused this part: a cylinder with no radius or no length\$" "$out/cad-RefusedPart-supervised.diags"
 expect_line "cad: the traced curve is approximate" \
-  "^22:6-22:11 info: volume about 19\\.739209: approximate" "$out/cad-TracedCurve-supervised.diags"
+  "^22:6-22:11 info: volume 19\\.739[0-9]* ± [0-9.]*, computed bounds, not proved" "$out/cad-TracedCurve-supervised.diags"
 expect_line "cad: the traced curve has its reason as a warning" \
   "^22:6-22:11 warning: Not exact here, .* its tracer decides in floating point whether and where they meet\\.\$" \
   "$out/cad-TracedCurve-supervised.diags"
@@ -1682,7 +1682,7 @@ expect_line "cad: a theorem of an imported module that the kernel did not check 
   "error: #cad does not evaluate this solid: Lean's kernel does not accept a proof in importedFiveLtTwo" \
   "$out/cad-imported-UsesUnchecked.out"
 expect_line "cad: a true bound of the same imported module keeps the label" \
-  "volume 1/2: exact, not proved" "$out/cad-imported-UsesUnchecked.out"
+  "volume 1/2, exact, not proved" "$out/cad-imported-UsesUnchecked.out"
 expect_line "cad: an imported declaration under a name of the compiler's code stops every #cad" \
   "error: #cad does not evaluate this solid: the environment holds helperSize._closed_2" \
   "$out/cad-imported-UsesCodeNamed.out"
@@ -1830,7 +1830,7 @@ else
   (cd "$root/tests/fixtures/cad/sketched" && LEAN_PATH="$sk:$plain_path" "$plain_lean" SketchedSlot.lean) \
     >"$out/cad-sketched.out" 2>&1
   expect_line "cad: the sketcher's slot is exact, not proved" \
-    "^volume 600 \+ 50·π: exact, not proved " "$out/cad-sketched.out"
+    "^volume 600 \+ 50·π = 757\.079633, exact, not proved" "$out/cad-sketched.out"
   for test in MeasureBinding MeasurePipe ClosedForms; do
     case "$test" in
       MeasurePipe) args=(--run "$test.lean" "$cad_dist/bin/cad-measure") ;;

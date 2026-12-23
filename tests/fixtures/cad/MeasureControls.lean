@@ -127,7 +127,7 @@ private def policy : CoreM Unit := do
       label == .approximate && weak.failure.map Failure.words ==
         some "Lean could not confirm that this recipe is the value of the term.")
     check "approximate text" (reportText label report ==
-      "volume about 24.000000: approximate\narea about 52.000000: approximate\n\
+      "volume about 24.000000, approximate\narea about 52.000000, approximate\n\
       boundary 6 plane faces, 12 edges, 8 vertices: approximate\nApproximate: the warnings say why.")
   let some altered := proposed? build 7 false c #[angle] | throwError "alternate"
   let .ok another ← (bindRequest b build 7 false term #[mkConst ``angle] altered).run

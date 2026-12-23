@@ -347,10 +347,11 @@ def readDecimal? (s : String) : Option Rat := do
 
 /-- The closed form and the decimal in a line of a message of `#cad`, where it has them. -/
 def exactValue? (line : String) : Option (String × String) := do
-  let [left, right] := line.splitOn ": exact, not proved (about " | none
+  let [left, _] := line.splitOn ", exact, not proved" | none
   let left := ((left.splitOn " info: ").getLast?).getD left
   let form ← (left.dropPrefix? "volume ").orElse fun _ => left.dropPrefix? "area "
-  return (form.toString, (← (right.splitOn ": approximate)").head?))
+  let [form, decimal] := form.toString.splitOn " = " | none
+  return (form, decimal)
 
 /-- Check the closed forms in the messages of the file, and return their number and the texts. -/
 def checkMessages (known : IO.Ref (Std.HashMap String Iv)) (file : String)

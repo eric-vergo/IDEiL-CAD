@@ -159,7 +159,7 @@ def eachKind (act : String → (System.FilePath → IO (Engine × ProjectInfo))
 /-- The volumes that the messages give as exact, in their order. -/
 def volumes (ms : Array String) : List String :=
   ms.toList.flatMap fun m => ((m.splitOn "volume ").drop 1).map fun r =>
-    ((r.splitOn ": exact, not proved").headD r)
+    ((r.splitOn ", exact, not proved").headD r)
 
 /-- The messages are those of `client` with the height that gives the volume `v`. -/
 def shows (v : String) (ms : Array String) : Bool := volumes ms == [v, v]
@@ -932,7 +932,7 @@ def retries (check : Check) : IO Unit := do
       (ask ms one one none false == .none && ask ms edited one none false == .none &&
         ask ms saved one none false == .restart) ""
   check "retry: other messages ask for nothing"
-    (ask #["volume 24: exact, not proved"] saved one none false == .none) ""
+    (ask #["volume 24, exact, not proved"] saved one none false == .none) ""
   check "retry: an edit below the header is the same state"
     ((EngineBridge.ImportState.of 1 #["import A", "def y := 2"]).same one && !edited.same one) ""
 

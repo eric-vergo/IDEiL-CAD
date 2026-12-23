@@ -24,7 +24,7 @@ private def waitNone := "set_option cad.timeout 0 in\n"
 
 private def document (height : Nat) := String.intercalate "\n" [
   "import CadView",
-  "open LeanKernel Solid",
+  "open LeanKernel Solid set_option cad.bounds false",
   waitNone ++ block,
   block,
   waitNone ++ block,
@@ -62,18 +62,18 @@ private def verify (managed : Bool) (height : Nat) (messages : MessageLog) : IO 
   check (count output "depth of at most 16" == 1) "depth"
   check (count output "more definitions than #cad" == 1) "scan"
   check (count output "marks the angle 20" == 1) "rounded angle"
-  check (count output "volume about 0.181985: approximate" == 1) "clipped volume"
+  check (count output "volume about 0.181985, approximate" == 1) "clipped volume"
   check (count output "side is an opaque constant" == 1) "independent reason"
   check (count output "volume about 113." == 0 && !output.contains "volume 36·π") "disabled"
   let exact := "exact, not proved"
   if managed then
-    check (count output "volume 24: exact, not proved" == (if height == 4 then 4 else 2))
+    check (count output "volume 24, exact, not proved" == (if height == 4 then 4 else 2))
       "ordinary block or same input after edit"
-    check (count output "volume 30: exact, not proved" == (if height == 5 then 2 else 0))
+    check (count output "volume 30, exact, not proved" == (if height == 5 then 2 else 0))
       "changed volume"
-    check (count output "volume 2: exact, not proved" == 1) "derived order"
-    check (count output "volume 1: exact, not proved" == 2) "right angle"
-    check (count output "volume about 24.000000: approximate" == 1) "opaque value"
+    check (count output "volume 2, exact, not proved" == 1) "derived order"
+    check (count output "volume 1, exact, not proved" == 2) "right angle"
+    check (count output "volume about 24.000000, approximate" == 1) "opaque value"
     check (output.contains "could not confirm that this recipe") "opaque binding"
   else
     check (!output.contains exact && count output "could not confirm the origin" == 9)
