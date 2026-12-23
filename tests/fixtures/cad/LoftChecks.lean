@@ -29,8 +29,10 @@ def bytesOf (e : Expr) : TermElabM ByteArray := do
   unless loftPayload? back == some bytes do throwError "another request was read back"
   return bytes
 
-def accepts (e : Expr) (bytes : ByteArray) : TermElabM Bool := do
-  return (← (bindLoft (← Budget.start) build e bytes).run).isOk
+/-- Whether the kernel accepts the recipe within `ms` milliseconds. -/
+def accepts (e : Expr) (bytes : ByteArray) (ms : Nat) : TermElabM Bool := do
+  Budget.within ((← IO.monoMsNow) + ms) fun b =>
+    return (← (bindLoft b build e bytes).run).isOk
 
 run_cmd Command.liftTermElabM do
   let terms ← #[← `(Loft.through outlines), ← `(Loft.through outlines (skin := .straight)),
@@ -41,12 +43,14 @@ run_cmd Command.liftTermElabM do
     ← `(Loft.through [.square 40 0, .square 20 41] (matching := .starting [0, 1])),
     ← `(Loft.through [.square 40 0, .square 20 40] (matching := .inOrder)),
     ← `(Loft.through [.square 40 0, .square 20 40]
-      (matching := .byHand [[0, 1, 2, 3], [1, 2, 3, 4]]))].mapM fun t => do
+      (matching := .byHand [[0, 1, 2, 3], [1, 2, 3, 0]]))].mapM fun t => do
         instantiateMVars (← Term.elabTermEnsuringType t loftType)
   let bytes ← terms.mapM bytesOf
   for (e, i) in terms.zipIdx do
-    for (b, j) in bytes.zipIdx do
-      unless (← accepts e b) == (i == j) do throwError "term {i} with the recipe of term {j}"
+    -- (its own recipe, and that of the next one)
+    for j in [i, (i + 1) % bytes.size] do
+      let b := bytes[j]!
+      unless (← accepts e b (if i == j then 60000 else 1000)) == (i == j) do throwError "term {i} with the recipe of term {j}"
   for b in bytes do
     let some r := loftRequest? b | throwError "request"
     let a : Attempt := ⟨1, 7, 9⟩

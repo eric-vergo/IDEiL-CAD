@@ -1833,7 +1833,7 @@ else
     >"$out/cad-sketched.out" 2>&1
   expect_line "cad: the sketcher's slot is exact, not proved" \
     "^volume 600 \+ 50·π = 757\.079633, exact, not proved" "$out/cad-sketched.out"
-  for test in MeasureBinding MeasurePipe ClosedForms; do
+  for test in MeasureBinding MeasurePipe ClosedForms LoftChecks; do
     case "$test" in
       MeasurePipe) args=(--run "$test.lean" "$cad_dist/bin/cad-measure") ;;
       ClosedForms) args=(--run "$test.lean" "$out"/cad-*.diags) ;;
@@ -1856,6 +1856,12 @@ else
   fi
   expect_line "cad: bounds beside an exact value, alone, and for a solid without a boundary" \
     "^Bounds.lean: 6 volumes lie within the bounds as they are printed" "$out/cad-BoundsText.out"
+  expect_line "cad: Lean's kernel accepts the recipe of each kind of loft, and the view draws it" "^CAD lofts passed$" "$out/cad-LoftChecks.out"
+  (cd "$cd_" && LEAN_PATH="$plain_path" "$plain_lean" --json Lofts.lean) >"$out/cad-Lofts.json" 2>&1
+  expect_line "cad: a loft has bounds on its volume" \
+    '"data":"volume 81680\.7[0-9]* ± 0\.0[0-9]*, computed bounds, not proved' "$out/cad-Lofts.json"
+  expect_line "cad: a refused loft has leancad's reason" \
+    '"data":"leancad refused this loft: a loft with a straight skin whose direction at an end is given' "$out/cad-Lofts.json"
   expect_line "cad: one-shot measurements" "^CAD measurement pipes passed$" "$out/cad-MeasurePipe.out"
   expect_line "cad: each closed form, read back, stands for its value" "^CAD closed forms passed: " "$out/cad-ClosedForms.out"
 fi

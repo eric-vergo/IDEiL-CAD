@@ -823,6 +823,26 @@ solid ends inside the box of its recipe, made a sixteenth larger, and gives no b
 
 `boundsWarning?` (next section) is not shown when the tight bounds hold the value.
 
+## Lofts
+
+`#cad` takes a loft too: a term of type `LeanKernel.Res LeanKernel.Loft` or `LeanKernel.Loft`.
+
+    volume 81680.7685197 ± 0.0000002, computed bounds, not proved
+    leancad gives no exact volume and no area for a loft.
+
+The same checks of the term come first (`sorry`, axioms, declarations that Lean's kernel checks again). Then
+the command unfolds the term to its call of `LeanKernel.Loft.through` and evaluates the arguments of that
+call (`loftRecipe?`). Lean's kernel must accept that the term is the call with these arguments
+(`Measure.bindLoft`), and the verified measuring program computes the bounds from them. Then the label is
+that of the bounds of a recipe. A term that is no such call by definition is evaluated in the process of
+the file, and its bounds are "computed bounds, not confirmed". A refusal is an error at the smallest call of
+`Loft.through` in the source of the term, else at the term. Late bounds come by themselves.
+
+The record of the command says that the term is a loft (`Record.loft`). The CAD view gets a scene from
+leancad's triangles (`View.loftScene`): a face for each wall between matched corners, the two ends, and as
+edges the outlines and the ways of the matched corners. It states no bound. There is no ray-cast picture
+of a loft.
+
 ## The volume against its bounds
 
 leancad computes bounds on the volume of a recipe with a box: `LeanKernel.Solid.volumeBetween s n`

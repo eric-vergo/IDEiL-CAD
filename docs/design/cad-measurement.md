@@ -153,6 +153,10 @@ before it. The answer is `CADB`, the header of the request, and either two ratio
 are as close together as wanted and the number of cells looked at, or a sentence that says why there are
 no bounds (`boundsReplyFrame?`). Numbers too long for the format are rounded outward.
 
+A request about a loft is `CADL`, the build and the arguments of the call of `LeanKernel.Loft.through`
+(`LoftRecipe`). The answer is `CADL`, the build, and the bounds or a sentence. This calculation cannot be
+asked to end early, so the program is stopped at the deadline.
+
 ## Lifetime and use of results
 
 A verified host installs the command through `installCadBridge` in `Dispatch.lean` during
