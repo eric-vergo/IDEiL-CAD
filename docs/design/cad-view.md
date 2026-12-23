@@ -124,7 +124,7 @@ out of date, its colors halfway to the background, until the new scene replaces 
 
 The marked parts of the scene (selected, or pointed at) go with the draw as runs of the mesh with a
 color of their own (`CadGpu.marksOf`; "Marked faces and edges" in `pass3d.md`): a marked face is
-filled in the mark's orange and shaded as the others, a marked edge is three times as wide. A change
+filled in the mark's orange, shaded only a little, a marked edge is three times as wide. A change
 of the marks sends one draw; the same marks send nothing. Out of date, the marks are halfway to the
 background too.
 

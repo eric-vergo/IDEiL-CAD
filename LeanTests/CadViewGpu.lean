@@ -255,7 +255,7 @@ def marked (check : Check) (bytes : ByteArray) : IO Unit := do
     s.modifyCad LeanTests.CadView.samplePath fun p => { p with sel := f p.sel }
   let face := sc.scene.faces[2]!
   let edge := sc.scene.edgeParts[3]!
-  let orange : UInt32 := 0xD05000FF
+  let orange : UInt32 := 0xD0500000 ||| markFloor
   let light : UInt32 := 0xE07A2EFF
   let fs : Array Span := #[⟨face.firstTri.toUInt32, face.triCount.toUInt32, orange⟩]
   let es : Array Span := #[⟨edge.firstSeg.toUInt32, edge.segCount.toUInt32, light⟩]

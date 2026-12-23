@@ -122,9 +122,15 @@ structure Span where
   first : UInt32
   /-- How many. -/
   count : UInt32
-  /-- The color, `0xRRGGBBAA`. -/
+  /-- The color, `0xRRGGBBAA`. For a run of triangles, `AA` is the least brightness out of 255 that
+  the shading leaves the color (`markFloor`); the triangles are opaque. -/
   color : UInt32
 deriving Repr, BEq, DecidableEq, Inhabited
+
+/-- The least brightness, out of 255, of a marked face: seen edge-on it keeps this much of its
+color, seen from the front all of it. An unmarked face keeps 0.3, at which an orange reads as
+brown. With a little shading left, two marked faces side by side can be told apart. -/
+def markFloor : UInt32 := 0xE6
 
 /-- The most spans of each kind in a draw (`IDEIL_PASS3D_SPANS`). -/
 def maxSpans : Nat := 4096

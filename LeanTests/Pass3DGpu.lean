@@ -29,11 +29,11 @@ no input is sent. The checks:
   45°, also off a pixel center, shows its whole width in the edge color, in a target of 64 and of
   1024 pixels; an edge a little behind the face it lies on (as its rounded points can be) shows; one
   well behind a slanted face does not;
-* marks: a marked face is drawn in its color, shaded as the others, over the same pixels as before
-  and no others; a marked edge shows three times as wide, its whole width also on slanted faces and
-  in valleys, and not through a face in front of it; the picture of a block with marked faces and
-  edges is the golden one (`tests/fixtures/pass3d/marks.txt`) in the colors of a dark and of a light
-  theme;
+* marks: a marked face is drawn in its color, shaded down to its floor at most, over the same
+  pixels as before and no others; a marked edge shows three times as wide, its whole width also on
+  slanted faces and in valleys, and not through a face in front of it; the picture of a block with
+  marked faces and edges is the golden one (`tests/fixtures/pass3d/marks.txt`) in the colors of a
+  dark and of a light theme;
 * a second frame of the same draw is the same, pixel for pixel;
 * hostile commands (an index past the vertex count, a count past the bytes, an unknown mesh, a
   target that is not a 3D target, a width that is not a number, marked runs that do not fit the
@@ -48,9 +48,9 @@ makes of two sample parts (the plate of `samples/PlateWithHoles.lean` and `spong
 `samples/Sponge.lean`) at two requested deviations, the time from a new scene's bytes to its first
 drawn frame, the frame time while the camera turns, and the GPU memory that the view holds, as the
 CAD view draws them (`IdeilGui.CadGpu`). With `--record` it writes the golden picture again before
-the checks. With `--pictures FOLDER` it writes pictures of the sample plate with marked parts into
-that folder instead. It is not run by the stub suite: it needs macOS and a
-Metal device.
+the checks. With `--pictures FOLDER [FLOOR]` it writes pictures of the sample plate with marked
+parts into that folder instead, with `FLOOR` of 255 in place of `Pass3D.markFloor`. It is not run by
+the stub suite: it needs macOS and a Metal device.
 -/
 
 namespace LeanTests.Pass3DGpu
@@ -146,6 +146,9 @@ def light : UInt32 := 0xE07A2EFF
 def pixelOf (c : UInt32) (k : Float := 1) : Nat × Nat × Nat × Nat :=
   let ch (s : UInt32) : Nat := (((c >>> s) &&& 0xFF).toNat.toFloat * k).round.toUInt64.toNat
   (ch 24, ch 16, ch 8, (c &&& 0xFF).toNat)
+
+/-- The color `c` of a run of triangles that the shading leaves at least `low` of 255. -/
+def shadedTo (c : UInt32) (low : UInt32 := markFloor) : UInt32 := (c &&& 0xFFFFFF00) ||| low
 
 /-- The draw `d` with the marked runs `faces` and `edges`. -/
 def withMarks (d : Cmd) (faces edges : Array Pass3D.Span) : Cmd :=
@@ -249,12 +252,15 @@ def markedBlock (clear edge : UInt32) : IO (Array Answer × String) := do
   let st : Style := { clear, face, edge, hidden := 0, width := (1 : Float).toFloat32.toBits }
   let a ← run #[.free 22, .upload 22 block, .draw {
     mesh := 22, target := targetId, clip, normal, style := st,
-    faces := #[⟨2, 2, light⟩, ⟨10, 2, strong⟩], edges := #[⟨6, 1, light⟩, ⟨10, 1, strong⟩] }]
+    faces := #[⟨2, 2, shadedTo light⟩, ⟨10, 2, shadedTo strong⟩],
+    edges := #[⟨6, 1, light⟩, ⟨10, 1, strong⟩] }]
   let f ← frame
   -- a face at 45° to each axis has the normal's z at 1 / √3
   let k : Float := 0.3 + 0.7 / Float.sqrt 3
+  let low : Float := markFloor.toNat.toFloat / 255
+  let km : Float := low + (1 - low) / Float.sqrt 3
   let names := [(pixelOf clear, '.'), (pixelOf face k, '-'), (pixelOf edge, '#'),
-    (pixelOf strong k, 'S'), (pixelOf light k, 'P'), (pixelOf strong, 's'), (pixelOf light, 'p')]
+    (pixelOf strong km, 'S'), (pixelOf light km, 'P'), (pixelOf strong, 's'), (pixelOf light, 'p')]
   let mut out := ""
   for r in [0:side] do
     for c in [0:side] do
@@ -277,6 +283,11 @@ def markChecks (ck : String → Bool → String → IO Unit) (record : Bool) : I
     ck s!"marks: a marked face shows in its color, one beside it as before (its triangle {name})"
       (ans == #[.done] && near (pixel f (-0.4) (-0.4)) (pixelOf strong) &&
         near (pixel f 0.3 (-0.2)) (58, 58, 58, 255)) s!"{repr ans} {pixel f (-0.4) (-0.4)}"
+    let ans ← run #[withMarks (drawOf mesh (style 0)) #[⟨1 - a, 1, shadedTo strong⟩] #[]]
+    let across := pixel (← frame) 0.3 (-0.2)
+    ck s!"marks: a marked face across the view keeps the floor of its color (its triangle {name})"
+      (ans == #[.done] && near across (pixelOf strong (markFloor.toNat.toFloat / 255)))
+      s!"{repr ans} {across}"
     -- each pixel is the one of before, or was the face's and is the mark's
     let px (b : ByteArray) (i : Nat) : Nat × Nat × Nat × Nat :=
       ((b.get! (4 * i)).toNat, (b.get! (4 * i + 1)).toNat, (b.get! (4 * i + 2)).toNat,
@@ -583,9 +594,10 @@ def measureCad : IO Unit := do
       id := id + 1
 
 /-- Pictures of the sample plate with marked parts in the folder `folder`, in the colors of a dark
-and of a light theme: nothing marked, the top face selected with a side pointed at, and an edge
-selected with another pointed at. -/
-def pictures (folder : System.FilePath) : IO Unit := do
+and of a light theme: nothing marked, the top face selected with a side pointed at, a bore selected
+with the top pointed at, and an edge selected with another pointed at. The shading leaves the marked
+faces at least `low` of 255 of their color. -/
+def pictures (folder : System.FilePath) (low : UInt32) : IO Unit := do
   let _ ← CacheNative.rlTexRun
     (TexCmd.Cmds.target {} cadTarget cadSide.toUInt32 cadSide.toUInt32).bytes
   let .ok b := LeanKernel.Brep.make plate | throw (IO.userError "the plate has no boundary")
@@ -602,6 +614,7 @@ def pictures (folder : System.FilePath) : IO Unit := do
   -- the marked faces: the one whose first vertex looks up, and the one that looks along +x
   let looks (d : Nat) : Option Nat := sc.faces.findIdx? fun f =>
     sc.vertices.get! (6 * (f.triangles.getD 0 0).toNat + d) > 0.99
+  let bore := sc.faces.findIdx? (·.surface == "cylinder")
   -- the marked edges: the longest polyline whose points are all at the top, and the edge that
   -- joins the two ends of the plate nearest the viewer
   let top (e : CadView.Scene.Edge) : Bool :=
@@ -620,7 +633,10 @@ def pictures (folder : System.FilePath) : IO Unit := do
     let st : Style :=
       { clear, face := 0xB4C3D2FF, edge, hidden := 0, width := (2 : Float).toFloat32.toBits }
     for (name, fs, es) in [("plain", #[], #[]),
-        ("face", inOrder (span faces (looks 5) strong ++ span faces (looks 3) light), #[]),
+        ("face", inOrder (span faces (looks 5) (shadedTo strong low) ++
+          span faces (looks 3) (shadedTo light low)), #[]),
+        ("bore", inOrder (span faces bore (shadedTo strong low) ++
+          span faces (looks 5) (shadedTo light low)), #[]),
         ("edge", #[], inOrder (span edges ring strong ++ span edges front light))] do
       if name != "plain" && fs.size + es.size != 2 then
         throw (IO.userError s!"the plate's parts for the picture {name} are not found")
@@ -651,7 +667,7 @@ def main (args : List String) : IO UInt32 := withScratch do
     return 0
   if let some i := args.idxOf? "--pictures" then
     let some folder := args[i + 1]? | throw (IO.userError "--pictures needs a folder")
-    pictures folder
+    pictures folder ((args[i + 2]?.bind String.toNat?).elim IdeilGui.Pass3D.markFloor (·.toUInt32))
     return 0
   let failed ← checks (args.contains "--record")
   if failed == 0 then IO.println "ideil-pass3d-test: all checks passed"

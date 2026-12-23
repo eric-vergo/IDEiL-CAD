@@ -40,7 +40,7 @@ int ideil_r_pass3d_free(uint32_t id);  /* mesh `id` let go (done also when it is
  * shaded by their normal (`nrm`, 3 x 3 by columns), the edges `width` pixels wide in rgba[2] in front of
  * the faces and rgba[3] behind them (alpha 0: not drawn); `clip` is 4 x 4 by columns. A span is three words: its first triangle or
  * segment, their count, its color. The triangles of the `nf` spans at `faces` take their span's color in place of
- * rgba[1]; the segments of the `ne` spans at `edges` are drawn again after all edges, IDEIL_PASS3D_MARK times as
+ * rgba[1], opaque, its alpha the least brightness that the shading leaves (rgba[1] keeps 0.3); the segments of the `ne` spans at `edges` are drawn again after all edges, IDEIL_PASS3D_MARK times as
  * wide, in their span's color. Refused: more spans than IDEIL_PASS3D_SPANS, one past the mesh, or one that starts
  * before the end of the one before it. Committed at once. */
 int ideil_r_pass3d_draw(uint32_t id, IdeilRTex *t, const float clip[16], const float nrm[9], const uint32_t rgba[4],
