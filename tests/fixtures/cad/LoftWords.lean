@@ -42,6 +42,10 @@ def drawn._sunfold (_ : Nat) : Res Loft :=
 -- a smooth skin through three outlines
 #cad Loft.through [.square 40 0, .square 20 40, .square 30 80]
 
+-- directions from the centres tell which places are joined, with exact and with rounded corners
+#cad Loft.through [.square 40 0, .circle 15 40]
+#cad Loft.through [.square 40 0, .regular 7 25 40]
+
 -- no theorem is about a skin that leans at an end
 #cad Loft.through [.square 40 0, .square 20 40] (above := .leaning 20)
 

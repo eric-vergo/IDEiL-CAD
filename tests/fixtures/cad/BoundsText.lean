@@ -90,16 +90,18 @@ def wording : IO Unit := do
     "no bounds"
   require ((disagreementText v a "").contains "disagree") "disagreement"
   -- the words go with what the bounds are about: those of a loft stay when those of a recipe change
-  for about in [About.recipe, .loft, .stated .proved, .stated .rounded, .stated (.computed "a tilt")] do
+  for about in [About.recipe, .loft, .stated .proved, .stated .rounded, .stated (.placed true),
+      .stated (.computed "a tilt")] do
     let b := { a with about }
     require (boundsAloneText b true "why" ==
       s!"volume {a.told}, {boundsLabel about}\nwhy\n{boundsMeaning about}") "about"
   -- the four words for lofts, and that of the theorem never where no theorem was asked for
   require (boundsLabel .loft == "computed bounds, not proved" && boundsLabel (.stated (.computed "why")) == boundsLabel .loft &&
     boundsLabel (.stated .rounded) == "guaranteed for the corners as rounded" &&
+    boundsLabel (.stated (.placed false)) == "guaranteed for the places joined as computed" &&
     boundsLabel (.stated .proved) == "guaranteed") "the words for lofts"
   require (!(boundsMeaning .loft).toLower.contains "guaranteed" && (boundsMeaning (.stated (.computed "why"))).contains "it has why." &&
-    (boundsMeaning (.stated .rounded)).contains "rounded") "what the words for lofts say"
+    (boundsMeaning (.stated .rounded)).contains "rounded" && (boundsMeaning (.stated (.placed false))).contains "computed") "what the words for lofts say"
   -- wide bounds are written as the theorem has them where one is about the loft
   let wide := fun about => boundsNumbers { a with about, lo := 10, hi := 20 }
   require (wide (.stated .proved) == wide .recipe && wide (.stated .rounded) == wide .recipe &&

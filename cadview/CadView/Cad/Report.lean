@@ -342,9 +342,9 @@ def boundsMeaning : About → String
   | .stated s => match s.why? with
     | some why => "Computed bounds, not proved: the volume of the loft lies between them by \
         leancad's calculation. Its proofs do not cover this loft: it has " ++ why ++ "."
-    | none => loftProved ++ if s == .proved then "." else ". Numbers of the loft that the label \
-        names were rounded or computed, as the corners of a regular outline with seven sides are: \
-        the volume is that of the loft with those numbers."
+    | none => loftProved ++ if s == .proved then "." else ". The label names what was rounded or \
+        computed, such as the corners of a regular outline with seven sides, or the places of two \
+        outlines that are joined: the volume is that of the loft with those."
 where
   loftProved := "Guaranteed: it is proved that the volume of the solid between the outlines, as \
     they are written down, lies in the printed interval. That is not said of the triangles of the \

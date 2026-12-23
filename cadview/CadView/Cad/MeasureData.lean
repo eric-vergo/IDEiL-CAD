@@ -38,7 +38,7 @@ def maxReply : Nat := 1024 * 1024
 def maxAngles : Nat := 256
 
 /-- The exact kernel revision whose constructors and results this format represents. -/
-def kernelRevision : String := "30f5a349dbfad9d6b0e4ddbdd2ef0e5da9b2a843"
+def kernelRevision : String := "38244f8ce8c53f9efb437c7d027b8619a7ee5bcd"
 
 /-- Data shared by equal measurements in the same build. The host supplies a 32-byte identity
 of the verified build. The identity is a key and cannot authenticate a program. -/
@@ -1055,7 +1055,7 @@ def LoftRecipe.loft (r : LoftRecipe) : Res Loft :=
 
 /-- What the bounds on the volume of the loft of a recipe rest on. -/
 def LoftRecipe.standing (r : LoftRecipe) : Loft.Standing :=
-  Loft.standing r.outlines r.below r.above
+  Loft.standing r.outlines r.matching r.below r.above
 
 /-- The words before the reason why leancad refuses a loft. -/
 def loftRefused : String := "leancad refused this loft: "
