@@ -338,6 +338,16 @@ file := "Test-only-native-code-C"
 
   License: Apache-2.0. The file defines `main`.
 
+: `tests/build/checked_lean.h` (code)
+
+  Hand the C layer a copy of the bytes of each Lean array and string in a block of exactly their
+  size, so that the address checker sees a read past the end.
+
+  Why not Lean: Included ahead of the files of c/ in the checked copies of the test programs
+  (`scripts/NativeCheck.lean`) and in no other build.
+
+  License: Apache-2.0. The file defines `chk_bytes`, `chk_alloc`, `chk_sarray`, `chk_string`.
+
 : `c/ideil_native_alone.c` (code)
 
   What ideil-native-test links in place of the GUI's parts that draw (the cell-run queue, the live
@@ -1255,6 +1265,17 @@ file := "Build-bundle-and-gate-scripts"
   (`scripts/crashpad-off.sh`).
 
   License: Apache-2.0.
+
+: `scripts/native-check.sh` (code)
+
+  Tests that exist, run on checked copies of their programs: the C layer compiled with the address
+  and the undefined-behaviour checker of the system's clang. It fails on any report, and when a run
+  changed the ordinary build.
+
+  Why not Lean: Shell, not Lean: it is the suite runner around the test programs, which it runs
+  under a scratch home.
+
+  License: Apache-2.0. The file defines `reports_in`, `plants`, `sums`, `run`.
 
 : `scripts/gui-drive.sh` (code)
 

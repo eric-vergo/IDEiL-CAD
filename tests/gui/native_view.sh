@@ -19,7 +19,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/../../scripts/home-isolate.sh"  # HOME is
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$root" || exit 2
 [ "$(uname -s)" = "Darwin" ] || { echo "native-view: SKIP (not macOS)"; exit 0; }
-bin="$root/.lake/build/bin/ideil-native-test"
+bin="$root/${IDEIL_SUITE_BUILD:-.lake/build}/bin/ideil-native-test"  # IDEIL_SUITE_BUILD: scripts/native-check.sh
 [ -x "$bin" ] || { echo "native-view: no $bin (lake build ideil-native-test)"; exit 2; }
 start="$(date -v-1S '+%Y-%m-%d %H:%M:%S')"
 IDEIL_GUI_BACKGROUND=1 "$bin" &

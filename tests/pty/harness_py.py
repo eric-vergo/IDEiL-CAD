@@ -97,7 +97,8 @@ if sys.platform == "darwin" and len(tempfile.gettempdir()) > len("/tmp/"):
 # chose one. Projects are unaffected: IDEiL runs a project's toolchain by its path (Ideil.Project.binDir).
 if not os.environ.get("ELAN_TOOLCHAIN"):
     os.environ["ELAN_TOOLCHAIN"] = home_isolate.toolchain_name()
-BIN = os.path.join(ROOT, ".lake", "build", "bin", "ideil")
+# IDEIL_SUITE_BUILD: another folder with the same programs in its bin/ (scripts/native-check.sh: their checked copies)
+BIN = os.path.join(ROOT, os.environ.get("IDEIL_SUITE_BUILD") or os.path.join(".lake", "build"), "bin", "ideil")
 # Whether the engine library that the app's worker runs (`ideil-engine-rt` loads
 # `.lake/build/lib/libideil_engine.dylib`) is what the checkout's sources build: asked once per run.
 _ENGINE_LIB = []
