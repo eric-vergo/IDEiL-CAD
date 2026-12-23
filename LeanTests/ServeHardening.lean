@@ -573,9 +573,11 @@ private def stopChecks (check : Check) : IO Unit := withTempDir fun t => do
   release many
   check "serve stop: 32 open connections are all closed, and a request right after the stop gets \
       no answer" (held && gone && ends == 32 && after != "200") s!"{held} {gone} {ends} {after}"
-  let fds1 ← openFds
+  -- a task that another unit of this process left can hold a descriptor for a moment
+  let fds1 ← IO.mkRef 0
+  let back ← waitFor (do fds1.set (← openFds); return (← fds1.get) ≤ fds0) 3000
   check "serve stop: no descriptor is left open (counted before the servers and after their stop)"
-    (fds1 ≤ fds0) s!"{fds0} → {fds1}"
+    back s!"{fds0} → {← fds1.get}"
 
 /-! ## 8. The file an answer opens -/
 
