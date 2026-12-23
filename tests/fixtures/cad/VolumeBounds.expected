@@ -65,8 +65,9 @@
 289:6-290:79 info: volume about 12.566371, approximate⏎area about 33.166722, approximate⏎boundary 1 ellipsoid face, 1 plane face, 1 edge, 0 vertices: approximate⏎Approximate: the warnings say why.
 291:6-291:73 warning: Not exact here, so the values of this solid are approximate: LeanKernel.Solid.slidEgg gives the recipe a surface by hand, and leancad is not known to measure right every surface that LeanKernel.Solid.slidEgg can make.
 291:6-291:73 info: volume about 47.123890, approximate⏎area about 72.000067, approximate⏎boundary 2 ellipsoid faces, 1 elliptic cylinder face, 2 edges, 0 vertices: approximate⏎Approximate: the warnings say why.
-294:6-295:83 error: leancad did not build or measure the boundary of this solid: an ellipsoid's face whose edge is not about its middle is not measured. It is about an ellipsoid.
-295:3-295:76 error: leancad did not build or measure the boundary of the whole term at surfaces of this part: an ellipsoid
+294:6-295:83 info: boundary 6 plane faces, 2 ellipsoid faces, 14 edges, 8 vertices: approximate
+294:6-295:83 error: leancad did not measure the boundary of this solid: an ellipsoid's face whose edge is not about its middle is not measured, so there is no closed form for the volume; ask for bounds on it by `volumeWithin`. It is about an ellipsoid.
+295:3-295:76 error: leancad did not measure the boundary of the whole term at surfaces of this part: an ellipsoid
 298:6-298:82 warning: Not exact here, so the values of this solid are approximate: LeanKernel.Surf.saddle gives the recipe a surface by hand, and leancad is not known to measure a saddle right however it is cut.
 298:6-299:45 info: volume about 1.225857, approximate⏎area: leancad does not measure it for this solid⏎boundary 1 saddle face, 6 plane faces, 15 edges, 10 vertices: approximate⏎Approximate: the warnings say why.
 302:6-302:80 warning: Not exact here, so the values of this solid are approximate: LeanKernel.Surf.horn gives the recipe a surface by hand, and leancad measures a face of an oblique cone without checking that it lies on one side of the apex.
@@ -147,6 +148,6 @@
 494:1-494:6 info: some (true, true)
 495:1-495:6 info: some (true, true)
 496:1-496:6 info: none
-501:6-501:78 warning: Lean could not confirm that this recipe is the value of the term.
-501:6-501:78 warning: Not exact here, so the values of this solid are approximate: leancad's mark for the angle 22.5 of LeanKernel.degrees (LeanKernel.degreesExactness) could not be confirmed.
-501:6-501:78 info: volume about 3.000000, approximate⏎area about 14.000000, approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
+502:6-502:78 warning: Lean could not confirm that this recipe is the value of the term.
+502:6-502:78 warning: Not exact here, so the values of this solid are approximate: leancad's mark for the angle 22.5 of LeanKernel.degrees (LeanKernel.degreesExactness) could not be confirmed; tipped uses turns, which is an opaque constant, to which Lean's logic gives its type and no value, while compiled code runs the value it was declared with, so the code that runs need not compute a value that the term has in Lean's logic.
+502:6-502:78 info: volume about 3.000000, approximate⏎area about 14.000000, approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.

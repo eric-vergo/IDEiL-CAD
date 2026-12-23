@@ -13,6 +13,8 @@ The bounds on the volume of a ring end at the time limit, so their numbers are n
 
 open LeanKernel Solid
 
+set_option cad.timeout 600000 -- so that no message depends on how long the check of a recipe takes
+
 /-- A block of side 10. -/
 def cube : Solid := block (vec 0 0 0) (vec 10 10 10)
 

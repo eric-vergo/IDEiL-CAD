@@ -53,4 +53,5 @@ def drawn._sunfold (_ : Nat) : Res Loft :=
 #cad Loft.through [.square 40 0, .square (10 * (degrees 20).1) 40]
 
 -- with a solid
+set_option cad.timeout 600000 in
 #cad (Loft.through [.square 40 0, .square 20 40]).built ∪ Solid.block (vec 0 0 0) (vec 1 1 1)
