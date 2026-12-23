@@ -276,6 +276,9 @@ def failures (env : Environment) : IO (Array String) := do
     click 2.5 1.5 (shift := true)
     check "two segments offer angle, parallel, perpendicular and equal length"
       ((← constraints) == #[.angle, .parallel, .perpendicular, .equalLength])
+    mouse .drag 2.5 1.5 (button := .none)
+    check "the words name them, also with the pointer on a selected part"
+      ((← pane).sketchText?.any fun t => count t "Constraints that fit: Angle" == 1)
     let some (pt, _) := (← bar).find? (·.2.command == .cadConstrain .equalLength) | return
     mousePt .drag pt .none
     let t := (← get).st

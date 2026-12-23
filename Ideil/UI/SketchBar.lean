@@ -11,8 +11,8 @@ import Ideil.UI.SketchShape
 
 A row of icon buttons at the top of the picture of a sketch: the tools, the number and the deletion
 of what is selected, and the constraints that fit the selection. The icons and the names are those
-of the rings (`Ideil.UI.RingSets.face`). A button of a tool in use is filled, one that can do nothing
-now is dim, and the name of the button under the pointer is shown under it.
+of the rings (`Ideil.UI.RingSets.face`). A button of a tool in use is filled, one that can do
+nothing now is dim, and the name of the button under the pointer is shown under it.
 
 ## Main definitions
 

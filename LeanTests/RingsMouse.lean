@@ -242,9 +242,9 @@ private def sets (check : Check) : IO Unit := do
   let shown := Command.all.filter fun c => !c.hidden
   check "rings: the names of the settings give back the commands"
     (shown.all fun c => RingSets.command? c.key == some c) ""
+  let tools := (Cad.EntityKind.all.map Cad.SketchTool.draw).push .run
   let icons := (all ++ Cad.ConstraintKind.all.map Command.cadConstrain ++
-    Cad.EntityKind.all.map fun k => Command.cadSketchTool (.draw k)).push (.cadSketchTool .run) |>.map
-      RingSets.slotOf
+    tools.map Command.cadSketchTool).map RingSets.slotOf
   check "rings: every icon exists"
     (icons.all fun x => (RingIcons.icon? x.icon).isSome || (Codicon.cp? x.icon).isSome)
     s!"{icons.map (·.icon)}"

@@ -70,7 +70,7 @@ mouse release @tile:editor by 0 134
 mouse press @tile:editor by 78 -36 left +shift
 mouse release @tile:editor by 78 -36 left +shift
 expect cadtext ~ Constraints that fit: Angle, Parallel, Perpendicular, Equal Length
-mouse move @tile:editor by 134 -277
+move @tile:editor by 134 -277
 expect chrome ~ Equal Length
 wait 200
 shot cad_sketch_row.png

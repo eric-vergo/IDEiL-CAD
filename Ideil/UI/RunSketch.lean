@@ -20,8 +20,8 @@ gesture.
   has not begun is replaced by the next one, so moves are skipped and not queued. Each change takes
   back the one before it (`Cad.SketchHold`), so the whole drag is one undo step, and Esc leaves the
   text of the press. An edit from elsewhere ends the drag and leaves the text as it then is.
-* **Esc** gives up the drag, then the points placed, then the tool, then the selection, and then does
-  nothing. It does not close the tab.
+* **Esc** gives up the drag, then the points placed, then the tool, then the selection, and then
+  does nothing. It does not close the tab.
 
 ## Main definitions
 
@@ -228,7 +228,8 @@ private def holdDraft (s : State) (src : System.FilePath) (draft : Array (Float 
     State × Array Cmd :=
   (s.modifyCad src fun p => { p with sketch := { p.sketch with draft, note := "" } }, #[.redraw])
 
-/-- A click of the tool that draws a `kind`, or a run of segments (`run`), at `place`, on the point `on?` when there is one. -/
+/-- A click of the tool that draws a `kind`, or a run of segments (`run`), at `place`, on the point
+`on?` when there is one. -/
 private def drawClick (s : State) (src : System.FilePath) (kind : Cad.EntityKind)
     (run : Bool) (place : Float × Float) (on? : Option Nat) (double : Bool) :
     State × Array Cmd := Id.run do

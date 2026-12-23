@@ -173,11 +173,13 @@ def Pane.sketchText? (p : Pane) : Option String := do
   guard p.picksSketch
   let d ← p.sketch.data?
   let k := p.sketch
-  let part := if !k.pointed.isEmpty then k.pointed else k.picked
+  -- the pointer mostly rests on what it has just selected
+  let other := !k.pointed.all k.picked.contains
+  let part := if other then k.pointed else k.picked
   let parts := "; ".intercalate ((part.toList.take 3).map d.said)
   let note := if k.note.isEmpty then "" else s!"{k.note}. "
   let parts := if parts.isEmpty then "" else s!"{parts}. "
-  let fits := if k.picked.isEmpty || !k.pointed.isEmpty || k.drag?.isSome then #[] else
+  let fits := if k.picked.isEmpty || other || k.drag?.isSome then #[] else
     d.fitting k.picked
   let fits := if fits.isEmpty then "" else
     s!"Constraints that fit: {", ".intercalate (fits.toList.map (·.word))}. "
@@ -225,7 +227,8 @@ def barTop : Nat := 6
 def barRoom : Nat := 36
 
 /-- Where the constraint list stands in the picture's rectangle `(x, y, w, h)`, under the row of
-tools: its corner, its width and the number of rows that fit. None in a picture too narrow for it. -/
+tools: its corner, its width and the number of rows that fit. None in a picture too narrow for it.
+-/
 def rowsAt (r : Nat × Nat × Nat × Nat) (n : Nat) : Option (Nat × Nat × Nat × Nat) :=
   let (x, y, w, h) := r
   if w < 420 || n == 0 then none else
