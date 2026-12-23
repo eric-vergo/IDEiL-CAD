@@ -17,6 +17,7 @@ Run from `LeanTests/StubUnits.lean` (alone: `IDEIL_TEST_UNITS=LeanTests.CadPick.
 * each of the twelve edges from an oblique view: found where a face beside it looks at the viewer,
   not found where none does;
 * a face without triangles is not found, and its edges are;
+* the kinds of the faces and the faces of the edges in the scene against its triangles;
 * the box tree against every triangle and segment of a plate with holes and of a sponge.
 
 With `IDEIL_CAD_PICK_TIMING=1` it also makes a scene of two million triangles and prints how long
@@ -198,6 +199,15 @@ def run (check : Check) : IO Unit := do
     cube check c
     tree check "a plate with two holes" plate
     tree check "a sponge" sponge
+  match sceneShape LeanTests.Support.CadParts.plate with
+  | .error e => check "cad pick: the kernel has the boundary of the plate" false e
+  | .ok s =>
+    let own := withParts s
+    let facesOf (s : Shape) := s.edgeParts.map fun e => e.faces.qsort (· < ·)
+    check "cad pick: the scene names the kinds of the faces and the faces of the edges as the \
+      triangles have them"
+      (s.faces.map (·.surface) == own.faces.map (·.surface) && facesOf s == facesOf own)
+      s!"{s.faces.map (·.surface)} {facesOf s}, not {facesOf own}"
   if (← IO.getEnv "IDEIL_CAD_PICK_TIMING") == some "1" then timing check
 
 end LeanTests.CadPick

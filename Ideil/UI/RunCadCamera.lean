@@ -151,7 +151,8 @@ def cadCameraMouse (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array
       let up := match m.kind with
         | .wheelUp | .wheelLeft => true
         | _ => false
-      let steps := Float.ofNat (min 1000 (if m.amount == 0 then 100 else m.amount)) / 100
+      let amount := if m.amount == 0 && !m.precise then 100 else m.amount
+      let steps := Float.ofNat (min 1000 amount) / 100
       let factor := Float.exp ((if up then wheelRate else -wheelRate) * steps)
       set p.sel.hold (c.zoomAt u v (bounded p c factor))
 

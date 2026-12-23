@@ -45,6 +45,11 @@ def withParts (s : Shape) : Shape := Id.run do
     edgeParts := edgeParts.push { s.edgeParts[i]! with faces := own, nth, steady := true }
   return { s with faces, edgeParts }
 
+/-- The scene of `solid` as the application keeps it, or why the kernel refuses it. -/
+def sceneShape (solid : LeanKernel.Solid) (deviation : Float := 0.02) : Except String Shape := do
+  let b ← (LeanKernel.Brep.make solid).mapError (·.why)
+  return App.Cad.shapeOf (CadView.Cad.Mesh.sceneOf b deviation) "h"
+
 /-- The scene of `solid` with its parts, or why the kernel refuses it. -/
 def shapeOfSolid (solid : LeanKernel.Solid) (deviation : Float := 0.02) (hash : String := "h") :
     Except String Shape := do

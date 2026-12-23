@@ -156,11 +156,6 @@ and the command row says whether the behaviour is tested.
 | `cadClearSelection` | CAD: Clear Selection | none | `CadPointer: cad pointer: Escape clears the selection and leaves the view open` | n.a. (GUI only) | none | none |
 | `cadSelectNext` | CAD: Select Next Part under the Pointer | none | `CadPointer: cad pointer: n goes to the face behind, and round again` | n.a. (GUI only) | none | none |
 | `cadFitSelection` | CAD: Fit Selection | none | `CadPointer: cad pointer: F frames the selection` | n.a. (GUI only) | none | none |
-| `cadRevealSource` | CAD: Reveal Source of Selection | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
-| `cadRevealInView` | CAD: Select What the Source Here Makes | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
-| `cadClearSelection` | CAD: Clear Selection | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
-| `cadSelectNext` | CAD: Select Next Part under the Pointer | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
-| `cadFitSelection` | CAD: Fit Selection | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
 | `cadRing1` | CAD: Open Ring 1 | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
 | `cadRing2` | CAD: Open Ring 2 | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
 | `cadRing3` | CAD: Open Ring 3 | none | `CadInput: cad input: a command of a part of the view that is not complete is not in the palette` | n.a. (GUI only) | none | none |
