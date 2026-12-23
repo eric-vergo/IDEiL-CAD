@@ -333,6 +333,12 @@ the pointer rests or lets go. Another edit of the text (`EditorDoc.editGen`) end
 The view draws the sketch through its camera and finds the place under the pointer where the line of
 sight meets the plane `z = 0`, so the gestures also work from the side, though not from the edge.
 
+`SketchBar.lean` draws the row of tools over the picture and finds the button under the pointer. The
+row and the rings take their icons and names from `RingSets.face` and the constraints that fit from
+`SketchData.fitting`. Over a selection the default third ring is the ring of the right button. The
+camera takes the wheel, the trackpad and its keys over a sketch as over a solid (`Pane.viewBox?`).
+Escape with nothing left to give up does nothing in a sketch; elsewhere it closes the tab.
+
 The parts of a scene come with it (`Shape.faces`, `Shape.edgeParts`): the names, which are the user's
 text and are made visible-safe, the kind of each surface, and the faces of each edge.
 `CadColor.lean` has one color for each meaning (fixed green, free blue, conflict red, selected and

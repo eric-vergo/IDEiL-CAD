@@ -297,6 +297,41 @@ tag := "commands-files"
   * —
   * app only
   * {ref "cad-view"}[CAD View]
+* * {cmd}[CAD: Fit View]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[CAD View]
+* * {cmd}[CAD: Refresh View]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[CAD View]
+* * {cmd}[CAD: Reveal Source of Selection]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[CAD View]
+* * {cmd}[CAD: Select What the Source Here Makes]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[CAD View]
+* * {cmd}[CAD: Clear Selection]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[CAD View]
+* * {cmd}[CAD: Select Next Part under the Pointer]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[CAD View]
+* * {cmd}[CAD: Fit Selection]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[CAD View]
 * * {cmd}[CAD: Open Ring 1]
   * —
   * —
@@ -308,16 +343,6 @@ tag := "commands-files"
   * app only
   * {ref "cad-view"}[CAD View]
 * * {cmd}[CAD: Open Ring 3]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[CAD: Fit View]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[CAD: Refresh View]
   * —
   * —
   * app only
@@ -343,6 +368,11 @@ tag := "commands-files"
   * app only
   * {ref "cad-view"}[CAD View]
 * * {cmd}[Sketch: Draw Segment]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[CAD View]
+* * {cmd}[Sketch: Draw Run of Segments]
   * —
   * —
   * app only

@@ -159,9 +159,9 @@ def metaFiles : Array (String × String) := #[
   ("cadview/CadView/Cad/Mesh/Curve.lean",
     "adbc36c5818944d3fb89d964d924cd66eca45e96c8468534ade348deb1c78e5f"),
   ("cadview/CadView/Cad/Mesh/Face.lean",
-    "92c003e7d7cec71a83cc880b38b0638059ca3b33bfa684818e26d5230aeaced6"),
+    "e554ea93c47ccc706d78ea61a0610d465598765f70ab268400568877b586059f"),
   ("cadview/CadView/Cad/Mesh/Polygon.lean",
-    "5afaae5493a54f86ab0947b8d844491cf3fb83f8a29585e9dffdb7f99d6281ba"),
+    "a1bcae943fd8bcb51ccf8701b1407bc736ab35395941850bf2a19ef0ba764ba3"),
   ("cadview/CadView/Cad/Mesh/Surface.lean",
     "d31e271a6cc56c910a3422b95978651a2777868fbc72f7d0ad626efa3b274b13"),
   ("cadview/CadView/Cad/NumberForm.lean",
@@ -450,8 +450,9 @@ def envWriterUsers : Array String := #[
 
 /-- Regular initializers of the separate compiler plugin. Each row binds the module,
 the name being initialized and the digest of the initialization code. These install the
-command, its options and attribute, import state, host lease and reservation guards, and the
-counter that keeps the names of temporary definitions apart. -/
+command, its options and attribute, import state, host lease and reservation guards, the
+counter that keeps the names of temporary definitions apart, and the list of the parts of a solid
+whose source text is being looked for. -/
 def cadInitializers : Array (String × String × String) := #[
   ("CadView.Cad.Link", "CadView.Cad.linkExt",
     "4a84893a5de8966fb707505cf5a0eade40972459c82ae797c9db4dff9140de43"),
@@ -505,12 +506,15 @@ def cadInitializers : Array (String × String × String) := #[
     "c02a2740f5a25fa268d78b0c1c708543afe6e135ee67772fe08619eb44291f02"),
   ("CadView.Cad.Command", "CadView.Cad.initFn",
     "129f4cdda0309578810e81cbc7c4b811b0784b71dbe55c11ca8fcbe6521f74d3"),
+  ("CadView.Cad.Source", "CadView.Cad.Source.entries",
+    "5c9650939851e4c04b0a00c8acd0d3facfce457f2e5c2005e1adfe886f838c1f"),
   ("CadStartup", "initFn",
-    "c6ed5a9e38fa531344e346a2e70f7f51ef7e4cafa522ae6cb3dd956c5b76c9c2")]
+    "1765ab9747fde8b4419e2cb543daf0dddd2206ecb8bd8f501acc92834e70ad9b")]
 
 /-- Declarations that use the environment in the compiler plugin. These register the
 attribute and import state, check declarations, read compiler data, compile candidate
-expressions and record the elaborated command. Each body has its own digest. -/
+expressions, record the elaborated command and copy a file's definitions of solids to find the
+source text of their parts. Each body has its own digest. -/
 def cadWriters : Array (String × String × String) := #[
   ("CadView.Cad.Link", "CadView.Cad.initFn",
     "09ff2a622720a51aa93172498c458da2b43d56208042a185af386a3373ef8a4e"),
@@ -529,7 +533,11 @@ def cadWriters : Array (String × String × String) := #[
   ("CadView.Cad.Dispatch", "CadView.Cad.addSolidDecl",
     "db335d7dfb3e8dd5335a8fc25b186adb3dbf178019a15ac9b7561e0c79f1798c"),
   ("CadView.Cad.Dispatch", "CadView.Cad.elabCadWith",
-    "7f6578c7f5979c70dc13aa8bccf5e39a6821289f76b70f71ce9c3cf1dd1c0a1f")]
+    "a40e567aa1f1b271188dddeb64a28120cd2923a3c000a037c133071f92c16499"),
+  ("CadView.Cad.Source", "CadView.Cad.Source.Copy.copyOf?",
+    "a9c50c4d64a79d94ff25563ea73f183d483b65c403c144450d59986ba6bea690"),
+  ("CadView.Cad.Source", "CadView.Cad.Source.copyAll",
+    "84ae51730d65d4f0017e6221eaf3da44a8ed88860f585f59b992daeb1ae08cd0")]
 
 /-- The digests (`ProofsCheck.Digest.declDigest`) of the pinned declarations: the C bindings, the
 `unsafe` declarations and both sides of each allowed replacement. -/
@@ -538,6 +546,10 @@ def digests : Array (String × String) := #[
     "201c98f98904576cd792dbaffa737cb8ea026f63b6a88fd61c3b6f998acf782c"),
   ("CadView.Cad.evalWithUnsafe",
     "8dfad2a06d4292fae93f5d3daaf1dea24139f6cb393b3ea06de0e1b01b4caffa"),
+  ("CadView.Cad.Source.noteOne",
+    "cc9e72d1f675ba0156e23e5bd527640a49f094746f0a93532200ea589b219649"),
+  ("CadView.Cad.Source.noteOneUnsafe",
+    "33fdf004561caf1c3038a2b0d4957095d5dc91ff89cea6ed8367ace96e55fcfd"),
   ("CadView.Cad.evalMark",
     "c77c96c3d8ad2bae75882102f71b8d6fd63eca2155a19d742b471a39ac0df1a5"),
   ("CadView.Cad.evalMarkUnsafe",

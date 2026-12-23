@@ -49,7 +49,7 @@ def ringTime (s : State) (m : Mouse) : Nat := if m.timeMs == 0 then s.nowMs else
 def ringUnder (s : State) : RingSets.Under :=
   let p := s.cur.cad
   match p.sketch.data? with
-  | some d => .sketch (p.sketch.picked.toList.filterMap fun i => (d.entities[i]?).map (·.kind))
+  | some d => .sketch (d.fitting p.sketch.picked)
   | none => match p.sel.pointed with
     | some (.face ..) => .face
     | some (.edge ..) => .edge
@@ -60,12 +60,28 @@ settings. -/
 def ringPress (s : State) (which : Ring.Which) (x y : Int) (t : Nat) : Ring.Open × String :=
   match which with
   | .user i =>
+    -- over a selection in a sketch, the default third ring is the ring of the right button
+    let fits : Bool := match s.ringUnder with
+      | .sketch fits => !fits.isEmpty
+      | _ => false
+    if i == 2 && (s.configSaved.rings[2]?.join).isNone && fits then
+      let (title, slots) := RingSets.context s.ringUnder
+      ({ which, title, slots, press := (x, y), pressMs := t }, "") else
     let (slots, bad) := RingSets.user s.configSaved.rings i
     ({ which, title := RingSets.title i, slots, press := (x, y), pressMs := t },
       if bad.isEmpty then "" else RingSets.badNames i bad)
   | .context =>
     let (title, slots) := RingSets.context s.ringUnder
     ({ which, title, slots, press := (x, y), pressMs := t }, "")
+
+/-- `s` with the entities under the pointer selected in the sketch shown, unless one of them is
+already or a tool is in use: a ring is about what it was pressed on. -/
+def ringSelect (s : State) : State :=
+  s.modifyDoc fun d =>
+    let k := d.cad.sketch
+    if k.data?.isNone || k.tool != .select || k.pointed.isEmpty ||
+        k.pointed.any k.picked.contains then d else
+    { d with cad := { d.cad with sketch := { k with picked := k.pointed, note := "" } } }
 
 /-- The state with the gesture `o`; the status shows the full name of a marked command whose name
 is cut in the hub. -/
@@ -113,6 +129,7 @@ def ringMouse (run : Command → State → State × Array Cmd) (s : State) (p : 
     some ({ s with ring := none }, #[]) else
   let press (_ : Unit) : Option (State × Array Cmd) :=
     (ringOfPress? m).map fun which =>
+      let s := if which matches .context | .user 2 then s.ringSelect else s
       let (o, note) := s.ringPress which x y (s.ringTime m)
       let s := { s with ring := some o, focus := .editor }
       (if note.isEmpty then s else s.withMessage note, #[])

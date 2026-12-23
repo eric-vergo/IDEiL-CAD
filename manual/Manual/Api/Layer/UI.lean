@@ -11,6 +11,7 @@ import Manual.Api.Ideil.UI.BlueprintFresh
 import Manual.Api.Ideil.UI.BuildPanel
 import Manual.Api.Ideil.UI.CadCamera
 import Manual.Api.Ideil.UI.CadColor
+import Manual.Api.Ideil.UI.CadFill
 import Manual.Api.Ideil.UI.CadInput
 import Manual.Api.Ideil.UI.CadLayer
 import Manual.Api.Ideil.UI.CadLinks
@@ -22,6 +23,7 @@ import Manual.Api.Ideil.UI.CadReady
 import Manual.Api.Ideil.UI.CadSelect
 import Manual.Api.Ideil.UI.CadSketch
 import Manual.Api.Ideil.UI.CadSketchKind
+import Manual.Api.Ideil.UI.CadWords
 import Manual.Api.Ideil.UI.CellFind
 import Manual.Api.Ideil.UI.CellHelp
 import Manual.Api.Ideil.UI.Chrome
@@ -200,6 +202,7 @@ import Manual.Api.Ideil.UI.Search
 import Manual.Api.Ideil.UI.SearchHit
 import Manual.Api.Ideil.UI.Session
 import Manual.Api.Ideil.UI.SessionText
+import Manual.Api.Ideil.UI.SketchBar
 import Manual.Api.Ideil.UI.SketchEdit
 import Manual.Api.Ideil.UI.SketchShape
 import Manual.Api.Ideil.UI.SmoothScroll
@@ -290,6 +293,7 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.BuildPanel"}[`Ideil.UI.BuildPanel`] — Build panel
 * {ref "api-Ideil.UI.CadCamera"}[`Ideil.UI.CadCamera`] — The camera of a CAD view
 * {ref "api-Ideil.UI.CadColor"}[`Ideil.UI.CadColor`] — The colours of a CAD view
+* {ref "api-Ideil.UI.CadFill"}[`Ideil.UI.CadFill`] — Marked faces over the picture of the CPU
 * {ref "api-Ideil.UI.CadInput"}[`Ideil.UI.CadInput`] — The order of the layers of a CAD view
 * {ref "api-Ideil.UI.CadLayer"}[`Ideil.UI.CadLayer`] — The pointer over the picture of a CAD view
 * {ref "api-Ideil.UI.CadLinks"}[`Ideil.UI.CadLinks`] — Which source text made a part
@@ -301,6 +305,8 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.CadSelect"}[`Ideil.UI.CadSelect`] — The selection of a CAD view
 * {ref "api-Ideil.UI.CadSketch"}[`Ideil.UI.CadSketch`] — A sketch in a CAD view
 * {ref "api-Ideil.UI.CadSketchKind"}[`Ideil.UI.CadSketchKind`] — The kinds of things in a sketch
+* {ref "api-Ideil.UI.CadWords"}[`Ideil.UI.CadWords`] — What is pointed at and selected in a CAD
+  view, in words
 * {ref "api-Ideil.UI.CellFind"}[`Ideil.UI.CellFind`] — The find bar in cells
 * {ref "api-Ideil.UI.CellHelp"}[`Ideil.UI.CellHelp`] — The key reference in cells
 * {ref "api-Ideil.UI.Chrome"}[`Ideil.UI.Chrome`] — VS Code chrome: the pure parts
@@ -523,6 +529,7 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.Session"}[`Ideil.UI.Session`] — Session restore for each project, the reducer
   side
 * {ref "api-Ideil.UI.SessionText"}[`Ideil.UI.SessionText`] — Session file text
+* {ref "api-Ideil.UI.SketchBar"}[`Ideil.UI.SketchBar`] — The row of tools over a sketch
 * {ref "api-Ideil.UI.SketchEdit"}[`Ideil.UI.SketchEdit`] — The changes that sketch mode writes into
   the source
 * {ref "api-Ideil.UI.SketchShape"}[`Ideil.UI.SketchShape`] — A sketch on the screen: its curves,
@@ -629,6 +636,8 @@ modules, with the title of each module's docstring:
 
 {include 1 Manual.Api.Ideil.UI.CadColor}
 
+{include 1 Manual.Api.Ideil.UI.CadFill}
+
 {include 1 Manual.Api.Ideil.UI.CadInput}
 
 {include 1 Manual.Api.Ideil.UI.CadLayer}
@@ -650,6 +659,8 @@ modules, with the title of each module's docstring:
 {include 1 Manual.Api.Ideil.UI.CadSketch}
 
 {include 1 Manual.Api.Ideil.UI.CadSketchKind}
+
+{include 1 Manual.Api.Ideil.UI.CadWords}
 
 {include 1 Manual.Api.Ideil.UI.CellFind}
 
@@ -1006,6 +1017,8 @@ modules, with the title of each module's docstring:
 {include 1 Manual.Api.Ideil.UI.Session}
 
 {include 1 Manual.Api.Ideil.UI.SessionText}
+
+{include 1 Manual.Api.Ideil.UI.SketchBar}
 
 {include 1 Manual.Api.Ideil.UI.SketchEdit}
 

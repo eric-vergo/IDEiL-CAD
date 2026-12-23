@@ -28,6 +28,32 @@ shortTitle := "UI.RunCadCamera"
 tag := "api-Ideil.UI.RunCadCamera-defs"
 %%%
 
+{apiDecl Ideil.UI.RunCadCamera.turnRate}
+
+{apiDecl Ideil.UI.RunCadCamera.wheelRate}
+
+{apiDecl Ideil.UI.RunCadCamera.keyTurn}
+
+{apiDecl Ideil.UI.RunCadCamera.keyZoom}
+
+{apiDecl Ideil.UI.RunCadCamera.zoomRange}
+
+{apiDecl Ideil.UI.RunCadCamera.settleMs}
+
+{apiDecl Ideil.UI.RunCadCamera.edgeReach}
+
+{apiDecl Ideil.UI.RunCadCamera.twoFingers}
+
+{apiDecl Ideil.UI.RunCadCamera.moved}
+
+{apiDecl Ideil.UI.RunCadCamera.shownCamera}
+
+{apiDecl Ideil.UI.RunCadCamera.bounded}
+
+{apiDecl Ideil.UI.RunCadCamera.pivotAt}
+
+{apiDecl Ideil.UI.RunCadCamera.turned}
+
 {apiDecl Ideil.UI.State.cadCameraMouse}
 
 {apiDecl Ideil.UI.State.cadCameraKey}
