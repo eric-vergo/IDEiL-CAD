@@ -1574,7 +1574,7 @@ class VerdictGroundTest(unittest.TestCase):
         words = r"(?<!info): $"
         led, bare = [], []
         for row in app.text().split("\n"):
-            for before in row.split("volume %d:" % volume)[:-1]:
+            for before in row.split("volume %d," % volume)[:-1]:
                 (led if re.search(words, before) else bare).append(row.rstrip())
         return led, bare
 
@@ -1599,7 +1599,7 @@ class VerdictGroundTest(unittest.TestCase):
         app.wait_for(r"Client\.lean:4:6 info: volume 24, exact, not proved", timeout=180)
         app.wait_for(r"Client\.lean ✓✓", timeout=60)
         app.send_keys(NEXT_TAB)
-        app.wait_for(r"Client\.lean:4:6 info: from the last check: volume 24: exact", timeout=30)
+        app.wait_for(r"Client\.lean:4:6 info: from the last check: volume 24, exact", timeout=30)
         self.old_volume_has_words(app, 24, r"Other\.lean:4:6 info: volume 48, exact, not proved", 180)
         self.write("Dimensions.lean", "def height : Nat := 5\n")
         self.assertEqual(self.build("Dimensions"), 0)
@@ -1628,12 +1628,12 @@ class VerdictGroundTest(unittest.TestCase):
         app.send_keys("Client.lean")
         app.wait_for(r"Client\.lean", timeout=30)
         app.send_keys("<Enter>")
-        app.wait_for(r"#cad block.*volume 24: exact", timeout=180)
+        app.wait_for(r"#cad block.*volume 24, exact", timeout=180)
         app.send_keys("<F10>")
         app.wait_for(r"Client\.lean:4:6 info: volume 24, exact, not proved", timeout=30)
         app.wait_for(r"Client\.lean ✓✓", timeout=60)
         app.send_keys("<C-k>o")
-        app.wait_for(r"Client\.lean:4:6 info: from the last check: volume 24: exact", timeout=30)
+        app.wait_for(r"Client\.lean:4:6 info: from the last check: volume 24, exact", timeout=30)
         led, bare = self.volume_rows(app, 24)
         self.assertEqual((len(led), bare), (2, []), app.text())
         app.send_keys("<C-Home><End><BS>5")
