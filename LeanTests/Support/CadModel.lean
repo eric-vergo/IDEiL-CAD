@@ -79,7 +79,7 @@ namespace Model
 /-- The solid. -/
 def solid (m : Model) : LeanKernel.Solid :=
   cuts (block (vec 0 0 0) (vec (m.length : Rat) 2 (1 / 2)))
-    (m.holes.toList.map fun h => 
+    (m.holes.toList.map fun h =>
       let y : Rat := h.y / 2
       cylinder (vec (h.x : Rat) y (-1)) (vec (h.x : Rat) y 1) (1 / 4))
 
