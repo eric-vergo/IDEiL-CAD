@@ -23,6 +23,9 @@ namespace PxRing
 /-- What the layer draws over the picture of the active tab's CAD view, in window points. -/
 def ops (_s : State) (_l : Layout) : Array ChromeOp := #[]
 
+/-- The masks of the ring's icons. -/
+def formulaMasks (_s : State) (_l : Layout) : Array FormulaDraw := #[]
+
 end PxRing
 
 end Ideil.UI
