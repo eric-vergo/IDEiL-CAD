@@ -37,6 +37,9 @@ isolated-library sketch SketchView : Lean Std
 # What the sketcher's checker proves over the real numbers: a package that requires the sketch
 # package, leancad's proofs (the library Proofs) and Mathlib. Its axiom check imports Lean.
 isolated sketch-proofs : SketchProofs Sketch SketchSamples LeanKernel Proofs Mathlib Batteries Lean
+# The theorems about the space of the CAD view, and sets of Mathlib in `#cad`: a package that requires
+# the CAD view's package, leancad's proofs and Mathlib (docs/design/space-package.md).
+isolated space : SpaceView SpacePage Holds CadView LeanKernel Proofs Mathlib Batteries Lean Std
 
 # The stack, bottom first. The pure layers (Core to UI) do no IO of their own except Term's raw
 # mode; the services (Rt to Project) sit on top of them, and the shell joins the two.

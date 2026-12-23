@@ -1,0 +1,55 @@
+# Released under Apache 2.0 license as described in the file LICENSE.
+# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+# Solids and the sets of Euclidean space (docs/design/space-package.md): the theorems of the manual's
+# page "Workspace is R^3", and what `#cad` needs to show a set of Mathlib. The package requires the
+# library of the CAD view beside it and leancad's own proofs, and through them Mathlib. No other
+# package requires it: nothing of it is in the app, in the root's package folder or in the sealed
+# build.
+# Its packages are in a folder of its own, .lake/packages, which scripts/space.sh fills as
+# scripts/sketch-proofs.sh does for sketch-proofs/: leancad and its proofs are copies, and Mathlib with
+# what it needs are links to one folder without write permission that all worktrees read. Lake fetches
+# nothing and does not build Mathlib. leancad is required here by name and first, because the two
+# packages below require it in two ways and Lake keeps the root package's choice: one copy, at the
+# revision the app's build uses. Both revisions are the root's pin and move with it.
+# A TOML configuration runs no code when Lake loads it.
+name = "space"
+version = "0.1.0"
+defaultTargets = ["SpaceView", "SpacePage", "Holds", "SetCases"]
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+
+[[require]]
+name = "leancad"
+git = "https://github.com/eric-vergo/leancad.git"
+rev = "971c7cdefad16be4674cf09977f013aeb5a2b964"
+
+[[require]]
+name = "leancad_proofs"
+git = "https://github.com/eric-vergo/leancad.git"
+rev = "971c7cdefad16be4674cf09977f013aeb5a2b964"
+subDir = "proofs"
+
+[[require]]
+name = "cadview"
+path = "../cadview"
+
+# A set of Mathlib in `#cad`.
+[[lean_lib]]
+name = "SpaceView"
+leanOptions = { linter.missingDocs = true }
+
+# The theorems of the page, by headings, and its open goals.
+[[lean_lib]]
+name = "SpacePage"
+leanOptions = { linter.missingDocs = true }
+
+# Each statement of the page once more in full, closed by its theorem.
+[[lean_lib]]
+name = "Holds"
+leanOptions = { linter.missingDocs = true }
+
+# What `#cad` says of sets, checked while the file is built. The gate builds it (scripts/space.sh).
+[[lean_lib]]
+name = "SetCases"

@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+# Released under Apache 2.0 license as described in the file LICENSE.
+# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+# The package space/ (the theorems of the manual's page "Workspace is R^3" and the sets of Mathlib in
+# `#cad`, docs/design/space-package.md): its package folder and its check, by the commands of
+# scripts/sketch-proofs.sh, which has their description. Nothing is fetched and Mathlib is not built.
+#
+#   bash scripts/space.sh fill [--replace] [--wait SECS]
+#   bash scripts/space.sh check
+#   bash scripts/space.sh gate
+#   bash scripts/space.sh marks
+#   bash scripts/space.sh record
+#   bash scripts/space.sh selftest
+#
+# gate: check, then every library built, space/SetCases.lean among them, which fails to build when
+#   `#cad` says another thing of a set; then space/axioms.lean, which compares the statements and the
+#   definitions behind them with the record space/definitions.txt.
+# marks: the theorems of space/Holds.lean exported with all that they use, down to Lean's axioms, and
+#   the export checked by con-leche and con-ron of the pinned toolchain; the verdicts are written to
+#   space/marks.tsv beside a digest of each whole proof. The gate wants a mark for the proof as it is.
+# record: that record written anew, with the chapter manual/Manual/SpaceTheorems.lean of that page.
+# selftest: copies of the built libraries, each with one change that makes a statement say less or a
+#   goal of the page a theorem, for which space/axioms.lean must fail with the name. After a gate.
+set -u
+case "${1:-}" in
+  fill|check|gate|record) ;;
+  marks|selftest) own=$1 ;;
+  *) sed -n '8,13s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
+esac
+
+# lake in space/, which fetches nothing.
+lake_in() {
+  LAKE_NO_CACHE=true GIT_ALLOW_PROTOCOL=file "$bin/lake" "$@"
+}
+
+# changed NAME SOURCE MODULE FROM TO WANT: MODULE compiled from SOURCE with the text FROM made TO,
+# in the place of the built one; axioms.lean must fail with a line that holds WANT.
+changed() {
+  local dir="$t/$1" root="${3%%/*}" built text new
+  mkdir -p "$dir/$(dirname "$3")"
+  case "$root" in Proofs) built="$lib/.lake/build/lib/lean" ;; *) built="$PWD/.lake/build/lib/lean" ;; esac
+  if [ -d "$built/$root" ]; then
+    mkdir -p "$dir/$root"; ln -s "$built/$root"/* "$dir/$root/"
+  fi
+  [ -e "$built/$root.olean" ] && ln -s "$built/$root.olean" "$dir/$root.olean"
+  rm -f "$dir/$3.olean"
+  text="$(<"$2")"; new="${text/"$4"/$5}"
+  printf '%s\n' "$new" >"$dir/$3.lean"
+  if [ "$new" = "$text" ]; then
+    echo "space: selftest $1: the text to change is not there"; bad=1; return
+  fi
+  if ! LEAN_PATH="$dir:$path" "$bin/lean" --root="$dir" -o "$dir/$3.olean" "$dir/$3.lean" >"$t/said" 2>&1; then
+    echo "space: selftest $1: the changed file does not compile"; head -5 "$t/said"; bad=1; return
+  fi
+  if LEAN_PATH="$dir:$path" "$bin/lean" --run axioms.lean >"$t/said" 2>&1; then
+    echo "space: selftest $1: the check passes"; bad=1
+  elif grep -qF -- "$6" "$t/said"; then echo "space: selftest $1: found"
+  else echo "space: selftest $1: the check fails without \"$6\""; head -20 "$t/said"; bad=1; fi
+}
+
+if [ -n "${own:-}" ]; then
+  cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
+  # shellcheck source=scripts/env.sh
+  . scripts/env.sh
+  cd space || exit 1
+  bin="$IDEIL_SUITE_TOOLCHAIN_DIR/bin"
+  t="$(mktemp -d "${TMPDIR:-/tmp}/ideil-space.XXXXXX")" || exit 1
+  # shellcheck disable=SC2064
+  trap "rm -rf '$t'" EXIT
+  if [ "$own" = selftest ]; then
+    path="$(lake_in env printenv LEAN_PATH)" || exit 1
+    lib="$PWD/.lake/packages/leancad_proofs/proofs"
+    bad=0
+    changed hypothesis Holds.lean Holds \
+      'theorem measurable (s : Solid) :' 'theorem measurable (s : Solid) (_ : s.Fit) :' \
+      '+   ∀ (s : LeanKernel.Solid), s.Fit → MeasurableSet s.points'
+    changed conclusion Holds.lean Holds \
+      'MeasurableSet s.points :=' 'NullMeasurableSet s.points := MeasurableSet.nullMeasurableSet <|' \
+      'NullMeasurableSet s.points'
+    changed definition "$lib/Proofs/Space.lean" Proofs/Space \
+      'Set Space := closure (interior s.points)' 'Set Space := closure (interior (id s.points))' \
+      '+ LeanKernel.Solid.regular '
+    changed settled SpacePage/Sections.lean SpacePage/Sections \
+      '      ⟨``Spec.boundedPoints,' '      ⟨``Spec.densePoints, "Dense."⟩,
+      ⟨``Spec.boundedPoints,' \
+      'LeanKernel.Spec.densePoints stands as an open goal, and '
+    [ "$bad" = 0 ] && echo "space: selftest PASS"
+    exit "$bad"
+  fi
+  lake_in build SpaceView SpacePage Holds && lake_in env "$bin/lean" --run axioms.lean digests >"$t/digests" ||
+    exit 1
+  printf '# theorem\tdigest of the proof\tchecker\tverdict\n' >"$t/marks"
+  # shellcheck disable=SC2046
+  lake_in env "$bin/leanexport" Holds -- $(cut -f1 "$t/digests") >"$t/export" ||
+    { echo "space: the theorems were not exported"; exit 1; }
+  for checker in con-leche con-ron; do
+    if ! "$bin/$checker" --verified --jobs=4 "$t/export" >"$t/said" 2>&1; then
+      echo "space: $checker does not accept the export; space/marks.tsv is as it was"
+      tail -3 "$t/said"; exit 1
+    fi
+    echo "space: $checker accepts the export ($(wc -l <"$t/export" | tr -d ' ') lines): $(tail -1 "$t/said")"
+    while IFS=$'\t' read -r theorem digest; do
+      printf '%s\t%s\t%s\taccepts\n' "$theorem" "$digest" "$checker" >>"$t/marks"
+    done <"$t/digests"
+  done
+  mv "$t/marks" marks.tsv
+  exit 0
+fi
+SHARED_PACKAGE=space exec bash "$(dirname "${BASH_SOURCE[0]}")/sketch-proofs.sh" "$@"
