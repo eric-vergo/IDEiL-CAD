@@ -44,6 +44,9 @@ structure Links where
   parts : Array LinkPart := #[]
   /-- For each face, places in `parts`, the innermost first. -/
   faces : Array (Array Nat) := #[]
+  /-- For each face, how many of its pieces, at the start of its list, made it; `0` when it was made
+  somewhere inside the first. -/
+  made : Array Nat := #[]
   deriving Repr, BEq, Inhabited
 
 /-- The pieces that made the part `p`, the innermost first: a face's own; for an edge the innermost

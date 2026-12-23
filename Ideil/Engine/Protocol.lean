@@ -196,6 +196,10 @@ structure CadLinks where
   /-- For each face of the scene, places in `parts`, the innermost first. At most
   `maxLinksPerFace` each. -/
   faces : Array (Array Nat)
+  /-- For each face, how many of its pieces, at the start of its list, made it: more than one when
+  parts share it, `0` when all that is known is that it was made somewhere inside the first. The
+  other pieces are those that the made part went through. -/
+  made : Array Nat := #[]
   deriving BEq, Repr, Inhabited, ToJson, FromJson
 
 /-- What the constraints of a sketch say of one of its entities or constraints. -/
