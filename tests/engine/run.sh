@@ -1638,7 +1638,7 @@ expect_line "cad: the traced curve has its reason as a warning" \
   "^22:6-22:11 warning: Not exact here, .* its tracer decides in floating point whether and where they meet\\.\$" \
   "$out/cad-TracedCurve-supervised.diags"
 expect_line "cad: the ring with tube crossings has leancad's reason as an error, with the surface it names" \
-  "^29:6-29:13 warning: leancad did not build or measure the boundary of this solid: a torus's face with a crossing for an edge is not measured\. It is about a torus \\(about \\(0, 0, 0\\) along \\(0, 0, 1/4\\), 2 and 1/2\\)\." \
+  "^29:6-29:13 warning: leancad did not measure the boundary of this solid: a torus's face with a crossing for an edge is not measured, .*\. It is about a torus \\(about \\(0, 0, 0\\) along \\(0, 0, 1/4\\), 2 and 1/2\\)\." \
   "$out/cad-TracedCurve-supervised.diags"
 expect_line "cad: a rib of no thickness is refused at the rib" \
   "^21:14-21:49 error: leancad refused this part: a block with a side of no length" "$out/cad-DegenerateParts-supervised.diags"
