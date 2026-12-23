@@ -6,13 +6,14 @@ build, and `ideil-gui-product`) link them; no library outside the macOS SDK is l
 `ideil-native-test` checks the view alone.
 
 Where it lives: `c/ideil_native_window.m` (the window, its delegate, the event poll),
-`c/ideil_native_view.m` (the view: layer, size, mouse, wheel), `c/ideil_native_keys.m` (keys),
+`c/ideil_native_view.m` (the view: layer, size, mouse, wheel, pinch), `c/ideil_native_keys.m` (keys),
 `c/ideil_native_mark.m` (`NSTextInputClient`: committed and marked text), `c/ideil_native_commit.m`
 (committed text: its conversion, its breaks, a refusal), `c/ideil_native_doc.m` (the
 copy of the text before the caret, the count rule and the candidate window's place) and
 `c/ideil_native_answers.m` (the input method's questions),
-`c/ideil_native_text.c` (committed text with its erase message as one message, the hold), `c/ideil_native_queue.c` (the
-packing into words, the arrival stamps),
+`c/ideil_native_text.c` (committed text with its erase message as one message, the hold), `c/ideil_native_pointer.c` (the
+pointer's events in records), `c/ideil_native_queue.c` (the
+keys in words, the arrival stamps),
 `c/ideil_native_lean.m` (the calls from Lean, for the test program), `c/ideil_native_image.m`
 (ImageIO), `c/ideil_native.h`, `IdeilGui/NativeKeys.lean` (the key map), `IdeilGui/NativeView.lean`
 (the bindings), `IdeilGui/Compose.lean` (the input method's messages), `Ideil/UI/Composition.lean`
@@ -51,10 +52,10 @@ through the app's window), the goldens `ime_composition` and `ime_composition_ov
   the view gets none). The files that find the editor window by its view (`c/ideil_gui_webview.m`,
   `c/ideil_gui_webview3.m`, `c/ideil_gui_watch.m`) ask `ideil_gui_editor_view` (`c/ideil_gui_mac.h`:
   the class `IdeilView`), and `IDEIL_NSWINDOW()` is `ideil_native_window()`.
-- **Events into words.** The view packs each event into the key words of `IdeilGui.Keys` and the mouse
-  words of `IdeilGui.Mouse`; the theorems `decode_keyWord`, `decode_charWord`, `decode_header` and
+- **Events into words.** The view packs each event into the key words of `IdeilGui.Keys` and the
+  pointer records of `IdeilGui.Mouse`; the theorems `decode_keyWord`, `decode_charWord`, `decode_header` and
   `decode_pair` are about these words (`proofs/IdeilProofs/Gui/Keys.lean` and `Mouse.lean` model the
-  packing expressions of `c/ideil_native_queue.c` and `c/ideil_gui_words.c`).
+  packing expressions of `c/ideil_native_queue.c`, `c/ideil_native_pointer.c` and `c/ideil_gui_words.c`).
   - Key press: the key number from Lean's map (below) and the modifier bits 24-27. A repeat gives a
     word only for a key that repeats (Backspace, Delete, the arrows, Page Up and Down, Return, Tab); a
     held letter repeats as text. A release gives no word (the editor reads presses only). A modifier key
@@ -69,16 +70,27 @@ through the app's window), the goldens `ime_composition` and `ime_composition_ov
     (`0xF700`-`0xF7FF`, exactly: the test is on the whole code point, so the same block in every
     other plane, such as 🟢 `U+1F7E2`, 🟰 `U+1F7F0` and the private use planes, is text; the native
     suite commits all 17 blocks).
-  - Mouse: 3 words per event: the button edges in order (0 left, 1 right, 2 middle, each with its
-    point and modifiers), a drag word for each held button without an edge when the pointer moved, the
-    wheel words, a motion word when the pointer moved. The pointer follows motion events only, and
-    "moved" is a change since the last drain. Points become canvas pixels by a factor the caller gives:
+  - Pointer: one record of 10 words per event, in the system's order (`c/ideil_native_pointer.c`; the
+    module docstring of `IdeilGui.Mouse` gives the layout): type, phase, exactness, Control and Command
+    apart, the buttons held, the point, the time in ms on the clock of `IO.monoMsNow`, signed distances,
+    a pinch's change of size. The header words (`Rec.words`) are those that the theorems are about.
+    Buttons are 0 left, 1 right, 2 middle. A motion with a button held is a drag of each held button. A
+    motion directly after a motion with the same buttons and modifiers joins it: the earlier place stays
+    as a joined record before the event, at most 64 (then the newest place replaces the last one). The
+    pointer follows motion events only; a motion to the place it already has gives nothing. Points become
+    canvas pixels by a factor the caller gives:
     in the GUI the canvas's width over the window's (`c/ideil_gui_ninput.m`: 2 under
     `IDEIL_GUI_SCALE=2` on a 1x display), in the test program the backing scale. After the window
-    moved or resized under a still pointer, the GUI adds the pointer's place now as a motion word (not
-    under a step script). The words of a scroll event are packed by `c/ideil_gui_words.c`.
+    moved or resized under a still pointer, the GUI adds the pointer's place now as a motion record (not
+    under a step script).
+  - The bound: the queue holds 1024 records between two drains. When it is full, every second joined
+    motion goes, and when there is none, the oldest event that is not a button edge. So a press or
+    release is lost only after 1024 edges without a drain. Keys have a queue of their own.
+  - Pinch: `magnifyWithEvent:` gives the change of size since the event before, in millionths, with its
+    phase.
   - Wheel: `scrollingDeltaX/Y`, multiplied by 0.1 for precise deltas (a scroll step: a notch is 1); an
-    event with no delta is dropped. Both axes use the event's point in the view and its modifiers.
+    event with no delta is kept only when it begins or ends a gesture, as a record without a header, which
+    scrolls nothing. Both axes use the event's point in the view and its modifiers.
     The point scales like a button edge. The queue keeps the first 128 scroll events between
     drains, counts all arrivals for the trace and drops the excess (see `docs/design/scrolling.md`).
     One word per axis that moved, the vertical first, a pair marked
@@ -635,7 +647,8 @@ The GUI's own test input: `IDEIL_GUI_INJECT`'s `tap` and other lines post to the
 (`c/ideil_gui_inject*.m`; the visible window under the GUI lock too; `mark`, `markrep`, `commit`,
 `unmark`, `replace`, `markover` and `rect` call the view's text input as an input method does and log the
 candidate window's rectangle (a CR in a `commit` line stays in its text, a line break outside a key event); `keych` can hold Command), and its `wheel` lines go into the
-view's queue as `scrollWheel:` hands them over (`c/ideil_gui_ninput.m`).
+view's queue as `scrollWheel:` hands them over (`c/ideil_gui_ninput.m`); a `pinch` line does so for
+`magnifyWithEvent:`.
 
 The test program links the GUI's main-thread loop (`c/ideil_gui_main.c`), its start-up and idle wait,
 the background instance (`c/ideil_gui_bg.m`, `c/ideil_gui_watch.m`), and `c/ideil_native_alone.c` in

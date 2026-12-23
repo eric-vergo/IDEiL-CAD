@@ -7,13 +7,34 @@ import Ideil.Term.Input
 /-!
 # Native mouse events as editor events
 
-The native view's queue (`c/ideil_native_queue.c`, drained in order by `ideil_gui_mouse` of
-`c/ideil_gui_ninput.m`) packs each mouse event into three `UInt32`s:
-- `hdr`, with these bits:
+The native view's queue (`c/ideil_native_pointer.c`, drained in order by `ideil_gui_mouse` of
+`c/ideil_gui_ninput.m`) packs each event of the pointer into a record of `recSize` = 10 `UInt32`s,
+in the order of the system (`Rec`, `records`):
+
+- word 0: bits 0-2 the type (0 a button edge, 1 a motion or drag, 2 a scroll event, 3 a pinch, 4 a
+  joined motion); bits 3-5 the phase (0 none, 1 began, 2 changed, 3 ended, 4 momentum); bit 6 exact
+  distances (a trackpad); bit 7 Ctrl; bit 8 Cmd; bits 9-11 the buttons held (left, right, middle);
+- word 1: the header `hdr` of the short words of the event (below). For a scroll event it is that
+  of the vertical axis, 0 when that axis has no size;
+- words 2 and 3, `x` and `y`: the pointer in canvas pixels (HiDPI: device pixels, as the cells);
+- word 4: the header of the horizontal axis of a scroll event, 0 when that axis has no size;
+- words 5 and 6: the time of the event of the system in ms, low and high word, on the clock of
+  `IO.monoMsNow`;
+- words 7 and 8, `dx` and `dy` of a scroll event: signed, in hundredths of a point (a step of a
+  wheel is 10 points). The content moves right and down for positive values;
+- word 9: the change of size of a pinch, signed, in millionths.
+
+A joined motion is a place that the pointer passed on its way to the next record's event. Motions
+join only when nothing is between them and the buttons and modifiers are the same. At most 64 join
+one event, the oldest kept.
+
+The short words are what a record means for the cells (`Rec.words`): three `UInt32`s, `hdr`, `x`
+and `y`, one time for each held button of a drag and for each axis of a scroll event.
+- `hdr` has these bits:
   - bits 0-2, the kind. The kinds are 0 press, 1 release, 2 drag, 3 wheel up, 4 wheel down, 5
     pointer moved, 6 wheel left and 7 wheel right. Kinds 6 and 7 come from the x-offset of the
     wheel. Kind 5 is delivered as `.drag` with button `.none`, the motion event of the reducer,
-    unless a button drag is in the same batch.
+    unless a button drag is in the same words.
   - bits 3-4, the button (0 left, 1 right, 2 middle, 3 none);
   - bit 5 Shift, bit 6 Ctrl or Cmd, bit 7 Alt (Option);
   - bits 8-23, the size of a wheel event in hundredths of a step;
@@ -21,11 +42,9 @@ The native view's queue (`c/ideil_native_queue.c`, drained in order by `ideil_gu
     (`takeLeft`);
   - bit 25 on a horizontal wheel word (`pairBit`): the same OS scroll event as the vertical word
     before it.
-- one wheel word (or pair) for each OS scroll event, each with its own size. A pair becomes one
-  event on its larger axis (the vertical one on a tie, as the predominant axis of VS Code). The
-  size of the other axis goes in `Mouse.cross`. The wheel classifier reads it, but nothing scrolls
-  by it.
-- `x`, `y`: the pointer in canvas pixels (HiDPI: device pixels, as the cells).
+- a scroll event has one wheel word or a pair. A pair becomes one event on its larger axis (the
+  vertical one on a tie, as the predominant axis of VS Code). The size of the other axis goes in
+  `Mouse.cross`. The wheel classifier reads it, but nothing scrolls by it.
 
 Pixels become cells here (`cellW × cellH`), and with pixel chrome also window points
 (`decodePt`). Thus the C side stays a plain reader. The module is pure, so the stub tests cover it.
@@ -121,12 +140,6 @@ def dedupMotion (last : Option (Nat × Nat)) (ms : Array Mouse) : Array Mouse ×
       if last == some (m.col, m.row) then (out, last) else (out.push m, some (m.col, m.row))
     else (out.push m, last)
 
-/-- The cell under the pointer after this batch (any event carries the position), if any. -/
-def pointerOf (cellW cellH : Nat) (words : Array UInt32) : Option (Nat × Nat) :=
-  if words.size < 3 then none else
-  let i := 3 * (words.size / 3 - 1)
-  some (words[i + 1]!.toNat / max cellW 1, words[i + 2]!.toNat / max cellH 1)
-
 /-- `decode` for a window with pixel chrome. Each event also carries the pointer in window points
 (`Mouse.pt`, pixels × 100 / `dpi`). With `band? = some (top, statusRow)`, these rules apply. `top`
 is the top edge of the status band in canvas pixels, and `statusRow` is the status row of the
@@ -150,5 +163,92 @@ def decodePt (cellW cellH dpi : Nat) (band? : Option (Nat × Nat)) (words : Arra
       | some (top, sr) => if y ≥ top then sr else if m.row ≥ sr then sr - min sr 1 else m.row
       | none => m.row
     { m with row, pt := some (x * 100 / max dpi 1, y * 100 / max dpi 1) }
+
+/-! ### Records -/
+
+/-- The number of words of a record. -/
+def recSize : Nat := 10
+
+/-- What a record is (bits 0-2 of its first word). -/
+inductive RecKind where
+  /-- A button went down or up. -/
+  | edge
+  /-- The pointer moved, with or without a button. -/
+  | motion
+  /-- A scroll event. -/
+  | scroll
+  /-- A pinch. -/
+  | pinch
+  /-- A motion joined into the next event. -/
+  | joined
+deriving Repr, BEq, Inhabited
+
+/-- One record of the native view's queue (the module docstring gives its words). -/
+structure Rec where
+  /-- What it is. -/
+  kind : RecKind
+  /-- The phase of a scroll event or pinch: 0 none, 1 began, 2 changed, 3 ended, 4 momentum. -/
+  phase : Nat := 0
+  /-- True for exact distances (a trackpad). -/
+  precise : Bool := false
+  /-- True if Ctrl was held. -/
+  ctrl : Bool := false
+  /-- True if Cmd was held. -/
+  cmd : Bool := false
+  /-- The buttons held after the event: bit 0 left, bit 1 right, bit 2 middle. -/
+  held : UInt32 := 0
+  /-- The header of the short words. -/
+  hdr : UInt32 := 0
+  /-- Canvas pixels. -/
+  x : UInt32
+  /-- Canvas pixels. -/
+  y : UInt32
+  /-- The header of a scroll event's horizontal axis. -/
+  hdrH : UInt32 := 0
+  /-- The time of the event, in ms on the clock of `IO.monoMsNow`; 0 is not known. -/
+  timeMs : Nat := 0
+  /-- The horizontal distance of a scroll event, in hundredths of a point. -/
+  dx : Int := 0
+  /-- The vertical distance of a scroll event, in hundredths of a point. -/
+  dy : Int := 0
+  /-- A pinch's change of size, in millionths. -/
+  magnify : Int := 0
+deriving Repr, BEq, Inhabited
+
+/-- The records of packed words. A partial record at the end, and one of an unknown type, are
+ignored. -/
+def records (words : Array UInt32) : Array Rec :=
+  (Array.range (words.size / recSize)).filterMap fun i => do
+    let w (j : Nat) : UInt32 := words[recSize * i + j]!
+    let kind ← match w 0 &&& 7 with
+      | 0 => some RecKind.edge | 1 => some .motion | 2 => some .scroll | 3 => some .pinch
+      | 4 => some .joined | _ => none
+    return { kind, phase := ((w 0 >>> 3) &&& 7).toNat, precise := w 0 &&& 64 != 0,
+             ctrl := w 0 &&& 128 != 0, cmd := w 0 &&& 256 != 0, held := (w 0 >>> 9) &&& 7,
+             hdr := w 1, x := w 2, y := w 3, hdrH := w 4,
+             timeMs := (w 5).toNat + (w 6).toNat * 2 ^ 32, dx := (w 7).toInt32.toInt,
+             dy := (w 8).toInt32.toInt, magnify := (w 9).toInt32.toInt }
+
+/-- The short words of a record. A pinch, a joined motion, and a scroll event of no size have
+none. A drag has one group for each button held. -/
+def Rec.words (r : Rec) : Array UInt32 :=
+  match r.kind with
+  | .edge => #[r.hdr, r.x, r.y]
+  | .motion =>
+    if r.held == 0 then #[r.hdr, r.x, r.y] else
+    #[(0 : UInt32), 1, 2].flatMap fun b =>
+      if (r.held >>> b) &&& 1 == 0 then #[] else #[r.hdr ||| b <<< 3, r.x, r.y]
+  | .scroll =>
+    (if r.hdr == 0 then #[] else #[r.hdr, r.x, r.y]) ++
+      (if r.hdrH == 0 then #[] else #[r.hdrH, r.x, r.y])
+  | .pinch | .joined => #[]
+
+/-- True for the record of a pointer that the window left (`leftBit`). It carries no position. -/
+def Rec.isLeft (r : Rec) : Bool := (takeLeft r.words).2
+
+/-- The editor events of the records, in their order. The arguments are those of `decodePt`. -/
+def decodeRecs (cellW cellH dpi : Nat) (band? : Option (Nat × Nat)) (recs : Array Rec) :
+    Array Mouse :=
+  recs.flatMap fun r => decodePt cellW cellH dpi band? (takeLeft r.words).1
 
 end IdeilGui.Mouse

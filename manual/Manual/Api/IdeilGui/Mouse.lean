@@ -50,6 +50,18 @@ tag := "api-IdeilGui.Mouse-defs"
 
 {apiDecl IdeilGui.Mouse.dedupMotion}
 
-{apiDecl IdeilGui.Mouse.pointerOf}
-
 {apiDecl IdeilGui.Mouse.decodePt}
+
+{apiDecl IdeilGui.Mouse.recSize}
+
+{apiDecl IdeilGui.Mouse.RecKind}
+
+{apiDecl IdeilGui.Mouse.Rec}
+
+{apiDecl IdeilGui.Mouse.records}
+
+{apiDecl IdeilGui.Mouse.Rec.words}
+
+{apiDecl IdeilGui.Mouse.Rec.isLeft}
+
+{apiDecl IdeilGui.Mouse.decodeRecs}

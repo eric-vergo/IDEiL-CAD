@@ -14,8 +14,8 @@ Where it lives: `Ideil/UI/Wheel.lean` (the distance and the notch / trackpad cla
 `Ideil/UI/RunSplit.lean` and `Ideil/UI/State/TabStrip.lean` (the tab strip), `Ideil/UI/PxScroll.lean`
 and `Ideil/UI/ListSlider.lean` (sliders in points), `Ideil/UI/Layout/Px.lean` (`PxTile`),
 `Ideil/UI/PxFrame.lean` (`scrolledOps`, `placeTiles`), `Ideil/UI/App/Loop.lean` (`pointerFirst`),
-`IdeilGui/Mouse.lean` (decoding the C layer's words), `c/ideil_native_view.m` and
-`c/ideil_native_queue.c` (the native view's scroll events and their queue) and `c/ideil_gui_wheelinj.c`
+`IdeilGui/Mouse.lean` (decoding the C layer's records), `c/ideil_native_view.m` and
+`c/ideil_native_pointer.c` (the native view's scroll events and their queue) and `c/ideil_gui_wheelinj.c`
 (the test hook that posts scroll events through the window's input path).
 
 ## The problem
@@ -40,12 +40,12 @@ and `Ideil/UI/ListSlider.lean` (sliders in points), `Ideil/UI/Layout/Px.lean` (`
 
 **From the OS to the reducer.** The native view's `scrollWheel:` gives one delta pair per OS event; for
 a precise (trackpad) event the delta is the event's points times 0.1, for a mouse notch one line. The
-view's queue (`c/ideil_native_queue.c`, `ideil_native_scroll`) keeps the first 128 events between
+view's queue (`c/ideil_native_pointer.c`, `ideil_native_scroll`) keeps the first 128 events between
 drains. Each entry holds its offsets, the event point in the view and the mouse modifier bits.
 The queue counts further arrivals for the trace and drops each excess event whole. This bounds
 memory and work per drain. Adding the excess to the last entry can scroll the wrong pane or apply
 Option to the wrong distance. Even at one point it can change the notch classifier.
-Each frame the queue is emitted as packed words, one group per axis the event moved
+Each frame the queue is emitted as records, one per event, with the header of each axis the event moved
 (`IdeilGui.Mouse`), and the decoder makes one `Ideil.Term.Mouse` per OS event: the event's larger axis
 is its kind (`wheelUp`, `wheelDown`, `wheelLeft`, `wheelRight`) with its size in `Mouse.amount`
 (hundredths of a scroll step: a notch 100, a precise delta of p points 10 × p), the other axis in

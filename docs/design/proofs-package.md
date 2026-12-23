@@ -154,7 +154,7 @@ Which definitions a theorem may be about is constrained in four ways:
   (the planted case `ProofsPlanted.CtorIdx`). Refusing it was set aside: it would refuse every theorem about a
   value of an enumeration.
 - **Code in C** is stated as a Lean model of the C expression over the same bits (the packed mouse and key
-  words of `c/ideil_native_queue.c` and `c/ideil_gui_words.c`, in
+  words of `c/ideil_native_queue.c`, `c/ideil_native_pointer.c` and `c/ideil_gui_words.c`, in
   `proofs/IdeilProofs/Gui/Mouse.lean` and `proofs/IdeilProofs/Gui/Keys.lean`), and the theorem proves that the
   product's Lean decoder gives every field back. That the C computes what the model states is read off the
   source, not proved; the docstrings say so.

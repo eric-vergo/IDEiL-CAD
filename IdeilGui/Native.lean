@@ -186,8 +186,8 @@ are none; they are given once. Main thread. -/
 
 /-! ### Input, clipboard, title (`c/ideil_gui_ninput.m`, `c/ideil_gui_nwin.m`) -/
 
-/-- The mouse events after the last call, three words each, as `IdeilGui.Mouse` decodes them, with
-the position in device pixels. Main thread. -/
+/-- The mouse events after the last call, a record of ten words each, as `IdeilGui.Mouse` decodes
+them, with the position in device pixels. Main thread. -/
 @[extern "ideil_gui_mouse"] opaque rlMouse : IO (Array UInt32)
 /-- The clipboard as UTF-8 text. The result is `""` when it is empty or holds no text. Main thread.
 -/
@@ -654,8 +654,8 @@ def backend (font : String := "") (chrome : Bool := true) : Backend := Lower.wit
   pollMouse := do
     let (cw, ch) ← cellSize.get
     -- The C side's marker: the window moved under a still pointer, which is now outside it.
-    let (words, left) := Mouse.takeLeft (← rlMouse)
-    if left then
+    let recs := Mouse.records (← rlMouse)
+    if recs.any (·.isLeft) then
       pointerPoint.set none
       pointerLeftRef.set true
     -- Points for the pixel chrome; a pointer in the status band is on the status row.
@@ -665,12 +665,11 @@ def backend (font : String := "") (chrome : Bool := true) : Backend := Lower.wit
     let rows :=
       if band > 0 then (rh.toNat - min rh.toNat band) / max ch 1 + 1 else rh.toNat / max ch 1
     let ms :=
-      Mouse.decodePt cw ch k
-        (if band > 0 then some (rh.toNat - min rh.toNat band, rows - 1) else none) words
+      Mouse.decodeRecs cw ch k
+        (if band > 0 then some (rh.toNat - min rh.toNat band, rows - 1) else none) recs
     if let some m := ms.back? then
       pointerCell.set (some (m.col, m.row))
       pointerPoint.set m.pt
-    else if let some p := Mouse.pointerOf cw ch words then pointerCell.set (some p)
     return ms
   getClipboard := do
     let t ← rlClipboardGet

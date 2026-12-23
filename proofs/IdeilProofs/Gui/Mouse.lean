@@ -9,7 +9,7 @@ import IdeilProofs.Support
 # The packed mouse words
 
 These are properties of `IdeilGui.Mouse.decode`. This function changes the words that the C layer
-packs for each mouse event (the native view's queue, `c/ideil_native_queue.c`, and
+packs for each mouse event (the native view's queue, `c/ideil_native_pointer.c`, and
 `c/ideil_gui_words.c`) into editor events. The packer is in C. Thus `header` models it here, with
 the same expression over the same bits as the C code (`kind | button << 3 | mousemods(m) |
 amount << 8`). The modifiers are as `mousemods` sets them, and each field is in its range. The

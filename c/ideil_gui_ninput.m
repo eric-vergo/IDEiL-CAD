@@ -1,13 +1,13 @@
 /* Released under Apache 2.0 license as described in the file LICENSE.
  * Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
- * The GUI's mouse, clipboard and pointer on the native view: the mouse words come from the view's
- * queue (c/ideil_native_queue.c) in canvas pixels, the points scaled by the canvas's width over the
+ * The GUI's mouse, clipboard and pointer on the native view: the pointer records come from the view's
+ * queue (c/ideil_native_pointer.c) in canvas pixels, the points scaled by the canvas's width over the
  * window's (under IDEIL_GUI_SCALE=2 on a 1x display that is 2, not the backing
  * scale); the queue's arrival stamps go to the frame trace; after the window moved or resized under a still
- * pointer, the pointer's place now is a motion word (not under a step script). The clipboard is the general
+ * pointer, the pointer's place now is a motion record (not under a step script). The clipboard is the general
  * pasteboard (a background instance's is private, c/ideil_gui_bg.m), the pointer shape an NSCursor, set
  * again when the pointer moves. The candidate window of an input method goes where Lean says. The wheel
- * injection's delivery (c/ideil_gui_wheelinj.c) goes into the queue as the view's scrollWheel: does. Main
+ * and pinch injection's delivery (c/ideil_gui_wheelinj.c) goes into the queue as the view's own events do. Main
  * thread via MAIN (c/ideil_gui_main.c). Objective-C (ARC): NSPasteboard, NSCursor and NSWindow are AppKit
  * API. */
 #ifdef __APPLE__
@@ -28,7 +28,7 @@ int ideil_gui_pointer_now(double *x, double *y) {
   NSPoint p = [v convertPoint:win().mouseLocationOutsideOfEventStream fromView:nil]; *x = p.x; *y = p.y;
   return NSPointInRect(p, v.bounds);
 }
-/* Events since the last frame, 3 words each (IdeilGui.Mouse), in canvas pixels. */
+/* Events since the last frame, a record of 10 words each (IdeilGui.Mouse), in canvas pixels. */
 LEAN_EXPORT lean_obj_res ideil_gui_mouse(void) {
   __block lean_object *a = lean_mk_empty_array();
   MAIN(uint64_t f; unsigned n, nw; ideil_native_stamps_take(&f, &n, &nw); ideil_gui_stamp_add(f, n, nw); ideil_gui_stamp_take();
@@ -36,8 +36,8 @@ LEAN_EXPORT lean_obj_res ideil_gui_mouse(void) {
     a = ideil_native_drain_mouse(a, k);
     if (ideil_native_moved()) [g_cursor set];
     double nx, ny; int now = !ideil_native_moved() && ideil_gui_frame_changed() && !ideil_gui_scripted() ? ideil_gui_pointer_now(&nx, &ny) : -1;
-    if (now == 1) a = ideil_gui_push3(a, 5 | 3u << 3, nx > 0 ? (uint32_t)(nx * k) : 0, ny > 0 ? (uint32_t)(ny * k) : 0);
-    if (now == 0) a = ideil_gui_push3(a, 5 | 3u << 3 | 1u << 24, 0, 0););
+    if (now == 1) a = ideil_gui_push_rec(a, (uint32_t[10]){1, 5 | 3u << 3, nx > 0 ? (uint32_t)(nx * k) : 0, ny > 0 ? (uint32_t)(ny * k) : 0});
+    if (now == 0) a = ideil_gui_push_rec(a, (uint32_t[10]){1, 5 | 3u << 3 | 1u << 24}););
   return lean_io_result_mk_ok(a);
 }
 /* The clipboard as UTF-8 text; "" when empty or not text. */
@@ -65,8 +65,12 @@ LEAN_EXPORT lean_obj_res ideil_gui_set_ime_rect(uint32_t x, uint32_t y, uint32_t
     b_lean_obj_arg before, uint32_t taken) {
   MAIN(ideil_native_set_caret(x, y, w, h, lean_string_cstr(before), taken););
   return lean_io_result_mk_ok(lean_box(0)); }
-/* The wheel injection (test build, main thread): the pointer to content point (x, y); one scroll event's
- * offsets (lines, or 0.1 x points), as the view's scrollWheel: hands them to the queue. */
+/* The wheel and pinch injection (test build, main thread), as the view hands its events to the queue: the
+ * pointer to content point (x, y); one scroll event's offsets (lines, or 0.1 x points when precise) or, with
+ * `pinch`, the change of size dx, and AppKit's phase. */
 void ideil_gui_wheel_at(double x, double y) { ideil_native_motion(x, y, 0, NSProcessInfo.processInfo.systemUptime); }
-void ideil_gui_wheel_one(double x, double y, double dx, double dy) { ideil_native_scroll(x, y, dx, dy, 0, 0, NSProcessInfo.processInfo.systemUptime); }  /* one scroll event, see above */
+/* One scroll event or pinch, see above. */
+void ideil_gui_wheel_one(double x, double y, double dx, double dy, int precise, int phase, int pinch) {
+  double t = NSProcessInfo.processInfo.systemUptime;
+  if (pinch) ideil_native_pinch(x, y, dx, 0, phase, t); else ideil_native_scroll(x, y, dx, dy, 0, phase, precise, t); }
 #endif
