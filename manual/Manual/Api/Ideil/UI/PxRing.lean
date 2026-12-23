@@ -19,7 +19,8 @@ tag := "api-Ideil.UI.PxRing"
 shortTitle := "UI.PxRing"
 %%%
 
-*Layer:* {ref "api-layer-ui"}[UI]
+*Layer:* {ref "api-layer-ui"}[UI] · *Architecture:*
+{ref "arch-ui-chrome"}[Pixel Chrome and Hit Testing]
 
 {apiModule Ideil.UI.PxRing}
 
@@ -29,3 +30,5 @@ tag := "api-Ideil.UI.PxRing-defs"
 %%%
 
 {apiDecl Ideil.UI.PxRing.ops}
+
+{apiDecl Ideil.UI.PxRing.formulaMasks}

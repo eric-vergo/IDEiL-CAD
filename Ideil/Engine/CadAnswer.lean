@@ -14,9 +14,9 @@ import Ideil.Rt.SharedRuntime
 A CAD worker is an engine worker started with `--cad` (`Ideil.Engine.Worker.Args.cad`). It
 elaborates its document as every worker does, with `#cad` set to record its solids without
 evaluating them (`workerOptions`), and it answers the CAD requests `Req.cadSolids`, `Req.cadScene`
-and `Req.cadPicture` of the protocol from the environment of that elaboration. The other CAD requests
-are answered in the same way by `Ideil.Engine.LinksAnswer` and `Ideil.Engine.SketchAnswer`, which use
-the checks of this module.
+and `Req.cadPicture` of the protocol from the environment of that elaboration. The other CAD
+requests are answered in the same way by `Ideil.Engine.LinksAnswer` and `Ideil.Engine.SketchAnswer`,
+which use the checks of this module.
 
 * It answers only for the version that the request names, and only when its engine states that
   version as finished (`EngineStatus.finished`) before and after it reads the environment and the
@@ -24,9 +24,9 @@ the checks of this module.
   the supervisor never takes an answer for another version.
 * It evaluates through the entry points of the `cadview` package (`CadView.Cad.View`), found by
   name in the document's environment, and only when each is declared in the module of its name, one
-  of `entryModules`, with the type that the caller states (`evalEntry`): IDEiL links neither leancad nor `cadview`, and the file's
-  own import of `CadView` brings them. A scene or a picture is made only of a solid that a `#cad`
-  command of the document recorded.
+  of `entryModules`, with the type that the caller states (`evalEntry`): IDEiL links neither leancad
+  nor `cadview`, and the file's own import of `CadView` brings them. A scene or a picture is made
+  only of a solid that a `#cad` command of the document recorded.
 * The offsets of a record count the bytes of the text that Lean reads, the document with its line
   endings made LF. The worker turns them into lines and columns of that text (`positions`), which
   are those of the document, and gives no range for an offset that does not fall on a character.
@@ -50,11 +50,13 @@ open Lean Protocol
 /-- The document as the worker holds it: its version and its text as the editor gave it. -/
 abbrev Doc := IO (Nat × String)
 
-/-- The options of a CAD worker's elaboration: the project's, with `#cad` set to record its solids
-without evaluating them (`cad.evaluate`, set as `weak.` so that a file that does not import
-`CadView` is not refused for an unknown option). -/
+/-- The options of a CAD worker's elaboration: the project's, with `#cad` and `#sketch` set to
+record their solids and sketches without evaluating them (`cad.evaluate` and `sketch.evaluate`, set
+as `weak.` so that a file that does not import `CadView` or `SketchView` is not refused for an
+unknown option). -/
 def workerOptions (project : LeanOptions) : LeanOptions :=
-  ⟨project.values.insert `weak.cad.evaluate (.ofBool false)⟩
+  ⟨(project.values.insert `weak.cad.evaluate (.ofBool false)).insert `weak.sketch.evaluate
+    (.ofBool false)⟩
 
 /-- The module of the `cadview` package that declares the entry points. -/
 def viewModule : Name := `CadView.Cad.View
@@ -104,7 +106,7 @@ must be declared in the module that its name begins with, one of `entryModules`,
 type `ty` (binder names aside). -/
 def entryRefusal (env : Environment) (n : Name) (ty : Expr) : Option String :=
   match env.find? n with
-  | none => some s!"{n} is not in this file's environment: the file does not import CadView"
+  | none => some s!"{n} is not in this file's environment: the file does not import {n.getRoot}"
   | some info =>
     let home := (env.getModuleIdxFor? n).bind fun i => env.allImportedModuleNames[i.toNat]?
     let want := n.getPrefix
@@ -164,22 +166,43 @@ def positions (lf : String) (offs : Array Nat) : Std.HashMap Nat Pos := Id.run d
   let (want, line, col, b, out) := lf.foldl step (want, 0, 0, 0, {})
   return (want.filter (· == b)).foldl (fun m o => m.insert o ⟨line, col⟩) out
 
-/-- The answer to `Req.cadSolids version`. -/
+/-- The type of `SketchView.View.sketches`:
+`Lean.Environment → Array (Lean.Name × Nat × Nat)`. -/
+def sketchesType : Expr :=
+  arrowT (tc ``Lean.Environment) <|
+    arrayT (prodT (tc ``Lean.Name) (prodT (tc ``Nat) (tc ``Nat)))
+
+/-- The solids and the sketches that the commands of `env` recorded, in the order of the text: the
+definition, the offsets of the term, whether it is the result of an operation, and whether it is a
+sketch. A file may import the library of one kind only; one of them must be there. -/
+def recorded (env : Environment) : Except String (Array (Name × Nat × Nat × Bool × Bool)) := do
+  let sketchEntry := `SketchView.View.sketches
+  let sketches ← if (env.find? sketchEntry).isNone then pure #[] else do
+    let f ← evalEntry (Environment → Array (Name × Nat × Nat)) env sketchEntry sketchesType
+    pure (f env)
+  let solidEntry := `CadView.Cad.View.solids
+  let solids ←
+    if (env.find? solidEntry).isNone && (env.find? sketchEntry).isSome then pure #[] else do
+    let f ← evalEntry (Environment → Array (Name × Nat × Nat × Bool)) env solidEntry solidsType
+    pure (f env)
+  let all := solids.map (fun (d, s, e, r) => (d, s, e, r, false)) ++
+    sketches.map fun (d, s, e) => (d, s, e, false, true)
+  return all.qsort fun a b => a.2.1 < b.2.1
+
+/-- The answer to `Req.cadSolids version`: solids and sketches. -/
 def solidsAt (eng : Engine) (doc : Doc) (version : Nat) : IO Resp := do
   match ← envAt eng doc version with
   | .error e => return .error e
   | .ok (env, text) =>
-    match evalEntry (Environment → Array (Name × Nat × Nat × Bool)) env
-        `CadView.Cad.View.solids solidsType with
+    match recorded env with
     | .error e => return .error e
-    | .ok f =>
-      let rs := f env
+    | .ok rs =>
       let pos := positions text.crlfToLf (rs.foldl (fun a (_, s, e, _) => (a.push s).push e) #[])
-      return .cadSolids version <| rs.map fun (decl, s, e, result) =>
+      return .cadSolids version <| rs.map fun (decl, s, e, result, sketch) =>
         let range? := match pos[s]?, pos[e]? with
           | some a, some b => if s ≤ e then some ⟨a, b⟩ else none
           | _, _ => none
-        { decl, range?, result }
+        { decl, range?, result, sketch }
 
 /-- The extension of a scene file. -/
 def sceneExt : String := "scene"

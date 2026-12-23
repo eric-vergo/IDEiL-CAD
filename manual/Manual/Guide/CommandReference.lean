@@ -282,6 +282,21 @@ tag := "commands-files"
   * —
   * app only
   * {ref "cad-view"}[CAD View]
+* * {cmd}[CAD: Back View]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[CAD View]
+* * {cmd}[CAD: Left View]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[CAD View]
+* * {cmd}[CAD: Bottom View]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[CAD View]
 * * {cmd}[CAD: Fit View]
   * —
   * —

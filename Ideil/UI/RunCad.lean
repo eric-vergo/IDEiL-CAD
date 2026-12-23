@@ -241,7 +241,9 @@ def statusText (p : Cad.Pane) : String :=
     | none =>
       if p.pick.isNone then (if p.listed.isSome then "No solid" else "Waiting for the CAD worker")
       else
-      if p.gpuShown?.isSome then s!"{who}its triangles and edges, drawn by the GPU's 3D pass." else
+      if let some n := p.gpuShown? then
+        let cut := if n.marksCut then " Not all marked parts are shown." else ""
+        s!"{who}its triangles and edges, drawn by the GPU's 3D pass.{cut}" else
       if p.gpuWanted then s!"{who}waiting for the GPU's 3D pass…" else
       let gpu := match p.gpuRefused? with
         | some why => s!"{why}. "

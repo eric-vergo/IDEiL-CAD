@@ -13,8 +13,8 @@ scene of its own for each resolution, or refuses one:
 
 * the coarse scene is on the screen first and the settled one replaces it, with the camera that the
   user chose between the two;
-* an edit between the two: the settled scene of the text before is never taken, and the new text gets
-  its own two scenes;
+* an edit between the two: the settled scene of the text before is never taken, and the new text
+  gets its own two scenes;
 * a settled scene that is refused: the coarse one stays, current, with the reason beside it;
 * a solid with no scene at any resolution: no drawing, and the reason.
 
@@ -35,8 +35,8 @@ open LeanTests.Support (Check cmd evs)
 def refusal : String := "this scene is over its budget"
 
 /-- The opener of the stand-in `w`: each request for a scene is noted in `asked` with its version and
-divisions. It is refused when the divisions are in `refused`, and else answered with the block and a
-message that names the divisions. -/
+divisions. It is refused when the divisions are in `refused`, and else answered with the block and
+a message that names the divisions. -/
 def openerOf (w : Worker) (asked : IO.Ref (Array (Nat × Nat))) (refused : Array Nat) :
     App.CadOpener := fun src v text => do
   let s ← opener w false {} src v text

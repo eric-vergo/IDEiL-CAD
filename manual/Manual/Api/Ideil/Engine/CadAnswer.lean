@@ -68,6 +68,10 @@ tag := "api-Ideil.Engine.CadAnswer-defs"
 
 {apiDecl Ideil.Engine.CadAnswer.positions}
 
+{apiDecl Ideil.Engine.CadAnswer.sketchesType}
+
+{apiDecl Ideil.Engine.CadAnswer.recorded}
+
 {apiDecl Ideil.Engine.CadAnswer.solidsAt}
 
 {apiDecl Ideil.Engine.CadAnswer.sceneExt}

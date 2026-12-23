@@ -270,7 +270,7 @@ def commandKey (s : State) (k : Key) (m : Mods) : State × Array Cmd :=
     else
     -- the theme editor tab and its picker, an image tab, a Markdown preview
     match s.themeEditorKey k m <|> s.imageSourceKey k m <|> s.imageKey k m <|> s.mdKey k m <|>
-        s.cadLayerKey k m <|> s.cadKey k m with
+        s.cadLayerKey Command.run k m <|> s.cadKey k m with
     | some r => r
     | none =>
     match s.welcomeKey Command.run k m with  -- Enter / Esc on the Welcome tab
@@ -558,12 +558,13 @@ def updateCore (s : State) (e : Event) (fuel : Nat := 1) : State × Array Cmd :=
     | some r => r
     | none =>
     -- the layer of a CAD view that took the press gets every event until the release
-    let (s, held) := s.cadOwned m
+    let (s, held) := s.cadOwned Command.run m
     match held with
     | some r => r
     | none =>
-    -- a pinch is for a CAD view only
-    if m.kind == .pinch then s.cadPinch m else
+    -- a pinch, and a trackpad scroll event without a distance (the fingers came down or were
+    -- lifted), are for a CAD view only
+    if m.kind == .pinch || (m.precise && m.amount == 0) then s.cadPinch Command.run m else
     -- the Explorer's inline name input: a press elsewhere commits (or cancels) it first
     match s.treeInlineMouse? m with
     | some (_, .inside) => (s, #[])
@@ -596,7 +597,7 @@ def updateCore (s : State) (e : Event) (fuel : Nat := 1) : State × Array Cmd :=
     | none =>
     -- the layers of a CAD view, over its picture
     let s := s.cadPointerLeft m
-    match s.cadPointer m with
+    match s.cadPointer Command.run m with
     | some r => r
     | none =>
     -- a right press opens the context menu of the region under it

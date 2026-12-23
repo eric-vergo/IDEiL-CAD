@@ -84,10 +84,12 @@ is too long, a text is too large, a place is outside its list, or the numbers ar
 as many as the entities need. -/
 def checkSketch (text : String) (d : CadSketchData) : Except String CadSketchData := do
   let n := d.entities.size
-  if n > maxSketchParts || d.constraints.size > maxSketchParts then
+  if n > maxSketchParts || d.constraints.size > maxSketchParts ||
+      d.places.size > maxSketchParts then
     throw "the sketch has too many parts"
   let long (t : String) : Bool := t.utf8ByteSize > maxTextBytes
-  if long d.refusal || d.entities.any (long ·.name) || d.constraints.any (long ·.text) then
+  if long d.refusal || d.entities.any (fun e => long e.name || long e.var) ||
+       d.constraints.any (long ·.text) then
     throw "a text of the sketch is too long"
   for e in d.entities do
     if e.points.size != pointsOf e.kind then throw "an entity has a wrong number of points"
@@ -95,6 +97,8 @@ def checkSketch (text : String) (d : CadSketchData) : Except String CadSketchDat
       throw "an entity names a point that is not there"
   if d.constraints.any fun c => c.entities.size > n || c.entities.any (· ≥ n) then
     throw "a constraint names an entity that is not there"
+  unless d.places.all fun p => d.entities[p.point]?.any (·.kind == .point) do
+    throw "a place names a point that is not there"
   if d.values.size != d.entities.foldl (fun k e => k + valuesOf e.kind) 0 then
     throw "the sketch has a wrong number of values"
   unless finiteValues d.values do throw "a value of the sketch is not a finite number"
@@ -103,8 +107,10 @@ def checkSketch (text : String) (d : CadSketchData) : Except String CadSketchDat
   let entities := d.entities.map fun e => { e with range? := keep e.range? }
   let constraints := d.constraints.map fun c =>
     { c with range? := keep c.range?, dimension? := keep c.dimension? }
+  let places := d.places.map fun p =>
+    { p with range? := keep p.range?, x? := keep p.x?, y? := keep p.y? }
   let insert? := d.insert?.filter fun (a, b, col) => a ≤ lines.size && b ≤ lines.size && col ≤ 256
-  return { d with entities, constraints, insert? }
+  return { d with entities, constraints, places, insert? }
 
 /-- An answer about the document at its newest version `v`: `req v` sent to the worker within `ms`,
 and `take` of the response with the text of that version. The answer counts only while the document

@@ -7,10 +7,11 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 # The scene a viewport draws
 
 A scene is the geometry of one solid as the CAD worker computes it for the viewport: a table of
-vertices, faces made of triangles over that table, edges drawn as polylines, the label of each face
-and edge, an optional lasting tag and an optional source range for each, the bounding box of it all,
-and a message. It is plain data, numbers and identifiers, with nothing to evaluate, so that a
-process that never links the CAD kernel can draw it.
+vertices, faces made of triangles over that table, each with the names the recipe gives it and the
+kind of its surface, edges drawn as polylines, each with the faces that meet in it, the label of
+each face and edge, the bounding box of it all, and a message. It is plain data, numbers and
+identifiers, with nothing to evaluate, so that a process that never links the CAD kernel can draw
+it.
 
 A scene is a picture of a solid. As a whole it is always approximate (`CadView.Scene.label`),
 whatever the labels of its faces and edges say. The format has no way to say that something is
@@ -31,7 +32,7 @@ layout is in `docs/design/cad-scene-format.md`.
 ## Main definitions
 
 * `CadView.Scene.Label`: approximate, or exact and not proved.
-* `CadView.Scene.Box`, `CadView.Scene.SourceRange`.
+* `CadView.Scene.Box`: a box.
 * `CadView.Scene.Face`, `CadView.Scene.Edge`.
 * `CadView.Scene`: the scene.
 * `CadView.Scene.tightBox`: the smallest box around a scene's points.
@@ -88,27 +89,18 @@ not a number. -/
 def Box.contains (b : Box) (x y z : Float) : Bool :=
   b.lo.x ≤ x && x ≤ b.hi.x && b.lo.y ≤ y && y ≤ b.hi.y && b.lo.z ≤ z && z ≤ b.hi.z
 
-/-- A range of the source file that made a face or an edge: the byte offsets `start` and `stop`
-(not included) in the file's UTF-8 text, counted from the start of the file. The scene does not
-hold the file, so whether the range lies inside it is for the reader of the scene to check against
-the text it has. -/
-structure SourceRange where
-  /-- The offset of the first byte. -/
-  start : UInt32
-  /-- The offset one past the last byte. -/
-  stop : UInt32
-  deriving Repr, BEq, DecidableEq, Inhabited
-
 /-- A face of the solid, drawn as triangles over the scene's vertex table. -/
 structure Face where
   /-- The identifier of the face, unique among the faces of its scene. -/
   id : UInt32
-  /-- A name of the face that lasts across edits of the source; empty when there is none. -/
-  tag : String := ""
+  /-- The names that the recipe gives the parts whose surface the face lies on, in the kernel's
+  order (`LeanKernel.Brep.faceTags`); the user's own text. -/
+  tags : Array String := #[]
+  /-- The kind of its surface in the kernel's word (`LeanKernel.Surf.kind`), such as `plane`; empty
+  when the writer does not say. -/
+  surface : String := ""
   /-- The label of the face. -/
   label : Label := .approximate
-  /-- The source that made the face, when it is known. -/
-  source : Option SourceRange := none
   /-- Three indices into the scene's vertex table for each triangle, counter-clockwise seen from
   outside the solid. -/
   triangles : Array UInt32 := #[]
@@ -118,12 +110,16 @@ structure Face where
 structure Edge where
   /-- The identifier of the edge, unique among the edges of its scene. -/
   id : UInt32
-  /-- A name of the edge that lasts across edits of the source; empty when there is none. -/
-  tag : String := ""
+  /-- The places in `Scene.faces` of the faces that meet in it, in increasing order: one for the
+  seam of a face with itself, two as a rule, none when the writer does not say. -/
+  faces : Array UInt32 := #[]
+  /-- Its place among the edges between the same faces, from 0 (`LeanKernel.EdgeTags.nth`). -/
+  nth : UInt32 := 0
+  /-- True when that place comes from exact numbers; false when it does not, as for the edges
+  between two faces that meet along a traced curve. -/
+  steady : Bool := false
   /-- The label of the edge. -/
   label : Label := .approximate
-  /-- The source that made the edge, when it is known. -/
-  source : Option SourceRange := none
   /-- The points of the polyline, three coordinates each, in order along the edge; a closed edge
   repeats its first point at the end. -/
   points : FloatArray := .empty
@@ -144,9 +140,9 @@ structure Scene where
   deviation : Float := 0
   /-- The vertex table: six numbers per vertex, the position x, y, z, then the normal x, y, z. -/
   vertices : FloatArray := .empty
-  /-- The faces. -/
+  /-- The faces, in the order of the kernel's faces (`LeanKernel.Brep.faces`). -/
   faces : Array Scene.Face := #[]
-  /-- The edges. -/
+  /-- The edges, in the order of the kernel's edges (`LeanKernel.Brep.edges`). -/
   edges : Array Scene.Edge := #[]
   /-- A message for the person who looks at the scene, such as why parts of the solid are not in
   it; empty when there is none. -/

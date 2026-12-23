@@ -19,7 +19,7 @@ tag := "api-Ideil.UI.CadPick"
 shortTitle := "UI.CadPick"
 %%%
 
-*Layer:* {ref "api-layer-ui"}[UI]
+*Layer:* {ref "api-layer-ui"}[UI] · *Architecture:* {ref "arch-ui-workspace"}[Around the Editor]
 
 {apiModule Ideil.UI.CadPick}
 

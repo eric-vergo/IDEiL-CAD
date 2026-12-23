@@ -59,7 +59,9 @@ def facesOf (sc : CadView.Scene) : Array Cad.FacePart := Id.run do
   let mut first := 0
   for f in sc.faces do
     let triCount := f.triangles.size / 3
-    out := out.push { firstTri := first, triCount }
+    out := out.push
+      { tags := f.tags.map Ideil.Term.Screen.safeText,
+        surface := Ideil.Term.Screen.safeText f.surface, firstTri := first, triCount }
     first := first + triCount
   return out
 
@@ -70,7 +72,9 @@ def edgesOf (sc : CadView.Scene) : Array Cad.EdgePart := Id.run do
   let mut first := 0
   for e in sc.edges do
     let segCount := e.pointCount - 1
-    out := out.push { firstSeg := first, segCount }
+    out := out.push
+      { faces := e.faces.map (·.toNat), nth := e.nth.toNat, steady := e.steady,
+        firstSeg := first, segCount }
     first := first + segCount
   return out
 
@@ -104,12 +108,16 @@ def sketchOf (d : Ideil.Engine.Protocol.CadSketchData) : Cad.SketchData :=
     refusal := Ideil.Term.Screen.safeText d.refusal, insert? := d.insert?,
     values := ⟨d.values.map Float.ofBits⟩,
     entities := d.entities.map fun e =>
-      { kind := kindOf e.kind, name := Ideil.Term.Screen.safeText e.name, points := e.points,
-        ccw := e.ccw, state := stateOf e.state, range? := e.range?.map rangeOf },
+      { kind := kindOf e.kind, name := Ideil.Term.Screen.safeText e.name, var := e.var,
+        points := e.points, ccw := e.ccw, state := stateOf e.state,
+        range? := e.range?.map rangeOf },
     constraints := d.constraints.map fun c =>
       { text := Ideil.Term.Screen.safeText c.text, entities := c.entities, state := stateOf c.state,
         repeats := c.repeats, range? := c.range?.map rangeOf,
-        dimension? := c.dimension?.map rangeOf } }
+        dimension? := c.dimension?.map rangeOf },
+    places := d.places.map fun p =>
+      { point := p.point, range? := p.range?.map rangeOf, x? := p.x?.map rangeOf,
+        y? := p.y?.map rangeOf } }
 where
   /-- The kind of an entity. -/
   kindOf : Ideil.Engine.Protocol.CadEntityKind → Cad.EntityKind
@@ -168,7 +176,7 @@ def answer (live : CadLive) (a : Cad.Ask) (n : Nat) : IO Event := do
       try
         if ans.version != v || !(← s.isCurrent ans) then fail staleText else
         match ans.scene with
-        | .ok sc => return .app (.cadSceneRead src sid n v d 
+        | .ok sc => return .app (.cadSceneRead src sid n v d
             { scene := shapeOf sc ans.sha256, divisions })
         | .error e => fail e
       finally s.release ans

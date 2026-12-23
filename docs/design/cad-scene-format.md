@@ -1,9 +1,10 @@
 # The CAD scene format
 
 A scene is the geometry of one solid as the CAD worker computes it for the viewport: a table of
-vertices with normals, faces made of triangles over that table, edges drawn as polylines, a label,
-an optional lasting tag and an optional source range for each face and edge, the bounding box of it
-all, one deviation that bounds how far the drawing may be from the solid, and a message. The
+vertices with normals, faces made of triangles over that table, each with the kind of its surface and
+the names the recipe gives it, edges drawn as polylines, each with the faces that meet in it and its
+place among the edges between them, a label for each face and edge, the bounding box of it all, one
+deviation that bounds how far the drawing may be from the solid, and a message. The
 worker evaluates the code of the opened folder and writes the scene to a
 file; the GUI reads that file and draws it. The file is plain numbers and identifiers, with nothing
 to evaluate, so the GUI never links or runs the CAD kernel, and it reads the file as input it does
@@ -19,15 +20,15 @@ Where the parts live:
   requires by path. It imports nothing of IDEiL and depends on leancad for the command `#cad`
   (`docs/design/cad-command.md`); the modules of the format import only Lean's core library, so a
   program that imports `CadView.Scene` to read scenes links no CAD kernel.
-- `cadview/CadView/Scene/Basic.lean`: the types (`CadView.Scene`, `Face`, `Edge`, `Label`, `Box`,
-  `SourceRange`), `Scene.label` (always approximate), `Scene.bound?` and `Scene.tightBox`.
+- `cadview/CadView/Scene/Basic.lean`: the types (`CadView.Scene`, `Face`, `Edge`, `Label`, `Box`),
+  `Scene.label` (always approximate), `Scene.bound?` and `Scene.tightBox`.
 - `cadview/CadView/Scene/Format.lean`: the magic, the version, the record sizes, the caps (`Caps`
   and the named constants), the rule of the deviation `deviationOk`, the text rule `textCharOk`.
 - `cadview/CadView/Scene/Encode.lean`: `Scene.encode`. `cadview/CadView/Scene/Decode.lean`:
   `decode`, `Refusal`, `encodeChecked`.
 - Tests: `LeanTests/CadScene.lean` (a unit of the stub suite, `LeanTests.CadScene.run`), the golden
-  files `tests/fixtures/cadview/version-2/` (and those of version 1 in
-  `tests/fixtures/cadview/version-1/`, which the decoder refuses), and the fuzz targets
+  files `tests/fixtures/cadview/version-3/` (and those of versions 1 and 2 beside them, which the
+  decoder refuses), and the fuzz targets
   `cad-scene-decode` and `cad-scene-roundtrip` in `LeanTests/Fuzz/CadScene.lean` (program
   `ideil-fuzz`).
 - The layer table `scripts/layers.txt` puts the format's modules in the layer `Scene`, which may
@@ -94,7 +95,7 @@ start of the file.
 | Offset | Size | Type | Field | Rule |
 | --- | --- | --- | --- | --- |
 | 0 | 8 | bytes | magic | `43 41 44 53 43 45 4E 45` (`CADSCENE` in ASCII) |
-| 8 | 4 | u32 | version | 2 |
+| 8 | 4 | u32 | version | 3 |
 | 12 | 4 | u32 | label of the scene | 0 (approximate) |
 | 16 | 8 | f64 | box low x | finite |
 | 24 | 8 | f64 | box low y | finite |
@@ -108,9 +109,9 @@ start of the file.
 | 80 | 4 | u32 | E, edges | at most 65536 |
 | 84 | 4 | u32 | M, bytes of the message | at most 65536 |
 
-A file of any version other than 2 is refused (`unknownVersion`), whatever follows the version. The golden
-files of `tests/fixtures/cadview/version-1/` carry the version 1 and a header of 80 bytes without the
-deviation (the counts at 64 to 79); they are kept as tests of that refusal.
+A file of any version other than 3 is refused (`unknownVersion`), whatever follows the version. The
+golden files of `tests/fixtures/cadview/version-1/` and `tests/fixtures/cadview/version-2/` have
+other layouts; they are kept as tests of that refusal.
 
 The box is closed: a point `(x, y, z)` lies in it when `low ≤ coordinate ≤ high` on each axis,
 compared as IEEE numbers (so `-0` and `0` are equal).
@@ -132,15 +133,20 @@ A normal is not required to have length 1 and is not compared with the box.
 | --- | --- | --- | --- |
 | 4 | u32 | identifier | unique among the faces |
 | 1 | u8 | label | 0 (approximate) or 1 (exact) |
-| 1 | u8 | flag of the source range | 0 (none) or 1 |
-| 4 + 4 | u32, u32 | start, stop | only when the flag is 1: `start ≤ stop ≤ 2^28` |
-| 4 | u32 | T, bytes of the tag | at most 256 |
-| T | bytes | tag | UTF-8, the text rule without line breaks |
+| 4 | u32 | S, bytes of the kind of its surface | at most 32 |
+| S | bytes | kind of its surface | UTF-8, the text rule without line breaks |
+| 4 | u32 | K, tags | at most 32 |
+| K times 4 + T | u32, bytes | T, the bytes of a tag, then the tag | T at most 256; UTF-8, the text rule without line breaks |
 | 4 | u32 | N, triangles | the triangles of all faces together at most 2^21 |
 | 12 × N | u32 each | indices | three per triangle, each below V |
 
 A face of no triangles is allowed. The three indices of a triangle are its corners in order; the
-format does not prescribe a winding.
+format does not prescribe a winding. The faces are in the order of the kernel's faces
+(`LeanKernel.Brep.faces`), and a face's place in that order, from 0, is how an edge names it. The
+kind of the surface is the kernel's word (`LeanKernel.Surf.kind`: `plane`, `cylinder` and so on), or
+empty when the writer does not say; it is text for display, and a reader decides nothing by it. The
+tags are the names that the recipe gives the parts around the face, in the kernel's order
+(`LeanKernel.Brep.faceTags`).
 
 ### Edges (E records, right after the faces)
 
@@ -148,33 +154,34 @@ format does not prescribe a winding.
 | --- | --- | --- | --- |
 | 4 | u32 | identifier | unique among the edges |
 | 1 | u8 | label | 0 or 1 |
-| 1 | u8 | flag of the source range | 0 or 1 |
-| 4 + 4 | u32, u32 | start, stop | only when the flag is 1: `start ≤ stop ≤ 2^28` |
-| 4 | u32 | T, bytes of the tag | at most 256 |
-| T | bytes | tag | UTF-8, the text rule without line breaks |
+| 1 | u8 | steady | 0 or 1 |
+| 1 | u8 | K, faces that meet in it | at most 4 |
+| 4 | u32 | place among the edges between the same faces | any |
+| 4 × K | u32 each | places of those faces | each below F, in increasing order |
 | 4 | u32 | P, points | at least 2; the points of all edges together at most 2^20 |
 | 24 × P | f64 each | points | x, y, z of each point in order: finite, in the box |
 
 The points are the polyline's vertices in order. Faces and edges have separate identifier spaces:
-a face and an edge may share an identifier.
+a face and an edge may share an identifier. The edges are in the order of the kernel's edges
+(`LeanKernel.Brep.edges`); one that the writer cannot draw is left out, so an edge's identifier, not
+its place in the file, is its index in the kernel's list.
+
+An edge is told apart by its faces and its place among the edges between them, from 0
+(`LeanKernel.EdgeTags.nth`). K is 1 for the seam of a face with itself, 2 as a rule, more where parts
+of the solid touch along the edge, and 0 when the writer does not say. The steady byte is 1 when the
+place comes from exact numbers. It is 0 when an edge between the same faces is on a traced curve,
+whose arcs are put in order by floating-point numbers: the place can then name another arc after a
+small change, and a reader must not use it to find the edge again.
 
 ### Message (M bytes, right after the edges)
 
 UTF-8 text under the text rule, where a line feed (U+000A) and a tab (U+0009) are also allowed. The
 file ends right after the message: a byte after it is refused.
 
-### Source ranges
-
-`start` and `stop` are byte offsets in the UTF-8 text of the source file that made the part,
-counted from the start of that file; `stop` is not included. The scene does not hold the source
-file, so whether the range lies inside the file, and on character boundaries, is for the reader of
-the source to check. The bound 2^28 (256 MiB) is the largest file IDEiL opens
-(`Ideil.Rt.IO.userFileMax`).
-
 ### The text rule
 
-A tag or the message is valid UTF-8 (no overlong form, no surrogate, nothing above U+10FFFF) and
-holds none of these characters:
+A tag, the kind of a surface or the message is valid UTF-8 (no overlong form, no surrogate, nothing above U+10FFFF) and
+holds none of these characters (the kind of a surface follows the rule of a tag):
 
 - the control characters U+0000 to U+001F and U+007F to U+009F, except U+0009 (tab) and U+000A
   (line feed) in the message;
@@ -210,7 +217,7 @@ nothing (on macOS, U+0E00, U+181A to U+181F, U+FB0F and some others draw as noth
 would need a table of the assigned characters of one version of Unicode). A display that must tell
 two tags apart writes them as `Ideil.Core.Invisible.visibleName` does. The CAD worker writes
 the names from the recipe in kernel order (see [Mesh](cad-mesh.md#identifiers-labels-tags)).
-An unnamed part has T = 0. A tag need not be unique across faces.
+An unnamed face has K = 0. A tag need not be unique across faces.
 
 ## The decoder
 
@@ -226,19 +233,21 @@ checks, in the order it makes them (the first that fails is the refusal):
    axis, x first (`invertedBox axis`). The deviation is finite (`notFinite 64`) and its sign bit
    is clear (`negativeDeviation 64`).
 4. V, F, E, M within their caps, in that order (`overCap`).
-5. The body fits: `48 V + 14 F + 62 E + M` is at most the bytes after the header
-   (`pastEnd 88 body need left`). 14 and 62 are the fewest bytes of a face and of an edge (an edge
+5. The body fits: `48 V + 17 F + 63 E + M` is at most the bytes after the header
+   (`pastEnd 88 body need left`). 17 and 63 are the fewest bytes of a face and of an edge (an edge
    has at least two points). So a header whose counts ask for more than the file holds is refused
    before anything is allocated, whatever the counts are.
 6. The vertices: each number finite (`notFinite`), each position in the box (`outsideBox` at the
    vertex's offset).
-7. The faces, record by record: the label (`badLabel`), the flag (`badFlag`), the range
-   (`badRange` at the offset of `start`), the tag's length (`overCap tagBytes`, then `pastEnd` when it
-   runs past the end), the tag's text (`badUtf8`, `refusedChar` with the first refused character),
-   the count of triangles (`overCap triangles` with the running total, then `pastEnd` when
+7. The faces, record by record: the label (`badLabel`), the length of the kind of its
+   surface (`overCap surfaceBytes`, then `pastEnd` when it runs past the end) and its text (`badUtf8`,
+   `refusedChar` with the first refused character), the count of tags (`overCap tags`), for each tag
+   its length (`overCap tagBytes`, `pastEnd`) and its text in the same way, the count of triangles (`overCap triangles` with the running total, then `pastEnd` when
    `12 N` bytes are not left), each index (`badIndex` at its offset). After the last face, the
    identifiers (`duplicateId faces` with the smallest shared identifier).
-8. The edges, record by record, the same way, with the count of points (`overCap points` with the
+8. The edges, record by record: the label, the steady byte (`badFlag`), the count of its faces
+   (`overCap edgeFaces`), each face's place (`badFace` when it is F or more, then `faceOrder` when it
+   does not come after the one before it), the count of points (`overCap points` with the
    running total, `pastEnd` when `24 P` bytes are not left, then `shortEdge` when P < 2) and each
    point (`notFinite`, `outsideBox`). After the last edge, `duplicateId edges`.
 9. The message's text (`pastEnd`, `badUtf8`, `refusedChar`).
@@ -247,7 +256,8 @@ checks, in the order it makes them (the first that fails is the refusal):
 Every count is read as an unsigned 32-bit number and compared in arbitrary-precision arithmetic, so
 no product or sum overflows. The memory a decode takes is bounded by the file: a vertex takes 48
 bytes in memory as in the file, an index 8 bytes in memory for 4 in the file, so a decoded scene is
-at most about twice its file (128 MiB).
+at most about twice its file (128 MiB). A tag takes the header of a text in memory for its 4 bytes
+of length in the file, and the cap on the tags of a face bounds how many there are.
 
 A reader in another language need not report the same refusal, but it must refuse every file this
 decoder refuses and accept every file it accepts.
@@ -261,9 +271,11 @@ decoder refuses and accept every file it accepts.
 | triangles (all faces) | 2^21 | A closed mesh has about two triangles for each vertex. |
 | faces, edges | 65536 each | The boundary of a solid the kernel computes in seconds has hundreds of faces and edges. |
 | points (all edges) | 2^20 | The same budget as the vertices. |
-| tag | 256 bytes | A lasting name is a short identifier. |
+| tags of a face | 32 | One for each named part of the recipe around the face; a few levels are usual. |
+| tag | 256 bytes | A name that a user gives a part is a short identifier. |
+| kind of a surface | 32 bytes | One of the kernel's few words. |
+| faces of an edge | 4 | Two as a rule; four where two parts of the solid touch along it. |
 | message | 64 KiB | A few paragraphs. |
-| source offset | 2^28 | The largest file IDEiL opens. |
 
 `Caps` holds them; a test lowers one to reach it with a small file.
 
@@ -335,7 +347,7 @@ written, is not read as that answer.
   several times larger and slower to parse, numbers lose their bits unless written with care, and
   the parser's own bounds would have to be shown again.
 - **glTF or GLB:** a general format with buffers, accessors, extensions and URIs; a reader would
-  have to refuse most of it, and it has no place for labels or source ranges without extensions.
+  have to refuse most of it, and it has no place for labels or names without extensions.
 - **A table of vertices per face:** simpler records, but shared vertices are repeated, and an index
   check is still needed for the triangles.
 - **32-bit numbers:** half the size, but a part far from the origin loses visible precision in
@@ -352,8 +364,8 @@ of about 120 MB for the program that holds the scene, its bytes and the decoded 
 ## What is tested
 
 - `LeanTests/CadScene.lean`: the round trips; a second writer that builds files byte by byte from
-  this note's tables; the golden files `square.scene` and `extremes.scene` of version 2, compared
-  byte for byte both ways, and those of version 1, refused as of version 1; one refusal for each
+  this note's tables; the golden files `square.scene` and `extremes.scene` of version 3, compared
+  byte for byte both ways, and those of versions 1 and 2, refused as of their versions; one refusal for each
   check of the decoder, each with a file built to trip exactly that check and the exact refusal
   (offset and values) expected, including counts and lengths of `2^32 - 1`, sizes that pass one
   cap and fail the next, a valid header with a cut body, NaN, infinities and the largest finite
@@ -385,5 +397,4 @@ of about 120 MB for the program that holds the scene, its bytes and the decoded 
   handles an infinite width.
 - Normals are not checked for length, and triangles are not checked for degeneracy or winding: a
   bad normal or a degenerate triangle draws badly, and does no other harm.
-- A tag is text without meaning to the format; what a lasting name looks like is the business of
-  the writer that supplies it.
+- A tag is text without meaning to the format, and two faces may carry the same tags.

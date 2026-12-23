@@ -19,7 +19,7 @@ tag := "api-Ideil.UI.CadSketch"
 shortTitle := "UI.CadSketch"
 %%%
 
-*Layer:* {ref "api-layer-ui"}[UI]
+*Layer:* {ref "api-layer-ui"}[UI] · *Architecture:* {ref "arch-ui-workspace"}[Around the Editor]
 
 {apiModule Ideil.UI.CadSketch}
 
@@ -31,6 +31,8 @@ tag := "api-Ideil.UI.CadSketch-types"
 {apiDecl Ideil.UI.Cad.SketchEntity}
 
 {apiDecl Ideil.UI.Cad.SketchConstraint}
+
+{apiDecl Ideil.UI.Cad.SketchPlace}
 
 {apiDecl Ideil.UI.Cad.SketchData}
 

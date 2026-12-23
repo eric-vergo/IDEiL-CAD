@@ -19,7 +19,7 @@ tag := "api-Ideil.Engine.LinksAnswer"
 shortTitle := "Engine.LinksAnswer"
 %%%
 
-*Layer:* {ref "api-layer-engine"}[Engine]
+*Layer:* {ref "api-layer-engine"}[Engine] · *Architecture:* {ref "arch-engine"}[The Engines]
 
 {apiModule Ideil.Engine.LinksAnswer}
 

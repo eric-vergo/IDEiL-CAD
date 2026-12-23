@@ -44,6 +44,8 @@ tag := "api-Ideil.Engine.Protocol-types"
 
 {apiDecl Ideil.Engine.Protocol.CadSketchConstraint}
 
+{apiDecl Ideil.Engine.Protocol.CadSketchPlace}
+
 {apiDecl Ideil.Engine.Protocol.CadSketchData}
 
 {apiDecl Ideil.Engine.Protocol.CadFile}
