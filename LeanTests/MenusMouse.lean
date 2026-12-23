@@ -104,6 +104,7 @@ def exempt : Array (Command × String) := #[
   (.searchToggleCase, "button"), (.searchToggleWord, "button"), (.searchToggleRegex, "button"),
   (.toggleMathPreview, "palette (an experimental setting)"),
   (.toggleSpaceMouse, "palette (a CAD setting)"),
+  (.cadLoftKind, "palette; Quick Fix… at the call has the same choices"),
   (.toggleSmoothScrolling, "palette (a setting, as VS Code's editor.smoothScrolling)"),
   (.trustManage, "palette; the restricted-mode banner's Trust…"),
   (.trustGrant, "hidden: the trust prompt's Trust button"),

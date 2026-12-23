@@ -178,6 +178,10 @@ tag := "marks-editor"
     rounded", "for a recipe marked approximate" or "for a recipe that can hold rounded numbers".
     Then an angle or a surface in the recipe is, or can be, a number near the true one, and the
     interval is for the recipe with that number. The area and the exact value never have this word.
+* * `computed bounds, not proved` beside the volume of a loft
+  * The volume of the loft lies in the interval by a calculation of leancad, which IDEiL ran in a
+    separate program.
+  * That a proof checks that calculation.
 * * `computed bounds, not confirmed` beside a volume
   * The same calculation gave the interval, but nothing confirmed the recipe or the program, as in
     stock Lean.

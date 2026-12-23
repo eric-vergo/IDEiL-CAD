@@ -305,6 +305,52 @@ def bounds (check : Check) : IO Unit := do
       return now.contains "(guaranteed: 9.8") 90000
     check s!"{d.kind}: and the value stays until then" (← bad.get).isNone s!"{← bad.get}"
 
+/-- The kinds of a loft: the code actions at a call of `Loft.through` in the text, each applied as
+the editor does, and the volume of the loft that it makes. The volumes are those that leancad's own
+command gives. -/
+def loftKinds (check : Check) : IO Unit := do
+  let head := "import CadView\nopen LeanKernel\n\
+    def l := [Loft.Outline.square 40 0, .square 20 40]\n"
+  let plain := head ++ "#cad Loft.through l\n"
+  eachDesk "" plain fun d => do
+    let shows (what volume : String) : IO Unit :=
+      waitCheck check s!"{d.kind}: {what}" (do
+        return ((← d.eng.diagnostics).map (·.message)).any fun m =>
+          m.startsWith volume && m.contains "computed bounds, not proved") 90000
+    -- the menu's request: the line of the call up to its end
+    let menu (text : String) : IO (Array Ideil.Engine.CodeAction) :=
+      d.eng.codeActionsAt ⟨⟨3, 0⟩, ⟨3, ((text.splitOn "\n")[3]!).length⟩⟩
+    let choose (text title : String) : IO String := do
+      let cas ← menu text
+      let some a := cas.find? (·.title == title)
+        | check s!"{d.kind}: {title}: in the menu" false s!"{cas.map (·.title)}"; return text
+      check s!"{d.kind}: {title}: one edit in the line of the call"
+        (a.edits.size == 1 && a.edits.all (·.range.start.line == 3)) s!"{repr a.edits}"
+      let mut lines := (text.splitOn "\n").toArray
+      for e in a.edits do
+        lines := lines.modify 3 fun l =>
+          (l.take e.range.start.col).toString ++ e.newText ++ (l.drop e.range.stop.col).toString
+      return "\n".intercalate lines.toList
+    let _ ← settled d.eng
+    shows "a loft has bounds on its volume" "volume 37333.33"
+    let straight ← choose plain "Loft skin: straight"
+    check s!"{d.kind}: the argument by its name"
+      (straight == head ++ "#cad Loft.through l (skin := .straight)\n") straight
+    d.hand straight
+    let _ ← settled d.eng
+    shows "the straight loft" "volume 37333.33"
+    let cas ← menu straight
+    check s!"{d.kind}: a straight skin takes no direction at an end"
+      (cas.any fun a => a.title == "Loft lower end: square to the outline" &&
+        a.unavailable?.isSome && a.edits.isEmpty) s!"{cas.map (·.title)}"
+    let smooth ← choose straight "Loft skin: smooth"
+    check s!"{d.kind}: the default takes the argument away" (smooth == plain) smooth
+    d.hand (head ++ "#cad Loft.through l (skin := .straight) (below := .square)\n")
+    let ms ← settled d.eng
+    check s!"{d.kind}: a refused loft has leancad's reason"
+      (ms.any (·.startsWith "leancad refused this loft: a loft with a straight skin whose"))
+      s!"{ms}"
+
 /-- A command waits for a solid that is computed for a command before it. Then the text above it
 changes, the engine starts again, the file gets another import, or the engine another file. -/
 def gone (check : Check) : IO Unit := do
@@ -403,8 +449,8 @@ def program (check : Check) : IO Unit := do
 /-- Every check. -/
 def run (check : Check) : IO Unit := do
   runParts decl_name% check
-    [("engines", engines), ("typed", typed), ("itself", itself), ("bounds", bounds), ("gone", gone),
-      ("untrusted", untrusted)]
+    [("engines", engines), ("typed", typed), ("itself", itself), ("bounds", bounds),
+      ("loftKinds", loftKinds), ("gone", gone), ("untrusted", untrusted)]
   program check
 
 end LeanTests.LeftRunning

@@ -4109,6 +4109,27 @@ def run (r : IO.Ref Result) : IO Unit := do
     (x2.message == "Not available with the external engine" && x2.overlay.isNone)
   check r "empty answer says so" ((answer w1 w1.navReqId #[]).message ==
     CodeActions.noneMessage)
+  -- the kinds of a loft: only they are in the pick, at once or when the answer comes
+  let kinds := #[tryThis, ca "Loft skin: smooth" (why? := some "it is the choice now"),
+    ca "Loft skin: straight" (es := #[{ start := ⟨1, 8⟩, stop := ⟨1, 8⟩, newText := " x" }])]
+  let labels (s : State) := match s.overlay with
+    | some (.quickPick q) => q.symbols.map (·.label)
+    | _ => #[]
+  let some l0 := CodeActions.handle .cadLoftKind (st0 kinds) | check r "loft kinds: a command" false
+  check r "loft kinds: the pick has only the kinds of the loft"
+    (labels l0.1 == #["Loft skin: smooth", "Loft skin: straight"])
+  let some l1 := CodeActions.handle .cadLoftKind w | check r "loft kinds: a command" false
+  check r "loft kinds: asks, and opens the pick on the answer"
+    (labels l1.1 == #[] && labels (answer l1.1 l1.1.navReqId kinds) ==
+      #["Loft skin: smooth", "Loft skin: straight"])
+  check r "loft kinds: a line without a loft says so"
+    ((answer l1.1 l1.1.navReqId #[tryThis]).message == CodeActions.noLoftMessage &&
+      (answer l1.1 l1.1.navReqId #[]).message == CodeActions.noLoftMessage)
+  check r "loft kinds: the next Quick Fix has all actions"
+    (labels (answer w1 w1.navReqId kinds) |>.contains "Try this: exact Nat.add_comm a b")
+  let l2 := ((st0 kinds).applyCodeAction 2).1
+  check r "loft kinds: a choice is one edit and one step of undo"
+    (l2.buf.getLine 1 == "  exact? x" && (l2.doUndo.1.buf.getLine 1 == "  exact?"))
   -- the text context menu gets Quick Fix… when the line has actions
   check r "context menu Quick Fix…"
     ((ContextMenu.forText false false false true (quickFix := true)).any

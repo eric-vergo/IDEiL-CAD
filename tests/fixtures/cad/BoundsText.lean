@@ -48,7 +48,7 @@ def madeUp : IO Unit := do
   for i in [0:4000] do
     let lo : Rat := mkRat ((i * 7919 + 13) * (i * i + 3) - 200000) (10 ^ (i % 13) * 7)
     let hi := lo + mkRat (i * 104729 % 1000003) (10 ^ (i * 5 % 17))
-    let a : VolumeBounds := { lo, hi, reached := true, cells := 1, unsure := false }
+    let a : VolumeBounds := { lo, hi, reached := true, cells := 1, about := .recipe, unsure := false }
     for text in [volumeText .approximate (.of 1) (.found a true),
         (volumeText .exact (.of 1) (.found a true)), boundsAloneText a false "why"] do
       let some (x, y) := readBounds? text | throw (IO.userError s!"not read: {text}")
@@ -62,14 +62,15 @@ deriving instance Inhabited for LeanKernel.Report
 def wording : IO Unit := do
   let v := Enclosed.of (4 * Val.pi)
   let a : VolumeBounds := {
-    lo := 1256637 / 100000, hi := 1256638 / 100000, reached := true, cells := 1, unsure := false }
+    lo := 1256637 / 100000, hi := 1256638 / 100000, reached := true, cells := 1, about := .recipe
+    unsure := false }
   require (volumeText .exact v (.found a true) ==
-    s!"volume 4·π = 12.566371, exact, not proved\n       ({boundsLabel}: {a.told})") "exact"
-  require (volumeText .approximate v (.found a true) == s!"volume {a.told}, {boundsLabel}") "bounds"
+    s!"volume 4·π = 12.566371, exact, not proved\n       ({boundsLabel .recipe}: {a.told})") "exact"
+  require (volumeText .approximate v (.found a true) == s!"volume {a.told}, {boundsLabel .recipe}") "bounds"
   -- bounds that nothing confirms stand under the value, with a weaker word
   for l in [CadView.Scene.Label.exact, .approximate] do
     let text := volumeText l v (Bounds.found a true).weak
-    require (!text.contains (boundsLabel) && text.contains weakBoundsLabel &&
+    require (!text.contains (boundsLabel .recipe) && text.contains weakBoundsLabel &&
       text.startsWith s!"volume {valueText l v}\n") "weak"
   require (v.against a == .inside && v.against { a with lo := a.hi, hi := 13 } == .outside &&
     v.against { a with lo := 12, hi := v.iv.lo } != .inside) "against"
@@ -83,23 +84,29 @@ def wording : IO Unit := do
     volumeText .approximate v (.none "why") == s!"volume {valueText .approximate v}\n       (no bounds: why)")
     "no bounds"
   require ((disagreementText v a "").contains "disagree") "disagreement"
+  -- the words go with what the bounds are about: those of a loft stay when those of a recipe change
+  for about in [About.recipe, .loft] do
+    let b := { a with about }
+    require (boundsAloneText b true "why" ==
+      s!"volume {a.told}, {boundsLabel about}\nwhy\n{boundsMeaning about}") "about"
+  require (boundsLabel .loft == "computed bounds, not proved") "no theorem is about lofts"
   -- the word is for the volume of a recipe with confirmed bounds, and for nothing else in a message
-  require (boundsAloneText a true "why" == s!"volume {a.told}, {boundsLabel}\nwhy\n{boundsMeaning}") "alone"
+  require (boundsAloneText a true "why" == s!"volume {a.told}, {boundsLabel .recipe}\nwhy\n{boundsMeaning .recipe}") "alone"
   for l in [CadView.Scene.Label.exact, .approximate] do
     let m : Measured := { volume := v, area := some v, report := default }
     for line in (reportText l m false (.found a true)).splitOn "\n" do
-      require (!line.startsWith "area " && !line.startsWith "boundary " || !line.contains boundsLabel) line
+      require (!line.startsWith "area " && !line.startsWith "boundary " || !line.contains (boundsLabel .recipe)) line
     for b in [Bounds.off, .running, .none "why", .found a false] do
-      require (!((reportText l m false b).toLower.contains boundsLabel)) "the word without confirmed bounds"
+      require (!((reportText l m false b).toLower.contains (boundsLabel .recipe))) "the word without confirmed bounds"
   -- a mark that is not known never counts as exact, and bounds are unsure until the term is looked at
   let words := fun marks rounds => match (Bounds.found { a with unsure := true } true).knowing marks rounds with
     | .found b c => boundsWords b c
     | _ => ""
-  require (words #[] false == boundsLabel && words #[some .exact] false == boundsLabel) "exact"
-  let unsure := s!"{boundsLabel}, for a recipe that can hold rounded numbers"
+  require (words #[] false == boundsLabel .recipe && words #[some .exact] false == boundsLabel .recipe) "exact"
+  let unsure := s!"{boundsLabel .recipe}, for a recipe that can hold rounded numbers"
   require (words #[] true == unsure && words #[some .exact, none] false == unsure) "not known"
-  require (words #[some .rounded, none] true == s!"{boundsLabel}, for a recipe marked rounded") "rounded"
-  require (boundsWords { a with unsure := ({ toAnswer := a.toAnswer } : VolumeBounds).unsure } true == unsure)
+  require (words #[some .rounded, none] true == s!"{boundsLabel .recipe}, for a recipe marked rounded") "rounded"
+  require (boundsWords { a with unsure := ({ toAnswer := a.toAnswer, about := .recipe } : VolumeBounds).unsure } true == unsure)
     "bounds that nothing looked at"
   -- a recipe with a mark has it beside its bounds, with the strong word and with the weak one
   for m in [LeanKernel.Exactness.rounded, .approximate] do
@@ -109,6 +116,12 @@ def wording : IO Unit := do
           boundsAloneText b confirmed "why"] do
         require (text.contains s!"{boundsWords a confirmed}, for a recipe marked {m}") text
       require ((boundsAloneText b confirmed "why").contains (markMeaning b)) "the meaning of a mark"
+  -- leancad writes the numbers of a recipe, also where its bounds are far apart, and those of a loft that
+  -- are far apart are two numbers
+  let far := { a with lo := 79123, hi := 138456 }
+  require (boundsNumbers far == far.told) "another way to write the numbers of a recipe"
+  let wide := boundsNumbers { far with about := .loft }
+  require (wide.startsWith "between " && !wide.contains "±") wide
 
 /-- The messages that `lean --json` wrote: the line of each, whether it is information, its text. -/
 def messages (text : String) : Except String (List (Nat × Bool × String)) :=
@@ -140,10 +153,10 @@ def main (args : List String) : IO Unit := do
         | require (!here.isEmpty && here.all fun (_, _, t) => !t.contains " ± ") s!"{here}"
       let [(_, _, text)] := volumes | throw (IO.userError s!"line {i + 1}: {here}")
       let some (lo, hi) := readBounds? text | throw (IO.userError s!"no bounds in {text}")
-      require (text.contains (if weak then weakBoundsLabel else boundsLabel) &&
-        !(weak && text.contains boundsLabel)) s!"another label: {text}"
-      let beside := s!"{if weak then weakBoundsLabel else boundsLabel}, for a recipe marked "
-      let rounds := s!"{boundsLabel}, for a recipe that can hold rounded numbers"
+      require (text.contains (if weak then weakBoundsLabel else boundsLabel .recipe) &&
+        !(weak && text.contains (boundsLabel .recipe))) s!"another label: {text}"
+      let beside := s!"{if weak then weakBoundsLabel else boundsLabel .recipe}, for a recipe marked "
+      let rounds := s!"{boundsLabel .recipe}, for a recipe that can hold rounded numbers"
       require (text.contains rounds == words.contains "can round") s!"whether it can round: {text}"
       require (match mark? with
         | some m => text.contains (beside ++ m) && text.contains s!"\nThe recipe is marked {m}: "

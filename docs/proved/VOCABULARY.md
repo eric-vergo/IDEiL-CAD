@@ -386,6 +386,8 @@ of any word above.
   Lean, on the compiler and the libraries that made the program, on the code that writes and carries the
   numbers, and on the machine that ran it. Where the recipe or the program is not
   confirmed, the label is "computed bounds, not confirmed".
+- **computed bounds, not proved.** The same beside the volume of a loft (`LeanKernel.Loft.bounds`). No theorem
+  covers that calculation.
 - **approximate.** Everything else: every decimal (also the one beside an exact closed form), the
   values of a solid that fails either test, and every picture or mesh, a whole scene included. The
   warnings of `#cad` say why at the part of the term that made it so. Where it appears: the messages
