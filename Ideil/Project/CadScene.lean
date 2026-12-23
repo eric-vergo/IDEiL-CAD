@@ -13,9 +13,16 @@ decoded with the bounded decoder of the scene format (`CadView.Scene.decode`, it
 The hash ties the bytes to the worker's answer, not to anything trusted: the worker runs the
 folder's code, so every check of the decoder applies.
 
+The other answers come as JSON and are checked here in the same way: every index is a place of the
+list it counts, every list has a cap, every number is finite, and every range is a range of the
+document (`checkLinks`, `checkSketch`).
+
 ## Main definitions
 
 * `Ideil.Project.CadWorker.Answer.scene`: the scene of an answer.
+* `Ideil.Project.CadWorker.Session.links`: which source text made each face of a scene.
+* `Ideil.Project.CadWorker.Session.sketch`, `Ideil.Project.CadWorker.Session.drag`: a sketch, and
+  its numbers while a point is dragged.
 -/
 
 namespace Ideil.Project.CadWorker
@@ -29,5 +36,129 @@ def Answer.scene (a : Answer) : Except String CadView.Scene :=
     | .ok s => .ok s
     | .error e => .error s!"the CAD worker's scene is refused: {e.text}"
   | .picture .. => .error "a picture, not a scene"
+
+open Ideil.Engine Ideil.Engine.Protocol
+
+/-- The most bytes of a key, a name or a sentence in an answer about links or a sketch. -/
+def maxTextBytes : Nat := 4096
+
+/-- True if `r` is a range of the text whose lines are `lines`, its start not after its stop. -/
+def rangeIn (lines : Array String) (r : Range) : Bool :=
+  posIn lines r.start && posIn lines r.stop && compare r.start r.stop != .gt
+
+/-- The links `l` with each range kept only when it is one of `text`, or why they are refused: a
+list is too long, a text is too large, or a place is outside its list. The range of a piece in
+another module is kept as it is; whoever opens that module's file checks it there. -/
+def checkLinks (text : String) (l : CadLinks) : Except String CadLinks := do
+  if l.parts.size > maxLinkParts then throw "too many pieces of source"
+  for h : i in [0:l.parts.size] do
+    let p := l.parts[i]
+    if p.key.utf8ByteSize > maxTextBytes then throw "a key is too long"
+    if p.parent?.any (· ≥ i) then throw "a piece lies in one that does not come before it"
+  for f in l.faces do
+    if f.size > maxLinksPerFace then throw "too many pieces of source for one face"
+    if f.any (· ≥ l.parts.size) then throw "a face names a piece that is not there"
+  if l.made.size != l.faces.size || (l.made.zip l.faces).any (fun (n, f) => n > f.size) then
+    throw "a face has fewer pieces than made it"
+  let lines := (text.splitOn "\n").toArray
+  let parts := l.parts.map fun p =>
+    if p.module?.isSome then p else { p with range? := p.range?.filter (rangeIn lines) }
+  return { l with parts }
+
+/-- The number of values of an entity in `CadSketchData.values`. -/
+def valuesOf : CadEntityKind → Nat
+  | .point => 2
+  | .circle | .arc => 1
+  | .line | .segment => 0
+
+/-- The number of points that an entity names. -/
+def pointsOf : CadEntityKind → Nat
+  | .point => 0
+  | .line | .segment => 2
+  | .circle => 1
+  | .arc => 3
+
+/-- True if every number of `values`, binary64 words, is finite. -/
+def finiteValues (values : Array UInt64) : Bool := values.all fun b => (Float.ofBits b).isFinite
+
+/-- The sketch `d` with each range kept only when it is one of `text`, or why it is refused: a list
+is too long, a text is too large, a place is outside its list, or the numbers are not finite or not
+as many as the entities need. -/
+def checkSketch (text : String) (d : CadSketchData) : Except String CadSketchData := do
+  let n := d.entities.size
+  if n > maxSketchParts || d.constraints.size > maxSketchParts ||
+      d.places.size > maxSketchParts then
+    throw "the sketch has too many parts"
+  let long (t : String) : Bool := t.utf8ByteSize > maxTextBytes
+  if long d.refusal || d.entities.any (fun e => long e.name || long e.var) ||
+       d.constraints.any (long ·.text) then
+    throw "a text of the sketch is too long"
+  for e in d.entities do
+    if e.points.size != pointsOf e.kind then throw "an entity has a wrong number of points"
+    unless e.points.all fun i => d.entities[i]?.any (·.kind == .point) do
+      throw "an entity names a point that is not there"
+  if d.constraints.any fun c => c.entities.size > n || c.entities.any (· ≥ n) then
+    throw "a constraint names an entity that is not there"
+  unless d.places.all fun p => d.entities[p.point]?.any (·.kind == .point) do
+    throw "a place names a point that is not there"
+  if d.values.size != d.entities.foldl (fun k e => k + valuesOf e.kind) 0 then
+    throw "the sketch has a wrong number of values"
+  unless finiteValues d.values do throw "a value of the sketch is not a finite number"
+  let lines := (text.splitOn "\n").toArray
+  let keep (r? : Option Range) : Option Range := r?.filter (rangeIn lines)
+  let entities := d.entities.map fun e => { e with range? := keep e.range? }
+  let constraints := d.constraints.map fun c =>
+    { c with range? := keep c.range?, dimension? := keep c.dimension? }
+  let places := d.places.map fun p =>
+    { p with range? := keep p.range?, x? := keep p.x?, y? := keep p.y? }
+  let insert? := d.insert?.filter fun (a, b, col) => a ≤ lines.size && b ≤ lines.size && col ≤ 256
+  return { d with entities, constraints, places, insert? }
+
+/-- An answer about the document at its newest version `v`: `req v` sent to the worker within `ms`,
+and `take` of the response with the text of that version. The answer counts only while the document
+is at that version, trust permits its folder and the worker's settings hold. -/
+def Session.answerOf {α : Type} (s : Session) (req : Nat → Req) (ms : Nat) (what : String)
+    (take : Resp → Nat → String → Except String α) : IO (Except String α) := s.newest do
+  let (r, v) ← match ← s.ready with | .ok x => pure x | .error e => return .error e
+  match ← s.ask r v (req v) ms what true with
+  | .error e => return .error e
+  | .ok resp =>
+    if let some why ← s.refusal then return .error why
+    if let some why ← s.settingsWarning? then return .error why
+    let (dv, text) ← s.doc.get
+    if dv != v then return .error staleText
+    return take resp v text
+
+/-- Which source text made each face of the scene `hash` of `decl`, checked (`checkLinks`). -/
+def Session.links (s : Session) (decl : Lean.Name) (hash : String) :
+    IO (Except String CadLinks) :=
+  s.answerOf (.cadLinks · decl hash) s.cfg.lateMs "links to the source" fun resp v text =>
+    match resp with
+    | .cadLinks l =>
+      if l.version != v || l.decl != decl || l.sceneHash != hash then .error staleText
+      else checkLinks text l
+    | _ => .error "the CAD worker gave another answer"
+
+/-- The sketch `decl` of the document, checked (`checkSketch`). -/
+def Session.sketch (s : Session) (decl : Lean.Name) : IO (Except String CadSketchData) :=
+  s.answerOf (.cadSketch · decl) s.cfg.lateMs "sketch" fun resp v text =>
+    match resp with
+    | .cadSketch d =>
+      if d.version != v || d.decl != decl then .error staleText else checkSketch text d
+    | _ => .error "the CAD worker gave another answer"
+
+/-- The numbers of the sketch `decl` after the move `serial` of its point `point` to `(x, y)`, two
+binary64 words, with the version of the document they are of and what the solver says. -/
+def Session.drag (s : Session) (decl : Lean.Name) (serial point : Nat) (x y : UInt64) :
+    IO (Except String (Nat × Array UInt64 × String)) :=
+  s.answerOf (.cadDrag · decl serial point x y) s.cfg.lateMs "moved sketch" fun resp v _ =>
+    match resp with
+    | .cadDrag n values note =>
+      if n != serial then .error "the CAD worker answered another move of the point"
+      else if values.size > 2 * maxSketchParts || !finiteValues values then
+        .error "a value of the sketch is not a finite number"
+      else if note.utf8ByteSize > maxTextBytes then .error "a text of the sketch is too long"
+      else .ok (v, values, note)
+    | _ => .error "the CAD worker gave another answer"
 
 end Ideil.Project.CadWorker

@@ -4,7 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (O
 -/
 import Ideil.UI.RunCore
 import Ideil.UI.RunSplit
-import Ideil.UI.CadPane
+import Ideil.UI.CadWords
 import Ideil.UI.QuickPick
 
 /-!
@@ -60,6 +60,8 @@ inductive Action where
   | view (v : Cad.StdView)
   /-- Fit the camera to the scene's box. -/
   | fit
+  /-- Fit the camera to the parts selected; without one it stays. -/
+  | fitSelection
   /-- Ask the CAD worker again for what failed, and again in a folder trusted since. -/
   | refresh
   deriving Repr, BEq, Inhabited
@@ -67,7 +69,9 @@ inductive Action where
 /-- The toolbar: (column offset from `l.text.x`, label, action). -/
 def buttons : Array (Nat × String × Action) :=
   #[(0, "[Front]", .view .front), (8, "[Top]", .view .top), (14, "[Right]", .view .right),
-    (22, "[Iso]", .view .iso), (28, "[Fit]", .fit), (34, "[Refresh]", .refresh)]
+    (22, "[Iso]", .view .iso), (28, "[Fit]", .fit), (34, "[Refresh]", .refresh),
+    (44, "[Back]", .view .back), (51, "[Left]", .view .left), (58, "[Bottom]", .view .bottom),
+    (67, "[Fit Selection]", .fitSelection)]
 
 /-- The rows at the top of the area: the toolbar and the solids. -/
 def topRows : Nat := 2
@@ -241,7 +245,9 @@ def statusText (p : Cad.Pane) : String :=
     | none =>
       if p.pick.isNone then (if p.listed.isSome then "No solid" else "Waiting for the CAD worker")
       else
-      if p.gpuShown?.isSome then s!"{who}its triangles and edges, drawn by the GPU's 3D pass." else
+      if let some n := p.gpuShown? then
+        let cut := if n.marksCut then " Not all marked parts are shown." else ""
+        s!"{who}its triangles and edges, drawn by the GPU's 3D pass.{cut}" else
       if p.gpuWanted then s!"{who}waiting for the GPU's 3D pass…" else
       let gpu := match p.gpuRefused? with
         | some why => s!"{why}. "
@@ -256,7 +262,7 @@ def statusText (p : Cad.Pane) : String :=
       let cut := if p.overlay.cut then s!" Only the first {Cad.maxSegments} segments of the \
         edges are drawn." else ""
       s!"{who}{what}.{cut}"
-  lead ++ body
+  lead ++ p.partText?.getD body
 
 /-- The CAD worker's words for the solid shown: why the newest request that failed failed, then the
 message of the scene shown. They are the folder's text: the view writes them on a row of their own,
@@ -264,7 +270,9 @@ after `CAD worker:`. -/
 def workerText? (p : Cad.Pane) : Option String :=
   let mine := p.failed.filter fun (a, _) => a.version == p.version && match a with
     | .list _ => true
-    | .scene _ d => p.pick == some d
+    | .scene _ d _ => p.pick == some d
+    | .sketch _ d => p.pick == some d
+    | .links .. | .drag .. => false
     | .picture _ d w .. => p.pick == some d && w == p.way
   let why := (mine.back?.map (·.2)).toList
   let note := match p.shownScene? with
@@ -333,7 +341,8 @@ def Cad.Pane.withoutWorker (p : Cad.Pane) : Cad.Pane :=
   { p with
     solids := #[], listed := none, pick := none, noneAt := none, failed := #[], asking := none,
     scene := none, picture := none, overlay := {}, gpu := none, pictureAfter := 0,
-    fitted := false, manualFrame := false }
+    fitted := false, manualFrame := false, sel := {}, links := none, owner := none,
+    ownerButton := .none, sketch := {} }
 
 namespace State
 
@@ -418,9 +427,10 @@ def refreshCadGroup (s : State) : State := Id.run do
     if p.srcGen == some gen && p.readAt == sd.doc.readAt then
       if d.cad.srcGone then s := { s with docs := s.docs.set! i { d with cad := p } }
       continue
+    let wait := if p.sketch.live then 0 else RunCad.debounceMs
     let due := if p.srcGen == some gen then s.nowMs
-      else if p.dueGen == some gen then p.dueAt.getD (s.nowMs + RunCad.debounceMs)
-      else s.nowMs + RunCad.debounceMs
+      else if p.dueGen == some gen then p.dueAt.getD (s.nowMs + wait)
+      else s.nowMs + wait
     let p := if s.nowMs ≥ due then
         { p with version := p.version + 1, text := tabText sd, readAt := sd.doc.readAt,
                  -- (trust is asked again for a text from another place)
@@ -457,7 +467,15 @@ def cadSceneMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl 
   s.cadAnswer src sid n fun p =>
     if version != p.version || p.pick != some decl then p else
     let id := p.scenes + 1
-    let p := { p with scene := some { id, version, decl, scene := sc }, scenes := id }
+    -- a finer scene of the same text has the same parts at the same places
+    let finer := p.scene.any fun o => o.version == version && o.decl == decl
+    let settled := p.load.steps.all (· ≤ msg.divisions)
+    let load := if settled then p.load.settled (s.nowMs - p.askedAt) else p.load
+    -- the ranges of links are of one text: another one asks again, also for an equal scene
+    let links := if finer then p.links.filter (·.sceneHash == sc.sceneHash) else none
+    let p := { p with
+      scene := some { id, version, decl, scene := sc, divisions := msg.divisions }, scenes := id,
+      load, links, sel := p.sel.follow sc links finer }
     let p := if !p.fitted && p.pick == some decl then
         { p with camera := p.camera.fit sc.box, fitted := true, manualFrame := false } else p
     p.refreshOverlay
@@ -471,16 +489,62 @@ def cadPicturedMsg (s : State) (src : System.FilePath) (sid n : Nat) (pic : Cad.
     if p.next? != some expected || pic.frame.size != 13 then p else
     ({ p with picture := some pic, pictureAfter := 0 } : Cad.Pane).refreshOverlay
 
+/-- Which source text made the parts of the scene shown (`AppMsg.cadLinked`). Links of another scene
+are dropped, and links for another number of faces count as a failure. -/
+def cadLinkedMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl : Lean.Name)
+    (links : Cad.Links) : State × Array Cmd :=
+  s.cadAnswer src sid n fun p =>
+    match p.shownScene? with
+    | none => p
+    | some sc =>
+      if version != p.version || sc.version != version || sc.decl != decl ||
+          links.sceneHash != sc.scene.sceneHash then p
+      else if links.faces.size != sc.scene.faces.size then
+        let ask := Cad.Ask.links version decl links.sceneHash
+        { p with failed := p.failed.push (ask, "the links are not those of the scene's faces") }
+      else { p with links := some links, sel := p.sel.follow sc.scene links true }
+
+/-- A sketch of the document (`AppMsg.cadSketched`), when it is the one picked. -/
+def cadSketchedMsg (s : State) (src : System.FilePath) (sid n : Nat) (d : Cad.SketchData) :
+    State × Array Cmd :=
+  s.cadAnswer src sid n fun p =>
+    if d.version != p.version || p.pick != some d.decl || !p.picksSketch then p else
+    { p with sketch := { p.sketch with data? := some d } }
+
+/-- The numbers after a move of the dragged sketch point (`AppMsg.cadDragged`): taken when they are
+of the sketch shown, newer than the last ones, and as many as it has. -/
+def cadDraggedMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl : Lean.Name)
+    (serial : Nat) (values : Array UInt64) (note : String) : State × Array Cmd :=
+  s.cadAnswer src sid n fun p =>
+    match p.sketch.data?, p.sketch.drag? with
+    | some d, some (_, last) =>
+      if version != p.version || d.version != version || d.decl != decl ||
+          serial ≤ p.sketch.dragged || serial > last then p
+      else if values.size != d.values.size then
+        -- not the numbers of this sketch: the move counts as answered
+        { p with sketch := { p.sketch with dragged := serial } }
+      else
+        let d := { d with values := ⟨values.map Float.ofBits⟩, exact := false }
+        { p with sketch := { p.sketch with data? := some d, dragged := serial, note } }
+    | _, _ => p
+
 /-- A request of the view of `src` failed with `why` (`AppMsg.cadFailed`). `restricted`: the
 folder is not trusted, and the view asks for nothing more until Refresh. -/
 def cadFailedMsg (s : State) (src : System.FilePath) (sid n : Nat) (ask : Cad.Ask) (why : String)
     (restricted : Bool) : State × Array Cmd :=
   s.cadAnswer src sid n fun p =>
     if restricted then { p.withoutWorker with restricted := some why } else
-    if p.next? != some ask then p else
+    -- a move of the pointer since does not make the refusal of a drag another one
+    if p.next? != some ask && !(ask matches .drag ..) then p else
+    if let .drag _ _ serial .. := ask then
+      let dragged := max p.sketch.dragged serial
+      { p with sketch := { p.sketch with dragged, note := RunCad.shownWords why } } else
     let p := { p with failed := p.failed.push (ask, why), pictureAfter := 0 }
     match ask with
-    | .scene .. => ({ p with scene := none, picture := none } : Cad.Pane).refreshOverlay
+    | .scene v d _ =>
+      -- a coarse scene of this text stays when the finer one fails
+      if p.scene.any fun o => o.version == v && o.decl == d then p else
+      ({ p with scene := none, picture := none } : Cad.Pane).refreshOverlay
     | _ => p
 
 /-- The 3D pass's report `note` of the CAD view of `src` (from the GUI shell, before the frame that
@@ -504,6 +568,9 @@ def cadAct (s : State) (a : RunCad.Action) : State × Array Cmd :=
     let p : Cad.Pane := match a with
       | .view v => { p with camera := fit (p.camera.standard v) }
       | .fit => { p with camera := fit p.camera }
+      | .fitSelection => match p.selectionBox? with
+        | some b => { p with camera := p.camera.fit b, manualFrame := true }
+        | none => p
       | .refresh =>
         -- Refill the worker's scene cache as well after a timeout or restart.
         { p with failed := #[], restricted := none, scene := none, picture := none }
@@ -519,7 +586,7 @@ def cadPick (s : State) (i : Nat) : State × Array Cmd :=
       if d.cad.pick == some sd.decl then d else
       let p := { d.cad with
         pick := some sd.decl, pickLine := none, noneAt := none, fitted := false, scene := none,
-        picture := none }
+        picture := none, sel := {}, links := none, sketch := {} }
       { d with cad := p.refreshOverlay }, #[.redraw])
 
 /-- Shows the solid `k` places after the shown one (`k = -1`: before), round the list. When none is
@@ -584,6 +651,9 @@ def handle (c : Command) (s : State) : Option (State × Array Cmd) :=
   | .cadTop => some (s.cadAct (.view .top))
   | .cadRight => some (s.cadAct (.view .right))
   | .cadIso => some (s.cadAct (.view .iso))
+  | .cadBack => some (s.cadAct (.view .back))
+  | .cadLeft => some (s.cadAct (.view .left))
+  | .cadBottom => some (s.cadAct (.view .bottom))
   | .cadFit => some (s.cadAct .fit)
   | .cadRefresh => some (s.cadAct .refresh)
   | .toggleSpaceMouse =>

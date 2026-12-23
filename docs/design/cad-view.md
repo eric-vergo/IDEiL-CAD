@@ -5,7 +5,7 @@ solids (`docs/design/cad-command.md`). The view draws triangles and edges on the
 It can also show a ray-cast picture with the solid's edges over it. The geometry comes from the document's CAD worker (`docs/design/cad-worker.md`), a second
 engine process that elaborates the same text. Everything the view shows is approximate.
 
-The modules: `Ideil/UI/CadCamera.lean` (the camera), `Ideil/UI/CadPane.lean` (the view's state and
+The modules (others of the view are named in "Layers"): `Ideil/UI/CadCamera.lean` (the camera), `Ideil/UI/CadPane.lean` (the view's state and
 geometry), `Ideil/UI/RunCad.lean` (the reducer: open, follow, answers, keys, mouse),
 `Ideil/UI/PxCad.lean` (the lines in pixels), `View.drawCad` and `View.cadImages`
 (`Ideil/UI/View/Editor.lean`), and the shell's side, `Ideil/UI/App/Cad.lean` and
@@ -121,6 +121,12 @@ The pass shades the faces, draws visible edges with depth testing and skips hidd
 stays empty. The background and edges use the editor background and text colors. The scene's
 message names kinds of faces without triangles. An edit leaves the old mesh on screen marked
 out of date, its colors halfway to the background, until the new scene replaces it.
+
+The marked parts of the scene (selected, or pointed at) go with the draw as runs of the mesh with a
+color of their own (`CadGpu.marksOf`; "Marked faces and edges" in `pass3d.md`): a marked face is
+filled in the mark's orange, shaded only a little, a marked edge is three times as wide. A change
+of the marks sends one draw; the same marks send nothing. Out of date, the marks are halfway to the
+background too.
 
 A mesh key pairs the tab number and a scene counter. The first draw converts the decoded arrays
 with `Mesh.ofTable` and sends one upload and one draw. A camera move sends one draw with new
@@ -286,9 +292,122 @@ scene), an `up` perpendicular to it, and `half`, half the side of the square it 
 scene's units. `right` is `dir × up`; a point `p` is at `((p - target)·right / half,
 (p - target)·up / half)` of the square, `(-1, -1)` at its bottom left. `Camera.standard` turns it
 to a standard view (front looks along `+y`, top along `-z` with `+y` up, right along `-x`,
-isometric along `(-1, 1, -1)`), keeping its target and `half`; `Camera.fit` centres it on a box
+isometric along `(-1, 1, -1)`; back, left and bottom look the opposite way of front, right and top),
+keeping its target and `half`; `Camera.fit` centres it on a box
 and makes `half` the box's largest half extent across the view, times 1.05. The view sends both
 camera axes to the worker (`pictureWay`).
+
+`Camera.ray` is the line of sight at a place of the square, `Camera.depth` how far a point lies behind
+the plane of the target. Three functions move the camera, and each leaves it as it is when the result
+is not finite: `Camera.orbit` turns it about a point that stays where it is on the screen (about the
+scene's `z` axis, then about the view's right), `Camera.pan` moves what is at a place to another, and
+`Camera.zoomAt` changes the scale and keeps what is at a place there.
+
+## Layers
+
+Four layers take the pointer and the keys over the picture, in this order: an open ring
+(`RunRing.lean`), a sketch (`RunSketch.lean`), the camera (`RunCadCamera.lean`) and the selection
+(`RunCadSelect.lean`). `Ideil/UI/CadInput.lean` asks them. A press belongs to the first layer that
+takes it, and that layer gets every event until the release of the same button, also outside the
+picture (`Cad.Pane.owner`). A motion with no button held, or a new press of that button, ends a hold
+whose release never came. A dialog, an overlay and a mode of the editor keep the pointer from every
+layer. A right press that no layer takes opens the ordinary menu. An Escape that no layer takes closes
+the tab.
+
+`CadReady.lean` says which parts are complete: the commands of a part
+that is not are out of the palette, and the view does not ask the worker for its answers.
+
+The parts of a scene come with it (`Shape.faces`, `Shape.edgeParts`): the names, which are the user's
+text and are made visible-safe, the kind of each surface, and the faces of each edge.
+`CadColor.lean` has one color for each meaning (fixed green, free blue, conflict red, selected and
+pointed at orange), the same in every theme. A color is never the only sign: each state has a word.
+
+## The pointer and the keys
+
+`State.cadCameraMouse` (`Ideil/UI/RunCadCamera.lean`) moves the camera:
+
+| Hand | What happens |
+| --- | --- |
+| middle drag | turns the solid about the point under the pointer, or about the middle of the scene when nothing is there |
+| Shift and middle drag | moves the solid with the pointer |
+| wheel | zooms at the pointer |
+| two fingers on a trackpad | turn; with Shift they move |
+| pinch | zooms at the pointer |
+
+One side of the view is a turn of 180 degrees. A turn is about the scene's `z` axis and the horizontal
+axis of the view, so the camera never rolls. The events that the system sends after the fingers are
+lifted do nothing. A zoom ends at 1024 times the scene's size, both ways. A drag goes on outside the
+view until the button is released. The keys `1` to `7` show the front, back, left, right, top, bottom
+and isometric view, the arrows turn by 15 degrees, `+` and `-` zoom, `f` fits the solid and `F` the
+selection.
+
+## Picking and the selection
+
+`Shape.hits` (`Ideil/UI/CadPick.lean`) gives the parts at a place of the view, the front one first. A
+box tree over the triangles and the edges' segments (`PickIndex`) is made once, in the task that
+decodes the scene. An edge counts within 5 window points, comes before the faces that meet in it, and
+is left out where a triangle hides it. A face without triangles is never found; its edges are.
+
+The part under the pointer is lit and named beside the pointer and in the status. A left click selects
+it. Shift adds a part or takes it away. A click beside the solid, Escape, and **CAD: Clear Selection**
+select nothing. `n` goes to the next part behind.
+
+The source text that made the selected parts (`Cad.Links`) is marked in the editor, which scrolls to
+it when it is beside; the text cursor stays. Enter, or **CAD: Reveal Source of Selection**, puts the
+text cursor there. The text cursor in a piece of source lights the faces that this piece made, and not
+those of the pieces inside it. When two pieces made a face, both are marked and the status names both.
+Nothing in the text is marked while the view is out of date.
+
+### After an edit
+
+`Selection.settle` looks for each selected part in the new solid. A piece of source is told again by
+its range, carried through the change of the text (`Cad.Change`), because its key counts the pieces
+before it. A name is the second way. The kind of the surface, the number of faces that share all this,
+and the direction of the face must agree too. A part with neither a source nor a name is found only
+where it has not moved. Whatever is not certain is given up, and the status says so and how a name
+keeps the part.
+
+### Without the 3D pass
+
+The picture of the CPU does not know the selection. The view draws the marked faces over it as runs of
+a grid of 384 cells a side (`Cad.Fill`), 96 while the camera moves, and the marked edges as thicker
+lines. This runs on the GUI's thread for each change of the marks or the camera. A scene of more than
+200,000 triangles has no filled faces on this path.
+
+## From a face to its source
+
+`Req.cadLinks` asks the CAD worker which pieces of the source made each face of a scene. The answer
+(`Ideil.Engine.Protocol.CadLinks`) lists the pieces with their ranges and gives each face a list of
+them: first those that made its surface (`made` says how many), then those that the made part went
+through, the innermost first. For a bore of a plate these are `cylinder …`, the list that holds it,
+`cuts …` and the name `plate` in `#cad plate`. When `made` is `0`, all that is known is that the face
+was made somewhere inside the first piece. The worker answers only for the scene whose hash the request
+names (`Ideil.Engine.LinksAnswer`); a scene of an older version is refused.
+
+The work is `CadView.Cad.Source.links`, in the user's environment:
+
+1. The information trees of the file's commands say which term each piece of text became. Each is
+   looked up in the value of its definition, from the outside in. Two pieces with the same term that
+   nothing around them tells apart are left out.
+2. Each definition of the file that the solid reaches and that makes solids gets a copy in which the
+   value of each piece carries a note (`LeanKernel.Solid.note`, which changes no point). The copy is
+   evaluated once. Unions, cuts and placements keep the notes, so a solid made under a binder, in a
+   list or by recursion shows its piece.
+3. A function of the kernel that builds a new recipe (`filleted`, `shell`), and a function of another
+   module, gets its solids without the notes. A surface of its result that one of those solids has, on
+   the same side, comes from there. Any other belongs to the call; for a function of another module the
+   definition there comes first, with that module's name.
+4. A face belongs to the parts that have its surface on its side. Two blocks on one plane both made
+   the face there. A cutter whose end is flush with a face made none of it.
+
+The copy without its notes must be the recipe that the solid has. A definition that looks at the
+constructors of a solid can see the notes and give another one; then the worker says so and gives no
+links. A definition with `implemented_by` or `extern` is not copied: its faces lead to the call. A piece written by a macro leads to the use of the macro.
+
+Limits: 4096 pieces, 64 for each face, 20 000 places in the term of one definition, 100 000 notes in one
+evaluation. Past the first and the last two there are no links, and the answer says why. The evaluation
+and the boundary are computed again for the links, so they cost about as much as the scene without its
+triangles. Nothing here changes a label.
 
 ## Labels
 
@@ -358,6 +477,11 @@ text it would elaborate (`EngineBridge.guardEmbeddedCad`).
   picture and no scene, with the reason. Whole PNGs agree with the kernel on all sample recipes and
   a small cut from two directions. A block checks the three hidden and nine visible edges, six
   depths and face indices. A plate checks the hole, its rim and a rolled view.
+- `LeanTests/CadPick.lean`: the side of a cube under the pointer from eight views against the planes of
+  its sides, edges at the reach of the pointer, hidden edges, and the box tree against every triangle
+  of two samples. `IDEIL_CAD_PICK_TIMING=1` measures two million triangles.
+- `LeanTests/CadSelect.lean`: a selected wall, side and rim after edits of a plate's text.
+- `LeanTests/CadPointer.lean`: the gestures, the clicks and the marked source through `update`.
 - `tests/gui/app-flows.sh`, flow `cad-view` (`tests/gui/cad_view.txt`): the sample in a trusted
   folder, the view opened from the View menu, the live picture and edges shown with
   Metal unavailable (the test setting `cad-no-metal`). The flow checks the visible and hidden lines
@@ -365,6 +489,9 @@ text it would elaborate (`EngineBridge.guardEmbeddedCad`).
   Both live flows withdraw trust, check the empty view, grant trust and refresh the drawing.
 - `scripts/product-check.sh static --selftest`: the admission of the scene format's modules and the
   refusals around it.
+
+The lane `cadlinks` of `tests/engine/run.sh` (`LeanTests/CadLinks.lean`) asks a worker for the links of
+small documents: a line of sight stands for a click, and the text that the links give is compared.
 
 ## Alternatives not taken
 

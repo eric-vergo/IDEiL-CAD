@@ -43,6 +43,8 @@ tag := "api-IdeilGui.NativeView-defs"
 
 {apiDecl IdeilGui.NativeView.keyWords}
 
+{apiDecl IdeilGui.NativeView.pointerWords}
+
 {apiDecl IdeilGui.NativeView.mouseWords}
 
 {apiDecl IdeilGui.NativeView.stamps}

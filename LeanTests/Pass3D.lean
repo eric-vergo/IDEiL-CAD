@@ -19,6 +19,8 @@ The checks read the commands back from the logged bytes:
 * a view let go frees its mesh, and a draw of a freed mesh is refused;
 * past the caps (meshes, bytes) the least recently used meshes are freed before the upload, a mesh
   over the cap of one mesh is not sent, and an evicted mesh is uploaded again when it is needed;
+* a draw with marked runs (`Pass3D.Span`) reads back as it was sent, a change of the marks alone
+  sends one draw and no mesh, and spans that do not fit the mesh are refused;
 * without the pass every upload and draw is answered unavailable;
 * after a failure (the pass unavailable, an upload refused, a mesh over the cap of one mesh, a key
   too long, a draw refused just after its upload) later frames send no mesh and would make none,
@@ -144,6 +146,44 @@ def failures (check : Check) : IO Unit := do
     (b2 == #[.refused] && t2.failure? "part" == none && (uploads c3').size == 1 &&
       b3.all (· == .done) && c4'.size == 1 && b4 == #[.done])
     s!"{repr b2} {repr c3'} {repr b3} {repr c4'}"
+
+/-- The marked runs of a draw: their encoding, the residency, and the refusals. -/
+def marks (check : Check) : IO Unit := do
+  let r ← newStub
+  -- two triangles, and two edges with three segments in all
+  let m := Mesh.ofFloats ⟨0, 0, 0⟩ #[0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1]
+    #[0, 1, 2, 0, 2, 1] #[#[0, 0, 0, 1, 0, 0, 1, 1, 0], #[0, 0, 0, 0, 1, 0]]
+  let frameWith (st : Meshes) (faces edges : Array Span) : IO (Array Cmd × Array Answer × Meshes) :=
+    do
+      let (cs, st) := st.frame "part" (fun _ => m) (testCam 1) testBox 7 64 64 testStyle faces edges
+      let as := answers cs.size (← (Stub.backend r).pass3d (encode cs))
+      return (cs, as, st.answer cs as)
+  let (_, _, st) ← frameWith {} #[] #[]
+  let orange : UInt32 := 0xD05000FF
+  let fs : Array Span := #[⟨0, 1, orange⟩, ⟨1, 1, 0xE07A2EFF⟩]
+  let es : Array Span := #[⟨0, 2, orange⟩]
+  let (c1, a1, st) ← frameWith st fs es
+  let sent ← lastSent r
+  check "pass3d marks: a change of the marks alone sends one draw and no mesh"
+    (c1.size == 1 && (uploads c1).isEmpty && a1 == #[.done]) s!"{repr c1} {repr a1}"
+  check "pass3d marks: the draw reads back from its bytes with its spans, 35 words and 3 a span"
+    (sent == some c1 && (encode c1).size == 4 * (35 + 3 * 3) &&
+      (c1[0]?.any fun | .draw d => d.faces == fs && d.edges == es | _ => false)) s!"{repr sent}"
+  -- a draw cut short inside its spans is not a whole command
+  let b := encode c1
+  check "pass3d marks: a draw cut short in its spans has no answer"
+    ((← (Stub.backend r).pass3d (b.extract 0 (b.size - 4))).isEmpty) ""
+  let refused (name : String) (faces edges : Array Span) : IO Unit := do
+    let (_, a, _) ← frameWith st faces edges
+    check s!"pass3d marks: {name} is refused" (a == #[.refused]) s!"{repr a}"
+  refused "a run past the triangles" #[⟨1, 2, orange⟩] #[]
+  refused "a run past the segments" #[] #[⟨3, 1, orange⟩]
+  refused "a run whose end does not fit a word" #[⟨2, 0xFFFFFFFF, orange⟩] #[]
+  refused "a run over the one before it" #[] #[⟨0, 2, orange⟩, ⟨1, 1, orange⟩]
+  refused "a run before the one before it" #[⟨1, 1, orange⟩, ⟨0, 1, orange⟩] #[]
+  refused "one run more than the most" (Array.replicate (maxSpans + 1) ⟨0, 0, orange⟩) #[]
+  let (_, a2, _) ← frameWith st (Array.replicate maxSpans ⟨0, 0, orange⟩) #[]
+  check "pass3d marks: the most runs are drawn" (a2 == #[.done]) s!"{repr a2}"
 
 /-- The commands and the residency. -/
 def residency (check : Check) : IO Unit := do
@@ -319,6 +359,7 @@ def farPart (check : Check) : IO Unit := do
 /-- Runs the checks of this module, reporting each through `check`. -/
 def run (check : Check) : IO Unit := do
   residency check
+  marks check
   matrices check
   farPart check
 

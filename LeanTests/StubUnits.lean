@@ -16,9 +16,13 @@ import LeanTests.BufferSplit
 import LeanTests.BuildVerify
 import LeanTests.BundledLibs
 import LeanTests.CadFrame
+import LeanTests.CadInput
 import LeanTests.CadKernel
 import LeanTests.CadMesh
+import LeanTests.CadPick
+import LeanTests.CadPointer
 import LeanTests.CadScene
+import LeanTests.CadSelect
 import LeanTests.CadView
 import LeanTests.CadViewGpu
 import LeanTests.CellLayout
@@ -125,6 +129,7 @@ import LeanTests.PixelHitPath
 import LeanTests.PixelScroll
 import LeanTests.PlaceholderMenuRegressions
 import LeanTests.PointLayout
+import LeanTests.PointerEvents
 import LeanTests.PrintedNames
 import LeanTests.ProcSample
 import LeanTests.ProductBuild
@@ -301,6 +306,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   HiddenTabsPublish.run ck  -- the rows of hidden tabs and the engines' index: the states
   HiddenTabsPublish.timing ck  -- a timing unit: the rows of 40,000 hidden tabs, the engines' index
   PixelChrome.run ck  -- the chrome rebuild (LeanTests/PixelChrome.lean)
+  LeanTests.PointerEvents.run ck  -- the pointer's records, trail, phases, pinch and script steps
   VisualPolish.run ck
   PixelChrome.tabs ck
   PixelChrome.side ck
@@ -563,6 +569,10 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.Pass3D.run ck  -- the 3D pass on the stub: commands read back, residency, matrices
   LeanTests.CadView.run ck  -- the CAD view: picture, edges, versions, refusals, labels
   LeanTests.CadViewGpu.run ck  -- the CAD view on the 3D pass: one upload, draws, fallbacks, label
+  LeanTests.CadPick.run ck  -- the part under the pointer: a cube by hand, edges, the box tree
+  LeanTests.CadSelect.run ck  -- a selected part after an edit: followed or given up
+  LeanTests.CadPointer.run ck  -- mouse and trackpad in the CAD view; the selection and its source
+  LeanTests.CadInput.run ck  -- the CAD view's camera, layers, colours and worker messages
   LeanTests.CadFrame.run ck  -- a CAD picture's frame against its pixels; a refused solid
   LeanTests.BundledLibs.run ck  -- the libraries that come with the app: list, folders, rules
   LeanTests.SketchSteps.run ck  -- the sketcher's construction steps in exact numbers

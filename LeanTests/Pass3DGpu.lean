@@ -8,6 +8,7 @@ import CadView.Scene.Encode
 import IdeilGui.CacheNative
 import IdeilGui.Pass3DMeshes
 import IdeilGui.Pass3DNative
+import IdeilGui.Shot
 import IdeilGui.TexCmd
 import LeanTests.Support.Check
 import LeanTests.Support.CadParts
@@ -28,10 +29,15 @@ no input is sent. The checks:
   45°, also off a pixel center, shows its whole width in the edge color, in a target of 64 and of
   1024 pixels; an edge a little behind the face it lies on (as its rounded points can be) shows; one
   well behind a slanted face does not;
+* marks: a marked face is drawn in its color, shaded down to its floor at most, over the same
+  pixels as before and no others; a marked edge shows three times as wide, its whole width also on
+  slanted faces and in valleys, and not through a face in front of it; the picture of a block with
+  marked faces and edges is the golden one (`tests/fixtures/pass3d/marks.txt`) in the colors of a
+  dark and of a light theme;
 * a second frame of the same draw is the same, pixel for pixel;
 * hostile commands (an index past the vertex count, a count past the bytes, an unknown mesh, a
-  target that is not a 3D target, a width that is not a number) are refused, draw nothing and do not
-  crash;
+  target that is not a 3D target, a width that is not a number, marked runs that do not fit the
+  mesh) are refused, draw nothing and do not crash;
 * shaders that do not compile: the pass says that it is not ready, an upload and a draw are answered
   "unavailable", a free is done, the target keeps its pixels, and a pass started afresh on its own
   shaders draws the frame of before.
@@ -41,8 +47,10 @@ With `--measure` it prints the times of the upload and of a frame for meshes of 
 makes of two sample parts (the plate of `samples/PlateWithHoles.lean` and `spongeInBall 2` of
 `samples/Sponge.lean`) at two requested deviations, the time from a new scene's bytes to its first
 drawn frame, the frame time while the camera turns, and the GPU memory that the view holds, as the
-CAD view draws them (`IdeilGui.CadGpu`). It is not run by the stub suite: it needs macOS and a
-Metal device.
+CAD view draws them (`IdeilGui.CadGpu`). With `--record` it writes the golden picture again before
+the checks. With `--pictures FOLDER [FLOOR]` it writes pictures of the sample plate with marked
+parts into that folder instead, with `FLOOR` of 255 in place of `Pass3D.markFloor`. It is not run by
+the stub suite: it needs macOS and a Metal device.
 -/
 
 namespace LeanTests.Pass3DGpu
@@ -128,6 +136,26 @@ def frame : IO ByteArray := probeFrame targetId side.toUInt32 side.toUInt32
 /-- The color of the edges in front of every face, as a pixel. -/
 def red : Nat × Nat × Nat × Nat := (255, 0, 0, 255)
 
+/-- The color of a selected part (`Ideil.UI.Cad.Mark.color`). -/
+def strong : UInt32 := 0xD05000FF
+
+/-- The color of a part pointed at (`Ideil.UI.Cad.Mark.color`). -/
+def light : UInt32 := 0xE07A2EFF
+
+/-- The color `c` (`0xRRGGBBAA`) as a pixel, its red, green and blue times `k`. -/
+def pixelOf (c : UInt32) (k : Float := 1) : Nat × Nat × Nat × Nat :=
+  let ch (s : UInt32) : Nat := (((c >>> s) &&& 0xFF).toNat.toFloat * k).round.toUInt64.toNat
+  (ch 24, ch 16, ch 8, (c &&& 0xFF).toNat)
+
+/-- The color `c` of a run of triangles that the shading leaves at least `low` of 255. -/
+def shadedTo (c : UInt32) (low : UInt32 := markFloor) : UInt32 := (c &&& 0xFFFFFF00) ||| low
+
+/-- The draw `d` with the marked runs `faces` and `edges`. -/
+def withMarks (d : Cmd) (faces edges : Array Pass3D.Span) : Cmd :=
+  match d with
+  | .draw d => .draw { d with faces, edges }
+  | c => c
+
 /-- The scene x of the edge on slanted faces in a target of `s` pixels: the center of the column
 `s / 2`, moved `off` pixels right. -/
 def edgeX (s : Nat) (off : Float) : Float := -1 + (s.toFloat / 2 + 0.5 + off) * 2 / s.toFloat
@@ -152,11 +180,12 @@ def slanted (x0 t : Float) (valley : Bool) (dz : Float := 0) : Mesh :=
   Mesh.ofFloats box.center vs tris #[#[x0, -0.6, dz, x0, 0.6, dz]]
 
 /-- The pixels of the middle row of an `s × s` frame `px` in the columns whose centers the edge
-at `x0` (3 pixels wide) covers, each with its column. -/
-def edgeColumns (px : ByteArray) (s : Nat) (x0 : Float) : List (Nat × (Nat × Nat × Nat × Nat)) :=
+at `x0` (`width` pixels wide) covers, each with its column. -/
+def edgeColumns (px : ByteArray) (s : Nat) (x0 : Float) (width : Float := 3) :
+    List (Nat × (Nat × Nat × Nat × Nat)) :=
   let r := s / 2
-  let cols := (List.range 7).map (s / 2 - 3 + ·) |>.filter fun c =>
-    ((-1 + (c.toFloat + 0.5) * 2 / s.toFloat - x0) * s.toFloat / 2).abs ≤ 1.45
+  let cols := (List.range 15).map (s / 2 - 7 + ·) |>.filter fun c =>
+    ((-1 + (c.toFloat + 0.5) * 2 / s.toFloat - x0) * s.toFloat / 2).abs ≤ width / 2 - 0.05
   cols.map fun c =>
     let i := 4 * (r * s + c)
     (c, (px.get! i |>.toNat, px.get! (i + 1) |>.toNat, px.get! (i + 2) |>.toNat,
@@ -164,8 +193,9 @@ def edgeColumns (px : ByteArray) (s : Nat) (x0 : Float) : List (Nat × (Nat × N
 
 /-- The edges on slanted faces, in a target `tid` of `s × s` pixels: each case drawn with the
 hidden edges dimmed, and the pixels that the edge covers read back from a frame; the names of the
-cases where one of them is not in the edge color, with those pixels. -/
-def slantedEdges (tid : UInt32) (s : Nat) : IO (List String) := do
+cases where one of them is not in the edge color, with those pixels. When `mark`, the edge is
+marked, so it is 9 pixels wide in the color `strong`. -/
+def slantedEdges (tid : UInt32) (s : Nat) (mark : Bool := false) : IO (List String) := do
   let (clip, normal) := cam.matrices box s s
   let mut bad := []
   for (t, valley, off, name) in [(1.0, false, 0.0, "on a face at 45°"),
@@ -175,15 +205,169 @@ def slantedEdges (tid : UInt32) (s : Nat) : IO (List String) := do
       (0.577, true, 0.0, "in a valley at 30°")] do
     let x0 := edgeX s off
     let a ← run #[.free 20, .upload 20 (slanted x0 t valley),
-      .draw { mesh := 20, target := tid, clip, normal, style := style 0x0000FF80 }]
+      .draw { mesh := 20, target := tid, clip, normal, style := style 0x0000FF80,
+              edges := if mark then #[⟨0, 1, strong⟩] else #[] }]
     let f ← probeFrame tid s.toUInt32 s.toUInt32
-    let cs := edgeColumns f s x0
-    unless a == #[.done, .done, .done] && cs.length == 3 && cs.all (near ·.2 red) do
+    let cs := edgeColumns f s x0 (if mark then 9 else 3)
+    let want := if mark then pixelOf strong else red
+    unless a == #[.done, .done, .done] && cs.length == (if mark then 9 else 3) &&
+        cs.all (near ·.2 want) do
       bad := bad ++ [s!"{name} at {s} px: {repr a} {cs}"]
   return bad
 
-/-- The checks on the GPU; the number of failures. -/
-def checks : IO Nat := do
+/-- The block of the golden picture, from -0.6 to 0.6 each way: six faces of two triangles
+(-x, +x, -y, +y, -z, +z) and twelve edges of one segment, the four along x, along y, along z. -/
+def block : Mesh := Id.run do
+  let h : Float := 0.6
+  let at_ (axis : Nat) (a b c : Float) : Vec3 :=
+    if axis == 0 then ⟨a, b, c⟩ else if axis == 1 then ⟨c, a, b⟩ else ⟨b, c, a⟩
+  let mut vs : Array Float := #[]
+  let mut ts : Array UInt32 := #[]
+  let mut es : Array (Array Float) := #[]
+  for axis in [0:3] do
+    for side in [-h, h] do
+      let k := (vs.size / 6).toUInt32
+      for (b, c) in [(-h, -h), (h, -h), (h, h), (-h, h)] do
+        let p := at_ axis side b c
+        vs := vs ++ vtx p.x p.y p.z (at_ axis (side / h) 0 0)
+      ts := ts ++ #[k, k + 1, k + 2, k, k + 2, k + 3]
+    for (b, c) in [(-h, -h), (h, -h), (h, h), (-h, h)] do
+      let p := at_ axis (-h) b c
+      let q := at_ axis h b c
+      es := es.push #[p.x, p.y, p.z, q.x, q.y, q.z]
+  return Mesh.ofFloats box.center vs ts es
+
+/-- The file of the golden picture. -/
+def goldenPath : System.FilePath := "tests" / "fixtures" / "pass3d" / "marks.txt"
+
+/-- The picture of `block` seen along (-1, -1, -1), its top selected, its face +x pointed at, the
+upright edge between them and the viewer selected and one edge of the top pointed at, with the
+background `clear` and the edges `edge`: a letter a pixel, a line a row. A `.` is the background,
+`-` an unmarked face, `#` an unmarked edge, `S` and `P` the faces selected and pointed at, `s` and
+`p` the edges, and `?` any other color. -/
+def markedBlock (clear edge : UInt32) : IO (Array Answer × String) := do
+  let c : Camera := { target := ⟨0, 0, 0⟩, dir := ⟨-1, -1, -1⟩, up := ⟨0, 0, 1⟩, scale := 1.2 }
+  let (clip, normal) := c.matrices box side side
+  let face : UInt32 := 0xB4C3D2FF
+  let st : Style := { clear, face, edge, hidden := 0, width := (1 : Float).toFloat32.toBits }
+  let a ← run #[.free 22, .upload 22 block, .draw {
+    mesh := 22, target := targetId, clip, normal, style := st,
+    faces := #[⟨2, 2, shadedTo light⟩, ⟨10, 2, shadedTo strong⟩],
+    edges := #[⟨6, 1, light⟩, ⟨10, 1, strong⟩] }]
+  let f ← frame
+  -- a face at 45° to each axis has the normal's z at 1 / √3
+  let k : Float := 0.3 + 0.7 / Float.sqrt 3
+  let low : Float := markFloor.toNat.toFloat / 255
+  let km : Float := low + (1 - low) / Float.sqrt 3
+  let names := [(pixelOf clear, '.'), (pixelOf face k, '-'), (pixelOf edge, '#'),
+    (pixelOf strong km, 'S'), (pixelOf light km, 'P'), (pixelOf strong, 's'), (pixelOf light, 'p')]
+  let mut out := ""
+  for r in [0:side] do
+    for c in [0:side] do
+      let i := 4 * (r * side + c)
+      let g (j : Nat) : Nat := (f.get! (i + j)).toNat
+      let p := (g 0, g 1, g 2, g 3)
+      out := out.push ((names.find? (near ·.1 p)).elim '?' (·.2))
+    out := out.push '\n'
+  return (a, out)
+
+/-- The checks of the marked faces and edges. -/
+def markChecks (ck : String → Bool → String → IO Unit) (record : Bool) : IO Unit := do
+  let _ ← run #[.free 23, .free 24, .upload 23 (scene true), .upload 24 (scene false)]
+  let face := pixelOf 0xC0C0C0FF
+  for (mesh, a, name) in [((23 : UInt32), (0 : UInt32), "first"), (24, 1, "last")] do
+    let _ ← run #[drawOf mesh (style 0)]
+    let plain ← frame
+    let ans ← run #[withMarks (drawOf mesh (style 0)) #[⟨a, 1, strong⟩] #[]]
+    let f ← frame
+    ck s!"marks: a marked face shows in its color, one beside it as before (its triangle {name})"
+      (ans == #[.done] && near (pixel f (-0.4) (-0.4)) (pixelOf strong) &&
+        near (pixel f 0.3 (-0.2)) (58, 58, 58, 255)) s!"{repr ans} {pixel f (-0.4) (-0.4)}"
+    let ans ← run #[withMarks (drawOf mesh (style 0)) #[⟨1 - a, 1, shadedTo strong⟩] #[]]
+    let across := pixel (← frame) 0.3 (-0.2)
+    ck s!"marks: a marked face across the view keeps the floor of its color (its triangle {name})"
+      (ans == #[.done] && near across (pixelOf strong (markFloor.toNat.toFloat / 255)))
+      s!"{repr ans} {across}"
+    -- each pixel is the one of before, or was the face's and is the mark's
+    let px (b : ByteArray) (i : Nat) : Nat × Nat × Nat × Nat :=
+      ((b.get! (4 * i)).toNat, (b.get! (4 * i + 1)).toNat, (b.get! (4 * i + 2)).toNat,
+        (b.get! (4 * i + 3)).toNat)
+    let bad := (List.range (side * side)).filter fun i =>
+      if near (px plain i) face then !near (px f i) (pixelOf strong) else px f i != px plain i
+    ck s!"marks: the whole face takes the color and no other pixel changes (its triangle {name})"
+      (f.size == 4 * side * side && bad.isEmpty) s!"{bad.length} pixels"
+  -- the edge on A is 3 pixels wide, 9 when it is marked
+  let y : Float := -0.7
+  let up : Float := y + 3 * 2 / side.toFloat
+  let _ ← run #[drawOf 23 (style 0)]
+  let before := pixel (← frame) (-0.5) up
+  let ans ← run #[withMarks (drawOf 23 (style 0)) #[] #[⟨0, 1, strong⟩]]
+  let f ← frame
+  ck "marks: a marked edge shows in its color, wider than before"
+    (ans == #[.done] && near before face && near (pixel f (-0.5) y) (pixelOf strong) &&
+      near (pixel f (-0.5) up) (pixelOf strong)) s!"{before} {pixel f (-0.5) y} {pixel f (-0.5) up}"
+  -- marking an edge of the block changes no pixel to another color than the mark's
+  let c : Camera := { target := ⟨0, 0, 0⟩, dir := ⟨-1, -1.4, -0.4⟩, up := ⟨0, 0, 1⟩, scale := 1.2 }
+  let (clip, normal) := c.matrices box bigSide bigSide
+  let seen (edges : Array Pass3D.Span) : IO ByteArray := do
+    let _ ← run #[.free 25, .upload 25 block,
+      .draw { mesh := 25, target := bigId, clip, normal, style := style 0, edges }]
+    probeFrame bigId bigSide.toUInt32 bigSide.toUInt32
+  let p0 ← seen #[]
+  let p1 ← seen #[⟨10, 1, strong⟩]
+  let word (b : ByteArray) (i : Nat) : List UInt8 := (List.range 4).map fun k => b.get! (4 * i + k)
+  let changed := (List.range (bigSide * bigSide)).filter fun i => word p0 i != word p1 i
+  let other := changed.filter fun i => word p1 i != [0xD0, 0x50, 0x00, 0xFF]
+  ck "marks: marking an edge changes no pixel but those of the wider edge"
+    (changed.length > 1000 && other.isEmpty) s!"{changed.length} changed, {other.length} not to it"
+  let ans ← run #[withMarks (drawOf 23 (style 0)) #[] #[⟨1, 1, strong⟩]]
+  let f ← frame
+  ck "marks: a marked edge behind a face does not show through it"
+    (ans == #[.done] && near (pixel f (-0.7) (-0.4)) face) s!"{pixel f (-0.7) (-0.4)}"
+  for (tid, s) in [(targetId, side), (bigId, bigSide)] do
+    let bad ← slantedEdges tid s true
+    ck s!"marks: a marked edge on slanted faces or in a valley shows its whole width ({s} px)"
+      bad.isEmpty (", ".intercalate bad)
+  -- runs that do not fit the mesh: refused, the target as it was
+  let _ ← run #[drawOf 23 (style 0)]
+  let f0 ← frame
+  let hostile (faces edges : Array Pass3D.Span) : Cmd := withMarks (drawOf 23 (style 0)) faces edges
+  let ans ← run #[hostile #[⟨1, 2, strong⟩] #[], hostile #[] #[⟨2, 1, strong⟩],
+    hostile #[⟨2, 0xFFFFFFFF, strong⟩] #[], hostile #[] #[⟨0xFFFFFFFF, 2, strong⟩],
+    hostile #[⟨0, 2, strong⟩, ⟨1, 1, light⟩] #[], hostile #[⟨1, 1, strong⟩, ⟨0, 1, light⟩] #[],
+    hostile (Array.replicate (maxSpans + 1) ⟨0, 0, strong⟩) #[],
+    hostile #[] (Array.replicate (maxSpans + 1) ⟨0, 0, strong⟩)]
+  ck "hostile: runs past the mesh, with an end past a word, over another, out of order, or more \
+    than the most are refused" (ans.size == 8 && ans.all (· == .refused)) s!"{repr ans}"
+  let whole : ByteArray := encode #[hostile #[⟨0, 1, strong⟩] #[]]
+  let c1 ← Pass3DNative.rlPass3d (whole.extract 0 (whole.size - 4))
+  let c2 ← Pass3DNative.rlPass3d
+    (whole.extract 0 132 ++ ByteArray.mk (.replicate 8 255) ++ whole.extract 140 whole.size)
+  ck "hostile: a draw whose runs pass the end of the bytes is not read" (c1.isEmpty && c2.isEmpty)
+    s!"{c1} {c2}"
+  ck "hostile: the refused runs drew nothing" ((← frame) == f0) "the target changed"
+  let ans ← run #[hostile (Array.replicate maxSpans ⟨0, 0, strong⟩) #[]]
+  ck "marks: the most runs, all empty, draw the picture without marks"
+    (ans == #[.done] && (← frame) == f0) s!"{repr ans}"
+  -- the golden picture, in the colors of a dark and of a light theme
+  let (_, dark) ← markedBlock 0x1E1E1EFF 0xCCCCCCFF
+  if record then
+    IO.FS.createDirAll (goldenPath.parent.getD ".")
+    IO.FS.writeFile goldenPath dark
+  let golden ← try IO.FS.readFile goldenPath catch _ => pure ""
+  for (name, clear, edge) in [("dark", (0x1E1E1EFF : UInt32), (0xCCCCCCFF : UInt32)),
+      ("light", 0xFFFFFFFF, 0x3B3B3BFF)] do
+    let (ans, got) ← markedBlock clear edge
+    let off := (got.toList.zip golden.toList).filter fun (a, b) => a != b
+    -- another GPU may round a pixel at a border to the other side
+    ck s!"marks: the block with marked faces and edges is the golden picture ({name} theme)"
+      (ans == #[.done, .done, .done] && got.length == golden.length && off.length ≤ 40)
+      s!"{repr ans}, {off.length} pixels differ:\n{got}"
+  let _ ← run #[.free 22, .free 23, .free 24, .free 25]
+
+/-- The checks on the GPU; the number of failures. The golden picture is written again first when
+`record`. -/
+def checks (record : Bool) : IO Nat := do
   let r ← IO.mkRef ({} : Result)
   let ck (name : String) (ok : Bool) (detail : String) : IO Unit :=
     count r name ok fun _ => failIndented name detail
@@ -253,6 +437,7 @@ def checks : IO Nat := do
     let bad ← slantedEdges tid s
     ck s!"edges: an edge on slanted faces or in a valley shows its whole width in the edge color \
       ({s} px)" bad.isEmpty (", ".intercalate bad)
+  markChecks ck record
   -- an edge a little behind the face it lies on (its points rounded) still shows; one well behind
   -- a slanted face does not
   let x0 := edgeX side 0
@@ -408,12 +593,69 @@ def measureCad : IO Unit := do
         depth = {held} bytes"
       id := id + 1
 
+/-- Pictures of the sample plate with marked parts in the folder `folder`, in the colors of a dark
+and of a light theme: nothing marked, the top face selected with a side pointed at, a bore selected
+with the top pointed at, and an edge selected with another pointed at. The shading leaves the marked
+faces at least `low` of 255 of their color. -/
+def pictures (folder : System.FilePath) (low : UInt32) : IO Unit := do
+  let _ ← CacheNative.rlTexRun
+    (TexCmd.Cmds.target {} cadTarget cadSide.toUInt32 cadSide.toUInt32).bytes
+  let .ok b := LeanKernel.Brep.make plate | throw (IO.userError "the plate has no boundary")
+  let sc := CadView.Cad.Mesh.sceneOf b 0.005
+  let bx : Bounds :=
+    ⟨⟨sc.box.lo.x, sc.box.lo.y, sc.box.lo.z⟩, ⟨sc.box.hi.x, sc.box.hi.y, sc.box.hi.z⟩⟩
+  let tris := sc.faces.foldl (fun t f => t ++ f.triangles) #[]
+  let _ ← run #[.upload 60 (Mesh.ofTable bx.center sc.vertices tris (sc.edges.map (·.points)))]
+  -- the runs of the faces and of the edges
+  let runs (ns : Array Nat) : Array (Nat × Nat) :=
+    (ns.foldl (fun (out, at_) n => (out.push (at_, n), at_ + n)) (#[], 0)).1
+  let faces := runs (sc.faces.map (·.triangles.size / 3))
+  let edges := runs (sc.edges.map (·.pointCount - 1))
+  -- the marked faces: the one whose first vertex looks up, and the one that looks along +x
+  let looks (d : Nat) : Option Nat := sc.faces.findIdx? fun f =>
+    sc.vertices.get! (6 * (f.triangles.getD 0 0).toNat + d) > 0.99
+  let bore := sc.faces.findIdx? (·.surface == "cylinder")
+  -- the marked edges: the longest polyline whose points are all at the top, and the edge that
+  -- joins the two ends of the plate nearest the viewer
+  let top (e : CadView.Scene.Edge) : Bool :=
+    (List.range e.pointCount).all fun i => (e.points.get! (3 * i + 2) - sc.box.hi.z).abs < 1e-6
+  let ring := sc.edges.findIdx? fun e => top e && e.pointCount > 8
+  let front := sc.edges.findIdx? fun e => top e && e.pointCount == 2 &&
+    (List.range 2).all fun i => (e.points.get! (3 * i) - sc.box.hi.x).abs < 1e-6
+  let span (rs : Array (Nat × Nat)) (i? : Option Nat) (c : UInt32) : Array Pass3D.Span :=
+    match i?.bind (rs[·]?) with
+    | some (first, n) => #[⟨first.toUInt32, n.toUInt32, c⟩]
+    | none => #[]
+  let inOrder (s : Array Pass3D.Span) : Array Pass3D.Span := s.qsort (·.first < ·.first)
+  let (clip, normal) := (cadCam bx 0).matrices bx cadSide cadSide
+  for (theme, clear, edge) in [("dark", (0x1E1E1EFF : UInt32), (0xCCCCCCFF : UInt32)),
+      ("light", 0xFFFFFFFF, 0x3B3B3BFF)] do
+    let st : Style :=
+      { clear, face := 0xB4C3D2FF, edge, hidden := 0, width := (2 : Float).toFloat32.toBits }
+    for (name, fs, es) in [("plain", #[], #[]),
+        ("face", inOrder (span faces (looks 5) (shadedTo strong low) ++
+          span faces (looks 3) (shadedTo light low)), #[]),
+        ("bore", inOrder (span faces bore (shadedTo strong low) ++
+          span faces (looks 5) (shadedTo light low)), #[]),
+        ("edge", #[], inOrder (span edges ring strong ++ span edges front light))] do
+      if name != "plain" && fs.size + es.size != 2 then
+        throw (IO.userError s!"the plate's parts for the picture {name} are not found")
+      let d : Draw := { mesh := 60, target := cadTarget, clip, normal, style := st,
+                        faces := fs, edges := es }
+      let a ← run #[.draw d]
+      unless a == #[.done] do throw (IO.userError s!"the picture {name} was not drawn")
+      let word (n : Nat) : ByteArray :=
+        ⟨#[n.toUInt8, (n / 256).toUInt8, (n / 65536).toUInt8, (n / 16777216).toUInt8]⟩
+      let px ← probeFrame cadTarget cadSide.toUInt32 cadSide.toUInt32
+      let path := folder / s!"{name}-{theme}.png"
+      unless ← Shot.save path.toString (word cadSide ++ word cadSide ++ word 1 ++ px) do
+        throw (IO.userError s!"{path} was not written")
+
 end LeanTests.Pass3DGpu
 
 open LeanTests.Pass3DGpu LeanTests.Support in
-/-- The checks, or the timings under `--measure` or `--measure-cad`. The scratch folder of
-`disableHomeFiles`
-(its trust file) is removed at the end (`withScratch`). -/
+/-- The checks, the timings under `--measure` or `--measure-cad`, or the pictures (`--pictures`).
+The scratch folder of `disableHomeFiles` (its trust file) is removed at the end (`withScratch`). -/
 def main (args : List String) : IO UInt32 := withScratch do
   disableHomeFiles
   probeInit
@@ -423,6 +665,10 @@ def main (args : List String) : IO UInt32 := withScratch do
   if args.contains "--measure-cad" then
     measureCad
     return 0
-  let failed ← checks
+  if let some i := args.idxOf? "--pictures" then
+    let some folder := args[i + 1]? | throw (IO.userError "--pictures needs a folder")
+    pictures folder ((args[i + 2]?.bind String.toNat?).elim IdeilGui.Pass3D.markFloor (·.toUInt32))
+    return 0
+  let failed ← checks (args.contains "--record")
   if failed == 0 then IO.println "ideil-pass3d-test: all checks passed"
   return if failed == 0 then 0 else 1

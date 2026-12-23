@@ -1067,6 +1067,7 @@ private def mouseIn (s : State) (m : Mouse) : State × Array Cmd :=
          dragAt? := some (m.col, m.row), dragMouse? := some m }, #[])
     | _ => (s, #[])  -- `splitBorder` / `tab` are `RunSplit.splitMouse`'s
   -- the horizontal wheel (GUI x-offset; SGR 66/67) and Shift-wheel scroll the editor sideways
+  | .pinch => (s, #[])  -- only a CAD view takes a pinch (`cadPinch`)
   | .wheelLeft | .wheelRight =>
     match region with
     | some .text | some .gutter => (if s.cur.kind.isWeb then s else s.wheelCols m, #[])

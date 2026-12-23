@@ -119,8 +119,44 @@ command	cadFront	cad-view
 command	cadTop	cad-view
 command	cadRight	cad-view
 command	cadIso	cad-view
+command	cadBack	cad-view
+command	cadLeft	cad-view
+command	cadBottom	cad-view
 command	cadFit	cad-view
 command	cadRefresh	cad-view
+command	cadRevealSource	cad-view
+command	cadRevealInView	cad-view
+command	cadClearSelection	cad-view
+command	cadSelectNext	cad-view
+command	cadFitSelection	cad-view
+command	cadRing1	cad-view
+command	cadRing2	cad-view
+command	cadRing3	cad-view
+command	cadSketchMode	cad-view
+command	cadSketchSelect	cad-view
+command	cadDrawPoint	cad-view
+command	cadDrawLine	cad-view
+command	cadDrawSegment	cad-view
+command	cadDrawCircle	cad-view
+command	cadDrawArc	cad-view
+command	cadConstrainFix	cad-view
+command	cadConstrainCoincident	cad-view
+command	cadConstrainDistance	cad-view
+command	cadConstrainDistanceTo	cad-view
+command	cadConstrainRadius	cad-view
+command	cadConstrainAngle	cad-view
+command	cadConstrainParallel	cad-view
+command	cadConstrainPerpendicular	cad-view
+command	cadConstrainHorizontal	cad-view
+command	cadConstrainVertical	cad-view
+command	cadConstrainEqualLength	cad-view
+command	cadConstrainEqualRadius	cad-view
+command	cadConstrainOnLine	cad-view
+command	cadConstrainOnCircle	cad-view
+command	cadConstrainTangent	cad-view
+command	cadConstrainTouches	cad-view
+command	cadSketchDelete	cad-view
+command	cadSketchDimension	cad-view
 command	toggleSpaceMouse	config-file
 command	splitEditor	split-editor
 command	joinEditors	split-editor
@@ -736,6 +772,8 @@ behaviour	Workspace trust and the CAD worker	workspace-trust
 behaviour	The CAD worker's files	engine-workers
 behaviour	Triangles with a stated bound for a solid's boundary	arch-project-cad-worker
 behaviour	The deviation of a scene	arch-project-cad-worker
+behaviour	A scene names its parts	arch-project-cad-worker
+behaviour	The layers of the CAD view	cad-view
 behaviour	`@[cad_proves s]` links a theorem to a solid	marks
 behaviour	`#cad` waits for leancad	marks
 behaviour	A solid that leancad does not finish	marks-editor

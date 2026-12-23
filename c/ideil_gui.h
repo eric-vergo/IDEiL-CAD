@@ -24,10 +24,9 @@ extern uint32_t g_clear;
 extern int g_shot; void ideil_gui_shot_keep(IdeilRImage *im, int rgb);
 /* c/ideil_gui_image.c: every texture of Lean's caches freed (c/ideil_gui_imgmem.c's table). */
 void ideil_gui_images_unload(void); void ideil_gui_imgmem_unload(void);
-/* c/ideil_gui_words.c: one event's 3 words; one scroll event's words. c/ideil_gui_wheelinj.c: the wheel's
+/* c/ideil_gui_words.c: one pointer record's 10 words. c/ideil_gui_wheelinj.c: the wheel's and the pinch's
  * test injection. */
-lean_object *ideil_gui_push3(lean_object *a, uint32_t hdr, uint32_t x, uint32_t y);
-lean_object *ideil_gui_wheel_words(lean_object *a, double dx, double dy, uint32_t m, uint32_t x, uint32_t y);
+lean_object *ideil_gui_push_rec(lean_object *a, const uint32_t w[10]);
 void ideil_gui_wheel_inject_start(void);
 void ideil_gui_window_resize(int w, int h);  /* c/ideil_gui_nwin.m: the window's content, points */
 /* c/ideil_gui_ninput.m, main thread: the window's frame changed since the last call;

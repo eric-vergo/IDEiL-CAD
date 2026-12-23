@@ -856,7 +856,8 @@ tag := "arch-ui-chrome-modules"
 
 : {api}`Ideil.UI.PxPanel`, {api}`Ideil.UI.PxPanelList`, {api}`Ideil.UI.PxInfo`,
   {api}`Ideil.UI.PxInfoBody`, {api}`Ideil.UI.PxWelcome`, {api}`Ideil.UI.PxWeb`,
-  {api}`Ideil.UI.PxImage`, {api}`Ideil.UI.PxDiff`, {api}`Ideil.UI.PxCad`
+  {api}`Ideil.UI.PxImage`, {api}`Ideil.UI.PxDiff`, {api}`Ideil.UI.PxCad`,
+  {api}`Ideil.UI.PxCadSelect`, {api}`Ideil.UI.PxSketch`, {api}`Ideil.UI.PxRing`
 
   The surfaces of the panes and pages.
 

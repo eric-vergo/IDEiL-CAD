@@ -385,6 +385,25 @@ tag := "arch-ui-workspace-modules"
   per scene and basis and skips segments with a hidden endpoint. The CAD view tabs.
   The design is in {file}`docs/design/cad-view.md`.
 
+: {api}`Ideil.UI.CadPart`, {api}`Ideil.UI.CadPick`, {api}`Ideil.UI.CadSelect`,
+  {api}`Ideil.UI.CadLinks`, {api}`Ideil.UI.CadColor`, {api}`Ideil.UI.CadLoad`
+
+  The faces and edges of a scene with their names. The part under the pointer. The selection. The
+  source text that made each face. The colors of the parts. The order of coarse and settled scenes.
+
+: {api}`Ideil.UI.CadLayer`, {api}`Ideil.UI.CadInput`, {api}`Ideil.UI.RunCadCamera`,
+  {api}`Ideil.UI.RunCadSelect`, {api}`Ideil.UI.Ring`, {api}`Ideil.UI.RunRing`
+
+  The place of the pointer in a CAD view. The order of the layers that get it: a ring, a sketch, the
+  camera, the selection. The layer that takes a press gets each event until the release. The camera,
+  the selection and the rings as layers.
+
+: {api}`Ideil.UI.CadSketch`, {api}`Ideil.UI.CadSketchKind`, {api}`Ideil.UI.RunSketch`,
+  {api}`Ideil.UI.CadReady`
+
+  The sketch that a CAD view shows, its kinds of parts, and its layer. The list of the parts of the
+  view that are complete: the palette does not show a command of the others.
+
 : {api}`Ideil.UI.Welcome`, {api}`Ideil.UI.RunWorkspace`, {api}`Ideil.UI.RunHelp`
 
   The Welcome tab. Open Folder, Open File, Open Recent and the workspace switch. The commands of the

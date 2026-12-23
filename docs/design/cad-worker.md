@@ -4,21 +4,25 @@ A document whose solids a viewport shows gets a second engine process, its **CAD
 the same program as the document's main worker, on the shared runtime, so the kernel that comes
 with the app (`LeanKernel`, with `CadView`: `docs/design/bundled-libraries.md`) runs natively in it,
 and it elaborates the same text. It answers three requests: the list of the document's solids, the
-scene of one solid, and leancad's picture of one solid. leancad's computations cannot be stopped,
+scene of one solid, and leancad's picture of one solid. The protocol has three more (which source text
+made each face of a scene, a sketch, and its numbers while a point is dragged); the worker answers
+those with an error that says what is missing. leancad's computations cannot be stopped,
 so the worker never bounds them itself; its supervisor, on the side of the GUI, ends the whole
 process when an answer would be stale or late, and starts a new one for the next request. The main
 worker is never touched.
 
 The code:
 
-- `Ideil/Engine/CadAnswer.lean`: the worker's answers;
+- `Ideil/Engine/CadAnswer.lean`: the worker's answers; `Ideil/Engine/LinksAnswer.lean` and
+  `Ideil/Engine/SketchAnswer.lean`: those about the source text and about a sketch;
 - `Ideil/Engine/Worker.lean` (`Args.cad`, `--cad`), `Ideil/Engine/Protocol.lean` (`Req.cadSolids`,
-  `Req.cadScene`, `Req.cadPicture`, `CadSolid`, `CadFile`), `Ideil/Engine/Supervised.lean`
+  `Req.cadScene`, `Req.cadPicture`, `Req.cadLinks`, `Req.cadSketch`, `Req.cadDrag` and their answers), `Ideil/Engine/Supervised.lean`
   (`Handle`: the requests that are not `Engine` fields, and an immediate end of the worker);
 - `Ideil/Project/Engines.lean` `createCadWorker`: the worker of a file, its project resolved as for
   the main worker;
 - `Ideil/Project/CadWorker.lean`: the supervisor (`Session`), the folder of the files and their
-  reading; `Ideil/Project/CadScene.lean`: a scene answer decoded;
+  reading; `Ideil/Project/CadScene.lean`: a scene answer decoded, and the answers about links and
+  sketches with every place and range checked (`checkLinks`, `checkSketch`);
 - `cadview/CadView/Cad/View.lean`: what the worker evaluates in the user's environment (the
   conversion of a boundary to a scene, the picture and its frame);
 - `EngineTestMain.lean` `--cad-session`: the engine program's test build drives a session as the
@@ -54,7 +58,8 @@ picture is made only of the definition of a `#cad` record of the document, decla
 that its record names, the type at which it is evaluated, and not of one that `#cad` refuses to
 evaluate: for such a solid the request fails with the words of `#cad`'s error ("#cad does not
 evaluate this solid: pickedSize uses sorry. …"), so a false proof neither draws a solid of a case
-that does not exist nor ends the worker (`View.recordOf`). The evaluation is an
+that does not exist nor ends the worker (`View.recordOf`). `CadAnswer.entryModules` names the modules whose entry points count; an entry point lies in the module
+that its name starts with. The evaluation is an
 `implemented_by` (`evalEntry`, run as `evalEntryUnsafe`), so the proofs check holds
 `Ideil/Engine/CadAnswer.lean` pinned whole by its digest and both declarations on its list of
 allowed replacements (`docs/design/proofs-package.md`): a change of that file moves those pins.

@@ -168,7 +168,9 @@ def ideilClockSymbols : Array (String × String) :=
     ("ideil_proc_start_us", "when a process started (c/ideil_recdir.c)"),
     ("ideil_proc_sample", "a process's CPU time (c/ideil_procinfo.c)"),
     ("ideil_native_stamps",
-      "the arrival times of the native view's events (c/ideil_native_queue.c)")]
+      "the arrival times of the native view's events (c/ideil_native_queue.c)"),
+    ("ideil_native_mouse", "the times of the pointer's events (c/ideil_native_pointer.c)"),
+    ("ideil_gui_mouse", "the times of the pointer's events (c/ideil_native_pointer.c)")]
 
 /-- The C symbols of `c/` that wait with a time limit or sleep, each with what it does. -/
 def ideilTimerSymbols : Array (String × String) :=
