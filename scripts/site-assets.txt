@@ -93,7 +93,7 @@ e8d885505949f3a5f4abdd5dd0d53696bd1371ad26ffbf4f310dcd77c8cdae89  file -verso-da
 c242ab198b5aa82f580985924a743e12ce6dcb975f75c5dddee3e5a4b9cef66c  file -verso-data/katex/math.js
 de820b81a2112c19f6633f3b0643d79e8a418f9647e39518f1c7d4cf25904fd3  file -verso-data/pilean-figure.css
 fa1b8b7de6353f9ae8745e6d908b647154d15e57337e87a3424cc52a1b68f5c1  file -verso-data/pilean-inline.css
-1c7987fe62544b560e13bfb99b52724dee5cad46a2daba2eb6ff02082f8048b2  file -verso-data/pilean-motion.css
+1129d9d7f5bf07825f6160eff2c66a82a8f5167df20df4ce397581db5560f6cf  file -verso-data/pilean-motion.css
 1fa11b6fbef57c447eaca9e34b646ec9760b51838691b3ae2c27400c644742ec  file -verso-data/pilean-page.css
 c212f4b505a86352aed62b24a8f16f999f821ecbe6456c7f3c8a04bc87968782  file -verso-data/popper.min.js
 4b4fb67abd5aff6804b248baa086ed14880e8017a00186df496eae6c347d0c8e  file -verso-data/popper.min.js.map
