@@ -4,8 +4,11 @@
 resize 1300 800 pt
 wait 800
 expect tab = LoftTower.lean
+mouse press @title.sidebar
+mouse release @title.sidebar
+expect sidebar = false
 key C-g
-type 23:1
+type 22:1
 key Enter
 expect line ~ def tower
 menu View CAD: Open CAD View to the Side
@@ -13,7 +16,7 @@ expect kind = cad
 expect 240000 cadtext ~ drawn by the GPU's 3D pass
 expect 60000 cad ~ stale=false
 wait 2500
-mouse move @tile:editor by 0 0
+move @tile:editor
 wait 300
 shot cad_loft_start.png
 # straight

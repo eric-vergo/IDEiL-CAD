@@ -367,19 +367,19 @@ def refusals (r : Record) (e : Expr) (xs : Array Choice) : MetaM (Std.HashMap St
   return out
 
 /-- The choices for the loft of the solid `decl`: the place of the call that made it, the start and
-the end of the call's arguments, and each choice: its name (`Choice.id`), its title, whether it is
+the end of the call's arguments, their text now, and each choice: its name (`Choice.id`), its title, whether it is
 in force, why it cannot be made, and the new text of the arguments. A place is a line and a column,
 both from 0. `trees` are the information trees of the commands of the file. The type is written out
 because the engine compares it as it stands here. -/
 def view (env : Environment) (opts : Options) (trees : Array (Option InfoTree)) (decl : Name) :
-    BaseIO (Except String ((Nat × Nat) × (Nat × Nat) × (Nat × Nat) ×
+    BaseIO (Except String ((Nat × Nat) × (Nat × Nat) × (Nat × Nat) × String ×
       Array (String × String × Bool × Option String × String))) := do
   match View.recordOf env decl with
   | .error e => return .error e
   | .ok r =>
     if !r.loft then return .error "this solid is not a loft"
     let trees := trees.filterMap id
-    let some map := trees.findSome? Source.fileMapOf?
+    let some map := Source.fileMapIn? trees
       | return .error "the text of the file is not known"
     match callOf env r (callsIn map.source trees) with
     | .error e => return .error e
@@ -398,7 +398,8 @@ def view (env : Environment) (opts : Options) (trees : Array (Option InfoTree)) 
         let place (p : String.Pos.Raw) : Nat × Nat :=
           let q := map.toPosition p; (q.line - 1, q.column)
         let start := (c.info.stx.getPos? (canonicalOnly := true)).getD c.range.start
-        return .ok (place start, place c.range.start, place c.range.stop, os.map fun o =>
+        return .ok (place start, place c.range.start, place c.range.stop, textOf c.args,
+          os.map fun o =>
           match o.new with
           | .ok text => (o.id, o.title, o.now, none, text)
           | .error why => (o.id, o.title, o.now, some why, ""))

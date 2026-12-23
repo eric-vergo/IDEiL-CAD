@@ -19,6 +19,7 @@ def squares : List Loft.Outline :=
   [.square 40 0, (Loft.Outline.square 30 30).turned 45, .square 20 60]
 
 /-- The loft that the CAD view shows. -/
-def tower : Res Loft := Loft.through squares
+def tower : Res Loft :=
+  Loft.through squares
 
 #cad tower

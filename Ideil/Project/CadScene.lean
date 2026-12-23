@@ -115,8 +115,17 @@ def checkSketch (text : String) (d : CadSketchData) : Except String CadSketchDat
   let insert? := d.insert?.filter fun (a, b, col) => a ≤ lines.size && b ≤ lines.size && col ≤ 256
   return { d with entities, constraints, places, insert? }
 
-/-- The choices `l` for a loft, or why they are refused: the range of the call is not one of `text`,
-there are too many choices, or a text is too large. -/
+/-- The text of the range `r` of the lines `lines`, its line endings made LF. -/
+def textIn (lines : Array String) (r : Range) : String :=
+  let part (i : Nat) : String :=
+    let l := lines.getD i ""
+    let l := if i == r.stop.line then (l.take r.stop.col).toString else l
+    let l := if i == r.start.line then (l.drop r.start.col).toString else l
+    if i < r.stop.line && l.endsWith "\r" then (l.dropEnd 1).toString else l
+  "\n".intercalate ((List.range' r.start.line (r.stop.line + 1 - r.start.line)).map part)
+
+/-- The choices `l` for a loft, or why they are refused: the range of the call is not one of `text`
+or has another text than the worker says, there are too many choices, or a text is too large. -/
 def checkLoft (text : String) (l : CadLoftData) : Except String CadLoftData := do
   if l.choices.size > maxLoftChoices then throw "the loft has too many choices"
   if l.choices.any fun c => [c.id, c.title, c.why?.getD "", c.newText].any
@@ -124,6 +133,8 @@ def checkLoft (text : String) (l : CadLoftData) : Except String CadLoftData := d
   let lines := (text.splitOn "\n").toArray
   unless rangeIn lines l.range && rangeIn lines ⟨l.call, l.range.start⟩ do
     throw "the call of the loft is not in the document"
+  if textIn lines l.range != l.oldText then
+    throw "the call of the loft is not the one in the document"
   return l
 
 /-- An answer about the document at its newest version `v`: `req v` sent to the worker within `ms`,

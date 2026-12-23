@@ -272,6 +272,54 @@ def runCase (check : String → Bool → String → IO Unit) (dir : System.FileP
       | .error _ => check (named "the scene before an edit is refused") true ""
   finally s.close
 
+/-- The places in the text after an edit that moves them: the commands before the edit are kept from
+the text before it. A choice for a loft is made twice in one session, and the faces of a solid lead
+to their source after an edit above it. -/
+def afterEdit (check : String → Bool → String → IO Unit) (dir : System.FilePath) : IO Unit := do
+  let file := dir / "Kept.lean"
+  let text (args : String) (more : String) : String :=
+    "import CadView\nopen LeanKernel\n\n\
+      def two : List Loft.Outline := [.square 40 0, .square 20 40]\n\
+      " ++ more ++ s!"def post : Res Loft := Loft.through two{args}\n\n#cad post\n\
+      #cad Solid.block (vec 0 0 0) (vec 1 2 3)\n"
+  IO.FS.writeFile file (text "" "")
+  let s ← Session.openFor file 0 (text "" "") none fun _ => LeanTests.Support.permit .engine
+  try
+    let steps : List (String × String × String × String) := [
+      ("skin.straight", "", "", " (skin := .straight)"),
+      ("skin.smooth", " (skin := .straight)", "", ""),
+      ("matching.byDirection", "", "-- a line ∀ more\n\n", " (matching := .byDirection)"),
+      ("below.square", " (matching := .byDirection)", "",
+        " (matching := .byDirection) (below := .square)")]
+    for ((id, args, more, new), i) in steps.zipIdx do
+      let now := text args more
+      s.update (i + 1) now none
+      match ← s.solids with
+      | .error e => check s!"cadlinks: after an edit: {id}: the solids" false e
+      | .ok (_, solids) =>
+        match ← s.loft (solids[0]!).decl with
+        | .error e => check s!"cadlinks: after an edit: {id}: the kinds of a loft" false e
+        | .ok l =>
+          let c? := l.choices.find? (·.id == id)
+          let line := ((now.splitOn "\n").toArray)[l.range.start.line]?.getD ""
+          let made := (line.take l.range.start.col).toString ++ (c?.map (·.newText)).getD "" ++
+            (line.drop l.range.stop.col).toString
+          check s!"cadlinks: after an edit: the call that {id} rewrites"
+            (made == s!"def post : Res Loft := Loft.through two{new}") made
+        -- the block beside it
+        match ← s.fetch (.scene (solids[1]!).decl 100) with
+        | .error e => check s!"cadlinks: after an edit: {id}: a scene" false e
+        | .ok a =>
+          let l ← s.links (solids[1]!).decl a.sha256
+          s.release a
+          let lines := (now.splitOn "\n").toArray
+          let texts : Array String := match l with
+            | .ok l => l.parts.filterMap fun (p : CadLinkPart) => p.range?.map (textIn lines)
+            | .error e => #[e]
+          check s!"cadlinks: after an edit: {id}: the source of a block"
+            (texts.contains "Solid.block (vec 0 0 0) (vec 1 2 3)") s!"{texts}"
+  finally s.close
+
 /-- Runs every case in the folder `dir` and prints the counts; `0` when all pass. -/
 def main (dir : System.FilePath) : IO UInt32 := do
   let r ← IO.mkRef ({} : Result)
@@ -279,6 +327,7 @@ def main (dir : System.FilePath) : IO UInt32 := do
   for (c, i) in cases.zipIdx do
     try runCase check dir i c
     catch e => check s!"cadlinks: {c.name}: no exception" false (toString e)
+  try afterEdit check dir catch e => check "cadlinks: after an edit: no exception" false (toString e)
   let r ← r.get
   IO.println s!"cadlinks: {r.passed} passed, {r.failed} failed"
   return if r.failed == 0 then 0 else 1
