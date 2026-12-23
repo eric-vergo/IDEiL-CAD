@@ -16,6 +16,7 @@ import Manual.Guide.Infoview
 import Manual.Guide.Math
 import Manual.Guide.Blueprint
 import Manual.Guide.Cad
+import Manual.Guide.CadLimits
 import Manual.Guide.Marks
 import Manual.Guide.Markdown
 import Manual.Guide.Git
