@@ -2167,8 +2167,8 @@ cadrun endless "$cw/docs/Endless.lean" list picture:0:0,0,-1,0,1,0:64
 expect_line "cadworker: a picture of an open part is refused" \
   "^error: .*not shown to have an end" "$out/cadw-endless.out"
 cadrun traced "$cw/docs/TracedCurve.lean" list scene:1
-expect_line "cadworker: a tube cut names the face that has no triangles and states no bound" \
-  "^scene .*meshed=false deviation=0\.000000 .*kind torus has no triangles.*torus tube" "$out/cadw-traced.out"
+expect_line "cadworker: a tube cut has triangles on every face and states its bound" \
+  "^scene .*edges=2 faces=2 .*triangles=[1-9][0-9]* meshed=true deviation=0\.00[1-9][0-9]* .*Mesh bound derived" "$out/cadw-traced.out"
 printf 'import CadView\nopen LeanKernel Solid\n#cad quadric (-1) 0 1 2 3\n' >"$cw/docs/TwoSheets.lean"
 cadrun sheets "$cw/docs/TwoSheets.lean" list scene:0
 expect_line "cadworker: a two-sheeted quadric is named with its missing triangles and no bound" \
