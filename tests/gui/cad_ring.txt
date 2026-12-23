@@ -17,8 +17,8 @@ wait 300
 expect screen ~ Top View
 shot ring_view_top.png
 mouse release @text:[Top] by 20 230 right
-expect camera ~ -1
-wait 300
+expect camera ~ ,-1.000000 up
+wait 600
 shot ring_after.png
 # near the left edge: drawn moved inward
 mouse press @text:[Top] by -90 60 right
@@ -37,6 +37,12 @@ expect screen ~ Isometric View
 shot ring_menu.png
 key Esc
 expect overlay = none
+# a quick stroke down with Ctrl+Shift, before any ring shows
+mouse press @text:[Top] by 20 300 left +ctrl +shift
+mouse drag @text:[Top] by 20 340 left +ctrl +shift
+mouse release @text:[Top] by 20 340 left +ctrl +shift
+expect message ~ Bottom View
+expect camera ~ ,1.000000 up
 # the first ring by command and keys
 key C-S-p
 expect overlay ~ pick

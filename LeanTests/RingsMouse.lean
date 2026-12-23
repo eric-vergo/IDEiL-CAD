@@ -23,7 +23,8 @@ between them, through `update`. The checks read the state and the composed frame
 * a release outside the window; a dialog that opens meanwhile; Escape; a second button;
 * the right button in a text tab and in the file tree: the menu on the press;
 * the ring that a command opens: arrows, Enter, Escape, a click;
-* the ring of the settings, with a name of no command.
+* the ring of the settings, with a name of no command;
+* a button held still in the shell's loop.
 -/
 
 namespace LeanTests.RingsMouse
@@ -247,6 +248,28 @@ private def sets (check : Check) : IO Unit := do
       let cs := (RingSets.context u).2.toArray.filterMap id
       cs.all fun x => !x.command.hidden && (cs.size > 0 || (u matches .sketch _))) ""
 
+/-- The shell's own loop, in real time: a button held still. -/
+private def held (check : Check) (s : State) (cx cy : Nat) : IO Unit := do
+  let step (sh : Shell) (es : Array Event) : IO Shell :=
+    applyEvents {} {} { sh with needFrame := false } es
+  let sh ← step { st := s } #[pt s .press .left cx cy chord]
+  let start := sh.st.nowMs
+  -- the ticks of the loop until the ring shows and has appeared
+  let mut sh := sh
+  let mut shown? : Option (Nat × Bool) := none
+  for _ in [0:400] do
+    IO.sleep 5
+    sh ← step sh #[]
+    if shown?.isNone && !(hub sh.st).isEmpty then shown? := some (sh.st.nowMs - start, sh.needFrame)
+    if sh.st.cadWakeAt?.isNone then break
+  check "rings: a button held still: the ring shows in time, and the shell draws a frame for it"
+    (shown?.any fun (ms, frame) => ms ≥ 150 && frame) s!"{shown?}"
+  let last := sh.needFrame
+  IO.sleep 5
+  sh ← step sh #[]
+  check "rings: a frame for the last step of its appearance, and none after that"
+    (last && !sh.needFrame && sh.st.ring.isSome) ""
+
 /-- The unit. -/
 def run (check : Check) : IO Unit := do
   sets check
@@ -263,6 +286,7 @@ def run (check : Check) : IO Unit := do
     context check s cx cy
     interrupted check s cx cy
     settings check s cx cy
+    held check s cx cy
   byKey check s
   elsewhere check s
 

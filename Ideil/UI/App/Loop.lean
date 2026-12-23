@@ -175,6 +175,10 @@ def applyEvents (hooks : Hooks) (pf : Platform) (sh : Shell) (evs : Array Event)
     -- a smooth scroll moves the view on every tick while it eases (`RunSmooth`), and its last one
     if e matches .tick _ && (sh.st.smooth.active || st.smooth.active) then
       sh := { sh with needFrame := true }
+    -- a ring over a CAD view shows, or is still appearing, on the ticks from its time on
+    -- (`State.cadWakeAt?`)
+    if e matches .tick _ && sh.st.cadWakeAt?.any (· ≤ now) then
+      sh := { sh with needFrame := true }
     let before := sh.st
     sh ← try runCmds hooks pf { sh with st } cmds
       catch err => reportFault { sh with st } (eventWhat e) err
