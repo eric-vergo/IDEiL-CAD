@@ -52,8 +52,9 @@ least significant byte first. Both frames start with the size in bytes of the re
 (four bytes), then an attempt number, a document generation and a monotonic deadline in
 milliseconds (eight bytes each). The payload excludes those 28 bytes.
 
-* Each payload starts with ASCII `CADM`, version byte 2, the 40 ASCII characters of the pinned
-  kernel revision, a 32-byte build identity, depth (one byte), result kind (one byte) and number
+* Each payload starts with ASCII `CADM`, version byte 3, the 40 ASCII characters of the pinned
+  kernel revision, a 32-byte build identity, depth (one byte, 255 for
+  no comparison), result kind (one byte) and number
   of angles (two bytes). The program echoes the build identity. Authentication is independent.
 * Angle rows give the zero-based index (two bytes) and the rational value. The reply adds the
   angle mark to each row. Rows are consecutive. Distinct expressions may have equal values.

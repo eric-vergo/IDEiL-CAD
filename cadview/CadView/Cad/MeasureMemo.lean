@@ -73,8 +73,8 @@ depth of the bounds that the reported volume is compared with. -/
 structure MemoKey where
   /-- The elaborated term. -/
   term : Expr
-  /-- The depth of the bounds on the volume that the result was compared with (`cad.boundsDepth`);
-  `0` for leancad's mark of an angle, which is compared with none. -/
+  /-- The depth of the bounds on the volume that the result was compared with (`cad.boundsDepth`),
+  or `noComparison`; `0` for leancad's mark of an angle, which is compared with none. -/
   depth : Nat
   /-- The constants that the term reaches, with their types and values (`Scan.deps`). -/
   deps : Array Dep

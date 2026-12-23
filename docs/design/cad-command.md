@@ -109,7 +109,8 @@ error at the term that names its type.
   arithmetic does not cover because it takes the root of -1, which is not above zero (it covers the
   roots that Surd.sqrt?, Surd.root? and Surd.sqrtRat? give). It is about a cylinder (…)." (section
   "The numbers of a recipe").
-- **A report that contradicts its bounds.** leancad computes, from the recipe alone, two numbers
+- **A report that contradicts its bounds.** Where a recipe has no bounds from
+  `LeanKernel.Solid.volumeWithin`, leancad computes, from the recipe alone, two other numbers
   that the volume of the solid lies between (`LeanKernel.Solid.volumeBetween`, at the depth
   `cad.boundsDepth`; section "The volume against its bounds"). When the reported volume lies outside
   them, or the reported volume or area is negative, the command shows an error at the term and none
@@ -854,9 +855,21 @@ the bounds are computed by compiled code, so it never calls the bounds proved. I
 reported volume with them because leancad reports volumes that lie outside them, and negative
 volumes, some of them marked exact.
 
+The comparison is made only where there are no bounds from `LeanKernel.Solid.volumeWithin`: with
+`cad.bounds false`, for a recipe that has none, and where none were found in time. Those bounds are
+closer, and the reported volume is held against them (`Enclosed.beside`: an exact volume outside them
+is an error, and an approximate one that is not shown to lie within them is not written). Until they
+are there, the message says "bounds on it are being computed" under the volume. So the solid is
+measured first at the depth `noComparison`, which computes no bounds and still finds a negative volume
+or area. When there turn out to be none, the report that is there is compared at `cad.boundsDepth`
+(`Dispatch.lean`, `comparedAt`), with five seconds at least, and the measuring program confirms the
+report with its comparison. A comparison that does not end in time gives the warning "The volume of
+this solid was not compared with bounds: the comparison did not finish within the time limit.", and in
+the editor its result comes by itself.
+
 The comparison (`CadView.Cad.compareWithBounds`, one function, which a kernel function of leancad
-can replace) runs inside the task that measures the solid, after the report, so that `cad.timeout`
-covers it and the memo keeps its result. It tells four cases apart, and the type of the outcome
+can replace) runs in a task of its own or, with `cad.bounds false`, inside the task that measures the
+solid, after the report. The memo keeps its result. It tells four cases apart, and the type of the outcome
 keeps them apart (`Outcome.contradicted` holds no report):
 
 - **contradicts**: the reported volume or area is shown to be negative (no bounds needed), or the
@@ -1099,8 +1112,8 @@ one wait deadline. The additional work has a wait limit of 600,000 ms even when 
 allows more. Kernel checks have their own limits. The command waits through cleanup of its
 child process. These limits do not bound total elapsed time.
 
-**The comparison with the bounds** runs in the same task, after the report, so a part that is slow
-already is slower. Its cost is the bounds (`volumeBetween` at the depth, below) and the enclosures
+**The comparison with the bounds** is made only for a solid without bounds from `volumeWithin`
+(section "The volume against its bounds"). Its cost is the bounds (`volumeBetween` at the depth, below) and the enclosures
 of the volume and the area, which the decimals of the messages read: all of it counts inside the
 wait, and an elaboration served from the memo computes none of it. Measured on this machine, single
 runs of a program that computes each part's report, then the enclosures, then the bounds at depths

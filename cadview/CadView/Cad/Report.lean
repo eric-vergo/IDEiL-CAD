@@ -126,7 +126,15 @@ inductive BoundsCheck where
   holds no point, its lower corner above its upper one, which only a box given by hand makes), so
   the volume was not compared with any. -/
   | noBounds
+  /-- No comparison was made (`noComparison`): the command holds the volume against the bounds of
+  `LeanKernel.Solid.volumeWithin`, which are closer, and compares it so only where there are none.
+  -/
+  | notCompared
   deriving Inhabited
+
+/-- The depth that stands for no comparison (`compareWithBounds`). No comparison has it, since it is
+above `maxBoundsDepth`. -/
+def noComparison : Nat := 255
 
 /-- The bounds `lo` and `hi` rounded outward to multiples of `2⁻ⁿ`: `lo` down and `hi` up, so that
 the rounded ones hold whatever `lo` and `hi` hold. A bound that is such a multiple stays as it is.
@@ -154,6 +162,9 @@ computes for the recipe at the depth `depth` (`LeanKernel.Solid.volumeBetween s 
 * else `.within` when the volume is shown to lie within the bounds, `.undecided` when neither is
   shown at this depth, and `.noBounds` when leancad computes no bounds for the recipe.
 
+At `noComparison` leancad computes no bounds: a negative volume or area is a contradiction still,
+and every other report is `.notCompared`.
+
 Every comparison is exact and with the bounds as leancad gives them: the sign of the volume, of the
 area and of the volume's difference from each bound, from the enclosure (`LeanKernel.Val.enclose`)
 where it decides and by `LeanKernel.Val.sign?` where it does not; never floating point. The result
@@ -164,11 +175,12 @@ box that does not hold its part gives bounds that need not hold the volume, whet
 volume is right or wrong. -/
 def compareWithBounds (s : Solid) (m : Measured) (depth : Nat) :
     Except Contradiction BoundsCheck := do
-  let bounds := s.volumeBetween depth
+  let bounds := if depth == noComparison then none else s.volumeBetween depth
   let named := bounds.map fun (lo, hi) => outward 64 lo hi
   if m.volume.sign? == some (-1) then throw (.negative .volume m.volume named)
   if let some a := m.area then
     if a.sign? == some (-1) then throw (.negative .area a named)
+  if depth == noComparison then return .notCompared
   let (some (lo, hi), some (a, b)) := (bounds, named) | return .noBounds
   let fromLo := m.volume.signAgainst lo
   let fromHi := m.volume.signAgainst hi
@@ -509,10 +521,11 @@ stopped, so a depth above this is refused before anything is computed. -/
 def maxBoundsDepth : Nat := 16
 
 /-- The warning for the comparison `check` at the depth `depth`, when the volume was not compared
-with bounds: the comparison did not decide at this depth, or leancad computes no bounds for the
-recipe. `none` when the volume lies within the bounds. Neither warning can be read as a check
-passed, and the label of the values is unchanged. Below `maxBoundsDepth` the warning for a
-comparison that did not decide says how to ask for a greater depth; at it, that none is accepted. -/
+with bounds: the comparison did not decide at this depth or did not finish, or leancad computes no
+bounds for the recipe. `none` when the volume lies within the bounds. Neither warning can be read
+as a check passed, and the label of the values is unchanged. Below `maxBoundsDepth` the warning for
+a comparison that did not decide says how to ask for a greater depth; at it, that none is accepted.
+-/
 def boundsWarning? (check : BoundsCheck) (depth : Nat) : Option String :=
   match check with
   | .within .. => none
@@ -528,5 +541,7 @@ def boundsWarning? (check : BoundsCheck) (depth : Nat) : Option String :=
       recipe, or the one it has holds no point (a box given by hand whose lower corner lies above \
       its upper one). leancad has such a box where the parts of the recipe give one: both parts of \
       a union, either part of an intersection, the first part of a difference."
+  | .notCompared => some "The volume of this solid was not compared with bounds: the comparison \
+      did not finish within the time limit."
 
 end CadView.Cad
