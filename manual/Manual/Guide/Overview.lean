@@ -119,6 +119,17 @@ From a declaration, {menu}[Blueprint ▸ Reveal in Blueprint]
 opens its node. From a node, its Lean link opens the declaration. IDEiL builds the blueprint again
 when you tell it to, or each time that you save if you set that option to on.
 
+# Solids
+%%%
+tag := "overview-cad"
+%%%
+
+A Lean file can also hold a part. `#cad` gives the volume, the area and the boundary of a solid,
+with a word beside each number that tells you how far you can rely on it. The CAD view shows the
+solid next to the file. In the CAD view you can also draw a sketch and change the kind of a loft.
+{ref "cad"}[Computer-Aided Design] starts with a first part, and {ref "cad-limits"}[Known Limits of
+the CAD Workspace] tells you what does not work yet.
+
 # What Is Inside
 %%%
 tag := "overview-inside"

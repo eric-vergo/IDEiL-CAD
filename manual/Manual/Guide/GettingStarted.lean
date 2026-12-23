@@ -41,23 +41,7 @@ tag := "requirements"
 tag := "install"
 %%%
 
-The app comes as a disk image, `IDEiL-<version>-arm64.dmg`. Open the disk image. Drag
-*IDEiL.app* onto the Applications folder next to it.
-
-The app has an ad hoc signature (with no developer identity), and Apple does not notarize it. Thus
-macOS does not open a downloaded copy the first time that you double-click it. On recent macOS
-versions, macOS tells you that it cannot verify the app. To open the app on these versions:
-
-1. Close the message.
-2. Open *System Settings ▸ Privacy & Security*.
-3. Scroll to the message about IDEiL near the bottom.
-4. Click *Open Anyway*.
-5. Confirm.
-
-On older macOS versions, right-click the app (or Control-click it) and select {menu}[Open]. Then
-confirm. macOS keeps your choice. A copy that you built on your own Mac opens directly.
-
-To build the app yourself from a clone of the repository, run these commands:
+No binary of this app is published. You build it from a clone of the repository, on your own Mac:
 
 ```
 source scripts/env.sh
@@ -67,7 +51,8 @@ bash scripts/bundle-app.sh
 
 `bundle-app.sh` writes `dist/IDEiL-CAD.app`, with this manual in it. To install the app, copy it
 to `/Applications`. The script refuses `--dmg` and `--install`, because they would put the app
-there under the name `IDEiL.app` of another app. The build downloads nothing.
+there under the name `IDEiL.app` of another app. `bundle-app.sh` downloads nothing. A first
+`lake build` clones the pinned packages when they are not on the machine.
 {file}`scripts/generator-build.sh` builds the blueprint generator that the app includes from
 checkouts that are already on the machine. It looks for them in this order:
 
@@ -78,10 +63,27 @@ checkouts that are already on the machine. It looks for them in this order:
 If a package is not there, the build stops and gives the name of the package. `--no-generator`
 builds the app without the generator.
 
+A copy that you built on your own Mac opens directly. The app has an ad hoc signature (with no
+developer identity), and Apple does not notarize it. Thus macOS does not open a copy from a
+different Mac the first time that you double-click it. On recent macOS
+versions, macOS tells you that it cannot verify the app. To open the app on these versions:
+
+1. Close the message.
+2. Open *System Settings ▸ Privacy & Security*.
+3. Scroll to the message about IDEiL near the bottom.
+4. Click *Open Anyway*.
+5. Confirm.
+
+On older macOS versions, right-click the app (or Control-click it) and select {menu}[Open]. Then
+confirm. macOS keeps your choice.
+
 ## The Disk Image's Window
 %%%
 tag := "install-dmg-window"
 %%%
+
+This repository makes no disk image. This section is about the disk image of IDEiL, the editor
+without the CAD workspace, which the same scripts build in its own repository.
 
 When you open the disk image, it shows one window. The window is drawn as a blueprint drafting
 sheet in the colors of the app icon. It has these parts:

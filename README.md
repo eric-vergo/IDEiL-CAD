@@ -1,33 +1,80 @@
-# IDEiL
+# IDEiL-CAD
 
-IDEiL is an editor for [Lean 4](https://lean-lang.org), written in Lean 4. It comes as a Mac app
-(`IDEiL.app`, drawn with Metal) and as a terminal editor (`ideil`), both built from one code base.
-It has goals and messages beside the source, go to definition, completion, a build panel, git
-marks, a terminal, a Markdown and formula preview, a theme designer, and a reader for a project's
-blueprint site.
+IDEiL-CAD is an editor for [Lean 4](https://lean-lang.org) with a workspace for solid modelling. You
+write a part as Lean text, and the CAD view beside the file shows the solid. Each number about the
+solid comes with a word that says how far you can rely on it.
 
-Two things set it apart. A file's tick (`✓✓`) means that a second checker, con-leche, accepted
-the saved text with everything it uses; the tick is never inferred from the absence of errors.
-And `proofs/` holds theorems about IDEiL's own code, which the project's gates build and check.
+It is a fork of [IDEiL](https://github.com/eric-vergo/IDEIL), a Lean editor written in Lean, and has
+everything that IDEiL has: goals and messages beside the source, go to definition, completion, a
+build panel, git marks, a terminal, a formula preview and a reader for blueprint sites. The solids
+are computed by [leancad](https://github.com/netrondev/leancad), a CAD kernel in pure Lean 4 by Rouan
+van der Ende, in a [fork with changes](https://github.com/eric-vergo/leancad). The code and the
+manual use the name IDEiL for the editor itself.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="manual/static/shots/window-dark.png">
-  <img alt="The IDEiL window: the explorer, a Lean file with a formula in its comments, the infoview
-  with the tactic state, and the Problems panel" src="manual/static/shots/window-light.png">
+  <source media="(prefers-color-scheme: dark)" srcset="manual/static/shots/cad-first-dark.png">
+  <img alt="A Lean file with a block, a hole and a chamfer, and the solid in the CAD view beside it"
+  src="manual/static/shots/cad-first-light.png">
 </picture>
 
-**Manual:** <https://eric-vergo.github.io/IDEIL/> (the user guide, the architecture and the API
-reference; the app shows the same manual under *Help ▸ Documentation*).
+**This is prototype software.** It is useful to try, and it has gaps; the main ones are under
+[Known limits](#known-limits). No binary is published: you build the app yourself. It runs on macOS 26
+or later on Apple silicon, is built with one Lean version (4.36.0), and its file formats and
+interfaces may change.
 
-## Status
+## What works today
 
-IDEiL is a preview, at version 0.0.1. The source is published so that others can read, build and
-judge it. No binary is published: there is no GitHub release and no notarised download, so you
-build the app yourself (below). `bash scripts/bundle-app.sh --dmg` makes a disk image
-(`dist/IDEiL-0.0.1-arm64.dmg`) on your own machine, signed ad hoc.
+- **`#cad`** on a solid gives its volume, area and the count of its faces, edges and vertices. The app
+  carries leancad, so a file outside any project can use it after `import CadView`.
+- **The CAD view** draws the solid with Metal beside the file and follows your edits. The terminal
+  editor (`ideil`) shows the numbers and has no CAD view.
+- **From a face to the text and back:** click a face or an edge and the text that made it is marked;
+  put the cursor in a piece of the text and its faces light up.
+- **Sketches:** points, lines, segments, circles and arcs with constraints, as Lean text
+  (`import SketchView`, `#sketch`). In sketch mode you draw, constrain and drag; every change is an
+  edit of the file, with undo.
+- **Lofts:** a skin through two or more outlines, smooth or straight. You change its kind in the text,
+  from a list or on a ring over the picture.
+- **Rings:** round menus of up to eight commands, opened with the right button or with Ctrl+Shift and
+  a button. You choose the commands in the settings file.
+- **STEP files:** leancad writes them, reads each one back, compares it with the solid and says in the
+  file what it could check. The export is a line of Lean, not yet a command of the app.
+- **Sets of Mathlib:** with the package `space/`, `#cad` shows a set such as a closed ball, and says
+  "Proved" when Lean accepted a proof that the set is the solid shown.
 
-The app runs on macOS 26 or later on Apple silicon only. IDEiL is built with one Lean version
-(4.36.0), and its interfaces and file formats may change.
+## What the words beside a number mean
+
+| Word | What it says |
+|---|---|
+| **guaranteed** | An interval such as `12.5664 ± 0.0005`. Lean checked a proof about the calculation: whenever it gives an interval, the volume of the recipe lies in it. Only volumes can have this word. You still trust Lean, its compiler and the machine |
+| **exact, not proved** | A closed formula from leancad's exact arithmetic. A second program measured the same. No proof covers the measurement |
+| **computed bounds** | An interval without the first word: "not proved" when no proof covers this kind of loft, "not confirmed" when nothing confirmed that the interval belongs to your term, "being confirmed" while Lean still checks |
+| **approximate** | A decimal with no known error |
+| **Proved** | Only for a statement that Lean accepted as a theorem: that a set of Mathlib is the solid shown. Never for a number |
+
+The picture is always approximate. No word says that the solid is the part you need, and a file can run
+code of its own that writes the same words: open only folders whose authors you trust. The manual's
+section *The Words Beside a Number* has the full table.
+
+## Try it
+
+Build the app (below) and open a folder that you trust. Then save this as `Plate.lean`:
+
+```lean
+import CadView
+
+open LeanKernel Solid
+
+/-- A block of 40 by 30 by 10 with a hole of radius 6. -/
+def plate : Solid :=
+  block (vec 0 0 0) (vec 40 30 10) \ cylinder (vec 20 15 (-1)) (vec 20 15 11) 6
+
+#cad plate
+```
+
+Run *CAD: Open CAD View to the Side* from the palette (Cmd-Shift-P) and press *Iso*. With the cursor on
+the `#cad` line, the infoview shows the numbers. [`samples/`](samples/) has more parts, sketches and
+lofts. The manual (*Help ▸ Documentation*) goes on from here in the chapter *Computer-Aided Design*.
 
 ## What you need
 
@@ -53,7 +100,7 @@ The app runs on macOS 26 or later on Apple silicon only. IDEiL is built with one
 - Optional: Node 22, only for the browser harness (`tests/harness`) and the comparison with VS Code
   (`tests/parity/vscode`).
 
-## Quick start
+## Build
 
 ```sh
 bash scripts/bootstrap.sh      # elan and Lean 4.36.0; the test suites' Python packages
@@ -65,8 +112,8 @@ lake build ideil-gui           # the app's program
 
 Read `scripts/bootstrap.sh` before you run it: it downloads. It leaves elan's default toolchain as
 it is. IDEiL brings no Lean of its own: it uses the toolchains elan keeps in `~/.elan`. The first
-`lake build` clones LeAnTeX and PILean (below) at the revisions `lake-manifest.json` pins; later
-builds use no network.
+`lake build` clones LeAnTeX, PILean and leancad (below) at the revisions `lake-manifest.json` pins;
+later builds use no network.
 
 The programs above are the test builds, which the suites drive through test hooks (environment
 variables). The product build honours none of them:
@@ -84,13 +131,14 @@ bash scripts/generator-build.sh     # the site generator (generator/)
 bash scripts/bundle-app.sh --no-books
 ```
 
-`bash scripts/docs-publish.sh` builds the manual and publishes it to GitHub Pages (the `gh-pages`
-branch). It runs only on a clean tree at `origin/main`.
+`scripts/bundle-app.sh` refuses `--dmg` and `--install` here, and `scripts/docs-publish.sh` publishes
+nothing: they would act under IDEiL's own name. To install the app, copy `dist/IDEiL-CAD.app` to
+`/Applications`. It runs beside an installed IDEiL and keeps its settings in `~/.config/ideil-cad`.
 
 The manual and the generator are Lake packages of their own, with their own pinned dependencies.
 Without `--no-books` the app also holds the Lean Language Reference to read offline
 (`scripts/books-build.sh`, whose header says how to build it). [`docs/MAC-APP.md`](docs/MAC-APP.md)
-describes the bundle, its signature and the disk image.
+describes the bundle and its signature.
 
 ## Tests
 
@@ -107,6 +155,8 @@ build. The suites run under a scratch home folder and do not read or write your 
   fixtures, and against the language servers of other Lean versions where those are installed.
 - `bash scripts/proofs-check.sh` builds `proofs/`, has con-leche check its export and checks its
   axioms.
+- `bash scripts/space.sh gate` and `bash scripts/sketch-proofs.sh gate` check the two packages of
+  proofs about solids and sketches. They need a built Mathlib on the machine.
 - [`docs/QA-GUI.md`](docs/QA-GUI.md) describes the suites that drive the built app as hidden
   windows.
 - [`docs/FEATURES.md`](docs/FEATURES.md) lists every feature with the tests that cover it, by test
@@ -114,8 +164,14 @@ build. The suites run under a scratch home folder and do not read or write your 
 
 ## What is proved, and what is not
 
-`proofs/` is a Lake package of theorems about IDEiL's own code, listed in the manual's chapter
-*Proved Properties*.
+About solids: leancad's package of proofs shows that the interval behind "guaranteed" holds the volume,
+and gives each recipe a set of points of Mathlib's `EuclideanSpace ℝ (Fin 3)`. The package
+[`space/`](space/) builds on it; the manual's chapter *Workspace is R^3* lists each theorem with its
+statement, and the open goals. That the *exact* volume and area are right for every recipe is an open
+goal. The boundary, the triangles of the picture and most of the edits have tests and no theorem.
+
+About the editor: `proofs/` is a Lake package of theorems about IDEiL's own code, listed in the
+manual's chapter *Proved Properties*.
 
 <!-- Theorem counts: written by `lake exe ideil-reach counts --update`; the gate checks them -->
 - There are 320 theorems: the public theorems of `proofs/` that the manual's chapter lists,
@@ -172,6 +228,22 @@ a screenshot of each state, what each kind of check trusts
 
 ## Known limits
 
+The CAD workspace (the manual's page *Known Limits of the CAD Workspace* has the longer list):
+
+- Volumes of some shapes, such as a ring cut by a plane, have only an interval, and it can be wide.
+  Areas never have one.
+- Chamfers and rounds along selected edges are always "approximate". A few give a slightly wrong
+  volume or take an edge that you did not select, and rounds exist only along lines and circles.
+- leancad refuses some correct shapes because it cannot decide a step. It says which step.
+- Some faces have no triangles in the view, and the view names them.
+- A solid can take many seconds to measure, and leancad's work in the process of the file has no limit
+  on its memory.
+- A STEP file can say "not checked" although it is right.
+- Sets of Mathlib need the package `space/`, which the app does not contain.
+- The directions of a SpaceMouse have not been confirmed on a device.
+
+The editor:
+
 - The app is for macOS on Apple silicon only. The terminal editor is meant to run wherever Lean
   does, but the suites run on macOS only.
 - IDEiL needs Lean 4.36.0 installed. A project on another Lean version is checked by that
@@ -206,6 +278,12 @@ issue for it.
 
 ## Related repositories
 
+- [leancad](https://github.com/netrondev/leancad), by Rouan van der Ende, under MIT or Apache 2.0:
+  the CAD kernel. The app carries the branch `ideil-cad` of
+  [this fork](https://github.com/eric-vergo/leancad); [`docs/THIRD-PARTY.md`](docs/THIRD-PARTY.md)
+  lists the changes. Its proofs, which the app does not contain, use Mathlib and
+  [LeanCert](https://github.com/alerad/leancert).
+- [IDEiL](https://github.com/eric-vergo/IDEIL): the editor without the CAD workspace.
 - [LeAnTeX](https://github.com/eric-vergo/LeAnTeX): TeX math layout in Lean, ported from KaTeX.
   IDEiL uses it for formulas in the editor (KaTeX fonts) and in generated blueprint sites
   (New Computer Modern).
@@ -228,6 +306,10 @@ revisions.
 |---|---|
 | `Ideil/` | the editor: core data structures, the Lean lexer, the terminal layer, editing, the UI reducer and views, the runtime, the second checker, the engines, projects |
 | `IdeilGui/`, `c/` | the app's shell on AppKit and Metal, and a thin C and Objective-C layer ([`docs/PURITY.md`](docs/PURITY.md) lists every non-Lean file and why it exists) |
+| `cadview/` | the command `#cad`, the triangles, the scene format and the measuring program |
+| `sketch/`, `sketch-proofs/` | the sketcher, and the proofs about its checker |
+| `space/` | sets of Mathlib in `#cad`, and theorems about the solids |
+| `samples/` | parts, sketches and lofts to open in the app |
 | `IdeilArt/` | the icon and pictures, drawn in Lean |
 | `LeanTests/`, `tests/` | the suites |
 | `proofs/` | theorems about the code |
@@ -243,7 +325,8 @@ the project's additions) and [`docs/THEMES.md`](docs/THEMES.md) the theme file f
 
 ## Licence
 
-IDEiL is released under the Apache License 2.0 ([`LICENSE`](LICENSE)). Third-party code, fonts and
+IDEiL-CAD is released under the Apache License 2.0 ([`LICENSE`](LICENSE)). It uses leancad under its
+Apache 2.0 option. Third-party code, fonts and
 data, with their licences and where each is used, are listed in
 [`docs/THIRD-PARTY.md`](docs/THIRD-PARTY.md); the licence texts are in `vendor/licenses/`.
 

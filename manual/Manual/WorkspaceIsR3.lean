@@ -61,6 +61,40 @@ part of the ball's surface that you see is in the solid, because a solid contain
 A torus. The theorem `Holds.torus` tells you its set of points.
 :::
 
+# A Round of One Edge
+%%%
+tag := "workspace-round"
+%%%
+
+The chapter so far is about recipes that you write. An operation such as a round makes a new recipe
+from an old one. leancad has a theorem about one case, `LeanKernel.Spec.round_of_readsRight`.
+
+Take a solid whose faces are all flat, and round one straight outer edge of it with a radius above
+0. If the kernel gives a solid, it is the old solid without some points near the edge. These are
+exactly the points that no ball of that radius can reach when the ball is in the corner between the
+two faces of the edge.
+
+This is proved where these conditions are true:
+
+1. The kernel rounds this one edge alone. No other edge is selected, and none continues smoothly
+   from it.
+2. The kernel read the edge correctly: its two ends, its two faces, the directions along the faces
+   and the directions out of them. An exact test tells if this is true.
+3. The ball touches each of the two faces before that face ends. Thus it does not roll on across a
+   different face.
+4. After the two ends of the edge, the solid has nothing in the part of the corner that the round
+   changes.
+
+The numbers and the surfaces of the recipe must also be well formed.
+
+*The app does not test these conditions for your part.* It does not run the test of condition 2, and
+it does not check conditions 3 and 4. Thus it cannot tell you that the theorem covers a round in
+your file, and no message says so. Conditions 1 to 3 are shown to be true for one edge of a block of
+4 by 2 by 3 with the radius 1.
+
+The theorem is in leancad's package of proofs and uses only the three axioms below. It is not in the
+list of this chapter, and the gate of that list does not give it to the two more checkers.
+
 # What the Marks of This Chapter Tell
 %%%
 tag := "workspace-marks"
