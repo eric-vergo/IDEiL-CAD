@@ -49,7 +49,7 @@ private def units (x : Float) : Int :=
 
 /-- Convert only after combining the terms of a checked number. The entire enclosure
 must be within one hundredth of the fit tolerance of the represented value. -/
-private def convert (a : Surd) : Except String Float := do
+def scalar (a : Surd) : Except String Float := do
   for bits in [128, 512, 2048] do
     let i := Iv.ofSurd a bits
     let x := Rat.float ((i.lo + i.hi) / 2)
@@ -69,10 +69,10 @@ def start (sol : Solution) : Except String Vector := do
     match u with
     | .point i =>
       let some p := v.point? i | throw "missing point"
-      x := (x.push (← convert p.1)).push (← convert p.2)
+      x := (x.push (← scalar p.1)).push (← scalar p.2)
     | .radius i =>
       let some r := v.radius? i | throw "missing radius"
-      x := x.push (← convert r)
+      x := x.push (← scalar r)
   return x
 
 /-- Read a point in a vector that matches the layout. -/
@@ -157,17 +157,17 @@ def equations (s : Sketch) (l : Layout) (c : Constraint) : Except String (List E
     fun x => lineError (pt x a) (pt x b) (pt x p)
   match c with
   | .fixed p a b =>
-    let (u, v) := (← convert a, ← convert b)
+    let (u, v) := (← scalar a, ← scalar b)
     return [(fun x => (pt x p).1 - u), (fun x => (pt x p).2 - v)]
   | .coincident p q =>
     return [(fun x => (pt x p).1 - (pt x q).1), (fun x => (pt x p).2 - (pt x q).2)]
   | .distance p q d =>
-    let t ← convert d
+    let t ← scalar d
     if s.isPoint q then return [fun x => lengthError (pt x p) (pt x q) t]
     else
       let f := dist q p
       return [fun x => f x t]
-  | .radius i r => let t ← convert r; return [fun x => rad x i - t]
+  | .radius i r => let t ← scalar r; return [fun x => rad x i - t]
   | .angle a b deg =>
     let t := LeanKernel.Rat.float (deg - 180 * (deg / 180).floor) * 3.141592653589793 / 180
     let (co, si) := (t.cos, t.sin)

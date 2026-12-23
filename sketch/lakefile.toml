@@ -10,7 +10,7 @@
 # A TOML configuration runs no code when Lake loads it.
 name = "sketch"
 version = "0.1.0"
-defaultTargets = ["Sketch", "SketchSamples", "SketchNumeric"]
+defaultTargets = ["Sketch", "SketchSamples", "SketchNumeric", "SketchView"]
 packagesDir = "../.lake/packages"
 
 [leanOptions]
@@ -30,6 +30,11 @@ leanOptions = { linter.missingDocs = true }
 # Floating-point previews and fallback. The exact solver does not import this library.
 [[lean_lib]]
 name = "SketchNumeric"
+leanOptions = { linter.missingDocs = true }
+
+# The command `#sketch` and what the CAD worker evaluates of a sketch. It imports Lean.
+[[lean_lib]]
+name = "SketchView"
 leanOptions = { linter.missingDocs = true }
 
 # Sample sketches written as Lean source, one file each.
