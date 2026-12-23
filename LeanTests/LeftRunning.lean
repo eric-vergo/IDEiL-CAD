@@ -296,12 +296,12 @@ def bounds (check : Check) : IO Unit := do
     let read : IO String := return joined ((← d.eng.diagnostics).map (·.message))
     let first := joined (← settled d.eng)
     check s!"{d.kind}: the exact volume does not wait for its bounds"
-      (first.contains "volume π² = 9.869604, exact, not proved" &&
+      (first.contains "volume π^2 = 9.869604, exact, not proved" &&
         first.contains "bounds on it are being computed") first
     let bad ← IO.mkRef (none : Option String)
     waitCheck check s!"{d.kind}: the bounds come by themselves" (do
       let now ← read
-      unless now.contains "volume π² = 9.869604, exact, not proved" do bad.modify (·.or (some now))
+      unless now.contains "volume π^2 = 9.869604, exact, not proved" do bad.modify (·.or (some now))
       return now.contains "(guaranteed: 9.8") 90000
     check s!"{d.kind}: and the value stays until then" (← bad.get).isNone s!"{← bad.get}"
 
