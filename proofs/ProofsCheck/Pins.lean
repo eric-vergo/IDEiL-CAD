@@ -545,7 +545,7 @@ def digests : Array (String × String) := #[
   ("CadView.Cad.evalWithUnsafe",
     "8dfad2a06d4292fae93f5d3daaf1dea24139f6cb393b3ea06de0e1b01b4caffa"),
   ("CadView.Cad.Source.noteOne",
-    ""),
+    "cc9e72d1f675ba0156e23e5bd527640a49f094746f0a93532200ea589b219649"),
   ("CadView.Cad.Source.noteOneUnsafe",
     "33fdf004561caf1c3038a2b0d4957095d5dc91ff89cea6ed8367ace96e55fcfd"),
   ("CadView.Cad.evalMark",
