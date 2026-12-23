@@ -19,7 +19,7 @@ tag := "api-IdeilGui.Pass3D"
 shortTitle := "IdeilGui.Pass3D"
 %%%
 
-*Layer:* {ref "api-layer-gui"}[Gui] · *Architecture:*
+*Layer:* {ref "api-layer-gui"}[Gui] · *Architecture:* {ref "arch-cad"}[CAD Inside IDEiL],
 {ref "arch-gui-render"}[GUI Rendering and Input]
 
 *Proved properties:*

@@ -19,7 +19,7 @@ tag := "api-Ideil.UI.App.Cad"
 shortTitle := "UI.App.Cad"
 %%%
 
-*Layer:* {ref "api-layer-shell"}[Shell] · *Architecture:*
+*Layer:* {ref "api-layer-shell"}[Shell] · *Architecture:* {ref "arch-cad"}[CAD Inside IDEiL],
 {ref "arch-ui-shell"}[The Shell Loop and the Engine Bridge]
 
 {apiModule Ideil.UI.App.Cad}

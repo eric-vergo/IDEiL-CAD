@@ -21,7 +21,8 @@ The code lives in:
   `Ideil/UI/RunMouse.lean`: the glyphs, colours and words.
 
 The user's version is the manual page `manual/Manual/Guide/Marks.lean` ("What IDEiL's Marks Mean and Do Not
-Mean"). The review packet `docs/proved/VOCABULARY.md` (the kinds of check, route by route) and
+Mean"); the words beside a number of `#cad` are in `manual/Manual/Guide/Cad.lean` ("The Words Beside a Number").
+The review packet `docs/proved/VOCABULARY.md` (the kinds of check, route by route) and
 `docs/proved/MARKS.md` (every editor mark with its exact condition) give the full tables; this note gives the
 design and the reasons, and points to them rather than repeating every row. The second checker itself is
 described in `second-checker.md`, the generated site's replay in `site-kernel-replay.md`.

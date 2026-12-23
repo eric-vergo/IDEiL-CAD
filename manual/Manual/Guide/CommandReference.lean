@@ -257,286 +257,6 @@ tag := "commands-files"
   * —
   * —
   * {ref "line-endings"}[Line Endings]
-* * {cmd}[CAD: Open CAD View to the Side]
-  * {menu}[View ▸ CAD: Open CAD View to the Side]
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[CAD: Front View]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[CAD: Top View]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[CAD: Right View]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[CAD: Isometric View]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[CAD: Back View]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[CAD: Left View]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[CAD: Bottom View]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[CAD: Change the Loft's Kind…]
-  * —
-  * —
-  * —
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[Loft: Smooth Skin]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[Loft: Straight Skin]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[Loft: Match: Least Twist]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[Loft: Match: By Direction]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[Loft: Match: By Hand]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[Loft: Match: In Order]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[Loft: Match: Numbered Corners]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[Loft: Lower End: Free]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[Loft: Lower End: Square]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[Loft: Upper End: Free]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[Loft: Upper End: Square]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[CAD: Fit View]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[CAD: Refresh View]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[CAD: Reveal Source of Selection]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[CAD: Select What the Source Here Makes]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[CAD: Clear Selection]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[CAD: Select Next Part under the Pointer]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[CAD: Fit Selection]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[CAD: Open Ring 1]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[CAD: Open Ring 2]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[CAD: Open Ring 3]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[CAD: Sketch Mode]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[Sketch: Select]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[Sketch: Draw Point]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[Sketch: Draw Line]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[Sketch: Draw Segment]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[Sketch: Draw Run of Segments]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[Sketch: Draw Circle]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[Sketch: Draw Arc]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[Sketch: Constrain Fix]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[Sketch: Constrain Coincident]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[Sketch: Constrain Distance]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[Sketch: Constrain Distance to Line]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[Sketch: Constrain Radius]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[Sketch: Constrain Angle]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[Sketch: Constrain Parallel]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[Sketch: Constrain Perpendicular]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[Sketch: Constrain Horizontal]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[Sketch: Constrain Vertical]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[Sketch: Constrain Equal Length]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[Sketch: Constrain Equal Radius]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[Sketch: Constrain Point on Line]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[Sketch: Constrain Point on Circle]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[Sketch: Constrain Tangent]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[Sketch: Constrain Circles Touch]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[Sketch: Delete Selection]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
-* * {cmd}[Sketch: Change Number]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[CAD View]
 * * {cmd}[View: Split Editor Right]
   * {menu}[View ▸ Split Editor Right]
   * {kbd}[Cmd-\\]
@@ -1095,6 +815,299 @@ tag := "commands-blueprint"
   * —
   * app only
   * {ref "web-tabs"}[Web Tabs]
+:::
+
+# Computer-Aided Design
+%%%
+tag := "commands-cad"
+%%%
+
+:::table +header
+* * Command
+  * Menu
+  * App
+  * Terminal
+  * See
+* * {cmd}[CAD: Open CAD View to the Side]
+  * {menu}[View ▸ CAD: Open CAD View to the Side]
+  * —
+  * app only
+  * {ref "cad-view"}[The CAD View]
+* * {cmd}[CAD: Front View]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[The CAD View]
+* * {cmd}[CAD: Top View]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[The CAD View]
+* * {cmd}[CAD: Right View]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[The CAD View]
+* * {cmd}[CAD: Isometric View]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[The CAD View]
+* * {cmd}[CAD: Back View]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[The CAD View]
+* * {cmd}[CAD: Left View]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[The CAD View]
+* * {cmd}[CAD: Bottom View]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[The CAD View]
+* * {cmd}[CAD: Change the Loft's Kind…]
+  * —
+  * —
+  * —
+  * {ref "cad-lofts"}[Lofts]
+* * {cmd}[Loft: Smooth Skin]
+  * —
+  * —
+  * app only
+  * {ref "cad-lofts"}[Lofts]
+* * {cmd}[Loft: Straight Skin]
+  * —
+  * —
+  * app only
+  * {ref "cad-lofts"}[Lofts]
+* * {cmd}[Loft: Match: Least Twist]
+  * —
+  * —
+  * app only
+  * {ref "cad-lofts"}[Lofts]
+* * {cmd}[Loft: Match: By Direction]
+  * —
+  * —
+  * app only
+  * {ref "cad-lofts"}[Lofts]
+* * {cmd}[Loft: Match: By Hand]
+  * —
+  * —
+  * app only
+  * {ref "cad-lofts"}[Lofts]
+* * {cmd}[Loft: Match: In Order]
+  * —
+  * —
+  * app only
+  * {ref "cad-lofts"}[Lofts]
+* * {cmd}[Loft: Match: Numbered Corners]
+  * —
+  * —
+  * app only
+  * {ref "cad-lofts"}[Lofts]
+* * {cmd}[Loft: Lower End: Free]
+  * —
+  * —
+  * app only
+  * {ref "cad-lofts"}[Lofts]
+* * {cmd}[Loft: Lower End: Square]
+  * —
+  * —
+  * app only
+  * {ref "cad-lofts"}[Lofts]
+* * {cmd}[Loft: Upper End: Free]
+  * —
+  * —
+  * app only
+  * {ref "cad-lofts"}[Lofts]
+* * {cmd}[Loft: Upper End: Square]
+  * —
+  * —
+  * app only
+  * {ref "cad-lofts"}[Lofts]
+* * {cmd}[CAD: Fit View]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[The CAD View]
+* * {cmd}[CAD: Refresh View]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[The CAD View]
+* * {cmd}[CAD: Reveal Source of Selection]
+  * —
+  * —
+  * app only
+  * {ref "cad-select"}[From a Face to the Text, and Back]
+* * {cmd}[CAD: Select What the Source Here Makes]
+  * —
+  * —
+  * app only
+  * {ref "cad-select"}[From a Face to the Text, and Back]
+* * {cmd}[CAD: Clear Selection]
+  * —
+  * —
+  * app only
+  * {ref "cad-select"}[From a Face to the Text, and Back]
+* * {cmd}[CAD: Select Next Part under the Pointer]
+  * —
+  * —
+  * app only
+  * {ref "cad-select"}[From a Face to the Text, and Back]
+* * {cmd}[CAD: Fit Selection]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[The CAD View]
+* * {cmd}[CAD: Open Ring 1]
+  * —
+  * —
+  * app only
+  * {ref "cad-rings"}[Rings]
+* * {cmd}[CAD: Open Ring 2]
+  * —
+  * —
+  * app only
+  * {ref "cad-rings"}[Rings]
+* * {cmd}[CAD: Open Ring 3]
+  * —
+  * —
+  * app only
+  * {ref "cad-rings"}[Rings]
+* * {cmd}[CAD: Sketch Mode]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Select]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Draw Point]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Draw Line]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Draw Segment]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Draw Run of Segments]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Draw Circle]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Draw Arc]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Constrain Fix]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Constrain Coincident]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Constrain Distance]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Constrain Distance to Line]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Constrain Radius]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Constrain Angle]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Constrain Parallel]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Constrain Perpendicular]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Constrain Horizontal]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Constrain Vertical]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Constrain Equal Length]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Constrain Equal Radius]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Constrain Point on Line]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Constrain Point on Circle]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Constrain Tangent]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Constrain Circles Touch]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Delete Selection]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Change Number]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
 :::
 
 # Markdown

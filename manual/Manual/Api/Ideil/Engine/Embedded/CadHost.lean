@@ -19,7 +19,7 @@ tag := "api-Ideil.Engine.Embedded.CadHost"
 shortTitle := "Engine.Embedded.CadHost"
 %%%
 
-*Layer:* {ref "api-layer-engine"}[Engine] · *Architecture:* {ref "arch-engine"}[The Engines]
+*Layer:* {ref "api-layer-engine"}[Engine] · *Architecture:* {ref "arch-cad"}[CAD Inside IDEiL]
 
 {apiModule Ideil.Engine.Embedded.CadHost}
 

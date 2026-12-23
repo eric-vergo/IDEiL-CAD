@@ -55,7 +55,7 @@ IDEiL is one Lake package. It builds three programs from one code base:
 The app also contains two programs for `#cad`. `cad-entry` ({file}`CadEntry.lean`) is the Lean and
 the Lake of the app's own installation, with which a project is checked and built outside the
 editor. `cad-measure` measures a solid from data on a pipe, and it loads no code of the project
-({ref "arch-engine-cad-measurement"}[How the Engine Checks CAD Measurements]).
+({ref "arch-cad"}[CAD Inside IDEiL]).
 
 The build makes the terminal editor and the app two times each from the same modules:
 
@@ -364,4 +364,6 @@ these items:
 * its limits and how it is tested.
 
 Each chapter ends with the list of its modules. The user interface and the GUI shell each have
-more than one chapter. Each of these two parts starts with a map of its chapters.
+more than one chapter. Each of these two parts starts with a map of its chapters. The chapter
+{ref "arch-cad"}[CAD Inside IDEiL] goes across the layers. It follows a solid from the text of a
+file to its label and to its picture.

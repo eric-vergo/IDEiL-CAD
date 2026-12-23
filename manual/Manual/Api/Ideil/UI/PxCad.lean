@@ -19,7 +19,7 @@ tag := "api-Ideil.UI.PxCad"
 shortTitle := "UI.PxCad"
 %%%
 
-*Layer:* {ref "api-layer-ui"}[UI] · *Architecture:*
+*Layer:* {ref "api-layer-ui"}[UI] · *Architecture:* {ref "arch-cad"}[CAD Inside IDEiL],
 {ref "arch-ui-chrome"}[Pixel Chrome and Hit Testing]
 
 {apiModule Ideil.UI.PxCad}

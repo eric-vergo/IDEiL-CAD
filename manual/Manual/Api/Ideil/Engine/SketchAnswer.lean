@@ -19,7 +19,7 @@ tag := "api-Ideil.Engine.SketchAnswer"
 shortTitle := "Engine.SketchAnswer"
 %%%
 
-*Layer:* {ref "api-layer-engine"}[Engine] · *Architecture:* {ref "arch-engine"}[The Engines]
+*Layer:* {ref "api-layer-engine"}[Engine] · *Architecture:* {ref "arch-cad"}[CAD Inside IDEiL]
 
 {apiModule Ideil.Engine.SketchAnswer}
 

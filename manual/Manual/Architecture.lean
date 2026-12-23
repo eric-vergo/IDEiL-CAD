@@ -29,6 +29,7 @@ import Manual.Architecture.Gui
 import Manual.Architecture.GuiRender
 import Manual.Architecture.GuiWeb
 import Manual.Architecture.GuiTesting
+import Manual.Architecture.Cad
 import Manual.Architecture.Testing
 import Manual.Architecture.Docs
 
@@ -92,6 +93,9 @@ themes, the math preview, and the shell loop with the engine bridge.
 *{ref "arch-gui"}[The GUI Shell]* The backend, threads and frame loop of the macOS app. Also
 rendering and input, web tabs, menus, the math renderer, and the tests of the GUI.
 
+*{ref "arch-cad"}[CAD Inside IDEiL]* From a term to a label and to a picture, what a label rests on,
+the scene format, and where to add an operation, a surface or a command.
+
 *{ref "arch-testing"}[The Test System]* The test layers, scripted GUI runs, the feature registry,
 and the gates.
 
@@ -149,6 +153,8 @@ ratchet.
 {include 1 Manual.Architecture.GuiWeb}
 
 {include 1 Manual.Architecture.GuiTesting}
+
+{include 1 Manual.Architecture.Cad}
 
 {include 1 Manual.Architecture.Testing}
 

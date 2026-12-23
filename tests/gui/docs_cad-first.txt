@@ -1,0 +1,45 @@
+# Manual screenshots (scripts/docs-shots.sh) for the chapter "Computer-Aided Design": a block with a hole and a chamfer
+# (tests/gui/docs_cad-first/Plate.lean) and its solid in the CAD view, a selected face with its source marked, and the
+# numbers of `#cad` in the infoview.
+# docs-env: IDEIL_HOME=@RUN@/home
+resize 1300 760 pt
+wait 1500
+key C-p
+type Plate.lean
+expect overlay ~ Plate.lean
+key Enter
+expect 30000 tab = Plate.lean
+mouse press @title.sidebar
+mouse release @title.sidebar
+expect sidebar = false
+menu View CAD: Open CAD View to the Side
+expect kind = cad
+expect 240000 cadtext ~ drawn by the GPU's 3D pass
+mouse click @text:[Iso]
+expect 60000 cad ~ stale=false
+wait 1500
+shot cad-first.png
+# the wall of the hole, above the middle of the view
+mouse press @tile:editor by 20 -70
+mouse release @tile:editor by 20 -70
+expect cadtext ~ Selected: cylinder
+wait 2500
+shot cad-select.png
+key Esc
+expect cadtext !~ Selected
+mouse click @tab:2:Plate.lean
+expect tab = Plate.lean
+mouse click @text:[Iso]
+key C-w
+expect tab = Plate.lean
+mouse press @title.infoview
+mouse release @title.infoview
+expect infoview = true
+key C-g
+type 21:3
+key Enter
+expect line ~ #cad plate
+expect 240000 screen ~ guaranteed
+wait 1500
+shot cad-numbers.png
+quit

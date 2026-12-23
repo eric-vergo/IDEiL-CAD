@@ -122,54 +122,54 @@ command	cadIso	cad-view
 command	cadBack	cad-view
 command	cadLeft	cad-view
 command	cadBottom	cad-view
-command	cadLoftKind	cad-view
-command	cadLoftSmooth	cad-view
-command	cadLoftStraight	cad-view
-command	cadLoftLeastTwist	cad-view
-command	cadLoftByDirection	cad-view
-command	cadLoftByHand	cad-view
-command	cadLoftInOrder	cad-view
-command	cadLoftStarting	cad-view
-command	cadLoftLowerFree	cad-view
-command	cadLoftLowerSquare	cad-view
-command	cadLoftUpperFree	cad-view
-command	cadLoftUpperSquare	cad-view
+command	cadLoftKind	cad-lofts
+command	cadLoftSmooth	cad-lofts
+command	cadLoftStraight	cad-lofts
+command	cadLoftLeastTwist	cad-lofts
+command	cadLoftByDirection	cad-lofts
+command	cadLoftByHand	cad-lofts
+command	cadLoftInOrder	cad-lofts
+command	cadLoftStarting	cad-lofts
+command	cadLoftLowerFree	cad-lofts
+command	cadLoftLowerSquare	cad-lofts
+command	cadLoftUpperFree	cad-lofts
+command	cadLoftUpperSquare	cad-lofts
 command	cadFit	cad-view
 command	cadRefresh	cad-view
-command	cadRevealSource	cad-view
-command	cadRevealInView	cad-view
-command	cadClearSelection	cad-view
-command	cadSelectNext	cad-view
+command	cadRevealSource	cad-select
+command	cadRevealInView	cad-select
+command	cadClearSelection	cad-select
+command	cadSelectNext	cad-select
 command	cadFitSelection	cad-view
-command	cadRing1	cad-view
-command	cadRing2	cad-view
-command	cadRing3	cad-view
-command	cadSketchMode	cad-view
-command	cadSketchSelect	cad-view
-command	cadDrawPoint	cad-view
-command	cadDrawLine	cad-view
-command	cadDrawSegment	cad-view
-command	cadDrawRun	cad-view
-command	cadDrawCircle	cad-view
-command	cadDrawArc	cad-view
-command	cadConstrainFix	cad-view
-command	cadConstrainCoincident	cad-view
-command	cadConstrainDistance	cad-view
-command	cadConstrainDistanceTo	cad-view
-command	cadConstrainRadius	cad-view
-command	cadConstrainAngle	cad-view
-command	cadConstrainParallel	cad-view
-command	cadConstrainPerpendicular	cad-view
-command	cadConstrainHorizontal	cad-view
-command	cadConstrainVertical	cad-view
-command	cadConstrainEqualLength	cad-view
-command	cadConstrainEqualRadius	cad-view
-command	cadConstrainOnLine	cad-view
-command	cadConstrainOnCircle	cad-view
-command	cadConstrainTangent	cad-view
-command	cadConstrainTouches	cad-view
-command	cadSketchDelete	cad-view
-command	cadSketchDimension	cad-view
+command	cadRing1	cad-rings
+command	cadRing2	cad-rings
+command	cadRing3	cad-rings
+command	cadSketchMode	cad-sketch
+command	cadSketchSelect	cad-sketch
+command	cadDrawPoint	cad-sketch
+command	cadDrawLine	cad-sketch
+command	cadDrawSegment	cad-sketch
+command	cadDrawRun	cad-sketch
+command	cadDrawCircle	cad-sketch
+command	cadDrawArc	cad-sketch
+command	cadConstrainFix	cad-sketch
+command	cadConstrainCoincident	cad-sketch
+command	cadConstrainDistance	cad-sketch
+command	cadConstrainDistanceTo	cad-sketch
+command	cadConstrainRadius	cad-sketch
+command	cadConstrainAngle	cad-sketch
+command	cadConstrainParallel	cad-sketch
+command	cadConstrainPerpendicular	cad-sketch
+command	cadConstrainHorizontal	cad-sketch
+command	cadConstrainVertical	cad-sketch
+command	cadConstrainEqualLength	cad-sketch
+command	cadConstrainEqualRadius	cad-sketch
+command	cadConstrainOnLine	cad-sketch
+command	cadConstrainOnCircle	cad-sketch
+command	cadConstrainTangent	cad-sketch
+command	cadConstrainTouches	cad-sketch
+command	cadSketchDelete	cad-sketch
+command	cadSketchDimension	cad-sketch
 command	toggleSpaceMouse	config-file
 command	splitEditor	split-editor
 command	joinEditors	split-editor
@@ -788,15 +788,15 @@ behaviour	A sketch checker theorem	marks
 behaviour	A numeric sketch preview	marks
 behaviour	`#sketch s` in a file	cad-sketch
 behaviour	Sketch mode of the CAD view	cad-sketch
-behaviour	Rings over a CAD view	cad-view
+behaviour	Rings over a CAD view	cad-rings
 behaviour	A file imports a library that comes with the app	arch-project
 behaviour	A project with its own copy of a library that comes with the app	arch-project
 behaviour	The exact label needs a verified host	arch-engine-cad-measurement
 behaviour	Typing in a file while it is checked keeps the results of `#cad`	arch-engine-cad-measurement
-behaviour	`#cad t` in a file that imports `CadView`	marks
-behaviour	A solid that leancad refuses has its error at the smallest refused part	marks
+behaviour	`#cad t` in a file that imports `CadView`	cad-numbers
+behaviour	A solid that leancad refuses has its error at the smallest refused part	cad-numbers
 behaviour	An engine asks Lake before each import that leads to the CAD library	lake-build
-behaviour	Approximate values of `#cad` have a warning	marks
+behaviour	Approximate values of `#cad` have a warning	cad-approximate
 behaviour	A document's CAD worker	engine-workers
 behaviour	The supervisor of a CAD worker	engine-workers
 behaviour	Workspace trust and the CAD worker	workspace-trust
@@ -811,10 +811,14 @@ behaviour	`#cad` waits for leancad	marks
 behaviour	`#cad` takes a loft	cad-view
 behaviour	A Lean file on the screen beside a focused tab	cad-view
 behaviour	After the line of a `#cad` that has a warning	diagnostics
+behaviour	`@[cad_proves s]` links a theorem to a solid	cad-linked
+behaviour	`#cad` waits for leancad	cad-late
+behaviour	`#cad` gives bounds on the volume from the recipe alone	cad-numbers
+behaviour	`#cad` takes a loft	cad-lofts
 behaviour	`#cad` takes a closed term that is no solid	workspace-sets
 behaviour	A solid that leancad does not finish	marks-editor
 behaviour	The CAD view	cad-view
 behaviour	A CAD picture's frame agrees with its pixels	cad-view
 behaviour	The built-in engine refuses a file whose imports reach a project's own copy	cad-view
-behaviour	`#cad` compares leancad's reported volume	marks
-behaviour	`#cad` does not evaluate a term	marks
+behaviour	Where a solid has no bounds from `volumeWithin`	cad-late
+behaviour	`#cad` does not evaluate a term	cad-numbers
