@@ -31,6 +31,15 @@ def sieve (normal : Surd × Surd) : Solid :=
       (vec (Surd.ofRat (mkRat (i * i % 11) 5)) 9 (Surd.ofRat (mkRat (i % 5) 9)))
       (Surd.ofRat (mkRat 1 (3 + i)))) ∩ halfSpace (vec normal.1 normal.2 0) 0
 
+/-- A cube that compiled code replaces by another cube of the same size. -/
+def cube : Solid := block (vec 0 0 0) (vec 1 1 1)
+/-- The cube, with other compiled code of the same value. -/
+@[implemented_by cube] def sameCube : Solid := block (vec 0 0 0) (vec 1 1 1)
+/-- A cube of side 2, for which compiled code gives the cube of side 1. -/
+@[implemented_by cube] def otherCube : Solid := block (vec 0 0 0) (vec 2 2 2)
+/-- A length that is exported under a symbol. -/
+@[export ideil_bounds_length] def exportedLength : Rat := 2
+
 set_option cad.timeout 60000
 
 #cad block (vec 0 0 0) (vec 2 3 4) -- volume 24
@@ -53,7 +62,13 @@ set_option cad.timeout 60000
 #cad turnedInside -- volume 6 -- can round
 #cad block (vec (-1) (-1) 0) (vec 1 1 3) ∩ halfSpace (vec (tanDeg 20) 1 0) 0 -- volume 6 -- can round
 #cad block (vec (-1) (-1) 0) (vec 1 1 3) ∩ halfSpace (vec (acosDeg (1 / 3)) 1 0) 0 -- volume 6 -- can round
-#cad pitted.filleted (fun p => p.x == 1 && p.y == 1) (1 / 10) -- marked approximate
+#cad (block (vec 0 0 0) (vec 1 2 3)).withMark .approximate -- volume 6 -- marked approximate
+-- a recipe that Lean's kernel does not compare within its limits
+#cad pitted.filleted (fun p => p.x == 1 && p.y == 1) (1 / 10) -- marked approximate -- not confirmed
+-- compiled code that is other code than the value: Lean's kernel compares what it gives with the term
+#cad sameCube -- volume 1
+#cad block (vec 0 0 0) (vec (Surd.ofRat exportedLength) 1 1) -- volume 2
+#cad otherCube -- not confirmed
 -- a part that is refused has no bounds
 #cad block (vec 0 0 0) (vec 2 3 4) ∪ ball (vec 0 0 0) 0
 -- a box given by hand that does not hold its part gives none

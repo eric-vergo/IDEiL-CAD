@@ -134,13 +134,15 @@ def main (args : List String) : IO Unit := do
       let mark? := words.findSome? fun w => (w.dropPrefix? "marked ").map (·.toString)
       let volume? := (words.findSome? fun w => (w.dropPrefix? "volume ").map (·.toString)).bind readDecimal?
       let late := words.contains "not measured yet"
-      let some _ := mark? <|> volume?.map toString <|> (if late then some "" else none)
+      let weak := words.contains "not confirmed"
+      let some _ := mark? <|> volume?.map toString <|> (if late || weak then some "" else none)
         -- a solid without bounds: it is refused, contradicted, or they are turned off
         | require (!here.isEmpty && here.all fun (_, _, t) => !t.contains " ± ") s!"{here}"
       let [(_, _, text)] := volumes | throw (IO.userError s!"line {i + 1}: {here}")
       let some (lo, hi) := readBounds? text | throw (IO.userError s!"no bounds in {text}")
-      require (text.contains (boundsLabel)) s!"another label: {text}"
-      let beside := s!"{boundsLabel}, for a recipe marked "
+      require (text.contains (if weak then weakBoundsLabel else boundsLabel) &&
+        !(weak && text.contains boundsLabel)) s!"another label: {text}"
+      let beside := s!"{if weak then weakBoundsLabel else boundsLabel}, for a recipe marked "
       let rounds := s!"{boundsLabel}, for a recipe that can hold rounded numbers"
       require (text.contains rounds == words.contains "can round") s!"whether it can round: {text}"
       require (match mark? with

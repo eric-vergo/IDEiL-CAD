@@ -1887,7 +1887,7 @@ else
     fail=$((fail+1)); echo "FAIL cad: each printed bound holds the known volume"; cat "$out/cad-BoundsText.out"
   fi
   expect_line "cad: bounds beside an exact value, alone, and for a solid without a boundary" \
-    "^Bounds.lean: 12 volumes lie within the bounds as they are printed" "$out/cad-BoundsText.out"
+    "^Bounds.lean: 15 volumes lie within the bounds as they are printed" "$out/cad-BoundsText.out"
   expect_line "cad: one-shot measurements" "^CAD measurement pipes passed$" "$out/cad-MeasurePipe.out"
   expect_line "cad: each closed form, read back, stands for its value" "^CAD closed forms passed: " "$out/cad-ClosedForms.out"
 fi
