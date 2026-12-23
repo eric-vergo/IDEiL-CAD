@@ -121,16 +121,18 @@ def spansOf (runs : Array (Nat × Nat × UInt32)) : Array Span × Bool := Id.run
   return (out.extract 0 maxSpans, out.size > maxSpans)
 
 /-- The marked parts of the view `v` as the face spans and the edge spans of its draw, in the
-colors of `Ideil.UI.Cad.Mark.color`, halfway to the background while the scene is out of date as
-the other faces and edges are (`styleOf`); and whether some marks are left out (`spansOf`). A part
-that the scene does not have is left out. The work is that of sorting the marks. -/
+colors of `Ideil.UI.Cad.Mark.color`, a face with the least brightness `Pass3D.markFloor`, halfway to
+the background while the scene is out of date as the other faces and edges are (`styleOf`); and
+whether some marks are left out (`spansOf`). A part that the scene does not have is left out. The
+work is that of sorting the marks. -/
 def marksOf (v : PxCad.GpuView) (pal : Array UInt32) : Array Span × Array Span × Bool :=
   let color (m : Cad.Mark) : UInt32 :=
     let c := ThemePalette.wordIn pal m.color ThemePalette.defaultFg ||| 0xFF
     if v.stale then dim c (ThemePalette.wordIn pal v.clear ThemePalette.defaultBg) else c
   let sc := v.scene.scene
   let faces := v.marks.filterMap fun
-    | (.face i, m) => sc.faces[i]?.map fun f => (f.firstTri, f.triCount, color m)
+    | (.face i, m) => sc.faces[i]?.map fun f =>
+        (f.firstTri, f.triCount, (color m &&& 0xFFFFFF00) ||| markFloor)
     | _ => none
   let edges := v.marks.filterMap fun
     | (.edge i, m) => sc.edgeParts[i]?.map fun e => (e.firstSeg, e.segCount, color m)

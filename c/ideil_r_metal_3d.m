@@ -27,9 +27,10 @@ typedef struct { float clip[16], nrm[12], vp[2], width, pad; } U;
 static void color(float o[4], uint32_t c) {  /* 0xRRGGBBAA as four floats from 0 to 1 */
   for (int i = 0; i < 4; i++) o[i] = (float)(c >> (24 - 8 * i) & 255) / 255.0f; }
 static uint32_t word(const void *p, size_t i) { uint32_t v; memcpy(&v, (const char *)p + 4 * i, 4); return v; }  /* the word i of p, aligned or not */
-/* The n triangles from `first` on of the index buffer ix, or (ix NULL) the n segments, in the color c. */
-static void part(id<MTLRenderCommandEncoder> e, void *ix, uint32_t first, uint32_t n, uint32_t c) {
-  float k[4]; color(k, c); [e setFragmentBytes:k length:sizeof k atIndex:0];
+/* The n triangles from `first` on of the index buffer ix, or (ix NULL) the n segments, in the color c; the
+ * shading leaves triangles at least the part `low` of it (the shaders' struct C, 32 bytes). */
+static void part(id<MTLRenderCommandEncoder> e, void *ix, uint32_t first, uint32_t n, uint32_t c, float low) {
+  float k[8] = {0}; color(k, c); k[4] = low; [e setFragmentBytes:k length:sizeof k atIndex:0];
   if (n && ix) [e drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:3 * (NSUInteger)n indexType:MTLIndexTypeUInt32
     indexBuffer:(__bridge id<MTLBuffer>)ix indexBufferOffset:12 * (NSUInteger)first];
   else if (n) { [e setVertexBufferOffset:4 * (NSUInteger)first atIndex:1];
@@ -68,14 +69,15 @@ int ideil_r_pass3d_draw(uint32_t mesh, IdeilRTex *t, const float clip[16], const
   id<MTLCommandBuffer> cb = [(__bridge id<MTLCommandQueue>)ideil_m_queue() commandBuffer];
   id<MTLRenderCommandEncoder> e = begin(cb, rp, &u, b, 0); uint32_t to = 0;
   for (size_t i = 0; i < nf; i++) { uint32_t s = word(faces, 3 * i), n = word(faces, 3 * i + 1);
-    part(e, b[1], to, s - to, rgba[1]); part(e, b[1], s, n, word(faces, 3 * i + 2)); to = s + n; }
-  part(e, b[1], to, nt - to, rgba[1]);
+    uint32_t c = word(faces, 3 * i + 2);
+    part(e, b[1], to, s - to, rgba[1], 0.3f); part(e, b[1], s, n, c | 255, (float)(c & 255) / 255.0f); to = s + n; }
+  part(e, b[1], to, nt - to, rgba[1], 0.3f);
   if (ns && width > 0) { edging(e, b);
     for (int i = rgba[3] & 255 ? 1 : 2; i < 3; i++) {  /* the hidden edges (when not transparent), then the visible */
-      [e setDepthStencilState:(__bridge id<MTLDepthStencilState>)ideil_m_state3d(i)]; part(e, NULL, 0, ns, rgba[i == 1 ? 3 : 2]); } }
+      [e setDepthStencilState:(__bridge id<MTLDepthStencilState>)ideil_m_state3d(i)]; part(e, NULL, 0, ns, rgba[i == 1 ? 3 : 2], 0); } }
   if (ne && width > 0) { [e endEncoding]; u.width = width * IDEIL_PASS3D_MARK;  /* the marked edges' own pass: see above */
-    rp.colorAttachments[0].loadAction = MTLLoadActionLoad; e = begin(cb, rp, &u, b, 2); part(e, b[1], 0, nt, 0); edging(e, b);
-    for (size_t i = 0; i < ne; i++) part(e, NULL, word(edges, 3 * i), word(edges, 3 * i + 1), word(edges, 3 * i + 2)); }
+    rp.colorAttachments[0].loadAction = MTLLoadActionLoad; e = begin(cb, rp, &u, b, 2); part(e, b[1], 0, nt, 0, 0); edging(e, b);
+    for (size_t i = 0; i < ne; i++) part(e, NULL, word(edges, 3 * i), word(edges, 3 * i + 1), word(edges, 3 * i + 2), 0); }
   [e endEncoding]; [cb commit]; g_last = cb; return IDEIL_PASS3D_DONE;
 }
 void ideil_r_pass3d_wait(void) { [g_last waitUntilCompleted]; }  /* the last draw done on the GPU */

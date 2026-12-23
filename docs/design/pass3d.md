@@ -153,11 +153,16 @@ faces and edges that are selected or pointed at. The mesh on the GPU knows nothi
 change of the marks costs one draw and no upload.
 
 Every triangle is drawn once. The triangles go to the GPU in the order of the mesh, in parts: a
-marked run in its color, the triangles between the runs in the faces' color, all shaded alike. A
+marked run in its color, the triangles between the runs in the faces' color. A
 second drawing of the marked triangles over the first would meet its own depth, and which of the two
 shows would hang on rounding, pixel by pixel. The order of the mesh is kept, so that where two faces
 share a depth the same one shows with marks and without. For this the runs must come in order, none
 over another; the C side refuses others.
+
+A marked face is shaded less than the others: it keeps at least `Pass3D.markFloor` (0.9) of its
+color, where an unmarked face goes down to 0.3. At 0.3 to 0.7 the orange reads as brown; with no
+shading at all, two marked faces side by side would be one flat shape. The floor travels in the
+alpha byte of the run's color.
 
 Marked edges are three times as wide as the others (`IDEIL_PASS3D_MARK`), and are drawn after them,
 over the thin edge below. To show their whole width on slanted faces and in valleys they need the
