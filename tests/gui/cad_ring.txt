@@ -1,0 +1,61 @@
+# The rings over the CAD view of a sample part: the ring of the right button in the middle and near an
+# edge, a stroke, the ordinary menu of a short click, and the first ring with the arrow keys.
+resize 1300 800 pt
+wait 800
+expect tab = PlateWithHoles.lean
+menu View CAD: Open CAD View to the Side
+expect kind = cad
+expect 60000 cadtext ~ drawn by the GPU's 3D pass
+key Esc
+expect 5000 targets !~ toast.close
+# held in the middle of the view: nothing marked, the name of the ring in the middle
+mouse press @text:[Top] by 20 300 right
+wait 500
+shot ring_view.png
+mouse drag @text:[Top] by 20 230 right
+wait 300
+expect screen ~ Top View
+shot ring_view_top.png
+mouse release @text:[Top] by 20 230 right
+expect camera ~ -1
+wait 300
+shot ring_after.png
+# near the left edge: drawn moved inward
+mouse press @text:[Top] by -90 60 right
+wait 500
+shot ring_edge.png
+mouse drag @text:[Top] by 100 90 right
+wait 300
+shot ring_edge_marked.png
+key Esc
+mouse release @text:[Top] by 100 90 right
+# a short click opens the ordinary menu
+mouse press @text:[Top] by 20 300 right
+mouse release @text:[Top] by 20 300 right
+expect overlay ~ menu
+expect screen ~ Isometric View
+shot ring_menu.png
+key Esc
+expect overlay = none
+# the first ring by command and keys
+key C-S-p
+expect overlay ~ pick
+type Open Ring 1
+key Enter
+wait 400
+expect screen ~ Views
+key Up
+key Right
+wait 200
+expect screen ~ Right View
+shot ring_views.png
+key Enter
+wait 300
+key C-S-p
+expect overlay ~ pick
+type Open Ring 2
+key Enter
+wait 400
+shot ring_selection.png
+key Esc
+quit

@@ -84,6 +84,25 @@ infoWidthPt = 280
     palette to change and save the setting. The first CAD tab starts the reader and the last
     one closing stops it. Only the focused view moves. Metal allows free rotation. With a CPU
     picture the view stays upright and shows the edges while you turn.
+* * `ring1`, `ring2`, `ring3`
+  * the commands of the three rings of a CAD view, which open with Ctrl+Shift and the left, middle
+    or right mouse button. A value is a list of up to eight names with commas between, clockwise
+    from the top, such as `cadTop,cadRight,,cadFit`. A name is the one in the feature list
+    (`cadTop`, `cadDrawLine`). A place without a name stays empty. When a name is of no
+    command, its place is empty and the status says so as the ring opens. Without the key, the
+    ring has its default commands.
+* * `ringRadius`, `ringButtonSize`, `ringDeadZone`, `ringLabelSize`, `ringIconSize`, `ringShadowBlur`
+  * lengths of the rings in points: the radius to the middle of a button (92), the diameter of a
+    button (36), the distance from the press at which a stroke counts (14), the size of the name
+    (12), the size of an icon (18) and the blur of the shadow (8). IDEiL uses the nearest value
+    that fits when a number is too small or too large.
+* * `ringTrack`, `ringBorder`, `ringOpacity`, `ringBackdrop`
+  * the band behind the buttons (1 or 0, the default is 1), the width of the border of a button in
+    points (1), the opacity of a ring in percent (100), and how much the view behind it darkens in
+    percent (0)
+* * `ringDelay`, `ringAppear`
+  * times of the rings in milliseconds: from the press to the ring (160), and how long the ring
+    takes to appear (90). A stroke before the ring shows counts too.
 * * `blueprintAutoRebuild`
   * `on` or `off` for {ref "blueprint-freshness"}[the rebuild of the blueprint on save]. The
     default is on.

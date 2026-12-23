@@ -102,6 +102,8 @@ import LeanTests.MathTypingRegressions
 import LeanTests.MathlibDocs
 import LeanTests.MenuTerminalRegressions
 import LeanTests.MenusMouse
+import LeanTests.Rings
+import LeanTests.RingsMouse
 import LeanTests.MessageCaret
 import LeanTests.MessageCut
 import LeanTests.NativeKeys
@@ -562,6 +564,8 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.CadScene.run ck  -- the CAD scene format: round trips, golden files, each refusal
   LeanTests.Pass3D.run ck  -- the 3D pass on the stub: commands read back, residency, matrices
   LeanTests.CadView.run ck  -- the CAD view: picture, edges, versions, refusals, labels
+  LeanTests.Rings.run ck  -- the rings: strokes, places, icons, drawing, settings
+  LeanTests.RingsMouse.run ck  -- the rings over a CAD view: gestures through the reducer
   LeanTests.CadViewGpu.run ck  -- the CAD view on the 3D pass: one upload, draws, fallbacks, label
   LeanTests.CadFrame.run ck  -- a CAD picture's frame against its pixels; a refused solid
   LeanTests.BundledLibs.run ck  -- the libraries that come with the app: list, folders, rules

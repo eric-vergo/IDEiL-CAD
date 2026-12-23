@@ -5,7 +5,7 @@
 # The runner also checks screenshots, including the changed drawing in both CAD renderers.
 # No GUI lock (background instances).
 # Usage: bash tests/gui/app-flows.sh [out-dir [flow…]]   flows: web lean gesture gate menupick policy staticmath ownsrc noper nodeview figures stats sitemarks replay fresh
-#        mailto infoview chrome image-reopen cad-view cad-gpu cad-controller search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
+#        mailto infoview chrome image-reopen cad-view cad-gpu cad-ring cad-controller search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
 #        recover-nohome saveconflict saveappears lineendings lonecr hotexit hotexit-quit hotexit-newline
 #        saved-verdict system-quit bidi books library launch-elan scaffold (default: all); docs (not in the default:
 #        the built manual and books, APP_FLOWS_DOCS and APP_FLOWS_BOOKS); trust-fsmonitor (not in the default: its
@@ -1204,6 +1204,12 @@ PY
         cad_drawing_changed "$out/cad_view.png" "$out/cad_view_edited.png" 126 160 196 "$out/cad_view_slice.png" \
           "$out/cad_view_iso_preview.png" "$out/cad_view_iso.png" "$out/cad_view_top.png" || fail=1
         rm -rf "$w" "$w/part.run"
+      fi ;;
+    cad-ring)  # the rings over the CAD view: the right button in the middle and near an edge, a stroke, the menu, the keys
+      w="$(mktemp -d /tmp/ideil-app-cad-ring.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
+      printf '%s\n' "$w/part" > "$w/trust"
+      if run cad_ring "$w/part" "IDEIL_ENGINE=off IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" samples/PlateWithHoles.lean; then
+        rm -rf "$w"
       fi ;;
     cad-controller)  # the same cap and button reports, with Metal and with a CPU picture
       for path in gpu cpu; do

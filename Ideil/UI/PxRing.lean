@@ -7,6 +7,7 @@ import Ideil.UI.RingIcons
 import Ideil.UI.Codicon
 import Ideil.UI.Theme
 import Ideil.UI.UiText
+import Ideil.UI.State.Record
 import Ideil.Core.Color
 
 /-!
@@ -26,9 +27,11 @@ it.
 goes to the nearest device pixel.
 -/
 
-namespace Ideil.UI.PxRing
+namespace Ideil.UI
 
 open Ideil.Core Ideil.Term Ideil.UI.Ring
+
+namespace PxRing
 
 /-- What a ring is drawn with. -/
 structure Ctx where
@@ -179,4 +182,33 @@ def masks (x : Ctx) (o : Open) : Array MaskSpec :=
     | some s => ms ++ RingIcons.masks s.icon x.look.iconSize x.dpi
     | none => ms
 
-end Ideil.UI.PxRing
+end PxRing
+
+/-- How the rings look, with the values of the settings. -/
+def State.ringLook (s : State) : Ring.Look := Ring.Look.ofValues s.configSaved.ringLook
+
+namespace PxRing
+
+/-- What the open ring of `s` is drawn with. -/
+def ctx (s : State) : Ctx :=
+  { theme := s.theme, metrics := s.uiMetrics, dpi := (s.pxGeom.map (·.dpi)).getD 100,
+    look := s.ringLook, now := s.nowMs }
+
+/-- The draw ops of the open ring of `s`, over the picture of its CAD view. -/
+def ops (s : State) (_l : Layout) : Array ChromeOp :=
+  match s.ring with
+  | some o => if s.pxGeom.isNone then #[] else draw (ctx s) o
+  | none => #[]
+
+/-- The masks of the open ring for the shell (`IdeilGui.Render.fillMasks`): one `FormulaDraw`
+without ops, nothing without a ring. -/
+def formulaMasks (s : State) (_l : Layout) : Array FormulaDraw :=
+  match s.ring with
+  | some o =>
+    let ms := if s.pxGeom.isNone then #[] else masks (ctx s) o
+    if ms.isEmpty then #[] else #[{ x := 0, y := 0, w := 0, h := 0, masks := ms }]
+  | none => #[]
+
+end PxRing
+
+end Ideil.UI

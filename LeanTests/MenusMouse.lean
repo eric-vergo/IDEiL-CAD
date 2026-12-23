@@ -74,7 +74,8 @@ def ctxItems (isGui : Bool) : Array MenuItem :=
   ContextMenu.forBar isGui ++ ContextMenu.forPalette (some ("t", "k")) ++
   ContextMenu.forStatusFile 0 "/w/a.lean" isGui true ++ ContextMenu.forStatusBranch isGui ++
   ContextMenu.forStatusCheck "c" isGui ++ ContextMenu.forGitHunk 0 isGui ++
-  ContextMenu.forCrumbFile "/w/a.lean" #[] isGui ++ ContextMenu.forStatusPanel isGui
+  ContextMenu.forCrumbFile "/w/a.lean" #[] isGui ++ ContextMenu.forStatusPanel isGui ++
+  ContextMenu.forCad true isGui
 
 private def ctxCommands : Array Command :=
   (ctxItems true ++ ctxItems false).filterMap fun it =>
@@ -114,9 +115,7 @@ def exempt : Array (Command × String) := #[
   (.blueprintScaffold, "palette; it writes a new folder, from the generated site it reads"),
   (.blueprintMigrateComparator, "palette; a refused generation's message line names it"),
   (.changeEol, "palette; the status bar's LF / CRLF item (VS Code has no menu entry for it)"),
-  -- the CAD view's toolbar
-  (.cadFront, "button"), (.cadTop, "button"), (.cadRight, "button"), (.cadIso, "button"),
-  (.cadFit, "button"), (.cadRefresh, "button")]
+  (.cadRing 0, "mouse"), (.cadRing 1, "mouse"), (.cadRing 2, "mouse")]
 
 private def part1 (check : Check) : IO Unit := do
   -- 1. the bar and the tree

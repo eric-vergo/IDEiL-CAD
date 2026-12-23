@@ -24,7 +24,7 @@ namespace Ideil.UI.Cad.Ready
 def select : Bool := false
 
 /-- The rings are complete. -/
-def ring : Bool := false
+def ring : Bool := true
 
 /-- Sketch mode is complete. -/
 def sketch : Bool := false
