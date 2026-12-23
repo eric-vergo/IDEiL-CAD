@@ -188,7 +188,7 @@ def main (args : List String) : IO Unit := do
     | .refused why => why.why.contains "no radius"
     | _ => false
   trial path "boundary" (.ok bad) false fun
-    | .failed why => !why.surfs.isEmpty
+    | .counted _ why => !why.surfs.isEmpty
     | _ => false
   for (name, part) in [("root of -1", cylinder o (vec 0 0 1) (.ext 2 1 (-1))),
       ("root of -1 in a union", solid ∪ ball (vec 9 9 9) (.ext 2 1 (-1)))] do
