@@ -596,7 +596,7 @@ def updateCore (s : State) (e : Event) (fuel : Nat := 1) : State × Array Cmd :=
     | some r => r
     | none =>
     -- the layers of a CAD view, over its picture
-    let s := s.cadPointerLeft m
+    let s := s.cadPointerLeft Command.run m
     match s.cadPointer Command.run m with
     | some r => r
     | none =>

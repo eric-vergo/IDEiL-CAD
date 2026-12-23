@@ -98,7 +98,7 @@ def rangeOf (r : Ideil.Engine.Range) : (Nat × Nat) × (Nat × Nat) :=
 
 /-- The checked links `l` as the view keeps them. -/
 def linksOf (l : Ideil.Engine.Protocol.CadLinks) : Cad.Links :=
-  { sceneHash := l.sceneHash, faces := l.faces,
+  { sceneHash := l.sceneHash, faces := l.faces, made := l.made,
     parts := l.parts.map fun p =>
       { key := p.key, module? := p.module?, range? := p.range?.map rangeOf, parent? := p.parent? } }
 

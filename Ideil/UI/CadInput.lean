@@ -128,13 +128,13 @@ private def cadLeft (s : State) (m : Mouse) : State :=
 /-- The motion `m` for the CAD views that do not get it as the active one: a part that the pointer
 left is no longer under it, and with no button held the view of the other editor group lights the
 part there. The focus stays. -/
-def cadPointerLeft (s : State) (m : Mouse) : State :=
+def cadPointerLeft (run : Command → State → State × Array Cmd) (s : State) (m : Mouse) : State :=
   if m.kind != .drag then s else
   let s := s.cadLeft m
   if !s.otherCur?.any (·.kind.isCad) then s else
   let t := s.swapped.cadLeft m
   if m.button != .none then t.swapped else
-  match t.cadPointer m with
+  match t.cadPointer run m with
   | some (t, _) => { t.swapped with focus := s.focus }
   | none => t.swapped
 

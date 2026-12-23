@@ -30,6 +30,6 @@ def ring : Bool := false
 def sketch : Bool := false
 
 /-- The CAD worker answers which source text made each face. -/
-def links : Bool := false
+def links : Bool := true
 
 end Ideil.UI.Cad.Ready

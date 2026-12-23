@@ -19,7 +19,7 @@ end of it gives no piece.
 ## Main definitions
 
 * `Ideil.UI.Cad.LinkPart`, `Ideil.UI.Cad.Links`: the pieces and the faces they made.
-* `Ideil.UI.Cad.Links.of`, `Ideil.UI.Cad.Links.at`: from a part to its pieces, and back.
+* `Ideil.UI.Cad.Links.sources`, `Ideil.UI.Cad.Links.at`: from a part to its pieces, and back.
 * `Ideil.UI.Cad.Change`, `Ideil.UI.Cad.Links.carried?`: a piece of source told again after an edit.
 
 ## References
@@ -48,8 +48,12 @@ structure Links where
   sceneHash : String := ""
   /-- The pieces. -/
   parts : Array LinkPart := #[]
-  /-- For each face, places in `parts`, the innermost first. -/
+  /-- For each face, places in `parts`: those that made it, then those that the made part went
+  through. -/
   faces : Array (Array Nat) := #[]
+  /-- For each face, how many of its pieces, at the start of its list, made it; `0` when it was made
+  somewhere inside the first. -/
+  made : Array Nat := #[]
   deriving Repr, BEq, Inhabited
 
 /-- True when the piece `i` lies around the piece `j`. A parent has a smaller place than its child,
@@ -64,31 +68,23 @@ def Links.around (l : Links) (i j : Nat) : Bool := Id.run do
       j := k
   return false
 
-/-- Of the pieces `ps`, those with no other of them inside: more than one when two pieces made the
-same face. -/
-def Links.inner (l : Links) (ps : Array Nat) : Array Nat :=
-  ps.filter fun i => !ps.any fun j => i != j && l.around i j
+/-- The pieces that made the face `f`: more than one when parts share it. When all that is known is
+that the face was made somewhere inside a piece, that piece. -/
+def Links.makers (l : Links) (f : Nat) : Array Nat :=
+  (l.faces.getD f #[]).extract 0 (max 1 (l.made.getD f 0))
 
-/-- The innermost pieces that made the face `f`. -/
-def Links.makers (l : Links) (f : Nat) : Array Nat := l.inner (l.faces.getD f #[])
-
-/-- The pieces that made the part `p`, the innermost first: a face's own; for an edge the innermost
-piece that both its faces have in common, or, when there is none, the innermost of each. -/
-def Links.of (l : Links) (s : Shape) (p : Part) : Array Nat :=
+/-- The pieces that made the part `p`, what the view marks in the text for it: a face's makers; for an
+edge a piece that made both its faces, or, when there is none, the first maker of each. -/
+def Links.sources (l : Links) (s : Shape) (p : Part) : Array Nat :=
   match p with
-  | .face f => l.faces.getD f #[]
+  | .face f => l.makers f
   | .edge e =>
-    match (s.edgeParts.getD e {}).faces with
-    | #[a, b] =>
-      let (as, bs) := (l.faces.getD a #[], l.faces.getD b #[])
-      match as.find? bs.contains with
-      | some i => #[i]
-      | none => as.extract 0 1 ++ bs.extract 0 1
-    | #[a] => l.faces.getD a #[]
-    | _ => #[]
-
-/-- The innermost pieces of `Links.of`: what the view marks in the text for the part `p`. -/
-def Links.sources (l : Links) (s : Shape) (p : Part) : Array Nat := l.inner (l.of s p)
+    let own := (s.edgeParts.getD e {}).faces.map l.makers
+    match (own.getD 0 #[]).find? fun i => own.all (·.contains i) with
+    | some i => #[i]
+    | none => own.foldl (fun out ps => match ps[0]? with
+        | some i => if out.contains i then out else out.push i
+        | none => out) #[]
 
 /-- The innermost piece of the view's document at the text position `(line, column)`, its two ends
 included. -/
@@ -118,7 +114,7 @@ def Links.within (l : Links) (s : Shape) (line col : Nat) : Array Part :=
   | some i => (Array.range s.faces.size).filterMap fun f =>
     if (l.faces.getD f #[]).any fun j => j == i || l.around i j then some (.face f) else none
 
-/-- For each face, the key of its innermost piece (`FaceRef.home`). -/
+/-- For each face, the key of its first piece (`FaceRef.home`). -/
 def Links.homes (l : Links) : Array String :=
   l.faces.map fun ps => ((ps[0]?.bind (l.parts[·]?)).map (·.key)).getD ""
 

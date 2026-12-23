@@ -126,7 +126,7 @@ def links (m : Model) (s : Shape) : Links :=
   let holes := m.holes.mapIdx fun i h =>
     ({ key := s!"plate/{i + 2}", parent? := some 0,
        range? := some ((m.holeLine i, 4), (m.holeLine i, 4 + (holeText h).length)) } : LinkPart)
-  { sceneHash := s.sceneHash, parts := #[whole, block] ++ holes,
+  { sceneHash := s.sceneHash, parts := #[whole, block] ++ holes, made := s.faces.map fun _ => 1,
     faces := s.faces.map fun f =>
       if f.surface != "cylinder" then #[1, 0] else
       let x := (s.faceMiddle f).1.x
