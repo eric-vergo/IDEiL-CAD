@@ -161,7 +161,7 @@ def metaFiles : Array (String × String) := #[
   ("cadview/CadView/Cad/Mesh/Face.lean",
     "e554ea93c47ccc706d78ea61a0610d465598765f70ab268400568877b586059f"),
   ("cadview/CadView/Cad/Mesh/Polygon.lean",
-    "04b540e596f4192229104410cb8ac22f361b9682cdd36e97df4f6ab4ab7774da"),
+    "a1bcae943fd8bcb51ccf8701b1407bc736ab35395941850bf2a19ef0ba764ba3"),
   ("cadview/CadView/Cad/Mesh/Surface.lean",
     "d31e271a6cc56c910a3422b95978651a2777868fbc72f7d0ad626efa3b274b13"),
   ("cadview/CadView/Cad/NumberForm.lean",

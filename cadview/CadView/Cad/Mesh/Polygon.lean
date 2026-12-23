@@ -26,6 +26,10 @@ are clipped as a flat triangle only when no other ear is left, and only when the
 between the others: the face then keeps that corner, which an edge of the neighbouring face may
 share.
 
+Where two surfaces touch, a loop passes twice through one place, with two points of the table there.
+When neither a proper nor a flat ear is left, an ear is clipped whose boundary only convex corners
+touch.
+
 ## Main definitions
 
 * `CadView.Cad.Mesh.area2`, `CadView.Cad.Mesh.inside`, `CadView.Cad.Mesh.crosses`.
@@ -156,9 +160,11 @@ def earClip (pts : Array P2) (poly : Array Nat) (eps : Float) :
   let mut fuel := 4 * n * n + 16
   while alive > 3 && fuel > 0 do
     fuel := fuel - 1
-    -- Look round the polygon once for a proper ear, then for a flat one.
+    -- Look round the polygon once for a proper ear, then for a flat one, then for an ear that
+    -- only convex corners touch, as where the loop passes twice through a point.
     let mut found : Option Nat := none
     let mut flat : Option Nat := none
+    let mut touched : Option Nat := none
     let mut b := cur
     for _ in [0:alive] do
       let a := prev[b]!
@@ -169,20 +175,27 @@ def earClip (pts : Array P2) (poly : Array Nat) (eps : Float) :
       if ar > eps then
         -- No other point of the polygon may lie in the ear.
         let mut clear := true
+        let mut free := true
         let mut j := next[c]!
-        while j != a && clear do
+        while j != a && free && (clear || (flat.isNone && touched.isNone)) do
           let ij := poly[j]!
           if ij != ia && ij != ib && ij != ic then
-            if inTriangle pa pb pc pts[ij]! eps then clear := false
+            let pj := pts[ij]!
+            if inTriangle pa pb pc pj eps then
+              clear := false
+              if inTriangle pa pb pc pj 0 &&
+                  cross3 pts[poly[prev[j]!]!]! pj pts[poly[next[j]!]!]! ≤ eps then
+                free := false
           j := next[j]!
         if clear then
           found := some b
           break
+        if free && touched.isNone then touched := some b
       else if ar.abs ≤ eps && flat.isNone && ia != ic &&
           (pb.u - pa.u) * (pc.u - pb.u) + (pb.v - pa.v) * (pc.v - pb.v) > 0 then
         flat := some b
       b := next[b]!
-    match found <|> flat with
+    match found <|> flat <|> touched with
     | none => return none
     | some e =>
       let a := prev[e]!
