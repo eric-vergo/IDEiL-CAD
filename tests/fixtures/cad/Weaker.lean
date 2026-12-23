@@ -553,8 +553,8 @@ def whileToOne : Nat := Id.run do
 /-!
 leancad's constants whose compiled code is not a value that Lean's logic gives it: two `partial`
 definitions of its pictures, which work in floating point, so that a term that reaches them is
-approximate by floating point; no other opaque constant, with `extern`, `implemented_by` or
-without, and none that an initialization sets.
+approximate, and one that reads STEP files back; no other opaque constant, with `extern`,
+`implemented_by` or without, and none that an initialization sets.
 -/
 
 #cad block (vec 0 0 0)
