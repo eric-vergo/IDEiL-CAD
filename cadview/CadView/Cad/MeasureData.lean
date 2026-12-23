@@ -830,6 +830,12 @@ structure Candidate where
   when the recipe is too large. After a failure of the boundary they serve its bounds. -/
   recipe : Option ByteArray
 
+/-- The bytes of the recipe of `v` when leancad can look for bounds on its volume. -/
+def boundable? (result : Bool) (v : Res Solid) : Option ByteArray := do
+  let .ok s := v | none
+  guard (s.no.isNone && (badNumber? s).isNone)
+  recipe? result v
+
 /-- Callback for the ordinary evaluation. Compute both results from one value. -/
 def capture (depth : Nat) (result : Bool) (v : Res Solid) : Candidate :=
   let outcome := measureRes depth v

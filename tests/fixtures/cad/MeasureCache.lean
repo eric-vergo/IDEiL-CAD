@@ -30,12 +30,17 @@ open Lean CadView.Cad CadView.Cad.Measure LeanKernel
 private def key (width : Nat) : MemoKey :=
   { term := mkRawNatLit width, depth := 8, deps := #[] }
 
+/-- `candidateTask` for a computation that gives its candidate alone. -/
+private def wholeTask (s : Session) (k : MemoKey) (start : CoreM (Task (Except String Candidate)))
+    (wait : Nat := 0) : CoreM (Task (Except String Candidate)) :=
+  return (← Measure.candidateTask s k (return ⟨.pure none, ← start⟩) wait).whole
+
 private def sample : Candidate :=
   capture 8 false (.ok (Solid.block (vec 0 0 0) (vec 2 3 4)))
 
 private def probe (s : Session) (k : MemoKey) (hit : Bool) : CoreM Unit := do
   let started ← IO.mkRef false
-  let t ← candidateTask s k do
+  let t ← wholeTask s k do
     started.set true
     return .pure (.ok sample)
   let some (.ok c) ← awaitFor t 60000 | throwError "candidate error"
@@ -43,8 +48,8 @@ private def probe (s : Session) (k : MemoKey) (hit : Bool) : CoreM Unit := do
 
 private def pending (s : Session) : CoreM Unit := do
   let done ← IO.Promise.new (α := Except String Candidate)
-  let first ← candidateTask s (key 1000) (pure (done.resultD (.error "lost")))
-  let next ← candidateTask s (key 1000) (pure (.pure (.error "duplicate start")))
+  let first ← wholeTask s (key 1000) (pure (done.resultD (.error "lost")))
+  let next ← wholeTask s (key 1000) (pure (.pure (.error "duplicate start")))
   done.resolve (.ok sample)
   for t in [first, next] do
     let some (.ok _) ← awaitFor t 60000 | throwError "pending result lost"
@@ -94,7 +99,7 @@ private def command (number : UInt64 := 1) (cancel? : Option IO.CancelToken := n
 /-- The command of `c` can publish no more, by `go`, and its computation ends after that. -/
 private def lasting (what : String) (k : Nat) (c : Command) (go : CoreM Unit) : CoreM Unit := do
   let done ← IO.Promise.new (α := Except String Candidate)
-  let t ← candidateTask c.session (key k) (pure (done.resultD (.error "lost")))
+  let t ← wholeTask c.session (key k) (pure (done.resultD (.error "lost")))
   go
   unless (← c.session.status) == .stale do throwError "{what}: the command can still publish"
   let another ← importModules #[{ module := `CadView.Cad.Command }] {}
@@ -106,7 +111,7 @@ private def lasting (what : String) (k : Nat) (c : Command) (go : CoreM Unit) : 
   probe other (key (k + 1)) false
   probe other { key k with depth := 9 } false
   probe other (key k) true
-  let failed ← candidateTask other (key (k + 2)) (pure (.pure (.error "failed")))
+  let failed ← wholeTask other (key (k + 2)) (pure (.pure (.error "failed")))
   let some (.error _) ← awaitFor failed 60000 | throwError "{what}: no error"
   probe other (key (k + 2)) false
 
@@ -198,7 +203,7 @@ private def guarded (k : MemoKey) (work : Task (Except String Candidate)) :
   let session ← beginSession fun _ _ =>
     return ⟨1, {}, none, fun _ f => do
       unless ← held.isResolved do f (if ← there.get then .ordinary else .stale), none⟩
-  discard <| candidateTask session k (pure work)
+  discard <| wholeTask session k (pure work)
   return (there, held.result?)
 
 /-- The guards that a computation holds. The memo has no place for the key `large`. -/
@@ -227,7 +232,7 @@ private def counted (k large : MemoKey) : CoreM Unit := do
 /-- A command stops waiting. Its host hears of it, once the value or the reason is there. -/
 private def left (k large : MemoKey) : CoreM Unit := do
   let ask (s : Session) (k : MemoKey) (work : Task (Except String Candidate)) (wait : Nat) :=
-    candidateTask s k (pure work) wait
+    wholeTask s k (pure work) wait
   let start (k : MemoKey) : CoreM (IO.Promise (Except String Candidate) × Bool × Task Unit) := do
     let heard ← IO.mkRef (none : Option (Task Unit))
     let s ← beginSession fun _ _ =>
@@ -268,9 +273,9 @@ private def lifetimes : CoreM Unit := do
     let k ← new
     let done ← IO.Promise.new (α := Except String Candidate)
     let ask (s : Session) : CoreM Unit :=
-      discard <| candidateTask s k (pure (done.resultD (.error "lost")))
+      discard <| wholeTask s k (pure (done.resultD (.error "lost")))
     return (ask, do
-      let t ← candidateTask (← command 0).session k (pure (.pure (.error "started again")))
+      let t ← wholeTask (← command 0).session k (pure (.pure (.error "started again")))
       done.resolve (.ok sample)
       let some (.ok _) ← awaitFor t 60000 | throwError "no solid")
   tryOrders "angle" do

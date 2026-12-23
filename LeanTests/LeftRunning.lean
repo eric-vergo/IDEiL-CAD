@@ -116,7 +116,7 @@ structure Desk where
 
 /-- The number of the messages that say that a command did not wait for its solid to the end. -/
 def unfinished (ms : Array String) : Nat :=
-  ms.countP (·.startsWith "leancad has not finished this solid after")
+  ms.countP (·.startsWith "leancad has not finished this solid")
 
 namespace Desk
 
@@ -287,6 +287,24 @@ def itself (check : Check) : IO Unit := do
     d.watch check "the text was saved meanwhile" 3 ["1", "48", "1"]
     d.ended check
 
+/-- The exact volume of a ring is there at once, and its bounds take seconds. They come by
+themselves, under the value, and the value stays. -/
+def bounds (check : Check) : IO Unit := do
+  let ring := "import CadView\nopen LeanKernel Solid\n#cad ring (vec 0 0 0) (vec 0 0 1) 2 (1 / 2)\n"
+  eachDesk "" ring fun d => do
+    let read : IO String := return "\n".intercalate
+      ((← d.eng.diagnostics).map (·.message)).toList
+    let first := "\n".intercalate (← settled d.eng).toList
+    check s!"{d.kind}: the exact volume does not wait for its bounds"
+      (first.contains "volume π² = 9.869604, exact, not proved" &&
+        first.contains "bounds on it are being computed") first
+    let bad ← IO.mkRef (none : Option String)
+    waitCheck check s!"{d.kind}: the bounds come by themselves" (do
+      let now ← read
+      unless now.contains "volume π² = 9.869604, exact, not proved" do bad.modify (·.or (some now))
+      return now.contains "(computed bounds, not proved: 9.8") 90000
+    check s!"{d.kind}: and the value stays until then" (← bad.get).isNone s!"{← bad.get}"
+
 /-- A command waits for a solid that is computed for a command before it. Then the text above it
 changes, the engine starts again, the file gets another import, or the engine another file. -/
 def gone (check : Check) : IO Unit := do
@@ -385,7 +403,7 @@ def program (check : Check) : IO Unit := do
 /-- Every check. -/
 def run (check : Check) : IO Unit := do
   runParts decl_name% check
-    [("engines", engines), ("typed", typed), ("itself", itself), ("gone", gone),
+    [("engines", engines), ("typed", typed), ("itself", itself), ("bounds", bounds), ("gone", gone),
       ("untrusted", untrusted)]
   program check
 

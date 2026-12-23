@@ -192,6 +192,14 @@ private def chargeKey (key : MemoKey) : Charge Unit := do
 
 private abbrev CandidateTask := Task (Except String Candidate)
 
+/-- A computation of a solid: its recipe, for the bounds on its volume, which is there when the term
+is evaluated (`none` when there can be no bounds), and the candidate after it. -/
+structure Computation where
+  /-- The bytes of the recipe (`boundable?`). -/
+  recipe : Task (Option ByteArray)
+  /-- The candidate. -/
+  whole : Task (Except String Candidate)
+
 /-- The command to which a computation belongs while it runs, and `none` when it has ended. The
 computation holds its owner, and with it the function by which the host counts the command. -/
 private abbrev Owner := IO.Ref (Option Session)
@@ -206,7 +214,7 @@ private def Owner.join (o : Owner) (s : Session) : BaseIO Unit := do
     s.lease.whileHeld <| o.modify fun now? => now?.map fun _ => s
 
 private inductive Datum where
-  | pending (key : MemoKey) (id : Nat) (answer : CandidateTask) (owner : Owner) (left : IO.Ref Bool)
+  | pending (key : MemoKey) (id : Nat) (answer : Computation) (owner : Owner) (left : IO.Ref Bool)
   | whole (key : MemoKey) (outcome : ByteArray) (recipe : Option ByteArray)
   | failed (key : MemoKey) (why : String) (took : Nat)
   | angle (key : MemoKey) (rat : Rat) (mark : Exactness)
@@ -314,27 +322,27 @@ owns its queue. No job can replace the result of a newer reservation. The comman
 an ongoing computation whose command is gone (`Owner.join`). The command waits at most `wait`
 milliseconds: a reason that the memo keeps in the place of a value holds for it only when the work
 took as long or longer. -/
-def candidateTask (s : Session) (key : MemoKey) (start : CoreM CandidateTask) (wait : Nat := 0) :
-    CoreM CandidateTask := do
+def candidateTask (s : Session) (key : MemoKey) (start : CoreM Computation) (wait : Nat := 0) :
+    CoreM Computation := do
   let some ref := cache.getState (← getEnv) | start
   let hit ← lookup (some ref) fun
     | .pending k _ t owner _ => if k == key then some (t, some owner) else none
     | .whole k b recipe =>
       if k != key then none else
-        (cachedOutcome? b).map fun o => (Task.pure (.ok ⟨o, recipe⟩), none)
+        (cachedOutcome? b).map fun o => (⟨.pure recipe, .pure (.ok ⟨o, recipe⟩)⟩, none)
     | .failed k why took =>
-      if k == key && wait ≤ took then some (Task.pure (.error why), none) else none
+      if k == key && wait ≤ took then some (⟨.pure none, .pure (.error why)⟩, none) else none
     | _ => none
   if let some (t, owner?) := hit then
     if let some owner := owner? then owner.join s
     return t
   let id ← locked <| nextJob.modifyGet fun n => (n, n + 1)
   let promise ← IO.Promise.new (α := Except String Candidate)
-  let t := promise.resultD (.error "The CAD computation did not finish.")
   let owner : Owner ← IO.mkRef (some s)
   let left ← IO.mkRef false
   let began ← IO.monoMsNow
-  let work ← start
+  let ⟨recipe, work⟩ ← start
+  let t := ⟨recipe, promise.resultD (.error "The CAD computation did not finish.")⟩
   save (some ref) (.pending key id t owner left)
   BaseIO.chainTask (prio := .dedicated) work fun value => do
     finish ref id key left ((← IO.monoMsNow) - began) value

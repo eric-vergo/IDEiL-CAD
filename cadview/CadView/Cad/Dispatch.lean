@@ -173,6 +173,19 @@ def spawnWith {α : Type} (env : Environment) (opts : Options) (decl : Name) (re
     (f : Res Solid → α) : Task (Except String α) :=
   Task.spawn (prio := .dedicated) fun _ => evalWith env opts decl result f
 
+/-- The value of `decl`, a solid as in `evalWith`, computed in a task of its own: first the recipe
+(`Measure.boundable?`), then the measurement (`Measure.capture`), both from one evaluation. -/
+def spawnComputation (env : Environment) (opts : Options) (decl : Name) (result : Bool)
+    (depth : Nat) : BaseIO Measure.Computation := do
+  let recipe ← IO.Promise.new (α := Option ByteArray)
+  let whole ← BaseIO.asTask (prio := .dedicated) do
+    match evalWith env opts decl result id with
+    | .error e => recipe.resolve none; return .error e
+    | .ok v =>
+      recipe.resolve (Measure.boundable? result v)
+      return .ok (Measure.capture depth result v)
+  return { recipe := recipe.resultD none, whole }
+
 /-- The value of the task `t` when it ends within `ms` milliseconds, else `none`. The wait stops
 early, with an exception, when the elaboration is cancelled; the task goes on either way. -/
 def awaitFor {α : Type} (t : Task α) (ms : Nat) (session : Option Measure.Session := none) :
@@ -1094,11 +1107,11 @@ private def elabCadWith (host : Measure.Host) : CommandElab := fun stx => liftTe
     discard <| publish session prior false
     return
   let started ← IO.mkRef false
-  let start : CoreM (Task (Except String Measure.Candidate)) := do
+  let start : CoreM Measure.Computation := do
     started.set true
-    return spawnWith env (← getOptions) decl result (Measure.capture depth result)
+    spawnComputation env (← getOptions) decl result depth
   let key := memoKey env e s depth
-  let task ← Measure.candidateTask session key start (wait := ms)
+  let ⟨recipe, task⟩ ← Measure.candidateTask session key start (wait := ms)
   let began ← IO.monoMsNow
   let limit := min ms 600000
   let deadline := began + limit
@@ -1110,14 +1123,11 @@ private def elabCadWith (host : Measure.Host) : CommandElab := fun stx => liftTe
   let mut job? : Option BoundsJob := none
   if answer.isNone && bounded then
     -- the bounds need the recipe alone, which is there long before a slow boundary is
-    let recipe := spawnWith env (← getOptions) decl result fun
-      | .ok s => if s.no.isSome || (badNumber? s).isSome then none else Measure.recipe? result (.ok s)
-      | .error _ => none
     let left := return deadline - (← IO.monoMsNow)
     let waits := return first - ((← IO.monoMsNow) - began)
     waitUntil session (← waits) do return (← IO.hasFinished task) || (← IO.hasFinished recipe)
     if (← IO.hasFinished recipe) && (← left) > 0 then
-      if let .ok (some bytes) := recipe.get then
+      if let some bytes := recipe.get then
         job? ← startBounds session whole depth deadline limit bytes
     let job := job?
     waitUntil session (← waits) do
@@ -1152,8 +1162,8 @@ private def elabCadWith (host : Measure.Host) : CommandElab := fun stx => liftTe
           command shows the result when it is elaborated again after the computation has ended."
       let after := if waited < first then "yet" else s!"after {first} ms"
       logWarningAt t m!"leancad has not finished this solid {after}\
-        {if comes then ":" else ","} {next} To wait longer: set_option cad.timeout <milliseconds> \
-        in #cad …"
+        {if comes then ":" else ","} {next}{if comes then "" else
+          " To wait longer: set_option cad.timeout <milliseconds> in #cad …"}"
     return
   | some (.error err) => logErrorAt t m!"#cad could not evaluate this solid: {err}"
   | some (.ok c) =>
