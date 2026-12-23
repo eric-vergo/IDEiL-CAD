@@ -816,9 +816,11 @@ solid ends inside the box of its recipe, made a sixteenth larger, and gives no b
   confirmed. While the angles are not measured yet, each call of `degrees` counts so. One more line
   of the message says what this means (`markMeaning`).
 - **That the recipe is the term's.** Lean's kernel checks that the recipe, written as a term from the
-  bytes of the request, equals the term after `#cad` (`Measure.bindRequest`). The measuring program gets those
-  bytes and no others, its answer carries their hash, and the host takes an answer to this attempt
-  alone. The label needs all of this and the host's confirmation of the command. What is not proved: the
+  bytes of the request, equals the term after `#cad` (`Measure.bindRequest`). The measuring program gets
+  those bytes and no others and decodes them with the same function as the check. The host takes only an
+  answer that names this attempt and this build. An answer that is kept is kept under these bytes, and
+  each command has its own check of them. The label needs all of this and the host's confirmation of the
+  command. What is not proved: the
   functions that write and read the bytes, and that `#cad` prints the numbers of that answer.
 - **An exact value outside its bounds** is an error, "The two volumes that leancad computes for this
   solid disagree: …", and no value is shown. An approximate one outside them is not shown, and the area and
