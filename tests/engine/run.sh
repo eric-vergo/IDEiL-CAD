@@ -1412,6 +1412,10 @@ if lane cad || lane cadvalues; then  # the #cad command of the library cadview (
 #                 so does a surface given by hand, one of each kind that leancad does not check or
 #                 measure in full, and none of the six other kinds; surfaces that leancad refuses, and
 #                 surfaces taken out of a solid that leancad made, in a part of their own;
+#   Walls.lean    a solid whose boundary leancad finds and does not measure (a ring cut along its tube): the
+#                 counts of the boundary, also where the number of faces is not told, and the reason; a shell
+#                 whose wall leaves no hollow has a warning at the call, in the term, or at the term when a
+#                 definition makes it, and one with a hollow, or in a branch, has none;
 #   ErasedProofs.lean  terms that rest on sorry or on an axiom of the file through a proof that
 #                 compiled code relies on (a case that cannot happen, an index out of bounds, in the
 #                 term, in a definition, in a theorem, in a Fin value, in a Decidable instance, in a
@@ -1557,6 +1561,7 @@ if lane cad; then
 cad_fixture Weaker "cad: each function of the weakening list, and floating point, make the label approximate; none is left out"
 fi
 cad_fixture VolumeBounds "cad: a reported volume outside its bounds or negative shows an error and no value; a box or a surface given by hand weakens the label"
+cad_fixture Walls "cad: a solid that leancad does not measure shows the counts of its boundary; a shell that leaves no hollow has a warning at its call"
 if lane cad; then
 cad_fixture ErasedProofs "cad: a term that rests on sorry or on an axiom of the file is not evaluated, with an error at the part that brings the proof in"
 fi

@@ -85,7 +85,7 @@ A refusal, boundary failure or contradiction has no presentation. -/
 def Selection.label? (s : Selection) (scanAllows : Bool) : Option Scene.Label :=
   match s.outcome with
   | .measured .. => some (if scanAllows && s.eligible then .exact else .approximate)
-  | .refused .. | .failed .. | .contradicted .. => none
+  | .refused .. | .failed .. | .counted .. | .contradicted .. => none
 
 private def stop (o : Outcome) : Selection := ⟨o, #[], none, false, none, none, false⟩
 
