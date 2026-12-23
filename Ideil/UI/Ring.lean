@@ -152,8 +152,8 @@ def Look.ofValues (vs : Array (String × Nat)) : Look :=
 /-- From the centre to the outer edge of what is drawn, in points. -/
 def Look.outer (k : Look) : Nat := k.ringRadius + (k.buttonSize + 1) / 2 + trackPad
 
-/-- The room for a name in the hub, in points: between the buttons, less 6 points on each side and
-the padding of the pill (`hubPad`). -/
+/-- The room for a name in the hub, in points: between the buttons, less 6 points on each side
+and the padding of the pill. -/
 def Look.hubRoom (k : Look) : Nat :=
   let free := 2 * (k.ringRadius - min k.ringRadius (k.buttonSize / 2 + 6))
   max 10 (free - min free 16)
