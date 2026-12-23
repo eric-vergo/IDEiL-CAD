@@ -24,6 +24,13 @@ shortTitle := "UI.EngineBridge.Ops"
 
 {apiModule Ideil.UI.EngineBridge.Ops}
 
+# Types
+%%%
+tag := "api-Ideil.UI.EngineBridge.Ops-types"
+%%%
+
+{apiDecl Ideil.UI.EngineBridge.DocText}
+
 # Definitions
 %%%
 tag := "api-Ideil.UI.EngineBridge.Ops-defs"
@@ -34,6 +41,14 @@ tag := "api-Ideil.UI.EngineBridge.Ops-defs"
 {apiDecl Ideil.UI.EngineBridge.stateText}
 
 {apiDecl Ideil.UI.EngineBridge.stateTextLater}
+
+{apiDecl Ideil.UI.EngineBridge.DocText.openIn}
+
+{apiDecl Ideil.UI.EngineBridge.DocText.giveTo}
+
+{apiDecl Ideil.UI.EngineBridge.docText}
+
+{apiDecl Ideil.UI.EngineBridge.docTextLater}
 
 {apiDecl Ideil.UI.EngineBridge.runOp}
 

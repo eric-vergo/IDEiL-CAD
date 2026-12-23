@@ -28,8 +28,6 @@ shortTitle := "Project.Links"
 tag := "api-Ideil.Project.Links-defs"
 %%%
 
-{apiDecl Ideil.Project.isLink}
-
 {apiDecl Ideil.Project.linkNote?}
 
 {apiDecl Ideil.Project.importNotFound}

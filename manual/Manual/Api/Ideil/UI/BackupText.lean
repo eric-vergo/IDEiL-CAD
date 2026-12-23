@@ -62,6 +62,12 @@ tag := "api-Ideil.UI.BackupText-defs"
 
 {apiDecl Ideil.UI.Backup.goodAbsPath}
 
+{apiDecl Ideil.UI.Backup.goodPlace}
+
+{apiDecl Ideil.UI.Backup.readPlace}
+
+{apiDecl Ideil.UI.Backup.placeName}
+
 {apiDecl Ideil.UI.Backup.pathTrouble}
 
 {apiDecl Ideil.UI.Backup.maxWriterBytes}
@@ -91,5 +97,7 @@ tag := "api-Ideil.UI.BackupText-defs"
 {apiDecl Ideil.UI.Backup.decode}
 
 {apiDecl Ideil.UI.Backup.headerRoot}
+
+{apiDecl Ideil.UI.Backup.readAt?}
 
 {apiDecl Ideil.UI.Backup.ofText}

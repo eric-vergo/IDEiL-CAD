@@ -94,6 +94,8 @@ tag := "api-Ideil.Core.Document-defs"
 
 {apiDecl Ideil.Core.Document.withFile}
 
+{apiDecl Ideil.Core.Document.nowhere}
+
 {apiDecl Ideil.Core.Document.relativeName}
 
 {apiDecl Ideil.Core.Document.decodeLayout}
