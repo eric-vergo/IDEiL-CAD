@@ -290,6 +290,42 @@ isometric along `(-1, 1, -1)`), keeping its target and `half`; `Camera.fit` cent
 and makes `half` the box's largest half extent across the view, times 1.05. The view sends both
 camera axes to the worker (`pictureWay`).
 
+## From a face to its source
+
+`Req.cadLinks` asks the CAD worker which pieces of the source made each face of a scene. The answer
+(`Ideil.Engine.Protocol.CadLinks`) lists the pieces with their ranges and gives each face a list of
+them: first those that made its surface (`made` says how many), then those that the made part went
+through, the innermost first. For a bore of a plate these are `cylinder …`, the list that holds it,
+`cuts …` and the name `plate` in `#cad plate`. When `made` is `0`, all that is known is that the face
+was made somewhere inside the first piece. The worker answers only for the scene whose hash the request
+names (`Ideil.Engine.LinksAnswer`); a scene of an older version is refused.
+
+The work is `CadView.Cad.Source.links`, in the user's environment:
+
+1. The information trees of the file's commands say which term each piece of text became. Each is
+   looked up in the value of its definition, from the outside in. Two pieces with the same term that
+   nothing around them tells apart are left out.
+2. Each definition of the file that the solid reaches and that makes solids gets a copy in which the
+   value of each piece carries a note (`LeanKernel.Solid.note`, which changes no point). The copy is
+   evaluated once. Unions, cuts and placements keep the notes, so a solid made under a binder, in a
+   list or by recursion shows its piece.
+3. A function of the kernel that builds a new recipe (`filleted`, `shell`), and a function of another
+   module, gets its solids without the notes. A surface of its result that one of those solids has, on
+   the same side, comes from there. Any other belongs to the call; for a function of another module the
+   definition there comes first, with that module's name.
+4. A face belongs to the parts that have its surface on its side. Two blocks on one plane both made
+   the face there. A cutter whose end is flush with a face made none of it.
+
+The copy without its notes must be the recipe that the solid has. A definition that looks at the
+constructors of a solid can see the notes and give another one; then the worker says so and gives no
+links. A definition with `implemented_by` or `extern` is not copied: its faces lead to the call, marked
+as made inside it. A piece written by a macro leads to the use of the macro.
+
+Limits: 4096 pieces, 64 for each face, 20 000 places in the term of one definition, 100 000 notes in one
+evaluation. Past the first and the last two there are no links, and the answer says why. The evaluation
+and the boundary are computed again for the links, so they cost about as much as the scene without its
+triangles. Nothing here changes a label.
+
 ## Labels
 
 Under the picture, the view's rows hold its label, its status, and the worker's words, each
@@ -365,6 +401,9 @@ text it would elaborate (`EngineBridge.guardEmbeddedCad`).
   Both live flows withdraw trust, check the empty view, grant trust and refresh the drawing.
 - `scripts/product-check.sh static --selftest`: the admission of the scene format's modules and the
   refusals around it.
+
+The lane `cadlinks` of `tests/engine/run.sh` (`LeanTests/CadLinks.lean`) asks a worker for the links of
+small documents: a line of sight stands for a click, and the text that the links give is compared.
 
 ## Alternatives not taken
 
