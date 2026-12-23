@@ -34,9 +34,9 @@ open LeanTests.Support (Check cmd evs)
 /-- Why the stand-in refuses a scene. -/
 def refusal : String := "this scene is over its budget"
 
-/-- The opener of the stand-in `w`: each request for a scene is noted in `asked` with its version and
-divisions. It is refused when the divisions are in `refused`, and else answered with the block and
-a message that names the divisions. -/
+/-- The opener of the stand-in `w`: each request for a scene is noted in `asked` with its version
+and divisions. It is refused when the divisions are in `refused`, and else answered with the block
+and a message that names the divisions. -/
 def openerOf (w : Worker) (asked : IO.Ref (Array (Nat × Nat))) (refused : Array Nat) :
     App.CadOpener := fun src v text => do
   let s ← opener w false {} src v text
@@ -69,6 +69,12 @@ def idle (p : Cad.Pane) : Bool := p.listed == some p.version && p.asking.isNone 
 /-- The version and the divisions of the scene shown. -/
 def shown? (s : State) : Option (Nat × Nat) :=
   ((pane? s).bind (·.shownScene?)).map fun sc => (sc.version, sc.divisions)
+
+/-- True if the view has a row for the worker's words, and they hold the refusal (a long text goes
+over several rows). -/
+def tells (s : State) : Bool :=
+  shows (frame s) "CAD worker: " &&
+    ((pane? s).bind RunCad.workerText?).any fun t => (t.splitOn refusal).length > 1
 
 /-- The view opened on the sample, with the requests for scenes. -/
 def opened (refused : Array Nat := #[]) : IO (Shell × IO.Ref (Array (Nat × Nat))) := do
@@ -128,14 +134,15 @@ def refusedScenes (check : Check) : IO Unit := do
   let sh ← pumpTo sh idle
   check "cad load: when the settled scene is refused the coarse one stays, with the reason"
     (shown? sh.st == some (1, Cad.coarseDivisions) && !(pane? sh.st).any (·.outOfDate) &&
-      (edgeLines (frame sh.st)).size == 12 && shows (frame sh.st) refusal &&
-      (← asked.get) == steps.map (1, ·)) s!"{shown? sh.st} {← asked.get}"
+      (edgeLines (frame sh.st)).size == 12 && tells sh.st &&
+      (← asked.get) == steps.map (1, ·))
+    s!"{shown? sh.st} {← asked.get} {(pane? sh.st).bind RunCad.workerText?}"
   App.Cad.closeAll sh
   let (sh, _) ← opened steps
   let sh ← pumpTo sh idle
   check "cad load: a solid without a scene at any resolution shows the reason and no edges"
-    ((shown? sh.st).isNone && (edgeLines (frame sh.st)).isEmpty && shows (frame sh.st) refusal)
-    s!"{shown? sh.st}"
+    ((shown? sh.st).isNone && (edgeLines (frame sh.st)).isEmpty && tells sh.st)
+    s!"{shown? sh.st} {(pane? sh.st).bind RunCad.workerText?}"
   App.Cad.closeAll sh
 
 /-- Runs the checks of this module, reporting each through `check`. -/
