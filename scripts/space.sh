@@ -13,7 +13,8 @@
 #   bash scripts/space.sh selftest
 #
 # gate: check, then every library built, space/SetCases.lean among them, which fails to build when
-#   `#cad` says another thing of a set; then space/axioms.lean, which compares the statements and the
+#   `#cad` says another thing of a set, and all of leancad's proofs, since any file of them can
+#   settle a goal of the page; then space/axioms.lean, which compares the statements and the
 #   definitions behind them with the record space/definitions.txt.
 # marks: the theorems of space/Holds.lean exported with all that they use, down to Lean's axioms, and
 #   the export checked by con-leche and con-ron of the pinned toolchain; the verdicts are written to
@@ -87,7 +88,8 @@ if [ -n "${own:-}" ]; then
     [ "$bad" = 0 ] && echo "space: selftest PASS"
     exit "$bad"
   fi
-  lake_in build SpaceView SpacePage Holds && lake_in env "$bin/lean" --run axioms.lean digests >"$t/digests" ||
+  lake_in build SpaceView SpacePage Holds && lake_in build leancad_proofs/Proofs &&
+    lake_in env "$bin/lean" --run axioms.lean digests >"$t/digests" ||
     exit 1
   printf '# theorem\tdigest of the proof\tchecker\tverdict\n' >"$t/marks"
   # shellcheck disable=SC2046

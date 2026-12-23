@@ -400,7 +400,7 @@ def sponge (check : Check) : IO Unit := withTempDir fun tmp => do
     eng.update 1 (text ++ "\n\n-- typed\n")
     let ms ← settled eng
     check "supervised: the sample of the sponge, typed in while it is measured, has three volumes"
-      (there && ms.size == 3 && (volumes ms).take 2 == ["20", "-7 + 95/12·π"] &&
+      (there && ms.size == 3 && (volumes ms).take 2 == ["20", "-7 + 95/12·π = 17.870942"] &&
         (volumes ms).length == 3) s!"{there} {ms}"
 
 /-! ## 4. The CAD view -/
