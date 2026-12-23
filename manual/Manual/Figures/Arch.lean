@@ -215,6 +215,8 @@ def processes : Array Proc := #[
       "Ideil/Project/BuildVerify.lean:verifySignature"] },
   { name := "cad-measure", kind := "own", note := "started by the library CadView",
     sites := #["CadView/Cad/MeasureParent.lean:run"] },
+  { name := "ps", kind := "own", note := "started by the library CadView",
+    sites := #["CadView/Cad/MeasureParent.lean:memoryOf"] },
   { name := "ln and stat", kind := "own", note := "started by cad-entry",
     sites := #["CadEntry.lean:fill", "CadEntry.lean:checkMode"] },
   { name := "the user's shell", kind := "user",

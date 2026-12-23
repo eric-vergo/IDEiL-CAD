@@ -36,6 +36,8 @@ def classes : Array Class := #[
       ⟨`CadView.Cad.MeasurePin, .str `CadView.Cad.Measure
         ("_aux_CadView_Cad_MeasurePin___elabRules_CadView_Cad_Measure_" ++
           "termCad_measure_identity%_1"), .build, "shasum for the fixed helper at build time"⟩,
+      ⟨`CadView.Cad.MeasureParent, `CadView.Cad.Measure.memoryOf, .own,
+        "/bin/ps for the memory of the staged tool, by the number of that child"⟩,
       ⟨`CadView.Cad.MeasureParent, `CadView.Cad.Measure.exchange, .inner,
         "env -i starts the staged tool only under the live session guard"⟩,
       ⟨`CadView.Cad.MeasureParent, `CadView.Cad.Measure.run, .own,
