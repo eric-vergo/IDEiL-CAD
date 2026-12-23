@@ -69,6 +69,10 @@ until Lake answers. A lookup that continues past its limit of ten minutes tells 
 ("Lake's lookup of this file (lake setup-file) took longer than its 600 s limit"). It also names
 {cmd}[Lean: Restart Engine], which creates the engine again with a new lookup.
 
+You do not have to wait for that limit. {cmd}[Lean: Restart Engine] ends a lookup that still runs
+and starts a new one. When you show a different file, a lookup that took more than 10 s ends, and
+the file that you show gets its engine. Lake looks up the first file again when you come back to it.
+
 The goals come into view while Lean still checks the file, when the check is past the line of the
 cursor. Until Lean gets to the line that you look at, the infoview says `Waiting for Lean…`. It
 does not show goals of an older text. The goals come when the check passes the line. IDEiL asks

@@ -117,8 +117,9 @@ def docTextLater (s : State) : IO DocText :=
   return { text := ← later, readAt? }
 
 /-- Runs `act` in a dedicated background task as the single op in flight. It sets `opBusy`, records
-the start and clears `opError`. The task records an exception in `opError`. At its end, the task
-increments `opEpoch` and clears `opBusy`. The caller checks that no op is in flight.
+the start and clears `opError`. The task records an exception in `opError`, except for an op that
+nobody waits for any more (`endLookup`). At its end, the task increments `opEpoch` and clears
+`opBusy`. The caller checks that no op is in flight.
 
 `onActive := false` is for an op that touches neither the active document nor its engine. An example
 is when the kept engine of a hidden tab gets the text of its tab. It is serialized as each op is,
@@ -128,14 +129,21 @@ def runOp (br : Bridge) (act : Option Engine.Engine → IO Unit) (onActive : Boo
   br.sh.opBusy.set true
   br.sh.opSinceMs.set (← IO.monoMsNow)
   br.sh.opError.set none
+  br.sh.opEnded.set none
   let _ ← IO.asTask (prio := .dedicated) do
     try
       act (← br.sh.engine.get)
     catch e =>
-      br.sh.opError.set (some (toString e))
+      if (← br.sh.opEnded.get).isNone then br.sh.opError.set (some (toString e))
     finally
       if onActive then br.sh.opEpoch.modify (· + 1)
       br.sh.opBusy.set false
+
+/-- Nobody waits for the op in flight any more. If it waits for the answer of Lake before the start
+of an engine, that question ends (within `Project.trustRecheckMs`) and the op makes no engine. An op
+that is past its question goes on. -/
+def endLookup (br : Bridge) (why : String) : IO Unit := do
+  if ← br.sh.opBusy.get then br.sh.opEnded.set (some why)
 
 /-- How engines of `kind` enter the document pool:
 
@@ -271,14 +279,14 @@ def openOp (br : Bridge) (kind : EngineKind) (path : System.FilePath) (t : DocTe
       let (token, settingsGap?) ← settingsReading path
       let (kind, e, info) ← try
           let (e, info) ← createEngine br.cfg kind path (text? := some t.text)
-            (readAt? := t.readAt?)
+            (readAt? := t.readAt?) (ended := br.sh.opEnded.get)
           pure (kind, e, info)
         catch err => do
           -- no worker (not built, not bundled): the embedded engine, said once by `poll`
-          if kind != .supervised then throw err
+          if kind != .supervised || (← br.sh.opEnded.get).isSome then throw err
           br.sh.supervisedFailed.set (some (some (supervisedFallbackMessage (toString err))))
           let (e, info) ← createEngine br.cfg .embedded path (text? := some t.text)
-            (readAt? := t.readAt?)
+            (readAt? := t.readAt?) (ended := br.sh.opEnded.get)
           pure (EngineKind.embedded, e, info)
       -- the engine with its record: the only form of it the bridge keeps or uses
       let (e, guard) ← Guard.wrap (poolSharing kind != some .perProject) br.sh.rev token e
@@ -420,6 +428,7 @@ def new (cfg : Config) (path : System.FilePath) : IO Bridge := do
     opBusy := ← IO.mkRef false
     opSinceMs := ← IO.mkRef 0
     opError := ← IO.mkRef none
+    opEnded := ← IO.mkRef none
     opEpoch := ← IO.mkRef 0
     goalsBusy := ← IO.mkRef false
     goalsAnswer := ← IO.mkRef none
@@ -646,11 +655,11 @@ def stopRefused (br : Bridge) : IO Unit := do
   discard <| Ideil.Project.CadWorker.stopRefused
 
 /-- `Hooks.onRestart` (Ctrl-R, and the end of **Stop Trusting**). It schedules a restart now (`poll`
-runs it when no op is in flight). The restart asks Lake about the file again (`Local.relookup`:
-never a cached answer). It also permits an automatic restart again. What workspace trust now refuses
-stops immediately (`stopRefused`), whatever tab is shown. A tab without an engine is opened as one
-just shown (`onDocSwitched`): trust and the toolchain are asked again. Thus a file whose folder was
-trusted in another window runs again. -/
+runs it when no op is in flight). An op that waits for Lake ends (`endLookup`). The restart asks
+Lake about the file again (`Local.relookup`: never a cached answer). It also permits an automatic
+restart again. What workspace trust now refuses stops immediately (`stopRefused`), whatever tab is
+shown. A tab without an engine is opened as one just shown (`onDocSwitched`): trust and the
+toolchain are asked again. Thus a file whose folder was trusted in another window runs again. -/
 def onRestart (br : Bridge) (s : State) : IO Unit := do
   let now ← IO.monoMsNow
   -- (a tab that was read again a moment ago and has no engine gets a new one from its switch)
@@ -658,6 +667,8 @@ def onRestart (br : Bridge) (s : State) : IO Unit := do
   let opening := !noEngineFor s && (l.noEngine ||
     (l.switchWanted && !(← br.sh.pool.get).contains (← docKey br s.doc.path).toString))
   br.loc.modify fun l => { l with armed := true, restartAt := some now, relookup := true }
+  -- a question to Lake that has no answer yet does not hold up the restart, which asks again
+  endLookup br "Restart Engine"
   stopRefused br
   -- every tab of a folder that trust now refuses says so, shown or not (`publish`)
   br.sh.trustDue.set true

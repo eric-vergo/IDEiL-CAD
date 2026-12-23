@@ -643,7 +643,10 @@ which case it is:
 If, after 10 s, IDEiL still creates the engine itself because the lookup of Lake
 (`lake setup-file`) did not answer, the status detail is `(waiting for Lake's lookup)`. The message
 tells this. A lookup that goes past its limit of ten minutes ends with a warning that names Restart
-Engine. This command creates the engine with a new lookup.
+Engine. This command creates the engine with a new lookup. One operation on an engine runs at a
+time, so a restart and a switch to a different tab wait for this creation. A restart ends its lookup
+immediately, and a switch ends it when it took more than 10 s
+({name Ideil.UI.EngineBridge.endLookup}`EngineBridge.endLookup`).
 
 ## A Worker per Open Document
 %%%

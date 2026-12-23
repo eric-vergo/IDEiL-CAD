@@ -1322,7 +1322,11 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
       loc := { loc with kind := .external, switchWanted := true, switchMsg := importGuardMessage n,
                         label := "" }
       br.loc.set loc
-  -- 0. the active tab changed: open it once no op is in flight
+  -- 0. the active tab changed: open it once no op is in flight. An op that has waited for Lake
+  -- longer than `stallMs` ends: the tab does not wait for the answer about another file, about
+  -- which Lake is asked again when its tab is shown
+  if loc.switchWanted && now ≥ (← br.sh.opSinceMs.get) + stallMs then
+    endLookup br "another file is shown"
   if loc.switchWanted && !(← br.sh.opBusy.get) then
     let epoch ← br.sh.opEpoch.get
     -- the document's kept engine, if the pool has one, and its view state from when it was left
