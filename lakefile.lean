@@ -927,7 +927,9 @@ c_objects objcLean
   | ideil_r_metal_tex_o "ideil_r_metal_tex.m"
   -- the 3D pass's meshes held on the GPU, their indices checked
   | ideil_r_metal_mesh_o "ideil_r_metal_mesh.m"
-  -- the 3D pass's draws: the depth texture, the pipelines, a command buffer each
+  -- the 3D pass's pipelines and depth states, made at its first use
+  | ideil_r_metal_pipe3d_o "ideil_r_metal_pipe3d.m"
+  -- the 3D pass's draws, a command buffer each
   | ideil_r_metal_3d_o "ideil_r_metal_3d.m"
 
 /-- The drawing backend in one static archive, linked into both GUI builds: `c/ideil_r.h` over
@@ -938,7 +940,7 @@ target ideil_r_metal_a pkg : System.FilePath := do
     ← ideil_r_metal_msl_o.fetch,
     ← ideil_r_metal_o.fetch, ← ideil_r_metal_enc_o.fetch, ← ideil_r_metal_read_o.fetch,
     ← ideil_r_metal_tex_o.fetch, ← ideil_r_metal_msl_3d_o.fetch, ← ideil_r_metal_mesh_o.fetch,
-    ← ideil_r_metal_3d_o.fetch]
+    ← ideil_r_metal_pipe3d_o.fetch, ← ideil_r_metal_3d_o.fetch]
   buildStaticLib (pkg.buildDir / "c" / "libideil_r_metal.a") os
 
 -- The process entry and the main-thread job queue (Cocoa needs the main thread, and Lean's runtime

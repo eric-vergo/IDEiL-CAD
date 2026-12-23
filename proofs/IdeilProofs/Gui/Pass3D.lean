@@ -13,15 +13,22 @@ statements are about the words: a float travels as the bits of a 32-bit float, s
 payload and a negative zero come back as the same words.
 
 The encoder writes the bytes that the spec `Cmd.bytes` gives, one command after the other. The
-decoder gives back the commands of those bytes, when the counts of every upload fit their words
-(`Cmd.Fits`). It is not proved that the C side (`c/ideil_gui_pass3d.c`) reads the bytes as
-`decode` does. This agreement is read from the source, and the test program `ideil-pass3d-test`
-draws with the bytes that `encode` writes.
+decoder gives back the commands of those bytes, when the counts of every upload and of every
+draw's spans fit their words (`Cmd.Fits`). It is not proved that the C side
+(`c/ideil_gui_pass3d.c`) reads the bytes as `decode` does. This agreement is read from the source,
+and the test program `ideil-pass3d-test` draws with the bytes that `encode` writes.
+
+The model of the C side's checks (`Model.run`) accepts a draw that is well formed, and a draw that
+it accepts has no span past the mesh.
 
 ## Main statements
 
 * `IdeilProofs.Gui.Pass3D.encode_data`: the bytes of `encode` are those of `Cmd.bytes`, in order.
 * `IdeilProofs.Gui.Pass3D.decode_encode`: `decode` gives back the commands that `encode` wrote.
+* `IdeilProofs.Gui.Pass3D.run_draw_done`: the model accepts a draw whose mesh is held, whose target
+  is a 3D target, whose width is from 0 to 64 and whose spans fit the mesh.
+* `IdeilProofs.Gui.Pass3D.span_le_of_run_draw_done`: every span of an accepted draw ends within the
+  mesh.
 -/
 
 namespace IdeilProofs.Gui.Pass3D
@@ -62,7 +69,7 @@ private theorem putAll_data {α : Type} (f : α → List UInt32) (b : ByteArray)
 /-- `Cmd.put` appends the bytes of `Cmd.bytes`. -/
 private theorem put_data (b : ByteArray) (c : Cmd) :
     (c.put b).data.toList = b.data.toList ++ c.bytes := by
-  cases c <;> simp [Cmd.put, Cmd.bytes, Cmd.words, putWords_data, putAll_data,
+  cases c <;> simp [Cmd.put, Cmd.bytes, Cmd.words, Draw.words, putWords_data, putAll_data,
     foldl_putWord_data]
 
 /-- `Cmd.put` over a list of commands appends their bytes in order. -/
@@ -137,19 +144,32 @@ private theorem readPoint_words (p : Point) (r : List UInt8) :
   rw [readWords_of_length p.words 3 rfl r]
   rfl
 
-/-- A draw has 32 words after its code. -/
-private theorem draw_words_length (d : Draw) : d.words.length = 32 := by
-  simp [Draw.words, Style.words]
+/-- `readSpan` reads back a span. -/
+private theorem readSpan_words (s : Span) (r : List UInt8) :
+    readSpan (s.words.flatMap wordBytes ++ r) = some (s, r) := by
+  unfold readSpan
+  rw [readWords_of_length s.words 3 rfl r]
+  rfl
 
-/-- `Draw.ofWords` makes a draw again from its words. -/
-private theorem ofWords_words (d : Draw) : Draw.ofWords d.words = some d := by
-  obtain ⟨m, t, ⟨c, hc⟩, ⟨n, hn⟩, ⟨cl, f, e, h, w⟩⟩ := d
+/-- A draw has 32 words between its code and the counts of its spans. -/
+private theorem draw_head_length (d : Draw) : d.head.length = 32 := by
+  simp [Draw.head, Style.words]
+
+/-- `Draw.ofWords` makes a draw again from its first words, without its spans. -/
+private theorem ofWords_head (d : Draw) :
+    Draw.ofWords d.head = some { d with faces := #[], edges := #[] } := by
+  obtain ⟨m, t, ⟨c, hc⟩, ⟨n, hn⟩, ⟨cl, f, e, h, w⟩, fs, es⟩ := d
   have hc' : c.toList.length = 16 := by simpa using hc
   have hn' : n.toList.length = 9 := by simpa using hn
   have hd : List.drop 25 (c.toList ++ (n.toList ++ [cl, f, e, h, w])) = [cl, f, e, h, w] := by
     rw [← List.append_assoc]
     exact List.drop_left' (by simp [hc', hn'])
-  simp [Draw.words, Draw.ofWords, Style.words, Vector.toList, hc', hn', hd]
+  simp [Draw.head, Draw.ofWords, Style.words, Vector.toList, hc', hn', hd]
+
+/-- A count below `2 ^ 32` survives its word. -/
+private theorem toNat_toUInt32 (n : Nat) (h : n < UInt32.size) : n.toUInt32.toNat = n := by
+  simp only [Nat.toUInt32]
+  exact Nat.mod_eq_of_lt h
 
 /-- A command of the 3D pass whose counts fit is read back from its bytes. -/
 private theorem decodeOne_bytes (c : Cmd) (hc : c.Fits) (r : List UInt8) :
@@ -157,9 +177,14 @@ private theorem decodeOne_bytes (c : Cmd) (hc : c.Fits) (r : List UInt8) :
   cases c with
   | free id => simp [decodeOne, readCmd, Cmd.bytes, Cmd.words, readWord_wordBytes]
   | draw d =>
-    simp only [decodeOne, Cmd.bytes, Cmd.words, List.flatMap_cons, List.append_assoc,
-      readWord_wordBytes]
-    simp [readCmd, readWords_of_length d.words 32 (draw_words_length d), ofWords_words]
+    obtain ⟨h1, h2⟩ := hc
+    have hf := readMany_flatMap readSpan Span.words readSpan_words d.faces.toList
+    have he := readMany_flatMap readSpan Span.words readSpan_words d.edges.toList
+    simp only [Array.length_toList] at hf he
+    simp only [decodeOne, Cmd.bytes, Cmd.words, Draw.words, List.flatMap_append,
+      List.flatMap_cons, List.flatMap_nil, List.append_nil, List.append_assoc, readWord_wordBytes]
+    simp [readCmd, readWords_of_length d.head 32 (draw_head_length d), ofWords_head,
+      readWord_wordBytes, toNat_toUInt32 _ h1, toNat_toUInt32 _ h2, hf, he]
   | upload id m =>
     obtain ⟨h1, h2, h3, h4⟩ := hc
     have hv := readMany_flatMap readVertex Vertex.words readVertex_words m.verts.toList
@@ -171,11 +196,9 @@ private theorem decodeOne_bytes (c : Cmd) (hc : c.Fits) (r : List UInt8) :
     have hh := fun rest => readWords_of_length [id, m.verts.size.toUInt32, m.tris.size.toUInt32,
       m.points.size.toUInt32, m.segs.size.toUInt32] 5 rfl rest
     simp only [List.flatMap_cons, List.flatMap_nil, List.append_nil, List.append_assoc] at hh
-    have size (n : Nat) (h : n < UInt32.size) : n.toUInt32.toNat = n := by
-      simp only [Nat.toUInt32]
-      exact Nat.mod_eq_of_lt h
     simp only [Array.length_toList] at hv ht hp hs
-    simp [readCmd, readMesh, hh, size _ h1, size _ h2, size _ h3, size _ h4, hv, ht, hp, hs]
+    simp [readCmd, readMesh, hh, toNat_toUInt32 _ h1, toNat_toUInt32 _ h2,
+      toNat_toUInt32 _ h3, toNat_toUInt32 _ h4, hv, ht, hp, hs]
 
 /-- The bytes of a command are not empty (its code comes first). -/
 private theorem bytes_ne_nil (c : Cmd) : ∃ x xs, c.bytes = x :: xs := by
@@ -209,7 +232,8 @@ private theorem length_le_flatMap (cs : List Cmd) :
     omega
 
 /-- For every array of commands `cs` whose uploads have fewer than `2 ^ 32` records in each of
-their arrays (`∀ c ∈ cs, c.Fits`), `decode (encode cs) = some cs`. -/
+their arrays, and whose draws have fewer than `2 ^ 32` spans of each kind (`∀ c ∈ cs, c.Fits`),
+`decode (encode cs) = some cs`. -/
 theorem decode_encode (cs : Array Cmd) (h : ∀ c ∈ cs, c.Fits) :
     decode (encode cs) = some cs := by
   have hs : (encode cs).size = (encode cs).data.toList.length := by
@@ -220,12 +244,59 @@ theorem decode_encode (cs : Array Cmd) (h : ∀ c ∈ cs, c.Fits) :
   simp
 
 /-- The hypothesis of `decode_encode` can be met: an upload of a mesh with one vertex, one triangle,
-two points and one segment fits, and so does every free and every draw. -/
-theorem fits_example (d : Draw) :
+two points and one segment fits, and so does every free and every draw with at most `maxSpans`
+spans of each kind. -/
+theorem fits_example (d : Draw) (hf : d.faces.size ≤ maxSpans) (he : d.edges.size ≤ maxSpans) :
     ∀ c ∈ #[Cmd.upload 1 ⟨#[default], #[default], #[default, default], #[0]⟩, .free 1, .draw d],
       c.Fits := by
   intro c hc
   simp only [List.mem_toArray, List.mem_cons, List.not_mem_nil, or_false] at hc
-  rcases hc with rfl | rfl | rfl <;> simp [Cmd.Fits, UInt32.size]
+  simp only [maxSpans] at hf he
+  rcases hc with rfl | rfl | rfl <;> simp [Cmd.Fits, UInt32.size] <;> omega
+
+/-- A model `st` whose pass is available accepts the draw `d` and stays as it is, when it holds the
+mesh `m` of `d`, the target of `d` is one of its 3D targets, the edge width of `d` is from 0 to 64,
+and the face spans and the edge spans of `d` fit the triangles and the segments of `m`
+(`spansFit`). -/
+theorem run_draw_done (st : Model) (d : Draw) (m : HeldMesh) (hr : st.ready = true)
+    (hm : st.meshes.find? (·.id == d.mesh) = some m) (ht : d.target ∈ st.targets)
+    (hw : Float32.ofBits d.style.width ≥ 0 ∧ Float32.ofBits d.style.width ≤ 64)
+    (hf : spansFit d.faces m.tris = true) (he : spansFit d.edges m.segs = true) :
+    st.run (.draw d) = (.done, st) := by
+  simp [Model.run, hr, hm, ht, hw, hf, he]
+
+/-- Every span of `l` ends at `total` or before, when `spansFrom` accepts them. -/
+private theorem le_of_spansFrom {total : Nat} {l : List Span} {k : Nat}
+    (h : spansFrom total k l = true) : ∀ s ∈ l, s.first.toNat + s.count.toNat ≤ total := by
+  induction l generalizing k with
+  | nil => simp
+  | cons a l ih =>
+    simp only [spansFrom, Bool.and_eq_true, decide_eq_true_eq] at h
+    intro s hs
+    rcases List.mem_cons.mp hs with rfl | hs
+    · exact h.1.2
+    · exact ih h.2 s hs
+
+/-- When the model `st` accepts the draw `d`, it holds a mesh `m` with the id that `d` names, and
+every face span of `d` ends within the triangles of `m` and every edge span within its segments:
+`first + count`, as natural numbers, is at most their number. -/
+theorem span_le_of_run_draw_done (st : Model) (d : Draw) (h : (st.run (.draw d)).1 = .done) :
+    ∃ m ∈ st.meshes, m.id = d.mesh ∧
+      (∀ s ∈ d.faces, s.first.toNat + s.count.toNat ≤ m.tris) ∧
+      ∀ s ∈ d.edges, s.first.toNat + s.count.toNat ≤ m.segs := by
+  simp only [Model.run] at h
+  split at h
+  · simp at h
+  split at h
+  · simp at h
+  rename_i m hm
+  split at h
+  · simp at h
+  rename_i hb
+  simp only [spansFit, Bool.or_eq_true, not_or, Bool.not_eq_true, Bool.not_eq_false',
+    Bool.and_eq_true] at hb
+  refine ⟨m, Array.mem_of_find?_eq_some hm, by simpa using Array.find?_some hm, ?_, ?_⟩
+  · exact fun s hs => le_of_spansFrom hb.1.2.2 s (by simpa using hs)
+  · exact fun s hs => le_of_spansFrom hb.2.2 s (by simpa using hs)
 
 end IdeilProofs.Gui.Pass3D

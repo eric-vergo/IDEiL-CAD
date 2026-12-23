@@ -57,6 +57,17 @@ int ideil_m_mesh(uint32_t id, void *b[4], uint32_t *nt, uint32_t *ns) {
   Mesh *m = find(id); if (!m) return 0;
   memcpy(b, m->b, sizeof m->b); *nt = m->nt; *ns = m->ns; return 1;
 }
+/* For the draw: whether the n spans at p (three words each: first, count, color) can be drawn of a mesh with
+ * `total` triangles or segments: at most IDEIL_PASS3D_SPANS, each from the end of the one before it or later, none
+ * past total. The sums are in 64 bits, so first + count does not wrap (IdeilGui.Pass3D.spansFit). */
+int ideil_m_spans(const void *p, uint32_t n, uint32_t total) {
+  uint64_t end = 0;
+  for (size_t i = 0; n <= IDEIL_PASS3D_SPANS && i < n; i++) {
+    if (at(p, 3 * i) < end) return 0;
+    if ((end = (uint64_t)at(p, 3 * i) + at(p, 3 * i + 1)) > total) return 0;
+  }
+  return n <= IDEIL_PASS3D_SPANS;
+}
 /* A depth texture: its size, the clock at its last use (0: a free slot) and the texture (retained). */
 typedef struct { int w, h; unsigned long use; void *t; } Depth;
 static Depth g_d[IDEIL_PASS3D_DEPTHS]; static unsigned long g_clock;

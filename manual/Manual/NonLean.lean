@@ -387,8 +387,9 @@ file := "GUI-drawing-interface-C-Metal"
   mesh with a depth buffer into a 3D target, which a frame then shows as any texture. It states the
   invariants: the main thread only; each draw committed in a command buffer of its own before the
   frame that shows it; every count and index checked against what is held, and refused when it does
-  not fit; the ownership of the buffers; the units. It names the caps on meshes and bytes, which
-  Lean's residency (IdeilGui.Pass3DMeshes) keeps.
+  not fit; the ownership of the buffers; the units. A draw can give runs of triangles and of
+  segments a color of their own (the marked faces and edges). It names the caps on meshes and
+  bytes, which Lean's residency (IdeilGui.Pass3DMeshes) keeps, and on the runs of a draw.
 
   Why not Lean: C: its callers are C (`c/ideil_gui_pass3d.c`); its implementation is Objective-C.
 
@@ -506,29 +507,43 @@ file := "GUI-drawing-interface-Objective-C-Metal"
   lets the mesh go. Every index is checked against its count, and the sizes against the caps,
   before a buffer is made; a mesh that does not fit is refused and nothing changes. It also keeps
   the depth textures of the draws, one for each of the last 4 target sizes drawn at, so that views
-  of different sizes do not make one at every draw.
+  of different sizes do not make one at every draw. It checks the marked runs of a draw against the
+  mesh's counts, in 64 bits (`ideil_m_spans`).
 
   Why not Lean: Objective-C (ARC): Metal has no C interface.
 
   License: Apache-2.0. The file defines `find`, `at`, `buffer_of`, `let_go`,
-  `ideil_r_pass3d_upload`, `ideil_r_pass3d_free`, `ideil_m_mesh`, `ideil_m_depth`,
+  `ideil_r_pass3d_upload`, `ideil_r_pass3d_free`, `ideil_m_mesh`, `ideil_m_spans`, `ideil_m_depth`,
   `ideil_m_meshes_free`.
 
 : `c/ideil_r_metal_3d.m` (code)
 
-  The draws of the 3D pass (`c/ideil_r_3d.h`): the pipelines and depth states made at the first use
-  (unavailable, said once on stderr, when the shaders do not compile), a depth texture of the
-  target's size (`c/ideil_r_metal_mesh.m` keeps one a size) cleared at every draw and stored after
-  it, and one render pass per draw into a 3D target: the triangles with the depth test and its
-  write, each pushed back by its depth slope times the edge width plus one pixel so that the faces
-  around an edge hide none of its width, then the edges behind the faces blended in the hidden
-  color and the edges in front in the edge color. Each draw is encoded into a command buffer of its
-  own and committed at once on the backend's queue.
+  The draws of the 3D pass (`c/ideil_r_3d.h`): a depth texture of the target's size
+  (`c/ideil_r_metal_mesh.m` keeps one a size) cleared at every draw and stored after it, and a
+  render pass into a 3D target: the triangles with the depth test and its write, each once, in the
+  color of its marked run or of the faces, pushed back by its depth slope times the edge width plus
+  one pixel so that the faces around an edge hide none of its width, then the edges behind the
+  faces blended in the hidden color, the edges in front in the edge color. Marked edges get a
+  second render pass, which keeps the colors, draws the triangles into a cleared depth alone,
+  pushed back for wider edges, and the marked edges in front of them in their own color, so that no
+  other pixel changes. Each draw is encoded into a command buffer of its own and committed at once
+  on the backend's queue.
 
   Why not Lean: Objective-C (ARC): Metal has no C interface.
 
-  License: Apache-2.0. The file defines `ideil_r_pass3d_ready`, `color`, `ideil_r_pass3d_draw`,
+  License: Apache-2.0. The file defines `color`, `word`, `part`, `edging`, `ideil_r_pass3d_draw`,
   `ideil_r_pass3d_wait`, `ideil_r_pass3d_shutdown`.
+
+: `c/ideil_r_metal_pipe3d.m` (code)
+
+  The pipelines and depth states of the 3D pass, made once at its first use from the shaders of
+  `c/ideil_r_metal_msl_3d.c`: the triangles, the edges, and the triangles into the depth alone.
+  When the shaders do not compile the pass is unavailable, which is said once on stderr.
+
+  Why not Lean: Objective-C (ARC): Metal has no C interface.
+
+  License: Apache-2.0. The file defines `ideil_r_pass3d_ready`, `ideil_m_pipe3d`,
+  `ideil_m_state3d`, `ideil_m_pipes3d_free`.
 
 
 # GUI shims (C)
@@ -611,9 +626,9 @@ file := "GUI-shims-C"
   The reader of the commands of the 3D pass that Lean writes (IdeilGui.Pass3D: upload, free, draw),
   which carries them out through `c/ideil_r_3d.h` on the main thread and answers each (done,
   refused, unavailable). A command is read only when all its words are in the bytes, the counts of
-  an upload checked against the bytes left in 64 bits; the reading stops at a command that is not
-  whole or has an unknown code. A draw names its 3D target by its texture id
-  (`c/ideil_gui_imgmem.c`). Lean decides what is uploaded, drawn and freed.
+  an upload and of a draw's marked runs checked against the bytes left in 64 bits; the reading
+  stops at a command that is not whole or has an unknown code. A draw names its 3D target by its
+  texture id (`c/ideil_gui_imgmem.c`). Lean decides what is uploaded, drawn and freed.
 
   Why not Lean: C: Lean's FFI is C, and the backend checks every index and size again.
 
@@ -1472,7 +1487,8 @@ file := "Build-bundle-and-gate-scripts"
   packages of this repository that the table names) against the layer table. It finds upward
   imports, cycles between layers, modules without a layer and forbidden imports of the UI core. It
   finds imports from outside its allowed prefixes in a Lake package of its own that the table marks
-  isolated (sketch/, sketch-proofs/, cadview/). It compares the result with `lean --deps-json`.
+  isolated (sketch/, sketch-proofs/, cadview/), where one library of the package can have a row of
+  its own. It compares the result with `lean --deps-json`.
 
   Why not Lean: Python, not Lean: it is a gate that must run before a build and without a build,
   over plain source text.
