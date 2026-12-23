@@ -36,9 +36,12 @@ structure Record where
   start : Nat
   /-- The offset one past the term's last byte. -/
   stop : Nat
-  /-- True when the term is of type `LeanKernel.Res LeanKernel.Solid`, false when it is of type
-  `LeanKernel.Solid`. -/
+  /-- True when the term is the result of an operation, of type `LeanKernel.Res LeanKernel.Solid`,
+  false when it is of type `LeanKernel.Solid`. -/
   result : Bool
+  /-- True when the term is a loft: of type `LeanKernel.Res LeanKernel.Loft` when `result` is true,
+  else `LeanKernel.Loft`. -/
+  loft : Bool := false
   /-- Why the term is not evaluated, in the words of `#cad`'s error, or `none`: a term that `#cad`
   does not evaluate (its error says why: a proof that rests on `sorry` or another axiom, a scan
   stopped at its budget, a declaration that Lean's kernel does not accept again or that it was not

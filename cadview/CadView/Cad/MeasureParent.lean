@@ -276,11 +276,28 @@ private def patient (wanted : BaseIO Bool) : BaseIO (BaseIO Bool) := do
     since.set (some first)
     return now - first < 2000
 
-/-- Bounds on the volume of the recipe of `bound`, by the verified measuring program for `s`, or in
-this process when `bound` is not given and the recipe is `value`. The work begins when one of the
-places for it is free, takes at most `limit` milliseconds and ends when nobody wants it. -/
-def calculateBounds (s : Session) (bound : Option BoundRequest)
-    (value : LeanKernel.Res LeanKernel.Solid) (limit : Nat) (wanted : BaseIO Bool) : BaseIO (BoundsAnswer) := do
+/-- A question to the verified measuring program whose answer is bounds on a volume. -/
+structure Question where
+  /-- The frame of an attempt. -/
+  frame : Attempt → Option ByteArray
+  /-- The answer in the reply to an attempt. -/
+  read : Attempt → ByteArray → Option BoundsAnswer
+
+/-- The question for the bounds of the recipe that Lean's kernel accepted. -/
+def BoundRequest.question (b : BoundRequest) : Question :=
+  ⟨(boundsFrame? · b.bytes), (boundsReplyOf? · b.request)⟩
+
+/-- The question for the bounds of the loft that Lean's kernel accepted. -/
+def BoundLoft.question (b : BoundLoft) : Question :=
+  ⟨(loftFrame? · b.bytes), (loftReplyOf? · b.request)⟩
+
+/-- Bounds on a volume, by the verified measuring program for `s`, or in this process by `own` when
+there is no question for that program; `own` ends when what it is given says so. The work begins when
+one of the places for it is free, takes at most `limit` milliseconds and ends when nobody wants
+it. -/
+def calculateBounds (s : Session) (ask? : Option Question)
+    (own : BaseIO Bool → BaseIO BoundsAnswer) (limit : Nat) (wanted : BaseIO Bool) :
+    BaseIO BoundsAnswer := do
   let wanted ← patient wanted
   repeat
     unless ← wanted do return .error "the command is gone"
@@ -290,14 +307,12 @@ def calculateBounds (s : Session) (bound : Option BoundRequest)
     IO.sleep 20
   try
     let deadline := (← IO.monoMsNow) + limit
-    match bound with
-    | none =>
-      boundsUntil value do return (← IO.monoMsNow) ≥ deadline || !(← wanted)
-    | some bound =>
+    match ask? with
+    | none => own do return (← IO.monoMsNow) ≥ deadline || !(← wanted)
+    | some ask =>
       let id ← locked <| slot.modifyGet fun (n, busy) => (n, n + 1, busy)
       let a := Attempt.mk id.toUInt64 s.lease.generation deadline.toUInt64
-      let read := boundsReplyOf? a bound.request
-      match ← (run s a (boundsFrame? a bound.bytes) read wanted).toBaseIO with
+      match ← (run s a (ask.frame a) (ask.read a) wanted).toBaseIO with
       | .ok (.ok answer) => return answer
       | .ok (.error why) => return .error why.noBounds
       | .error _ => return .error Failure.unavailable.noBounds

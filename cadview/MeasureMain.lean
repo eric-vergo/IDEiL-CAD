@@ -59,9 +59,11 @@ private def run : IO Unit := do
       -- the bounds found so far are written before the deadline
       let last := a.deadline.toNat - min 1000 (left / 4)
       pure <| boundsReplyFrame? a r (← boundsUntil r.value (do return (← IO.monoMsNow) ≥ last))
-    | none =>
-      let some r := request? body | IO.Process.forceExit 43
-      pure (replyFrame? a r (measure r))
+    | none => match loftRequest? body with
+      | some r => pure (loftReplyFrame? a r (loftBounds r.recipe.loft))
+      | none =>
+        let some r := request? body | IO.Process.forceExit 43
+        pure (replyFrame? a r (measure r))
   let some bytes := answer? | IO.Process.forceExit 47
   if (← IO.monoMsNow) ≥ a.deadline.toNat then IO.Process.forceExit 42
   let output ← IO.getStdout

@@ -450,4 +450,59 @@ def bindRequest (b : Budget) (build : ByteArray) (depth : Nat) (result : Bool) (
   discard <| fuel b
   return ⟨bytes, r, e⟩
 
+/-! ### Lofts -/
+
+private def legQ : Solid.Leg → Expr
+  | .to p => mkApp (mkConst ``Solid.Leg.to) (pairSurdQ p)
+  | .arc c ccw p => mkApp3 (mkConst ``Solid.Leg.arc) (pairSurdQ c) (boolQ ccw) (pairSurdQ p)
+  | .bend c w p => mkApp3 (mkConst ``Solid.Leg.bend) (pairSurdQ c) (surdQ w) (pairSurdQ p)
+
+private def matchingQ : Loft.Matching → Expr
+  | .leastTwist => mkConst ``Loft.Matching.leastTwist
+  | .byDirection => mkConst ``Loft.Matching.byDirection
+  | .inOrder => mkConst ``Loft.Matching.inOrder
+  | .starting l =>
+    mkApp (mkConst ``Loft.Matching.starting) (listQ (mkConst ``Nat) mkRawNatLit l)
+  | .byHand l =>
+    let r := mkConst ``Rat
+    mkApp (mkConst ``Loft.Matching.byHand) (listQ (mkApp (mkConst ``List [0]) r) (listQ r ratQ) l)
+
+private def endQ : Loft.End → Expr
+  | .free => mkConst ``Loft.End.free
+  | .square h => mkApp (mkConst ``Loft.End.square) (ratQ h)
+  | .leaning a h => mkApp2 (mkConst ``Loft.End.leaning) (ratQ a) (ratQ h)
+
+private def loftQ (r : LoftRecipe) : Expr :=
+  let leg := mkConst ``Solid.Leg
+  let outline := fun (s : Loft.Outline) =>
+    mkApp3 (mkConst ``Loft.Outline.mk) (pairSurdQ s.start) (listQ leg legQ s.legs) (ratQ s.height)
+  mkApp5 (mkConst ``Loft.through) (listQ (mkConst ``Loft.Outline) outline r.outlines)
+    (mkConst (if r.skin == .straight then ``Loft.Skin.straight else ``Loft.Skin.smooth))
+    (matchingQ r.matching) (endQ r.below) (endQ r.above)
+
+/-- The type of a call of `LeanKernel.Loft.through`. -/
+def loftType : Expr :=
+  mkApp2 (mkConst ``Except [0, 0]) (mkConst ``Refusal) (mkConst ``Loft)
+
+/-- As `BoundRequest`, for a loft. -/
+structure BoundLoft where
+  private mk ::
+  /-- The immutable bytes used by the kernel check and sent in this attempt. -/
+  bytes : ByteArray
+  /-- The decoded inputs for reply validation. -/
+  request : LoftRequest
+
+/-- Ask Lean's kernel whether the term `e` is the call of `LeanKernel.Loft.through` with the
+arguments in `bytes`. -/
+def bindLoft (b : Budget) (build : ByteArray) (e : Expr) (bytes : ByteArray) :
+    ExceptT Failure CoreM BoundLoft := do
+  if ← b.cut.isSet then
+    Core.checkInterrupted
+    throwThe Failure .timeout
+  let some r := loftRequest? bytes | throwThe Failure .data
+  unless r.build == build do throwThe Failure .data
+  checkEq b loftType e (loftQ r.recipe) .recipe
+  discard <| fuel b
+  return ⟨bytes, r⟩
+
 end CadView.Cad.Measure

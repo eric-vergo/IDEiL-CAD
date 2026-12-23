@@ -124,6 +124,47 @@ def sceneBytesOf (r : Res Solid) (divisions : Nat) : Except String ByteArray := 
   | .ok bytes => return bytes
   | .error e => throw s!"the scene of this solid is not written: {e.text}"
 
+/-- How many steps the drawing of a loft with `pieces` walls and `layers` layers takes along each
+wall and each layer, for `divisions` parts of its longest side. At most about a thousand points go
+around it, and at most about a quarter of the scene format's vertices are used. -/
+def loftSteps (pieces layers divisions : Nat) : Nat :=
+  let around := 1024 / max 1 pieces
+  let all := (Scene.maxVertices / (4 * max 1 (pieces * layers))).sqrt
+  max 1 (min (divisions / 8) (min 32 (min around all)))
+
+/-- The scene of a loft, from leancad's triangles (`LeanKernel.Loft.mesh`): a face for each wall
+between matched corners, then the lower and the upper end, and as edges the outlines and the lines
+along which matched corners go. The scene states no bound on the drawing. -/
+def loftScene (t : Loft) (divisions : Nat) : Scene := Id.run do
+  let pieces := (t.spans[0]?.map (·.size)).getD 0
+  let steps := loftSteps pieces t.weights.size divisions
+  let m := t.mesh steps
+  let mut vertices : Array Float := Array.emptyWithCapacity (6 * m.points.size)
+  for (p, n) in m.points.zip m.normals do
+    vertices := vertices ++ #[p.x, p.y, p.z, n.x, n.y, n.z]
+  let mut parts : Array (Array UInt32) := .replicate (pieces + 2) #[]
+  for ((a, b, c), i) in m.triangles.zipIdx do
+    let part := if i < m.skin then i / (2 * steps) % max 1 pieces
+      else if (m.normals[a]?.map (·.z)).getD 0 < 0 then pieces else pieces + 1
+    parts := parts.modify part (· ++ #[a.toUInt32, b.toUInt32, c.toUInt32])
+  let faces := parts.mapIdx fun i triangles =>
+    { id := i.toUInt32, surface := if i < pieces then "loft" else "plane", triangles : Scene.Face }
+  let edges := m.lines.mapIdx fun i line =>
+    { id := i.toUInt32
+      points := line.foldl (fun a p => ((a.push p.x).push p.y).push p.z) .empty : Scene.Edge }
+  let s : Scene := { vertices := ⟨vertices⟩, faces, edges, message :=
+    "No bound on this drawing is stated; every part is labeled approximate. The lines on the skin \
+      are the outlines of the loft and the ways of their matched corners." }
+  return { s with box := s.tightBox }
+
+/-- The encoded scene of the loft of `r` (`loftScene`), or the reason for refusal. -/
+def loftBytesOf (r : Res Loft) (divisions : Nat) : Except String ByteArray := do
+  let t ← r.mapError (Measure.loftRefused ++ ·.why)
+  if divisions == 0 then throw "invalid requested scene deviation"
+  match Scene.encodeChecked (loftScene t divisions) with
+  | .ok bytes => return bytes
+  | .error e => throw s!"the scene of this loft is not written: {e.text}"
+
 /-- Make the picture of `r`, with its frame and one mark per point of the supplied
 scene. An empty byte array requests a picture without a scene. -/
 def pictureOf (r : Res Solid) (way : Array Float) (size : Nat) (scene : ByteArray := .empty) :
@@ -144,7 +185,8 @@ reasons its error gives, is refused with the words of that error (`CadView.Cad.R
 def recordOf (env : Environment) (decl : Name) : Except String Record :=
   match (records env).find? (·.decl == decl) with
   | some r =>
-    if (env.find? decl).map (·.type) != some (solidType r.result) then
+    let type := if r.loft then loftTypeOf r.result else solidType r.result
+    if (env.find? decl).map (·.type) != some type then
       .error s!"{decl} is not declared as the solid that its #cad record names"
     else if let some why := r.refused? then .error why
     else .ok r
@@ -163,7 +205,8 @@ def scene (env : Environment) (opts : Options) (decl : Name) (divisions : Nat) :
     BaseIO (Except String ByteArray) :=
   return do
     let r ← recordOf env decl
-    let out ← evalWith env opts decl r.result (sceneBytesOf · divisions)
+    let out ← if r.loft then evalLoft env opts decl r.result (loftBytesOf · divisions)
+      else evalWith env opts decl r.result (sceneBytesOf · divisions)
     out
 
 /-- Draw the solid of the recorded command with the camera axes, pixel count
@@ -171,6 +214,7 @@ and scene bytes of the worker request. -/
 def picture (env : Environment) (opts : Options) (decl : Name) (way : Array Float) (size : Nat)
     (scene : ByteArray) : Except String (ByteArray × Array Float × String) := do
   let r ← recordOf env decl
+  if r.loft then throw "there is no ray-cast picture of a loft: its triangles are the drawing"
   let out ← evalWith env opts decl r.result fun s => pictureOf s way size scene
   out
 

@@ -935,10 +935,11 @@ viewport asks for it, in a process that its supervisor can end.
 
 `cad.timeout` (default 30,000 milliseconds) is the limit of the whole command: Lean's check of the
 recipe, the measuring program and the bounds end there, and a check that is cut short gives the
-weaker label. An option in a file changes it for the rest of the file. The measuring program is also
+weaker label. An option in a file changes it for the rest of the file. The check of a value that is
+there gets five seconds at least. The measuring program is also
 stopped when it holds more than 4 GB. leancad's own computation in the process of the file runs in a task
 of its own (dedicated thread). The command waits for it to the same limit, but at most 15 seconds
-in an engine that elaborates it again later. That code cannot be stopped. A solid that takes
+in an engine that elaborates it again later, unless `cad.timeout` is above its default. That code cannot be stopped. A solid that takes
 longer gets a warning at the term, "leancad has not finished this solid after N ms", which says how to
 wait longer (`set_option cad.timeout`). In IDEiL's engines it also says that the solid is still being
 measured and that its number appears by itself (next section). Plain `lean` and the external engine
