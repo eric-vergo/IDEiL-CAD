@@ -1098,9 +1098,9 @@ elaborates the same text again over the same import, from the highest such comma
   computation that a command left gave no value to keep (an evaluation that throws, a result over the
   limit of a reply). The command then shows this reason as its error. A command with a longer wait than
   the computation took starts it again.
-- *The label.* The run that has the value from the memo has the whole of `cad.timeout` for the independent
-  measurement. A solid that needs longer than that is shown as approximate, with the reason. A longer
-  `cad.timeout` gives it the time.
+- *The label.* The run that has the value from the memo has the whole of `cad.timeout`, and five seconds
+  at least, for the independent measurement. A solid that needs longer than that is shown as
+  approximate, with the reason. A longer `cad.timeout` gives it the time.
 - *The cost.* The commands below the solid are elaborated one time more.
 
 Rejected: a number that the command's own task adds to the messages after its end (`Core.logSnapshotTask`).
