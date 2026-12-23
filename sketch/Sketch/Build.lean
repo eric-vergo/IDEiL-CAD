@@ -76,6 +76,12 @@ def constrain (c : Constraint) : Build Unit :=
 /-- Adds a choice. -/
 def choose (c : Choice) : Build Unit := modify fun s => { s with choices := s.choices ++ [c] }
 
+/-- The point `p` goes to `(x, y)` as far as the constraints leave it free (`Sketch.settle`). This
+is not a constraint: it never conflicts, and it changes nothing for a point that the constraints
+fix. -/
+def place (p : Pt) (x y : Surd) : Build Unit :=
+  modify fun s => { s with places := s.places ++ [(p.id, x, y)] }
+
 /-- Adds a point. -/
 def point (name : String) : Build Pt := return ⟨← entity (.point name)⟩
 

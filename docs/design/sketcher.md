@@ -52,6 +52,8 @@ The modules:
 - `Sketch.Plan`: the planner.
 - `Sketch.Solve`: the solver, its checks and its budget.
 - `Sketch.Check` checks proposed values without reading a plan.
+- `Sketch.Place`: the exact solution that the places of a sketch name when it has freedom left.
+- `Sketch.Status`: which entities and constraints are fixed, free or in conflict.
 - `SketchNumeric` supplies the numeric solver and drag interface. It imports `Sketch`.
   The standalone test checks that the exact modules do not import it.
 - `Sketch.Profile`: a solved sketch's closed profile, and the solids made from it.
@@ -74,6 +76,9 @@ holds when its sign is above zero. A choice about a point that its step finds in
 (a line touching a circle, two lines crossing) decides nothing; it holds when its sign is not
 below zero, so that a choice written for a point that comes out on the boundary does not refuse the
 sketch.
+
+A place (`place p x y`) says where a point goes as far as the constraints leave it free. It is no
+constraint: `solve`, `plan`, `check` and `malformed` do not read it ("Places" below).
 
 `solve` checks dimension sizes before planning or taking any exact sign.
 A malformed sketch (an entity naming a place that is not a point, a negative distance, a number not
@@ -196,6 +201,54 @@ Most of the time in the last two goes to solving the strips themselves. The root
 cautious measure, so the budget also refuses some sketches that would solve quickly: the circle of
 the table about strips of 3 corners is refused, since checking that the other corner is on it reads
 8 roots.
+
+## Places
+
+`Sketch.solve` gives a value only when the constraints and choices leave one drawing, and this is
+proved ("What the checker proves over the real numbers"). A sketch with freedom left has many. So its
+places are read by a function of their own, `Sketch.settle`, and `solve` refuses the sketch as
+under-determined whatever its places say. A sketch that `solve` solves has the same solution under
+`settle`.
+
+`settle` runs the planner's steps in exact numbers. When none applies, the first place in the order
+written whose point is not placed yet is used:
+
+- With a known locus the point goes to the nearest point of its first locus, whose constraint is then
+  used up. On a line that is the foot of the perpendicular from the place, which needs no root. Two
+  lines at a distance from a line give two feet: the nearer one that meets the choices is taken, and
+  the first where both are as near. On a circle it is where the ray from the centre through the place
+  leaves the circle, `c + √(r²/|p - c|²)·(p - c)`, one root at most. For a place at the centre itself
+  every point is as near, and the point east of the centre is taken.
+- With no known locus the point goes to its place, both coordinates.
+- When two loci of a point come out as one curve, the point goes to its nearest point on that curve.
+
+Then the steps run again. An earlier place has the say over a later one: in a chain of two bars, the
+first bar's end follows its place and the second bar's end goes as near its own as the first allows.
+A place can also be used too early. If the far end of that chain is placed first and out of reach, no
+position is left for the point between. So a place whose use leads to no solution is put off until
+after the ones that follow it, with at most 64 uses tried in all (`Sketch.Place.maxTries`).
+
+The result is given only when `Sketch.check` accepts the values, within the default budget. They are
+exact and one solution of many. When no use of the places is accepted, the sketch is refused as
+under-determined. Two cases are common: a circle whose radius nothing gives (a radius has no place),
+and a point that the constraints leave one degree of freedom while no locus of it is known, where one
+coordinate of the place would be too little for the steps and both are too much. There the numeric
+fit is what a view can draw, and it is approximate.
+
+## States
+
+`Sketch.status` says of each entity and each constraint whether it is fixed, free or in conflict. The
+places take no part. An entity is fixed when the steps find it, in conflict when a conflicting
+constraint names it, and free otherwise. A constraint is in conflict when it does not hold on the
+values found, when the directions that the others fix rule it out, or when a step that rests on it
+finds no position. This is looked at beside free points as well, where the solver's refusal speaks of
+the free ones only. A constraint that no step needed and that holds repeats the others. Where the one
+left over is implied by an arc, the written constraints about the same points and circles that the
+sketch is solved without are said to repeat instead.
+
+A sketch refused as ambiguous or as not constructible is not in conflict. In the second case the
+points that no step reaches are called free although the constraints may fix them. The refusal gives
+the reason. Degrees of freedom are counted (unknowns less equations), as in the refusal.
 
 ## Out to solids
 
