@@ -58,7 +58,7 @@ def Shape.partName (s : Shape) (p : Part) : String :=
     match (s.edgeParts.getD e {}).faces.toList with
     | [] => "edge"
     | [a] => s!"edge of {short a}"
-    | a :: b :: _ => s!"edge between {short a} and {short b}"
+    | fs => s!"edge between {listText (fs.map short)}"
 
 namespace Pane
 
@@ -110,9 +110,10 @@ def partText? (p : Pane) : Option String := do
   let pointed := match sel.pointed with
     | some q => if sel.shown.contains q then "" else s!"Pointing at: {sh.partName q}"
     | none => ""
+  let cut := if p.gpuShown?.any (·.marksCut) then " Not all marked parts are shown." else ""
   match [sel.note, selected, pointed].filter (!·.isEmpty) with
   | [] => none
-  | ts => some (". ".intercalate ts ++ ".")
+  | ts => some (". ".intercalate ts ++ "." ++ cut)
 
 /-- The box of the parts selected, `none` without one that has points. -/
 def selectionBox? (p : Pane) : Option Box := do

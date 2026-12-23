@@ -60,6 +60,8 @@ def shapeOfSolid (solid : LeanKernel.Solid) (deviation : Float := 0.02) (hash : 
 structure Hole where
   /-- Its place along the plate. -/
   x : Nat
+  /-- Its place across the plate, in halves. -/
+  y : Nat := 2
   /-- The name that the recipe gives it, if any. -/
   name : String := ""
   deriving Inhabited
@@ -77,7 +79,9 @@ namespace Model
 /-- The solid. -/
 def solid (m : Model) : LeanKernel.Solid :=
   cuts (block (vec 0 0 0) (vec (m.length : Rat) 2 (1 / 2)))
-    (m.holes.toList.map fun h => cylinder (vec (h.x : Rat) 1 (-1)) (vec (h.x : Rat) 1 1) (1 / 4))
+    (m.holes.toList.map fun h => 
+      let y : Rat := h.y / 2
+      cylinder (vec (h.x : Rat) y (-1)) (vec (h.x : Rat) y 1) (1 / 4))
 
 /-- The lines before the block. -/
 private def lead : List String :=
@@ -88,7 +92,7 @@ def blockText (m : Model) : String := s!"(block (vec 0 0 0) (vec {m.length} 2 (1
 
 /-- The text that makes a hole. -/
 def holeText (h : Hole) : String :=
-  let t := s!"cylinder (vec {h.x} 1 (-1)) (vec {h.x} 1 1) (1 / 4)"
+  let t := s!"cylinder (vec {h.x} ({h.y} / 2) (-1)) (vec {h.x} ({h.y} / 2) 1) (1 / 4)"
   if h.name.isEmpty then t else s!"({t}).tagged \"{h.name}\""
 
 /-- The source of the part. -/

@@ -143,6 +143,13 @@ def Change.between (old new : String) : Option Change := Id.run do
   for i in [0:short] do
     if a[i]! != b[i]! then break
     p := i + 1
+  -- whole lines put in or taken out: the change starts and ends at the starts of lines
+  let mut same := 0
+  for i in [0:short - p] do
+    if a[a.size - 1 - i]! != b[b.size - 1 - i]! then break
+    same := i + 1
+  if p + same == short then
+    return some { start := (p, 0), oldStop := (a.size - same, 0), newStop := (b.size - same, 0) }
   -- the last line of the shorter text can be a line with more after it in the other
   if p == short then p := p - 1
   let mut q := 0

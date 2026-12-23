@@ -273,7 +273,7 @@ def links : CadLinks :=
     parts := #[{ key := "a", range? := some ⟨⟨0, 4⟩, ⟨0, 5⟩⟩ },
       { key := "a.0", range? := some ⟨⟨9, 0⟩, ⟨9, 1⟩⟩, parent? := some 0 },
       { key := "b", module? := some `Part.B, range? := some ⟨⟨9, 0⟩, ⟨9, 1⟩⟩ }]
-    faces := #[#[1, 0], #[2]] }
+    faces := #[#[1, 0], #[2]], made := #[1, 1] }
 
 /-- A sketch of two points, the segment between them and a circle, with one place. -/
 def sketch : CadSketchData :=

@@ -52,10 +52,10 @@ def followed (check : Check) : IO Unit := do
   let facts := do
     let a ← factsOf two 1
     let wide ← factsOf { two with length := 8 } 1
-    let both ← factsOf { length := 9, holes := #[{ x := 1 }, { x := 3 }, { x := 6 }] } 2
+    let both ← factsOf { length := 9, holes := #[{ x := 1 }, { x := 3 }, { x := 6, y := 1 }] } 2
     let long ← factsOf { two with length := 8 } 2
-    let before ← factsOf { length := 8, holes := #[{ x := 6 }, { x := 1 }, { x := 3 }] } 2
-    let behind ← factsOf { length := 8, holes := #[{ x := 1 }, { x := 3 }, { x := 6 }] } 2
+    let before ← factsOf { length := 8, holes := #[{ x := 6, y := 1 }, { x := 1 }, { x := 3 }] } 2
+    let behind ← factsOf { length := 8, holes := #[{ x := 1 }, { x := 3 }, { x := 6, y := 1 }] } 2
     let gone ← factsOf { two with holes := #[{ x := 1 }] } 2
     let moved ← factsOf { two with holes := #[{ x := 1 }, { x := 2 }] } 2
     return (a, wide, both, long, before, behind, gone, moved)
@@ -116,7 +116,8 @@ def followed (check : Check) : IO Unit := do
 /-- Following by the names and places alone. -/
 def named (check : Check) : IO Unit := do
   let plate (n : Nat) (hs : Array (Nat × String)) (v : Nat) : Except String SceneFacts :=
-    factsOf { length := n, holes := hs.map fun (x, name) => { x, name } } v (linked := false)
+    factsOf { length := n, holes := hs.map fun (x, name) =>
+      { x, name, y := if x == 6 then 1 else 2 } } v (linked := false)
   let facts := do
     let a ← plate 4 #[(1, "left"), (3, "right")] 1
     let b ← plate 8 #[(6, "far"), (4, "right"), (1, "left")] 2
