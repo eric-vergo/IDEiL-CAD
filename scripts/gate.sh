@@ -47,8 +47,9 @@
 #    step, its `census` lane (step engine-census): every symbol of compiled Lean code in the programs
 #    that run `#cad` and the libraries they load is one that the rule of `#cad` weakens or that no
 #    file can declare; and its `cadscan` lane (step engine-cadscan): each rule by which the scan of
-#    `#cad` gives the weaker label or refuses a term, each field of the memo's key, and each place of a number
-#    that leancad's exact arithmetic does not cover, by data alone.
+#    `#cad` gives the weaker label or refuses a term, each field of the memo's key, each place of a number
+#    that leancad's exact arithmetic does not cover, and each function of leancad that rounds or reads a
+#    boundary without an entry in the scan's list, by data alone.
 # 3. Every fast static and documentation check of `qa.sh --quick`, every time (STATIC_STAGES: the
 #    checks and their self-tests, the syncs, doc-check with the builds it reads, feature-coverage,
 #    the API pages, docs-coverage). The proofs (scripts/proofs-check.sh: the sealed build, the
@@ -733,7 +734,7 @@ step engine-census bash -c '"$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" build ideil-en
   ideil ideil-gui ideil-product ideil-gui-product >/dev/null && CAD_CENSUS_ALL=1 ENGINE_LANE=census bash tests/engine/run.sh'
 # the rules of #cad's scan, the key of its memo and the numbers that it refuses, every time (the engine suite's
 # `cadscan` lane): no #cad command runs and no term is evaluated, and a rule, a field or a place of a number that is
-# no longer looked at fails its entry
+# no longer looked at fails its entry; so does a function of leancad that needs an entry in the scan's list and has none
 step engine-cadscan bash -c '"$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" build lean-libs >/dev/null && ENGINE_LANE=cadscan bash tests/engine/run.sh'
 # From here two steps run beside the rest: the proofs, every time (scripts/proofs-check.sh works in a sealed
 # directory of its own and reads no build folder of this checkout; $proofs is kept for the callers that still
