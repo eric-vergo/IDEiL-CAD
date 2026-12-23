@@ -7,6 +7,7 @@ import Proofs.BlockArea
 import Proofs.Blocks
 import Proofs.EdgesRight
 import Proofs.Falsify
+import Proofs.Infinity
 import Proofs.Profiles
 import Proofs.RegularLayer
 import Proofs.RegularPrimitives
@@ -70,6 +71,13 @@ theorem tame (f : Surf) (hf : f.Fit) (hp : f.Proper) : f.Tame :=
 /-- The solid of a recipe is the closure of its interior. -/
 theorem regularClosed (s : Solid) : closure (interior s.regular) = s.regular :=
   Spec.regularClosed_holds s
+
+/-- A recipe that passes the kernel's test of an end has a bounded point set, when its surfaces are
+proper and each part is inside the box that it has. The test takes a part with a box to have an
+end. -/
+theorem bounded (s : Solid) (hf : s.Fit) (hp : s.Proper) (hb : s.Boxed) (h : s.bounded = true) :
+    Bornology.IsBounded s.points :=
+  Spec.boundedPoints_holds s hf hp hb h
 
 /-- The solid of a recipe with a bounded point set is compact. -/
 theorem regularCompact (s : Solid) (h : Bornology.IsBounded s.points) : IsCompact s.regular :=
