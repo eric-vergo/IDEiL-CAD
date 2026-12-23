@@ -178,7 +178,7 @@ def cadWakeAt? (s : State) : Option Nat := do
   let o ← s.ring
   let k := s.ringLook
   if o.centre?.isNone then some (o.dueMs k)
-  else if s.nowMs < o.shownMs + k.appearMs then some (s.nowMs + 8)
+  else if s.nowMs < o.shownMs + k.appearMs then some (min (s.nowMs + 8) (o.shownMs + k.appearMs))
   else none
 
 /-- Opens ring `i` of the user at the pointer, or in the middle of the view when the pointer is

@@ -94,6 +94,9 @@ private def user (check : Check) (s : State) (cx cy : Nat) : IO Unit := do
     s!"{hub p1} {hub p2}"
   check "rings: the shell is told when to come back for it" (p.cadWakeAt? == some 10160)
     s!"{p.cadWakeAt?}"
+  check "rings: while it appears, the shell comes back every 8 ms and at the end of its appearance"
+    (p2.cadWakeAt? == some 10168 && (evs p2 [.tick 10247]).1.cadWakeAt? == some 10250 &&
+      (evs p2 [.tick 10250]).1.cadWakeAt?.isNone) ""
   check "rings: an open ring leaves the picture of the solid"
     (p2.overlay.isNone && (PxCad.gpuViews p2).size == (PxCad.gpuViews s).size) ""
   let slow := (evs p2 [pt s .drag .left cx (cy - 60) chord]).1
