@@ -1,6 +1,6 @@
 21:6-21:17 info: volume 1 + 7/6·π = 4.665191, exact, not proved⏎area 6 + 11/4·π = 14.639380, exact, not proved⏎boundary 6 plane faces, 1 sphere face, 12 edges, 7 vertices: exact, not proved⏎Exact, not proved: closed forms from leancad's exact arithmetic, each with a decimal rounded to 6 places. No proof checks them.
-25:39-25:73 error: leancad refused this part: a cylinder with no radius or no length
-30:6-30:13 error: leancad refused a part of badPart (line 27), ball (vec 0 0 0) 0: a ball with no radius
+25:39-25:73 error: leancad refused this part: a cylinder with no radius or no length: its radius is 1, and it runs from (0, 0, 0) to (0, 0, 0)
+30:6-30:13 error: leancad refused a part of badPart (line 27), ball (vec 0 0 0) 0: a ball with no radius: its radius is 0, and has to be above 0
 32:6-33:59 error: leancad did not build or measure the boundary of this solid: a crossing with no round cylinder in it is not measured. It is about a cone (from (0, 0, 6) along (0, 0, -1/4), tan² = 1/64) and a cone (from (6, 1/4, 0) along (-1/4, 0, 0), tan² = 1/64).
 35:6-35:55 info: volume 1, exact, not proved⏎area 6, exact, not proved⏎boundary 6 plane faces, 12 edges, 8 vertices: exact, not proved⏎Exact, not proved: closed forms from leancad's exact arithmetic, each with a decimal rounded to 6 places. No proof checks them.
 41:6-41:11 warning: Not exact here, so the values of this solid are approximate: leancad writes no exact curve for the crossing of a torus (about (0, 0, 0) along (0, 0, 1/4), 2 and 1/2) and a torus (about (2, 0, 0) along (0, 1/4, 0), 2 and 1/2), so its tracer decides in floating point whether and where they meet.
