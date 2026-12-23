@@ -485,6 +485,7 @@ def checkingTask? (s : Session) (env : Environment) (depth : Nat) (result : Bool
   let wanted : BaseIO Bool := do
     let some now ← owner.get | return false
     now.wanted
+  let wanted ← patient wanted
   let cut ← IO.CancelToken.new
   have : Nonempty (Except Failure BoundRequest) := ⟨.error .origin⟩
   let answer ← IO.Promise.new (α := Except Failure BoundRequest)
@@ -508,11 +509,13 @@ def checkingTask? (s : Session) (env : Environment) (depth : Nat) (result : Bool
       unless mine do IO.sleep 20
     let mut kept := false
     if mine then
-      -- an edit that takes the command away ends the check
+      -- an edit that takes the command away ends the check, and no later command finds it
       let over ← IO.mkRef false
       discard <| BaseIO.asTask (prio := .dedicated) do
         while !(← over.get) do
-          unless ← wanted do cut.set
+          unless ← wanted do
+            drop
+            cut.set
           IO.sleep 50
       let r ← run check
       locked <| checksBusy.modify (· - 1)

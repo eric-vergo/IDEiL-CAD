@@ -263,9 +263,9 @@ def Session.wanted (s : Session) : BaseIO Bool := do
     | none => return true
   s.lease.held
 
--- True until `wanted` has been false for two seconds: after an edit above a command, the same
--- command of the next text can take the computation over.
-private def patient (wanted : BaseIO Bool) : BaseIO (BaseIO Bool) := do
+/-- True until `wanted` has been false for two seconds: after an edit above a command, or when the
+host elaborates a command again, the same command of the next run can take the computation over. -/
+def patient (wanted : BaseIO Bool) : BaseIO (BaseIO Bool) := do
   let since ← IO.mkRef (none : Option Nat)
   return do
     if ← wanted then
