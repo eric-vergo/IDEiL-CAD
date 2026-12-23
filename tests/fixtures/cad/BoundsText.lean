@@ -74,6 +74,11 @@ def wording : IO Unit := do
       text.startsWith s!"volume {valueText l v}\n") "weak"
   require (v.against a == .inside && v.against { a with lo := a.hi, hi := 13 } == .outside &&
     v.against { a with lo := 12, hi := v.iv.lo } != .inside) "against"
+  -- bounds that a limit cut short never take the place of the comparison, and only close ones stand
+  -- without a warning when it did not decide
+  let cut := fun (lo hi : Rat) => Bounds.found { a with lo, hi, reached := false } true
+  require ((cut 100 101).close && !(cut 100 102).close && !(cut (-1000) 3000).close && !(cut 100 101).reached &&
+    (Bounds.found a true).reached && Bounds.running.reached && !(Bounds.none "why").close && !Bounds.off.close) "close"
   -- an approximate volume that does not lie within the bounds is never written, an exact one is an
   -- error, and without bounds the reason stands beside the approximate volume
   let away : Bounds := .found { a with lo := 13, hi := 14 } true
@@ -90,6 +95,14 @@ def wording : IO Unit := do
     require (boundsAloneText b true "why" ==
       s!"volume {a.told}, {boundsLabel about}\nwhy\n{boundsMeaning about}") "about"
   require (boundsLabel .loft == "computed bounds, not proved") "no theorem is about lofts"
+  -- without a comparison a negative value is an error still, and a report without bounds says so
+  let cube := Solid.block (vec 0 0 0) (vec 1 1 1)
+  let m : Measured := { volume := v, area := none, report := default }
+  require ((compareWithBounds cube m noComparison) matches .ok .notCompared &&
+    (compareWithBounds cube { m with volume := .of (-1) } noComparison) matches
+      .error (.negative .volume _ none) &&
+    (compareWithBounds cube m 4) matches .error (.outside ..)) "no comparison"
+  require ((boundsWarning? .notCompared 12).any (·.contains "was not compared with bounds")) "warning"
   -- the word is for the volume of a recipe with confirmed bounds, and for nothing else in a message
   require (boundsAloneText a true "why" == s!"volume {a.told}, {boundsLabel .recipe}\nwhy\n{boundsMeaning .recipe}") "alone"
   for l in [CadView.Scene.Label.exact, .approximate] do
@@ -151,6 +164,8 @@ def main (args : List String) : IO Unit := do
       let some _ := mark? <|> volume?.map toString <|> (if late || weak then some "" else none)
         -- a solid without bounds: it is refused, contradicted, or they are turned off
         | require (!here.isEmpty && here.all fun (_, _, t) => !t.contains " ± ") s!"{here}"
+          require (words.contains "contradicted" ==
+            here.any fun (_, info, t) => !info && t.contains "lies outside the bounds") s!"{here}"
       let [(_, _, text)] := volumes | throw (IO.userError s!"line {i + 1}: {here}")
       let some (lo, hi) := readBounds? text | throw (IO.userError s!"no bounds in {text}")
       require (text.contains (if weak then weakBoundsLabel else boundsLabel .recipe) &&

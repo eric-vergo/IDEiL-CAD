@@ -222,12 +222,15 @@ inductive Failure where
   | reply
   /-- The measuring program needed too much memory. -/
   | memory
+  /-- Lean's check of the recipe goes on, and its answer comes later (`Checking`). -/
+  | checking
   deriving BEq
 
 /-- The limit in raw heartbeats shared by all equality checks of a command. A raw heartbeat is one
-small allocation of Lean's kernel, so this limits its memory too: to about 4 GB at the worst.
+small allocation of Lean's kernel, so this limits its memory too: the checks that were measured
+stopped between 112,000,000 and 183,000,000, with 3 to 5 GB for the whole program.
 Lengths from an angle halved a few times need up to 20,000,000. -/
-def maxFuel : Nat := 40000000
+def maxFuel : Nat := 100000000
 
 /-- A command-local allowance. Use it only on the task that created it. -/
 structure Budget where
@@ -250,8 +253,18 @@ private partial def Budget.watch (deadline : Nat) (cancel? : Option IO.CancelTok
     IO.sleep 20
     Budget.watch deadline cancel? cut done
 
+/-- Do `act` on a thread of its own, with the state of the command. What it adds to that
+is dropped. -/
+def onThread {α : Type} (act : CoreM α) : CoreM α := do
+  let task ← EIO.asTask (prio := .dedicated)
+    ((withCurrHeartbeats act).run' (← readThe Core.Context) (← getThe Core.State))
+  match ← IO.wait task with
+  | .ok r => pure r
+  | .error ex => throw ex
+
 /-- Do `act` with an allowance, started before any of the proposed inputs is decoded or quoted. No
-check goes on after `deadline`, in milliseconds on the monotonic clock. -/
+check goes on after `deadline`, in milliseconds on the monotonic clock. Only on a thread of its own
+(`onThread`): what Lean's kernel did before on the same thread counts too. -/
 def Budget.within {α : Type} (deadline : Nat) (act : Budget → CoreM α) (cap : Nat := maxFuel) :
     CoreM α := do
   let n ← IO.getNumHeartbeats
@@ -261,7 +274,7 @@ def Budget.within {α : Type} (deadline : Nat) (act : Budget → CoreM α) (cap 
     (Budget.watch deadline (← readThe Core.Context).cancelTk? cut done)
   try act ⟨n, ← IO.mkRef n, min cap maxFuel, cut⟩ finally done.set true
 
-/-- As `Budget.within`, with no limit of time. -/
+/-- As `Budget.within`, with no limit of time, for a thread of its own too. -/
 def Budget.start (cap : Nat := maxFuel) : CoreM Budget := do
   let n ← IO.getNumHeartbeats
   let cut ← match (← readThe Core.Context).cancelTk? with
@@ -276,10 +289,12 @@ private def fuel (b : Budget) : Check USize := do
   let n ← IO.getNumHeartbeats
   let prev ← b.last.get
   let left := b.cap - (n - b.first)
-  if n < prev || left == 0 || n + left ≥ USize.size then throwThe Failure .budget
+  if n < prev || left == 0 || left ≥ USize.size then throwThe Failure .budget
   b.last.set n
-  -- (the kernel compares its limit with the count of the whole thread)
-  return (n + left).toUSize
+  -- The kernel has a count of its own for the thread, over all its checks, of only some of the
+  -- allocations: a check stopped at 2.7 to 5.3 times its limit in the count that is read here. So
+  -- all checks have the same limit. (A limit of zero would be none.)
+  return (max 1 (b.cap * 2 / 5)).toUSize
 
 -- Well-founded recursion in leancad's arithmetic on nested radicals has opaque
 -- termination evidence. Expose a bounded number of steps, using the very same

@@ -75,7 +75,7 @@ def outcomeWords : Except Contradiction BoundsCheck → String
   | .error (.negative q v _) => s!"negative {q.words}: {v.val}"
   | .ok (.within lo hi) => s!"within [{lo}, {hi}]"
   | .ok (.undecided lo hi) => s!"undecided against [{lo}, {hi}]"
-  | .ok .noBounds => "no bounds"
+  | .ok .noBounds => "no bounds" | .ok .notCompared => "not compared"
 
 /-- The comparison of the solid `s` at the depth `depth`, with its reported volume changed by
 `change`, in words. -/
@@ -499,3 +499,23 @@ def outsideNamed (v : Rat) : Option (Bool × Bool) :=
 -- that the mark could not be confirmed, not that `degrees` rounds the angle
 def tipped (s : Solid) (cos sin : Surd) : Res Solid := s.turned cos sin
 #cad tipped (block (vec 0 0 0) (vec 3 1 1)) (degrees 22.5).1 (degrees 22.5).2
+
+/-- A ring and a block of volume 216, whose box, given by hand, is elsewhere: leancad measures the
+ring alone. -/
+def halfSeen : Solid := ring (vec 0 0 0) (vec 0 0 1) 3 1 ∪
+  (block (vec 20 0 0) (vec 26 6 6) ∩
+    prim [(.sphere (vec 23 3 3) 20, false)] (some ⟨(100, 100, 100), (101, 101, 101)⟩))
+
+-- bounds that the time limit cuts short can be so wide that they hold the wrong volume, and do not
+-- take the place of the comparison: whatever the limit, no message has a value of the boundary
+open Lean Elab Command in
+run_cmd do
+  for ms in [50, 150, 300, 600, 1500] do
+    let before := (← get).messages
+    modify ({ · with messages := {} })
+    withScope (fun s => { s with opts := cad.timeout.set s.opts ms }) do
+      elabCommand (← `(command| #cad halfSeen))
+    let said ← (← get).messages.toList.mapM (·.data.toString)
+    modify ({ · with messages := before })
+    if said.isEmpty || said.any fun t => (t.splitOn "\n").any (·.startsWith "area ") then
+      throwError "with a limit of {ms} ms: {said}"

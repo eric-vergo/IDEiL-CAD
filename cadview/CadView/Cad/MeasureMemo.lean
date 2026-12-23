@@ -73,8 +73,8 @@ depth of the bounds that the reported volume is compared with. -/
 structure MemoKey where
   /-- The elaborated term. -/
   term : Expr
-  /-- The depth of the bounds on the volume that the result was compared with (`cad.boundsDepth`);
-  `0` for leancad's mark of an angle, which is compared with none. -/
+  /-- The depth of the bounds on the volume that the result was compared with (`cad.boundsDepth`),
+  or `noComparison`; `0` for leancad's mark of an angle, which is compared with none. -/
   depth : Nat
   /-- The constants that the term reaches, with their types and values (`Scan.deps`). -/
   deps : Array Dep
@@ -88,6 +88,14 @@ structure MemoKey where
   code (`Scan.exportedUnder`). -/
   exportedUnder : Array (Name × Name) := #[]
   deriving BEq
+
+private unsafe def sameEnvUnsafe (a b : Environment) : Bool := ptrEq a b
+
+/-- True only if `a` and `b` are the same object. Whoever asks holds both, so neither has the
+address of one that is gone. Two equal environments can give `false`: the caller then does its work
+again. -/
+@[implemented_by sameEnvUnsafe]
+opaque sameEnv (a b : Environment) : Bool
 
 /-- The key of the memo for the term `e` whose scan is `s` in `env`, compared with the bounds at the
 depth `depth`: a result computed while a lemma was in force, or while a definition the term reaches
@@ -424,6 +432,126 @@ def leaveBounds (s : Session) (key : ByteArray) (t : Task BoundsAnswer) : CoreM 
   if runs.isNone then return false
   tell (t.map (sync := true) fun _ => ())
   return true
+
+/-! ### Lean's check of a recipe that outlasts its command
+
+A command does not hold back its number until Lean's kernel has checked that the recipe is the value
+of the term. The check goes on beside it, and the host elaborates the command again when it has
+ended. This is the one answer about a term that a later run takes from an earlier one, so it is kept
+for the very environment object in which the check was made, that before the command, with the term
+and the bytes. The text above the command is then the same run of Lean, and the kernel would be
+asked the same question. Nothing of it goes to the memo of the import. -/
+
+/-- A check by Lean's kernel that the recipe of a command is the value of its term. -/
+structure Checking where
+  /-- The answer. -/
+  bound : Task (Except Failure BoundRequest)
+  /-- Ends when the check has ended, and what follows it. -/
+  ended : Task Unit
+
+private structure Check where
+  id : Nat
+  env : Environment
+  term : Expr
+  bytes : ByteArray
+  limit : Nat
+  work : Checking
+  owner : Owner
+
+private initialize checks : IO.Ref (Array Check) ← IO.mkRef #[]
+
+-- How many checks run, and how many can: each can need a few gigabytes.
+private initialize checksBusy : IO.Ref Nat ← IO.mkRef 0
+private def checksSlots : Nat := 1
+
+-- How many checks wait for a place.
+private initialize checksWaiting : IO.Ref Nat ← IO.mkRef 0
+
+-- How long an answer is kept for the runs that follow, in milliseconds.
+private def checkKept : Nat := 60000
+
+/-- Lean's check that the recipe with the bytes `bytes` is the value of the term `e` in `env`, the
+environment before the command of `s`: the one that runs or has just ended for the same three, or a
+new one. It takes at most `limit` milliseconds from the time when the place for it is free,
+and ends when no document has the command any more. `next` follows a check that accepted the recipe.
+It is `none` when `env` does not have all constants of the term. -/
+def checkingTask? (s : Session) (env : Environment) (depth : Nat) (result : Bool) (e : Expr)
+    (bytes : ByteArray) (limit : Nat) (next : BoundRequest → CoreM Unit) :
+    CoreM (Option Checking) := do
+  unless e.getUsedConstants.all env.contains do return none
+  let hit ← locked do
+    return (← checks.get).find? fun c =>
+      sameEnv c.env env && c.bytes == bytes && limit ≤ c.limit && c.term == e
+  if let some c := hit then
+    c.owner.join s
+    return some c.work
+  let id ← locked <| nextJob.modifyGet fun n => (n, n + 1)
+  let owner : Owner ← IO.mkRef (some s)
+  let wanted : BaseIO Bool := do
+    let some now ← owner.get | return false
+    now.wanted
+  -- the same command elaborated again needs seconds to come to its check: a check whose command
+  -- is gone waits for it, and only shortly when another check needs the place
+  let wanted ← patient wanted do return if (← checksWaiting.get) == 0 then 15000 else 2000
+  let cut ← IO.CancelToken.new
+  have : Nonempty (Except Failure BoundRequest) := ⟨.error .origin⟩
+  let answer ← IO.Promise.new (α := Except Failure BoundRequest)
+  let ended ← IO.Promise.new (α := Unit)
+  let work : Checking := ⟨answer.resultD (.error .origin), ended.resultD ()⟩
+  let drop : BaseIO Unit := locked <| checks.modify (·.filter (·.id != id))
+  locked <| checks.modify (·.push { id, env, term := e, bytes, limit, work, owner })
+  let build := s.lease.build
+  let check (deadline : Nat) : CoreM (Except Failure BoundRequest) :=
+    Budget.within deadline fun fuel =>
+      (bindRequest fuel build depth result e #[] bytes).run
+  let ctx := { (← readThe Core.Context) with cancelTk? := some cut }
+  let state := { (← getThe Core.State) with env }
+  let run {α : Type} (act : CoreM α) : BaseIO (Except Exception α) :=
+    ((withCurrHeartbeats act).run' ctx state).toBaseIO
+  discard <| BaseIO.asTask (prio := .dedicated) do
+    let mut mine := false
+    checksWaiting.modify (· + 1)
+    while (← wanted) && !mine do
+      mine ← locked <| checksBusy.modifyGet fun n =>
+        if n < checksSlots then (true, n + 1) else (false, n)
+      unless mine do IO.sleep 20
+    checksWaiting.modify (· - 1)
+    let mut kept := false
+    if mine then
+      -- an edit that takes the command away ends the check, and no later command finds it
+      let over ← IO.mkRef false
+      let deadline := (← IO.monoMsNow) + limit
+      discard <| BaseIO.asTask (prio := .dedicated) do
+        while !(← over.get) do
+          unless ← wanted do
+            drop
+            cut.set
+          -- the kernel needs seconds to give back the memory of a check that was cut, and nobody
+          -- waits for that (the first answer of a promise stands)
+          if (← IO.monoMsNow) ≥ deadline + 500 && !(← answer.isResolved) then
+            answer.resolve (.error .timeout)
+            ended.resolve ()
+          IO.sleep 50
+      let r ← run (check deadline)
+      locked <| checksBusy.modify (· - 1)
+      if let .ok r := r then
+        kept := true
+        answer.resolve r
+        if let .ok b := r then discard <| run (next b)
+      over.set true
+    unless kept do
+      drop
+      answer.resolve (.error .origin)
+    owner.set none
+    ended.resolve ()
+    if kept then
+      IO.sleep checkKept.toUInt32
+      drop
+  return some work
+
+/-- As `leave`, for the check `c`. -/
+def leaveChecking (s : Session) (c : Checking) : BaseIO Unit := do
+  if let some tell := s.lease.late? then tell c.ended
 
 /-- An evaluation of an angle that runs. -/
 private structure Turn where

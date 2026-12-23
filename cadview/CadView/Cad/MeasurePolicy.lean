@@ -50,12 +50,15 @@ def Failure.words : Failure → String
   | .origin => "The compiler could not confirm the origin of the CAD command."
   | .unavailable => "The verified CAD measuring program was unavailable."
   | .data => "The CAD command could not encode or read the recipe within its data limits."
-  | .budget => "Lean reached a resource limit while checking the CAD inputs."
+  | .budget => "The numbers are computed, and Lean could not confirm within its memory limit \
+      that they belong to this term. Nothing in the file has to be changed for this."
   | .recipe => "Lean could not confirm that this recipe is the value of the term."
   | .angle i => s!"Lean could not confirm the value of CAD angle {i + 1}."
-  | .timeout => "The CAD measuring program or Lean's check of its inputs did not finish within \
-      the time limit."
+  | .timeout => "The numbers are computed, and Lean could not confirm within the time limit \
+      that they belong to this term. Nothing in the file has to be changed for this."
   | .memory => "The CAD measuring program needed more memory than #cad gives it."
+  | .checking => "Lean still checks that the recipe is the value of the term. When that has ended, \
+      this message changes by itself."
   | .reply => "The CAD command did not receive a complete, comparable report for these inputs."
 
 /-- The report to render, before the host checks that publication is still allowed. -/
