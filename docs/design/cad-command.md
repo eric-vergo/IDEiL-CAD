@@ -77,14 +77,15 @@ error at the term that names its type.
   surface or a refused part hold single exact numbers, whose text (`LeanKernel.Surd.toString`)
   stands for the number.
 - **A refusal.** An error at the smallest part of the term whose own value leancad refuses:
-  "leancad refused this part: a cylinder with no radius or no length". The parts are the subterms
+  "leancad refused this part: a cylinder with no radius or no length: its radius is 1, and it runs
+  from (0, 0, 0) to (0, 0, 0)". The parts are the subterms
   that the elaborator gave a place in the source (its information trees) and that are closed solids.
   They are searched from the outside in: the first refused part directly inside a refused part is
   searched again, until no part inside is refused. A refused part that is a use of a definition
   outside leancad and Lean's library is looked at one level down: the definition's body is unfolded
   once and searched in the same way by its terms, and the message names the refused part of it and
   the definition's line: "leancad refused a part of badPart (line 27), ball (vec 0 0 0) 0: a ball
-  with no radius". A part's own refusal (`LeanKernel.Solid.no`) builds no boundary, but a part that
+  with no radius: its radius is 0, and has to be above 0". A part's own refusal (`LeanKernel.Solid.no`) builds no boundary, but a part that
   is the result of an operation (a round, a chamfer) runs that operation, which can build one (see
   "Cost").
 - **A term that rests on `sorry` or an axiom.** An error at each part that brings such a proof

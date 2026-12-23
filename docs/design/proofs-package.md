@@ -99,7 +99,9 @@ Which definitions a theorem may be about is constrained in four ways:
     `CadAnswer.entryModules` (`CadView.Cad.View`, `CadView.Cad.Source`, `SketchView.View`), with exactly
     the type the caller states. The separate compiler plugins evaluate the candidate
     solid, result or loft and its eligible angle marks (`CadView.Cad.evalWith`, `CadView.Cad.evalLoft`,
-    `CadView.Cad.evalBuilt`, `CadView.Cad.evalRecipe` and `CadView.Cad.evalMark`). The engine installs the callback with
+    `CadView.Cad.evalBuilt`, `CadView.Cad.evalRecipe` and `CadView.Cad.evalMark`), and note which source
+    text made a solid (`CadView.Cad.Source.noteOne`, an `opaque` to the kernel that puts an entry on a list
+    and gives the solid with a note). The engine installs the callback with
     `Ideil.Engine.Embedded.CadHost.install` before loading project plugins.
     No theorem may reach any of them (`replacedBy?`). `samePtr` keeps its deliberately different compiled
     value: nothing a theorem reaches may use it, and its pointer comparison is pinned;

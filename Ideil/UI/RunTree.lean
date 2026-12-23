@@ -245,12 +245,19 @@ def quickOpenRescan (s : State) (q : QuickPickState) : State × Array Cmd :=
 
 /-! ### Shell answers -/
 
+/-- True if a restore of a text that was read at `readAt?` would lose unsaved changes of the active
+tab: the tab holds a change (`EditorDoc.holdsChange`), and its text was read at another place, so no
+undo step leads back to it (`restoreRecovery`). -/
+def restoreLoses (s : State) (readAt? : Option System.FilePath) : Bool :=
+  s.doc.readAt != readAt? && s.cur.holdsChange
+
 /-- Restore the copy in one edit, including physical separators. When the copy has no view
 metadata, retain the tab's EOF convention where possible and infer the insertion preference
 from the copy. Never replace a failed read or a read-only buffer. The tab records the place
 `readAt?` of the text of the copy, which workspace trust asks about (`Document.readAt`). When that
 is another place, the undo history is removed: an undo would bring the text before back with the
-place of the copy. -/
+place of the copy. A tab with unsaved changes then keeps its text (`restoreLoses`), and the message
+says what to do first. -/
 def restoreRecovery (s : State) (p : System.FilePath) (t : Option String)
     (view : Option (Bool × Bool) := none) (readAt? : Option System.FilePath := s.doc.readAt) :
     State × Array Cmd :=
@@ -267,6 +274,10 @@ def restoreRecovery (s : State) (p : System.FilePath) (t : Option String)
     if x.agrees s.cur.layout && x.crlf == s.doc.crlf then
       s.say s!"The recovery copy of {name} matches the buffer"
     else if s.readOnly then s.say State.readOnlyMessage
+    else if s.restoreLoses readAt? then
+      (s.withMessageShort s!"Not restored: {name} has unsaved changes that Undo could not bring \
+        back. Save it or close it without saving, then restore"
+        s!"Not restored: save {name} or close it without saving first", #[])
     else
       let nb := Buffer.ofLines x.lines
       let (s', cs) := s.edit (fun _ => nb.setCursor (nb.clamp s.buf.cur)) .other

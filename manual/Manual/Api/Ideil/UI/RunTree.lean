@@ -70,6 +70,8 @@ tag := "api-Ideil.UI.RunTree-defs"
 
 {apiDecl Ideil.UI.State.quickOpenRescan}
 
+{apiDecl Ideil.UI.State.restoreLoses}
+
 {apiDecl Ideil.UI.State.restoreRecovery}
 
 {apiDecl Ideil.UI.State.appMsg}

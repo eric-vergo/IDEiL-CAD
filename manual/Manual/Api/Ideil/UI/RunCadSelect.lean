@@ -28,10 +28,38 @@ shortTitle := "UI.RunCadSelect"
 tag := "api-Ideil.UI.RunCadSelect-defs"
 %%%
 
+{apiDecl Ideil.UI.RunCadSelect.clickReach}
+
+{apiDecl Ideil.UI.RunCadSelect.ranges}
+
+{apiDecl Ideil.UI.RunCadSelect.rowsAbove}
+
+{apiDecl Ideil.UI.Cad.sourceBg}
+
+{apiDecl Ideil.UI.State.cadSpans}
+
+{apiDecl Ideil.UI.State.cadShowSource}
+
+{apiDecl Ideil.UI.State.cadSelect}
+
+{apiDecl Ideil.UI.State.cadUnselect}
+
+{apiDecl Ideil.UI.State.cadHits}
+
 {apiDecl Ideil.UI.State.cadSelectMouse}
+
+{apiDecl Ideil.UI.State.cadSelectNext}
+
+{apiDecl Ideil.UI.State.cadRevealSource}
+
+{apiDecl Ideil.UI.State.cadRevealInView}
+
+{apiDecl Ideil.UI.State.cadFitSelection}
 
 {apiDecl Ideil.UI.State.cadSelectKey}
 
-{apiDecl Ideil.UI.State.cadSpans}
+{apiDecl Ideil.UI.State.cadFollowGroup}
+
+{apiDecl Ideil.UI.State.cadFollow}
 
 {apiDecl Ideil.UI.RunCadSelect.handle}

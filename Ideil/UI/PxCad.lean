@@ -47,11 +47,14 @@ def overlay (p : Cad.Pane) (g : Cad.Pane.Geom) (c : Color) : Array ChromeOp :=
   (p.segments g).flatMap fun run =>
     run.map fun (x0, y0, x1, y1) => ChromeOp.line x0 y0 x1 y1 c 1 a
 
+/-- True when the active tab of `s` is a CAD view that is drawn in pixels, with nothing over it. -/
+def shows (s : State) (l : Layout) : Bool :=
+  s.isGui && !l.tooSmall && s.overlay.isNone && s.mode == .normal && s.cur.kind.isCad
+
 /-- The lines, the selection and the sketch of the CAD view of the state `s` (its active tab), empty
 for another tab kind, under an overlay or the key reference, and without pixel chrome. -/
 def groupOps (s : State) (l : Layout) : Array ChromeOp :=
-  if !s.isGui || l.tooSmall || s.overlay.isSome || s.mode != .normal || !s.cur.kind.isCad then #[]
-  else
+  if !shows s l then #[] else
   match RunCad.geom? l s.cur.cad with
   | some g => overlay s.cur.cad g s.theme.editor.fg ++ PxCadSelect.ops s l ++ PxSketch.ops s l
   | none => #[]
@@ -61,6 +64,15 @@ def ops (s : State) (l : Layout := layout s) : Array ChromeOp :=
   groupOps s l ++
     (if l.splitBorder.isEmpty then #[] else let s2 := s.inactiveLook; groupOps s2 (layout s2)) ++
     (if s.ring.isSome then PxRing.ops s l else #[])
+
+/-- The masks of the icons over the CAD views of both editor groups, for the shell: one
+`FormulaDraw` without ops, nothing without a sketch. -/
+def formulaMasks (s : State) (l : Layout := layout s) : Array FormulaDraw :=
+  let group (s : State) (l : Layout) : Array MaskSpec :=
+    if !shows s l then #[] else PxSketch.masks s l
+  let ms := group s l ++
+    (if l.splitBorder.isEmpty then #[] else let s2 := s.inactiveLook; group s2 (layout s2))
+  if ms.isEmpty then #[] else #[{ x := 0, y := 0, w := 0, h := 0, masks := ms }]
 
 /-- A CAD view that the GUI's 3D pass is to draw in a frame. -/
 structure GpuView where

@@ -53,7 +53,7 @@ A change to either list requires a review of both.
 Lean's `.ilean` files and the sources are not shipped: an import reads only `.olean` files, and
 go-to-definition into the library has no source to show.
 
-The app carries 50 kernel, 33 command and 19 sketcher modules in `Contents/Resources/lean-libs`,
+The app carries 65 kernel, 33 command and 19 sketcher modules in `Contents/Resources/lean-libs`,
 the plugins in `Contents/Frameworks`, and `cad-measure` and `cad-entry` in `Contents/MacOS`.
 The CAD plugin also links the startup object, which has no module in the installed set.
 

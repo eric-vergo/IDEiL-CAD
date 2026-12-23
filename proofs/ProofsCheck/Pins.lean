@@ -21,7 +21,7 @@ elaborator, a macro or syntax, an `implemented_by`), with the walked files they 
 from the repository's root, SHA-256 of the text): `ProofsCheck.scanFaults`. -/
 def metaFiles : Array (String × String) := #[
   (".lake/packages/leancad/LeanKernel.lean",
-    "0e25e78cfdef9c8903deaf07c2749d8d747676fbe47bb0f9d7e6487d889296b3"),
+    "c19b62863f63b3be02131a584832684f10fd37b0352644f3eb6eb3ced4f63620"),
   (".lake/packages/leancad/LeanKernel/Alg.lean",
     "6ca9a60b38254d5405588103dc12b7687926cfdfb1f56e5724983d15d9d8639a"),
   (".lake/packages/leancad/LeanKernel/Along.lean",
@@ -35,9 +35,9 @@ def metaFiles : Array (String × String) := #[
   (".lake/packages/leancad/LeanKernel/Bounds.lean",
     "53d7f23d78f06be6cf771ecf9103b80f855c00b1c75a8db5e8c88673f02ea77e"),
   (".lake/packages/leancad/LeanKernel/Brep.lean",
-    "10918f48c771ec73df7cce77c540f4b0b6bfedb5e192e8f5ab737ebc990fbca4"),
+    "640412a28c24b2295330151fa8fc3800aca38a2573295e566c53b4171deb7bd6"),
   (".lake/packages/leancad/LeanKernel/Carried.lean",
-    "c5f4f54ba35a74aeea435e2063de80ed43a6c44e1cfd2e835184d0cb1d2dc65e"),
+    "6fb908e05de2c6b83b512377a65f56a954e71e05d3689ad065d6eff11bf9da1e"),
   (".lake/packages/leancad/LeanKernel/Carry.lean",
     "51532c9375faa9af4da87034a2aa3458643e3e547cc7803a06a34f49cfa8a002"),
   (".lake/packages/leancad/LeanKernel/Cast.lean",
@@ -47,13 +47,13 @@ def metaFiles : Array (String × String) := #[
   (".lake/packages/leancad/LeanKernel/Closed.lean",
     "5d55e2fc0e481452dcea9fb7cefabd27b4175d4c0a1033be2d3e3fa6458e68c6"),
   (".lake/packages/leancad/LeanKernel/Crossing.lean",
-    "dcc05328c0c83e091e075aeb55d0e08529b5c3f8f9849c6c5bdb64556dafb5bb"),
+    "10af1b289135a6277a63635484327ba6090de2b50e87a8eb531ac427e2e0a3ac"),
   (".lake/packages/leancad/LeanKernel/Curve.lean",
-    "5d60b7f22175db5d54dd6dacb1de3dd7d59b989d941aff7953d21bc1a94b84ca"),
+    "c138bd7be84042004f3f9dcea08ac57511d180803c63501ab96685e15e6ce080"),
   (".lake/packages/leancad/LeanKernel/Draw.lean",
-    "f6296365301548820947d80e1b11b3de6b63cb5594e2f396aed80a139687d2f4"),
+    "7f4701e1d80ab8e25bff639188916e94d77caebba1d35ae04313d2db73703d0f"),
   (".lake/packages/leancad/LeanKernel/Edit.lean",
-    "03d7ed7bf7b22a884be47b4e397c17d06a8fddd9ba0aecfbe30e457f19a74e70"),
+    "9bd1ebf3f79d630222b2616a2c0bde8a91197291d9f5c80c6c21b86e312366d3"),
   (".lake/packages/leancad/LeanKernel/Ellipsoid.lean",
     "3b6fe41c6bfc02828e72b430702ce144fee6ff19bbd64b16277045f1fbc442f6"),
   (".lake/packages/leancad/LeanKernel/Fit.lean",
@@ -71,21 +71,23 @@ def metaFiles : Array (String × String) := #[
   (".lake/packages/leancad/LeanKernel/Loft.lean",
     "fd22a5dd7d4fdaf5cbca72b782d87b4e00274a4bad0620048196b3b15462c042"),
   (".lake/packages/leancad/LeanKernel/LoftBody.lean",
-    "8514d3c61d0d79306d1c713542872551f1fecad705d75b47aa8986a4a3b5d4f2"),
+    "03627b576a893485d9511a2c8c3e000cafc33f2a1c6e458ac07fd7c3c39e56de"),
   (".lake/packages/leancad/LeanKernel/LoftBuilt.lean",
     "0e22ee73c427ec88bd21eeb6800f206fdfe48d774d0f9c7b3ae86f8a18ae7373"),
   (".lake/packages/leancad/LeanKernel/LoftCells.lean",
-    "4460a67ff0addfd56e3df7ac5a8c66ad38e835dd66f8d1382206a0b639c23f07"),
+    "e53ca829c67cc829ecc1e6d7ac9211095ea2c8b77139e7be7ce6f15900ba1b11"),
   (".lake/packages/leancad/LeanKernel/LoftDraw.lean",
     "ebbf6779c8fcdb106475e0e21e59c7f014560c1756105e05acd0f27ba53f165f"),
   (".lake/packages/leancad/LeanKernel/LoftOutline.lean",
     "5977b484ce5535a04ec5014b8f23c1e3268a860ba221cfc1a487972ea5739175"),
+  (".lake/packages/leancad/LeanKernel/LoftPair.lean",
+    "eb4ad09935bd38f9998e85cf01b8aa410853dc1113cc2d366d50d45d2a91845e"),
   (".lake/packages/leancad/LeanKernel/LoftShown.lean",
     "32d4a36cee4c343676af56de53d7d8e18daba0f95a2268f49dcd97b3e5f0f99e"),
   (".lake/packages/leancad/LeanKernel/Lofted.lean",
-    "afca709f208b589b7f59a16b3fd4e9670011ca373916a858a9209f236733d129"),
+    "4a74a1fd522cdc49954ff447bc7ae27aaadcd68e08531df970d08d4f83f1323c"),
   (".lake/packages/leancad/LeanKernel/Measure.lean",
-    "ae645c86b583d6850846e9bd32d4a5091e805f0bb03be347ed8eb5acd19ddb63"),
+    "76c04ae9f952b873a747a451f5d309552069c2e7e50ea9ab86938ace71b1ecb2"),
   (".lake/packages/leancad/LeanKernel/Mould.lean",
     "70aaca83df41691447a13d75d8c7323d7b95bb5a443701e9334ce2c426970b31"),
   (".lake/packages/leancad/LeanKernel/Net.lean",
@@ -95,7 +97,7 @@ def metaFiles : Array (String × String) := #[
   (".lake/packages/leancad/LeanKernel/Offset.lean",
     "0357315eebea8f3565dc822e71d66e0c994d239ec3eba3148e594a9494ea1a24"),
   (".lake/packages/leancad/LeanKernel/Ops.lean",
-    "c235a6655b78783a6345eacb819328ecf832d7bd670e614057444fa2b182fedc"),
+    "c7cbd32659870ada4a87aa8949ffc4c5e9b4fbb32e13203cd6413085f1c81437"),
   (".lake/packages/leancad/LeanKernel/Patch.lean",
     "9af2ac59700c82cb0c5b2d2d83d33454b92659ff34c01ef8e31a05df4b40edad"),
   (".lake/packages/leancad/LeanKernel/PatchCell.lean",
@@ -105,21 +107,21 @@ def metaFiles : Array (String × String) := #[
   (".lake/packages/leancad/LeanKernel/Plainer.lean",
     "d337c1d7d6e3f3cba9df032ae223b712df2678f6821415960e594ff040085208"),
   (".lake/packages/leancad/LeanKernel/Refusal.lean",
-    "1a2502768dc829e24eb40ee17f3179272472dce46daf7f73bba08dd3bb1814ec"),
+    "64760185a247747f87eb2a6b42506ff715119672d1d7897cf9848829e37ccb50"),
   (".lake/packages/leancad/LeanKernel/Roll.lean",
     "385c878da9dfd6cd17b501f191e71c24948f5d41ba266eb25b8c670109b3c4a6"),
   (".lake/packages/leancad/LeanKernel/Round.lean",
-    "04257224928649c813342b5133209b2aecb4878caaf783318acb1ffd0bcb2f67"),
+    "7b20f88af00cd2edf2de1360a1f52f5b0fd2ced61d1083f99c9f9d6525a927eb"),
   (".lake/packages/leancad/LeanKernel/Skin.lean",
-    "222a9dc04f7ad2023670d1b3ca01064ca6601db669288634fe0dcf7994b4304f"),
+    "51ff2d588b54305cc3b8d40c13002607107bd272537e36963ca8eac9b883d884"),
   (".lake/packages/leancad/LeanKernel/Slide.lean",
-    "d6265ae08fc8dd4587c6ae82be0530dcebaa6261880fe27b505c99b838e26331"),
+    "9a603f7f6af4f42317a0ebe728d5be3caeb7675602b03c4bcfaf641fbc686d48"),
   (".lake/packages/leancad/LeanKernel/Solid.lean",
-    "2ab89c7db6bc4ccc1e71862f4dc43754c6ae8f9c6474c6bd76abd44ef287456d"),
+    "2f6d5d940587f40839a382ab52e2a8996fdcf0e2b20330d842e29675af96554f"),
   (".lake/packages/leancad/LeanKernel/Spin.lean",
-    "71eb72e3a4fafa2f7fb8db674e27df6dce49e5b3e5d04203b50cba98ecb085da"),
+    "986ccbd2891e40f3e67a1e95f45c2895ef99746852453eae6f4330740230d4cb"),
   (".lake/packages/leancad/LeanKernel/Step.lean",
-    "0487c3747e18559b4f0012201ca462de1c8f9d3b700526d29de8950e93284415"),
+    "58a5c2e72aea137925738c8635e629897bcd6b0088e620cf0ee0e72c8a725006"),
   (".lake/packages/leancad/LeanKernel/Surd.lean",
     "7f4399e18254ed7ec2b5a4fd6d5fe138d29ce48b0aad442fa691302eb5126184"),
   (".lake/packages/leancad/LeanKernel/Surf.lean",
@@ -127,7 +129,7 @@ def metaFiles : Array (String × String) := #[
   (".lake/packages/leancad/LeanKernel/Sweep.lean",
     "6fec613748f5dece9cf60432b9930c8813ce2f5ae82c819db8d4f28995edd3bc"),
   (".lake/packages/leancad/LeanKernel/Tags.lean",
-    "220a421a9bee40c204f8742865b40b8db89c7299351299905856af413ef01176"),
+    "634c1a2dadcb096459dbc3650b10e80a280e665ac3d7899a89f706c9e17946c3"),
   (".lake/packages/leancad/LeanKernel/Thread.lean",
     "4a97b7addcc6856677ac7aebf17919e12690660d321797b48d4695e7281a41fc"),
   (".lake/packages/leancad/LeanKernel/Tight.lean",
@@ -143,7 +145,7 @@ def metaFiles : Array (String × String) := #[
   (".lake/packages/leancad/LeanKernel/Touch.lean",
     "14727ddbb1ef82640d610f1952be0fbf89d384f826d70d8c2ae4de4f607e4879"),
   (".lake/packages/leancad/LeanKernel/Trace.lean",
-    "ae7483d2143fe841459e04cdbfd35dd2f87096bc5f245791528cc3fba80654e8"),
+    "e67cfaf7849e7a88cc7d68cafcded8bafd9cc4dd8a61a9d9de66009788b4c83b"),
   (".lake/packages/leancad/LeanKernel/Tubed.lean",
     "2257dcf98710516e16fc7314de7cce8390c69c56889a942638ab83a3a7e22c95"),
   (".lake/packages/leancad/LeanKernel/Val.lean",
@@ -171,7 +173,7 @@ def metaFiles : Array (String × String) := #[
   ("cadview/CadView/Cad/MeasureBind.lean",
     "075b1c5aead7c264dcaca6fb7e67afac3051bbb2381e588a18e0db6ad072d618"),
   ("cadview/CadView/Cad/MeasureData.lean",
-    "d4271d1bf7a24e486e1b4680a871d62e386e542138d992aecba299ce5d6df606"),
+    "ff63d3c5cb16a335ba63cccee124a83c1d857e6505e79c021c60c22adfea7792"),
   ("cadview/CadView/Cad/MeasureMemo.lean",
     "bdceb3d5931793269e93714acbfbb4494e6d977d36bb2bcabb3169aeef0825a1"),
   ("cadview/CadView/Cad/MeasureParent.lean",
@@ -480,8 +482,9 @@ def envWriterUsers : Array String := #[
 
 /-- Regular initializers of the separate compiler plugin. Each row binds the module,
 the name being initialized and the digest of the initialization code. These install the
-command, its options and attribute, import state, host lease and reservation guards, and the
-counter that keeps the names of temporary definitions apart. -/
+command, its options and attribute, import state, host lease and reservation guards, the
+counter that keeps the names of temporary definitions apart, and the list of the parts of a solid
+whose source text is being looked for. -/
 def cadInitializers : Array (String × String × String) := #[
   ("CadView.Cad.Link", "CadView.Cad.linkExt",
     "4a84893a5de8966fb707505cf5a0eade40972459c82ae797c9db4dff9140de43"),
@@ -541,12 +544,15 @@ def cadInitializers : Array (String × String × String) := #[
     "ed9ad254c982e38303632393459a348166de1d005bd6571b4d3561818312a6d6"),
   ("CadView.Cad.Command", "CadView.Cad.initFn",
     "129f4cdda0309578810e81cbc7c4b811b0784b71dbe55c11ca8fcbe6521f74d3"),
+  ("CadView.Cad.Source", "CadView.Cad.Source.entries",
+    "5c9650939851e4c04b0a00c8acd0d3facfce457f2e5c2005e1adfe886f838c1f"),
   ("CadStartup", "initFn",
-    "c6ed5a9e38fa531344e346a2e70f7f51ef7e4cafa522ae6cb3dd956c5b76c9c2")]
+    "1765ab9747fde8b4419e2cb543daf0dddd2206ecb8bd8f501acc92834e70ad9b")]
 
 /-- Declarations that use the environment in the compiler plugin. These register the
 attribute and import state, check declarations, read compiler data, compile candidate
-expressions and record the elaborated command. Each body has its own digest. -/
+expressions, record the elaborated command and copy a file's definitions of solids to find the
+source text of their parts. Each body has its own digest. -/
 def cadWriters : Array (String × String × String) := #[
   ("CadView.Cad.Link", "CadView.Cad.initFn",
     "09ff2a622720a51aa93172498c458da2b43d56208042a185af386a3373ef8a4e"),
@@ -565,7 +571,11 @@ def cadWriters : Array (String × String × String) := #[
   ("CadView.Cad.Dispatch", "CadView.Cad.addSolidDecl",
     "db335d7dfb3e8dd5335a8fc25b186adb3dbf178019a15ac9b7561e0c79f1798c"),
   ("CadView.Cad.Dispatch", "CadView.Cad.elabCadWith",
-    "80125d185f174c434e02dc987b1b885bc54db7e7d04ff5cd34486b930a956ec3")]
+    "80125d185f174c434e02dc987b1b885bc54db7e7d04ff5cd34486b930a956ec3"),
+  ("CadView.Cad.Source", "CadView.Cad.Source.Copy.copyOf?",
+    "a9c50c4d64a79d94ff25563ea73f183d483b65c403c144450d59986ba6bea690"),
+  ("CadView.Cad.Source", "CadView.Cad.Source.copyAll",
+    "84ae51730d65d4f0017e6221eaf3da44a8ed88860f585f59b992daeb1ae08cd0")]
 
 /-- The digests (`ProofsCheck.Digest.declDigest`) of the pinned declarations: the C bindings, the
 `unsafe` declarations and both sides of each allowed replacement. -/
@@ -586,6 +596,10 @@ def digests : Array (String × String) := #[
     "ea91e9efebad68e6a09ab26a146aa31629eeb52cb3a5e730f06473395d0becfb"),
   ("CadView.Cad.evalRecipe",
     "c2b7b7823bb4c066b9e6dabd9ef15922115674409c54244de83de2cd950bd11a"),
+  ("CadView.Cad.Source.noteOne",
+    "cc9e72d1f675ba0156e23e5bd527640a49f094746f0a93532200ea589b219649"),
+  ("CadView.Cad.Source.noteOneUnsafe",
+    "33fdf004561caf1c3038a2b0d4957095d5dc91ff89cea6ed8367ace96e55fcfd"),
   ("CadView.Cad.evalMark",
     "c77c96c3d8ad2bae75882102f71b8d6fd63eca2155a19d742b471a39ac0df1a5"),
   ("CadView.Cad.evalMarkUnsafe",

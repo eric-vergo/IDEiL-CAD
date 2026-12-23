@@ -172,13 +172,13 @@ def drag (env : Environment) (opts : Options) (decl : Name) :
   unless start.usable do
     throw "the constraints of this sketch do not hold together, so no point of it can be dragged"
   return (start.values, fun last p x y => do
-    let r ← Numeric.preview s last (some (p, x, y)) (stop := Numeric.quick)
-    let note := match r.blocked with
+    let (values, blocked) ← Numeric.follow s last p (x, y)
+    let note := match blocked with
       | none => ""
       | some b =>
         let held := (b.changes.map (·.1) ++ b.uncertain).filterMap (s.choices[·]?)
         s!"held where it is: a choice of the sketch would change \
           ({", ".intercalate (held.map (·.describe s))})"
-    return (r.visible.values, note))
+    return (values, note))
 
 end SketchView.View

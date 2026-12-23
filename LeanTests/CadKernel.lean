@@ -52,7 +52,7 @@ def refused (check : Check) (what : String) (s : Solid) :
   | .ok (v, a) => check s!"cad kernel: {what} is refused" false s!"volume {v}, area {a}"
   | .error e => check s!"cad kernel: {what} is refused"
       (e.kind == .invalid && e.operands == [.point (vec 0 0 0), .point (vec 0 0 0), .number 1] &&
-        e.why matches "a cylinder with no radius or no length")
+        e.why.startsWith "a cylinder with no radius or no length")
       s!"{repr e.kind}: {e.why}"
 
 /-- Runs the checks of this module, reporting each through `check`. -/
