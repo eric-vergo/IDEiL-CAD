@@ -28,8 +28,32 @@ shortTitle := "UI.RunSketch"
 tag := "api-Ideil.UI.RunSketch-defs"
 %%%
 
+{apiDecl Ideil.UI.RunSketch.dragSlop}
+
+{apiDecl Ideil.UI.RunSketch.readingText}
+
+{apiDecl Ideil.UI.RunSketch.elsewhereText}
+
+{apiDecl Ideil.UI.RunSketch.dropped}
+
+{apiDecl Ideil.UI.State.sketchFresh?}
+
+{apiDecl Ideil.UI.State.sketchDragBack}
+
+{apiDecl Ideil.UI.State.sketchFollow}
+
 {apiDecl Ideil.UI.State.sketchMouse}
 
+{apiDecl Ideil.UI.State.sketchDelete}
+
 {apiDecl Ideil.UI.State.sketchKey}
+
+{apiDecl Ideil.UI.State.sketchConstrain}
+
+{apiDecl Ideil.UI.State.sketchDimension}
+
+{apiDecl Ideil.UI.State.sketchShown}
+
+{apiDecl Ideil.UI.State.sketchMode}
 
 {apiDecl Ideil.UI.RunSketch.handle}

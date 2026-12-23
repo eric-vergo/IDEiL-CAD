@@ -29,4 +29,10 @@ shortTitle := "UI.PxSketch"
 tag := "api-Ideil.UI.PxSketch-defs"
 %%%
 
+{apiDecl Ideil.UI.PxSketch.lines}
+
+{apiDecl Ideil.UI.PxSketch.disc}
+
+{apiDecl Ideil.UI.PxSketch.numberAt?}
+
 {apiDecl Ideil.UI.PxSketch.ops}

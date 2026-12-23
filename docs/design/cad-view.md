@@ -314,8 +314,24 @@ whose release never came. A dialog, an overlay and a mode of the editor keep the
 layer. A right press that no layer takes opens the ordinary menu. An Escape that no layer takes closes
 the tab.
 
-`CadReady.lean` says which parts are complete: the commands of a part
-that is not are out of the palette, and the view does not ask the worker for its answers.
+`CadReady.lean` says which parts are complete: the commands of a part that is not are out of the
+palette, and the view does not ask the worker for its answers.
+
+## Sketch mode
+
+The source text is the only record of a sketch. `SketchEdit.lean` turns a gesture into edits of the
+text, `RunSketch.lean` decides when it may, and the editor makes the edits, so undo takes them back.
+A gesture needs the sketch of the text that the tab holds now: after an edit, a gesture is refused in
+words until the worker has read the new text. All tabs of the document change alike.
+
+A drag asks the worker for one move at a time (`Req.cadDrag`), and a move that waits is replaced by the
+next. The answer's numbers go into the `place` lines at once. Each such change first takes back the one
+before it, down to the text of the press, so the ranges of the press stay right and the whole drag is
+one undo step. The view keeps its version of the document during the drag and takes the new text when
+the pointer rests or lets go. Another edit of the text (`EditorDoc.editGen`) ends the drag and stays.
+
+The view draws the sketch through its camera and finds the place under the pointer where the line of
+sight meets the plane `z = 0`, so the gestures also work from the side, though not from the edge.
 
 The parts of a scene come with it (`Shape.faces`, `Shape.edgeParts`): the names, which are the user's
 text and are made visible-safe, the kind of each surface, and the faces of each edge.

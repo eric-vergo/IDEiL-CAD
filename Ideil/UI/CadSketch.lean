@@ -105,6 +105,29 @@ instance : BEq SketchData where
 instance : Repr SketchData :=
   ⟨fun s _ => s!"<sketch {s.decl} v{s.version} of {s.entities.size} entities>"⟩
 
+/-- What a drag needs to write the numbers of each move into the source, and to take them out: the
+document and the sketch as they were at the press. Each move takes back the change of the one before
+it and makes its own from the text of the press, so that a drag is one undo step and its ranges are
+never old. -/
+structure SketchHold where
+  /-- The point that the press took. -/
+  point : Nat := 0
+  /-- Where it was pressed, in window points. -/
+  from_ : Float × Float := (0, 0)
+  /-- The lines of the document. -/
+  lines : Array String := #[]
+  /-- The sketch. -/
+  data : SketchData := {}
+  /-- The tabs of the document (`EditorDoc.uid`) with their edit generation after the last change
+  that the drag made, or at the press. Another generation means that something else changed the
+  text. -/
+  tabs : Array (Nat × Nat) := #[]
+  /-- True once the drag changed the text. -/
+  wrote : Bool := false
+  /-- True once the button is up: the drag ends with the answer to its last move. -/
+  released : Bool := false
+  deriving Inhabited
+
 /-- Sketch mode of a CAD view. -/
 structure SketchPane where
   /-- The sketch shown, `none` outside sketch mode. -/
@@ -122,6 +145,12 @@ structure SketchPane where
   /-- The number of the last move that was answered. A larger number in `drag?` is still to be
   asked. -/
   dragged : Nat := 0
+  /-- What the drag began with, from the press to its end. -/
+  hold? : Option SketchHold := none
+  /-- The entities under the pointer, or those of the constraint whose row is. -/
+  pointed : Array Nat := #[]
+  /-- The place of the pointer, for the line that a tool is drawing. -/
+  pointer? : Option (Float × Float) := none
   /-- Take each new text of the document at once, not after a pause: set while a drag writes its
   numbers into the source. -/
   live : Bool := false

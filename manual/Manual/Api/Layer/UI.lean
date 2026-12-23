@@ -200,6 +200,8 @@ import Manual.Api.Ideil.UI.Search
 import Manual.Api.Ideil.UI.SearchHit
 import Manual.Api.Ideil.UI.Session
 import Manual.Api.Ideil.UI.SessionText
+import Manual.Api.Ideil.UI.SketchEdit
+import Manual.Api.Ideil.UI.SketchShape
 import Manual.Api.Ideil.UI.SmoothScroll
 import Manual.Api.Ideil.UI.Sorries
 import Manual.Api.Ideil.UI.State
@@ -521,6 +523,10 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.Session"}[`Ideil.UI.Session`] — Session restore for each project, the reducer
   side
 * {ref "api-Ideil.UI.SessionText"}[`Ideil.UI.SessionText`] — Session file text
+* {ref "api-Ideil.UI.SketchEdit"}[`Ideil.UI.SketchEdit`] — The changes that sketch mode writes into
+  the source
+* {ref "api-Ideil.UI.SketchShape"}[`Ideil.UI.SketchShape`] — A sketch on the screen: its curves,
+  what is under the pointer, and its words
 * {ref "api-Ideil.UI.SmoothScroll"}[`Ideil.UI.SmoothScroll`] — Smooth scroll: the ease of a scroll
   to its target
 * {ref "api-Ideil.UI.Sorries"}[`Ideil.UI.Sorries`] — Sorry tracker for the whole project: the pure
@@ -1000,6 +1006,10 @@ modules, with the title of each module's docstring:
 {include 1 Manual.Api.Ideil.UI.Session}
 
 {include 1 Manual.Api.Ideil.UI.SessionText}
+
+{include 1 Manual.Api.Ideil.UI.SketchEdit}
+
+{include 1 Manual.Api.Ideil.UI.SketchShape}
 
 {include 1 Manual.Api.Ideil.UI.SmoothScroll}
 
