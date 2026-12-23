@@ -23,12 +23,12 @@ relaxedAutoImplicit = false
 [[require]]
 name = "leancad"
 git = "https://github.com/eric-vergo/leancad.git"
-rev = "ab4ed58f17ea1870505e04b2e1b28bd3df564752"
+rev = "c0b7977b4ce336f3b7452da27e2166c983845569"
 
 [[require]]
 name = "leancad_proofs"
 git = "https://github.com/eric-vergo/leancad.git"
-rev = "ab4ed58f17ea1870505e04b2e1b28bd3df564752"
+rev = "c0b7977b4ce336f3b7452da27e2166c983845569"
 subDir = "proofs"
 
 [[require]]
