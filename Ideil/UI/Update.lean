@@ -787,6 +787,8 @@ def update (s : State) (e : Event) : State × Array Cmd :=
   let s' := s'.refreshPreviews
   -- CAD views take their document's text (300 ms after an edit) under their next version
   let s' := s'.refreshCadViews
+  -- the selection of a CAD view follows its scene, its links and the cursor in its source
+  let s' := s'.cadFollow
   let (s', cmds) := let (s'', c) := s'.termSync; (s'', cmds ++ c)  -- pty follows the panel
   -- closed web tabs leave `webTabs` (the GUI closes their views)
   let s' := s'.pruneWebTabs

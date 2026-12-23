@@ -4,7 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (O
 -/
 import Ideil.UI.RunImage
 import Ideil.UI.RunMarkdown
-import Ideil.UI.RunCad
+import Ideil.UI.RunCadSelect
 import Ideil.UI.RunWebTab
 import Ideil.UI.ThemeEditor
 import Ideil.UI.View.StatusBar
@@ -101,7 +101,8 @@ def drawLens (scr : Screen) (s : State) (line y x right : Nat) (bg : Ideil.Term.
 * if the editor has the focus;
 * the selected text, whose other occurrences are highlighted;
 * the word that a hover hangs from;
-* the active indent guide. -/
+* the active indent guide;
+* the source of what is selected in the document's CAD view. -/
 structure EditorFrame where
   /-- True if the editor has the focus: the selection in `editor.selection`, else in
   `editor.inactiveSelectionBg`. -/
@@ -113,6 +114,11 @@ structure EditorFrame where
   hoverWord? : Option (Nat × Nat × Nat) := none
   /-- The active indent guide: its column and the lines `[a, b]` it is drawn on. -/
   activeGuide? : Option (Nat × Nat × Nat) := none
+  /-- The source of what is selected in the document's CAD view (`State.cadSpans`), and the background
+  that marks it. -/
+  cadSpans : Array (Pos × Pos) := #[]
+  /-- See `cadSpans`. -/
+  cadBg : Color := .default
 deriving Inhabited
 
 /-- The active indent guide around the cursor line (the `editor.guides.highlightActiveIndentation`
@@ -163,7 +169,9 @@ def EditorFrame.of (s : State) (top bot : Nat) : EditorFrame :=
     (s.buf.identWordAt? h.anchor).map fun (a, b) => (h.anchor.line, a, b)
   let activeGuide? :=
     if s.prefs.chrome.indentGuides then Ideil.UI.activeGuide? s.buf top bot else none
-  { focused := s.focus == .editor, selText?, hoverWord?, activeGuide? }
+  let cadSpans := if s.cur.kind == .text then s.cadSpans s.cur.doc.path else #[]
+  let cadBg := if cadSpans.isEmpty then .default else Cad.sourceBg s.theme
+  { focused := s.focus == .editor, selText?, hoverWord?, activeGuide?, cadSpans, cadBg }
 
 /-- One editor row `r` (0-based in the text area). It has the line number and marker in the gutter,
 then the visible slice of the line. The slice is styled as a layered pass, and later layers win:
@@ -173,7 +181,8 @@ then the visible slice of the line. The slice is styled as a layered pass, and l
 3. the lexer kind (`theme.token`);
 4. the semantic overlay (`State.prepareFrame` already merged it into the frame spans);
 5. the background of trailing white space (not on the cursor line);
-6. the hovered word and the other occurrences of the selected text;
+6. the hovered word, the other occurrences of the selected text, and the source of what is selected
+   in the document's CAD view;
 7. the background of the selection (`editor.inactiveSelectionBg` without the focus). In the GUI, its
    blanks show as `·` in `editor.whitespace`;
 8. find matches (`State.findMatches?`);
@@ -346,6 +355,9 @@ private def drawEditorLine (scr : Screen) (s : State) (l : Layout) (fr : EditorF
           style := { style with bg := th.bgOr .hoverHighlightBg style.bg }
         if occ.any fun a => a ≤ col && col < a + occN then
           style := { style with bg := th.bgOr .selectionHighlightBg style.bg }
+        -- the source of what is selected in the CAD view
+        if fr.cadSpans.any (fun (a, b) => inRange a b line col) then
+          style := { style with bg := fr.cadBg }
         -- 7: the selection, its blanks shown (VS Code's `renderWhitespace: selection`)
         let mut glyph := ch
         if selFrom ≤ col && col < selTo then

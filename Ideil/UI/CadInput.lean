@@ -115,11 +115,24 @@ def cadPinch (s : State) (m : Mouse) : State × Array Cmd :=
 
 /-- `s` without the part under the pointer when the motion `m` is outside the picture of the active
 CAD view. -/
-def cadPointerLeft (s : State) (m : Mouse) : State :=
-  if m.kind != .drag || !s.cur.kind.isCad || s.cur.cad.sel.pointed.isNone then s else
+private def cadLeft (s : State) (m : Mouse) : State :=
+  if !s.cur.kind.isCad || s.cur.cad.sel.pointed.isNone then s else
   let l := layout s
   if (mousePt? l m).any fun (x, y) => s.cadOver l x y then s else
   s.modifyDoc fun d => { d with cad := { d.cad with sel := { d.cad.sel with pointed := none } } }
+
+/-- The motion `m` for the CAD views that do not get it as the active one: a part that the pointer left
+is no longer under it, and with no button held the view of the other editor group lights the part
+there. The focus stays. -/
+def cadPointerLeft (s : State) (m : Mouse) : State :=
+  if m.kind != .drag then s else
+  let s := s.cadLeft m
+  if !s.otherCur?.any (·.kind.isCad) then s else
+  let t := s.swapped.cadLeft m
+  if m.button != .none then t.swapped else
+  match t.cadPointer m with
+  | some (t, _) => { t.swapped with focus := s.focus }
+  | none => t.swapped
 
 /-- The key `k` for the first layer of the active CAD view that takes it. An open ring takes its keys
 whatever pane has the focus. -/

@@ -4,7 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (O
 -/
 import Ideil.UI.RunCore
 import Ideil.UI.RunSplit
-import Ideil.UI.CadPane
+import Ideil.UI.CadWords
 import Ideil.UI.QuickPick
 
 /-!
@@ -60,6 +60,8 @@ inductive Action where
   | view (v : Cad.StdView)
   /-- Fit the camera to the scene's box. -/
   | fit
+  /-- Fit the camera to the parts selected; without one it stays. -/
+  | fitSelection
   /-- Ask the CAD worker again for what failed, and again in a folder trusted since. -/
   | refresh
   deriving Repr, BEq, Inhabited
@@ -67,7 +69,9 @@ inductive Action where
 /-- The toolbar: (column offset from `l.text.x`, label, action). -/
 def buttons : Array (Nat × String × Action) :=
   #[(0, "[Front]", .view .front), (8, "[Top]", .view .top), (14, "[Right]", .view .right),
-    (22, "[Iso]", .view .iso), (28, "[Fit]", .fit), (34, "[Refresh]", .refresh)]
+    (22, "[Iso]", .view .iso), (28, "[Fit]", .fit), (34, "[Refresh]", .refresh),
+    (44, "[Back]", .view .back), (51, "[Left]", .view .left), (58, "[Bottom]", .view .bottom),
+    (67, "[Fit Selection]", .fitSelection)]
 
 /-- The rows at the top of the area: the toolbar and the solids. -/
 def topRows : Nat := 2
@@ -256,7 +260,7 @@ def statusText (p : Cad.Pane) : String :=
       let cut := if p.overlay.cut then s!" Only the first {Cad.maxSegments} segments of the \
         edges are drawn." else ""
       s!"{who}{what}.{cut}"
-  lead ++ body
+  lead ++ p.partText?.getD body
 
 /-- The CAD worker's words for the solid shown: why the newest request that failed failed, then the
 message of the scene shown. They are the folder's text: the view writes them on a row of their own,
@@ -459,7 +463,8 @@ def cadSceneMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl 
     let finer := p.scene.any fun o => o.version == version && o.decl == decl
     let settled := p.load.steps.all (· ≤ msg.divisions)
     let load := if settled then p.load.settled (s.nowMs - p.askedAt) else p.load
-    let links := p.links.filter (·.sceneHash == sc.sceneHash)
+    -- the ranges of links are of one text: another one asks again, also for an equal scene
+    let links := if finer then p.links.filter (·.sceneHash == sc.sceneHash) else none
     let p := { p with
       scene := some { id, version, decl, scene := sc, divisions := msg.divisions }, scenes := id,
       load, links, sel := p.sel.follow sc links finer }
@@ -555,6 +560,9 @@ def cadAct (s : State) (a : RunCad.Action) : State × Array Cmd :=
     let p : Cad.Pane := match a with
       | .view v => { p with camera := fit (p.camera.standard v) }
       | .fit => { p with camera := fit p.camera }
+      | .fitSelection => match p.selectionBox? with
+        | some b => { p with camera := p.camera.fit b, manualFrame := true }
+        | none => p
       | .refresh =>
         -- Refill the worker's scene cache as well after a timeout or restart.
         { p with failed := #[], restricted := none, scene := none, picture := none }
