@@ -115,23 +115,29 @@ def dataOf (s : Sketch) (block? : Option Block) : Except String Data := do
   let statement := fun (xs : Matched → Array (Option Statement)) (i : Nat) =>
     at?.bind fun m => (xs m).getD i none
   let drawing ← Numeric.drawing s
+  let broken := unmet st drawing
+  let pulled := broken.flatMap fun k => ((s.constraints[k]?).map (·.names)).getD []
   let entities := s.entities.toArray.mapIdx fun i e =>
     let at? := statement (·.entities) i
     { kind := headOfEntity e, name := s.nameOf i, var := (at?.map (·.var)).getD "",
       points := pointsOf e, ccw := match e with | .arc _ _ _ _ ccw => ccw | _ => true,
-      state := stateWord (st.entities.getD i .free), range? := at?.map (span ·.range) }
+      state := stateWord (if pulled.contains i then .conflict else st.entities.getD i .free)
+      range? := at?.map (span ·.range) }
   let constraints := s.constraints.toArray.mapIdx fun k c =>
     let at? := statement (·.constraints) k
     { text := c.describe s, entities := c.names.toArray,
-      state := stateWord (st.constraints.getD k .free), repeats := st.repeats.getD k false,
+      state := stateWord (if broken.contains k then .conflict else st.constraints.getD k .free)
+      repeats := st.repeats.getD k false,
       range? := at?.map (span ·.range), dimension? := (at?.bind (·.numbers[0]?)).map span }
   let places := s.places.toArray.mapIdx fun k (p, _) =>
     let at? := statement (·.places) k
     { point := p, range? := at?.map (span ·.range),
       x? := (at?.bind (·.numbers[0]?)).map span, y? := (at?.bind (·.numbers[1]?)).map span }
+  let refusal := if !broken.isEmpty then unmetText s broken else
+    (st.refusal?.map (·.message)).getD ""
   return { entities, constraints, places, values := drawing.values.map Float.toBits,
-           freedom := st.freedom, refusal := (st.refusal?.map (·.message)).getD "",
-           exact := drawing.exact, insert? := if at?.isSome then block?.bind (·.insert?) else none }
+           freedom := st.freedom, refusal, exact := drawing.exact,
+           insert? := if at?.isSome then block?.bind (·.insert?) else none }
 
 /-- The record of the definition `decl`, or why it is not evaluated. -/
 def recordOf (env : Environment) (decl : Name) : Except String Record :=
@@ -166,7 +172,7 @@ def drag (env : Environment) (opts : Options) (decl : Name) :
   unless start.usable do
     throw "the constraints of this sketch do not hold together, so no point of it can be dragged"
   return (start.values, fun last p x y => do
-    let r ← Numeric.preview s last (some (p, x, y))
+    let r ← Numeric.preview s last (some (p, x, y)) (stop := Numeric.quick)
     let note := match r.blocked with
       | none => ""
       | some b =>

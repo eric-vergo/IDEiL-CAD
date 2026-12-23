@@ -254,6 +254,11 @@ A sketch refused as ambiguous or as not constructible is not in conflict. In the
 points that no step reaches are called free although the constraints may fix them. The refusal gives
 the reason. Degrees of freedom are counted (unknowns less equations), as in the refusal.
 
+The steps compare a constraint with the others only where they find all that it is about, so a free
+sketch can hold a contradiction that they do not see, such as two lengths of a segment whose end could be on either side. When
+the search in floating point also finds no position for such a sketch, `#sketch` and the view name the
+constraints that the nearest position breaks and say that this comes from the search.
+
 ## The command `#sketch`
 
 `#sketch s` evaluates the sketch `s` while the file is elaborated. The message at `s` says whether the
@@ -522,7 +527,9 @@ A successful step reduces the multiplier. A rejected step increases it. The pena
 treats all coordinates equally, so a coordinate absent from all equations stays put.
 This is a local rule. The solver can stop at a poor fit. Each equation names the coordinates that it
 reads, so its derivatives and its part of the normal equations take time for these alone, and a
-rejected step does not compute them again.
+rejected step does not compute them again. A fit is finished when the sum of squared errors is at
+most 10⁻²⁶. A move of a live drag is finished at 10⁻²⁰: every error is then below the tolerance, and
+the coordinates at a tangency, where two roots meet, are right to about four digits after the point.
 
 The residual is the largest absolute scalar error. The tolerance is 10⁻⁸ in model units
 for coordinates, lengths and radii, and 10⁻⁸ in signed sine for direction constraints.
@@ -548,7 +555,10 @@ independently. A free sketch can move numerically and still be refused on releas
 Compiled preview times across 15 cursor targets per sample, in milliseconds on an M2 Ultra,
 were 0.49 median and 0.61 maximum for the triangle, 3.51 and 4.36 for the plate, 6.81 and
 7.00 for the slot and 11.0 and 12.3 for the chain. These times include geometry and rank
-checks. They exclude drawing. The tests compare coordinates within 10⁻⁵ because a double
+checks. They exclude drawing. In the app's CAD worker the
+library is interpreted, and a move takes longer: medians of 6 ms for the triangle, 43 ms for the
+plate, 124 ms for the slot and 131 ms for the chain, and two to three times that on a machine that
+is busy. The tests compare coordinates within 10⁻⁵ because a double
 root can have a small residual even when its coordinate error is larger.
 
 For a polygon outside the planner's construction steps, `Numeric.extrude` rounds a usable

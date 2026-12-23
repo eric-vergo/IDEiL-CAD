@@ -70,6 +70,22 @@ def looped : Sketch := sketch do
 #sketch (sorry : Sketch)
 "
 
+/-- A free sketch with two lengths of one segment, whose end could be on either side. -/
+def twoLengths : String := "open LeanKernel Sketch.Build
+
+#sketch sketch do
+  let a ← point \"A\"
+  let b ← point \"B\"
+  let c ← point \"C\"
+  let ab ← segment \"AB\" a b
+  let bc ← segment \"BC\" b c
+  fix a 0 0
+  horizontal ab
+  equalLength ab bc
+  distance a b 5
+  distance a b 9
+"
+
 /-- What the elaboration of `userFile` leaves: its text as the editor holds it, its environment and
 its messages. -/
 structure Elaborated where
@@ -136,6 +152,10 @@ def failures (env : Environment) : IO (Array String) := do
   said 44 .error "rests on sorryAx"
   check "no message says proved" (x.messages.all fun (_, _, _, t) =>
     (t.splitOn "proved").length == 1) ""
+  let y ← elaborate env twoLengths
+  check "a contradiction that the steps do not reach is found by the search, and said to be so"
+    (y.messages.any fun (_, _, _, t) => (t.splitOn "distance A to B = 9").length == 2 &&
+      (t.splitOn "a search in floating point").length == 2) s!"{y.messages.toList}"
   -- the option of the CAD worker: records only
   let quiet ← elaborate env userFile (Options.empty.setBool `sketch.evaluate false)
   check "a CAD worker's elaboration says nothing of a sketch"
@@ -147,6 +167,15 @@ def failures (env : Environment) : IO (Array String) := do
   for (ending, text) in [("LF", quiet.text), ("CRLF", quiet.text.replace "\n" "\r\n")] do
     let y := { quiet with text }
     let kept ← SketchAnswer.Kept.new
+    let some listed := CadAnswer.answer (← IO.mkRef none) (engineOf y) (return (7, y.text))
+      (.cadSolids 7) | throw (IO.userError "no answer")
+    match ← listed with
+    | .cadSolids _ rs =>
+      let terms := rs.map (textAt y ·.range?)
+      check s!"{ending} the list" (rs.map (·.decl) == decls && rs.all (·.sketch) &&
+        terms == #["bar", "free", "clash", "looped", "many lines", "{ bar with places := [] }",
+          "(sorry : Sketch)"]) (reprStr rs)
+    | _ => check s!"{ending} the list" false "another answer"
     let sketch := fun (i : Nat) (k : CadSketchData → IO Unit) => do
       match ← ask kept y (.cadSketch 7 decls[i]!) with
       | .cadSketch d => k d
@@ -163,7 +192,9 @@ def failures (env : Environment) : IO (Array String) := do
         #["-", "-", "(root 2 + 5)"]) (reprStr (d.constraints.map (textAt y ·.dimension?)))
       check s!"{ending} new statements" (d.insert? == some (6, 10, 2)) (reprStr d.insert?)
     sketch 1 fun d => check s!"{ending} free" (d.exact && d.freedom == 1 &&
-      d.entities.map (·.state) == #[.fixed, .free]) (reprStr d)
+      d.entities.map (·.state) == #[.fixed, .free] && d.entities.map (·.var) == #["a", "b"] &&
+      d.places.map (fun p => (p.point, textAt y p.range?, textAt y p.x?, textAt y p.y?)) ==
+        #[(1, "place b 3 (7/2)", "3", "(7/2)")]) (reprStr d)
     sketch 2 fun d => check s!"{ending} conflict" (!d.exact && !d.refusal.isEmpty &&
       d.constraints.map (·.state) == #[.fixed, .fixed, .fixed, .conflict] &&
       d.constraints.map (·.repeats) == #[false, false, true, false]) (reprStr d)
@@ -234,7 +265,8 @@ def run (check : Check) : IO Unit := do
         let (a, b) := l.point x p
         for n in [1:4] do
           let t0 ← IO.monoNanosNow
-          let r := Sketch.Numeric.preview s x (some (p, a + 0.05 * n.toFloat, b + 0.03 * n.toFloat))
+          let to := (a + 0.05 * n.toFloat, b + 0.03 * n.toFloat)
+          let r := Sketch.Numeric.preview s x (some (p, to)) (stop := Sketch.Numeric.quick)
           let ok := match r with
             | .ok v => v.visible.values.all Float.isFinite && v.visible.values.size == x.size
             | .error _ => false

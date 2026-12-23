@@ -96,11 +96,19 @@ structure Preview where
 /-- Whether a branch report has no negative or uncertain sign. -/
 private def clear (b : Branch) : Bool := b.changes.isEmpty && b.uncertain.isEmpty
 
+/-- The sum of squared errors at which one move of a live drag is finished. Every constraint then
+holds within `tolerance`, and the coordinates at a tangency are right to about four digits after the
+point. -/
+def quick : Float := 1e-20
+
 /-- Preview a dimension edit (pass the edited sketch), or drag a point. First try to fix
 the point to the cursor. If infeasible, project from the cursor by damped least squares.
 Each step penalizes motion in every coordinate equally. Unrelated free points stay put.
-Negative or uncertain signs hold the previous pose. A negative starting sign is an error. -/
-def preview (s : Sketch) (x : Vector) (drag : Option (Nat × Point) := none) :
+Negative or uncertain signs hold the previous pose. A negative starting sign is an error.
+`stop` is the sum of squared errors at which the fit is finished: the moves of a live drag take a
+larger one (`quick`). -/
+def preview (s : Sketch) (x : Vector) (drag : Option (Nat × Point) := none)
+    (stop : Float := enough) :
     Except String Preview := do
   let (l, eqs) ← prepare s x
   let before := branch s l x
@@ -114,11 +122,11 @@ def preview (s : Sketch) (x : Vector) (drag : Option (Nat × Point) := none) :
     let wanted := branch s l target
     unless clear wanted do return ⟨← diagnose s l eqs x, some wanted⟩
     let withPin := (eqs.push ⟨#[i], fun y => y[i]! - a⟩).push ⟨#[i + 1], fun y => y[i+1]! - b⟩
-    let pinned := minimize withPin target
+    let pinned := minimize withPin target stop
     next := if withPin.all (fun f => (f.error pinned).abs ≤ tolerance) then pinned
-      else minimize eqs target
+      else minimize eqs target stop
   else
-    next := minimize eqs x
+    next := minimize eqs x stop
   let fit ← diagnose s l eqs next
   unless clear fit.branch do return ⟨← diagnose s l eqs x, some fit.branch⟩
   return ⟨fit, none⟩
@@ -141,6 +149,8 @@ structure Drawing where
   exact : Bool
   /-- True when a fit meets every constraint and choice within the tolerance. -/
   usable : Bool
+  /-- The written constraints that do not hold on the values, when no fit meets them all. -/
+  broken : List Nat := []
 
 /-- A typical length of the sketch: the largest of its distances, radii and coordinates, at least
 one. -/
@@ -183,18 +193,19 @@ def guess (s : Sketch) (turn : Float := 0) : Vector :=
 /-- Numbers to draw the sketch with, or why there are none: the sketch is malformed or too large. -/
 def drawing (s : Sketch) : Except String Drawing := do
   if let .ok sol := release s then
-    if let .ok x := start sol then return ⟨x, true, true⟩
+    if let .ok x := start sol then return ⟨x, true, true, []⟩
   let mut best : Option (Bool × Fit) := none
   for turn in [0, 1.6, 3.2, 4.8, 0.8, 2.4] do
     let fit ← solve s (guess s turn)
-    if fit.usable then return ⟨fit.values, false, true⟩
+    if fit.usable then return ⟨fit.values, false, true, []⟩
     let better := match best with
       | none => true
       | some (regular, old) =>
         if regular != fit.regular then fit.regular else fit.residual < old.residual
     if better then best := some (fit.regular, fit)
   match best with
-  | some (_, fit) => return ⟨fit.values, false, false⟩
+  | some (_, fit) =>
+    return ⟨fit.values, false, false, fit.conflicting.filter (· < s.constraints.length)⟩
   | none => throw "no numbers"
 
 /-- Round a coordinate to a thousandth of a model unit. -/

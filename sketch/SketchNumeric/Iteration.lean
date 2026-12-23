@@ -23,6 +23,7 @@ structure Equation where
   reads : Array Nat
   /-- The error at a vector, zero where the equation holds. -/
   error : Vector → Float
+  deriving Inhabited
 
 /-- The sum of pairwise products of vectors of equal length. -/
 private def dot (x y : Vector) : Float := Id.run do
@@ -99,19 +100,22 @@ private def step (m : Array Vector) (damping : Float) : Option Vector := do
     delta := delta.set! i d
   return delta
 
-/-- The sum of squared errors at which the iteration stops. -/
-private def enough : Float := 1e-26
+/-- The sum of squared errors at which a fit is finished. Where two roots of the equations meet, as
+at a tangency, the coordinates are off by about the square root of an error, so it is far below the
+tolerance of the errors. -/
+def enough : Float := 1e-26
 
 /-- Take at most 48 trials. Keep a trial only if it reduces the error. Decrease damping
-after improvement and increase it after rejection. The caller checks the final residual. -/
-def minimize (eqs : Array Equation) (start : Vector) : Vector := Id.run do
+after improvement and increase it after rejection. Stop when the sum of squared errors is at most
+`stop`. The caller checks the final residual. -/
+def minimize (eqs : Array Equation) (start : Vector) (stop : Float := enough) : Vector := Id.run do
   let mut x := start
   let mut r := eqs.map (·.error x)
   let mut cost := dot r r
   let mut damping := 1e-3
-  let mut m := if cost > enough then normal eqs (jacobian eqs x) r x.size else #[]
+  let mut m := if cost > stop then normal eqs (jacobian eqs x) r x.size else #[]
   for _ in [0:48] do
-    if cost ≤ enough || !cost.isFinite then break
+    if cost ≤ stop || !cost.isFinite then break
     let some d := step m damping | break
     let next := Array.zipWith (· + ·) x d
     let errors := eqs.map (·.error next)
@@ -120,7 +124,7 @@ def minimize (eqs : Array Equation) (start : Vector) : Vector := Id.run do
       x := next
       r := errors
       cost := trial
-      if cost > enough then m := normal eqs (jacobian eqs x) r x.size
+      if cost > stop then m := normal eqs (jacobian eqs x) r x.size
       damping := max 1e-15 (damping / 5)
     else
       damping := damping * 10

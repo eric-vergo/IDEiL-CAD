@@ -29,10 +29,30 @@ structure Judged where
   status : Status
   /-- The exact solution, by the constraints or by the places, that the checker accepts. -/
   exact : Except Refusal Solution
+  /-- What `unmet` says of it. -/
+  unmet : List Nat := []
+
+/-- The constraints that the nearest position found breaks, when the search in floating point finds
+none where all hold and the construction steps say only that the sketch is free. Empty otherwise.
+The steps compare a constraint with the others only where they find all that it is about. -/
+def unmet (st : Status) (d : Numeric.Drawing) : List Nat :=
+  if !d.usable && (st.refusal?.any (·.kind == .underDetermined)) &&
+    !st.constraints.contains .conflict then d.broken else []
 
 /-- The states and the exact solution of `s`. -/
 def judge (s : Sketch) : Judged :=
-  { sketch := s, status := s.status, exact := Numeric.release s }
+  let status := s.status
+  let exact := Numeric.release s
+  let broken := if exact.toOption.isSome then [] else
+    match Numeric.drawing s with
+    | .ok d => unmet status d
+    | .error _ => []
+  { sketch := s, status, exact, unmet := broken }
+
+/-- What is said of the constraints `ks`, which `unmet` gives for `s`. -/
+def unmetText (s : Sketch) (ks : List Nat) : String :=
+  s!"no position was found where every constraint holds; in the nearest one these do not: \
+    {"; ".intercalate (ks.map s.describe)} (a search in floating point)"
 
 /-- `n` things in words, `one` or `many` of them. -/
 def count (n : Nat) (one many : String) : String := s!"{n} {if n == 1 then one else many}"
@@ -72,7 +92,8 @@ def summary (j : Judged) : String × Bool :=
         solution of many.", false)
     | some { kind := .underDetermined, message, .. }, .error _ =>
       (s!"Sketch free: {freedom} left ({named j .free}); {size}.{again} There is no exact solution \
-        to show until places settle it, so a picture of it is approximate. {message}.", false)
+        to show until places settle it, so a picture of it is approximate. {message}.\
+        {if j.unmet.isEmpty then "" else s!" But {unmetText j.sketch j.unmet}."}", false)
     | some r, _ => (s!"Sketch not solved: {r.message}.", true)
 
 /-- What to say at the statement of the constraint at place `k`, and whether it is an error: that it

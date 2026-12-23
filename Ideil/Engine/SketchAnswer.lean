@@ -80,6 +80,8 @@ structure RawEntity where
   kind : String
   /-- Its name. -/
   name : String
+  /-- The variable that its statement binds. -/
+  var : String
   /-- The places of its points. -/
   points : Array Nat
   /-- The way an arc runs. -/
@@ -106,12 +108,26 @@ structure RawConstraint where
   dimension? : Option (Nat × Nat)
   deriving FromJson
 
+/-- A place in the JSON text of `SketchView.View.data`, field for field. -/
+structure RawPlace where
+  /-- The place of its point among the entities. -/
+  point : Nat
+  /-- The offsets of its statement. -/
+  range? : Option (Nat × Nat)
+  /-- The offsets of its first number. -/
+  x? : Option (Nat × Nat)
+  /-- The offsets of its second number. -/
+  y? : Option (Nat × Nat)
+  deriving FromJson
+
 /-- The JSON text of `SketchView.View.data`, field for field. -/
 structure RawSketch where
   /-- The entities. -/
   entities : Array RawEntity
   /-- The constraints. -/
   constraints : Array RawConstraint
+  /-- The places. -/
+  places : Array RawPlace
   /-- The numbers. -/
   values : Array UInt64
   /-- Degrees of freedom left. -/
@@ -145,20 +161,24 @@ positions in `lf`, the document's text with its line endings made LF. -/
 def sketchOf (version : Nat) (decl : Name) (lf json : String) : Except String CadSketchData := do
   let raw : RawSketch ← fromJson? (← Json.parse json)
   let spans := raw.entities.filterMap (·.range?) ++
-    raw.constraints.flatMap fun c => c.range?.toArray ++ c.dimension?.toArray
+    raw.constraints.flatMap (fun c => c.range?.toArray ++ c.dimension?.toArray) ++
+    raw.places.flatMap fun p => p.range?.toArray ++ p.x?.toArray ++ p.y?.toArray
   let pos := positions lf (spans.flatMap fun (a, b) => #[a, b])
   let range := fun (r? : Option (Nat × Nat)) => do
     let (a, b) ← r?
     guard (a ≤ b)
     return (⟨← pos[a]?, ← pos[b]?⟩ : Range)
   let entities ← raw.entities.mapM fun e => return {
-    kind := ← kindOf e.kind, name := e.name, points := e.points, ccw := e.ccw
+    kind := ← kindOf e.kind, name := e.name, var := e.var, points := e.points, ccw := e.ccw
     state := ← stateOf e.state, range? := range e.range? }
   let constraints ← raw.constraints.mapM fun c => return {
     text := c.text, entities := c.entities, state := ← stateOf c.state, repeats := c.repeats
     range? := range c.range?, dimension? := range c.dimension? }
-  return { version, decl, entities, constraints, values := raw.values, freedom := raw.freedom
-           refusal := raw.refusal, exact := raw.exact, insert? := raw.insert? }
+  let places := raw.places.map fun p =>
+    { point := p.point, range? := range p.range?, x? := range p.x?, y? := range p.y? }
+  return { version, decl, entities, constraints, places, values := raw.values
+           freedom := raw.freedom, refusal := raw.refusal
+           exact := raw.exact, insert? := raw.insert? }
 
 /-- The answer to `Req.cadSketch version decl`. -/
 def sketchAt (eng : Engine) (doc : Doc) (version : Nat) (decl : Name) : IO Resp := do
