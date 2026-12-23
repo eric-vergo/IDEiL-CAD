@@ -962,6 +962,25 @@ private def loftRecipe? (e : Expr) (win : Window) : TermElabM (Option Measure.Lo
   | some (.ok r) => return some r
   | _ => return none
 
+-- Whether the term `e`, or a definition outside leancad and Lean's own library that it uses, names
+-- a constant that computes in floating point (`floatingPoint`). leancad's own work on a loft does,
+-- and the scan cannot tell it from that of the outlines. True also when more than `budget`
+-- definitions are used.
+private def ownFloats (env : Environment) (e : Expr) (budget : Nat) : Bool := Id.run do
+  let mut todo := e.getUsedConstants
+  let mut seen : NameSet := {}
+  for _ in [0:budget] do
+    let some c := todo.back? | return false
+    todo := todo.pop
+    if seen.contains c then continue
+    seen := seen.insert c
+    if floatingPoint env c then return true
+    if (moduleOf? env c).any fun m => isKernel m || isLeanLibrary m then continue
+    if let some v := (env.find? c).bind (·.value? (allowOpaque := true)) then
+      todo := todo ++ v.getUsedConstants
+    if let some i := Compiler.getImplementedBy? env c then todo := todo.push i
+  return !todo.isEmpty
+
 -- The lofts whose bounds are computed in this process, at most 64, each with a number.
 private initialize ownLofts : IO.Ref (Nat × List (MemoKey × Nat)) ← IO.mkRef (0, [])
 
@@ -1303,9 +1322,8 @@ private partial def runCad (host : Measure.Host) (stx : Syntax) (solid? : Option
       boundsNow session (some job) limit patience
     Core.checkInterrupted
     if (← session.status) == .stale then return
-    -- (leancad's own work on a loft uses floating point, and the scan cannot tell it from that of
-    -- the outlines, so only the functions that round count, which give outlines their numbers)
-    let rounds := !s.complete || s.hits.any fun (w, _) => w.unmarked && w.why != floatWhy
+    let rounds := !s.complete || ownFloats env e budget ||
+      s.hits.any fun (w, _) => w.unmarked && w.why != floatWhy
     let bounds := bounds.knowing #[] rounds
     reportLoft whole trees bounds
     if ← publish session prior (bounds matches .found _ true) then

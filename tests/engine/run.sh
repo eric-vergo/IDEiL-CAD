@@ -1892,6 +1892,7 @@ else
     "^Bounds.lean: 15 volumes lie within the bounds as they are printed" "$out/cad-BoundsText.out"
   expect_line "cad: Lean's kernel accepts the recipe of each kind of loft, and the view draws it" "^CAD lofts passed$" "$out/cad-LoftChecks.out"
   expect_line "cad: a loft is not read as a solid, and its faces have no links" "^CAD lofts keep their type$" "$out/cad-LoftChecks.out"
+  expect_line "cad: a loft with a number from floating point says that it can hold rounded numbers" "^CAD lofts from floating point have their note$" "$out/cad-LoftChecks.out"
   expect_line "cad: each choice for a loft changes one argument of the call and is then in force" "^CAD loft kinds passed$" "$out/cad-LoftKinds.out"
   (cd "$cd_" && LEAN_PATH="$plain_path" "$plain_lean" --json Lofts.lean) >"$out/cad-Lofts.json" 2>&1
   expect_line "cad: a loft has bounds on its volume" \
