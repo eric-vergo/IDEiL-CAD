@@ -459,7 +459,11 @@ theorems is one new file and nothing else:
 * outside the toolchain's own modules (IDEiL's and the packages it requires alike), no `@[csimp]`
   attribute, no declaration of the form of a `csimp` lemma (`@f = @g`, both constants) and no
   `@[export]`: a `csimp` rewrite can replace a core function in compiled code while the kernel keeps
-  it, and an exported symbol can stand for a function of the toolchain at link time;
+  it, and an exported symbol can stand for a function of the toolchain at link time. The one
+  exception is the closed list `ProofsCheck.allowedRewrites`, the six `csimp` lemmas of leancad's
+  module `LeanKernel.Quick`. Each replaces a function of that module by Lean's own operation, equal to
+  it by a proof that Lean's kernel and the second checker accept, and the check pins the lemma and
+  both functions. IDEiL's own modules have none;
 * lemmas several modules share live in `IdeilProofs.Support` (built, exported and checked like every
   module, not listed in the chapter); IDEiL's own modules hold no `theorem` (a proof a product
   definition needs is written inside that definition).

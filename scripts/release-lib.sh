@@ -115,7 +115,7 @@ rl_generated=(manual/Manual/ProvedProperties.lean manual/proved.tsv manual/prove
 # rl_proofs_stage CHECKOUT SEALED SCRIPTS: the proofs stage after a sealed build, the same for the
 # gate (scripts/proofs-check.sh) and the release (scripts/release-build.sh): (1) each generated
 # file of SEALED/out is byte-equal to CHECKOUT's committed one; (2) the self-test in a copy of
-# SEALED; (3) the second checker (con-leche) on every theorem module. SCRIPTS is the folder of
+# SEALED; (3) the second checker (con-leche) on every theorem module and on LeanKernel.Quick (`allowedRewrites`). SCRIPTS is the folder of
 # the trusted scripts. Prints its steps; status 1 on the first failure.
 rl_proofs_stage() {
   local ck="$1" s="$2" sc="$3" f stale=0 diffout
@@ -131,7 +131,8 @@ rl_proofs_stage() {
   echo "-- recheck"
   local mods=() m
   while IFS= read -r -d '' m; do mods+=("$m"); done < <(rl_proof_modules "$s/src/proofs")
-  /bin/bash "$sc/sealed-build.sh" recheck "$s" recheck "${mods[@]}" || { echo "proofs: FAIL (recheck)"; return 1; }
+  # (with them the module of the rewrites of compiled code that the check allows, whose lemmas the check relies on)
+  /bin/bash "$sc/sealed-build.sh" recheck "$s" recheck "${mods[@]}" LeanKernel.Quick || { echo "proofs: FAIL (recheck)"; return 1; }
 }
 
 # rl_proof_modules DIR: prints the module of each .lean file under DIR/IdeilProofs, sorted, each

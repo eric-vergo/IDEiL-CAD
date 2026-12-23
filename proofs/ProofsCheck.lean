@@ -50,7 +50,8 @@ lake exe ideil-proofs-check --names M…  the constants the modules M… declare
   app never runs.
 * In the modules the toolchain does not ship, in the theorems' imports or in those of a program
   root (`programRoots`), compiled code is the toolchain's compilation of the declarations
-  (`compiledFaults`): no `csimp` rewrite, nothing of the form of a `csimp` lemma, no `export`; an
+  (`compiledFaults`): a `csimp` rewrite, and a declaration of the form of a `csimp` lemma, only on
+  `allowedRewrites` (each with its reason, `rewriteFault?`); no `export`; an
   `implemented_by` only on `allowedReplacements` (each with its reason) or as the compiler's own
   constructor index (`compilerCtorIdx`); an `extern` only on an `opaque` whose type takes no type,
   with its C code under `c/`; a `_unsafe_rec` only in the elaborator's form; the compiler's
@@ -1002,6 +1003,18 @@ def isRecursiveDef (env : Environment) (p : Name) : Bool :=
         | _ => false)
   | _ => false
 
+/-- The functions that the `@[csimp]` lemmas of the modules of `env` replace, global and scoped,
+read from each module's own entries: the import loads no extension, so the extension's merged state
+is empty. -/
+def rewritten (env : Environment) : NameSet := Id.run do
+  let mut out := {}
+  for i in [0:env.header.moduleNames.size] do
+    for e in Compiler.CSimp.ext.ext.getModuleEntries env i do
+      out := out.insert <| match e with
+        | .global x => x.fromDeclName
+        | .scoped _ x => x.fromDeclName
+  return out
+
 /-- How compiled code replaces constant `c`, if it does: `@[implemented_by]` on a constant of any
 kind, an `opaque` included (the kernel knows one value of it, and what runs in its place need not
 be that value, nor one value at all: an `unsafe` implementation can give another result at each
@@ -1009,14 +1022,15 @@ call); `@[extern]` on a constant with a body (an `extern` on an `opaque` is a C 
 kernel knows nothing of its value, so a statement over it holds for any function the C code
 computes, and that the C code is one is the trust in C code); a `@[csimp]` lemma that rewrites
 it; or a `c._unsafe_rec` that the compiler compiles in its place (`unsafeRecOf?`) when `c` is not
-a recursive definition (`isRecursiveDef`): a `partial` definition is an `opaque` to the kernel. A
+a recursive definition (`isRecursiveDef`): a `partial` definition is an `opaque` to the kernel.
+`csimps` are the functions that `@[csimp]` lemmas replace (`rewritten env`). A
 theorem about such a constant is about its logical value, not about what runs. The constructor
 index Lean generates is not replaced in this sense (`compilerCtorIdx`). -/
-def replacedBy? (env : Environment) (c : Name) : Option String :=
+def replacedBy? (env : Environment) (csimps : NameSet) (c : Name) : Option String :=
   if let some i := Compiler.getImplementedBy? env c then
     if compilerCtorIdx env c i then none else some s!"implemented_by {privateToUserName i}"
   else if isExtern env c && !(env.find? c matches some (.opaqueInfo _)) then some "extern"
-  else if ((Compiler.CSimp.ext.getState env).map.find? c).isSome then some "csimp"
+  else if csimps.contains c then some "csimp"
   else if let some u := unsafeRecOf? env c then
     if isRecursiveDef env c then none else some s!"compiled from {privateToUserName u}"
   else none
@@ -1093,6 +1107,7 @@ def check (env : Environment) (allowed : Array Name) (mods : Array Name)
     (root : System.FilePath) (walk : Name → Bool) : IO Report := do
   let ctx : Core.Context := { fileName := "<proofs>", fileMap := default }
   let insts := instanceNames env
+  let csimps := rewritten env
   let mut seen : NameMap (Array Name) := {}
   let mut r : Report := {}
   for m in mods do
@@ -1123,7 +1138,7 @@ def check (env : Environment) (allowed : Array Name) (mods : Array Name)
         r := { r with faults := r.faults.push s!"{n}: depends on {what}" }
       if let some (.thmInfo t) := env.find? n then
         for c in reached walk (valueConsts env) t.type.getUsedConstants do
-          if let some how := replacedBy? env c then
+          if let some how := replacedBy? env csimps c then
             let why := s!"{n}: is about {c}, which compiled code replaces ({how})"
             r := { r with faults := r.faults.push why }
       if ← isPublicTheorem env insts n then
@@ -1289,6 +1304,111 @@ def plantedReplacements : Array Replacement :=
   #[{ decl := "ProofsPlanted.UnsafePins.pinnedSame",
       impl := "ProofsPlanted.UnsafePins.pinnedSameImpl",
       why := "a plant of the self-test", declDigest := "", implDigest := "" }]
+
+/-- A rewrite of compiled code by a `@[csimp]` lemma that a package IDEiL requires may declare. -/
+structure Rewrite where
+  /-- The lemma, `@decl = @impl`. -/
+  lemma : Name
+  /-- The function replaced. -/
+  decl : Name
+  /-- The function that compiled code runs in its place. -/
+  impl : Name
+  /-- Why it is allowed. -/
+  why : String
+  /-- The digest of the lemma (`Digest.declDigest`: its statement and its proof). -/
+  lemmaDigest : String := Pins.digestOf lemma.toString
+  /-- The digest of the function replaced. -/
+  declDigest : String := Pins.digestOf decl.toString
+  /-- The digest of the function that runs. -/
+  implDigest : String := Pins.digestOf impl.toString
+
+/-- The one module whose `@[csimp]` lemmas can be on `allowedRewrites`, a module of leancad: its
+functions are written for Lean's kernel, and compiled code runs Lean's own operations instead. -/
+def rewriteModule : Name := `LeanKernel.Quick
+
+/-- The `@[csimp]` rewrites that code outside the toolchain may declare: all those of
+`rewriteModule`, and no other (`rewriteFault?`, `staleRewrites`). Each replaces a function that
+this module declares, never one of Lean's library, by a function that Lean's kernel accepted as
+equal to it, so compiled code gives the value that the function has for the kernel; the second
+checker judges these lemmas with the theorems. The lemma and both functions are pinned by their
+digests. No theorem's statement may reach a function that one of them replaces (`replacedBy?`).
+`lake exe ideil-proofs-check --pins` prints the digests as the product has them. -/
+def allowedRewrites : Array Rewrite :=
+  #[{ lemma := `LeanKernel.Quick.intLe_eq_big
+      decl := `LeanKernel.Quick.intLe, impl := `LeanKernel.Quick.intLeBig
+      why := "`a ≤ b` on the integers by their signs; run, `decide` with `Int.decLe`" },
+    { lemma := `LeanKernel.Quick.ratLe_eq_big
+      decl := `LeanKernel.Quick.ratLe, impl := `LeanKernel.Quick.ratLeBig
+      why := "`a ≤ b` on the rationals by the signs of the numerators; run, `decide` with \
+        `Rat.instDecidableLe`" },
+    { lemma := `LeanKernel.Quick.ratEq_eq_big
+      decl := `LeanKernel.Quick.ratEq, impl := `LeanKernel.Quick.ratEqBig
+      why := "`a = b` on the rationals by numerators and denominators; run, `decide` with \
+        `instDecidableEqRat`" },
+    { lemma := `LeanKernel.Quick.nabs_eq_natAbs
+      decl := `LeanKernel.Quick.nabs, impl := `Int.natAbs
+      why := "the size of an integer by its sign; run, Lean's `Int.natAbs`" },
+    { lemma := `LeanKernel.Quick.rmul_eq_mul
+      decl := `LeanKernel.Quick.rmul, impl := `Rat.mul
+      why := "the product of two rationals in few steps of the kernel; run, Lean's `Rat.mul`" },
+    { lemma := `LeanKernel.Quick.radd_eq_add
+      decl := `LeanKernel.Quick.radd, impl := `Rat.add
+      why := "the sum of two rationals in few steps of the kernel; run, Lean's `Rat.add`" }]
+
+/-- The list of allowed rewrites and the module that declares them: `allowedRewrites` and
+`rewriteModule`, or another list in the self-test. -/
+structure Rewrites where
+  /-- The list. -/
+  list : Array Rewrite := allowedRewrites
+  /-- The module of the lemmas and of the functions that they replace. -/
+  home : Name := rewriteModule
+
+/-- The module that declares the constant `n` of `env`. -/
+def moduleOf? (env : Environment) (n : Name) : Option Name :=
+  (env.getModuleIdxFor? n).map fun i => env.header.moduleNames[i.toNat]!
+
+/-- Why the declaration `lemma`, by which compiled code can run `impl` in place of `decl`, is a
+fault, or `none`. It must be on the list by its three names, a theorem of the form
+`@decl = @impl` that rests on `allowedAxioms` alone, declared as `decl` is in the module
+`rw.home`, which the toolchain (`tool`) does not ship; and the lemma and both functions must be the
+pinned ones. -/
+def rewriteFault? (rw : Rewrites) (env : Environment) (tool : NameSet) (lemma decl impl : Name) :
+    Option String := Id.run do
+  let what := s!"{privateToUserName lemma}, a csimp lemma ({decl} to {impl})"
+  let some r := rw.list.find? (·.lemma == lemma)
+    | return some s!"{what}: outside the toolchain, compiled code may replace a function only by \
+        a lemma on the list of allowed rewrites (ProofsCheck.allowedRewrites); a local csimp \
+        attribute leaves no trace but the form of the lemma"
+  unless r.decl == decl && r.impl == impl do
+    return some s!"{what}: the list of allowed rewrites has it for {r.decl} to {r.impl}"
+  let some (.thmInfo t) := env.find? lemma
+    | return some s!"{what}: an allowed rewrite that is not a theorem"
+  unless csimpShape? t.type == some (decl, impl) do
+    return some s!"{what}: an allowed rewrite whose lemma states another equality"
+  unless moduleOf? env lemma == some rw.home && !tool.contains rw.home do
+    return some s!"{what}: an allowed rewrite whose lemma is not in {rw.home}"
+  unless moduleOf? env decl == some rw.home do
+    return some s!"{what}: an allowed rewrite of a function that {rw.home} does not declare"
+  if let some a := ((axiomsOf env lemma).run {}).1.find? (!axiomAllowed allowedAxioms ·) then
+    return some s!"{what}: an allowed rewrite whose lemma rests on the axiom {a}"
+  for (n, pin) in [(lemma, r.lemmaDigest), (decl, r.declDigest), (impl, r.implDigest)] do
+    unless (env.find? n).any (Digest.declDigest · == pin) do
+      return some s!"{what}: an allowed rewrite, and {n} is not the one pinned \
+        (ProofsCheck.Pins.digests): change the pin deliberately"
+  return none
+
+/-- The entries of the list of allowed rewrites for which `env`, which has the module `rw.home`,
+has no `@[csimp]` rewrite of the three names in that module: an entry that allows nothing. -/
+def staleRewrites (rw : Rewrites) (env : Environment) : Array String := Id.run do
+  let some i := env.getModuleIdx? rw.home
+    | return #[s!"{rw.home}: the module of the allowed rewrites is not in the program"]
+  let present := (Compiler.CSimp.ext.ext.getModuleEntries env i.toNat).filterMap fun
+    | .global x => some (x.thmName, x.fromDeclName, x.toDeclName)
+    | .scoped _ _ => none
+  return rw.list.filterMap fun r =>
+    if present.contains (r.lemma, r.decl, r.impl) then none
+    else some s!"{r.lemma}: on the list of allowed rewrites (ProofsCheck.allowedRewrites), and \
+      {rw.home} has no such rewrite of {r.decl} to {r.impl}: take the entry off the list"
 
 /-- Whether the type `t` takes a type: a leading binder whose type is a sort (`{α : Type}`), so
 that a value of a type of the caller's choosing can come out of it. -/
@@ -1577,15 +1697,16 @@ entries (where its own compiled code read them), not from the merged state:
   (`tableFaults`);
 * every constant `p._unsafe_rec` that is not Lean's form of the `partial` definition `p`
   (`unsafeRecFault?`): the compiler compiles `p` from it;
-* every `@[csimp]` rewrite such a module adds, global or scoped: it makes compiled code run
-  another function in place of one, a core function included, while the kernel keeps the first;
-* every declaration of the form of a `@[csimp]` lemma (`csimpShape?`), whatever its kind: a
-  local `csimp` attribute changes the module's compiled code and leaves no entry, so the form is
-  what can be read;
+* every `@[csimp]` rewrite such a module adds, global or scoped, that is not one of the allowed
+  ones `rw` (`rewriteFault?`): it makes compiled code run another function in place of one, a core
+  function included, while the kernel keeps the first;
+* every declaration of the form of a `@[csimp]` lemma (`csimpShape?`) that is not one of these,
+  whatever its kind: a local `csimp` attribute changes the module's compiled code and leaves no
+  entry, so the form is what can be read;
 * every `@[export]`: a symbol of the Lean side's own choosing, which could stand for a function
   of the toolchain at link time. -/
 def compiledFaults (env : Environment) (tool : NameSet) (cs : CSyms) (skip : Name → Bool)
-    (plugin := false) : Array String := Id.run do
+    (plugin := false) (rw : Rewrites := {}) : Array String := Id.run do
   let mut out := #[]
   for i in [0:env.header.moduleNames.size] do
     let m := env.header.moduleNames[i]!
@@ -1619,8 +1740,11 @@ def compiledFaults (env : Environment) (tool : NameSet) (cs : CSyms) (skip : Nam
       let x := match e with
         | .global x => x
         | .scoped _ x => x
-      out := out.push s!"{m}: a csimp rewrite of {x.fromDeclName} to {x.toDeclName} \
-        ({x.thmName}): outside the toolchain, no compiled code may replace a function"
+      if !own x.thmName then
+        out := out.push s!"{m}: a csimp rewrite of {x.fromDeclName} to {x.toDeclName} by \
+          {x.thmName}, which {m} does not declare"
+      else if let some why := rewriteFault? rw env tool x.thmName x.fromDeclName x.toDeclName then
+        out := out.push s!"{m}: a csimp rewrite of {x.fromDeclName}: {why}"
     for n in env.header.moduleData[i]!.constNames do
       let some ci := env.find? n | continue
       if let some why := unsafeRecFault? env i n then out := out.push why
@@ -1632,9 +1756,8 @@ def compiledFaults (env : Environment) (tool : NameSet) (cs : CSyms) (skip : Nam
           out := out.push s!"{privateToUserName n}: names {c}, through which code writes an \
             environment, its extensions or the compiler's tables (a metaprogram at build time)"
       if let some (f, g) := csimpShape? ci.type then
-        out := out.push s!"{privateToUserName n}: of the form `@f = @g` of a csimp lemma ({f} to \
-          {g}): outside the toolchain no such declaration may exist (a local csimp attribute \
-          leaves no other trace)"
+        if let some why := rewriteFault? rw env tool n f g then
+          out := out.push s!"{privateToUserName n}: of the form `@f = @g`: {why}"
       if let some sym := getExportNameFor? env n then
         out := out.push s!"{privateToUserName n}: exported as {sym}: outside the toolchain no \
           declaration gives the C side a symbol of its own"
@@ -2429,6 +2552,7 @@ read from each module's own entries (`namesOf`, `compiledFaults`).
 With `required`, a guarded type missing from `env` is a fault; otherwise it is skipped. -/
 def guardFaults (env : Environment) (tool : NameSet) (own data : Array Name) (g : Guarded)
     (required : Bool) : Array String := Id.run do
+  let csimps := rewritten env
   let some (.inductInfo ti) := env.find? g.type
     | return if required then #[s!"{g.type}: not found, so its writes are not checked"] else #[]
   let modOf (n : Name) : Option Name :=
@@ -2511,7 +2635,7 @@ def guardFaults (env : Environment) (tool : NameSet) (own data : Array Name) (g 
       out := out.push s!"{user}: an initializer in {home}, which holds no reference and runs \
         nothing at start"
     if isNear && !ctorImpl n then
-      if let some how := (replacedBy? env n).orElse fun _ =>
+      if let some how := (replacedBy? env csimps n).orElse fun _ =>
           if isExtern env n then some "extern" else
           (getExportNameFor? env n).map (s!"exported as {·}") then
         out := out.push s!"{user}: compiled code replaces it ({how}); nothing in {home} or \
@@ -2595,7 +2719,7 @@ def guardFaults (env : Environment) (tool : NameSet) (own data : Array Name) (g 
   let reach := [g.run, g.runGet, g.start].foldl (init := #[]) fun acc c =>
     acc ++ reached (!inToolchain env tool ·) (namesOf env) #[c]
   for c in [``ST.Ref.get, ``ST.Ref.modify, ``ST.Ref.modifyGet] ++ reach.toList.eraseDups do
-    if let some how := replacedBy? env c then
+    if let some how := replacedBy? env csimps c then
       out := out.push s!"{privateToUserName c}: compiled code replaces it ({how}), and the \
         interpreters or the starting value reach it"
   -- the theorems
@@ -2699,14 +2823,17 @@ that definition compiled. In compiled code, native implementations replace parts
 core Lean, and IDEiL trusts these implementations here. No theorem is about a constant of IDEiL
 that compiled code replaces (`implemented_by`, `extern` on a definition, `csimp`, a `partial`
 definition). The gate refuses such a theorem. Outside the toolchain, the gate refuses each
-`csimp` lemma and each `export`, in IDEiL and in the packages that it uses. It also refuses each
-`implemented_by`, except the constructor index that the compiler makes and the replacements
-that the check lists with their reasons. The check pins the code of each of these replacements
-and of each `unsafe` declaration. An `extern` must bind an `opaque` to a C function that a file
-under `c/` defines, and the check keeps a closed list of these bindings. Thus IDEiL trusts the
-compiled code of the toolchain, the C code and the
-listed replacements, and no theorem reaches one of these replacements. The compiler runs a
-recursive definition from a copy of its equations that Lean makes, and IDEiL trusts this copy as
+`export`, in IDEiL and in the packages that it uses. It refuses each `csimp` lemma, except those
+of one module of leancad (`LeanKernel.Quick`), which the check lists with their reasons. Each of
+these lets compiled code run an operation of Lean in place of a function of that module, and
+Lean's kernel checked that the two are equal. The gate also refuses each `implemented_by`,
+except the constructor index that the compiler makes and the replacements that the check lists
+with their reasons. The check pins the code of each of these replacements and of each `unsafe`
+declaration, and the lemmas and the functions of the listed rewrites. An `extern` must bind an
+`opaque` to a C function that a file under `c/` defines, and the check keeps a closed list of
+these bindings. Thus IDEiL trusts the compiled code of the toolchain, the C code and the listed
+replacements, and no theorem reaches one of these replacements. The compiler runs a recursive
+definition from a copy of its equations that Lean makes, and IDEiL trusts this copy as
 part of the toolchain. For code in C, the statement is about a Lean model of the C expression.
 Code can read
 the disk or serve requests. For such code, the statement is about a model of the disk or of the
@@ -3151,12 +3278,14 @@ and, for the GUI's two roots, imported with the modules `mods` of theorems, the 
 (`coverFaults`, each state required). Every declaration of every module a root imports is walked,
 whatever its root (`Ideil`, `IdeilGui` or another library of the build), except the theorems' own
 (`IdeilProofs`); the plain data types of the operations are those of `ownRoots`. A fault is
-reported once, with the first root that has it. The imports run no initializer. -/
+reported once, with the first root that has it. So is each allowed rewrite that no program has
+(`staleRewrites`). The imports run no initializer. -/
 def coverProduct (mods : Array Name) (cs : CSyms) : IO (Array String) := do
   let mut out : Array String := #[]
   let mut seen : Std.HashSet String := {}
   -- (a module's compiled-code faults are its own: each module is read with the first root)
   let mut done : NameSet := {}
+  let mut stale := staleRewrites {} (← mkEmptyEnvironment)
   for root in programRoots do
     let gui := guiRoots.contains root
     let env ← importModules ((#[root] ++ if gui then mods else #[]).map fun m => { module := m }) {}
@@ -3166,6 +3295,8 @@ def coverProduct (mods : Array Name) (cs : CSyms) : IO (Array String) := do
       compiledFaults env tool cs (fun m => isProofsModule m || skip.contains m)
           (root == `CadView || root == `CadStartup) ++
         testModuleFaults env #[`LeanTests]
+    if !done.contains rewriteModule && env.header.moduleNames.contains rewriteModule then
+      stale := staleRewrites {} env
     done := env.header.moduleNames.foldl (·.insert ·) done
     if gui then
       let roots := env.header.moduleNames.foldl (init := #[]) fun acc m =>
@@ -3175,7 +3306,7 @@ def coverProduct (mods : Array Name) (cs : CSyms) : IO (Array String) := do
       unless seen.contains f do
         seen := seen.insert f
         out := out.push s!"{root}: {f}"
-  return out
+  return out ++ stale
 
 /-- Where the planted faults' sources are, from `proofs/` (the library `ProofsPlanted`'s
 `srcDir`). -/
@@ -3332,6 +3463,15 @@ def planted : List (Name × List String) :=
       "UnsafePins.pinnedPoke: an unsafe declaration whose body or type is not the one pinned",
       "UnsafePins.pinnedSame: compiled as ProofsPlanted.UnsafePins.pinnedSameImpl \
         (implemented_by), an allowed replacement whose declaration or compiled code is not"]),
+   (`ProofsPlanted.RewritePins,
+     ["a csimp rewrite of ProofsPlanted.RewritePins.twice: ProofsPlanted.RewritePins.twice_eq, \
+        a csimp lemma (ProofsPlanted.RewritePins.twice to ProofsPlanted.RewritePins.twiceFast): \
+        outside the toolchain, compiled code may replace a function only by a lemma on the list",
+      "RewritePins.twice_eq: of the form `@f = @g`",
+      "a csimp rewrite of Nat.add", "a csimp rewrite of ProofsPlanted.RewritePins.assumed"]),
+   (`ProofsPlanted.RewriteReached,
+     ["RewriteReached.le_refl: is about LeanKernel.Quick.ratLe, which compiled code replaces \
+        (csimp)"]),
    (`ProofsPlanted.UnsafeRecForms,
      ["UnsafeRecForms.pick._unsafe_rec: the compiler runs it in place of \
         ProofsPlanted.UnsafeRecForms.pick, and it is not of safety `partial`",
@@ -3937,9 +4077,69 @@ def cCases : List (String × Bool) :=
   [("extern lean_object* lp_ideil___private_IdeilGui_Caches_0__IdeilGui_Caches_state;", true),
    ("lean_object* ideil_gui_tex_run(b_lean_obj_arg cmds);", false)]
 
-/-- The self-test: every planted module gets the verdict `planted` gives it, lists the theorems
-`plantedListed` names, the scan reports the lines `scanCases` gives, the C scan finds the
-reference's symbol as `cCases` says, and `sorryAx` is refused even when it is on the allow-list. -/
+/-- The self-test of the allowed rewrites (`rewriteFault?`, `staleRewrites`): with
+`allowedRewrites`, `LeanKernel.Quick` has no fault, and every changed list has one: an entry less
+(a lemma of this module that is on no list), another replacement, each digest changed, an entry
+that no lemma answers to. Then the lemmas of `ProofsPlanted.RewritePins`, each on a list with its
+true digests, so that one rule alone can refuse it: a lemma outside `LeanKernel.Quick`, one about
+a function of Lean's library, one that rests on an axiom; the first passes when the list names
+its module. -/
+def rewriteSelftest (cs : CSyms) : IO Bool := do
+  let mut ok := true
+  let run (what : String) (m : Name) (rw : Rewrites) (want : List String) : IO Bool := do
+    let env ← importModules #[{ module := m }] {}
+    let tool ← toolchainModules env
+    let faults := compiledFaults env tool cs (· != m) (rw := rw) ++ staleRewrites rw env
+    let pass := if want.isEmpty then faults.isEmpty
+      else want.all fun w => faults.any fun f => (f.splitOn w).length > 1
+    IO.println s!"{if pass then "ok  " else "FAIL"} rewrites of {m}, {what}: \
+      {if faults.isEmpty then "passes" else "; ".intercalate faults.toList}"
+    return pass
+  let q := rewriteModule
+  let ratLe := `LeanKernel.Quick.ratLe_eq_big
+  let change (f : Rewrite → Rewrite) : Rewrites :=
+    { list := allowedRewrites.map fun r => if r.lemma == ratLe then f r else r }
+  ok := (← run "the list" q {} []) && ok
+  ok := (← run "an entry less" q { list := allowedRewrites.filter (·.lemma != ratLe) }
+    ["ratLe_eq_big: of the form", "only by a lemma on the list of allowed rewrites"]) && ok
+  ok := (← run "another replacement" q (change ({ · with impl := `LeanKernel.Quick.intLeBig }))
+    ["the list of allowed rewrites has it for LeanKernel.Quick.ratLe to LeanKernel.Quick.intLeBig",
+      "has no such rewrite of LeanKernel.Quick.ratLe to LeanKernel.Quick.intLeBig"]) && ok
+  ok := (← run "another digest of the lemma" q (change ({ · with lemmaDigest := "0" }))
+    ["ratLe_eq_big is not the one pinned"]) && ok
+  ok := (← run "another digest of the function" q (change ({ · with declDigest := "0" }))
+    ["LeanKernel.Quick.ratLe is not the one pinned"]) && ok
+  ok := (← run "another digest of the replacement" q (change ({ · with implDigest := "0" }))
+    ["ratLeBig is not the one pinned"]) && ok
+  let gone : Rewrite := { lemma := `LeanKernel.Quick.gone_eq, decl := `LeanKernel.Quick.gone
+                          impl := `Nat.add, why := "" }
+  ok := (← run "an entry more" q { list := allowedRewrites.push gone }
+    ["LeanKernel.Quick.gone_eq: on the list", "take the entry off the list"]) && ok
+  let p := `ProofsPlanted.RewritePins
+  let penv ← importModules #[{ module := p }] {}
+  let digest (n : Name) : String := ((penv.find? n).map Digest.declDigest).getD ""
+  let entry (lemma decl impl : Name) : Rewrite :=
+    { lemma, decl, impl, why := "", lemmaDigest := digest lemma, declDigest := digest decl
+      implDigest := digest impl }
+  let all : Array Rewrite := #[entry (p ++ `twice_eq) (p ++ `twice) (p ++ `twiceFast),
+    entry (p ++ `add_eq) `Nat.add (p ++ `addAgain),
+    entry (p ++ `assumed_eq) (p ++ `assumed) (p ++ `assumedFast)]
+  ok := (← run "on the list, another module" p { list := all }
+    [s!"twice_eq, a csimp lemma ({p}.twice to {p}.twiceFast): an allowed rewrite whose lemma is \
+      not in LeanKernel.Quick"]) && ok
+  ok := (← run "on the list of this module" p { list := all, home := p }
+    [s!"(Nat.add to {p}.addAgain): an allowed rewrite of a function that {p} does not declare",
+      s!"an allowed rewrite whose lemma rests on the axiom {p}.assumed_same"]) && ok
+  let twice := rewriteFault? { list := all, home := p } penv (← toolchainModules penv)
+    (p ++ `twice_eq) (p ++ `twice) (p ++ `twiceFast)
+  IO.println s!"{if twice.isNone then "ok  " else "FAIL"} the true lemma of {p} passes when the \
+    list names that module: {twice}"
+  return ok && twice.isNone
+
+/-- The self-test: every planted module gets the verdict `planted` gives it, the allowed rewrites
+pass and changed ones do not (`rewriteSelftest`), `plantedListed` gets the theorems it names, the
+scan reports the lines `scanCases` gives, the C scan finds the reference's symbol as `cCases` says,
+and `sorryAx` is refused even when it is on the allow-list. -/
 def selftest (cs : CSyms) (lake : Std.HashMap Name System.FilePath) : IO Bool := do
   let mut ok := true
   for (m, want) in planted do
@@ -3950,6 +4150,7 @@ def selftest (cs : CSyms) (lake : Std.HashMap Name System.FilePath) : IO Bool :=
       else want.all fun w => r.faults.any fun f => (f.splitOn w).length > 1
     IO.println s!"{if pass then "ok  " else "FAIL"} {m}: {if got.isEmpty then "passes" else got}"
     ok := ok && pass
+  ok := (← rewriteSelftest cs) && ok
   for (m, want) in plantedListed do
     let r ← load #[m] allowedAxioms plantedRoot cs
     let got := r.mods.toList.flatMap fun md =>
@@ -4167,6 +4368,11 @@ def printPins : IO UInt32 := do
           digests := digests.insert user (Digest.declDigest ci)
         if allowedReplacements.any (·.decl == user) then
           digests := digests.insert user (Digest.declDigest ci)
+        for r in allowedRewrites do
+          if r.lemma == n then
+            for c in [r.lemma, r.decl, r.impl] do
+              if let some ci := env.find? c then
+                digests := digests.insert c.toString (Digest.declDigest ci)
         if (namesOf env n).any isEnvWriter then
           if m.getRoot == `CadView || m == `CadStartup then
             pins := pins.insert s!"cadWriters {repr (pluginPin m n ci)}"

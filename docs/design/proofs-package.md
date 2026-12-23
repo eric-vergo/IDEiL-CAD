@@ -62,6 +62,20 @@ Which definitions a theorem may be about is constrained in four ways:
   the app called one function and the tests another, the product is changed so that both call the same pure
   function (for example, `Recovery.dir` makes its choice through `Recovery.dirFrom`, which the unit tests check,
   and `root_some` in `proofs/IdeilProofs/Project/Recovery.lean` states the property of `root` itself).
+- **The allowed rewrites.** `allowedRewrites` lists the six `csimp` lemmas of leancad's module
+  `LeanKernel.Quick`: `intLe`, `ratLe` and `ratEq` (compiled code runs `decide` with Lean's own instance:
+  `intLeBig`, `ratLeBig`, `ratEqBig`), `nabs` (`Int.natAbs`), `rmul` (`Rat.mul`) and `radd` (`Rat.add`). Lean's
+  kernel computes these functions in few steps, which is what `#cad` needs to have it confirm a solid with a
+  chamfer; compiled code would copy a large integer in them, and runs Lean's own operation instead. They are
+  harmless because each is a theorem that the two functions are equal, so compiled code gives the value that
+  the function has for the kernel, and because none changes a function that other code declares. The program
+  checks all of this (`rewriteFault?`): the lemma is on the list for exactly these two functions; it is a
+  theorem of the form `@f = @g` whose axioms are among the three allowed ones; the lemma and the function
+  replaced are declared in `LeanKernel.Quick`; and the digests of the lemma and of both functions are the
+  pinned ones. The second checker judges `LeanKernel.Quick` with the theorems. An entry that no program has is a fault
+  (`staleRewrites`), so the list holds these lemmas and no other. A theorem of `IdeilProofs` whose statement
+  reaches one of the six functions is refused as before (`replacedBy?`). IDEiL's own modules declare no
+  `csimp` lemma.
 - **No compiled replacement.** No theorem's statement may reach, through the definitions of any module the
   toolchain does not ship (IDEiL's and those of the packages it requires), a constant that compiled code
   replaces (`replacedBy?` in `proofs/ProofsCheck.lean`): an `implemented_by` on a constant of any kind, an
@@ -75,10 +89,10 @@ Which definitions a theorem may be about is constrained in four ways:
   test build), may replace compiled code only in the forms below (`compiledFaults`, the planted cases
   `ProofsPlanted.CompiledRewrite`, `ForeignAttr`, `CtorIdxForged`, `TableEntries`, `UnsafeRec`, `ExternForms`,
   `OpaqueImpl`):
-  - no `csimp` rewrite (read from the extension's entries of each module, global and scoped), nothing of the
+  - a `csimp` rewrite (read from the extension's entries of each module, global and scoped), and anything of the
     form of a `csimp` lemma (`@f = @g`, both constants: a local attribute leaves no entry, so the form is what
-    can be read), and no `@[export]` (a symbol of its own choosing could stand for a function of the toolchain
-    at link time);
+    can be read), only on the closed list `allowedRewrites` (`rewriteFault?`), described below; and no
+    `@[export]` (a symbol of its own choosing could stand for a function of the toolchain at link time);
   - an `implemented_by` only as the compiler's constructor index (below) or on `allowedReplacements`, each with
     its reason, its target of the declaration's own type, and both declarations pinned by their digests
     (`Digest.declDigest`: SHA-256 over the kind, safety, level parameters, type and value, every node of the
@@ -255,7 +269,11 @@ their end, so bash has read all of each before any step runs.
    a missing module title, a theorem reaching a definition with a compiled replacement (`Replaced`) and one
    reaching an `opaque` with one (`OpaqueImpl`, which also plants two replacements that are not on the list),
    and compiled code replaced outside the toolchain: a `csimp` theorem, a `csimp` definition with a local
-   attribute, a `csimp` attribute on a lemma of the toolchain and an `export` (`CompiledRewrite`); attribute
+   attribute, a `csimp` attribute on a lemma of the toolchain and an `export` (`CompiledRewrite`); `csimp`
+   lemmas outside `LeanKernel.Quick`, about a function of Lean's library and resting on an axiom
+   (`RewritePins`), each refused also when a list names it; the real `LeanKernel.Quick` with a list that lacks an entry,
+   names another replacement, has another digest or has an entry too many (`rewriteSelftest`); a theorem about
+   `LeanKernel.Quick.ratLe` (`RewriteReached`); attribute
    entries a metaprogram writes for another module's declarations and compiled code of another type
    (`ForeignAttr`); a constructor index given compiled code of its own (`CtorIdxForged`); a projection, a
    `noConfusion` and an auxiliary-recursor entry on declarations that are none of these (`TableEntries`); a
@@ -1388,7 +1406,7 @@ installation with the committed pins.
 - **Refusing only the `csimp` lemmas that a theorem reaches**, as `implemented_by` is refused. A `csimp` rewrite
   is keyed by the function it replaces, often a core one that no IDEiL definition declares, and a local
   attribute leaves no entry at all. Rejected for refusing every rewrite, every declaration of its form and every
-  export outside the toolchain, which no code of IDEiL or of its packages needs today.
+  export outside the toolchain but the closed list `allowedRewrites`.
 - **Checking only the product GUI's imports.** The test build (`ideil-gui`), which the goldens and the GUI
   suites run, imports the test hooks besides; its code would go unchecked. Rejected: the rules are syntactic
   and an import costs seconds, so both roots are checked with the same rules, and no program root may import a
