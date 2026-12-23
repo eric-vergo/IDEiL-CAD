@@ -80,7 +80,7 @@ mkdir -p "$contents/MacOS" "$contents/Frameworks" "$contents/Resources/lean-libs
 res=$contents/Resources
 cp -c "$b/bin/cad-measure" "$b/bin/cad-entry" "$contents/MacOS/"
 cp -c "$b/lib/$kernel" "$b/lib/$cad" "$contents/Frameworks/"
-cp -cR "$b/lean-libs/"{cadview,leancad,libraries.txt} "$res/lean-libs/"
+cp -cR "$b/lean-libs/"{cadview,leancad,sketch,libraries.txt} "$res/lean-libs/"
 cp -cR vendor/licenses "$res/licenses"
 "$tc/bin/lake" env "$tc/bin/lean" --run scripts/CadInventory.lean >"$scratch/pins"
 python3 -I - "$scratch/pins" >"$res/cad-inventory.json" <<'PYTHON'

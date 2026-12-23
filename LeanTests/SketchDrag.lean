@@ -79,14 +79,14 @@ private def iso (d : LeanKernel.Surd) : Sketch :=
   ⟨[.point "A", .point "B", .point "C", .segment "AB" 0 1,
     .segment "AC" 0 2, .segment "BC" 1 2],
    [.fixed 0 0 0, .horizontal 3, .vertical 4, .distance 1 2 d, .equal 3 4],
-   [.east 1 0, .north 2 0]⟩
+   [.east 1 0, .north 2 0], []⟩
 
 open LeanKernel in
 /-- Compare with exact reference values even when rounding the summands loses a unit. -/
 private def conversion (test : Check) : IO Unit := do
   let d : Surd := .ext 10000000000000005 (-1) (10000000000000000 * 10000000000000000)
   let u : Surd := .ext 10000000000000000 (-1) (9999999999999999 * 9999999999999999)
-  let s : Sketch := ⟨[.point "A", .circle "K" 0], [.fixed 0 u (-d), .radius 1 d], []⟩
+  let s : Sketch := ⟨[.point "A", .circle "K" 0], [.fixed 0 u (-d), .radius 1 d], [], []⟩
   let y : Vector := #[1, -5, 5]
   test "sketch conversion: equivalent encodings give the same fit and start"
     (fits d && fits u && d == 5 && u == 1 && match s.solve, Numeric.solve s #[0, 0, 1] with
@@ -100,7 +100,7 @@ private def conversion (test : Check) : IO Unit := do
         | .ok fit, .ok solid => fit.usable && close fit.values #[0, 0, side, 0, 0, side] &&
           (solid.report.toOption.any fun r => toString r.volume == "97682/15625")
         | _, _ => false) ""
-  let huge : Sketch := ⟨[.point "A"], [.fixed 0 9007199254740993 0], []⟩
+  let huge : Sketch := ⟨[.point "A"], [.fixed 0 9007199254740993 0], [], []⟩
   test "sketch conversion: refuse an unrepresentable fixed coordinate"
     ((Numeric.solve huge #[9007199254740992, 0]).toOption.isNone &&
       huge.solve.toOption.any fun sol => (start sol).toOption.isNone) ""
@@ -139,7 +139,7 @@ private def fallback (test : Check) : IO Unit := do
 /-- Extreme finite directions must retain their length and orientation. -/
 private def extremes (test : Check) : IO Unit := do
   let s : Sketch :=
-    ⟨[.point "A", .point "B", .point "C", .line "AB" 0 1, .line "AC" 0 2], [], []⟩
+    ⟨[.point "A", .point "B", .point "C", .line "AB" 0 1, .line "AC" 0 2], [], [], []⟩
   let fit := fun c v => Numeric.solve { s with constraints := [c] } v
   let held := fun c v => (fit c v).toOption.any Fit.usable
   let x : Vector := #[0, 0, 1e200, 0, 1e200, 0]
@@ -155,7 +155,7 @@ private def extremes (test : Check) : IO Unit := do
       !held (.onObject 2 3) y) ""
   let error := fun c v =>
     match equations s (layout s) c with
-    | .ok [f] => (f v).abs
+    | .ok [f] => (f.error v).abs
     | _ => 0 / 0
   test "sketch scale: a unit difference between long edges survives cancellation"
     (error (.equal 3 4) #[1e200, 0, 1, 0, 0, 0] == 1 &&
@@ -170,7 +170,7 @@ private def extremes (test : Check) : IO Unit := do
 
 /-- A large exact multiple or a perpendicular vector has no preferred side. -/
 private def projections (test : Check) : IO Unit := do
-  let s : Sketch := ⟨[.point "A", .point "B", .point "C"], [], [.left 2 0 1]⟩
+  let s : Sketch := ⟨[.point "A", .point "B", .point "C"], [], [.left 2 0 1], []⟩
   let x : Vector := #[0, 0, 3, 4, 300000006, 400000009]
   test "sketch drag: an exactly collinear cursor is uncertain"
     (match preview s x (some (2, 300000006, 400000008)) with
@@ -197,7 +197,7 @@ private def projections (test : Check) : IO Unit := do
     test "sketch projection: overflow, nonfinite or near-zero data stay uncertain"
       (b.uncertain.length == 2 && b.changes.isEmpty) ""
   let edit : Sketch := ⟨[.point "A", .point "B"], [.fixed 0 0 0, .fixed 1 1 (-3)],
-    [.north 1 0]⟩
+    [.north 1 0], []⟩
   let old : Vector := #[0, 0, 1, 2]
   test "sketch drag: a dimension edit that crosses after fitting holds the last pose"
     (match preview edit old with
@@ -225,7 +225,7 @@ def run (test : Check) : IO Unit := do
     (blocked (-2.4) fun b => b.changes == [(1, .south 2 0)] && b.uncertain.isEmpty) ""
   test "sketch drag: no branch decision near zero"
     (blocked (-1e-10) fun b => b.changes.isEmpty && b.uncertain == [1]) ""
-  let tiny : Sketch := ⟨[.point "A", .point "B", .point "C"], [], [.left 2 0 1]⟩
+  let tiny : Sketch := ⟨[.point "A", .point "B", .point "C"], [], [.left 2 0 1], []⟩
   let result := branch tiny (layout tiny) #[0, 0, 1e-10, 0, 0, -1]
   test "sketch drag: a vanishing reference direction cannot decide the side"
     (result.changes.isEmpty && result.uncertain == [0]) ""
@@ -236,7 +236,7 @@ def run (test : Check) : IO Unit := do
     | _, _ => false
   test "sketch drag: changing a dimension previews and releases the new exact position" ok ""
   let free : Sketch := ⟨[.point "A", .point "B", .point "C", .line "AB" 0 1],
-    [.horizontal 3], []⟩
+    [.horizontal 3], [], []⟩
   let ok := match preview free #[0, 0, 1, 0, 7, 8] (some (1, 3, 4)), release free with
     | .ok p, .error r => p.visible.usable && p.visible.freedom == 5 &&
       close p.visible.values #[0, 4, 3, 4, 7, 8] && r.kind == .underDetermined

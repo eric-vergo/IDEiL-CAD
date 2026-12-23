@@ -23,8 +23,8 @@
 # (no SEAL, its maker gone) is removed first, by the bounded removal of scripts/release-lib.sh.
 #   src/  the tracked files of the walked libraries and of the check (the root's lakefile, manifest,
 #         toolchain and LICENSE, the root modules, Ideil/, IdeilGui/, c/, generator/lake-manifest.json,
-#         proofs/, the sketch package's lakefile, manifest and toolchain (the root requires it by
-#         path, so Lake reads its configuration), scripts/c-symbols.txt,
+#         proofs/, the sketch package (the root requires it by path, and the app carries its
+#         library among those of lean-libs), scripts/c-symbols.txt,
 #         scripts/dependency-pins.txt, scripts/toolchain-pins.txt),
 #         written by scripts/tree-export.py: with --commit, each file from its blob (no attribute,
 #         filter or conversion applies); without it, the files the index lists as they are on disk,
@@ -295,8 +295,7 @@ lean_lib_files() {
 
 # The exported paths (see the header).
 export_paths=(lakefile.lean lake-manifest.json lean-toolchain LICENSE '*.lean' CadEntry/ Ideil/ IdeilGui/ c/
-  generator/lake-manifest.json proofs/ sketch/lakefile.toml sketch/lake-manifest.json
-  sketch/lean-toolchain scripts/c-symbols.txt scripts/dependency-pins.txt scripts/toolchain-pins.txt)
+  generator/lake-manifest.json proofs/ sketch/ scripts/c-symbols.txt scripts/dependency-pins.txt scripts/toolchain-pins.txt)
 # The product executables, as Lake names them, and the files they are, under src/; with the libraries
 # that come with the app (lean-libs: their compiled modules and list under .lake/build/lean-libs, each
 # plugin that the list names a file of .lake/build/lib, given its normalised digest as a program is).

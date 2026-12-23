@@ -29,9 +29,10 @@ isolated cadview : CadView Lean Std LeanKernel
 
 # The sketcher is a Lake package of its own that builds alone with leancad as its one dependency
 # (docs/design/sketcher.md); in this checkout's workspace an import of IDEiL would still build.
-# SketchNumeric uses floating point for previews. Sketch itself imports only Sketch and LeanKernel.
+# SketchNumeric uses floating point for previews. Sketch itself imports only Sketch and
+# LeanKernel (tests/build/SketchExact.lean checks that).
 isolated sketch : Sketch SketchSamples SketchNumeric LeanKernel
-# SketchView reads the source of a sketch for the CAD view, so it alone imports Lean's own library.
+# SketchView is the command `#sketch` and reads the source of a sketch for the CAD view, so it alone imports Lean's own library.
 isolated-library sketch SketchView : Lean Std
 # What the sketcher's checker proves over the real numbers: a package that requires the sketch
 # package, leancad's proofs (the library Proofs) and Mathlib. Its axiom check imports Lean.

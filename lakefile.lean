@@ -153,8 +153,9 @@ require leancad from git "https://github.com/eric-vergo/leancad.git" @ "a2dac09e
 /-- The sketcher (`sketch/`, `docs/design/sketcher.md`): 2D sketches as Lean values, the planner
 that turns a sketch into ruler-and-compass construction steps, and the exact solver that runs
 them in leancad's exact numbers. It is a package of this repository that depends on leancad only,
-and it builds alone (`lake build` in `sketch/`). Only the test modules import it
-(`LeanTests/Sketch*.lean`); no program that `scripts/bundle-app.sh` ships links it. -/
+and it builds alone (`lake build` in `sketch/`). The app carries it, with the command `#sketch`
+(`SketchView`), for imports in the user's files (`bundledLibs`). Only the test modules import it
+here (`LeanTests/Sketch*.lean`); no program of the app links it. -/
 require sketch from "sketch"
 
 /-! ## The macOS SDK of the GUI link
@@ -653,17 +654,25 @@ A file can import a library that the app carries, with no project set-up and no 
 (`Ideil.Project.Bundled`, `docs/design/bundled-libraries.md`). `bundledLibs` names each one by its
 `lean_lib`, one line each; the package that holds it is a `require` of this file. The target
 `lean-libs` builds them for the app: the compiled modules of each library in
-`.lake/build/lean-libs/<package>/`, its plugin in `.lake/build/lib/`, and the list that the app
+`.lake/build/lean-libs/<package>/`, its plugin in `.lake/build/lib/` (none for a library of
+`bundledInterpreted`), and the list that the app
 reads, `.lake/build/lean-libs/libraries.txt`. `scripts/release-build.sh` puts the folder into
 `Contents/Resources/lean-libs` and each plugin into `Contents/Frameworks`. No program of this file
 links a library of the list. -/
 
 /-- The libraries that come with the app, by the name of their `lean_lib`. IDEiL's own engines
-offer each one to the imports of a file on IDEiL's toolchain, after the file's own search path. -/
+offer each one to the imports of a file on IDEiL's toolchain, after the file's own search path.
+`SketchView` brings the modules of `Sketch` and `SketchNumeric` too. -/
 def bundledLibs : Array Lean.Name := #[
   `LeanKernel,
-  `CadView
+  `CadView,
+  `SketchView
 ]
+
+/-- The libraries of `bundledLibs` that come without a plugin: their code runs interpreted. A plugin
+would put the symbols of its package into the process that evaluates `#cad`, where Lean's
+interpreter looks a constant's code up by its symbol (`CadView.Cad.appPackages`). -/
+def bundledInterpreted : Array Lean.Name := #[`SketchView]
 
 /-- The link arguments of the plugin `file` of a library that comes with the app: on macOS, its
 install name `@rpath/<file>` (no path of the builder in it, as for the engine library). -/
@@ -700,6 +709,10 @@ target «lean-libs» pkg : System.FilePath := do
       let some pin := ws.findLeanLib? `MeasurePin | error "missing measurement identity"
       for m in ← (← pin.modules.fetch).await do
         unless mods.any (·.name == m.name) do mods := mods.push m
+    if lib.name == `SketchView then
+      for n in [`Sketch, `SketchNumeric] do
+        let some part := ws.findLeanLib? n | error s!"lean-libs: no lean_lib {n} in the workspace"
+        mods := mods ++ (← (← part.modules.fetch).await)
     let dir := stage / lib.pkg.prettyName
     for m in mods do
       oleans := oleans.push (← m.olean.fetch)
@@ -708,28 +721,31 @@ target «lean-libs» pkg : System.FilePath := do
     if lib.name == `CadView then
       let some startup := ws.findLeanLib? `CadStartup | error "missing compiler initializer"
       native := native ++ (← (← startup.modules.fetch).await)
-    let objs ← native.flatMapM fun m => m.nativeFacets true |>.mapM (·.fetch m)
     let file := nameToSharedLib lib.libName
-    let output := pkg.sharedLibDir / file
-    if System.Platform.isOSX then
-      let tool ← getLeanInstall
-      let flags := #["-fuse-ld=lld", "-nostdlib", "-target", System.Platform.target,
-        s!"-L{tool.sysroot}/lib/libc", s!"--sysroot={tool.sysroot}", s!"-L{tool.sysroot}/lib",
-        s!"-L{tool.leanLibDir}", s!"-Wl,-map,{output}.map"]
-      let args := bundledLinkArgs file ++ #["-Wl,-undefined,error", "-Wl,-dead_strip",
-        "-lleanshared", "-lSystem"]
-      let links := if lib.name == `CadView then plugins else #[]
-      plugins := plugins.push (← buildSharedLib lib.libName output objs links flags args
-        (← getLeanCc).toString (plugin := true) (linkDeps := true))
-    else
-      plugins := plugins.push (← buildLeanSharedLib lib.libName output objs #[]
-        (traceArgs := bundledLinkArgs file) (plugin := true))
+    let linked := !bundledInterpreted.contains lib.name
+    if linked then
+      let objs ← native.flatMapM fun m => m.nativeFacets true |>.mapM (·.fetch m)
+      let output := pkg.sharedLibDir / file
+      if System.Platform.isOSX then
+        let tool ← getLeanInstall
+        let flags := #["-fuse-ld=lld", "-nostdlib", "-target", System.Platform.target,
+          s!"-L{tool.sysroot}/lib/libc", s!"--sysroot={tool.sysroot}", s!"-L{tool.sysroot}/lib",
+          s!"-L{tool.leanLibDir}", s!"-Wl,-map,{output}.map"]
+        let args := bundledLinkArgs file ++ #["-Wl,-undefined,error", "-Wl,-dead_strip",
+          "-lleanshared", "-lSystem"]
+        let links := if lib.name == `CadView then plugins else #[]
+        plugins := plugins.push (← buildSharedLib lib.libName output objs links flags args
+          (← getLeanCc).toString (plugin := true) (linkDeps := true))
+      else
+        plugins := plugins.push (← buildLeanSharedLib lib.libName output objs #[]
+          (traceArgs := bundledLinkArgs file) (plugin := true))
     let deps ← (← lib.pkg.transDeps.fetch).await
     let needed := libs.filter (fun o => deps.any (·.baseName == o.pkg.baseName))
     let roots := mods.foldl (init := #[]) fun rs m =>
       let r := m.name.getRoot.toString (escape := false)
       if rs.contains r then rs else rs.push r
-    lines := lines.push (bundledLine lib.pkg.prettyName file roots (needed.map (·.pkg.prettyName)))
+    lines := lines.push <| bundledLine lib.pkg.prettyName (if linked then file else "-") roots
+      (needed.map (·.pkg.prettyName))
   let text := "\n".intercalate lines.toList ++ "\n"
   let list := stage / "libraries.txt"
   let some helper := ws.findLeanExe? `«cad-measure» | error "missing measurement program"
@@ -749,7 +765,8 @@ target «lean-libs» pkg : System.FilePath := do
     -- Derive module and plugin paths from the graph, including the measurement pin.
     let modules := copies.map fun (_, dst) =>
       (dst.toString.drop (pkg.buildDir.toString.length + 1)).toString
-    let images := libs.map fun lib => "lib/" ++ nameToSharedLib lib.libName
+    let images := (libs.filter (!bundledInterpreted.contains ·.name)).map fun lib =>
+      "lib/" ++ nameToSharedLib lib.libName
     let paths := "\n".intercalate (modules ++ images ++ #["lean-libs/libraries.txt"]).toList
     let manifest := pkg.buildDir / "cad-inputs.txt"
     let previous ← if ← manifest.pathExists then IO.FS.readFile manifest else pure ""
