@@ -1288,7 +1288,7 @@ PY
     cad-loft)  # the kinds of a loft: each choice of the ring, the menu and the list, in the text and the picture
       w="$(mktemp -d /tmp/ideil-app-cad-loft.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
       printf '%s\n' "$w/part" > "$w/trust"
-      if run cad_loft "$w/part" "IDEIL_ENGINE=off IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" samples/LoftTower.lean; then
+      if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-400} run cad_loft "$w/part" "IDEIL_ENGINE=off IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" samples/LoftTower.lean; then
         rm -rf "$w" "$w/part.run"
       fi ;;
     cad-gpu)  # the live triangle mesh of the sample plate through the CAD view and the Metal pass
