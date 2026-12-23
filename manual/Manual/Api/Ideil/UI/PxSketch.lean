@@ -36,3 +36,5 @@ tag := "api-Ideil.UI.PxSketch-defs"
 {apiDecl Ideil.UI.PxSketch.numberAt?}
 
 {apiDecl Ideil.UI.PxSketch.ops}
+
+{apiDecl Ideil.UI.PxSketch.masks}
