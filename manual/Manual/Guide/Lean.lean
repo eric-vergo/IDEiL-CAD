@@ -658,7 +658,8 @@ are built again, in IDEiL or in a terminal.
 The `✓` stays only while an engine watches the imports of both files. In every other state, each row
 has `·` in place of `✓`, and the verdict says "Matched when the audit ran, not confirmed now" with
 the reason. Examples are a stopped engine and a folder in restricted mode. The embedded engine
-serves only the tab in front, so with it the verdict always reads like this.
+serves only the tab in front, so with it the verdict always reads like this. After a build, the
+result goes away when you show the file whose imports were built.
 
 A pass shows "✓ Printed statements match: …". The audit compares the types as Lean prints them,
 and two different terms can print the same. Thus the audit is an aid while you write, not a

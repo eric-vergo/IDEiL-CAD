@@ -14,7 +14,7 @@
 #     - else: the site is written and the build exits 0.
 #   lake build                               one line, exit 0.
 #   lake --no-build setup-file <file>        Lake's answer for a file without imports of the project or options.
-#   lake env printenv                       prepares the project and prints the two Lean paths.
+#   lake env printenv                       prepares the project and prints the toolchain and the two Lean paths.
 #   anything else: exit 1.
 # Every invocation is appended to $IDEIL_FAKE_LAKE_LOG when set (`lake <args>`: "no vbp ran" is
 # asserted on it); a `.sleep` file in the project root makes `vbp build` sleep that many seconds first (a build
@@ -104,6 +104,8 @@ case "$1" in
     }
     root=$(pwd -P) || exit 1
     if [ "$1" = env ]; then
+      # (as Lake does, the toolchain by its physical path: the last folder of LEAN_PATH is its library)
+      printf 'LEAN_SYSROOT=%s\n' "$tc"
       printf 'LEAN_PATH=%s/.lake/build/lib/lean:%s/lib/lean\n' "$root" "$tc"
       printf 'LEAN_SRC_PATH=%s:%s/blueprint:%s/src/lean/lake\n' "$root" "$root" "$tc"
       exit 0

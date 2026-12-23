@@ -1,12 +1,12 @@
-# "Comparator: Audit Challenge vs Solution" on the embedded engine, with the pair of
+# "Comparator: Audit Challenge vs Solution" on the supervised engine, with the pair of
 # tests/engine/fixtures/comparator copied into a temp project. The Solution matches except for one
 # `sorry`: the ✗ verdict names it, the Audit tab lists the declarations, the diff opens. After the
 # sorry is replaced by a proof (second run of the app), the verdict is ✓.
-env IDEIL_ENGINE=embedded
+env IDEIL_ENGINE=supervised
 timeout 90
 run mkdir -p proj/Comparator && cp $ROOT/tests/engine/fixtures/comparator/Challenge.lean $ROOT/tests/engine/fixtures/comparator/Solution.lean proj/Comparator/
 open $TMP/proj/Comparator/Solution.lean 120x40
-expect_row -1 embedded idle
+expect_row -1 supervised idle
 key F1
 type comparator audit
 expect Comparator: Audit Challenge vs Solution
@@ -20,7 +20,7 @@ shot comparator_audit_sorry
 # fix the sorry on disk and audit again in a fresh app
 run sed -i.bak 's/^  sorry$/  rw [double_eq]; omega/' proj/Comparator/Solution.lean
 open $TMP/proj/Comparator/Solution.lean 120x40
-expect_row -1 embedded idle
+expect_row -1 supervised idle
 key F1
 type comparator audit
 expect Comparator: Audit Challenge vs Solution
@@ -41,7 +41,7 @@ expect Challenge\.lean ⇄ Solution\.lean
 # With the Challenge deleted, no pair (no diff of an empty file, no verdict)
 run rm proj/Comparator/Challenge.lean
 open $TMP/proj/Comparator/Solution.lean 120x40
-expect_row -1 embedded idle
+expect_row -1 supervised idle
 key F1
 type comparator audit
 expect Comparator: Audit Challenge vs Solution
