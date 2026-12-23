@@ -59,10 +59,12 @@ elif [ -z "${ENGINE_SUITE_BUILT:-}" ]; then
     echo "FAIL engine library: $why"; echo "engine tests: 0 passed, 1 failed"; exit 1
   fi
 fi
-bin="$root/.lake/build/bin/ideil-engine"
+# IDEIL_SUITE_BUILD: another folder with the same programs in its bin/ (scripts/native-check.sh: their checked copies)
+built="$root/${IDEIL_SUITE_BUILD:-.lake/build}"
+bin="$built/bin/ideil-engine"
 # the engine program's test build (EngineTestMain.lean): the checks that need a test hook in the engine itself (a
 # worker's fault, a worker's memory read from a file) run it; the shipped engine honours none
-hbin="$root/.lake/build/bin/ideil-engine-hooks"
+hbin="$built/bin/ideil-engine-hooks"
 tbin="$root/.lake/build/bin/ideil-engine-test"
 fx="$here/fixtures"
 out="$root/.lake/engine-test-out"
