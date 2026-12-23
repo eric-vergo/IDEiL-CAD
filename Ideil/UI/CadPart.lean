@@ -38,7 +38,8 @@ structure FacePart where
 
 /-- An edge of a scene, at the same place as its points in `Shape.edges`. -/
 structure EdgePart where
-  /-- The places in `Shape.faces` of the faces that meet in it (none when the scene names none). -/
+  /-- The places in `Shape.faces` of the faces that meet in it (one or two as a rule, none
+  when the scene does not say). -/
   faces : Array Nat := #[]
   /-- Its place among the edges between the same faces. -/
   nth : Nat := 0
