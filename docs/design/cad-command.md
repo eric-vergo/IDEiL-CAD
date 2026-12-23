@@ -1356,7 +1356,11 @@ runs the ordinary scenes, pictures, edits and trust checks from `cadworker`.
 environment, or takes a small term that needs none, asks for the reasons, the refusal or the key,
 and throws the copy away, so no `#cad` command runs and no term is evaluated. An entry fails when
 its rule of the scan, or its field of the key, is gone. `NumberForms.lean` puts a number that
-leancad's exact arithmetic does not cover at each place of a recipe and asks for the refusal. That the command puts a reason at
+leancad's exact arithmetic does not cover at each place of a recipe and asks for the refusal.
+`KernelFunctions.lean` walks what leancad's public functions with a solid, an angle or a number as
+result can run, where the scan finds nothing. It fails with the name of each function there that takes
+a number out of an enclosure, rounds one, or is given a boundary, and has neither an entry in
+`cadview/CadView/Cad/Weaker.lean` nor a reason in the file. That the command puts a reason at
 the right part of the term, and what code that runs in the place of a constant computes, are the
 matter of the lane `cad`.
 
