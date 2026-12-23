@@ -124,6 +124,7 @@ class Table:
         self.forbid = []          # module-name patterns
         self.sources = []         # file or directory paths, relative to the root
         self.isolated = []        # (directory, allowed module prefixes, line number)
+        self.isolated_libs = {}   # (directory, first name component) -> the prefixes it may import too
         self.errors = []
 
 
@@ -172,8 +173,17 @@ def parse_table(text):
                 t.errors.append(f"line {no}: `isolated <dir> : <prefix>...` expected")
                 continue
             t.isolated.append((folder.strip(), allowed.split(), no))
+        elif kw == "isolated-library":
+            where, sep, allowed = rest.partition(":")
+            if not sep or len(where.split()) != 2 or not allowed.split():
+                t.errors.append(f"line {no}: `isolated-library <dir> <Library> : <prefix>...` expected")
+                continue
+            t.isolated_libs[tuple(where.split())] = tuple(allowed.split())
         else:
             t.errors.append(f"line {no}: unknown row `{kw}`")
+    for folder, lib in t.isolated_libs:
+        if folder not in [f for f, _, _ in t.isolated]:
+            t.errors.append(f"`isolated-library {folder} {lib}` names a folder without an `isolated` row")
     for name, below in t.may.items():
         for b in below:
             if b not in t.may:
@@ -387,18 +397,21 @@ def isolated_graph(root, t):
     return out
 
 
-def check_isolated(graphs):
+def check_isolated(graphs, libs):
     """The problems of the isolated packages: a row whose directory holds no Lean file, and every
     import whose first name component is not among the row's allowed prefixes (`Init` is always
-    allowed), as `(kind, text)` pairs."""
+    allowed), as `(kind, text)` pairs. A library of `libs` may import itself and the prefixes of its own
+    row too, and no other library of the package may import it."""
     probs = []
     for (folder, allowed, no), g in graphs.items():
         if not g:
             probs.append(("table", f"line {no}: `isolated {folder}` names no folder of Lean files"))
         for m in sorted(g):
             for i in g[m]:
-                if i.split(".")[0] not in allowed + ("Init",):
-                    probs.append(("isolated", f"{folder}: {m} imports {i}, outside {' '.join(allowed)}"))
+                lib = m.split(".")[0]
+                may = allowed + ((lib,) + libs[folder, lib] if (folder, lib) in libs else ())
+                if i.split(".")[0] not in may + ("Init",):
+                    probs.append(("isolated", f"{folder}: {m} imports {i}, outside {' '.join(may)}"))
     return probs
 
 
@@ -508,10 +521,17 @@ def selftest(t, g, root_dir):
             continue
         m = sorted(gi)[0]
         planted = {k: ({**v, m: v[m] + ["Ideil.Core.Color"]} if k == key else v) for k, v in graphs.items()}
-        new = [p for p in check_isolated(planted) if p not in check_isolated(graphs)]
+        new = [p for p in check_isolated(planted, t.isolated_libs) if p not in check_isolated(graphs, t.isolated_libs)]
         ok = any(k == "isolated" and "imports Ideil.Core.Color" in s for k, s in new)
         print(("ok   " if ok else "FAIL ") + f"an import of IDEiL in the isolated package {key[0]} ({m}) is caught")
         fails += 0 if ok else 1
+    lib = {("p", "V"): ("Lean",)}
+    got = check_isolated({("p", ("P",), 1): {"P.A": ["Lean.Data"], "P.B": ["V"], "V": ["P.A", "V.C", "Lean.Data"],
+                                             "V.C": ["Std.Data"]}}, lib)
+    ok = [x[1].split(", outside")[0] for x in got] == [
+        "p: P.A imports Lean.Data", "p: P.B imports V", "p: V.C imports Std.Data"]
+    print(("ok   " if ok else "FAIL ") + "a library of an isolated package has imports that its siblings have not")
+    fails += 0 if ok else 1
     hdr = ("/- copyright -/\nmodule\n-- import Not.This\npublic import A.B -- trailing\n"
            "meta import all «C».D\n/-! doc\nimport Not.That\n-/\nimport E\nnamespace X\nimport Not.Either\n")
     got = parse_header(hdr)
@@ -556,7 +576,7 @@ def main(argv):
         return 0 if n == 0 else 1
     probs, summary = check(t, g)
     graphs = isolated_graph(root, t)
-    probs += check_isolated(graphs)
+    probs += check_isolated(graphs, t.isolated_libs)
     summary += f", {len(graphs)} isolated package(s) of {sum(len(v) for v in graphs.values())} modules"
     if use_lean:
         probs += cross_check(root, files, g)

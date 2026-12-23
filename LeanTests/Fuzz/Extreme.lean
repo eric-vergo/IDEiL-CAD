@@ -204,7 +204,7 @@ private def sceneBack (s : CadView.Scene) (caps : CadView.Scene.Caps := {}) : Na
 caps of the format, which the cases raise to it. -/
 private def manyParts : Nat := 262144
 
-/-- The CAD scene decoder at its caps: each of the first four cases builds the largest scene that
+/-- The CAD scene decoder at its caps: each of the first five cases builds the largest scene that
 one cap allows, encodes it and decodes it, and fails when the decoder turns quadratic in the
 bytes. The last two hold `manyParts` faces or edges without tags under raised caps, so the check of
 their identifiers dominates. Measured on an idle machine, building and encoding included: 180 to
@@ -213,13 +213,19 @@ identifiers (each compared with those before it) took 58 s on each of the last t
 the cases of 65,536 faces or edges, which is under their limit: only the last two catch it. -/
 private def sceneCases : List Case := [
   { name := "scene decoder: 65,536 faces with tags of 256 bytes", run := fun _ =>
-      let tag := "".pushn 't' CadView.Scene.maxTagBytes
+      let tags := #["".pushn 't' CadView.Scene.maxTagBytes]
       sceneBack { faces := (Array.range CadView.Scene.maxFaces).map fun i =>
-        { id := i.toUInt32, tag } } },
-  { name := "scene decoder: 65,536 edges with tags of 256 bytes", run := fun _ =>
-      let tag := "".pushn 't' CadView.Scene.maxTagBytes
-      sceneBack { edges := (Array.range CadView.Scene.maxEdges).map fun i =>
-        { id := i.toUInt32, tag, points := ⟨Array.replicate 6 0⟩ } } },
+        { id := i.toUInt32, tags } } },
+  { name := "scene decoder: 65,536 faces with 32 tags each", run := fun _ =>
+      let tags := Array.replicate CadView.Scene.maxFaceTags "t"
+      sceneBack { faces := (Array.range CadView.Scene.maxFaces).map fun i =>
+        { id := i.toUInt32, tags } } },
+  { name := "scene decoder: 65,536 edges of four faces each", run := fun _ =>
+      let faces := (Array.range CadView.Scene.maxEdgeFaces).map (·.toUInt32)
+      sceneBack
+        { faces := faces.map fun id => { id }
+          edges := (Array.range CadView.Scene.maxEdges).map fun i =>
+            { id := i.toUInt32, faces, points := ⟨Array.replicate 6 0⟩ } } },
   { name := "scene decoder: 2^20 vertices", run := fun _ =>
       sceneBack { vertices := ⟨Array.replicate (6 * CadView.Scene.maxVertices) 0⟩ } },
   { name := "scene decoder: one face of 2^21 triangles", run := fun _ =>
