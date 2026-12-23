@@ -315,10 +315,10 @@ def loftKinds (check : Check) : IO Unit := do
     def l := [Loft.Outline.square 40 0, .square 20 40]\n"
   let plain := head ++ "#cad Loft.through l\n"
   eachDesk "" plain fun d => do
-    let shows (what volume : String) : IO Unit :=
+    let shows (what volume : String) (word : String := ", guaranteed\n") : IO Unit :=
       waitCheck check s!"{d.kind}: {what}" (do
         return ((← d.eng.diagnostics).map (·.message)).any fun m =>
-          m.startsWith volume && m.contains "computed bounds, not proved") 90000
+          m.startsWith volume && m.contains word) 90000
     -- the menu's request: the line of the call up to its end
     let menu (text : String) : IO (Array Ideil.Engine.CodeAction) :=
       d.eng.codeActionsAt ⟨⟨3, 0⟩, ⟨3, ((text.splitOn "\n")[3]!).length⟩⟩
@@ -347,6 +347,10 @@ def loftKinds (check : Check) : IO Unit := do
         a.unavailable?.isSome && a.edits.isEmpty) s!"{cas.map (·.title)}"
     let smooth ← choose straight "Loft skin: smooth"
     check s!"{d.kind}: the default takes the argument away" (smooth == plain) smooth
+    d.hand (head ++ "#cad Loft.through l (below := .square)\n")
+    let _ ← settled d.eng
+    shows "a loft that no theorem is about has a weaker word" "volume "
+      "computed bounds, not proved"
     d.hand (head ++ "#cad Loft.through l (skin := .straight) (below := .square)\n")
     let ms ← settled d.eng
     check s!"{d.kind}: a refused loft has leancad's reason"
