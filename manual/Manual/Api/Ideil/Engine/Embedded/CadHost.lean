@@ -47,6 +47,8 @@ tag := "api-Ideil.Engine.Embedded.CadHost-defs"
 
 {apiDecl Ideil.Engine.Embedded.CadHost.Texts.keeps}
 
+{apiDecl Ideil.Engine.Embedded.CadHost.resumesMax}
+
 {apiDecl Ideil.Engine.Embedded.CadHost.create}
 
 {apiDecl Ideil.Engine.Embedded.CadHost.Session.allowed}
