@@ -239,6 +239,13 @@ def Worker.start (w : Worker) : IO (Engine × Ideil.Engine.Supervised.Handle) :=
       let hash := if w.fault == .otherScene then "".pushn 'f' 64 else hash
       let v := if w.fault == .otherVersion then v + 1 else v
       answerFile w dir v "png" (png (if w.fault == .wrongSize then 256 else size)) fr hash marks
+    -- links that know no piece of source for any face
+    | .cadLinks v decl sceneHash =>
+      let scene? := (← w.scene?.get).bind fun b => (CadView.Scene.decode b).toOption
+      let n := (scene?.map (·.faces.size)).getD 0
+      let faces := Array.replicate n #[]
+      return .ok (.cadLinks { version := v, decl, sceneHash, parts := #[], faces,
+                              made := Array.replicate n 0 })
     | _ => return .error "the stand-in answers only CAD requests"
   let h : Ideil.Engine.Supervised.Handle := {
     call, signal := pure (), kill := fun _ => pure (), pid? := pure none, ended? := pure none,
