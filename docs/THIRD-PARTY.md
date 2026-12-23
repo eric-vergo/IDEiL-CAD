@@ -440,7 +440,7 @@ blueprint site generator. The `leantex` entries in `lake-manifest.json` and
 - `cadview/CadView/Cad/Cast.lean` adapts the pixel sampling, shading and palette
   of `LeanKernel/Draw.lean` under the same Apache 2.0 license. It uses explicit camera
   axes, exposes the depth and surface and omits volume accumulation.
-- Modifications: the pinned revision, `fd91635`, is upstream's `3c0eb98` with these changes:
+- Modifications: the pinned revision, `658534b`, is upstream's `3c0eb98` with these changes:
   - five compiler warnings removed (two unused bindings named with a leading underscore, an unused
     binding and an unused pattern variable removed, and one reducibility warning turned off for a
     definition that instance search never uses), with no change of behaviour;
@@ -476,6 +476,9 @@ blueprint site generator. The `leantex` entries in `lake-manifest.json` and
     overlap, walls of shells that end at their opening, and refusals where a change along an edge
     reaches past its faces or an axis,
   - faces in STEP files written in a form that other programs read right, or refused,
+  - bounds on the volume from the recipe alone, as close together as is asked (`Solid.volumeWithin`),
+  - lofts through outlines with a smooth or a straight skin (`Loft.through`), by themselves and with solids
+    (`Loft.Built`): bounds on their volume, triangles and STEP files,
   - parts that a change along an edge leaves loose refused, two parts that only touch measured, and shells whose
     round faces have split rims,
   - the operation that refused named in a refusal, and names for single surfaces in a note,
