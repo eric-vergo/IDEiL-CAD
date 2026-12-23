@@ -32,11 +32,11 @@ tag := "api-Ideil.UI.CadPane-types"
 
 {apiDecl Ideil.UI.Cad.Ask}
 
+{apiDecl Ideil.UI.Cad.Layer}
+
 {apiDecl Ideil.UI.Cad.Basis}
 
 {apiDecl Ideil.UI.Cad.Picture}
-
-{apiDecl Ideil.UI.Cad.Shape}
 
 {apiDecl Ideil.UI.Cad.SceneData}
 
@@ -75,10 +75,6 @@ tag := "api-Ideil.UI.CadPane-defs"
 
 {apiDecl Ideil.UI.Cad.Picture.half}
 
-{apiDecl Ideil.UI.Cad.Shape.hasTriangles}
-
-{apiDecl Ideil.UI.Cad.Shape.meshBytes}
-
 {apiDecl Ideil.UI.Cad.Overlay.of}
 
 {apiDecl Ideil.UI.Cad.roundInt}
@@ -107,6 +103,10 @@ tag := "api-Ideil.UI.CadPane-defs"
 
 {apiDecl Ideil.UI.Cad.Pane.refreshOverlay}
 
+{apiDecl Ideil.UI.Cad.Pane.shownLinks?}
+
+{apiDecl Ideil.UI.Cad.Pane.picksSketch}
+
 {apiDecl Ideil.UI.Cad.Pane.next?}
 
 {apiDecl Ideil.UI.Cad.Pane.again}
@@ -114,6 +114,10 @@ tag := "api-Ideil.UI.CadPane-defs"
 {apiDecl Ideil.UI.Cad.Pane.waitingText?}
 
 {apiDecl Ideil.UI.Cad.Pane.display}
+
+{apiDecl Ideil.UI.Cad.Pane.Geom.toView}
+
+{apiDecl Ideil.UI.Cad.Pane.Geom.ofView}
 
 {apiDecl Ideil.UI.Cad.Pane.geom}
 

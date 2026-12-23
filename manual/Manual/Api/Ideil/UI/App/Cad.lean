@@ -33,7 +33,17 @@ tag := "api-Ideil.UI.App.Cad-defs"
 
 {apiDecl Ideil.UI.App.Cad.solidOf}
 
+{apiDecl Ideil.UI.App.Cad.facesOf}
+
+{apiDecl Ideil.UI.App.Cad.edgesOf}
+
 {apiDecl Ideil.UI.App.Cad.shapeOf}
+
+{apiDecl Ideil.UI.App.Cad.rangeOf}
+
+{apiDecl Ideil.UI.App.Cad.linksOf}
+
+{apiDecl Ideil.UI.App.Cad.sketchOf}
 
 {apiDecl Ideil.UI.App.Cad.sizeText}
 
