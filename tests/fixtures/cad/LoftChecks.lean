@@ -83,3 +83,20 @@ run_cmd Command.liftTermElabM do
   let refused := View.loftBytesOf (Loft.through [.square 4 0]) 10
   unless refused matches .error _ do throw (IO.userError "a loft through one outline has a scene")
   IO.println "CAD lofts passed"
+
+set_option cad.evaluate false in
+#cad Loft.through outlines
+set_option cad.evaluate false in
+#cad (Loft.through outlines).built ∪ Solid.ball (vec 0 0 0) 1
+
+-- a value is read only with the type that its definition has, and the faces of a loft have no links
+run_cmd do
+  let env ← getEnv
+  let rs := records env
+  unless rs.map (fun r => (r.loft, r.built)) == #[(true, false), (true, true)] do
+    throwError "the records of the lofts"
+  for r in rs do
+    unless evalWith env {} r.decl r.result (fun _ => ()) matches .error _ do throwError "a loft as a solid"
+    unless (← Source.links env {} #[] r.decl) matches .error _ do throwError "links of a loft"
+  unless evalLoft env {} rs[1]!.decl false (fun _ => ()) matches .error _ do throwError "another type"
+  logInfo "CAD lofts keep their type"

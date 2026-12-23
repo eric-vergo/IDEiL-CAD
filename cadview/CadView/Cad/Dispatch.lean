@@ -156,10 +156,26 @@ open Lean Elab Command Term Meta LeanKernel
 
 /-! ### Evaluation -/
 
+/-- The type of a solid, or of the result of an operation when `result` is true. -/
+def solidType (result : Bool) : Expr :=
+  if result then mkApp2 (.const ``Except [0, 0]) (.const ``Refusal []) (.const ``Solid [])
+  else .const ``Solid []
+
+/-- The type of a loft, or of the result of an operation that makes one when `result` is true, or
+of a loft with solids when `built` is true. -/
+def loftTypeOf (result : Bool) (built : Bool := false) : Expr :=
+  if built then .const ``Loft.Built [] else if result then Measure.loftType else .const ``Loft []
+
+-- Refuse to read the value of `decl` as one of the type `ty` when it is declared with another.
+private def declaredAs (env : Environment) (decl : Name) (ty : Expr) : Except String Unit :=
+  unless (env.find? decl).map (·.type) == some ty do
+    throw s!"{decl} is not declared with the type that is read"
+
 /-- `f` of the value of the definition `decl` of `env`, a solid (`result` false) or the result of
 an operation (`result` true). -/
 unsafe def evalWithUnsafe {α : Type} (env : Environment) (opts : Options) (decl : Name)
     (result : Bool) (f : Res Solid → α) : Except String α := do
+  declaredAs env decl (solidType result)
   if result then return f (← env.evalConst (Res Solid) opts decl)
   else return f (.ok (← env.evalConst Solid opts decl))
 
@@ -172,6 +188,7 @@ opaque evalWith {α : Type} (env : Environment) (opts : Options) (decl : Name) (
 /-- As `evalWithUnsafe`, for a loft. -/
 unsafe def evalLoftUnsafe {α : Type} (env : Environment) (opts : Options) (decl : Name)
     (result : Bool) (f : Res Loft → α) : Except String α := do
+  declaredAs env decl (loftTypeOf result)
   if result then return f (← env.evalConst (Res Loft) opts decl)
   else return f (.ok (← env.evalConst Loft opts decl))
 
@@ -180,8 +197,10 @@ unsafe def evalLoftUnsafe {α : Type} (env : Environment) (opts : Options) (decl
 opaque evalLoft {α : Type} (env : Environment) (opts : Options) (decl : Name) (result : Bool)
     (f : Res Loft → α) : Except String α
 
-private unsafe def evalBuiltUnsafe {α : Type} (env : Environment) (opts : Options)
+/-- As `evalWithUnsafe`, for a loft with solids. -/
+unsafe def evalBuiltUnsafe {α : Type} (env : Environment) (opts : Options)
     (decl : Name) (f : Loft.Built → α) : Except String α := do
+  declaredAs env decl (loftTypeOf false true)
   return f (← env.evalConst Loft.Built opts decl)
 
 /-- As `evalWith`, for a definition `decl` that is a loft with solids. -/
@@ -189,13 +208,15 @@ private unsafe def evalBuiltUnsafe {α : Type} (env : Environment) (opts : Optio
 opaque evalBuilt {α : Type} (env : Environment) (opts : Options) (decl : Name)
     (f : Loft.Built → α) : Except String α
 
-private unsafe def evalRecipeUnsafe (env : Environment) (opts : Options) (decl : Name) :
+/-- The value of the definition `decl` of `env`, the arguments of a loft. -/
+unsafe def evalRecipeUnsafe (env : Environment) (opts : Options) (decl : Name) :
     Except String Measure.LoftRecipe :=
   env.evalConst Measure.LoftRecipe opts decl
 
--- The value of the definition `decl` of `env`, the arguments of a loft.
+/-- The value of the definition `decl` of `env`, the arguments of a loft, or the error of the
+evaluation. -/
 @[implemented_by evalRecipeUnsafe]
-private opaque evalRecipe (env : Environment) (opts : Options) (decl : Name) :
+opaque evalRecipe (env : Environment) (opts : Options) (decl : Name) :
     Except String Measure.LoftRecipe
 
 /-- `f` of the value of `decl` (`evalWith`), computed in a task of its own. -/
@@ -336,16 +357,6 @@ def kidsOf (all : Array Piece) (p : Piece) : Array Piece :=
   let direct := inner.filter fun q => !inner.any fun r =>
     Piece.within q.range r.range && !Piece.sameRange q.range r.range
   direct.qsort (·.range.start < ·.range.start)
-
-/-- The type of a solid, or of the result of an operation when `result` is true. -/
-def solidType (result : Bool) : Expr :=
-  if result then mkApp2 (.const ``Except [0, 0]) (.const ``Refusal []) (.const ``Solid [])
-  else .const ``Solid []
-
-/-- The type of a loft, or of the result of an operation that makes one when `result` is true, or
-of a loft with solids when `built` is true. -/
-def loftTypeOf (result : Bool) (built : Bool := false) : Expr :=
-  if built then .const ``Loft.Built [] else if result then Measure.loftType else .const ``Loft []
 
 /-- The type of the term with the record `r`. -/
 def Record.type (r : Record) : Expr :=
