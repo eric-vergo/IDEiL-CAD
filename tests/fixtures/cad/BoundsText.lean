@@ -59,8 +59,8 @@ def madeUp : IO Unit := do
 /-- What a message says of a value beside its bounds. -/
 def wording : IO Unit := do
   let v := Enclosed.of (4 * Val.pi)
-  let a : VolumeBounds := { lo := 1256637 / 100000, hi := 1256638 / 100000, reached := true,
-    cells := 1, about := .recipe }
+  let a : VolumeBounds := {
+    lo := 1256637 / 100000, hi := 1256638 / 100000, reached := true, cells := 1, about := .recipe }
   require (volumeText .exact v (.found a true) ==
     s!"volume 4·π = 12.566371, exact, not proved\n       ({boundsLabel .recipe}: {a.told})") "exact"
   require (volumeText .approximate v (.found a true) == s!"volume {a.told}, {boundsLabel .recipe}") "bounds"
