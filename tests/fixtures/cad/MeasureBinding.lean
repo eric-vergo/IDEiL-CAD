@@ -30,8 +30,9 @@ private def otherNames : Solid := .note ⟨.rounded, ["width", "width", "高さ"
 private def otherMark : Solid := .note ⟨.exact, ["width", "高さ", "width"], []⟩ sample
 private def nestedMarks : Solid := .note ⟨.approximate, [], []⟩ (namedBlock ∪ otherMark)
 
-private def success : Res Solid := .ok sample
-private def failureResult : Res Solid := .error "No solid"
+-- `spawnWith` reads a result only from a definition declared with the type `solidType true`.
+private def success : Except Refusal Solid := .ok sample
+private def failureResult : Except Refusal Solid := .error "No solid"
 private def badPart : Solid := sample ∪ ball origin 0
 private opaque height : Surd := 4
 private def hidden : Solid := block origin (vec 2 3 height)
