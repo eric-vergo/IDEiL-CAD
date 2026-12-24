@@ -18,6 +18,7 @@ import LeanTests.EngineClient
 import LeanTests.SpawnClass
 import LeanTests.LakeReuse
 import LeanTests.CachedImports
+import LeanTests.CadEdits
 import LeanTests.CadFeatures
 import LeanTests.CadLinks
 import LeanTests.DocumentIdentity
@@ -1556,6 +1557,7 @@ def program : LeanTests.Support.Program where
     ⟨"--cad-features FOLDER", "the features of a part (`LeanTests.CadFeatures`)"⟩,
     ⟨"--cad-features-times FOLDER N…",
       "the times of the answers for a file with N features (`LeanTests.CadFeatures`)"⟩,
+    ⟨"--cad-edits FOLDER", "changes of the features of a part (`LeanTests.CadEdits`)"⟩,
     ⟨"--cad-links FOLDER", "the source text that made each face (`LeanTests.CadLinks`)"⟩,
     ⟨"--document-identity",
       "one file under each spelling of its path (`LeanTests.DocumentIdentity`)"⟩,
@@ -1806,6 +1808,10 @@ def selected? (args : List String) : IO (Option UInt32) := do
     try
       for n in ns.filterMap String.toNat? do LeanTests.CadFeatures.measure dir n
       return some 0
+    finally Ideil.Project.CadWorker.closeAll
+  if let ["--cad-edits", dir] := args then
+    -- the changes of features that the CAD view's worker computes for a part in `dir`, alone
+    try return some (← LeanTests.CadEdits.main dir)
     finally Ideil.Project.CadWorker.closeAll
   if let ["--cad-links", dir] := args then
     -- which source text the CAD view's worker names for each face of the documents that this writes

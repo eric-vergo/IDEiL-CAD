@@ -128,9 +128,9 @@ command	cadIso	cad-view
 command	cadBack	cad-view
 command	cadLeft	cad-view
 command	cadBottom	cad-view
-command	cadLayout	cad-view
-command	cadLeanText	cad-view
-command	cadNewPart	cad-view
+command	cadLayout	cad-layout
+command	cadLeanText	cad-layout
+command	cadNewPart	cad-layout
 command	cadExportStep	cad-view
 command	cadRibbonMore	cad-view
 command	cadLoftKind	cad-lofts
@@ -842,6 +842,7 @@ behaviour	`#cad` takes a loft	cad-lofts
 behaviour	`#cad` takes a closed term that is no solid	workspace-sets
 behaviour	A solid that leancad does not finish	marks-editor
 behaviour	The CAD view	cad-view
+behaviour	The rows of a part in the CAD layout	cad-layout
 behaviour	A CAD picture's frame agrees with its pixels	cad-view
 behaviour	The built-in engine refuses a file whose imports reach a project's own copy	cad-view
 behaviour	Where a solid has no bounds from `volumeWithin`	cad-late

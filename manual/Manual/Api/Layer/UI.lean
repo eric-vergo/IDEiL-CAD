@@ -56,6 +56,13 @@ import Manual.Api.Ideil.UI.FileTree
 import Manual.Api.Ideil.UI.Find
 import Manual.Api.Ideil.UI.FoldRanges
 import Manual.Api.Ideil.UI.Folding
+import Manual.Api.Ideil.UI.Form.Basic
+import Manual.Api.Ideil.UI.Form.Geo
+import Manual.Api.Ideil.UI.Form.TextField
+import Manual.Api.Ideil.UI.FormAnswer
+import Manual.Api.Ideil.UI.FormHost
+import Manual.Api.Ideil.UI.FormOp
+import Manual.Api.Ideil.UI.FormPlace
 import Manual.Api.Ideil.UI.Fuzzy
 import Manual.Api.Ideil.UI.FuzzyScore
 import Manual.Api.Ideil.UI.Git
@@ -102,6 +109,7 @@ import Manual.Api.Ideil.UI.PxCrumbs
 import Manual.Api.Ideil.UI.PxDialog
 import Manual.Api.Ideil.UI.PxDiff
 import Manual.Api.Ideil.UI.PxFind
+import Manual.Api.Ideil.UI.PxForm
 import Manual.Api.Ideil.UI.PxFrame
 import Manual.Api.Ideil.UI.PxGutter
 import Manual.Api.Ideil.UI.PxHelp
@@ -147,10 +155,11 @@ import Manual.Api.Ideil.UI.RunBlueprintFresh
 import Manual.Api.Ideil.UI.RunBounds
 import Manual.Api.Ideil.UI.RunCad
 import Manual.Api.Ideil.UI.RunCadCamera
-import Manual.Api.Ideil.UI.RunCadFeatures
 import Manual.Api.Ideil.UI.RunCadExport
+import Manual.Api.Ideil.UI.RunCadFeatures
 import Manual.Api.Ideil.UI.RunCadLayout
 import Manual.Api.Ideil.UI.RunCadSelect
+import Manual.Api.Ideil.UI.RunCadTree
 import Manual.Api.Ideil.UI.RunChrome
 import Manual.Api.Ideil.UI.RunCodeSite
 import Manual.Api.Ideil.UI.RunComparatorMigrate
@@ -161,7 +170,9 @@ import Manual.Api.Ideil.UI.RunDisk
 import Manual.Api.Ideil.UI.RunDocs
 import Manual.Api.Ideil.UI.RunEdit
 import Manual.Api.Ideil.UI.RunEol
+import Manual.Api.Ideil.UI.RunFeature
 import Manual.Api.Ideil.UI.RunFold
+import Manual.Api.Ideil.UI.RunForm
 import Manual.Api.Ideil.UI.RunGit
 import Manual.Api.Ideil.UI.RunHelp
 import Manual.Api.Ideil.UI.RunImage
@@ -310,8 +321,8 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.BuildPanel"}[`Ideil.UI.BuildPanel`] — Build panel
 * {ref "api-Ideil.UI.CadCamera"}[`Ideil.UI.CadCamera`] — The camera of a CAD view
 * {ref "api-Ideil.UI.CadColor"}[`Ideil.UI.CadColor`] — The colours of a CAD view
-* {ref "api-Ideil.UI.CadFeatures"}[`Ideil.UI.CadFeatures`] — The rows of a part, and how a row, the
-  picture and the text find each other
+* {ref "api-Ideil.UI.CadFeatures"}[`Ideil.UI.CadFeatures`] — The features of a CAD view, and how a
+  feature, the picture and the text find each other
 * {ref "api-Ideil.UI.CadFill"}[`Ideil.UI.CadFill`] — Marked faces over the picture of the CPU
 * {ref "api-Ideil.UI.CadInput"}[`Ideil.UI.CadInput`] — The order of the layers of a CAD view
 * {ref "api-Ideil.UI.CadLayer"}[`Ideil.UI.CadLayer`] — The pointer over the picture of a CAD view
@@ -367,6 +378,13 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.Find"}[`Ideil.UI.Find`] — Find and replace bar
 * {ref "api-Ideil.UI.FoldRanges"}[`Ideil.UI.FoldRanges`] — The ranges that a file can fold
 * {ref "api-Ideil.UI.Folding"}[`Ideil.UI.Folding`] — What a tab folds
+* {ref "api-Ideil.UI.Form.Basic"}[`Ideil.UI.Form.Basic`] — The form of an operation
+* {ref "api-Ideil.UI.Form.Geo"}[`Ideil.UI.Form.Geo`] — The geometry of a form
+* {ref "api-Ideil.UI.Form.TextField"}[`Ideil.UI.Form.TextField`] — A text field of one line
+* {ref "api-Ideil.UI.FormAnswer"}[`Ideil.UI.FormAnswer`] — What becomes of the answer of a form
+* {ref "api-Ideil.UI.FormHost"}[`Ideil.UI.FormHost`] — What holds a form
+* {ref "api-Ideil.UI.FormOp"}[`Ideil.UI.FormOp`] — The form of an operation of the table
+* {ref "api-Ideil.UI.FormPlace"}[`Ideil.UI.FormPlace`] — Where a form stands
 * {ref "api-Ideil.UI.Fuzzy"}[`Ideil.UI.Fuzzy`] — Fuzzy matching
 * {ref "api-Ideil.UI.FuzzyScore"}[`Ideil.UI.FuzzyScore`] — The fuzzy score of VS Code, for the
   workspace symbols
@@ -420,6 +438,7 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.PxDialog"}[`Ideil.UI.PxDialog`] — Dialogs and the message toast in pixels
 * {ref "api-Ideil.UI.PxDiff"}[`Ideil.UI.PxDiff`] — The chrome of the diff tab in pixels
 * {ref "api-Ideil.UI.PxFind"}[`Ideil.UI.PxFind`] — The find and replace widget in pixels
+* {ref "api-Ideil.UI.PxForm"}[`Ideil.UI.PxForm`] — The form in pixels
 * {ref "api-Ideil.UI.PxFrame"}[`Ideil.UI.PxFrame`] — The composed GUI frame
 * {ref "api-Ideil.UI.PxGutter"}[`Ideil.UI.PxGutter`] — The marks of the gutter in pixels
 * {ref "api-Ideil.UI.PxHelp"}[`Ideil.UI.PxHelp`] — The key reference in pixels
@@ -473,12 +492,14 @@ modules, with the title of each module's docstring:
   worker's answers, keys and mouse
 * {ref "api-Ideil.UI.RunCadCamera"}[`Ideil.UI.RunCadCamera`] — The camera of a CAD view: the pointer
   and the keys
+* {ref "api-Ideil.UI.RunCadExport"}[`Ideil.UI.RunCadExport`] — Export STEP
 * {ref "api-Ideil.UI.RunCadFeatures"}[`Ideil.UI.RunCadFeatures`] — The features of a CAD view: its
   answers, the part up to a feature, and the three-way selection
-* {ref "api-Ideil.UI.RunCadExport"}[`Ideil.UI.RunCadExport`] — Export STEP
 * {ref "api-Ideil.UI.RunCadLayout"}[`Ideil.UI.RunCadLayout`] — The CAD layout, the reducer side
 * {ref "api-Ideil.UI.RunCadSelect"}[`Ideil.UI.RunCadSelect`] — The selection of a CAD view: the
   pointer, the keys and the commands
+* {ref "api-Ideil.UI.RunCadTree"}[`Ideil.UI.RunCadTree`] — The rows of the CAD layout and its
+  picture
 * {ref "api-Ideil.UI.RunChrome"}[`Ideil.UI.RunChrome`] — VS Code chrome: presses and the symbols
   request
 * {ref "api-Ideil.UI.RunCodeSite"}[`Ideil.UI.RunCodeSite`] — The generated blueprint site in the
@@ -493,7 +514,11 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.RunDocs"}[`Ideil.UI.RunDocs`] — Find the Mathlib docs
 * {ref "api-Ideil.UI.RunEdit"}[`Ideil.UI.RunEdit`] — Command handlers for edits
 * {ref "api-Ideil.UI.RunEol"}[`Ideil.UI.RunEol`] — End-of-line conversion
+* {ref "api-Ideil.UI.RunFeature"}[`Ideil.UI.RunFeature`] — The features of a part, changed in the
+  document
 * {ref "api-Ideil.UI.RunFold"}[`Ideil.UI.RunFold`] — Folding: the commands and the mouse
+* {ref "api-Ideil.UI.RunForm"}[`Ideil.UI.RunForm`] — The form of an operation: keys, pointer and
+  picks
 * {ref "api-Ideil.UI.RunGit"}[`Ideil.UI.RunGit`] — Git marks and commands: the reducer
 * {ref "api-Ideil.UI.RunHelp"}[`Ideil.UI.RunHelp`] — The Help menu: the manual, the key reference,
   About
@@ -763,6 +788,20 @@ modules, with the title of each module's docstring:
 
 {include 1 Manual.Api.Ideil.UI.Folding}
 
+{include 1 Manual.Api.Ideil.UI.Form.Basic}
+
+{include 1 Manual.Api.Ideil.UI.Form.Geo}
+
+{include 1 Manual.Api.Ideil.UI.Form.TextField}
+
+{include 1 Manual.Api.Ideil.UI.FormAnswer}
+
+{include 1 Manual.Api.Ideil.UI.FormHost}
+
+{include 1 Manual.Api.Ideil.UI.FormOp}
+
+{include 1 Manual.Api.Ideil.UI.FormPlace}
+
 {include 1 Manual.Api.Ideil.UI.Fuzzy}
 
 {include 1 Manual.Api.Ideil.UI.FuzzyScore}
@@ -855,6 +894,8 @@ modules, with the title of each module's docstring:
 
 {include 1 Manual.Api.Ideil.UI.PxFind}
 
+{include 1 Manual.Api.Ideil.UI.PxForm}
+
 {include 1 Manual.Api.Ideil.UI.PxFrame}
 
 {include 1 Manual.Api.Ideil.UI.PxGutter}
@@ -945,12 +986,15 @@ modules, with the title of each module's docstring:
 
 {include 1 Manual.Api.Ideil.UI.RunCadCamera}
 
-{include 1 Manual.Api.Ideil.UI.RunCadFeatures}
 {include 1 Manual.Api.Ideil.UI.RunCadExport}
+
+{include 1 Manual.Api.Ideil.UI.RunCadFeatures}
 
 {include 1 Manual.Api.Ideil.UI.RunCadLayout}
 
 {include 1 Manual.Api.Ideil.UI.RunCadSelect}
+
+{include 1 Manual.Api.Ideil.UI.RunCadTree}
 
 {include 1 Manual.Api.Ideil.UI.RunChrome}
 
@@ -972,7 +1016,11 @@ modules, with the title of each module's docstring:
 
 {include 1 Manual.Api.Ideil.UI.RunEol}
 
+{include 1 Manual.Api.Ideil.UI.RunFeature}
+
 {include 1 Manual.Api.Ideil.UI.RunFold}
+
+{include 1 Manual.Api.Ideil.UI.RunForm}
 
 {include 1 Manual.Api.Ideil.UI.RunGit}
 

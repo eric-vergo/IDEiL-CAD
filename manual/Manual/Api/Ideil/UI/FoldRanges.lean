@@ -19,7 +19,7 @@ tag := "api-Ideil.UI.FoldRanges"
 shortTitle := "UI.FoldRanges"
 %%%
 
-*Layer:* {ref "api-layer-ui"}[UI]
+*Layer:* {ref "api-layer-ui"}[UI] · *Architecture:* {ref "arch-ui-views"}[Layout and Cell Views]
 
 {apiModule Ideil.UI.FoldRanges}
 

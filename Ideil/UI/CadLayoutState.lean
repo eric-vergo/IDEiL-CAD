@@ -48,6 +48,8 @@ structure CadLayout.Kept where
   text : Nat := 0
   /-- The tabs that were shown as rows. -/
   rows : Array Nat := #[]
+  /-- For each tab that the layout showed as rows: its caret before, and the caret on its row. -/
+  carets : Array (Nat × Core.Pos × Core.Pos) := #[]
   deriving Repr, BEq, Inhabited
 
 /-- What the rows of the text and the picture have of each other (`State.treeFollow`). It is

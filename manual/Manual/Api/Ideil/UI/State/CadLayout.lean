@@ -38,6 +38,8 @@ tag := "api-Ideil.UI.State.CadLayout-defs"
 
 {apiDecl Ideil.UI.State.enterCadLayout}
 
+{apiDecl Ideil.UI.State.keepRows}
+
 {apiDecl Ideil.UI.State.leaveCadLayout}
 
 {apiDecl Ideil.UI.State.ordinary}

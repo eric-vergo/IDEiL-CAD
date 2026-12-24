@@ -19,7 +19,7 @@ tag := "api-Ideil.UI.PxRows"
 shortTitle := "UI.PxRows"
 %%%
 
-*Layer:* {ref "api-layer-ui"}[UI]
+*Layer:* {ref "api-layer-ui"}[UI] · *Architecture:* {ref "arch-ui-views"}[Layout and Cell Views]
 
 {apiModule Ideil.UI.PxRows}
 
@@ -43,6 +43,8 @@ tag := "api-Ideil.UI.PxRows-defs"
 
 {apiDecl Ideil.UI.PxRows.radius}
 
+{apiDecl Ideil.UI.PxRows.iconSize}
+
 {apiDecl Ideil.UI.PxRows.step}
 
 {apiDecl Ideil.UI.PxRows.Column.pts}
@@ -58,6 +60,8 @@ tag := "api-Ideil.UI.PxRows-defs"
 {apiDecl Ideil.UI.PxRows.groupOps}
 
 {apiDecl Ideil.UI.PxRows.ops}
+
+{apiDecl Ideil.UI.PxRows.formulaMasks}
 
 {apiDecl Ideil.UI.PxRows.blockPlace?}
 

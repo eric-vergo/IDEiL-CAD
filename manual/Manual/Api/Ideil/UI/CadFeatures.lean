@@ -28,8 +28,6 @@ shortTitle := "UI.CadFeatures"
 tag := "api-Ideil.UI.CadFeatures-types"
 %%%
 
-{apiDecl Ideil.UI.Cad.Row}
-
 {apiDecl Ideil.UI.Cad.KnownState}
 
 {apiDecl Ideil.UI.Cad.Parts}
@@ -38,14 +36,6 @@ tag := "api-Ideil.UI.CadFeatures-types"
 %%%
 tag := "api-Ideil.UI.CadFeatures-defs"
 %%%
-
-{apiDecl Ideil.UI.Cad.settingWords}
-
-{apiDecl Ideil.UI.Cad.scan}
-
-{apiDecl Ideil.UI.Cad.rows}
-
-{apiDecl Ideil.UI.Cad.rowAt?}
 
 {apiDecl Ideil.UI.Cad.Parts.of?}
 

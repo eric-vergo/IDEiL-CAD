@@ -2,6 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
+import Ideil.UI.RunCadTree
 import Ideil.UI.State.Groups
 import Ideil.UI.State.Layout
 import Ideil.UI.State.Access
@@ -356,6 +357,15 @@ def value (s : State) (scr : Screen) (key : String) : String :=
       let marks := (if v.ticked then " ✓✓" else "") ++ (if v.row.isOpen then " (open)" else "")
       s!"{if v.selected then "*" else ""}{v.header.name}{marks}: {v.header.detail} | \
         {v.header.state}").toList
+  | ["cadparts"] =>  -- what the view knows of the features, and the requests that failed
+    match s.allDocs.find? (·.kind.isCad) with
+    | none => "none"
+    | some d =>
+      let p := d.cad
+      let states := p.parts.states.map fun k => s!"{k.decl}={k.built.word}"
+      let failed := p.failed.map fun (_, why) => why
+      s!"v{p.version} features={(p.parts.of? p.version).map (·.features.size)} {states} \
+        failed: {failed} next: {repr p.next?} asked: {p.asking}"
   | ["cadlit"] =>  -- the feature whose faces are selected in the picture
     match s.allDocs.find? (·.kind.isCad) with
     | none => "none"

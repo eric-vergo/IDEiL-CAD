@@ -173,11 +173,25 @@ def onTree (s : State) (f : State → State) : State :=
   if s.cur.kind == .text then f s
   else if s.otherCur?.any (·.kind == .text) then (f s.swapped).swapped else s
 
+/-- The rows, with the only one of a text that has no command yet open, so that the user can write
+the first command there. The caret stays at `p`. -/
+private def openOnlyRow (p : Core.Pos) (s : State) : State :=
+  if s.cur.fold.rows.size > 1 || !s.asRows then s else
+  let s := s.openRow 0
+  s.setBuf (s.buf.setCursor p)
+
 /-- The text shown as rows, or as plain text while *Lean Text* is on. -/
 private def treeMode (s : State) : State :=
   let rows := !s.cadLayout.leanText
   match Ribbon.text? s with
-  | some d => if d.lang != .lean || d.fold.rowsOn == rows then s else s.onTree (·.setRowMode rows)
+  | some d => Id.run do
+    if d.lang != .lean || d.fold.rowsOn == rows then return s
+    let s := s.onTree fun t => (t.setRowMode rows).openOnlyRow d.buf.cur
+    let some k := s.cadLayout.kept? | return s
+    let some now := Ribbon.text? s | return s
+    if !rows || k.carets.any (·.1 == d.uid) then return s
+    let kept := { k with carets := k.carets.push (d.uid, d.buf.cur, now.buf.cur) }
+    return { s with cadLayout := { s.cadLayout with kept? := some kept } }
   | none => s
 
 /-- The features of the text shown given to its rows, when something came since. While the view has
