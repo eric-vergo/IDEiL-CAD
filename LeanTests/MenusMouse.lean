@@ -108,6 +108,7 @@ def exempt : Array (Command × String) := #[
   (.toggleSmoothScrolling, "palette (a setting, as VS Code's editor.smoothScrolling)"),
   (.trustManage, "palette; the restricted-mode banner's Trust…"),
   (.trustGrant, "hidden: the trust prompt's Trust button"),
+  (.cadRibbonMore, "hidden: the overflow button of the CAD layout's ribbon"),
   (.libraryAccept, "hidden: the Library dialogs' accept button"),
   (.showEngineWorkers, "palette; the engine status item's hover shows the same list"),
   (.showRecentMessages, "palette; a press on the terminal's message line; the toast's hover"),

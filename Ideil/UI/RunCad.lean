@@ -295,7 +295,7 @@ def workerText? (p : Cad.Pane) : Option String :=
     | .list _ => true
     | .scene _ d _ => p.pick == some d
     | .sketch _ d => p.pick == some d
-    | .links .. | .loft .. | .drag .. => false
+    | .links .. | .loft .. | .drag .. | .step .. => false
     | .picture _ d w .. => p.pick == some d && w == p.way
   let why := (mine.back?.map (·.2)).toList
   let refusal := if p.picksSketch then ((p.sketch.data?.map (·.refusal)).getD "") else ""

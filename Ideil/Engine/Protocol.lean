@@ -39,7 +39,7 @@ only.
 
 `Req.cadSolids`, `Req.cadScene`, `Req.cadPicture`, `Req.cadLinks`, `Req.cadSketch`, `Req.cadDrag`
 and `Req.cadLoft` are not `Engine` fields either. Only a CAD worker (`ideil-engine --serve --cad`,
-`Ideil.Engine.CadAnswer`, `LinksAnswer`, `SketchAnswer`, `LoftAnswer`) answers them; the supervisor
+`Ideil.Engine.CadAnswer`, `LinksAnswer`, `SketchAnswer`, `LoftAnswer`, `StepAnswer`) answers them; the supervisor
 of the CAD worker (`Ideil.Project.CadWorker`) sends them through `Supervised.Handle`.
 
 `status` and `diagnostics` are not requested. The worker pushes them (`Notify.status`,
@@ -149,6 +149,25 @@ inductive Req where
   document at `version` can have. The answer is `Resp.cadLoft`, or `Resp.error` as for `cadSolids`,
   or with why its kind cannot be changed. -/
   | cadLoft (version : Nat) (decl : Lean.Name)
+  /-- Not an `Engine` field: the STEP file of the solid `decl` of the CAD worker's document at
+  `version`, written into `dir`, with `name` as the name of the product. The answer is
+  `Resp.cadFile` (a file `<sha256>.step`, with `CadFile.step?`), or `Resp.error` as for `cadSolids`,
+  or with why the solid has no such file. -/
+  | cadStep (version : Nat) (decl : Lean.Name) (dir : System.FilePath) (name : String)
+  deriving BEq, Repr, Inhabited, ToJson, FromJson
+
+/-- The most entries of `CadStepCheck.left`. -/
+def maxStepLeft : Nat := 64
+
+/-- What leancad's check of a STEP file against its solid gave (`Req.cadStep`). A file that
+contradicts its solid is not written. -/
+structure CadStepCheck where
+  /-- The accuracy of the check: 10 to the power `-places`, in the unit of the file. -/
+  places : Int
+  /-- What the check did not show. Only when it is empty is the file checked against the solid. -/
+  left : Array String := #[]
+  /-- True when the check showed that the edges fit, and did not compare the surfaces. -/
+  fitted : Bool := false
   deriving BEq, Repr, Inhabited, ToJson, FromJson
 
 /-- One solid of the CAD worker's document: one `#cad` command (`Req.cadSolids`). -/
@@ -358,6 +377,8 @@ structure CadFile where
   sceneHash : String := ""
   /-- One ASCII digit per edge point in scene order. A one means visible. -/
   marks : String := ""
+  /-- The check of a STEP file, `none` for a scene or a picture. -/
+  step? : Option CadStepCheck := none
   deriving BEq, Repr, Inhabited, ToJson, FromJson
 
 /-- Semantic tokens flattened to `[line, col, len, kindIdx]*` (a `Token` object per entry is

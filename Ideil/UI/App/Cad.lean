@@ -21,7 +21,7 @@ tick, `sync` keeps them in step:
 * When the session has the view's version and no request is under way, the view's next request
   (`Cad.Pane.next?`) runs in a task of its own, never on the thread of the GUI; its answer comes
   back as a message (`AppMsg.cadListed`, `cadSceneRead`, `cadPictured`, `cadLinked`, `cadLofted`,
-  `cadSketched`, `cadDragged`, `cadFailed`). * A view that waits for nothing asks for everything
+  `cadSketched`, `cadDragged`, `cadStepped`, `cadFailed`). * A view that waits for nothing asks for everything
   again when its project changed, although its document is the same (`outdated`): a module was built
   again, or what Lake missed can be there. * The session of a view that was closed is closed, which
   ends its worker.
@@ -161,6 +161,32 @@ def checkPicture (a : Answer) (size : Nat) : Except String Unit := do
 /-- The key of a picture in the picture store: its SHA-256 and `.png`. -/
 def pictureKey (a : Answer) : String := a.sha256 ++ ".png"
 
+/-- Writes the STEP file of the solid `d` of the version `v` of the session `s` to `path`, when
+`found` is what is there: the file is the worker's, read with its hash, its size and its first line
+checked (`Session.fetch`), and written with the checked write of a user file (`writeChecked`). It
+first looks at the path, so a question about a file there comes before the work. -/
+def writeStep (s : Ideil.Project.CadWorker.Session) (v : Nat) (d : Lean.Name) (path : System.FilePath)
+    (found : Ideil.Core.Recorded) : IO Cad.StepEnd := do
+  try
+    match Ideil.Core.SaveStep.decide found (← Ideil.Rt.IO.observe path) with
+    | .refuse => return .refused s!"{path} is not a file that IDEiL can write"
+    | .conflict => return .taken (← Ideil.Rt.IO.observe path)
+    | _ => pure ()
+    match ← s.fetch (.step d ((path.fileStem.getD "part").take 100).copy) with
+    | .error e => return .refused e
+    | .ok ans =>
+      try
+        if ans.version != v || !(← s.isCurrent ans) then
+          return .refused "the text changed meanwhile. Export it again"
+        let some c := ans.step? | return .refused "the file came without its check"
+        match ← Ideil.Rt.IO.writeChecked path ans.bytes found with
+        | .written _ =>
+          return .written ans.bytes.size c.places (c.left.map Ideil.Term.Screen.safeText) c.fitted
+        | .conflict f => return .taken f
+        | .refused why => return .refused s!"{path} {why}"
+      finally s.release ans
+  catch e => return .refused (toString e)
+
 /-- The request `a` (number `n`) of the view of `src` to its live session, as the message of its
 answer. It runs in a task of its own. A failure says the session's or the worker's words; in a
 folder that trust refuses it says why and marks the view restricted. -/
@@ -171,8 +197,12 @@ def answer (live : CadLive) (a : Cad.Ask) (n : Nat) : IO Event := do
   let fail (why : String) : IO Event := do
     let r ← s.refusal
     return .app (.cadFailed src sid n a (r.getD why) r.isSome)
-  if let some why ← s.refusal then return .app (.cadFailed src sid n a why true)
+  if let some why ← s.refusal then
+    if let .step _ _ path _ := a then
+      return .app (.cadStepped src sid n path (.refused why))
+    return .app (.cadFailed src sid n a why true)
   match a with
+  | .step v d path found => return .app (.cadStepped src sid n path (← writeStep s v d path found))
   | .list v =>
     match ← s.solids with
     | .ok (v', ss) =>

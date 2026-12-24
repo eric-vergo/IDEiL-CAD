@@ -342,6 +342,13 @@ def value (s : State) (scr : Screen) (key : String) : String :=
       if info.source.isNone || ls.size == 0 then "none"
       else " / ".intercalate (ls.standing ++ ls.source).toList
     | _ => "none"
+  -- the CAD layout: the widths of its columns in points, and the entries of its ribbon
+  | ["cadlayout"] =>
+    if !s.cadLayout.on then "off" else
+    let l := layout s
+    let (shown, rest) := PxRibbon.row s l
+    s!"on text={s.cadLayout.widthPt} leantext={b2s s.cadLayout.leanText} ribbon={(l.px.map (·.ribbon.w)).getD 0} \
+      infoview={b2s (!l.infoview.isEmpty)} shown={shown.size} more={rest.size}"
   | ["infoview"] => b2s s.prefs.infoview
   | ["prefs"] => reprStr s.prefs
   | ["pinned"] => b2s s.infoState.pinned.isSome

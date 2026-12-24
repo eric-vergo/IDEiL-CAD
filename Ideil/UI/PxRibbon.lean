@@ -51,8 +51,8 @@ def margin : Nat := 8
 def widthOf (m : UiMetrics) (name : String) : Nat := max minW (m.widthPt font 400 name + 2 * pad)
 
 /-- The entries that the band `r` shows with their boxes, and those that go into the overflow menu.
-The first entry stands over the text column. When the last entries do not fit, the room for the
-overflow button is kept. -/
+They stand in the middle of the band. When the last entries do not fit, the room for the overflow
+button is kept. -/
 def places (m : UiMetrics) (r : PxRect) (bs : Array Ribbon.Button) :
     Array (Ribbon.Button × PxRect) × Array Ribbon.Button := Id.run do
   if r.isEmpty then return (#[], #[])
@@ -67,7 +67,9 @@ def places (m : UiMetrics) (r : PxRect) (bs : Array Ribbon.Button) :
     let w := widthOf m (RingSets.face bs[i].command).2
     boxes := boxes.push ⟨x, y, w, entryH⟩
     x := x + w
-  if x ≤ stop then return (bs.zip boxes, #[])
+  if x ≤ stop then
+    let dx := (stop - x) / 2
+    return (bs.zip (boxes.map fun b => { b with x := b.x + dx }), #[])
   let n := (boxes.findIdx? fun b => b.x + b.w + gapW + more > stop).getD boxes.size
   return ((bs.extract 0 n).zip boxes, bs.extract n bs.size)
 
@@ -110,12 +112,13 @@ def ops (s : State) (l : Layout := layout s) : Array ChromeOp := Id.run do
   let c := PxRing.inks th
   let dpi := (PxRing.ctx s).dpi
   let fg := th.editor.fg
-  let r := p.ribbon
   let mut out : Array ChromeOp := #[]
+  let mut lead := true
   for (b, bx) in (row s l).1 do
     let (icon, name) := RingSets.face b.command
-    if b.first && bx.x > r.x + margin then
+    if b.first && !lead then
       out := out.push (.rect (bx.x - gapW / 2 - 1) (bx.y + 6) 1 (bx.h - 12) th.borderLine)
+    lead := false
     let over := s.overlay.isNone && s.hoverPt.any fun (x, y) => bx.contains x y
     if b.on then out := out.push (.rect bx.x bx.y bx.w bx.h c.mark VsM.radiusSmall)
     else if over then out := out.push (.rect bx.x bx.y bx.w bx.h fg VsM.radiusSmall 28)

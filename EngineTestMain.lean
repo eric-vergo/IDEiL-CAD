@@ -62,6 +62,7 @@ def cadAnswerLine (s : Session) (a : Answer) : IO String := do
         meshed={sc.faces.all (·.triangleCount > 0)} deviation={sc.deviation} \
         bytes={a.bytes.size} current={cur} {sc.message}"
     | .error e => return s!"scene error: {e}"
+  | .step .. => return s!"step v={a.version} bytes={a.bytes.size} check={repr a.step?} current={cur}"
   | .picture .. =>
     match a.pictureSize with
     | .ok (w, h) => return s!"picture v={a.version} png={w}x{h} frame={a.frame.size} \

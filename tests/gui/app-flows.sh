@@ -5,7 +5,7 @@
 # The runner also checks screenshots, including the changed drawing in both CAD renderers.
 # No GUI lock (background instances).
 # Usage: bash tests/gui/app-flows.sh [out-dir [flow…]]   flows: web lean gesture gate menupick policy staticmath ownsrc noper nodeview figures stats sitemarks replay fresh
-#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-ring cad-controller cad-sketch cad-loft cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
+#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-ring cad-controller cad-sketch cad-loft cad-layout cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
 #        recover-nohome saveconflict saveappears lineendings lonecr hotexit hotexit-quit hotexit-newline
 #        saved-verdict system-quit bidi books library launch-elan scaffold (default: all); docs (not in the default:
 #        the built manual and books, APP_FLOWS_DOCS and APP_FLOWS_BOOKS); trust-fsmonitor (not in the default: its
@@ -1291,6 +1291,21 @@ PY
       if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-300} run cad_loft "$w/part" "IDEIL_ENGINE=off IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" samples/LoftTower.lean; then
         rm -rf "$w" "$w/part.run"
       fi ;;
+    cad-layout)  # the CAD layout: its ribbon, the panes behind buttons, the overflow menu, and the ordinary window back
+      w="$(mktemp -d /tmp/ideil-app-cad-layout.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
+      printf '%s\n' "$w/part" > "$w/trust"
+      e="IDEIL_ENGINE=off IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home"; ok=1
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-300} run cad_layout "$w/part" "$e" samples/HalfRing.lean samples/LoftTower.lean || ok=0
+      cmp -s "$out/cad_layout_before.png" "$out/cad_layout_after.png" || {
+        echo "cad-layout: FAIL (the window after the layout is not the window before it)"; ok=0; fail=1; }
+      # a new part, its STEP file, and the folder opened again: it opens in the layout
+      e="$e IDEIL_SESSION=$w/sessions"
+      mkdir -p "$w/new"; printf '%s\n' "$w/new" >> "$w/trust"
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-300} run cad_part "$w/new" "$e" "$w/new" || ok=0
+      [ "$(head -c 13 "$w/new/Part1.step" 2>/dev/null)" = "ISO-10303-21;" ] || {
+        echo "cad-layout: FAIL (no STEP file in $w/new)"; ok=0; fail=1; }
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-300} run cad_part_again "$w/new" "$e" "$w/new" || ok=0
+      [ $ok = 1 ] && rm -rf "$w" ;;
     cad-beside)  # a file beside its CAD view and beside its sketch, with the engine on: its results come without a click
       w="$(mktemp -d /tmp/ideil-app-cad-beside.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part" "$w/sketch"
       printf '%s\n' "$w/part" "$w/sketch" > "$w/trust"; ok=1

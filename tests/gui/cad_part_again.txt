@@ -1,0 +1,14 @@
+# The folder of cad_part.txt opened again: the session has the CAD layout on.
+wait 800
+expect 30000 cadlayout ~ on text=427
+expect tab = Part1.lean
+expect sidebar = false
+expect 240000 cadtext ~ drawn by the GPU's 3D pass
+wait 1000
+shot cad_part_again.png
+menu View CAD Layout
+expect cadlayout = off
+expect sidebar = true
+wait 500
+shot cad_part_again_off.png
+quit

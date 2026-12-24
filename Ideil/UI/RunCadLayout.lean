@@ -133,7 +133,8 @@ def newPart (s : State) : State × Array Cmd :=
     let d : EditorDoc :=
       { doc := { path := RunDisk.untitledName s, dirty := true }, untitled := true,
         buf := Buffer.ofLines lines }
-    let s := s.openDoc { d with buf := d.buf.setCursor ⟨lines.size - 1, 0⟩ }
+    let s := s.openDoc { d with
+      buf := d.buf.setCursor ⟨lines.size - 1, (lines.back?.getD "").length⟩ }
     let s := if s.pxGeom.isSome then s.enterCadLayout else s
     (s, #[.docSwitched, .saveAs p .absent, .redraw])
 
