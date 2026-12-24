@@ -79,6 +79,10 @@ tag := "api-Ideil.UI.State.Access-defs"
 
 {apiDecl Ideil.UI.State.setScrollPos}
 
+{apiDecl Ideil.UI.State.setTopRow}
+
+{apiDecl Ideil.UI.State.modifyFold}
+
 {apiDecl Ideil.UI.State.setAnchor}
 
 {apiDecl Ideil.UI.State.setDiagnostics}

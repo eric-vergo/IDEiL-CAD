@@ -289,8 +289,8 @@ def runKept (check : Check) : IO Unit := do
     check s!"scroll kept (cells): a drag of {name} keeps the first shown line"
       (scrollOf c2 == scrollOf c) s!"{scrollOf c} → {scrollOf c2} drag {repr c1.drag}"
 
-/-- Check 9: every command of the command table, from the menu and from the palette. The command that
-shows the file as rows is left out, because it changes which lines there are to scroll. -/
+/-- Check 9: every command of the command table, from the menu and from the palette. The command
+that shows the file as rows is left out, because it changes which lines there are to scroll. -/
 def runSweep (check : Check) : IO Unit := do
   for px in [true, false] do
     let shell := if px then "pixel chrome" else "cells"

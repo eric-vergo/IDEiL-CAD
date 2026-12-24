@@ -35,6 +35,7 @@ role manual/Manual/Architecture/Sites.lean owner
 role manual/Manual/Architecture/Term.lean the owner collects
 role manual/Manual/Architecture/Docs.lean of its owner
 role manual/Manual/Api/Ideil/UI/Paint/Types.lean owner
+role manual/Manual/Api/Ideil/UI/DisplayMap.lean owner
 role manual/Manual/Meta/Excerpt.lean owner\?
 role manual/Manual/ProvedProperties.lean created for the owner only
 role manual/proved-chapter.json created for the owner only

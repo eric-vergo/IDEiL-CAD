@@ -96,6 +96,10 @@ tag := "api-Ideil.UI.State.Math-defs"
 
 {apiDecl Ideil.UI.State.viewRows}
 
+{apiDecl Ideil.UI.State.folded}
+
+{apiDecl Ideil.UI.State.shownLines}
+
 {apiDecl Ideil.UI.State.editorCellOff?}
 
 {apiDecl Ideil.UI.State.mathBlockAt?}
