@@ -93,6 +93,26 @@ def foldedPage (s : State) (down : Bool) (page : Nat) : Nat :=
 Enter open the row, and the others do nothing. -/
 def rowKeys (_ : State) : List Key := [.left, .right, .home, .endKey, .enter]
 
+/-- `s` scrolled so that row `i` is on screen: its header, and as much of its code and of its block as
+there is room for. -/
+def revealRow (s : State) (i : Nat) : State :=
+  match s.cur.fold.map.bands[i]? with
+  | none => s
+  | some b =>
+    let h := max s.editorRows 1
+    let top := s.cur.topRow
+    let stop := min b.stop (b.start + h)
+    if b.start < top then s.setTopRow b.start 0
+    else if stop > top + h then s.setTopRow (stop - h) 0
+    else s
+
+/-- `s` with the notes of its headers wrapped for the width of the text area. -/
+def fitRows (s : State) : State :=
+  if !s.asRows then s else
+  let cols := (layout s).text.w
+  if s.cur.fold.cols == cols then s else
+  s.modifyFold fun f => ({ f with cols } : Folding).remap
+
 /-- `s` with row `i` open and the caret on the line that starts its command. A caret that is in the
 open row stays. -/
 def openRow (s : State) (i : Nat) : State :=
@@ -123,7 +143,7 @@ def closeRow (s : State) (i : Nat) : State :=
 def pressRow (s : State) (i : Nat) : State :=
   match s.cur.fold.rows[i]? with
   | none => s
-  | some r => if r.isOpen then (s.closeRow i).selectRow i else s.openRow i
+  | some r => if r.isOpen then (s.closeRow i).selectRow i else (s.openRow i).revealRow i
 
 /-- `s` with every row open, or with every row closed. The caret stays in its row, and its row stays
 on screen. -/
@@ -180,12 +200,15 @@ none below the other rows. The row can be open or closed. With `none`, the block
 block has whole rows, so it can be some points higher than asked. -/
 def setRowBlock (s : State) (block? : Option (Nat × Nat)) : State :=
   let unit := s.rowHund
-  s.modifyFold fun f =>
+  let s := s.modifyFold fun f =>
     let rows := f.rows.mapIdx fun k r =>
       { r with blockRows := match block? with
           | some (i, h) => if i == k then (h * 100 + unit - 1) / unit else 0
           | none => 0 }
     ({ f with rows } : Folding).remap
+  match block? with
+  | some (i, _) => s.revealRow i
+  | none => s
 
 /-- The row that has a block below it. -/
 def blockRow? (s : State) : Option Nat :=

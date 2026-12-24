@@ -364,7 +364,7 @@ def rowClicks (check : Check) : IO Unit := do
   check "rows: a click opens the row and shows its code"
     (drawn a == ["/-- Feature 1 of the part. -/", "def part1 : Solid :=", lines[head + 1]!, ""] &&
       a.buf.cur == ⟨head, 0⟩ && a.selectedRow? == some 2) s!"{drawn a} {repr a.buf.cur}"
-  let b := typed (evs a [.key .endKey {}, .key .enter {}]).1 "  -- new"
+  let b := typed (evs a [.key .endKey {}, .key .enter {}]).1 "-- new"
   check "rows: the code of an open row is edited in place"
     (b.buf.getLine (head + 1) == "  -- new" && b.buf.lineCount == lines.size + 1 &&
       (b.cur.fold.rows.filter (·.isOpen)).size == 1) s!"{b.buf.getLine (head + 1)}"

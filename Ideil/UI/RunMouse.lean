@@ -447,7 +447,7 @@ def barsPointer? (s : State) (col row : Nat) : Option Bool :=
   | some (_, _, .thumb _) => some true
   | some _ => some false
   | none =>
-    if s.gutterClickable col row || (s.tabArrowAt col row).isSome ||
+    if s.gutterClickable col row || s.foldClickable col row || (s.tabArrowAt col row).isSome ||
       (s.panelHeaderButtonAt col row).isSome then some true
     else none
 

@@ -120,8 +120,9 @@ structure Folding where
   rows : Array FoldRow := #[]
   /-- The screen rows of a header. -/
   headerRows : Nat := 1
-  /-- The names of closed rows whose lines an edit made part of another row (an open comment above
-  them). When the rows come back, they are closed again. -/
+  /-- The names of rows that were closed until an edit made their lines part of another row, or put
+  lines of an open row into them (an open comment does both). When the edit is taken back, they are
+  closed again. -/
   shut : Array String := #[]
   /-- The cells of the text area, for the lines under a header. -/
   cols : Nat := 80
@@ -245,21 +246,22 @@ def moveRows (rows : Array FoldRow) (lines : Array String) (d : LineDiff) (old :
         ((d.pre > 0 && meets r f.first (min f.last (d.pre - 1))) ||
           (f.last ≥ newStop && meets r (max f.first newStop + stop - newStop)
             (f.last + stop - newStop)))
-      let changed := f.first < newStop && d.pre ≤ f.last
+      let changed := f.first ≤ max (newStop - 1) d.pre && d.pre ≤ f.last
       let isOpen := (from? (·.isOpen)).isSome || (changed && home.isOpen)
       -- the block stays below the row that has its first line
       let sameStart (r : FoldRow) : Bool := if r.first < d.pre then r.first == f.first
         else r.first ≥ stop && r.first + newStop == f.first + stop
       let blockRows := ((from? fun r => r.blockRows > 0 && sameStart r).map (·.blockRows)).getD 0
       let row : FoldRow := { found := f, isOpen, blockRows }
-      if row.isOpen && shut.contains row.key then
+      if row.isOpen && !changed && shut.contains row.key then
         shut := shut.erase row.key
         out := out.push { row with isOpen := false }
       else out := out.push row
-  -- the closed rows that are gone
+  -- the closed rows that are gone, or open only because of the lines that they took
   let mid := out.extract kept (out.size - tail)
   for r in rows.extract kept (rows.size - tail) do
-    if !r.isOpen && !r.key.isEmpty && !mid.any (·.key == r.key) then shut := shut.push r.key
+    if !r.isOpen && !r.key.isEmpty && !shut.contains r.key &&
+        !mid.any (fun q => q.key == r.key && !q.isOpen) then shut := shut.push r.key
   return (out, shut)
 
 /-- `f` after the text changed from `old` to `new`. It costs nothing for a tab that folds
@@ -275,9 +277,10 @@ def afterText (f : Folding) (old new : Array String) : Folding :=
 def withRows (f : Folding) (lines : Array String) : Folding :=
   remap { f with rows := (CommandRows.scan lines).map fun r => { found := r } }
 
-/-- `f` with row `i` changed by `g`. -/
+/-- `f` with row `i` changed by `g`, as the user asked for it. -/
 def modifyRow (f : Folding) (i : Nat) (g : FoldRow → FoldRow) : Folding :=
-  remap { f with rows := f.rows.modify i g }
+  let key := (f.rows[i]?.map (·.key)).getD ""
+  remap { f with rows := f.rows.modify i g, shut := f.shut.erase key }
 
 /-- `f` with line `l` on screen: the row or the folds that hide it are open. -/
 def reveal (f : Folding) (l : Nat) : Folding :=

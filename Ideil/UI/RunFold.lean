@@ -106,6 +106,11 @@ def foldMouse (s : State) (m : Mouse) : Option (State × Array Cmd) := do
       if m.col < l.text.x + x || m.col ≥ l.text.x + x + 3 then none
       return (flip s, #[])
 
+/-- True if a press at the cell (`col`, `row`) folds or unfolds something: there the GUI pointer is
+a hand. -/
+def foldClickable (s : State) (col row : Nat) : Bool :=
+  (s.foldMouse { kind := .press, button := .left, col, row }).isSome
+
 end State
 
 namespace RunFold

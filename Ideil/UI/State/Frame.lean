@@ -2,6 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
+import Ideil.UI.State.Fold
 import Ideil.UI.State.Layout
 import Ideil.UI.State.Engine
 import Ideil.UI.HoverFlow
@@ -343,8 +344,8 @@ where
    (`panelViewNorm`).
 6. It lays out the hover (`PxHover.prepareHoverFlow`). -/
 def prepareFrame (s : State) : State :=
-  let s := s.normRowSubs.prepareFrameGroup.prepareTexGroup
-  let s := if s.isSplit then s.swapped.prepareFrameGroup.prepareTexGroup.swapped else s
+  let s := s.normRowSubs.fitRows.prepareFrameGroup.prepareTexGroup
+  let s := if s.isSplit then s.swapped.fitRows.prepareFrameGroup.prepareTexGroup.swapped else s
   PxHover.prepareHoverFlow s.refreshInvisible.prepareInfoLay.panelViewNorm
     (ensure := fun s t d => if s.mathLeanOn then s.texEnsure t d else s)
 

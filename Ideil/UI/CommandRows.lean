@@ -58,6 +58,8 @@ structure Found where
   name : String
   /-- True if the code of the row has the word `sorry`. -/
   hasSorry : Bool := false
+  /-- True if the first line starts outside comments and strings, so that a scan can start there. -/
+  clean : Bool := true
 deriving Repr, BEq, Inhabited
 
 /-- What one line is to the scanner. -/
@@ -175,6 +177,8 @@ structure Scan where
   mode : Mode := .normal
   /-- The first line of a doc comment, an attribute or a comment that the next command takes. -/
   pend : Option Nat := none
+  /-- True if the line `pend` starts outside comments (`Found.clean`). -/
+  pendClean : Bool := true
   /-- True if `pend` comes from comments only, which a blank line ends. -/
   loose : Bool := false
   /-- True if the last line was blank, or there was none. -/
@@ -191,9 +195,11 @@ def Scan.step (c : Scan) (l : Nat) (s : String) : Scan :=
   | .comment =>
     { c with mode, afterBlank := false,
              pend := c.pend <|> (if c.afterBlank then some l else none),
+             pendClean := if c.pend.isSome then c.pendClean else inCode,
              loose := c.loose || (c.pend.isNone && c.afterBlank) }
   | .lead =>
-    { c with mode, afterBlank := false, pend := c.pend <|> some l, loose := false }
+    { c with mode, afterBlank := false, pend := c.pend <|> some l, loose := false,
+             pendClean := if c.pend.isSome then c.pendClean else inCode }
   | .inside =>
     -- the lines of a comment or of an attribute that goes on
     if c.pend.isSome && (!inCode || !c.loose) then { c with mode, afterBlank := false } else
@@ -203,8 +209,10 @@ def Scan.step (c : Scan) (l : Nat) (s : String) : Scan :=
                else c.out }
   | .command kind word name =>
     let first := c.pend.getD l
+    let clean := if c.pend.isSome then c.pendClean else inCode
     let c := { c with mode, afterBlank := false, pend := none, loose := false }
-    let new : Found := { first, last := l, head := l, kind, word, name, hasSorry := saysSorry s }
+    let hasSorry := saysSorry s
+    let new : Found := { first, last := l, head := l, kind, word, name, hasSorry, clean }
     if kind != .setup then { c with out := c.out.push new } else
     let new := { new with name := if word == "/-!" then "" else word, hasSorry := false }
     match c.out.back? with
@@ -243,7 +251,8 @@ def rescan (old : Array Found) (oldSize : Nat) (lines : Array String) (diff : Li
   -- next to another one, look one row back
   let mut at_ := 0
   while at_ < old.size && (old[at_]!).first ≤ diff.pre do at_ := at_ + 1
-  let keep := at_ - min at_ 2
+  let mut keep := at_ - min at_ 2
+  while keep > 0 && !old[keep]!.clean do keep := keep - 1
   let from_ := if keep == 0 then 0 else (old[keep]!).first
   let mut c : Scan := {}
   -- the first row after the edit that starts where it did
@@ -254,11 +263,12 @@ def rescan (old : Array Found) (oldSize : Nat) (lines : Array String) (diff : Li
     c := c.step l lines[l]!
     if c.out.size > before then
       let r := c.out.back!
-      if r.first > tailFrom then
+      if r.first ≥ tailFrom then
         let was := r.first + oldSize - n
         while j < old.size && (old[j]!).first < was do j := j + 1
         if let some o := old[j]? then
           if before > 0 && o.first == was && o.head + n == r.head + oldSize &&
+              o.word == r.word && o.clean == r.clean && r.first ≥ tailFrom &&
               (o.kind != .setup || c.out[before - 1]!.kind != .setup) then
             let tail := (old.extract j old.size).map fun o =>
               { o with first := o.first + n - oldSize, last := o.last + n - oldSize,
