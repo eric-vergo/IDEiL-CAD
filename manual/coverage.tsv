@@ -132,6 +132,7 @@ command	cadLayout	cad-view
 command	cadLeanText	cad-view
 command	cadNewPart	cad-view
 command	cadExportStep	cad-view
+command	cadRibbonMore	cad-view
 command	cadLoftKind	cad-lofts
 command	cadLoftSmooth	cad-lofts
 command	cadLoftStraight	cad-lofts

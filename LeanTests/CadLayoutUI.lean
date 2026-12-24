@@ -210,7 +210,8 @@ def files (check : Check) : IO Unit := do
   check "export: checked only when nothing was left open"
     (has (r #[] false) "Checked: " && !has (r #["whether an edge is on its torus"] false) "Checked"
       && has (r #["whether an edge is on its torus"] false) "Not checked"
-      && has (r #["the surfaces"] true) "Not checked" && !has (r #["the surfaces"] true) "Checked:")
+      && has (r #["the surfaces"] true) "Not checked"
+      && has (r #["the surfaces"] true) "- the" && !has (r #["the surfaces"] true) "Checked:")
     (r #["the surfaces"] true)
   check "export: only a STEP file's name"
     ((RunCadExport.stepPath s "a.lean").toOption.isNone &&
