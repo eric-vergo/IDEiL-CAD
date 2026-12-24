@@ -47,6 +47,7 @@ written now; else why not. -/
 def featureTab? (s : State) (src : System.FilePath) : Except String EditorDoc := do
   let some p := s.paneOf? src | throw "There is no CAD view of this document"
   if let some why := p.restricted then throw (RunCad.shownWords why)
+  if p.sketch.hold?.isSome then throw busyText
   let tabs := s.allDocs.filter (holds src)
   let some tab := tabs[0]? | throw "The document's tab is closed, so the part cannot be changed"
   if tab.readOnly then throw readOnlyMessage

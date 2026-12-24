@@ -1884,7 +1884,7 @@ else
     >"$out/cad-sketched.out" 2>&1
   expect_line "cad: the sketcher's slot is exact, not proved" \
     "^volume 600 \+ 50·π = 757\.079633, exact, not proved" "$out/cad-sketched.out"
-  for test in MeasureBinding MeasurePipe ClosedForms LoftChecks LoftKinds; do
+  for test in MeasureBinding MeasurePipe ClosedForms LoftChecks LoftKinds FeatureWrite; do
     case "$test" in
       MeasurePipe) args=(--run "$test.lean" "$cad_dist/bin/cad-measure") ;;
       ClosedForms) args=(--run "$test.lean" "$out"/cad-*.diags) ;;
@@ -1912,6 +1912,7 @@ else
   expect_line "cad: each kind of loft has the word of the theorem that is about it, or none" "^CAD lofts of each kind have their word$" "$out/cad-LoftChecks.out"
   expect_line "cad: a loft with a number from floating point says that it can hold rounded numbers" "^CAD lofts from floating point have their note$" "$out/cad-LoftChecks.out"
   expect_line "cad: each choice for a loft changes one argument of the call and is then in force" "^CAD loft kinds passed$" "$out/cad-LoftKinds.out"
+  expect_line "cad: each change of a feature gives the expected text, and random changes go back byte for byte" "^CAD features passed: " "$out/cad-FeatureWrite.out"
   (cd "$cd_" && LEAN_PATH="$plain_path" "$plain_lean" --json Lofts.lean) >"$out/cad-Lofts.json" 2>&1
   expect_line "cad: a loft has bounds on its volume" \
     '"data":"volume 81680\.7[0-9]* ± 0\.0[0-9]*, guaranteed for the places joined as computed' "$out/cad-Lofts.json"

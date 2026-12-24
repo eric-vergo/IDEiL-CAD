@@ -500,10 +500,11 @@ view read. -/
 def shownLoft? (p : Pane) : Option LoftData := p.loft.filter (some ·.decl == p.pick)
 
 /-- The next request of the view, or `none` when it has what it needs or a request failed. The
-order is: a change of the features of the text that the view has, the newest move of a dragged sketch point, the list for the view's version, the sketch
-picked, the scenes of the solid picked from coarse to settled (`Load.next?`), its links, the kinds
-that it can have when it is a loft, and then its picture along the camera's direction, unless the 3D
-pass is to draw the scene shown (`gpuWanted`). Nothing is asked in a folder that is not trusted. -/
+order is: a change of the features of the text that the view has, the newest move of a dragged
+sketch point, the list for the view's version, the sketch picked, the scenes of the solid picked
+from coarse to settled (`Load.next?`), its links, the kinds that it can have when it is a loft, and
+then its picture along the camera's direction, unless the 3D pass is to draw the scene shown
+(`gpuWanted`). Nothing is asked in a folder that is not trusted. -/
 def next? (p : Pane) : Option Ask := do
   if p.restricted.isSome || p.version == 0 then none
   let open_ (a : Ask) : Bool := (p.failure? a).isNone

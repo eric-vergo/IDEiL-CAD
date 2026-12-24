@@ -404,6 +404,6 @@ run_cmd do
       unless src == before do throwError "the way back differs:\n{src}\nfor\n{before}"
     unless src == start do throwError "the way back does not end at the start"
   unless done ≥ 25 do throwError "only {done} changes were made: {kinds}"
-  logInfo m!"CAD features passed: {done} random changes"
+  IO.println s!"CAD features passed: {done} random changes"
 
 end FeatureWrite

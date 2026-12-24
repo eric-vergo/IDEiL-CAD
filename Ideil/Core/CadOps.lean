@@ -164,15 +164,18 @@ structure OpArg where
   dflt? : Option String := none
   deriving Repr, BEq, Inhabited
 
-/-- How the definition of a feature is written. -/
-inductive Shape where
-  /-- A solid of its own, `.ok (f a b)`. It can also be joined to an earlier feature, cut from it or
-  kept where the two meet: `do return (← base) \ (f a b)`. The fields are those of `Ops.placing`. -/
+/-- How the definition of a feature is written. The texts are those for a leancad that has the word
+`feature`; without it they start at `do`, and a solid of its own is `.ok (f a b)`. -/
+inductive OpShape where
+  /-- A solid of its own, `feature do return f a b`. It can also be joined to an earlier feature,
+  cut from it or kept where the two meet: `feature do return (← base) \ f a b`. The fields are
+  those of `Ops.placing`. -/
   | makes
-  /-- An earlier feature with a change, `do (← base).f a b`. The feature is in the field `input`. -/
+  /-- An earlier feature with a change, `feature do (← base).f a b`. The feature is in the field
+  `input`. -/
   | changes
-  /-- Two earlier features with a sign between them, `do return (← a) ∪ (← b)`. The features are in
-  the fields `input` and `other`. -/
+  /-- Two earlier features with a sign between them, `feature do return (← a) ∪ (← b)`. The features
+  are in the fields `input` and `other`. -/
   | joins (sign : String)
   deriving Repr, BEq, Inhabited
 
@@ -189,10 +192,10 @@ structure Op where
   /-- One sentence for the tooltip. -/
   help : String
   /-- The function that the text calls, with its whole name. The CAD worker recognises the
-  operation by it. For `Shape.joins` the function behind the sign. -/
+  operation by it. For `OpShape.joins` the function behind the sign. -/
   decl : String
   /-- How the text is written. -/
-  shape : Shape
+  shape : OpShape
   /-- The stem of the names of new features: `hole` gives `hole1`, `hole2`. -/
   stem : String
   /-- The fields of its form, in order. -/
@@ -470,8 +473,11 @@ def make (o : Op) (vs : Array (String × Value)) : Except String Make := do
     let sign := match value? "result" with | some (f, v) => v.term f | none => ""
     return { op := o.id, stem := o.stem, decl := o.decl, sign, args
              input := if sign.isEmpty then "" else first "input" }
-  | .changes => return { op := o.id, stem := o.stem, decl := o.decl, input := first "input", method := true, args }
-  | .joins sign => return { op := o.id, stem := o.stem, sign, input := first "input", other := first "other" }
+  | .changes =>
+    return { op := o.id, stem := o.stem, decl := o.decl, input := first "input", method := true
+             args }
+  | .joins sign =>
+    return { op := o.id, stem := o.stem, sign, input := first "input", other := first "other" }
 
 end Op
 

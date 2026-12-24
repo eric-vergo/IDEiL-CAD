@@ -615,9 +615,9 @@ def mentioned (short : String) : W (Option Nat) := do
       if (bare.splitOn ".").contains short then return some (f.line a)
   return none
 
-/-- The bytes at which the feature `short` stands in the text `t`, a name of a face, an edge or a body
-as leancad makes them: `feature.face`, `feature.3.face`, and `feature.inside`, `other.inside.feature.outside`
-where bodies are split. -/
+/-- The bytes at which the feature `short` stands in the text `t`, a name of a face, an edge or a
+body as leancad makes them: `feature.face`, `feature.3.face`, and `feature.inside` and
+`other.inside.feature.outside` where bodies are split. -/
 def featuresIn (short t : String) : List Nat :=
   let rec go : List String → Nat → List Nat
     | f :: side :: rest, k =>
@@ -627,9 +627,9 @@ def featuresIn (short t : String) : List Nat :=
     | _, _ => []
   go (t.splitOn ".") 0
 
-/-- The places in the texts of the file where the feature `short` stands in the name of a face, an edge
-or a body: in literals that are arguments of a function of leancad. The second array has the lines of
-the literals of that form elsewhere. -/
+/-- The places in the texts of the file where the feature `short` stands in the name of a face, an
+edge or a body: in literals that are arguments of a function of leancad. The second array has the
+lines of the literals of that form elsewhere. -/
 def faceTexts (short : String) : W (Array Ref × Array Nat) := do
   let f ← read
   let size := short.utf8ByteSize
@@ -840,8 +840,8 @@ def argEdits (st : Command.State) (call : Syntax) (decl : Name) (method : Bool)
         let es ← termEdits g.value new a.text
         -- (after `:=` a value needs no brackets)
         out := out ++ if !g.named then es else es.map fun e =>
-          if some (e.start, e.stop) == rangeOf? g.value then { e with new := a.text.trimAscii.toString }
-          else e
+          if some (e.start, e.stop) != rangeOf? g.value then e
+          else { e with new := a.text.trimAscii.toString }
     | none =>
       if a.dflt then continue
       if !a.named && !names && params[places]? == some p then
@@ -889,9 +889,14 @@ def featureWord (env : Environment) : String :=
 def valueText (st : Command.State) (m : Make) (call : String) : W String := do
   let word := featureWord (← read).env
   if m.method then return s!"{word}do {← operandText st m.input.toName}.{call}"
-  if m.sign.isEmpty then return if word.isEmpty then s!".ok ({call})" else s!"{word}do return {call}"
+  if m.sign.isEmpty then
+    return if word.isEmpty then s!".ok ({call})" else s!"{word}do return {call}"
   let right ← if m.other.isEmpty then pure call else operandText st m.other.toName
   return s!"{word}do return {← operandText st m.input.toName} {m.sign} {right}"
+
+/-- Why the feature `n` cannot be used at a place above it. -/
+def belowText (n : Name) : String :=
+  s!"{lastPart n} stands below this place in the file, so it cannot be used here"
 
 /-- Refuses a request that does not hang together, and a feature that stands below the command
 number `k` or in it. -/
@@ -906,8 +911,7 @@ def checkMake (m : Make) (k : Nat) : W Unit := do
     let n := n.toName
     if (gives? f.env n).isNone then throw s!"{lastPart n} is not a solid of this file"
     if let some i := f.commandOf? n then
-      if i ≥ k then throw s!"{lastPart n} stands below this place in the file, so it cannot be used \
-        here"
+      if i ≥ k then throw (belowText n)
 
 /-- Elaborates the text `text` of the definition number `k`, whose name is at `name` there, under
 another name after `env`. Refuses a definition that needs something that stands below it. -/
@@ -924,8 +928,7 @@ def tryChanged (k : Nat) (text : String) (name : Nat × Nat) (env : Environment)
   let used := info.type.getUsedConstants ++ ((info.value?).elim #[] (·.getUsedConstants))
   for n in used do
     if let some i := f.commandOf? n then
-      if i ≥ k then throw s!"{lastPart n} stands below this place in the file, so it cannot be used \
-        here"
+      if i ≥ k then throw (belowText n)
 
 /-- The edits `es` in order, those that touch as one; or a refusal when two of them are about one
 place. -/
@@ -963,13 +966,14 @@ def swapEdit (st : Command.State) (o : Operand) (new : Name) (gives : Gives) : W
 else. -/
 def operandsOf (ft : Feat) (n : Name) : W (Array Operand) := do
   let f ← read
-  let some b := ft.body? | throw s!"{f.words ft.at_} uses {lastPart n} in code of its own, so it is \
-    left to the text"
+  let own : String :=
+    s!"{f.words ft.at_} uses {lastPart n} in code of its own, so it is left to the text"
+  let some b := ft.body? | throw own
   let os := (#[b.instead?, b.input?, b.other?].filterMap id).filter (·.decl == n)
   let refs := (← refsOf n).filter (·.at_ == ft.at_)
   let through := (os.filterMap fun o => (rangeOf? o.ident).map (·.2))
   unless !os.isEmpty && refs.all fun r => through.contains r.stop do
-    throw s!"{f.words ft.at_} uses {lastPart n} in code of its own, so it is left to the text"
+    throw own
   return os
 
 /-- The edits that give the feature `ft` the feature `new` in place of `old`. -/
@@ -985,8 +989,8 @@ def reconnect (ft : Feat) (old new : Name) (gives : Gives) (env : Environment) :
   tryEdits ft edits env
   return edits
 
-/-- Refuses `name` as the name of a definition at `st`: it is no plain name, or it stands in the file
-or in a library already. -/
+/-- Refuses `name` as the name of a definition at `st`: it is no plain name, or it stands in the
+file or in a library already. -/
 def checkName (st : Command.State) (name : String) : W Unit := do
   let s := (identFn).run (mkInputContext name "<name>") (parserContext st) (getTokenTable st.env)
     (mkParserState name)
@@ -995,7 +999,8 @@ def checkName (st : Command.State) (name : String) : W Unit := do
   unless plain && !name.startsWith "_" && name.length ≤ 64 do
     throw s!"{if name.isEmpty then "an empty text" else name} is not a name for a feature: use \
       letters, digits and _, and start with a letter"
-  if let some line := ← mentioned name then throw s!"the name {name} is used already, at line {line}"
+  if let some line := ← mentioned name then
+    throw s!"the name {name} is used already, at line {line}"
   let ns := (st.scopes.head?.map (·.currNamespace)).getD .anonymous
   unless (meanings st name.toName).isEmpty && !st.env.contains (ns ++ name.toName) do
     throw s!"the name {name} is taken by a library that this file imports"
@@ -1140,6 +1145,8 @@ def change (n : Name) (m : Make) : W Answer := do
   let short := lastPart n
   let own {α : Type} : W α :=
     throw s!"{short} is written in a way that this change does not cover, so it is left to the text"
+  let another : W Unit :=
+    throw s!"{short} is another kind of feature: delete it and make a new one"
   checkMake m ft.at_
   let st ← scopeAt ft.at_ f.env
   let decl := m.decl.toName
@@ -1163,12 +1170,9 @@ def change (n : Name) (m : Make) : W Answer := do
     -- the call
     let mut es : Array Ed := #[]
     if let some call := b.call? then
-      if m.decl.isEmpty then throw s!"{short} is another kind of feature: delete it and make a new one"
-      unless isCall call do
-        throw s!"{short} is another kind of feature: delete it and make a new one"
+      unless !m.decl.isEmpty && isCall call do another
       es ← argEdits st call decl b.method m.args
-    else unless m.decl.isEmpty do
-      throw s!"{short} is another kind of feature: delete it and make a new one"
+    else unless m.decl.isEmpty do another
     if b.method != m.method then own
     -- the sign and the features
     let input? := if m.input.isEmpty then none else some m.input.toName
@@ -1247,7 +1251,8 @@ def delete (n : Name) (connect : Bool) : W Answer := do
   let some k := f.commandOf? n | throw s!"{n} is not a definition of this file"
   let some c := f.cmds[k]? | throw "no command"
   if (gives? f.env n).isNone then throw s!"{short} is not a feature"
-  if c.decls.size > 1 then throw s!"{short} is defined together with others, so it is left to the text"
+  if c.decls.size > 1 then
+    throw s!"{short} is defined together with others, so it is left to the text"
   let users ← usersOf n
   let isShow (i : Nat) : Bool := (f.cmds[i]?).any fun c => (shown? c).any (·.1 == n)
   let (shows, users) := users.partition isShow

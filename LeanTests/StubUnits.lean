@@ -50,6 +50,7 @@ import LeanTests.EngineItemSwitch
 import LeanTests.EngineStartMessages
 import LeanTests.FarJump
 import LeanTests.FeatureGaps
+import LeanTests.FeatureWrite
 import LeanTests.FileIconsDrawn
 import LeanTests.FindAndSearch
 import LeanTests.FindHelpViewModels
@@ -91,10 +92,10 @@ import LeanTests.LeanOutline
 import LeanTests.Library
 import LeanTests.LibraryPointer
 import LeanTests.LineEndings
-import LeanTests.LoftMode
 import LeanTests.ListSliders
 import LeanTests.LiveResize
 import LeanTests.LocalHardening
+import LeanTests.LoftMode
 import LeanTests.LongLine
 import LeanTests.LookupPermit
 import LeanTests.MacAppKeys
@@ -109,8 +110,6 @@ import LeanTests.MathTypingRegressions
 import LeanTests.MathlibDocs
 import LeanTests.MenuTerminalRegressions
 import LeanTests.MenusMouse
-import LeanTests.Rings
-import LeanTests.RingsMouse
 import LeanTests.MessageCaret
 import LeanTests.MessageCut
 import LeanTests.NativeKeys
@@ -151,6 +150,8 @@ import LeanTests.RepoHardening
 import LeanTests.ResidentBuilds
 import LeanTests.ResizeMonotonic
 import LeanTests.ResizeScroll
+import LeanTests.Rings
+import LeanTests.RingsMouse
 import LeanTests.SafeSave
 import LeanTests.SameFileRegressions
 import LeanTests.Scaffold
@@ -596,6 +597,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.SketchStates.run ck  -- what is fixed, free or in conflict in a sketch; places
   LeanTests.SketchFile.run ck  -- `#sketch` in a file, the worker's answers, the time of a move
   LeanTests.SketchMode.run ck  -- sketch mode: gestures, drags, the frame
+  LeanTests.FeatureWrite.run ck  -- the features of a part: made, changed, undone; the table
   LeanTests.LoftMode.run ck  -- the kind of a loft: the ring, the menu, the text, the undo
   LeanTests.SketchSolids.run ck  -- sketches to solids to exact volumes
 
