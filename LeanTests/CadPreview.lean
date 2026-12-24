@@ -30,7 +30,7 @@ commands of the 3D pass, and what each worker was asked.
 namespace LeanTests.CadPreview
 
 open Ideil.Core Ideil.Term Ideil.UI
-open Ideil.Project.CadWorker
+open Ideil.Project
 open Ideil.Engine Ideil.Engine.Protocol
 open LeanTests.CadView (settle samplePath start)
 open LeanTests.CadPointer (pane)
@@ -89,7 +89,7 @@ structure Session1 where
   /-- How often its worker was started. -/
   starts : IO.Ref Nat
   /-- The session. -/
-  session : IO.Ref (Option Session)
+  session : IO.Ref (Option CadWorker.Session)
 
 /-- The stand-ins of a test. -/
 structure Bench where
@@ -102,16 +102,16 @@ structure Bench where
 
 /-- What the stand-in writer answers to `e` about `text`. The radii 77 and 88 stand for values that
 the writer refuses. -/
-def write (v : Nat) (text : String) (e : FeatureEdit) : Except String Cad.FeatureEdits := do
+def write (v : Nat) (text : String) (e : Ideil.Core.Cad.FeatureEdit) :
+    Except String CadEdits := do
   let .insert m .. := e | throw "the stand-in only inserts"
   let r := ((m.args.find? (·.param == "r")).map (·.text)).getD ""
   if r == "77" then throw "leancad does not know this radius"
   let ls := (text.splitOn "\n").toArray
   let line := (ls.findIdx? (·.startsWith "#cad")).getD 0
   let at_ : Pos := ⟨line, 0⟩
-  return { version := v, title := "New feature hole"
-           edits := #[{ start := at_, stop := at_, oldText := "",
-                        newText := s!"{holeLead}{r}\n\n" }] }
+  return { version := v, title := "New feature hole", select := "", note := ""
+           edits := #[{ range := ⟨at_, at_⟩, oldText := "", newText := s!"{holeLead}{r}\n\n" }] }
 
 /-- Opens a session of a stand-in, as the shell does for a view and for a preview. -/
 def Bench.opener (b : Bench) (trusted : Bool := true) : App.CadOpener :=
@@ -119,7 +119,7 @@ def Bench.opener (b : Bench) (trusted : Bool := true) : App.CadOpener :=
     let gate (_ : Option System.FilePath) : IO (Ideil.Rt.Permit .engine) :=
       if trusted then LeanTests.Support.permit .engine else
         throw (IO.userError "Restricted Mode: this folder is not trusted")
-    let s ← Session.openFor src v text readAt? gate {}
+    let s ← CadWorker.Session.openFor src v text readAt? gate {}
     let me : Session1 := {
       id := s.id, opened := text, texts := ← IO.mkRef #[text], scenes := ← IO.mkRef #[]
       starts := ← IO.mkRef 0, session := ← IO.mkRef none }
@@ -161,6 +161,12 @@ def Bench.opener (b : Bench) (trusted : Bool := true) : App.CadOpener :=
     me.session.set (some s)
     b.all.modify (·.push me)
     return s
+
+/-- The session that was opened as number `i`, from zero. -/
+def Bench.nth (b : Bench) (i : Nat) : IO Session1 := do
+  match (← b.all.get)[i]? with
+  | some m => return m
+  | none => throw (IO.userError s!"no session {i} was opened")
 
 /-- The sessions that are not closed. -/
 def Bench.live (b : Bench) : IO (Array Session1) := do
@@ -305,7 +311,7 @@ private def first (check : Check) : IO Unit := do
   check "cad preview: the view of the document keeps its solid, its text and its answers"
     (p.pick == p0.pick && p.text == p0.text && p.version == p0.version && p.failed.isEmpty &&
       (p.scene.map (·.id)) == (p0.scene.map (·.id)) && p.camera.half == p0.camera.half) ""
-  let docTexts ← (← b.all.get)[0]!.texts.get
+  let docTexts ← (← b.nth 0).texts.get
   check "cad preview: the document's worker never gets the text of the preview"
     (docTexts.all fun t => (radiusOf t).isNone) ""
   let texts ← me.elim (pure #[]) (·.texts.get)
@@ -325,9 +331,9 @@ private def first (check : Check) : IO Unit := do
 private def typing (check : Check) : IO Unit := do
   let (b, w) ← world
   let w ← (w.act (openHole "1/4")).until isSettled
-  let count := do return (← b.all.get)[1]!.scenes.get
+  let count := do return (← b.nth 1).scenes.get
   let had := (← (← count)).size
-  let texts := (← (← b.all.get)[1]!.texts.get).size
+  let texts := (← (← b.nth 1).texts.get).size
   let w := w.act (retype "3")
   check "cad preview: at the first key the older preview goes"
     ((tried? w.sh.st).isNone && has (said w.sh.st) "Working on the preview") (said w.sh.st)
@@ -335,9 +341,9 @@ private def typing (check : Check) : IO Unit := do
   let w := w.act fun s => typed s "/8"
   let w ← w.pass 100
   check "cad preview: nothing is asked while the user types"
-    ((← (← count)).size == had && (← (← b.all.get)[1]!.texts.get).size == texts) ""
+    ((← (← count)).size == had && (← (← b.nth 1).texts.get).size == texts) ""
   let w ← w.until isSettled
-  let now ← (← b.all.get)[1]!.texts.get
+  let now ← (← b.nth 1).texts.get
   check "cad preview: after the pause the last values are tried, and only those"
     (now.size == texts + 1 && now.back?.bind radiusOf == some "3/8") s!"{now.map radiusOf}"
   -- a newer value while the worker still computes
@@ -350,7 +356,7 @@ private def typing (check : Check) : IO Unit := do
   let w ← w.pass 1200
   b.hang.set false
   let w ← w.until isSettled
-  let last ← (← b.all.get)[1]!.texts.get
+  let last ← (← b.nth 1).texts.get
   check "cad preview: a newer value takes the place of a preview that is being made"
     (last.back?.bind radiusOf == some "1/2" && said w.sh.st == "Preview. Nothing is written yet." &&
       (← b.live).size == 2) s!"{last.map radiusOf} {said w.sh.st}"
@@ -412,7 +418,7 @@ private def around (check : Check) : IO Unit := do
     else (s.swapped.editRanges #[⟨⟨0, 0⟩, ⟨0, 0⟩, "-- a note\n"⟩] none).1.swapped
   check "cad preview: an edit of the text takes the preview away" ((tried? edited.sh.st).isNone) ""
   let edited ← edited.until isSettled
-  let last ← (← b.all.get)[1]!.texts.get
+  let last ← (← b.nth 1).texts.get
   check "cad preview: and it is made again for the new text, which stays as it was typed"
     (isSettled edited.sh.st && last.back?.any (·.startsWith "-- a note") &&
       source edited.sh.st == "-- a note\n" ++ text) (said edited.sh.st)
