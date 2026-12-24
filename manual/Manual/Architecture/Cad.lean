@@ -580,6 +580,18 @@ that explains it. These are the modules of IDEiL:
   source text that made each face. The colors of the parts. The order of coarse and settled scenes.
   The marked faces over a picture of the CPU. The names of the parts in words.
 
+: {api}`Ideil.UI.Form.Basic`, {api}`Ideil.UI.Form.TextField`, {api}`Ideil.UI.Form.Geo`
+
+  The form of an operation as a value: its fields, their values and checks, the text of one field,
+  and the places of its parts. {file}`docs/design/form.md` has the rules.
+
+: {api}`Ideil.UI.FormHost`, {api}`Ideil.UI.FormPlace`, {api}`Ideil.UI.PxForm`,
+  {api}`Ideil.UI.RunForm`, {api}`Ideil.UI.FormOp`, {api}`Ideil.UI.FormAnswer`
+
+  The open form in the window: below a row of the document or over the picture, its painting, its
+  keys and picks, the form of an entry of the table of operations, and the place where its answer
+  arrives. A form writes nothing to the document.
+
 : {api}`Ideil.UI.CadLayer`, {api}`Ideil.UI.CadInput`, {api}`Ideil.UI.RunCadCamera`,
   {api}`Ideil.UI.RunCadSelect`, {api}`Ideil.UI.Ring`, {api}`Ideil.UI.RingSets`,
   {api}`Ideil.UI.RingIcons`, {api}`Ideil.UI.RunRing`

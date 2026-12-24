@@ -42,6 +42,33 @@ namespace RunForm
 def named (kind : Form.PickKind) (name : String) : Form.Picked :=
   { kind, names := #[#[name]], label := name, decl := name }
 
+/-- True when `t` is a name as a user writes it: parts of letters, digits and `_` with dots between
+them. -/
+private def isWritten (t : String) : Bool :=
+  (t.splitOn ".").all fun part => match part.toList with
+    | [] => false
+    | c :: rest => c.isAlpha && rest.all fun c => c.isAlphanum || c == '_' || c == '\''
+
+/-- The name by which the document of `p` can speak of the solid or sketch `decl`, or why it has
+none. The definition that a `#cad` or `#sketch` command makes has a name of the command's own, so the name
+is read from the command: `plate` in `#cad plate`. -/
+def writtenName (p : Cad.Pane) (decl : Lean.Name) : Except String String := do
+  let own := toString decl
+  let line? := (p.solids.find? (·.decl == decl)).bind (·.line?)
+  let text := (line?.bind ((p.text.splitOn "\n")[·]?)).getD ""
+  let words := (text.splitOn " ").filter (!·.isEmpty)
+  let name? := match words with
+    | ["#cad", n] => some n
+    | "#cad" :: n :: "--" :: _ => some n
+    | "#cad" :: _ => none
+    | "#sketch" :: n :: _ => some n
+    | _ => some own
+  match name? with
+  | some n => if isWritten n then return n
+  | none => pure ()
+  let place := (line?.map fun l => s!"The one of line {l + 1}").getD "This one"
+  throw s!"{place} has no name in the document. Give it one with def, and show that."
+
 /-- The first name of a face for a user, or the kind of its surface. -/
 private def faceWord (f : Cad.FacePart) : String := f.names[0]?.getD f.kindText
 
@@ -132,7 +159,7 @@ def openForm (s : State) (spec : Form.Spec) (src : System.FilePath)
     let some p := s.formPane? src | return #[]
     let some sc := p.facts? | return #[]
     if p.outOfDate || p.sel.shown.isEmpty then return #[]
-    let decl := (p.pick.map toString).getD ""
+    let .ok decl := writtenName p (p.pick.getD .anonymous) | return #[]
     for d in spec.fields do
       let .pick what _ most _ := d.kind | continue
       if (preset.get? d.id).isSome || !(what matches .edges | .faces | .plane) then continue
@@ -140,7 +167,7 @@ def openForm (s : State) (spec : Form.Spec) (src : System.FilePath)
       if !ps.isEmpty && most.all (ps.size ≤ ·) then return #[(d.id, .picks ps)]
     return #[]
   let f := Form.start spec src (preset ++ chosen) (s.genOf src) target? taken
-  let s := { s with form? := some f, focus := .editor }
+  let s := { s with form? := some f, focus := .editor }.formBlock
   let (s, c') := if s.formShown then (s, #[]) else
     s.say s!"{spec.title}: the form is beside the picture; show the CAD view of this file"
   (s, c ++ c' ++ #[.redraw])
@@ -219,7 +246,7 @@ private def formClick (s : State) (a : Cad.At) (what : Form.PickKind) : State :=
     match part? with
     | none => s.formNote "Nothing is there. What was picked stays."
     | some part =>
-      match pickedOf sc ((p.pick.map toString).getD "") what part with
+      match (writtenName p (p.pick.getD .anonymous)).bind (pickedOf sc · what part) with
       | .ok q => s.formPicked a.src q
       | .error why => s.formNote why
 
@@ -245,16 +272,21 @@ def formSketch (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cmd
       let d ← p.sketch.data?
       let g ← RunCad.geom? (layout s) p
       return (d, (d.under? p.camera g (a.x, a.y)).bind (d.entities[·]?))
+    let name := (line?.map fun (d, _) => writtenName p d.decl).getD (.error "")
     match what, line? with
-    | .sketch, some (d, _) => some (s.formPicked a.src (named .sketch (toString d.decl)), #[])
-    | .axis, some (d, e?) =>
-      match e? with
-      | some e =>
+    | .sketch, some _ =>
+      match name with
+      | .ok n => some (s.formPicked a.src (named .sketch n), #[])
+      | .error why => some (s.formNote why, #[])
+    | .axis, some (_, e?) =>
+      match e?, name with
+      | some _, .error why => some (s.formNote why, #[])
+      | some e, .ok n =>
         if e.kind != .line && e.kind != .segment then
           some (s.formNote "This is no line. Pick a line of the sketch.", #[]) else
-        some (s.formPicked a.src { named .axis s!"{d.decl}.{e.name}" with
-          names := #[#[toString d.decl, e.name]], decl := toString d.decl }, #[])
-      | none => some (s.formNote "Nothing is there. Pick a line of the sketch.", #[])
+        some (s.formPicked a.src { named .axis s!"{n}.{e.name}" with
+          names := #[#[n, e.name]], decl := n }, #[])
+      | none, _ => some (s.formNote "Nothing is there. Pick a line of the sketch.", #[])
     | _, _ => s.sketchLayer a m
   | _, _, _ => s.sketchLayer a m
 
@@ -359,9 +391,11 @@ private def formSolid? (s : State) (f : Form) (m : Mouse) : Option State := do
   if t.cur.kind != .cad f.src then none
   let sd ← t.cur.cad.solids[← RunCad.solidAt l t.cur.cad m.col m.row]?
   return if sd.sketch != (what == .sketch) then
-      s.formNote (if sd.sketch then s!"{sd.decl} is a sketch. The field takes {what.word 2}."
-        else s!"{sd.decl} is no sketch.")
-    else s.formPicked f.src (named what (toString sd.decl))
+      s.formNote (if sd.sketch then s!"This is a sketch. The field takes {what.word 2}."
+        else "This is no sketch.")
+    else match writtenName t.cur.cad sd.decl with
+      | .ok n => s.formPicked f.src (named what n)
+      | .error why => s.formNote why
 
 /-- The mouse of the form, before every other pane. The state goes on to the others when nothing is
 given back. -/
