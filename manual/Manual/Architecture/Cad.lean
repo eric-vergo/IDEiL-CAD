@@ -581,15 +581,15 @@ that explains it. These are the modules of IDEiL:
 
   The answers of a CAD worker: the list of the solids of a document, and the scene and the picture
   of one solid. The answers about the source text of a scene, about a sketch,
-  about the kinds of a loft and about the features of a part. The edits that change the features, and
-  the STEP file of a solid.
+  about the kinds of a loft and about the features of a part. The edits that change the features,
+  and the STEP file of a solid.
 
 : {api}`Ideil.Core.CadFeature`, {api}`Ideil.Project.CadFeatures`, {api}`Ideil.UI.CadFeatures`,
   {api}`Ideil.UI.RunCadFeatures`, {api}`Ideil.UI.RunCadTree`
 
   The features of a part. The types that the worker and the view share. The check of an answer
-  against the text. The faces of a feature. The commands that show the part up to a feature. The rows
-  of the CAD layout, with the state of each feature, and the one selection of rows and picture.
+  against the text. The faces of a feature. The commands that show the part up to a feature. The
+  rows of the CAD layout, with the state of each feature, and the one selection of rows and picture.
 
 : {api}`Ideil.Core.CadOps`, {api}`Ideil.Core.CadWrite`, {api}`Ideil.UI.RunFeature`
 
