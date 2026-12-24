@@ -358,6 +358,20 @@ private def focus (check : Check) (s0 : State) : IO Unit := do
   check "cad form: with its view closed the form is not on screen, and takes no keys"
     (!there closed "form" && !closed.formHasKeys) ""
 
+private def written (check : Check) (_ : State) : IO Unit := do
+  let own := Lean.Name.mkSimple "external:file:///x.lean._cad_28"
+  let name (line : String) : String :=
+    let p : Cad.Pane := { text := "import CadView\n" ++ line,
+                          solids := #[{ decl := own, line? := some 1 }] }
+    match RunForm.writtenName p own with | .ok n => n | .error e => e
+  check "cad form: a picked solid has the name that the document gives it"
+    (name "#cad plate" == "plate" && name "#cad Parts.lid -- the lid" == "Parts.lid" &&
+      name "#sketch side where" == "side") (name "#cad plate")
+  check "cad form: an expression without a name is not taken, and the form says why"
+    (name "#cad plate ∪ lid" ==
+      "The one of line 2 has no name in the document. Give it one with def, and show that.")
+    (name "#cad plate ∪ lid")
+
 private def rows (check : Check) (s0 : State) : IO Unit := do
   let s0 := settle ((s0.swapped.setRowMode true).swapped)
   let s := opened s0 round
@@ -382,10 +396,11 @@ private def rows (check : Check) (s0 : State) : IO Unit := do
   check "cad form: OK takes the block away"
     (done.form?.isNone && room done == 0 && room one > 0 &&
       done.formAnswer?.any (·.values?.isSome)) s!"{room done}"
-  let plain := settle ((one.swapped.setRowMode false).swapped)
+  let plain := (one.swapped.setRowMode false).swapped
+  let plain := settle (evs plain [.resize plain.cols plain.rows]).1
   check "cad form: with the text shown again it goes to the picture, and keeps its values"
-    (plain.formHost? == some (.picture false) && there plain "form.ok" && value plain "r" == "3/8" &&
-      room plain == 0) s!"{room plain}"
+    (plain.formHost? == some (.picture false) && there plain "form.ok" &&
+      value plain "r" == "3/8" && room plain == 0) s!"{room plain}"
 
 private def table (check : Check) (s0 : State) : IO Unit := do
   for o in Cad.Ops.table do
@@ -423,6 +438,7 @@ def run (check : Check) : IO Unit := LeanTests.CadView.withSceneFolder check do
   others check s
   preview check s
   focus check s
+  written check s
   rows check s
   table check s
   App.Cad.closeAll sh

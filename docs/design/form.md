@@ -56,11 +56,17 @@ own box. Everything else goes on: the solid can be turned, the text read and edi
 
 ## The host
 
-`State.formPlace?` (`Ideil/UI/FormHost.lean`) says where the form stands: a corner in window points, a
-size, and the part of the window in which it shows. Painting, hits, the caret and the wheel read only
-that, so another host replaces this one function. The host here is the left edge of the picture of the
-CAD view. `PxForm.height` is the height that the form wants at a width; with less, the fields scroll
-and the title and the buttons stay. The open list of a choice is drawn over everything and is not cut
-by the host.
+`State.formHost?` (`Ideil/UI/FormHost.lean`) says what holds the form. When a tab of its document is on
+screen as rows, that is a block below a row: the row of the definition edited, else the selected one.
+`State.formBlock` asks the rows for the room (`State.setRowBlock`), again when the height of the form
+changes, and takes the room away with the form. The block scrolls with the rows; a key that the form
+takes brings it back into view. Without rows the form stands at the left edge of the picture of the
+CAD view. It moves from one host to the other with its values when the document changes its look.
+
+`State.formPlace?` (`Ideil/UI/FormPlace.lean`) is the place in either host: a corner in window points,
+a size, and the part of the window in which it shows. Painting, hits, the caret and the wheel read only
+that. `PxForm.height` is the height that the form wants at a width; with less, the fields scroll and
+the title and the buttons stay. The open list of a choice is drawn over everything and is not cut by
+the host.
 
 The form exists in the app's window only, not in the terminal.

@@ -30,8 +30,8 @@ deriving BEq, Repr
 
 namespace State
 
-/-- What holds the open form; `none` when it is not on screen. It can be scrolled out of sight in the
-rows. -/
+/-- What holds the open form; `none` when it is not on screen. In the rows it can be scrolled out of
+sight. -/
 def formHost? (s : State) : Option FormHost := do
   let f ← s.form?
   if s.mode == .help then none
