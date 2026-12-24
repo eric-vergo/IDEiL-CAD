@@ -37,7 +37,7 @@ structure Bodies where
 structure Cutter where
   solidFor : Option Box → Res Solid
 instance : Coe Solid Cutter := ⟨fun s => ⟨fun _ => .ok s⟩⟩
-def Bodies.on (b : Bodies) (_t : String) (_change : Solid → Res Solid) : Res Bodies := .ok b
+def Bodies.on (b : Bodies) (t : String) (change : Solid → Res Solid) : Res Bodies := .ok b
 def Bodies.split (b : Bodies) (tool : Cutter) (only : List String := []) : Res Bodies :=
   if only.isEmpty then .ok ⟨b.list ++ (tool.solidFor none).toOption.toList.map ((\"\", ·))⟩ else .ok b
 namespace Solid
@@ -208,8 +208,11 @@ def block1 : Res Solid := .ok (block (vec 0 0 0) (vec 4 2 1))
   refuses env "a text without a command" "" (.insert (block "vec 0 0 0" "vec 1 1 1") "" "" .one)
     "no command"
   let word := if env.contains `LeanKernel.feature then "feature " else ""
-  let new (name input : String) := s!"\n\ndef {name} : Res Solid := {word}do return (← {input}) ∪ \
-    cylinder (vec 0 0 0) (vec 4 2 1) (1 / 2)"
+  let new (name input : String) :=
+    let head := s!"def {name} : Res Solid :="
+    let value := s!"{word}do return (← {input}) ∪ cylinder (vec 0 0 0) (vec 4 2 1) (1 / 2)"
+    -- (a line of more than 100 columns is broken behind `:=`)
+    "\n\n" ++ head ++ (if (head ++ value).length ≥ 100 then "\n  " else " ") ++ value
   let cyl := fun input => cylinder "vec 0 0 0" "vec 4 2 1" "1 / 2" "∪" input
   gives env "a feature at the end" part (.insert (cyl "drilled") "" "" .one)
     (put (put part "(1 / 4)" ("(1 / 4)" ++ new "cylinder1" "drilled")) "#cad drilled"
@@ -363,7 +366,7 @@ def eased2 : Res Bodies := feature do
     (put two " (only := [\"halves.inside\"])" "")
   let on : Make :=
     { split with op := "on", decl := "LeanKernel.Bodies.on", input := "core2"
-                 args := #[arg "_t" "\"a\"", arg "_change" "fun s => .ok (·)"] }
+                 args := #[arg "t" "\"a\"", arg "change" "fun s => .ok (·)"] }
   refuses env "a dot of a function" two (.change "eased2" on) "of its own"
   refuses env "a solid joined to several bodies" two (.insert
     (cylinder "vec 0 0 0" "vec 1 0 0" "1" "∪" "halves") "" "" .none) "has several bodies"
