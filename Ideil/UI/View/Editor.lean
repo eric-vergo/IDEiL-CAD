@@ -273,6 +273,8 @@ private def drawEditorLine (scr : Screen) (s : State) (l : Layout) (fr : EditorF
   let onCur := line == cur.line && th.currentLineBg != .default
   let base : Style := if onCur then { th.editor with bg := th.currentLineBg } else th.editor
   if onCur then
+    -- between the borders of the card of a row, three cells before the right end
+    let w := if s.asRows && s.pxGeom.isSome then w - 3 else w
     scr := scr.fill y l.text.x w { ch := ' ', style := base }
   -- layers 3-4: lexer spans with the semantic overlay (frame data from `prepareFrame`)
   let spans : Array Ideil.Lang.Lex.Span := (s.cur.hl.spansFor? line).getD #[]
@@ -867,7 +869,7 @@ private def drawPart (scr : Screen) (s : State) (l : Layout) (fr : EditorFrame) 
     -- the mark after the head of a closed fold
     match s.foldMark? line with
     | some x => scr.putStr (l.text.y + r) (l.text.x + x) " ⋯ "
-        { s.theme.dim with bg := s.theme.selection.bg } 3
+        { s.theme.dim with bg := s.theme.bgOr .inactiveSelectionBg s.theme.selection.bg } 3
     | none => scr
   | .math k => drawMathBlockRow scr s l r line k
   | .header k => if s.pxGeom.isSome then scr else drawRowHeader scr s l r line k

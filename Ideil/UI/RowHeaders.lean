@@ -63,8 +63,8 @@ def plainHeader (r : FoldRow) : RowHeader :=
     if r.found.name.isEmpty then { icon := "code", name := r.found.word }
     else { icon, name := r.found.name, detail := r.found.word }
 
-/-- The header of row `r` with the fact `x?`, for the text of generation `gen`. A state that is about
-an older text is shown as out of date. -/
+/-- The header of row `r` with the fact `x?`, for the text of generation `gen`. A state that is
+about an older text is shown as out of date. -/
 def headerOf (r : FoldRow) (x? : Option RowFact) (gen : Nat) : RowHeader :=
   let p := plainHeader r
   match x? with
@@ -95,7 +95,9 @@ def rowsShown (s : State) (h : Nat) : Array RowView := Id.run do
     let sorry_ := d.severity == .warning && (d.message.splitOn "declaration uses").length > 1
     if let some i := f.rowIdx? d.start.line then
       marks := marks.modify i fun (e, w, x) =>
-        if d.severity == .error then (e + 1, w, x) else if sorry_ then (e, w, true) else (e, w + 1, x)
+        if d.severity == .error then (e + 1, w, x)
+        else if sorry_ then (e, w, true)
+        else (e, w + 1, x)
   let sel? := s.selectedRow?
   let mut out : Array RowView := #[]
   for h : r in [0:v.rows.size] do
@@ -112,8 +114,8 @@ def rowsShown (s : State) (h : Nat) : Array RowView := Id.run do
         | _ => 1
       out := out.push
         { idx := i, row, from_ := r, to := r + 1, cut, goesOn := false, selected := sel? == some i,
-          header := RowView.headerOf row x? s.cur.editGen, notes := f.notesOf row x?, errors, warnings,
-          hasSorry := bySorry || row.found.hasSorry }
+          header := RowView.headerOf row x? s.cur.editGen, notes := f.notesOf row x?, errors,
+          warnings, hasSorry := bySorry || row.found.hasSorry }
   -- the last one goes on when the row below the screen is its own
   if let some b := out.back? then
     if b.to ≥ h then

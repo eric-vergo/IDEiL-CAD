@@ -29,8 +29,8 @@ namespace IdeilProofs.UI.State.Layout
 
 open Ideil.UI
 
-/-- Moving the scroll position changes only the active document's line, the row of its group and part
-of a row. -/
+/-- Moving the scroll position changes only the active document's line, the row of its group and
+part of a row. -/
 private theorem doc_setScrollPos (s : State) (ha : s.active < s.docs.size) (l u : Nat) :
     (s.setScrollPos l u).cur = { s.cur with
       scrollLine := l, scrollRow := if l = s.cur.scrollLine then s.cur.scrollRow else 0,

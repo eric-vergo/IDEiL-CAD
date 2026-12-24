@@ -380,8 +380,9 @@ def writeRanges (s : State) (edits : Array UITextEdit) (cursor : Option Pos := n
   let (s, cs) := s.editRanges edits (some cur)
   if !s.asRows then (s, cs) else
   let s := s.modifyFold fun f =>
-    ({ f with rows := f.rows.map fun r =>
-        if r.isOpen && !shown.contains r.key then { r with isOpen := false } else r } : Folding).remap
+    let rows := f.rows.map fun r =>
+      if r.isOpen && !shown.contains r.key then { r with isOpen := false } else r
+    ({ f with rows } : Folding).remap
   match s.selectedRow? with
   | some i => (if s.caretHidden then s.selectRow i else s, cs)
   | none => (s, cs)

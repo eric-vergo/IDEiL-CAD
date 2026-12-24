@@ -87,8 +87,8 @@ def column? (st : State) (l : Layout) (p : PxLayout) : Option Column := do
   let clip := match tile? with
     | some t => p.tileRect t
     | none => ⟨x, top, right - x, l.gutter.h * p.geom.cellH / 100⟩
-  return { x := x + side, w := right - x - min (right - x) (2 * side + 8), top, rowH := p.geom.cellH,
-           rows, clip }
+  return { x := x + side, w := right - x - min (right - x) (2 * side + 8), top,
+           rowH := p.geom.cellH, rows, clip }
 
 /-- The color of `tone` in the theme of `s`. -/
 def toneColor (s : State) (tone : RowTone) : Color :=
@@ -121,7 +121,8 @@ def headerOps (s : State) (v : RowView) (w h : Nat) : Array ChromeOp := Id.run d
     out := out.push (.icon (if v.row.isOpen then Codicon.chevronDown else Codicon.chevronRight) x
       (mid 14) 14 dim)
     x := x + 18
-    out := out.push (.icon (Codicon.cp hd.icon) x (mid 16) 16 (if v.selected then pickColor s else dim))
+    let tint := if v.selected then pickColor s else dim
+    out := out.push (.icon (Codicon.cp hd.icon) x (mid 16) 16 tint)
     x := x + 22
   -- from the right end: the state word, then the marks
   let mut right := w - min w 12
@@ -178,7 +179,8 @@ def groupOps (st : State) (l : Layout) (p : PxLayout) : Array ChromeOp := Id.run
     let mut k := 0
     for note in v.notes do
       let y := c.pts (st.cur.fold.headerRows + k) - gap
-      out := out.push (.shift ((c.x : Int) * 100) (y0 * 100) (.text (if st.uiMetrics.icons then 48 else 8)
+      let x := if st.uiMetrics.icons then 48 else 8
+      out := out.push (.shift ((c.x : Int) * 100) (y0 * 100) (.text x
         y (st.uiMetrics.ellipsize 12 400 note (c.w - min c.w 60)) 12
         (toneColor st (if v.header.tone == .bad then .bad else .plain))))
       k := k + 1

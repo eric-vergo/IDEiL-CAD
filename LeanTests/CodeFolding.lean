@@ -308,7 +308,7 @@ def walk (check : Check) (rows : Bool) (seed : UInt64) (runs steps : Nat) : IO U
       -- a caret in both, sometimes with a selection
       let p : Pos := s.buf.clamp ⟨l, c⟩
       let put (t : State) : State :=
-        let t := (t.setBuf (t.buf.setCursor p)).setAnchor
+        let t := (t.setCursorAt p).setAnchor
           (if wide == 0 then some (t.buf.clamp ⟨l + 2, 3⟩) else none)
         t.ensureVisible
       s := put s
@@ -368,7 +368,8 @@ def rowClicks (check : Check) : IO Unit := do
   check "rows: the code of an open row is edited in place"
     (b.buf.getLine (head + 1) == "  -- new" && b.buf.lineCount == lines.size + 1 &&
       (b.cur.fold.rows.filter (·.isOpen)).size == 1) s!"{b.buf.getLine (head + 1)}"
-  let some two := click? (PixelHitPath.settle b) "row:part2" | check "rows: the next header" false ""
+  let some two := click? (PixelHitPath.settle b) "row:part2"
+    | check "rows: the next header" false ""
   check "rows: each row opens by itself" ((two.cur.fold.rows.filter (·.isOpen)).map (·.key) ==
     #["part1", "part2"]) ""
   let some c := click? two "row:part1" | check "rows: the header of an open row" false ""
@@ -401,6 +402,9 @@ def rowClicks (check : Check) : IO Unit := do
   let g := (s.setCursorAt ⟨target, 4⟩).ensureVisible
   check "rows: a jump into a closed row opens it" (!g.caretHidden &&
     (drawn g).contains "def part9 : Solid :=") s!"{drawn g}"
+  let sel := s.selectRow 10
+  check "rows: a jump to the very place of the caret opens its closed row"
+    (sel.caretHidden && !(sel.jumpTo sel.buf.cur).1.caretHidden) ""
   let diag : Diag := { start := ⟨target, 4⟩, stop := ⟨target, 9⟩, severity := .error,
                        message := "it does not fit" }
   let e := s.modifyDoc fun d => { d with diagnostics := #[diag] }

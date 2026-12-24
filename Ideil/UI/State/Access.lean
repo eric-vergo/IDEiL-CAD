@@ -109,8 +109,8 @@ def setScrollPos (s : State) (line sub : Nat) : State :=
   s.modifyDoc fun d =>
     { d with scrollLine := line, scrollRow := if line == d.scrollLine then d.scrollRow else 0,
              scrollSub := sub }
-/-- `s` with the active document at row `r` of the document (`EditorDoc.topRow`), `sub` hundredths of
-a point below its top. In a tab that hides nothing, this is `setScrollPos`. -/
+/-- `s` with the active document at row `r` of the document (`EditorDoc.topRow`), `sub` hundredths
+of a point below its top. In a tab that hides nothing, this is `setScrollPos`. -/
 def setTopRow (s : State) (r sub : Nat) : State := s.modifyDoc (·.atTopRow r sub)
 /-- `s` with what the active document hides changed by `f`. -/
 def modifyFold (s : State) (f : Folding → Folding) : State :=

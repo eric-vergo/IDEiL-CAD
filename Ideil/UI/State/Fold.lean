@@ -93,8 +93,8 @@ def foldedPage (s : State) (down : Bool) (page : Nat) : Nat :=
 Enter open the row, and the others do nothing. -/
 def rowKeys (_ : State) : List Key := [.left, .right, .home, .endKey, .enter]
 
-/-- `s` scrolled so that row `i` is on screen: its header, and as much of its code and of its block as
-there is room for. -/
+/-- `s` scrolled so that row `i` is on screen: its header, and as much of its code and of its block
+as there is room for. -/
 def revealRow (s : State) (i : Nat) : State :=
   match s.cur.fold.map.bands[i]? with
   | none => s
@@ -120,7 +120,8 @@ def openRow (s : State) (i : Nat) : State :=
   | none => s
   | some r =>
     if r.isOpen && r.holds s.buf.cur.line then s else
-    let s := s.modifyFold fun f => { f.modifyRow i ({ · with isOpen := true }) with parked? := none }
+    let s := s.modifyFold fun f =>
+      { f.modifyRow i ({ · with isOpen := true }) with parked? := none }
     s.modifyDoc fun d => { d with buf := d.buf.setCursor ⟨r.found.head, 0⟩, anchor := none,
                                   undo := d.undo.breakGroup }
 

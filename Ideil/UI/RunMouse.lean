@@ -388,8 +388,8 @@ the outline (see the module doc). It is hooked in `Update.updateCore`, before th
 split editor. `none` means that the event is not on one of them. -/
 def barsMouse (run : Command → State → State × Array Cmd) (s : State) (m : Mouse) :
     Option (State × Array Cmd) :=
-  s.scrollbarMouse m <|> s.tabStripMouse m <|> s.foldMouse m <|> s.gutterMouse run m <|> s.crumbMouse m <|>
-    s.panelHeaderMouse run m <|> s.outlineMouse m
+  s.scrollbarMouse m <|> s.tabStripMouse m <|> s.foldMouse m <|> s.gutterMouse run m <|>
+    s.crumbMouse m <|> s.panelHeaderMouse run m <|> s.outlineMouse m
 
 /-- The answers of the shell that this module handles: the HEAD text of a pending `Revert hunk`, and
 the tree operations. -/

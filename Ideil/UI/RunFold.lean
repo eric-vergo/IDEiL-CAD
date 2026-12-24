@@ -42,8 +42,9 @@ def setFolds (s : State) (folds : Array FoldRanges.Range) : State :=
   let s := s.modifyFold fun f => ({ f with folds, parked? := none } : Folding).remap
   if !s.caretHidden then s else
   let l := s.cur.fold.map.owner s.buf.cur.line
-  s.modifyDoc fun d => { d with buf := d.buf.setCursor ⟨l, (d.buf.getLine l).length⟩, anchor := none,
-                                undo := d.undo.breakGroup }
+  s.modifyDoc fun d =>
+    { d with buf := d.buf.setCursor ⟨l, (d.buf.getLine l).length⟩, anchor := none,
+             undo := d.undo.breakGroup }
 
 /-- `s` with the innermost open range around line `l` closed. -/
 def foldAt (s : State) (l : Nat) : State :=

@@ -210,8 +210,8 @@ private def mapChecks (check : Check) : IO Unit := do
   -- ViewRows
   let v := ViewRows.build 10 5 100
   check "math preview: without folding the rows map to themselves"
-      (v.rows == #[(10, .text), (11, .text), (12, .text), (13, .text), (14, .text)] && v.rowOf? 12 == some 2 &&
-        v.rowOf? 9 == none && v.rowOf? 15 == none) ""
+      (v.rows == #[(10, .text), (11, .text), (12, .text), (13, .text), (14, .text)] &&
+        v.rowOf? 12 == some 2 && v.rowOf? 9 == none && v.rowOf? 15 == none) ""
   let v := ViewRows.build 0 6 4 (fun l => if l == 1 then 2 else 0)
   check "rows: two block rows below line 1"
       (v.rows == #[(0, .text), (1, .text), (1, .math 1), (1, .math 2), (2, .text), (3, .text)] &&

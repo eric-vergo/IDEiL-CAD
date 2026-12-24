@@ -754,7 +754,8 @@ def clampScroll (s : State) : State :=
   let sl := min s.scrollLine (s.buf.lineCount - min s.buf.lineCount 1)
   let s := if sl == s.scrollLine then s else s.setScrollLine sl
   -- the last line's top is the deepest position
-  let s := if sl + 1 ≥ s.buf.lineCount && !s.folded && s.scrollSub > 0 then s.setScrollPos sl 0 else s
+  let s := if sl + 1 ≥ s.buf.lineCount && !s.folded && s.scrollSub > 0 then s.setScrollPos sl 0
+    else s
   if s.scrollColAllowed s.scrollCol then s else
   s.setScroll s.scrollLine (min s.scrollCol s.maxScrollCol)
 
