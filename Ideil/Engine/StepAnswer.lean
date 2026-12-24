@@ -8,8 +8,8 @@ import Ideil.Engine.CadAnswer
 # The CAD worker's answer with a STEP file
 
 The answer to `Req.cadStep`: the STEP file of one solid, written into the folder of the CAD worker's
-files, and what leancad's check of it gave (`Ideil.Engine.Protocol.CadStepCheck`). The entry point is
-`CadView.Cad.Step.file`, which the document's own import of `CadView` brings
+files, and what leancad's check of it gave (`Ideil.Engine.Protocol.CadStepCheck`). The entry point
+is `CadView.Cad.Step.file`, which the document's own import of `CadView` brings
 (`Ideil.Engine.CadAnswer.evalEntry`).
 
 ## Main definitions

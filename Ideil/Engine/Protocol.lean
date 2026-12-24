@@ -39,8 +39,9 @@ only.
 
 `Req.cadSolids`, `Req.cadScene`, `Req.cadPicture`, `Req.cadLinks`, `Req.cadSketch`, `Req.cadDrag`
 and `Req.cadLoft` are not `Engine` fields either. Only a CAD worker (`ideil-engine --serve --cad`,
-`Ideil.Engine.CadAnswer`, `LinksAnswer`, `SketchAnswer`, `LoftAnswer`, `StepAnswer`) answers them; the supervisor
-of the CAD worker (`Ideil.Project.CadWorker`) sends them through `Supervised.Handle`.
+`Ideil.Engine.CadAnswer`, `LinksAnswer`, `SketchAnswer`, `LoftAnswer`, `StepAnswer`) answers them;
+the supervisor of the CAD worker (`Ideil.Project.CadWorker`) sends them through
+`Supervised.Handle`.
 
 `status` and `diagnostics` are not requested. The worker pushes them (`Notify.status`,
 `Notify.diagnostics`), and the parent keeps copies of them in refs. Thus, they do not block.

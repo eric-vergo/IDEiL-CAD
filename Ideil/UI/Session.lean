@@ -113,9 +113,10 @@ def sessionPanes (s : State) : Session → Session := fun sess =>
 
 end State
 
-/-- The session of `s` (see the module doc), or `none` without a workspace root. While the CAD layout
-is on, the panes and the groups are those of the ordinary window, and the session says that the
-layout is on. A session that asks for the layout in the terminal, which has none, keeps asking. -/
+/-- The session of `s` (see the module doc), or `none` without a workspace root. While the CAD
+layout is on, the panes and the groups are those of the ordinary window, and the session says that
+the layout is on. A session that asks for the layout in the terminal, which has none, keeps
+asking. -/
 def Session.ofState (s : State) : Option Session :=
   let c := s.cadLayout
   let s := s.ordinary

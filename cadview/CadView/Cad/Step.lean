@@ -48,8 +48,8 @@ def ofBuilt (name : String) (b : Loft.Built) : Except String Written :=
     (Measure.loftRefused ++ ·.why)
 
 /-- The STEP file of the solid of the `#cad` command whose definition is `decl`, with its check
-(`Written`, spelled out as the worker compares the type), or why there is none. `name` is the name of
-the product in the file. -/
+(`Written`, spelled out as the worker compares the type), or why there is none. `name` is the name
+of the product in the file. -/
 def file (env : Environment) (opts : Options) (decl : Name) (name : String) :
     Except String (String × Int × List String × Bool) := do
   let r ← View.recordOf env decl

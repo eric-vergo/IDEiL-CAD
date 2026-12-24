@@ -12,12 +12,12 @@ Switching the CAD layout on and off, and the rule that keeps its two columns in 
 * `enterCadLayout` keeps the ordinary window (`CadLayout.Kept`) and hides its side bar, panel and
   infoview.
 * `leaveCadLayout` gives the ordinary window back: its panes with their sizes in points, its editor
-  groups and their active tabs. Tabs closed since are gone, tabs opened since stay, and the CAD views
-  that the layout itself opened are closed. When the user went to another file meanwhile, that file
-  is the active tab.
-* `cadColumns?` is the order of the layout: the texts are at the left and the CAD views at the right.
-  The picture belongs to the text. The focused column leads: another text brings its own view, and
-  another view brings its own text.
+  groups and their active tabs. Tabs closed since are gone, tabs opened since stay, and the CAD
+  views that the layout itself opened are closed. When the user went to another file meanwhile,
+  that file is the active tab.
+* `cadColumns?` is the order of the layout: the texts are at the left and the CAD views at the
+  right. The picture belongs to the text. The focused column leads: another text brings its own
+  view, and another view brings its own text.
 * `ordinary` is the window that the settings and the session save: the ordinary one, also while the
   CAD layout is on.
 
@@ -68,10 +68,11 @@ private def groupOn (docs : Array EditorDoc) (uid : Nat) (scroll? : Option (Nat 
 private def textOf? (docs : Array EditorDoc) (d : EditorDoc) : Option EditorDoc :=
   d.kind.cadSrc?.bind fun src => docs.find? fun x => x.kind == .text && x.doc.path == src
 
-/-- The columns of the CAD layout in order: every tab but the CAD views at the left, the CAD views at
-the right, and the active tabs of the two about the same document when both are open. Of the views
-that were not in the ordinary window, only the one of the text shown stays; while the text shown is
-not Lean, the last one does. `none` when the columns are in order already, or the layout is off. -/
+/-- The columns of the CAD layout in order: every tab but the CAD views at the left, the CAD views
+at the right, and the active tabs of the two about the same document when both are open. Of the
+views that were not in the ordinary window, only the one of the text shown stays; while the text
+shown is not Lean, the last one does. `none` when the columns are in order already, or the layout
+is off. -/
 def cadColumns? (s : State) : Option State := Id.run do
   if !s.cadLayout.on then return none
   let s := s.withUids

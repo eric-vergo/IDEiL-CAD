@@ -44,6 +44,8 @@ tag := "api-Ideil.UI.Layout.Px-defs"
 
 {apiDecl Ideil.UI.VsM.bannerH}
 
+{apiDecl Ideil.UI.VsM.ribbonH}
+
 {apiDecl Ideil.UI.VsM.gap}
 
 {apiDecl Ideil.UI.VsM.actX}

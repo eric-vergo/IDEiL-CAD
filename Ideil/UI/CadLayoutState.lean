@@ -11,8 +11,8 @@ The CAD layout is an arrangement of the same window: the ribbon under the title 
 part at the left, its 3D picture beside it, and the infoview at the right when its button is on. The
 other panes are hidden when the layout is switched on.
 
-`CadLayout` is the part of the state for it. `CadLayout.Kept` holds the ordinary window as it was, so
-that switching off gives it back. The functions are in `Ideil/UI/State/CadLayout.lean`, and the
+`CadLayout` is the part of the state for it. `CadLayout.Kept` holds the ordinary window as it was,
+so that switching off gives it back. The functions are in `Ideil/UI/State/CadLayout.lean`, and the
 commands in `Ideil/UI/RunCadLayout.lean`.
 -/
 

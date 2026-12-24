@@ -32,6 +32,10 @@ tag := "api-Ideil.UI.CadPane-types"
 
 {apiDecl Ideil.UI.Cad.Ask}
 
+{apiDecl Ideil.UI.Cad.StepEnd}
+
+{apiDecl Ideil.UI.Cad.Export}
+
 {apiDecl Ideil.UI.Cad.Layer}
 
 {apiDecl Ideil.UI.Cad.Basis}

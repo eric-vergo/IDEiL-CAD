@@ -9,9 +9,9 @@ import Ideil.UI.State.CadLayout
 /-!
 # The ribbon of the CAD layout, as data
 
-One row of commands, in groups. An entry is a `Command`: its icon and its name are those of the rings
-(`RingSets.face`), and its key and its title are those of the palette and the menus. Thus the ribbon,
-the rings, the palette, the keys and the menus name the same thing the same way.
+One row of commands, in groups. An entry is a `Command`: its icon and its name are those of the
+rings (`RingSets.face`), and its key and its title are those of the palette and the menus. Thus
+the ribbon, the rings, the palette, the keys and the menus name the same thing the same way.
 
 * `Group.commands` is the table. A command that comes to the app gets its place by one entry there.
   A group without a command that the palette lists is not drawn.

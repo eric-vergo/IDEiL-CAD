@@ -44,6 +44,8 @@ tag := "api-Ideil.UI.PxCad-defs"
 
 {apiDecl Ideil.UI.PxCad.groupOps}
 
+{apiDecl Ideil.UI.PxCad.beginOps}
+
 {apiDecl Ideil.UI.PxCad.ops}
 
 {apiDecl Ideil.UI.PxCad.formulaMasks}

@@ -395,8 +395,8 @@ def cadViewOpen (s : State) : Bool := s.allDocs.any (·.kind.isCad)
 /-- The document of the CAD view that the focused editor group shows, if it shows one. -/
 def activeCadView? (s : State) : Option System.FilePath := s.cur.kind.cadSrc?
 
-/-- A new tab with the CAD view of the text tab `d`. With `pickLine`, it first shows the solid of the
-`#cad` command on that line. -/
+/-- A new tab with the CAD view of the text tab `d`. With `pickLine`, it first shows the solid of
+the `#cad` command on that line. -/
 def newCadView (d : EditorDoc) (pickLine : Option Nat := none) : EditorDoc :=
   let src := d.doc.path
   let pane : Cad.Pane :=

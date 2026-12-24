@@ -1108,6 +1108,26 @@ tag := "commands-cad"
   * —
   * app only
   * {ref "cad-sketch"}[Sketches]
+* * {cmd}[View: CAD Layout]
+  * {menu}[View ▸ CAD Layout]
+  * —
+  * app only
+  * {ref "cad-view"}[The CAD View]
+* * {cmd}[CAD: Lean Text]
+  * {menu}[View ▸ CAD: Lean Text]
+  * —
+  * app only
+  * {ref "cad-view"}[The CAD View]
+* * {cmd}[File: New Part…]
+  * {menu}[File ▸ New Part…]
+  * —
+  * app only
+  * {ref "cad-view"}[The CAD View]
+* * {cmd}[File: Export STEP…]
+  * {menu}[File ▸ Export STEP…]
+  * —
+  * app only
+  * {ref "cad-view"}[The CAD View]
 :::
 
 # Markdown
@@ -1398,6 +1418,7 @@ menu of the terminal has the same menus and entries, without the app-only entrie
 : File
 
   * {menu}[New File]: {cmd}[File: New File]
+  * {menu}[New Part…]: {cmd}[File: New Part…]
   * {menu}[Open File…]: {cmd}[File: Open File…]
   * {menu}[Open Folder…]: {cmd}[File: Open Folder…]
   * {menu}[Open Recent…]: {cmd}[File: Open Recent…]
@@ -1405,6 +1426,7 @@ menu of the terminal has the same menus and entries, without the app-only entrie
   * {menu}[Save]: {cmd}[File: Save]
   * {menu}[Save All]: {cmd}[File: Save All]
   * {menu}[Revert File]: {cmd}[File: Revert File]
+  * {menu}[Export STEP…]: {cmd}[File: Export STEP…]
   * {menu}[Explorer: New File…]: {cmd}[Explorer: New File…]
   * {menu}[Explorer: New Folder…]: {cmd}[Explorer: New Folder…]
   * {menu}[Explorer: Rename…]: {cmd}[Explorer: Rename…]
@@ -1445,6 +1467,7 @@ menu of the terminal has the same menus and entries, without the app-only entrie
 
 : View
 
+  * {menu}[CAD Layout]: {cmd}[View: CAD Layout]
   * {menu}[Toggle Sidebar]: {cmd}[View: Toggle Sidebar]
   * {menu}[Toggle Infoview]: {cmd}[Lean: Toggle Infoview]
   * {menu}[Toggle Panel]: {cmd}[View: Toggle Panel]
@@ -1479,6 +1502,7 @@ menu of the terminal has the same menus and entries, without the app-only entrie
   * {menu}[Image: Fit to Window]: {cmd}[Image: Fit to Window]
   * {menu}[Image: Actual Size]: {cmd}[Image: Actual Size]
   * {menu}[CAD: Open CAD View to the Side]: {cmd}[CAD: Open CAD View to the Side]
+  * {menu}[CAD: Lean Text]: {cmd}[CAD: Lean Text]
   * {menu}[Welcome]: {cmd}[View: Welcome]
   * {menu}[Reopen Session Tabs]: {cmd}[View: Reopen Session Tabs]
   * {menu}[Split Editor Right]: {cmd}[View: Split Editor Right]

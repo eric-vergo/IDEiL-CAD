@@ -14,9 +14,9 @@ A band under the title bar, across the window (`PxLayout.ribbon`), with the entr
 entry that is on is filled, one that needs something is dim, and the one under the pointer has the
 hover colour of the lists.
 
-Where the window has no room for every entry, the last entries go into the menu of an overflow button
-at the end of the row (`places`). The band stands for no cell of the grid. A press on an entry is its
-command (`actionAt?`), and a press beside the entries does nothing.
+Where the window has no room for every entry, the last entries go into the menu of an overflow
+button at the end of the row (`places`). The band stands for no cell of the grid. A press on an
+entry is its command (`actionAt?`), and a press beside the entries does nothing.
 
 The named targets are `ribbon.<key>` with the key of the command (`Command.key`), and
 `ribbon.cadRibbonMore` for the overflow button.
@@ -78,8 +78,8 @@ def moreBox (m : UiMetrics) (r : PxRect) (ps : Array (Ribbon.Button × PxRect)) 
   let x := (ps.back?.map fun (_, b) => b.x + b.w + gapW).getD (r.x + margin)
   ⟨x, r.y + (r.h - min r.h entryH) / 2, widthOf m (RingSets.face .cadRibbonMore).2, entryH⟩
 
-/-- The entries of the frame of `s` with their boxes, the overflow button last when there is one, and
-the entries of its menu. Empty without the band. -/
+/-- The entries of the frame of `s` with their boxes, the overflow button last when there is one,
+and the entries of its menu. Empty without the band. -/
 def row (s : State) (l : Layout := layout s) :
     Array (Ribbon.Button × PxRect) × Array Ribbon.Button :=
   match l.px with

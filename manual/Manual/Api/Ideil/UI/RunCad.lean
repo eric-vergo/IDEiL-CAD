@@ -97,6 +97,8 @@ tag := "api-Ideil.UI.RunCad-defs"
 
 {apiDecl Ideil.UI.RunCad.noneText}
 
+{apiDecl Ideil.UI.RunCad.beginLines}
+
 {apiDecl Ideil.UI.RunCad.statusText}
 
 {apiDecl Ideil.UI.RunCad.workerText?}
@@ -114,6 +116,8 @@ tag := "api-Ideil.UI.RunCad-defs"
 {apiDecl Ideil.UI.State.cadViewOpen}
 
 {apiDecl Ideil.UI.State.activeCadView?}
+
+{apiDecl Ideil.UI.State.newCadView}
 
 {apiDecl Ideil.UI.State.openCadView}
 

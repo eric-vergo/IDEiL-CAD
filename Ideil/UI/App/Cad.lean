@@ -21,7 +21,8 @@ tick, `sync` keeps them in step:
 * When the session has the view's version and no request is under way, the view's next request
   (`Cad.Pane.next?`) runs in a task of its own, never on the thread of the GUI; its answer comes
   back as a message (`AppMsg.cadListed`, `cadSceneRead`, `cadPictured`, `cadLinked`, `cadLofted`,
-  `cadSketched`, `cadDragged`, `cadStepped`, `cadFailed`). * A view that waits for nothing asks for everything
+  `cadSketched`, `cadDragged`, `cadStepped`, `cadFailed`).
+* A view that waits for nothing asks for everything
   again when its project changed, although its document is the same (`outdated`): a module was built
   again, or what Lake missed can be there. * The session of a view that was closed is closed, which
   ends its worker.
@@ -165,8 +166,8 @@ def pictureKey (a : Answer) : String := a.sha256 ++ ".png"
 `found` is what is there: the file is the worker's, read with its hash, its size and its first line
 checked (`Session.fetch`), and written with the checked write of a user file (`writeChecked`). It
 first looks at the path, so a question about a file there comes before the work. -/
-def writeStep (s : Ideil.Project.CadWorker.Session) (v : Nat) (d : Lean.Name) (path : System.FilePath)
-    (found : Ideil.Core.Recorded) : IO Cad.StepEnd := do
+def writeStep (s : Ideil.Project.CadWorker.Session) (v : Nat) (d : Lean.Name)
+    (path : System.FilePath) (found : Ideil.Core.Recorded) : IO Cad.StepEnd := do
   try
     match Ideil.Core.SaveStep.decide found (← Ideil.Rt.IO.observe path) with
     | .refuse => return .refused s!"{path} is not a file that IDEiL can write"

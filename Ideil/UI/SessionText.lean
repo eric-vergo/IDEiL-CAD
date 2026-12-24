@@ -118,11 +118,11 @@ structure Session where
   outlinePt : Option Nat := none
   /-- The size of the GUI window in points (`window = <w> <h>`). Each value is at least 100. -/
   window : Option (Nat × Nat) := none
-  /-- True if the CAD layout was on (`cadLayout = on`). The sizes and the groups of the file are those
-  of the ordinary window all the same. -/
+  /-- True if the CAD layout was on (`cadLayout = on`). The sizes and the groups of the file are
+  those of the ordinary window all the same. -/
   cadLayout : Bool := false
-  /-- The width of the text column of the CAD layout in points (`cadTextPt = <n>`), when it is not the
-  default. -/
+  /-- The width of the text column of the CAD layout in points (`cadTextPt = <n>`), when it is not
+  the default. -/
   cadTextPt : Option Nat := none
 deriving Repr, BEq, Inhabited
 

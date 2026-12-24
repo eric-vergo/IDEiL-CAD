@@ -13,8 +13,8 @@ import Ideil.UI.RunMenu
 * `cadLayout` switches the layout on and off (`State.enterCadLayout`, `State.leaveCadLayout`). It
   needs the window: the terminal draws no picture.
 * `State.arrangeCad` runs after each event while the layout is on. It keeps the texts at the left
-  and the pictures at the right, and opens the CAD view of the Lean text shown. Of the views that the
-  layout itself opened, one stays open, because each open view has a process of its own.
+  and the pictures at the right, and opens the CAD view of the Lean text shown. Of the views that
+  the layout itself opened, one stays open, because each open view has a process of its own.
 * `State.wantedCadLayout` switches the layout on when the session of the folder asks for it.
 * `routed` runs a command on the column that it is for, whichever has the focus: the camera, the
   selection and the sketch on the picture, and undo, redo and save on the text. What the ribbon says
@@ -110,7 +110,8 @@ def partPrompt : String := "New part: its name (a path; Enter makes the file, Es
 uses. -/
 def partName (s : State) : String := Id.run do
   let taken (n : String) : Bool :=
-    s.allDocs.any (fun d => s.absPath d.doc.path == RunDisk.saveAsPath s n) || (s.scan.getD #[]).contains n
+    s.allDocs.any (fun d => s.absPath d.doc.path == RunDisk.saveAsPath s n) ||
+      (s.scan.getD #[]).contains n
   let mut k := 1
   for _ in [0:10000] do
     if taken s!"Part{k}.lean" then k := k + 1 else break
@@ -121,8 +122,8 @@ file that is there is replaced only after a question (as Save As). The CAD layou
 def newPart (s : State) : State × Array Cmd :=
   match s.pickAccepted? with
   | none =>
-    ((s.openQuickPick (.input partPrompt fun _ => some .cadNewPart) (query := partName s)).withInputRow
-      "[Create]", #[])
+    ((s.openQuickPick (.input partPrompt fun _ => some .cadNewPart)
+      (query := partName s)).withInputRow "[Create]", #[])
   | some ans =>
     let s := { s with pickAccepted? := none }
     if ans.trimAscii.isEmpty then s.say "New part cancelled: empty name" else

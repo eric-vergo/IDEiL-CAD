@@ -55,6 +55,8 @@ tag := "api-Ideil.UI.App.Cad-defs"
 
 {apiDecl Ideil.UI.App.Cad.pictureKey}
 
+{apiDecl Ideil.UI.App.Cad.writeStep}
+
 {apiDecl Ideil.UI.App.Cad.answer}
 
 {apiDecl Ideil.UI.App.Cad.lookMs}

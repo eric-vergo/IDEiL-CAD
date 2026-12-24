@@ -156,7 +156,7 @@ def table : Array (String × Icon) := #[
     fills := #[("M2 11.25L8 8.25L14 11.25L8 14.25Z", 45)],
     lines := "M2 11.25L8 8.25L14 11.25L8 14.25ZM8 11V1.75M5.25 4.5L8 1.75L10.75 4.5" }),
   ("feature-revolve", {
-    lines := "M12.5 5.25a5.75 2.9 0 1 1 -9 0M12.9 8.4L12.5 5.25L9.4 5.6",
+    lines := "M4 5.5a6 4 0 1 0 8 0M12.6 7.9L12 5.5L14.4 4.9",
     dashes := "M8 1.5V14.5" }),
   -- features of a solid
   ("feature-split", {
@@ -185,7 +185,7 @@ def table : Array (String × Icon) := #[
   ("solid-difference", {
     fills := #[("M2 2H10V6H6V10H2Z", 45)],
     lines := "M2 2H10V6H6V10H2Z",
-    dashes := "M12 6H14V14H6V12" }),
+    dashes := "M6 12V14H14V6H12" }),
   ("solid-intersection", {
     fills := #[("M6 6H10V10H6Z", 100)],
     lines := "M2 2H10V10H2ZM6 6H14V14H6Z" }),
@@ -204,7 +204,7 @@ def table : Array (String × Icon) := #[
   ("part-export", {
     lines := "M5 6.5H2.5V14H13.5V6.5H11M8 10.5V1.75M5.25 4.5L8 1.75L10.75 4.5" }),
   ("pane-infoview", {
-    fills := #[("M10 2.75H14.25V13.25H10Z", 60)],
+    fills := #[("M14.25 2.75V13.25H10V2.75Z", 60)],
     lines := "M1.75 2.75H14.25V13.25H1.75ZM10 2.75V13.25" }),
   ("pane-lean-text", {
     lines := "M2 3H8.5M4.5 6.35H14M4.5 9.7H11.5M2 13H7" }),

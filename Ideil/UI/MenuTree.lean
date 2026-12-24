@@ -49,7 +49,8 @@ private def tuiSep : MenuDef := { title := "", tuiOnly := true }
 /-- The command menus, left to right: File, Edit, View, Go, Lean, Git, Blueprint, Terminal, Help. -/
 def menus : Array (String × Array MenuDef) := #[
   -- `Open…` (Go to File…) is in Go
-  ("File", #[c "New File" .newFile, c "New Part…" .cadNewPart, c "Open File…" .openFileDialog, c "Open Folder…" .openFolder,
+  ("File", #[c "New File" .newFile, c "New Part…" .cadNewPart,
+    c "Open File…" .openFileDialog, c "Open Folder…" .openFolder,
     c "Open Recent…" .openRecent, c "Close Folder" .closeWorkspace, sep,
     c "Save" .save, c "Save All" .saveAll, c "Revert File" .revertFile,
     c "Export STEP…" .cadExportStep, sep,
@@ -72,7 +73,8 @@ def menus : Array (String × Array MenuDef) := #[
     c "Toggle Line Comment" .toggleComment, c "Duplicate Line" .duplicateLine,
     c "Move Line Up" .moveLineUp, c "Move Line Down" .moveLineDown, sep,
     c "Trigger Completion" .completion]),
-  ("View", #[c "CAD Layout" .cadLayout, sep, c "Toggle Sidebar" .toggleSidebar, c "Toggle Infoview" .toggleInfoview,
+  ("View", #[c "CAD Layout" .cadLayout, sep,
+    c "Toggle Sidebar" .toggleSidebar, c "Toggle Infoview" .toggleInfoview,
     c "Toggle Panel" .togglePanel,
     c "Pin / Unpin Infoview" .pinInfoview, c "Problems" .problems, sep,
     c "Command Palette…" .palette, sep,
