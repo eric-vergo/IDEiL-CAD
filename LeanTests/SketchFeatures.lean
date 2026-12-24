@@ -274,6 +274,10 @@ def turns (check : Check) : IO Unit := do
     (some ["elbow.ring", "elbow.start", "elbow.end"])
   gives check "half of the torus" (ring.revolve .y 180) "20·π^2" (some ["ring", "start", "end"])
   gives check "270° of the torus" (ring.revolve .y 270) "30·π^2"
+  -- the angle is written as the arc cosine of its cosine, and is π / 8
+  let eighth := "20·π·acos((1/2 + 1/2·√2)·√(2 - √2))"
+  gives check "22.5° of the torus" (ring.revolve .y 22.5) eighth
+  gives check "45/2° of the torus, the other way" (ring.revolve .y (-(45 / 2 : Rat))) eighth
   -- in the plane of x and y the sketch lies at (5, 0, 0), and a turn about +y takes +x to -z
   let down := vec 3 0 (-4)
   let up := vec 3 0 4
@@ -286,7 +290,8 @@ def turns (check : Check) : IO Unit := do
     fix p 0 0
     fix q 0 1
   for (name, axis, degrees, below) in [("up", "up", 90, true),
-      ("up, the other way", "up", -90, false), ("down", "down", 90, false), ("down, the other way", "down", -90, true)] do
+      ("up, the other way", "up", -90, false), ("down", "down", 90, false),
+      ("down, the other way", "down", -90, true)] do
     let s := away.revolve (.line axis) degrees
     gives check s!"a quarter turn about a line that runs {name}" s "10·π^2"
     check s!"sketch feature: a quarter turn about a line that runs {name} goes the right way round"

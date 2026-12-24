@@ -9,8 +9,8 @@ import SketchView
 # A plate with two holes from one sketch
 
 A rectangle with two circles in it. The circles are holes, because they lie inside the outline. A
-third circle is construction: it is in the sketch and not in the plate. The boss on the plate has its
-own sketch, which lies in the plane of the top face.
+third circle is construction: it is in the sketch and not in the plate. The boss on the plate has
+its own sketch, which lies in the plane of the top face.
 -/
 
 open LeanKernel Solid Sketch.Build
@@ -53,8 +53,8 @@ def plate : Res Solid := feature do outline.extrude 0 5
 
 #cad plate
 
-/-- A disc of radius 2 between the holes. The drawing on a face starts at the point of its plane that
-is nearest to the origin. -/
+/-- A disc of radius 2 between the holes. The drawing on a face starts at the point of its plane
+that is nearest to the origin. -/
 def spot : Sketch := sketch do
   let c ← point "C"
   let rim ← circle "rim" c

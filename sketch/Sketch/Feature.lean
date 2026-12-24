@@ -37,6 +37,7 @@ marked so (`LeanKernel.Solid.withMark`).
 ## Main definitions
 
 * `Sketch.Axis`: the line that a sketch is revolved about.
+* `Sketch.Sweep`: how far it is turned. An angle is written in degrees, as a number.
 * `Sketch.extrude`, `Sketch.revolve`: the solids.
 * `Sketch.extrudeCutter`, `Sketch.revolveCutter`: the surfaces that split bodies.
 -/
@@ -58,13 +59,55 @@ inductive Axis where
   | line (name : String)
 deriving Repr, Inhabited, DecidableEq
 
+/-- How far a sketch is turned about an axis. It is written as a number of degrees, such as `60`,
+`-90`, `22.5` or `(45 / 2 : Rat)`. A full, half and quarter turn written as a numeral take no
+function that can round an angle, so `#cad` has no reason to call what they make approximate. -/
+inductive Sweep where
+  /-- All the way round. -/
+  | full
+  /-- By an angle below a full turn, or by the same angle the other way where `back` is true. -/
+  | part (a : Angle) (back : Bool)
+  /-- A number of degrees that is no turn: 0, or more than 360 either way. -/
+  | none (degrees : Rat)
+
+namespace Sweep
+
+/-- The turn by `d` degrees: right-handed about the axis, or the other way where `d` is below zero.
+-/
+def degrees (d : Rat) : Sweep :=
+  if d == 0 || d > 360 || d < -360 then .none d
+  else if d == 360 || d == -360 then .full
+  else .part (Angle.ofDegrees (if d < 0 then -d else d)) (d < 0)
+
+instance (n : Nat) : OfNat Sweep n := ⟨degrees n⟩
+
+instance : OfNat Sweep 90 := ⟨.part { cos := 0, sin := 1 } false⟩
+
+instance : OfNat Sweep 180 := ⟨.part { cos := -1, sin := 0 } false⟩
+
+instance : OfNat Sweep 270 := ⟨.part { cos := 0, sin := -1 } false⟩
+
+instance : OfNat Sweep 360 := ⟨.full⟩
+
+instance : OfScientific Sweep := ⟨fun m s e => degrees (OfScientific.ofScientific m s e)⟩
+
+instance : Coe Rat Sweep := ⟨degrees⟩
+
+instance : Neg Sweep where
+  neg
+    | .full => .full
+    | .part a back => .part a !back
+    | .none d => .none (-d)
+
+end Sweep
+
 /-- A refusal of the sketcher as one of leancad. -/
 def Refusal.toKernel (r : Refusal) : LeanKernel.Refusal where
   kind := match r.kind with
     | .notConstructible | .tooLarge => .unsupported
     | .notExact => .noRoot
     | .fault => .contradicted
-    | _ => .invalid
+    | .malformed | .underDetermined | .overDetermined | .inconsistent | .ambiguous => .invalid
   why := r.message
 
 /-- What the sketcher gives, as a result of leancad. -/
@@ -75,12 +118,13 @@ has freedom left and its places are taken. -/
 def drawn (s : Sketch) : Res (Solution × List String) :=
   match s.solve with
   | .ok sol => .ok (sol, [])
-  | .error r =>
-    if r.kind != .underDetermined then .error r.toKernel else do
-    let sol ← toRes s.settle
-    let left := if r.freedom ≤ 0 then "has freedom left" else
-      s!"has {r.freedom} {if r.freedom == 1 then "degree" else "degrees"} of freedom left"
-    return (sol, [s!"A sketch of this part {left}: its places as drawn are taken."])
+  | .error r => match r.kind with
+    | .underDetermined => do
+      let sol ← toRes s.settle
+      let left := if r.freedom ≤ 0 then "has freedom left" else
+        s!"has {r.freedom} {if r.freedom == 1 then "degree" else "degrees"} of freedom left"
+      return (sol, [s!"A sketch of this part {left}: its places as drawn are taken."])
+    | _ => .error r.toKernel
 
 /-- An axis as a point of it and its direction, not of length one. -/
 def Solution.axis (sol : Solution) : Axis → Except Refusal (P2 × P2)
@@ -173,13 +217,13 @@ def extrude (s : Sketch) (lo hi : Surd) (plane : FaceFrame := .xy) : Res Solid :
 
 /-- The regions of a sketch in the plane `plane`, turned about the axis `axis` of the sketch by
 `degrees`, from the plane on: right-handed about the axis, or the other way where `degrees` is below
-zero. At 360 it is a full turn. The face over each edge of the sketch has the name of the edge. For
-less than a full turn the flat face in the plane of the sketch is the `start`, and the other one the
-`end`. -/
-def revolve (s : Sketch) (axis : Axis) (degrees : Rat := 360) (plane : FaceFrame := .xy) :
+zero. Without an angle it is a full turn. The face over each edge of the sketch has the name of the
+edge. For less than a full turn the flat face in the plane of the sketch is the `start`, and the
+other one the `end`. -/
+def revolve (s : Sketch) (axis : Axis) (degrees : Sweep := .full) (plane : FaceFrame := .xy) :
     Res Solid := Res.during "revolve" do
-  if degrees == 0 || degrees > 360 || degrees < -360 then
-    refuse .invalid s!"a sketch turned by {degrees}°: the angle has to be above 0° and at most \
+  if let .none d := degrees then
+    refuse .invalid s!"a sketch turned by {d}°: the angle has to be above 0° and at most \
       360°, or the same below 0° to turn the other way"
   let (sol, remarks) ← s.drawn
   let b ← toRes (do sol.beside (← sol.outlines) axis plane)
@@ -188,10 +232,9 @@ def revolve (s : Sketch) (axis : Axis) (degrees : Rat := 360) (plane : FaceFrame
     | some pts => .ok (Solid.revolved pts (o.names s))
     | none => Solid.revolvedPath o.start o.legs (o.names s)
   let whole := whole.withRemarks remarks
-  if degrees == 360 || degrees == -360 then return ← whole.onFrame b.frame
+  let .part a back := degrees | return ← whole.onFrame b.frame
   -- the turn about the axis of the frame goes from the plane of the sketch on, or back to it
-  let back := (degrees < 0) != b.turned
-  let a := Angle.ofDegrees (if degrees < 0 then -degrees else degrees)
+  let back := back != b.turned
   let part := (whole.sectorBy a).withSides
     [(.plane (vec 0 (-1) 0) 0, [if back then "end" else "start"]),
       (.plane (vec (-a.sin) a.cos 0) 0, [if back then "start" else "end"])]
@@ -200,7 +243,7 @@ def revolve (s : Sketch) (axis : Axis) (degrees : Rat := 360) (plane : FaceFrame
   part.onFrame { f with i := f.i.smul a.cos - f.j.smul a.sin, j := f.i.smul a.sin + f.j.smul a.cos }
 
 /-- What bodies are split by for the chains `l` of a solved sketch: the regions of its outlines, or
-its one open chain. `make` gives it for one chain. An open chain with anything beside it is refused. -/
+its one open chain. `make` gives it for one chain. An open chain with more beside it is refused. -/
 def Solution.cutter (sol : Solution) (l : List Chain) (remarks : List String)
     (make : Chain → Cutter) : Except Refusal Cutter := do
   match l with
@@ -227,9 +270,9 @@ def extrudeCutter (s : Sketch) (plane : FaceFrame := .xy) : Res Cutter :=
     .extruded o.start o.legs plane.o plane.i plane.j (o.names s))
 
 /-- What a sketch in the plane `plane` cuts when it is turned all the way round about the axis
-`axis` of the sketch. The inside of closed outlines is what they enclose. The inside of an open chain is to
-the left of it, as its first edge is drawn, and the chain is carried on straight at its ends, up to
-the axis on that side (`LeanKernel.Cutter.revolved`). -/
+`axis` of the sketch. The inside of closed outlines is what they enclose. The inside of an open
+chain is to the left of it, as its first edge is drawn, and the chain is carried on straight at its
+ends, up to the axis on that side (`LeanKernel.Cutter.revolved`). -/
 def revolveCutter (s : Sketch) (axis : Axis) (plane : FaceFrame := .xy) : Res Cutter :=
     Res.during "revolve" do
   let (sol, remarks) ← s.drawn

@@ -12,7 +12,7 @@ type 38:3
 key Enter
 menu View CAD: Open CAD View to the Side
 expect kind = cad
-expect 240000 cadtext ~ the sketch is solved
+expect 240000 cadtext ~ line 38: Sketch: the sketch is solved
 expect 60000 cad ~ stale=false
 wait 2500
 shot cad_sketched_cut_plan.png
@@ -23,10 +23,12 @@ type 57:3
 key Enter
 menu View CAD: Open CAD View to the Side
 expect kind = cad
-expect 240000 cadtext ~ drawn by the GPU's 3D pass
+expect 240000 cadtext ~ line 57: its triangles and edges, drawn by the GPU's 3D pass
+expect 60000 cad ~ stale=false
+mouse click @text:[Bottom]
 expect 60000 cad ~ stale=false
 wait 2500
-shot cad_sketched_shell.png
+shot cad_sketched_outer.png
 mouse click @tab:2:SketchedCut.lean
 expect tab = SketchedCut.lean
 key C-g
@@ -34,18 +36,23 @@ type 62:3
 key Enter
 menu View CAD: Open CAD View to the Side
 expect kind = cad
-expect 240000 cadtext ~ drawn by the GPU's 3D pass
+expect 240000 cadtext ~ line 62: its triangles and edges, drawn by the GPU's 3D pass
+expect 60000 cad ~ stale=false
+mouse click @text:[Iso]
 expect 60000 cad ~ stale=false
 wait 2500
 shot cad_sketched_core.png
 mouse click @tab:2:SketchedCut.lean
 expect tab = SketchedCut.lean
 key C-g
-type 69:3
+type 70:3
 key Enter
 menu View CAD: Open CAD View to the Side
 expect kind = cad
-expect 240000 cadtext ~ drawn by the GPU's 3D pass
+expect 240000 cadtext ~ line 70: its triangles and edges, drawn by the GPU's 3D pass
+expect 60000 cad ~ stale=false
+mouse click @text:[Iso]
 expect 60000 cad ~ stale=false
 wait 2500
-shot cad_sketched_corners.png
+shot cad_sketched_left_over.png
+quit

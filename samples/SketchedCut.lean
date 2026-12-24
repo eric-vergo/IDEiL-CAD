@@ -15,8 +15,8 @@ carried on straight at its ends, so it goes through the whole cube.
 
 open LeanKernel Solid Sketch.Build
 
-/-- The chain: out from the axis at the height 5, round a bend of radius 4, and down. The segment from
-the centre of the bend is construction: it says where the bend ends. -/
+/-- The chain: out from the axis at the height 5, round a bend of radius 4, and down. The segment
+from the centre of the bend is construction: it says where the bend ends. -/
 def chain : Sketch := sketch do
   let a ← point "A"
   let b ← point "B"
@@ -52,9 +52,9 @@ def aboutX : Res Bodies := feature do
   (← aboutY).split (← chain.revolveCutter .y (plane := .turned .xy (-1)))
 
 /-- What the first cut leaves around the turned surface. -/
-def shell : Res Solid := do (← aboutZ).body "aboutZ.inside"
+def outer : Res Solid := do (← aboutZ).body "aboutZ.inside"
 
-#cad shell
+#cad outer
 
 /-- What the first cut takes out. -/
 def core : Res Solid := do (← aboutZ).body "aboutZ.outside"
@@ -63,7 +63,8 @@ def core : Res Solid := do (← aboutZ).body "aboutZ.outside"
 
 /-- What all three cuts leave around the turned surfaces. leancad has bounds for its volume and no
 closed form, because two of the bends meet in curves that no square roots describe. -/
-def corners : Res Solid := do
+def leftOver : Res Solid := do
   (← aboutX).body "aboutZ.inside.aboutY.inside.aboutX.inside"
 
-#cad corners
+set_option cad.timeout 200000 in
+#cad leftOver

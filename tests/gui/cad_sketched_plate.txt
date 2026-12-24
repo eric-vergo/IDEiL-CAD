@@ -12,7 +12,7 @@ type 49:3
 key Enter
 menu View CAD: Open CAD View to the Side
 expect kind = cad
-expect 240000 cadtext ~ the sketch is solved
+expect 240000 cadtext ~ line 49: Sketch: the sketch is solved
 expect 60000 cad ~ stale=false
 wait 2500
 shot cad_sketched_plate_plan.png
@@ -23,7 +23,9 @@ type 54:3
 key Enter
 menu View CAD: Open CAD View to the Side
 expect kind = cad
-expect 240000 cadtext ~ drawn by the GPU's 3D pass
+expect 240000 cadtext ~ line 54: its triangles and edges, drawn by the GPU's 3D pass
+expect 60000 cad ~ stale=false
+mouse click @text:[Iso]
 expect 60000 cad ~ stale=false
 wait 2500
 shot cad_sketched_plate.png
@@ -34,7 +36,10 @@ type 71:3
 key Enter
 menu View CAD: Open CAD View to the Side
 expect kind = cad
-expect 240000 cadtext ~ drawn by the GPU's 3D pass
+expect 240000 cadtext ~ line 71: its triangles and edges, drawn by the GPU's 3D pass
+expect 60000 cad ~ stale=false
+mouse click @text:[Iso]
 expect 60000 cad ~ stale=false
 wait 2500
 shot cad_sketched_part.png
+quit

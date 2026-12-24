@@ -560,10 +560,11 @@ def sample : Cad.SketchData :=
     constraints := #[{ text := "radius K 5", entities := #[3], state := .conflict }]
     values := ⟨#[0, 0, 4, 3, 5]⟩, freedom := 1, refusal := "in conflict" }
 
-/-- A square of side 10 with a round hole of radius 3 in its middle, and a circle of construction. -/
+/-- A square of side 10 with a round hole of radius 3 in its middle, and a construction circle. -/
 def holed : Cad.SketchData :=
   let at_ (x : String) : Cad.SketchEntity := { name := x, state := .fixed }
-  let edge (a b : Nat) : Cad.SketchEntity := { kind := .segment, points := #[a, b], state := .fixed }
+  let edge (a b : Nat) : Cad.SketchEntity :=
+    { kind := .segment, points := #[a, b], state := .fixed }
   { decl := `s
     entities := #[at_ "A", at_ "B", at_ "C", at_ "D", at_ "O", edge 0 1, edge 2 1, edge 2 3,
       edge 3 0, { kind := .circle, points := #[4], state := .fixed },

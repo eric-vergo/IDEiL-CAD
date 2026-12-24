@@ -8,33 +8,38 @@ mouse press @title.sidebar
 mouse release @title.sidebar
 expect sidebar = false
 key C-g
-type 31:3
+type 30:3
 key Enter
 menu View CAD: Open CAD View to the Side
 expect kind = cad
-expect 240000 cadtext ~ the sketch is solved
+expect 240000 cadtext ~ line 30: Sketch: the sketch is solved
 expect 60000 cad ~ stale=false
 wait 2500
 shot cad_sketched_ring_plan.png
 mouse click @tab:2:SketchedRing.lean
 expect tab = SketchedRing.lean
 key C-g
-type 36:3
+type 35:3
 key Enter
 menu View CAD: Open CAD View to the Side
 expect kind = cad
-expect 240000 cadtext ~ drawn by the GPU's 3D pass
+expect 240000 cadtext ~ line 35: its triangles and edges, drawn by the GPU's 3D pass
+expect 60000 cad ~ stale=false
+mouse click @text:[Iso]
 expect 60000 cad ~ stale=false
 wait 2500
 shot cad_sketched_ring.png
 mouse click @tab:2:SketchedRing.lean
 expect tab = SketchedRing.lean
 key C-g
-type 41:3
+type 40:3
 key Enter
 menu View CAD: Open CAD View to the Side
 expect kind = cad
-expect 240000 cadtext ~ drawn by the GPU's 3D pass
+expect 240000 cadtext ~ line 40: its triangles and edges, drawn by the GPU's 3D pass
+expect 60000 cad ~ stale=false
+mouse click @text:[Iso]
 expect 60000 cad ~ stale=false
 wait 2500
 shot cad_sketched_elbow.png
+quit

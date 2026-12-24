@@ -9,8 +9,8 @@ import SketchView
 # A torus from a sketch
 
 A circle and a line beside it, in the upright plane of x and z. The circle, revolved about the line,
-is an O-ring. In the CAD view the sketch and the solid are both in the list. Change the radius or the
-distance, and the solid follows.
+is an O-ring. In the CAD view the sketch and the solid are both in the list. Change the radius or
+the place of the centre, and the solid follows.
 -/
 
 open LeanKernel Solid Sketch.Build
@@ -20,12 +20,11 @@ def plan : Sketch := sketch do
   let o ← point "O"
   let top ← point "top"
   let c ← point "C"
-  let axis ← line "axis" o top
+  let _ ← line "axis" o top
   let ring ← circle "ring" c
   fix o 0 0
   fix top 0 1
-  distanceTo c axis 5
-  place c 5 0
+  fix c 5 0
   radius ring 2
 
 #sketch plan
