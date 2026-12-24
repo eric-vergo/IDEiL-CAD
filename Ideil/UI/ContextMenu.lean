@@ -189,6 +189,12 @@ def forText (hasSel identUnder isGui writable : Bool) (quickFix : Bool := false)
   if reveal then out := MenuItem.group out #[cmdItem isGui .blueprintReveal "Reveal in Blueprint"]
   return MenuItem.group out #[c .selectAll]
 
+/-- The header of a row of the CAD layout: its code, then all rows. -/
+def forRow (isOpen : Bool) (isGui : Bool := true) : Array MenuItem :=
+  #[if isOpen then cmdItem isGui .fold "Close Code" else cmdItem isGui .unfold "Show Code",
+    cmdItem isGui .unfoldAll "Open All Rows", cmdItem isGui .foldAll "Close All Rows",
+    cmdItem isGui .toggleRows "Lean Text"]
+
 /-- The picture of a CAD view: what works on the part under the pointer or the selection (`part`:
 there is one), the kinds of the loft shown (`loft?`), the standard views, then the rest. A command
 that the palette hides is left out. -/

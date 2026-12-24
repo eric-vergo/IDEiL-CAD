@@ -33,6 +33,7 @@ import LeanTests.CellPagesPixel
 import LeanTests.CheckedWords
 import LeanTests.CheckerSource
 import LeanTests.ChromePolish
+import LeanTests.CodeFolding
 import LeanTests.CodeSiteStatements
 import LeanTests.CodeSiteUi
 import LeanTests.CommandMru
@@ -552,6 +553,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.HiddenBarSignals.run ck  -- a search's end and a stale site, with the bar hidden
   LeanTests.ProcSample.run ck  -- a gone worker sampled without ps; a session's tree ended
   LeanTests.ProcSample.liveness ck  -- the process probe and the removals that rest on it
+  LeanTests.CodeFolding.run ck  -- folded lines and rows against plain models and a plain tab
   EditDiff.run ck  -- the editor against a model of its text (differential)
   TexMacrosTest.run ck  -- a project's TeX macros in the editor's formulas
   LeanTests.CheckerSource.run ck

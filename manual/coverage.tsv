@@ -34,6 +34,12 @@ command	quickOpen	quick-open
 command	outline	outline
 command	help	help-menu
 command	toggleComment	line-commands
+command	fold	folding
+command	unfold	folding
+command	toggleFold	folding
+command	foldAll	folding
+command	unfoldAll	folding
+command	toggleRows	folding
 command	duplicateLine	line-commands
 command	copyLineUp	line-commands
 command	indentLines	line-commands

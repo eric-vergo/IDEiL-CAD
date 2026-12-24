@@ -449,7 +449,8 @@ def drawMessage (scr : Screen) (s : State) (l : Layout) : Screen := Id.run do
         if let some st := c.style? th then
           scr := scr.putStr msgRow (cols - min cols (w + 1)) c.mark st
   if let some (text, more, short?, st) := msg? then
-    let curRow := s.buf.cur.line - s.scrollLine
+    let curRow := if s.folded then ((s.viewRows l.text.h).rowOf? s.buf.cur.line).getD 0
+      else s.buf.cur.line - s.scrollLine
     -- with the find bar open the message keeps to its own row (the bar sits above it)
     -- and the editor keeps at least as many rows as the message covers
     let cap := if l.find.h > 0 then 1 else

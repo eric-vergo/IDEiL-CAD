@@ -25,6 +25,7 @@ import Ideil.UI.PxHover
 import Ideil.UI.PxHelp
 import Ideil.UI.PxThemeEd
 import Ideil.UI.PxGutter
+import Ideil.UI.PxRows
 import Ideil.UI.PxInfoBody
 import Ideil.UI.PxPanelList
 import Ideil.UI.PxImage
@@ -272,7 +273,7 @@ breadcrumbs, the panel, the image chrome, the edges of a CAD view, the diff chro
 scrollbars. -/
 def ops (s : State) (l : Layout := layout s) : Array ChromeOp :=
   PxWelcome.ops s l ++ PxThemeEd.ops s l ++ PxThemeSample.ops s l ++ PxPicker.ops s l ++
-    PxGutter.ops s l ++ PxLibrary.ops s l ++
+    PxGutter.ops s l ++ PxRows.ops s l ++ PxLibrary.ops s l ++
   PxWeb.ops s l ++ PxTitle.ops s l ++ PxTrust.ops s l ++ PxSide.ops s l ++ PxTabs.ops s l ++
     PxInfo.ops s l ++
     PxInfoBody.ops s l ++

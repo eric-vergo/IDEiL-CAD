@@ -222,6 +222,38 @@ tag := "line-commands"
 
 Each of these commands is one undo step.
 
+# Folding
+%%%
+tag := "folding"
+%%%
+
+A range of lines can be closed, so that only its first line stays on screen. The text does not
+change, and the hidden lines are saved, searched and checked as before. A range is a line with
+deeper lines below it, a block comment, a namespace or section, or a heading in Markdown.
+
+* Move the pointer over the line numbers. A chevron shows at each line that starts a range. Click it
+  to close or open the range.
+* A closed line has the mark `⋯` after it. Click the mark to open the range.
+* Up and Down go over the hidden lines. Find, Go to Definition, Next Problem and undo open the range
+  that they lead into.
+
+: {kbd}[Option-Cmd-\[] — {cmd}[Fold], {kbd}[Option-Cmd-\]] — {cmd}[Unfold]
+
+  Fold closes the innermost open range around the cursor. Unfold opens the range that is closed at
+  the line of the cursor. {cmd}[Toggle Fold] ({kbd}[Cmd-K Cmd-L]) does the one or the other.
+
+: {kbd}[Cmd-K Cmd-0] — {cmd}[Fold All], {kbd}[Cmd-K Cmd-J] — {cmd}[Unfold All]
+
+  These commands close and open every range of the file.
+
+: {cmd}[Lean Text / Rows]
+
+  This command shows a Lean file as rows, one for each declaration and each `#` command, with a
+  header that names it. All rows are closed at first. Click a header to open the row, and click it
+  again to close it. The code of an open row is edited in place. An error, a warning or the word
+  `sorry` in a row shows on its header. The command also goes back to the plain text. Both are the
+  same document with one undo history.
+
 # Unicode Input
 %%%
 tag := "abbreviations"
