@@ -84,6 +84,7 @@ private def kindOf (d : Core.Cad.Field) : FieldKind × Value :=
     (.choice (os.map fun o => (o.id, o.title)), .choice ((os[0]?.map (·.id)).getD ""))
   | .check => (.check, .flag false)
   | .name => (.name, .text "")
+  | .term => (.number, .text "")
   | .feature many => pick .feature many
   | .body many => pick .body many
   | .edges => pick .edges true

@@ -42,6 +42,9 @@ structure BodyRow where
   why : String := ""
   /-- True while it is being measured. -/
   waiting : Bool := false
+  /-- True for a body in floating point. It has no value that may be added to others; `why` holds
+  its approximate volume, with that word. -/
+  inFloats : Bool := false
   deriving Inhabited
 
 /-- True if the body has a number to show. -/
@@ -109,9 +112,11 @@ def totalText (rows : Array BodyRow) : String :=
   let t := total rows
   if t.hasNumber then s!"{n}, volume {t.volume}" else
   let waiting := (rows.filter fun r => r.waiting && !r.hasNumber).size
-  let without := (rows.filter fun r => !r.waiting && !r.hasNumber).size
+  let without := (rows.filter fun r => !r.waiting && !r.hasNumber && !r.inFloats).size
+  let floats := (rows.filter (·.inFloats)).size
   let told := (if waiting == 0 then [] else [s!"{waiting} still being measured"]) ++
-    (if without == 0 then [] else [s!"{without} without a volume"])
+    (if without == 0 then [] else [s!"{without} without a volume"]) ++
+    (if floats == 0 then [] else [s!"{floats} in floating point, so the volumes are not added up"])
   if told.isEmpty then s!"{n}, no volume for all of them together"
   else s!"{n}, {", ".intercalate told}"
 
@@ -132,6 +137,9 @@ def bodiesMeaning (rows : Array BodyRow) : String := Id.run do
     if let .found a _ := r.bounds then
       let m := markMeaning a
       unless m.isEmpty || marks.contains m do marks := marks.push m
+  if rows.any (·.inFloats) then
+    out := out ++ "\nThe volume of a body in floating point is approximate: it is shown when two \
+      computations of it agree within one percent. That is no bound on it."
   return marks.foldl (· ++ ·) out
 
 /-- The message for a part with the bodies `rows`: the bodies added up, then a line for each in

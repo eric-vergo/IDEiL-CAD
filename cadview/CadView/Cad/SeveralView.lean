@@ -50,20 +50,31 @@ structure Kept where
   key : UInt64 × UInt64
   /-- Its boundary, or why there is none. -/
   boundary : Thunk (Except String Brep)
+  /-- The recipe of a body that is no exact solid (`LeanKernel.Body.shown`). -/
+  shown? : Option Loft.Built := none
+
+/-- A text of the recipe `b` that no other recipe has, `none` for one with a loft or a large solid. -/
+def shapeText? : Loft.Built → Option String
+  | .solid s => (Measure.recipe? true (.ok s)).map fun bytes => s!"solid {hash bytes}"
+  | .approx t f name => some (reprStr (t, f, name))
+  | .union a b => return s!"({← shapeText? a}) ∪ ({← shapeText? b})"
+  | .inter a b => return s!"({← shapeText? a}) ∩ ({← shapeText? b})"
+  | .diff a b => return s!"({← shapeText? a}) \\ ({← shapeText? b})"
+  | .loft .. | .refused _ => none
 
 /-- What tells the recipe of the body `x` from others: two hashes of its bytes
 (`CadView.Cad.Measure.bodyRecipe?`), `Scene.noKey` for a recipe that is too large for them. The view
 shows geometry of a recipe with the same key, so an equal key of two recipes would show an older
 picture; no number depends on it. -/
 def keyOf (x : Body) : UInt64 × UInt64 :=
-  match Measure.bodyRecipe? x with
+  match (x.shown.bind shapeText?).map String.toUTF8 <|> Measure.bodyRecipe? x with
   | some bytes => (hash bytes, hash (bytes.push 0x5A))
   | none => Scene.noKey
 
 /-- The body `x` as the worker keeps it. A recipe with a number that is not of leancad's form is
 refused, and its boundary is not asked for (`badNumber?`). -/
 def keep (x : Body) : Kept :=
-  { name := x.name, solid := x.solid, key := keyOf x,
+  { name := x.name, solid := x.solid, key := keyOf x, shown? := x.shown
     boundary := Thunk.mk fun _ => match badNumber? x.solid with
       | some why => .error (toString why)
       | none => x.boundary.get.mapError toString }
@@ -74,6 +85,7 @@ def patience : Nat := 300
 
 /-- The scene of the body `x` alone at the resolution `divisions`, or why there is none. -/
 def bodyScene (x : Kept) (divisions : Nat) : Except String Scene := do
+  if let some b := x.shown? then return ← View.builtSceneOf b divisions
   let b ← x.boundary.get
   let δ := View.deviationOf x.solid divisions
   if divisions == 0 || !Mesh.deviationValid δ then throw "invalid requested scene deviation"
@@ -210,6 +222,9 @@ each pixel shows the nearest body. -/
 def pixelsOf (all : Array (Kept × UInt32)) (way : Array Float) (size : Nat) :
     Except String Pixels := do
   let #[x, y, z, u, v, w] := way | throw "invalid camera"
+  if let some (k, _) := all.find? (·.1.shown?.isSome) then
+    throw s!"there is no ray-cast picture of the body {k.name}, which is in floating point: its \
+      triangles are the drawing"
   let drawn := all.filter fun (k, _) => k.boundary.get.isOk
   let boxes := drawn.filterMap fun (k, c) => k.solid.extent.map (k, c, ·)
   let some box := around (boxes.toList.map (·.2.2)) | throw "no body of this part is shown"

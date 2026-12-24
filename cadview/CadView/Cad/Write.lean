@@ -379,11 +379,13 @@ inductive Gives where
   | bodies
   /-- `Res Bodies`. -/
   | bodiesResult
+  /-- `Res Loft.Built`: a recipe in floating point. -/
+  | built
   deriving BEq, Inhabited
 
 /-- True for the type of a result, which a `do` block reads with an arrow. -/
 def Gives.lifted : Gives → Bool
-  | .result | .bodiesResult => true
+  | .result | .bodiesResult | .built => true
   | .solid | .bodies => false
 
 /-- What the constant `n` gives, when it is a feature. -/
@@ -396,7 +398,15 @@ def gives? (env : Environment) (n : Name) : Option Gives := do
   let inner ← if t.isAppOfArity ``LeanKernel.Res 1 then some t.appArg! else
     if t.isAppOfArity ``Except 2 && (t.getArg! 0).isConstOf ``LeanKernel.Refusal then
       some t.appArg! else none
+  if inner.consumeMData.isConstOf ``LeanKernel.Loft.Built then return .built
   return if ← one inner.consumeMData then .bodiesResult else .result
+
+/-- True for a function `decl` of leancad that makes a recipe in floating point. -/
+def makesBuilt (env : Environment) (decl : Name) : Bool :=
+  (env.find? decl).any fun info =>
+    let t := info.type.getForallBody.consumeMData
+    (t.isAppOfArity ``LeanKernel.Res 1 || t.isAppOfArity ``Except 2) &&
+      t.appArg!.consumeMData.isConstOf ``LeanKernel.Loft.Built
 
 /-- An earlier feature where an operation takes it. -/
 structure Operand where
@@ -497,6 +507,9 @@ def bodyOf? (f : File) (c : Cmd) (value : Syntax) : Option Body := do
     b := { b with sign, signAt := s[1], input? := some input }
     if let some o := operand? f c s[2] then return { b with other? := some o }
     s := unparen s[2]
+    -- (a call that gives a result has an arrow)
+    if s.isOfKind ``Term.nestedAction then
+      s := unparen (if s[1].isOfKind ``Term.doExpr then s[1][0] else s[1])
     guard (s.isOfKind ``Term.app || s.isIdent)
     return { b with call? := some s }
   if s.isOfKind ``Term.app && s[0].isOfKind ``Term.proj then
@@ -904,11 +917,14 @@ def featureWord (env : Environment) : String :=
 
 /-- The value for the operation `m` with the call `call`. -/
 def valueText (st : Command.State) (m : Make) (call : String) : W String := do
-  let word := featureWord (← read).env
+  let env := (← read).env
+  let word := featureWord env
+  let built := !m.decl.isEmpty && !m.method && makesBuilt env m.decl.toName
   if m.method then return s!"{word}do {← operandText st m.input.toName}.{call}"
   if m.sign.isEmpty then
+    if built then return if word.isEmpty then call else s!"{word}do {call}"
     return if word.isEmpty then s!".ok ({call})" else s!"{word}do return {call}"
-  let right ← if m.other.isEmpty then pure call else operandText st m.other.toName
+  let right ← if m.other.isEmpty then pure (if built then s!"(← {call})" else call) else operandText st m.other.toName
   return s!"{word}do return {← operandText st m.input.toName} {m.sign} {right}"
 
 /-- Why the feature `n` cannot be used at a place above it. -/
@@ -919,8 +935,13 @@ def belowText (n : Name) : String :=
 def severalText (n : Name) : String :=
   s!"{lastPart n} has several bodies, and this works on one: pick a feature that is one solid"
 
-/-- Refuses a request that does not hang together, a part of several bodies with a sign, and a
-feature that stands below the command number `k` or in it. -/
+/-- What the refusals say of a change of the edges or faces of the recipe in floating point `n`. -/
+def floatsText (n : Name) : String :=
+  s!"{lastPart n} is approximate: it is computed in floating point, and its edges and faces cannot \
+    be changed. Change those of the solids in it before they are put together"
+
+/-- Refuses a request that does not hang together, a part of several bodies with a sign, a change
+of a recipe in floating point, and a feature that stands below the command number `k` or in it. -/
 def checkMake (m : Make) (k : Nat) : W Unit := do
   let f ← read
   unless ["", "∪", "\\", "∩"].contains m.sign do throw s!"{m.sign} is no sign between solids"
@@ -932,6 +953,7 @@ def checkMake (m : Make) (k : Nat) : W Unit := do
     let n := n.toName
     let some g := gives? f.env n | throw s!"{lastPart n} is not a solid of this file"
     if !m.sign.isEmpty && (g == .bodies || g == .bodiesResult) then throw (severalText n)
+    if m.method && g == .built then throw (floatsText n)
     if let some i := f.commandOf? n then
       if i ≥ k then throw (belowText n)
 
@@ -1108,12 +1130,17 @@ def insert (m : Make) (name after : String) (follow : Follow) : W Answer := do
   let decl := m.decl.toName
   unless m.decl.isEmpty || f.env.contains decl do
     throw s!"this file does not know {decl}: it needs the line import CadView"
+  let calls := !m.decl.isEmpty && !m.method && makesBuilt f.env decl
+  let built := calls || !m.method && [m.input, m.other].any fun n =>
+    (gives? f.env n.toName).any (· == .built)
   let known (st : Command.State) : Bool :=
-    [(`Res, ``LeanKernel.Res), (`Solid, ``LeanKernel.Solid), (`vec, ``LeanKernel.vec)].all
+    ([(`Res, ``LeanKernel.Res), (`Solid, ``LeanKernel.Solid), (`vec, ``LeanKernel.vec)] ++
+      if built then [(`Loft.Built, ``LeanKernel.Loft.Built)] else []).all
       (fun (s, n) => meanings st s == [(n, [])]) &&
     (!f.env.contains `LeanKernel.feature ||
       meanings st `feature == [(`LeanKernel.feature, [])])
-  let opens := !known st || !(m.decl.isEmpty || m.method || (shortName st decl).toName.isAtomic)
+  let opens := !known st || !(m.decl.isEmpty || m.method || (shortName st decl).toName.isAtomic ||
+    calls && (shortName st decl).toName.getRoot != `LeanKernel)
   let inner ← if opens then do
       let (stx, _, _) := parseCommand (mkInputContext "open LeanKernel Solid" "<part>")
         (parserContext st) {} {}
@@ -1132,8 +1159,9 @@ def insert (m : Make) (name after : String) (follow : Follow) : W Answer := do
       (info.type.getForallBody.find? (·.isConstOf `LeanKernel.Bodies)).isSome
     else [m.input, m.other].any fun n =>
       (gives? f.env n.toName).any fun g => g == .bodies || g == .bodiesResult
-  let gives : Gives := if several then .bodiesResult else .result
-  let text := definitionText name (if several then "Res Bodies" else "Res Solid") value opens
+  let gives : Gives := if several then .bodiesResult else if built then .built else .result
+  let type := if several then "Res Bodies" else if built then "Res Loft.Built" else "Res Solid"
+  let text := definitionText name type value opens
   -- those that take it as their input, and `#cad`
   let changes := !m.input.isEmpty && (after.isEmpty || m.input == after)
   let input := m.input.toName
@@ -1342,6 +1370,9 @@ def suppress (n : Name) (off : Bool) : W Answer := do
       throw "this version of leancad cannot switch a feature off"
     let some o := b.input? | throw s!"{short} changes no other feature, so nothing would be left"
     unless ft.gives.lifted do throw s!"{short} is no result, so it is left to the text"
+    if ft.gives == .built && (gives? f.env o.decl).any (· != .built) then
+      throw s!"{short} is approximate and {lastPart o.decl} is an exact solid, so {short} cannot \
+        be switched off: delete it, and the steps after it take {lastPart o.decl}"
     let one (g : Gives) : Bool := g == .solid || g == .result
     if (gives? f.env o.decl).any (one · != one ft.gives) then
       throw s!"{short} makes several bodies of {lastPart o.decl}, which is one, so the steps \

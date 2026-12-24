@@ -864,8 +864,10 @@ def boundable? (result : Bool) (v : Res Solid) : Option ByteArray := do
   guard (canBound v)
   recipe? result v
 
-/-- The request bytes for the body `x` of a part, `none` when its recipe is too large. -/
-def bodyRecipe? (x : Body) : Option ByteArray := recipe? true (.ok x.solid)
+/-- The request bytes for the body `x` of a part, `none` when its recipe is too large, and for a body
+that is no exact solid (`LeanKernel.Body.shown`). -/
+def bodyRecipe? (x : Body) : Option ByteArray :=
+  if x.shown.isSome then none else recipe? true (.ok x.solid)
 
 /-- What leancad gives for the body `x`, with the boundary that is kept with it. -/
 def captureBody (depth : Nat) (x : Body) : Outcome := measureWith depth x.solid x.boundary
@@ -1079,18 +1081,48 @@ def loftBounds (v : Res Loft) : BoundsAnswer := match v with
   | .ok t => .ok { t.bounds with about := .loft }
   | .error why => .error (loftRefused ++ why.why)
 
-/-- The least mark of the solids in `b`, and `exact` where it has none. -/
-def builtMark : Loft.Built → Exactness
-  | .solid s => s.exactness
-  | .loft .. | .refused _ => .exact
-  | .union a b | .inter a b | .diff a b => (builtMark a).min (builtMark b)
+/-- The words with which leancad refuses the recipe of a loft with solids: with the name of the
+feature that it was refused in, if it is of one. -/
+def builtRefused (why : Refusal) : String := match why.feature with
+  | some f => s!"leancad refused the feature {f}: {why.why}"
+  | none => loftRefused ++ why.why
 
-/-- The bounds on the volume of a loft with solids, or the reason why there are none. -/
+/-- The words with which the answer about a recipe in floating point begins (`approximateText`). It
+has no bounds, so it takes the place of a reason why there are none. Every reason that holds words
+of the file begins with those of a refusal (`builtRefused`), so none can be taken for it. -/
+def approximateWords : String := "volume about "
+
+/-- As `approximateWords`, where the recipe in floating point has no volume that may be shown. -/
+def noVolumeWords : String := "approximate, no volume: "
+
+/-- What `#cad` says of the volume of `v`, a recipe with a thread, a pipe or a smooth outline: the
+approximate volume with that word, or why it is not told. It has no other label. -/
+def approximateText (v : Loft.Built) : String :=
+  let what := match v.approximations with
+    | (t, _) :: _ => t.told
+    | [] => "a shape in floating point"
+  match v.approximateVolume with
+  | .error why => s!"{noVolumeWords}this holds {what}, which is computed in floating point, and \
+      {why.why}"
+  | .ok a =>
+    let digits := if a.value ≥ 100 then 1 else if a.value ≥ 1 then 3 else 6
+    let said (x : Float) : String := Iv.decimalOf (floatRat x) digits
+    s!"{approximateWords}{said a.value}, approximate\nApproximate: this holds {what}, which is \
+      computed in floating point. The volume is shown because a second computation agrees within \
+      {Iv.decimalOf (a.within * 100) 1} %: {a.how} {said a.check}. That is no bound on the volume, \
+      and no exact value is known."
+
+/-- The bounds on the volume of a loft with solids, or the reason why there are none. For a recipe
+with a thread, a pipe or a smooth outline that is its approximate volume (`approximateText`). -/
 def builtBounds (v : Loft.Built) : BoundsAnswer :=
-  if let some why := v.no then .error (loftRefused ++ why.why) else
+  if let some why := v.no then .error (builtRefused why) else
+  if !v.approximations.isEmpty then .error (approximateText v) else
   match v.volumeWithin with
-  | .ok a => .ok { a with about := .loft, mark := builtMark v }
+  | .ok a => .ok { a with about := .loft, mark := v.mark }
   | .error why => .error why.why
+
+/-- What `#cad` says in the line of a body with the recipe `v`: the first line of `approximateText`. -/
+def approximateLine (v : Loft.Built) : String := ((approximateText v).splitOn "\n").headD ""
 
 private def loftMark : ByteArray := "CADL".toUTF8
 

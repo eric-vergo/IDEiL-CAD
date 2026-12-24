@@ -56,6 +56,8 @@ inductive FieldKind where
   | check
   /-- The name of a definition. -/
   | name
+  /-- A term of another kind, as its text: a list of points, a path. -/
+  | term
   /-- A feature of the file; several with `many`. -/
   | feature (many : Bool := false)
   /-- A body of a part that has several; several bodies with `many`. -/
@@ -358,6 +360,11 @@ def pair (first second : String) : Array Field := #[
 private def at_ (x y z : String) : Option Value := some (.triple x y z)
 private def num (t : String) : Option Value := some (.text t)
 
+/-- The plane that a shape in floating point stands on. -/
+private def standsOn : Field :=
+  { id := "plane", label := "Plane", kind := .term, default? := num "Approx.flat"
+    note := "Its origin and directions; Approx.flat is the plane XY" }
+
 /-- The operations, in the order of the ribbon. -/
 def table : Array Op := #[
   { id := "block", title := "Block", icon := "solid-block", group := .solids
@@ -415,6 +422,68 @@ def table : Array Op := #[
         ++ placing
     args := #[⟨"c", "c", false, none⟩, ⟨"a", "a", false, none⟩, ⟨"R", "R", false, none⟩,
       ⟨"r", "r", false, none⟩] },
+  { id := "thread", title := "Thread", icon := "loft-smooth", group := .surface
+    help := "A thread to join to a shaft or to cut from a hole; the result is approximate"
+    decl := "LeanKernel.Approx.thread", shape := .makes, stem := "thread"
+    fields := #[
+      { id := "diameter", label := "Diameter", kind := .number, default? := num "10"
+        check := .positive, note := "The outer diameter: 10 for M10" },
+      { id := "pitch", label := "Pitch", kind := .number, default? := num "3/2"
+        check := .positive, note := "The way along the axis in one turn" },
+      { id := "length", label := "Length", kind := .number, default? := num "20"
+        check := .positive },
+      { id := "hand", label := "Hand", default? := some (.chosen "right")
+        kind := .choice #[⟨"right", "Right", ".right"⟩, ⟨"left", "Left", ".left"⟩] },
+      { id := "side", label := "Side", default? := some (.chosen "outside")
+        kind := .choice #[⟨"outside", "Outside, for a bolt", ".outside"⟩,
+          ⟨"inside", "Inside, to cut from a hole", ".inside"⟩] },
+      { id := "clearance", label := "Clearance", kind := .number, default? := num "0"
+        check := .notNegative, note := "Makes a bolt thinner or a hole wider" }, standsOn]
+        ++ placing
+    args := #[⟨"diameter", "diameter", false, none⟩, ⟨"pitch", "pitch", false, none⟩,
+      ⟨"length", "length", false, none⟩, ⟨"hand", "hand", true, some ".right"⟩,
+      ⟨"side", "side", true, some ".outside"⟩, ⟨"clearance", "clearance", true, some "0"⟩,
+      ⟨"plane", "plane", true, some "Approx.flat"⟩] },
+  { id := "pipe", title := "Pipe", icon := "loft-smooth", group := .surface
+    help := "A round pipe or a wire along a path; the result is approximate"
+    decl := "LeanKernel.Approx.pipe", shape := .makes, stem := "pipe"
+    fields := #[
+      { id := "path", label := "Path", kind := .term
+        default? := num ".bent [vec 0 0 0, vec 40 0 0, vec 40 30 0] 8"
+        note := ".bent [points] radius rounds the corners, .through [points] is a smooth curve" },
+      { id := "radius", label := "Radius", kind := .number, default? := num "3"
+        check := .positive, note := "The outer radius" },
+      { id := "wall", label := "Wall", kind := .number, default? := num "0"
+        check := .notNegative, note := "0 gives a solid bar" }, standsOn]
+        ++ placing
+    args := #[⟨"path", "path", false, none⟩, ⟨"radius", "radius", false, none⟩,
+      ⟨"wall", "wall", true, some "0"⟩, ⟨"plane", "plane", true, some "Approx.flat"⟩] },
+  { id := "smoothExtrude", title := "Smooth outline", icon := "loft-smooth", group := .surface
+    help := "A smooth closed curve through points, drawn up to a solid; the result is approximate"
+    decl := "LeanKernel.Approx.extruded", shape := .makes, stem := "smooth"
+    fields := #[
+      { id := "points", label := "Points", kind := .term
+        default? := num "[(10, 0), (0, 8), (-10, 0), (0, -8)]"
+        note := "The curve goes through them in order and closes" },
+      { id := "lo", label := "From height", kind := .number, default? := num "0" },
+      { id := "hi", label := "To height", kind := .number, default? := num "10"
+        check := .differs "lo" }, standsOn]
+        ++ placing
+    args := #[⟨"points", "points", false, none⟩, ⟨"lo", "lo", false, none⟩,
+      ⟨"hi", "hi", false, none⟩, ⟨"plane", "plane", true, some "Approx.flat"⟩] },
+  { id := "smoothRevolve", title := "Smooth outline turned", icon := "loft-smooth"
+    group := .surface
+    help := "A smooth closed curve through points, turned about an axis; the result is approximate"
+    decl := "LeanKernel.Approx.revolved", shape := .makes, stem := "turned"
+    fields := #[
+      { id := "points", label := "Points", kind := .term
+        default? := num "[(10, 0), (13, 4), (10, 9), (6, 4)]"
+        note := "The distance from the axis and the height of each" },
+      { id := "degrees", label := "Angle", kind := .number, default? := num "360"
+        check := .positive, note := "In degrees; 360 is a whole turn" }, standsOn]
+        ++ placing
+    args := #[⟨"points", "points", false, none⟩, ⟨"degrees", "degrees", true, some "360"⟩,
+      ⟨"plane", "plane", true, some "Approx.flat"⟩] },
   { id := "union", title := "Join", icon := "solid-union", group := .combine
     help := "Two features as one"
     decl := "Union.union", shape := .joins "∪", stem := "joined"

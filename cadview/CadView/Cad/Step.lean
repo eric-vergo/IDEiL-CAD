@@ -44,7 +44,7 @@ def ofLoft (name : String) (r : Res Loft) : Except String Written := do
 /-- The file of a loft with solids under the name `name`. -/
 def ofBuilt (name : String) (b : Loft.Built) : Except String Written :=
   (b.making fun s => do ofChecked (LeanKernel.Step.checked name (← s.net).body)).mapError
-    (Measure.loftRefused ++ ·.why)
+    Measure.builtRefused
 
 /-- The STEP file of the solid of the record `r`, which `env` may evaluate
 (`CadView.Cad.View.shapeOf`), with its check, or why there is none. `name` is the name of the product
@@ -52,7 +52,7 @@ in the file. -/
 def file (env : Environment) (opts : Options) (r : Record) (name : String) :
     Except String Written := do
   let out ← if r.loft then
-      if r.built then evalBuilt env opts r.decl (ofBuilt name)
+      if r.built then evalBuilt env opts r.decl r.result (ofBuilt name)
       else evalLoft env opts r.decl r.result (ofLoft name)
     else evalWith env opts r.decl r.result (ofSolid name)
   out
