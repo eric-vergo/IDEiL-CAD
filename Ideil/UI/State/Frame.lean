@@ -40,7 +40,9 @@ matches are for the active document. -/
 def findMatches? (s : State) : Option (Array (Pos × Pos)) :=
   s.find?.bind fun f =>
     if f.query.isEmpty || f.forPath != s.doc.path then none
-    else some (Find.visible f.hits s.scrollLine (layout s).text.h)
+    else
+      let (first, stop) := s.shownLines (layout s).text.h
+      some (Find.visible f.hits first (stop - first))
 
 /-- The current find match (layer 7, `findCurrentBg`). -/
 def findCurrent? (s : State) : Option (Pos × Pos) :=
@@ -151,8 +153,10 @@ def prepareFrameGroup (s : State) : State :=
     -- the rows after the text area that show in part (scrolled by part of a row, or the points
     -- under the last whole row)
     let h := (layout s).text.h + max (if d.scrollSub > 0 then 1 else 0) (s.textRowsAfter)
-    let first := min d.scrollLine n
-    let stop := min (d.scrollLine + h) n
+    -- the lines on screen; with hidden lines among them, only the drawn ones are lexed for colors
+    let rows? := if d.fold.map.isEmpty then none else some (s.viewRows h)
+    let first := min ((rows?.map (·.top)).getD d.scrollLine) n
+    let stop := min ((rows?.map (·.stopLine)).getD (d.scrollLine + h)) n
     let cur := d.buf.cur
     -- the caches taken out of the tab first, so that each is unshared while it is brought up to
     -- date
@@ -161,13 +165,16 @@ def prepareFrameGroup (s : State) : State :=
     -- at most `far.budget` lines lexed here; visible lines farther down from the guessed window
     let need := max (stop - 1) cur.line
     let hl := (hl.ensure lines need hl.far.budget).view lines first stop
-    let vis := (Array.range (stop - first)).map fun r =>
-      let l := first + r
+    let spansOf (l : Nat) : Array Ideil.Lang.Lex.Span :=
       let text := lines[l]!
       let sp := (Ideil.Lang.Scan.scanLine d.lang (hl.startState l) text).1
       match d.semTokens with
       | some t => if d.lang.hasEngine then Ideil.Lang.Lex.overlay sp (t.forLine n l text) else sp
       | none => sp
+    let vis := match rows? with
+      | none => (Array.range (stop - first)).map fun r => spansOf (first + r)
+      | some v => v.rows.foldl (init := Array.replicate (stop - first) #[]) fun vis (l, part) =>
+        if part == .text && first ≤ l && l < stop then vis.set! (l - first) (spansOf l) else vis
     let key := some (hl.gen, cur)
     let (bracket?, bracketKey) := if hl.bracketKey == key then (hl.bracket?, key)
       else (Ideil.Edit.Brackets.matchAt lines hl.startOfLean cur d.buf.hint, key)
@@ -190,7 +197,7 @@ def prepareFrameGroup (s : State) : State :=
     if !s'.mathActive || s'.cur.math.gen == s.cur.math.gen then s' else
     let p := s'.buf.cur
     let h := (layout s').text.h
-    if p.line < s'.scrollLine || p.line ≥ s'.scrollLine + h ||
+    if p.line < s'.scrollLine || p.line ≥ s'.scrollLine + h || s'.folded ||
         ((s'.viewRows h).rowOf? p.line).isSome then s'
     else s'.ensureVisible
 
@@ -260,12 +267,15 @@ def prepareTexGroup (s : State) : State := Id.run do
   if s.mathActive then
     let h := (layout s).text.h + max 1 s.textRowsAfter
     let mut rows := 0
-    let mut l := s.scrollLine
+    let map := s.cur.fold.map
+    let mut l := map.owner s.scrollLine
     while rows < h && l < s.buf.lineCount do
-      for sp in s.cur.math.on l do
-        if sp.display || sp.singleLine then s := s.texEnsure sp.tex sp.display
-      rows := rows + 1 + s.mathExtraRows l
-      l := l + 1
+      if !map.hides l then
+        for sp in s.cur.math.on l do
+          if sp.display || sp.singleLine then s := s.texEnsure sp.tex sp.display
+        rows := rows + s.mathExtraRows l
+      rows := rows + map.groupSize l
+      l := map.next l
   if s.cur.kind.isMarkdown && !s.cur.md.texWarm then
     if 2 * s.cur.md.math.size ≤ texKeep then
       for (t, d) in s.cur.md.math do s := s.texEnsure t d
@@ -277,7 +287,7 @@ def prepareTexGroup (s : State) : State := Id.run do
   if s.texCache.size == n0 || !s.mathActive then return s
   let p := s.buf.cur
   let th := (layout s).text.h
-  if p.line < s.scrollLine || p.line ≥ s.scrollLine + th ||
+  if p.line < s.scrollLine || p.line ≥ s.scrollLine + th || s.folded ||
       ((s.viewRows th).rowOf? p.line).isSome then return s
   return s.ensureVisible
 

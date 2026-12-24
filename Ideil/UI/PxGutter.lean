@@ -43,8 +43,8 @@ def groupOps (st : State) (p : PxLayout) (l? : Option Layout := none) : Array Ch
   -- math preview: the rows of `viewRows` (a display block's rows have no marks)
   let rows := st.viewRows shownRows
   for r in [0:shownRows] do
-    let some (line, sub) := rows.rowAt r | break
-    if sub > 0 then continue
+    let some (line, part) := rows.rowAt r | break
+    if part != .text then continue
     let diags := st.diagsOnLine line
     let strong := diags.any (·.severity != .info)
     let isBulb := bulb == some line
@@ -105,8 +105,8 @@ def targets (s : State) (l : Layout := layout s) : Array (String × PxRect) := I
   let rows := s.viewRows l.gutter.h
   let mut out := #[]
   for r in [0:l.gutter.h] do
-    let some (line, sub) := rows.rowAt r | break
-    if sub > 0 || (s.diagsOnLine line).isEmpty then continue
+    let some (line, part) := rows.rowAt r | break
+    if part != .text || (s.diagsOnLine line).isEmpty then continue
     let (x, y) := match tile? with
       | some t => p.tilePt t col (l.gutter.y + r)
       | none => p.cellPt p.tiles col (l.gutter.y + r)

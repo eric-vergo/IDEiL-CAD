@@ -347,8 +347,21 @@ def mathExtraRows (s : State) (l : Nat) : Nat :=
 
 /-- The editor's screen rows for a text area of `h` rows. -/
 def viewRows (s : State) (h : Nat) : ViewRows :=
-  if !s.mathActive then ViewRows.build s.scrollLine h s.buf.lineCount
-  else ViewRows.build s.scrollLine h s.buf.lineCount s.mathExtraRows
+  let d := s.cur
+  if !s.mathActive then
+    ViewRows.build d.scrollLine h d.buf.lineCount (map := d.fold.map) (skip := d.scrollRow)
+  else ViewRows.build d.scrollLine h d.buf.lineCount s.mathExtraRows d.fold.map d.scrollRow
+
+/-- True if the active tab hides lines or shows rows between its lines. Then a screen row is not the
+line `scrollLine` and that many lines more, and only `viewRows` tells which line it shows. -/
+def folded (s : State) : Bool := !s.cur.fold.map.isEmpty
+
+/-- The lines `[first, stop)` of which a text area of `h` rows shows some. All of them are on screen
+in a tab that hides nothing. -/
+def shownLines (s : State) (h : Nat) : Nat × Nat :=
+  if !s.folded then (s.scrollLine, s.scrollLine + h) else
+  let v := s.viewRows h
+  (v.top, v.stopLine)
 
 /-- The cell of buffer position `p` in a text area of `h` rows, as offsets
 `(cells right of the left edge of the area, row)`. It is given when the line is on screen and `p` is
@@ -356,7 +369,7 @@ not left of the horizontal scroll (the caller checks the width). This is the one
 cursor, `cellOf`, popups and menus. -/
 def editorCellOff? (s : State) (h : Nat) (p : Pos) : Option (Nat × Nat) :=
   if p.col < s.scrollCol then none else
-  if !s.mathActive then
+  if !s.mathActive && !s.folded then
     if p.line < s.scrollLine || p.line ≥ s.scrollLine + h then none else
     some ((s.lineMap p.line).toDisplay p.col, p.line - s.scrollLine)
   else

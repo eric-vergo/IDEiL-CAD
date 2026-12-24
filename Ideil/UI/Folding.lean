@@ -1,0 +1,242 @@
+/-
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+-/
+import Ideil.UI.CommandRows
+import Ideil.UI.DisplayMap
+
+/-!
+# What a tab folds
+
+`Folding` is the part of an open tab (`EditorDoc.fold`) that says which of its lines are hidden.
+There are two ways to hide lines, and one is in use at a time:
+
+* **folds**: ranges that the user closed in an ordinary file. The first line of a range, its head,
+  stays on screen;
+* **rows**: the CAD layout. The whole file is cut into rows (`CommandRows`). Each row has a header,
+  and its lines are on screen only when it is open.
+
+Both only hide lines on the screen. The text, the undo history and all positions are those of the
+document. `Folding.map` is the display map of what is hidden (`FoldMap`).
+
+`Folding.afterText` follows each change of the text. A fold moves with its lines, and opens when a
+hidden line changes. The rows are read again around the change, and each keeps whether it is open.
+
+What a header shows besides the text comes from others (`RowFact`): the operation, its values and
+its state. It is found by the name of the row, never by a position, so it cannot be shown on a
+wrong row after an edit.
+-/
+
+namespace Ideil.UI
+
+open Ideil.Core
+
+/-- The meaning of the state word of a header, which gives its color. -/
+inductive RowTone where
+  /-- Ordinary (built). -/
+  | plain
+  /-- Dim (suppressed, not checked). -/
+  | muted
+  /-- Something to look at (out of date, approximate). -/
+  | warn
+  /-- A refusal or an error. -/
+  | bad
+  /-- A statement that a checker accepted. Only the owner of that statement sets it. -/
+  | proved
+deriving Repr, BEq, DecidableEq, Inhabited
+
+/-- What a header shows of its row. Every part is optional: a row without facts shows the keyword
+and the name of its command. -/
+structure RowHeader where
+  /-- The codicon of the operation, by name (`Ideil.UI.Codicon`). It is empty for the icon of the
+  kind of the command. -/
+  icon : String := ""
+  /-- The name. It is empty for the name in the text. -/
+  name : String := ""
+  /-- The words after the name, dim (`radius 1/4`). -/
+  detail : String := ""
+  /-- The state word at the right end (`built`, `refused`). -/
+  state : String := ""
+  /-- The color of the state word. -/
+  tone : RowTone := .plain
+  /-- True if the name is struck through (a suppressed feature). -/
+  struck : Bool := false
+  /-- The steps by which the row is indented (a theorem under its part). -/
+  indent : Nat := 0
+  /-- Lines shown under the header of an open row (the volume, the reason of a refusal). -/
+  notes : Array String := #[]
+deriving Repr, BEq, Inhabited
+
+/-- What the engine or another part of the app says of the row named `key`. -/
+structure RowFact where
+  /-- The name of the row (`FoldRow.key`): the declared name as written, or `#cad` and its term. -/
+  key : String
+  /-- What the header shows. -/
+  header : RowHeader
+  /-- The `EditorDoc.editGen` of the text that `header.state` is about. When the text has another
+  one, the state word is shown as `out of date`. The value `none` is for a state that does not
+  depend on the text. -/
+  gen? : Option Nat := none
+deriving Repr, BEq, Inhabited
+
+/-- One row of the CAD layout. -/
+structure FoldRow where
+  /-- What the text says of it. -/
+  found : CommandRows.Found
+  /-- True if its lines are on screen. -/
+  isOpen : Bool := false
+  /-- The screen rows of the block below it (a form); 0 without one. -/
+  blockRows : Nat := 0
+deriving Repr, BEq, Inhabited
+
+namespace FoldRow
+
+/-- The first line. -/
+def first (r : FoldRow) : Nat := r.found.first
+/-- The last line. -/
+def last (r : FoldRow) : Nat := r.found.last
+/-- True if line `l` is in the row. -/
+def holds (r : FoldRow) (l : Nat) : Bool := r.first ≤ l && l ≤ r.last
+
+/-- The name by which others speak of the row: the declared name as written, or for a `#` command
+the word and the rest of its line. -/
+def key (r : FoldRow) : String :=
+  match r.found.kind with
+  | .hash => if r.found.name.isEmpty then r.found.word else s!"{r.found.word} {r.found.name}"
+  | _ => r.found.name
+
+end FoldRow
+
+/-- What a tab hides (see the module docstring). -/
+structure Folding where
+  /-- The closed folds: the head and the last hidden line of each, sorted by head. A fold can be
+  inside another. -/
+  folds : Array (Nat × Nat) := #[]
+  /-- True if the tab is shown as rows. -/
+  rowsOn : Bool := false
+  /-- The rows of the text. They are kept while the tab is shown as plain text, so that the rows
+  that were open are open again. -/
+  rows : Array FoldRow := #[]
+  /-- The screen rows of a header. -/
+  headerRows : Nat := 1
+  /-- What others say of the rows. -/
+  facts : Array RowFact := #[]
+  /-- The caret position that stands for a closed row. A caret in a closed row that is not at this
+  position opens the row (`State.revealCaret`). -/
+  parked? : Option Pos := none
+  /-- The display map of the hidden lines (`Folding.remap`). -/
+  map : FoldMap := {}
+deriving Inhabited
+
+namespace Folding
+
+/-- True if the tab hides nothing and follows no rows. -/
+def isPlain (f : Folding) : Bool := f.folds.isEmpty && f.rows.isEmpty
+
+/-- The bands of the closed folds `folds` (sorted by head): the hidden lines of the outer ones. -/
+def bandsOf (folds : Array (Nat × Nat)) : Array Band := Id.run do
+  let mut out : Array Band := #[]
+  for (head, last) in folds do
+    match out.back? with
+    | some b =>
+      if head ≤ b.last then
+        -- inside another fold, or crossing its end
+        if last > b.last then out := out.set! (out.size - 1) { b with last }
+      else out := out.push { first := head + 1, last, shown := false }
+    | none => out := out.push { first := head + 1, last, shown := false }
+  return out
+
+/-- `f` with its display map computed from what it hides. -/
+def remap (f : Folding) : Folding :=
+  { f with map := FoldMap.ofBands (if f.rowsOn then
+      f.rows.map fun r => { first := r.first, last := r.last, above := f.headerRows,
+                            shown := r.isOpen, below := r.blockRows }
+    else bandsOf f.folds) }
+
+/-- The index of the row that holds line `l`. -/
+def rowIdx? (f : Folding) (l : Nat) : Option Nat := Id.run do
+  let mut lo := 0
+  let mut hi := f.rows.size
+  while lo < hi do
+    let mid := (lo + hi) / 2
+    if f.rows[mid]!.first ≤ l then lo := mid + 1 else hi := mid
+  if lo == 0 then return none
+  return if f.rows[lo - 1]!.holds l then some (lo - 1) else none
+
+/-- The folds `folds` after an edit that `d` describes (`old` lines before it, `new` after). A
+fold after the edit moves with its lines. A fold opens when one of its hidden lines changed, when a
+line came between them, or when the number of lines at its head changed. -/
+def moveFolds (folds : Array (Nat × Nat)) (d : LineDiff) (old new : Nat) :
+    Array (Nat × Nat) :=
+  let stop := old - d.suf          -- the changed lines are `[d.pre, stop)`
+  let same := old == new
+  folds.filterMap fun (h, l) =>
+    if l < d.pre then some (h, l)
+    else if stop ≤ h && d.pre ≤ h then some (h + new - old, l + new - old)
+    else if same && d.pre == h && stop == h + 1 then some (h, l)
+    else none
+
+/-- The rows after an edit that `d` describes, for the text `lines` (`old` lines before it). A row
+is open when a line of it that did not change was on screen. A row of changed lines is open when
+the row where the edit starts was open. -/
+def moveRows (rows : Array FoldRow) (lines : Array String) (d : LineDiff) (old : Nat) : Array FoldRow :=
+  let (fs, kept, tail) := CommandRows.rescan (rows.map (·.found)) old lines d
+  let n := lines.size
+  let stop := old - d.suf
+  let newStop := n - d.suf
+  let home := ((rows.filter (·.first ≤ d.pre)).back?).getD default
+  fs.mapIdx fun i f =>
+    if i < kept then { rows[i]! with found := f }
+    else if i + tail ≥ fs.size then { rows[rows.size + i - fs.size]! with found := f }
+    else
+      -- the unchanged lines `[a, b]` of the new row, as lines of the old text
+      let meets (r : FoldRow) (a b : Nat) : Bool := a ≤ b && r.first ≤ b && a ≤ r.last
+      let from? (p : FoldRow → Bool) : Option FoldRow := rows.find? fun r => p r &&
+        ((d.pre > 0 && meets r f.first (min f.last (d.pre - 1))) ||
+          (f.last ≥ newStop && meets r (max f.first newStop + stop - newStop)
+            (f.last + stop - newStop)))
+      let changed := f.first < newStop && d.pre ≤ f.last
+      { found := f,
+        isOpen := (from? (·.isOpen)).isSome || (changed && home.isOpen),
+        -- the block stays below the row that has its first line
+        blockRows := ((from? fun r => r.blockRows > 0 &&
+          (if r.first < d.pre then r.first == f.first
+           else r.first ≥ stop && r.first + newStop == f.first + stop)).map (·.blockRows)).getD 0 }
+
+/-- `f` after the text changed from `old` to `new`. It costs nothing for a tab that folds
+nothing. -/
+def afterText (f : Folding) (old new : Array String) : Folding :=
+  if f.isPlain || sameLines old new then f else
+  let d := LineDiff.of old new
+  remap { f with folds := moveFolds f.folds d old.size new.size,
+                 rows := if f.rows.isEmpty then #[] else moveRows f.rows new d old.size }
+
+/-- `f` with the rows of the text `lines`, all closed. -/
+def withRows (f : Folding) (lines : Array String) : Folding :=
+  remap { f with rows := (CommandRows.scan lines).map fun r => { found := r } }
+
+/-- `f` with row `i` changed by `g`. -/
+def modifyRow (f : Folding) (i : Nat) (g : FoldRow → FoldRow) : Folding :=
+  remap { f with rows := f.rows.modify i g }
+
+/-- `f` with line `l` on screen: the row or the folds that hide it are open. -/
+def reveal (f : Folding) (l : Nat) : Folding :=
+  if !f.map.hides l then f else
+  if f.rowsOn then
+    match f.rowIdx? l with
+    | some i => f.modifyRow i ({ · with isOpen := true })
+    | none => f
+  else remap { f with folds := f.folds.filter fun (h, last) => !(h < l && l ≤ last) }
+
+/-- The fact for row `i`: the one with its key. Of several rows with one key, the `k`-th takes the
+`k`-th fact. -/
+def fact? (f : Folding) (i : Nat) : Option RowFact := do
+  let r ← f.rows[i]?
+  let key := r.key
+  if key.isEmpty || f.facts.isEmpty then none
+  let k := (f.rows.extract 0 i).foldl (fun n q => if q.key == key then n + 1 else n) 0
+  (f.facts.filter (·.key == key))[k]?
+
+end Folding
+
+end Ideil.UI

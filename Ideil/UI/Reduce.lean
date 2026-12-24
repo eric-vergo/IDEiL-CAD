@@ -687,8 +687,7 @@ def scrollPaneBy (s : State) (p : Focus) (f : Nat → Nat → Nat) : State :=
       build := { s.build with scroll := if v ≥ mx && s.build.sel.isNone then none else some v,
                               scrollSub := 0 } }
   | .editor =>
-    let mx := s.buf.lineCount - 1
-    s.setScrollLine (f s.scrollLine mx)
+    s.scrollToRow (f s.cur.topRow s.cur.lastTopRow)
 
 /-- The build output moves by `d` points (+ is down) with pixel chrome, as the Output view of VS
 Code scrolls by pixels.
@@ -899,26 +898,39 @@ def placeCursorOn (s : State) (line col : Nat) (frac : Nat) : State :=
   let c := (s.lineMap line).toBuffer (col - t.x) frac
   { s.setBuf (s.buf.setCursor ⟨line, c⟩) with focus := .editor }
 
+/-- Puts the cursor on line `line`, or for a hidden line on the line on screen that is nearest above
+row `k` of the text area, else nearest below it. The cursor stays when no line is on screen. -/
+def placeCursorNear (s : State) (line k col frac : Nat) : State :=
+  if !s.cur.fold.map.hides line then s.placeCursorOn line col frac else
+  let rows := (s.viewRows ((layout s).text.h + 2)).rows
+  let isText (x : Nat × RowPart) : Bool := x.2 == .text
+  match (rows.extract 0 k).findRev? isText <|> rows.find? isText with
+  | some (l, _) => s.placeCursorOn l col frac
+  | none => { s with focus := .editor }
+
 /-- Puts the cursor on the buffer cell under screen cell (col, row) of the text area. -/
 def placeCursor (s : State) (col row : Nat) (frac : Nat := 0) : State :=
   let t := (layout s).text
   -- math preview: a press on a display block's row puts the caret on its formula (revealing it)
   -- (the row after the text area too: an editor scrolled by part of a row shows it)
   match (s.viewRows (t.h + 2)).rowAt (row - t.y) with
-  | some (line, k) =>
-    if k > 0 then
+  | some (line, .math k) =>
       match s.displaySpan? line k with
       | some sp => { s.setBuf (s.buf.setCursor ⟨sp.line, sp.srcStart⟩) with focus := .editor }
       | none => { s.setBuf (s.buf.setCursor ⟨line, 0⟩) with focus := .editor }
-    else s.placeCursorOn line col frac
-  | none => s.placeCursorOn (min (s.scrollLine + (row - t.y)) (s.buf.lineCount - 1)) col frac
+  | some (line, .text) => s.placeCursorOn line col frac
+  -- a header or a form is no text: the caret goes to the nearest line on screen
+  | some (line, _) => s.placeCursorNear line (row - t.y) col frac
+  | none =>
+    if s.folded then s.placeCursorNear (s.buf.lineCount - 1) (row - t.y) col frac else
+    s.placeCursorOn (min (s.scrollLine + (row - t.y)) (s.buf.lineCount - 1)) col frac
 
 /-- True if the screen cell (`col`, `row`) of the text area is on the `Show more` marker of a line
 that the editor cuts (`LineMap.onMark`). -/
 def onLongLineMark (s : State) (col row : Nat) : Bool :=
   let t := (layout s).text
   match (s.viewRows (t.h + 2)).rowAt (row - min row t.y) with
-  | some (line, 0) => col ≥ t.x && (s.lineMap line).onMark (col - t.x)
+  | some (line, .text) => col ≥ t.x && (s.lineMap line).onMark (col - t.x)
   | _ => false
 
 /-- A press on the `Show more` marker. The render limit goes off for this editor
@@ -1007,11 +1019,11 @@ def dragAutoScroll (s : State) : State :=
     let a := s.anchor.getD s.buf.cur
     let col := max col t.x
     if row < t.y then
-      if s.scrollLine == 0 then s else
-      ((s.setScrollLine (s.scrollLine - 1)).placeCursor col t.y).setAnchor (some a)
+      if s.cur.topRow == 0 then s else
+      ((s.scrollToRow (s.cur.topRow - 1)).placeCursor col t.y).setAnchor (some a)
     else if row ≥ t.y + t.h then
-      if s.scrollLine + t.h ≥ s.buf.lineCount then s else
-      ((s.setScrollLine (s.scrollLine + 1)).placeCursor col (t.y + t.h - 1)).setAnchor (some a)
+      if s.cur.topRow + t.h ≥ s.cur.fold.map.total s.buf.lineCount then s else
+      ((s.scrollToRow (s.cur.topRow + 1)).placeCursor col (t.y + t.h - 1)).setAnchor (some a)
     else s
   | _, _ => s
 

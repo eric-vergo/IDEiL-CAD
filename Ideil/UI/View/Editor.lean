@@ -808,6 +808,13 @@ def drawCad (scr : Screen) (s : State) (l : Layout) : Screen := Id.run do
       scr := scr.putStr (y + i) x0 t st w
   return scr
 
+/-- Screen row `r` of a text tab, which shows `part` of the group of buffer line `line`. -/
+private def drawPart (scr : Screen) (s : State) (l : Layout) (fr : EditorFrame) (r line : Nat) :
+    RowPart → Screen
+  | .text => drawEditorLine scr s l fr r line
+  | .math k => drawMathBlockRow scr s l r line k
+  | .header _ | .block _ => scr
+
 /-- The editor area: the painter of the tab kind. For a text or diff tab, it is the gutter and the
 text rows (with the block rows of display math). -/
 def drawEditor (scr : Screen) (s : State) (l : Layout) : Screen := Id.run do
@@ -821,13 +828,13 @@ def drawEditor (scr : Screen) (s : State) (l : Layout) : Screen := Id.run do
   let mut scr := scr
   -- math preview: rows through `viewRows` (one row per line without display math)
   let rows := s.viewRows l.text.h
-  let fr := EditorFrame.of s s.scrollLine (s.scrollLine + l.text.h + 1)
+  let fr := EditorFrame.of s s.scrollLine (if s.folded then rows.stopLine + 1
+    else s.scrollLine + l.text.h + 1)
   for r in [0:l.text.h] do
     scr := match s.cur.kind with  -- a diff tab draws side by side
       | .diff d => drawDiffRow scr s l d r
       | _ => match rows.rowAt r with
-        | some (line, 0) => drawEditorLine scr s l fr r line
-        | some (line, k) => drawMathBlockRow scr s l r line k
+        | some (line, part) => drawPart scr s l fr r line part
         | none => scr
   return scr
 
@@ -838,12 +845,12 @@ def drawEditorAfter (scr : Screen) (s : State) (l : Layout) (n : Nat := 1) : Scr
   if s.cur.kind != .text then return scr
   let h := l.text.h
   let rows := s.viewRows (h + n)
-  let fr := EditorFrame.of s s.scrollLine (s.scrollLine + h + n)
+  let fr := EditorFrame.of s s.scrollLine (if s.folded then rows.stopLine + 1
+    else s.scrollLine + h + n)
   let mut scr := scr
   for r in [h:h + n] do
     scr := match rows.rowAt r with
-      | some (line, 0) => drawEditorLine scr s l fr r line
-      | some (line, k) => drawMathBlockRow scr s l r line k
+      | some (line, part) => drawPart scr s l fr r line part
       | none => scr
   return scr
 

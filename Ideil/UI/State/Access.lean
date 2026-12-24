@@ -95,15 +95,26 @@ part below the line (`scrollSub`) is kept only when the line stays. -/
 def setScroll (s : State) (line col : Nat) : State :=
   s.modifyDoc fun d =>
     { d with scrollLine := line, scrollCol := col,
+             scrollRow := if line == d.scrollLine then d.scrollRow else 0,
              scrollSub := if line == d.scrollLine then d.scrollSub else 0 }
 /-- `s` with the active document scrolled to `line`. The column is kept, and the part below the line
 is as in `setScroll`. -/
 def setScrollLine (s : State) (line : Nat) : State :=
   s.modifyDoc fun d =>
-    { d with scrollLine := line, scrollSub := if line == d.scrollLine then d.scrollSub else 0 }
+    { d with scrollLine := line,
+             scrollRow := if line == d.scrollLine then d.scrollRow else 0,
+             scrollSub := if line == d.scrollLine then d.scrollSub else 0 }
 /-- `s` with the active document scrolled to `line` and `sub` hundredths of a point below it. -/
 def setScrollPos (s : State) (line sub : Nat) : State :=
-  s.modifyDoc fun d => { d with scrollLine := line, scrollSub := sub }
+  s.modifyDoc fun d =>
+    { d with scrollLine := line, scrollRow := if line == d.scrollLine then d.scrollRow else 0,
+             scrollSub := sub }
+/-- `s` with the active document at row `r` of the document (`EditorDoc.topRow`), `sub` hundredths of
+a point below its top. In a tab that hides nothing, this is `setScrollPos`. -/
+def setTopRow (s : State) (r sub : Nat) : State := s.modifyDoc (·.atTopRow r sub)
+/-- `s` with what the active document hides changed by `f`. -/
+def modifyFold (s : State) (f : Folding → Folding) : State :=
+  s.modifyDoc fun d => { d with fold := f d.fold }
 /-- `s` with the active document's selection anchor `a`. -/
 def setAnchor (s : State) (a : Option Pos) : State := s.modifyDoc fun d => { d with anchor := a }
 /-- `s` with the active document's diagnostics `ds`. -/

@@ -474,19 +474,64 @@ def textCols (s : State) : Nat := (layout s).text.w
 /-- True if the active document has unsaved changes. -/
 def dirty (s : State) : Bool := s.doc.dirty
 
-/-- Scrolls so that the cursor is visible. -/
+/-- `s` with the caret in text that is on screen. A caret that came into a hidden line opens the
+fold or the row that hides it (as VS Code does), except a caret that stands for its closed row
+(`Folding.parked?`). -/
+def revealCaret (s : State) : State :=
+  let f := s.cur.fold
+  let p := s.buf.cur
+  if !f.map.hides p.line || f.parked? == some p then s else
+  s.modifyFold fun f => { f.reveal p.line with parked? := none }
+
+/-- `ensureVisible` in the vertical direction for a tab that hides lines (`folded`). The caret's row
+comes on screen. This is the header of its row for a caret that stands for a closed row, and the
+header is shown with the first line of an open one. -/
+def scrollToCaretRow (s : State) : State := Id.run do
+  let h := max s.editorRows 1
+  let d := s.cur
+  let m := d.fold.map
+  let p := s.buf.cur
+  let c := m.lineRow p.line
+  let hidden := m.hides p.line
+  -- the rows to show: `[a, b]`
+  let a := m.groupRow (m.owner p.line)
+  let a := if c - a < h then a else c
+  let above := match m.bandAt? p.line with | some b => b.above | none => 1
+  let b := if hidden then a + min (h - 1) (above - 1) else c
+  let onScreen (s : State) : Bool :=
+    if hidden then s.cur.topRow ≤ a && b < s.cur.topRow + h
+    else ((s.viewRows h).rowOf? p.line).isSome
+  let top := d.topRow
+  if onScreen s then
+    -- the caret on a row scrolled out in part: the row is shown whole
+    return if c == top && d.scrollSub > 0 then s.setTopRow top 0 else s
+  if s.centerJump then
+    return s.setTopRow (min (c - h / 2) (m.total s.buf.lineCount - h)) 0
+  if a < top then return s.setTopRow a 0
+  -- rows of display math push the caret down: the view goes on until it is on screen
+  let mut t := b + 1 - h
+  for _ in [0:h] do
+    if onScreen (s.setTopRow t 0) || t ≥ c then break
+    t := t + 1
+  return s.setTopRow t 0
+
+/-- Scrolls so that the cursor is visible. A fold or a row that hides it opens (`revealCaret`). -/
 def ensureVisible (s : State) : State :=
+  let s := s.revealCaret
+  let folded := s.folded
+  let s := if folded then s.scrollToCaretRow else s
   let p := s.buf.cur
   let h := max s.editorRows 1
   let w := max s.textCols 1
-  let off := p.line < s.scrollLine || p.line ≥ s.scrollLine + h
+  let off := !folded && (p.line < s.scrollLine || p.line ≥ s.scrollLine + h)
   -- a jump to an off-screen line centres it (clamped to the last full screen)
   let sl := if s.centerJump && off then
       min (p.line - h / 2) (s.buf.lineCount - min s.buf.lineCount h)
+    else if folded then s.scrollLine
     else if p.line < s.scrollLine then p.line
     else if p.line ≥ s.scrollLine + h then p.line + 1 - h else s.scrollLine
   -- math preview: display blocks take rows, so the caret's row is counted from the top
-  let sl := if !s.mathActive || p.line < sl then sl else Id.run do
+  let sl := if !s.mathActive || folded || p.line < sl then sl else Id.run do
     let mut sl := sl
     let mut rows :=
       (List.range (p.line - sl)).foldl (fun n i => n + 1 + s.mathExtraRows (sl + i)) 0
@@ -534,7 +579,7 @@ def ensureVisible (s : State) : State :=
   -- the caret on the first row, partly scrolled out at the top: the row is shown whole (VS
   -- Code reveals the caret's line)
   let s := s.setScroll sl sc
-  if p.line == sl && s.scrollSub > 0 then s.setScrollPos sl 0 else s
+  if p.line == sl && !folded && s.scrollSub > 0 then s.setScrollPos sl 0 else s
 
 /-- True if the active tab scrolls by points: the GUI with pixel chrome, and a text, diff or
 Markdown preview tab (`EditorDoc.scrollsByPt`). The terminal UI and the other tab kinds scroll by
@@ -545,9 +590,10 @@ def pixelScroll (s : State) : Bool := s.pxGeom.isSome && s.cur.scrollsByPt
 geometry). -/
 def rowHund (s : State) : Nat := max ((s.pxGeom.map (·.cellH)).getD 100) 1
 
-/-- The editor's scroll position in hundredths of a point: `scrollLine` rows of `rowHund` and
+/-- The editor's scroll position in hundredths of a point: the rows above the first row shown
+(`EditorDoc.topRow`, the lines above `scrollLine` in a tab that hides nothing) of `rowHund`, and
 `scrollSub` below them. -/
-def scrollPos (s : State) : Nat := s.scrollLine * s.rowHund + s.scrollSub
+def scrollPos (s : State) : Nat := s.cur.topRow * s.rowHund + s.scrollSub
 
 /-- Scrolls the active text tab by `d` whole points (+ down), as the editor of VS Code scrolls by
 pixels. The position is kept between the top and the top of the last line. The first row shown is
@@ -555,10 +601,17 @@ the position over the row height (`scrollLine`), and the rest is `scrollSub`. Wi
 it scrolls by the rows of `d` points (rounded toward zero). -/
 def scrollByPt (s : State) (d : Int) : State :=
   let rh := s.rowHund
-  let mx := (s.buf.lineCount - min s.buf.lineCount 1) * rh
+  let mx := s.cur.lastTopRow * rh
   let pos := min mx (Int.toNat (Int.ofNat s.scrollPos + d * 100))
-  if s.pixelScroll then s.setScrollPos (pos / rh) (pos % rh)
+  if s.folded then s.setTopRow (pos / rh) (if s.pixelScroll then pos % rh else 0)
+  else if s.pixelScroll then s.setScrollPos (pos / rh) (pos % rh)
   else s.setScrollLine (pos / rh)
+
+/-- Scrolls the active text tab so that row `r` of the document is the first one shown, not past the
+last position (`EditorDoc.lastTopRow`). In a tab that hides nothing, the rows are its lines. -/
+def scrollToRow (s : State) (r : Nat) : State :=
+  let r := min r s.cur.lastTopRow
+  if s.folded then s.setTopRow r 0 else s.setScrollLine r
 
 /-- The rows after the text area of the focused group that its tile shows in part
 (`PxTile.rowsAfter`). Its rows are moved up by part of a row, or the pane has points under its whole
@@ -634,6 +687,10 @@ def scrollRoom (s : State) : Nat :=
 
 /-- The buffer lines on screen, from `scrollLine`. -/
 def linesOnScreen (s : State) : List String :=
+  if s.folded then
+    ((s.viewRows (max s.editorRows 1)).rows.filter (·.2 == .text)).toList.map
+      fun (l, _) => s.buf.getLine l
+  else
   let last := min (s.scrollLine + max s.editorRows 1) s.buf.lineCount
   (List.range (last - min last s.scrollLine)).map fun i => s.buf.getLine (s.scrollLine + i)
 
@@ -693,10 +750,11 @@ vertical scroll is clamped to the last line (the maximum of the wheel), and the 
 `maxScrollCol`. Other tab kinds (a diff, a preview, an image) keep their scroll unchanged. -/
 def clampScroll (s : State) : State :=
   if s.cur.kind != .text then s else
+  let s := if s.folded && s.cur.topRow ≥ s.cur.lastTopRow then s.setTopRow s.cur.lastTopRow 0 else s
   let sl := min s.scrollLine (s.buf.lineCount - min s.buf.lineCount 1)
   let s := if sl == s.scrollLine then s else s.setScrollLine sl
   -- the last line's top is the deepest position
-  let s := if sl + 1 ≥ s.buf.lineCount && s.scrollSub > 0 then s.setScrollPos sl 0 else s
+  let s := if sl + 1 ≥ s.buf.lineCount && !s.folded && s.scrollSub > 0 then s.setScrollPos sl 0 else s
   if s.scrollColAllowed s.scrollCol then s else
   s.setScroll s.scrollLine (min s.scrollCol s.maxScrollCol)
 
@@ -725,10 +783,9 @@ def normRowSubs (s : State) : State :=
   let fix (d : EditorDoc) : EditorDoc := Id.run do
     let mut d := d
     if d.scrollSub ≥ rh then
-      let (l, sub) := resplit d.scrollLine d.scrollSub rh
-      let last := d.buf.lineCount - min d.buf.lineCount 1
-      d := if d.kind == .text && l ≥ last then { d with scrollLine := last, scrollSub := 0 }
-        else { d with scrollLine := l, scrollSub := sub }
+      let (l, sub) := resplit d.topRow d.scrollSub rh
+      let last := d.lastTopRow
+      d := if d.kind == .text && l ≥ last then d.atTopRow last else d.atTopRow l sub
     let i := d.info
     if Infoview.InfoviewState.subShown i ≥ rh then
       let (t, sub) := resplit i.scroll i.scrollSub rh

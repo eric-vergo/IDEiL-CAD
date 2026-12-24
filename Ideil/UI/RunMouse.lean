@@ -140,7 +140,7 @@ def gutterCell? (s : State) (col row : Nat) : Option (Nat × Bool × Bool) :=
   if l.gutter.isEmpty || !l.gutter.contains col row || s.cur.kind != .text then none else
   -- math preview: a display block's row is no line
   match (s.viewRows l.gutter.h).rowAt (row - l.gutter.y) with
-  | some (line, 0) =>
+  | some (line, .text) =>
     let numW := l.gutter.w - min l.gutter.w 2
     let free := numW - min numW (toString (line + 1)).length
     let onMarker := col == l.gutter.x + numW + 1
