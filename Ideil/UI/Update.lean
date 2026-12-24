@@ -5,6 +5,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 import Ideil.UI.CadInput
 import Ideil.UI.FormOp
 import Ideil.UI.Run
+import Ideil.UI.RunCadTree
 import Ideil.UI.RunSmooth
 import Ideil.UI.RunImageSource
 import Ideil.UI.ThemePreview.Kick
@@ -832,6 +833,8 @@ def update (s : State) (e : Event) : State × Array Cmd :=
   let s' := s'.refreshCadViews
   -- the selection of a CAD view follows its scene, its links and the cursor in its source
   let s' := s'.cadFollow
+  -- the rows of the CAD layout follow the features, and the row and the picture one another
+  let s' := s'.treeFollow
   -- the form of an operation: its picks marked in the picture, its keys, its place in view
   let (s', cmds) := let (s'', c) := s'.formFollow s; (s'', cmds ++ c)
   let (s', cmds) := let (s'', c) := s'.termSync; (s'', cmds ++ c)  -- pty follows the panel

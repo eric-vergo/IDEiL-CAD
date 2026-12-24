@@ -77,6 +77,19 @@ private def featureEnd (s : State) (src : System.FilePath) (serial : Nat)
     (result : Except String Cad.FeatureEdits) : State :=
   s.modifyCad src fun p => { p with writing? := none, written? := some { serial, result } }
 
+/-- `s` with the row of the feature `decl` selected where the document `src` is shown as rows. A
+closed row stays closed. `decl` is a whole name, and a row has the name that the text writes. -/
+def selectFeatureRow (s : State) (src : System.FilePath) (decl : String) : State :=
+  if decl.isEmpty then s else
+  let go (t : State) : State :=
+    if !t.asRows || t.cur.doc.path != src then t else
+    match t.cur.fold.rows.findIdx? fun r => r.found.kind == .decl && !r.key.isEmpty &&
+        (r.key == decl || decl.endsWith ("." ++ r.key)) with
+    | some i => (t.selectRow i).scrollToCaretRow
+    | none => t
+  let s := go s
+  if s.isSplit then (go s.swapped).swapped else s
+
 /-- The edits of the change number `serial` (`AppMsg.cadEdits`): written into the document when it
 still has the text that they were computed from, or kept for a preview. -/
 def featureEdits (s : State) (src : System.FilePath) (sid n serial : Nat) (es : Cad.FeatureEdits) :
@@ -99,7 +112,7 @@ def featureEdits (s : State) (src : System.FilePath) (sid n serial : Nat) (es : 
     if es.edits.isEmpty then return s.say said
     let (s, c) := s.writeSource src <| es.edits.map fun e =>
       { start := e.start, stop := e.stop, newText := e.newText }
-    return (s.withMessage said, c)
+    return ((s.selectFeatureRow src es.select).withMessage said, c)
 
 /-- The change number `serial` is refused with `why` (`AppMsg.cadFailed`). `restricted`: the folder
 is not trusted, and the view asks for nothing more. -/

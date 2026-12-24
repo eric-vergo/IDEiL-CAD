@@ -117,9 +117,11 @@ def enterCadLayout (s : State) : State :=
     { prefs := s.prefs, paneCell := s.paneCell, panelAutoPt := s.panelAutoPt,
       panelShown := s.build.visible, infoAuto := s.infoAuto, focus := s.focus,
       left := uids l, right := (r?.map uids).getD #[], leftActive := activeUid l,
-      rightActive := (r?.map activeUid).getD 0, activeGroup := s.activeGroup }
+      rightActive := (r?.map activeUid).getD 0, activeGroup := s.activeGroup
+      rows := (s.allDocs.filter (·.fold.rowsOn)).map (·.uid) }
   let s := { s with
-    cadLayout := { s.cadLayout with kept? := some kept, leanText := false, want := false }
+    cadLayout := { s.cadLayout with
+      kept? := some kept, leanText := false, want := false, tree := {} }
     prefs := { s.prefs with sidebar := false, infoview := false, splitWidth := 0, splitPt := 0,
                             splitProp := none }
     build := { s.build with visible := false }
@@ -128,6 +130,15 @@ def enterCadLayout (s : State) : State :=
   let s := s.cadColumns?.getD s
   let text := activeUid s.sides.1
   { s with cadLayout := { s.cadLayout with kept? := some { kept with text } } }
+
+/-- `s` with the tabs that `keep` accepts shown as rows as they are, and the others as plain
+text. -/
+def keepRows (s : State) (keep : EditorDoc → Bool) : State :=
+  let put (d : EditorDoc) : EditorDoc :=
+    if !d.fold.rowsOn || keep d then d else
+    { d with fold := { d.fold with rowsOn := false, parked? := none }.remap }
+  { s with docs := s.docs.map put
+           other? := s.other?.map fun g => { g with docs := g.docs.map put } }
 
 /-- `s` with the CAD layout off: the ordinary window as `CadLayout.Kept` has it (see the module
 docstring). `s` itself when the layout is off. -/

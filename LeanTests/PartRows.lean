@@ -5,20 +5,20 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 import LeanTests.LoftMode
 
 /-!
-# The rows of a part, the part up to a feature, and the linked selection
+# The states of a part, the part up to a feature, and the linked selection
 
 Run from `LeanTests/StubUnits.lean` (alone: `IDEIL_TEST_UNITS=LeanTests.PartRows.run`). The first
 part runs while this module is elaborated, in the window of `LeanTests.LoftMode`: it opens a
 document with its CAD view, runs the commands of the palette, and gives the view the answers of the
 worker's handlers. What it checks is the solid shown, the words and the selection. The second part
-checks in compiled code that each line of a text is in exactly one row, whatever the text is.
+checks in compiled code that a state never outlives its text.
 -/
 
 namespace LeanTests.PartRows
 
 open Lean
 open Ideil Ideil.Core Ideil.Term Ideil.UI
-open Ideil.Core.Cad (Built CommandKind)
+open Ideil.Core.Cad (Built)
 open LeanTests.Support (Check)
 open LeanTests.LoftMode (T src pane rest command within has)
 
@@ -154,60 +154,13 @@ run_cmd do
   let bad ← failures (← getEnv)
   unless bad.isEmpty do throwError String.intercalate "\n" bad.toList
 
-/-! ## The rows -/
+/-! ## The states -/
 
-/-- Texts that a file can have while it is written. -/
-def texts : List String := [part, "", "\n\n", "def", "/- open", "/-- open\ndef a := 1",
-  "  x\n\ndef a",
-  "import CadView\nimport Std\n\n/-!\n# Title\n\ntext\n-/\n\n-- alone\n\n\
-    -- of a\n@[simp]\ndef a := 1\n\
-    \n  where b := 2\n\ntheorem t : a = 1 := by\n  rfl\n\n#cad a\nset_option x true in\n#cad a\n",
-  "def s := \"\ndef no := 1\n\"\ndef b := 2\n/- /- x -/\ndef no2 := 1\n-/ def c := 3\n",
-  "mutual\ndef a := 1\nend\n)) junk\nmore\n\n\ndef z := 1 -- end"]
-
-/-- True when `rs` give each of `n` lines to exactly one row, in order. -/
-def whole (rs : Array Cad.Row) (n : Nat) : Bool :=
-  (rs.foldl (fun (ok, at_) r => (ok && r.first == at_ && at_ < r.stop, r.stop)) (true, 0)) ==
-    (true, n)
-
-/-- The checks of the rows. -/
+/-- The checks of the states. -/
 def run (check : Check) : IO Unit := do
-  for (t, i) in texts.zipIdx do
-    let all := (t.splitOn "\n").toArray
-    -- every beginning of the text, as it is while someone writes it
-    let bad := (Array.range (all.size + 1)).filter fun n =>
-      !whole (Cad.rows (all.extract 0 n) none) n
-    check s!"part rows: each line of text {i} is in one row" bad.isEmpty
-      s!"{bad}: {repr (Cad.rows all none)}"
-  let names (t : String) : Array (String × CommandKind × Nat × Nat) :=
-    (Cad.rows (t.splitOn "\n").toArray none).map fun r => (r.name, r.kind, r.first, r.stop)
-  let got := names (texts[7]!)
-  check "part rows: the rows of a text that nobody has elaborated" (got == #[
-    ("import", .header, 0, 3), ("", .note, 3, 9), ("", .note, 9, 11), ("a", .definition, 11, 17),
-    ("t", .statement, 17, 20), ("#cad", .shown, 20, 21), ("set_option", .setting, 21, 22),
-    ("#cad", .shown, 22, 24)]) s!"{repr got}"
-  let got := names (texts[8]!)
-  check "part rows: a word in a string or a comment starts no row"
-    (got.map (·.1) == #["s", "b", ""]) s!"{repr got}"
-  -- the worker's commands, with a comment and a piece that it does not have
-  let lines := #["def a := 1", "", "-- of b", "def b := a", "junk", "", "def c := 1"]
-  let span (a b n : Nat) : Ideil.Core.Cad.Span := ⟨⟨a, 0⟩, ⟨b, n⟩⟩
-  let f : Ideil.Core.Cad.Features :=
-    { version := 1
-      commands := #[{ span := span 0 0 10, kind := .feature, name := "a", features := #[0] },
-        { span := span 3 3 10, kind := .feature, name := "b", features := #[1] }] }
-  let rs := Cad.rows lines (some f)
-  check "part rows: the worker's commands, and the text where it has none"
-    (rs.map (fun r => (r.name, r.kind, r.first, r.stop, r.features)) == #[
-      ("a", .feature, 0, 2, #[0]), ("b", .feature, 2, 4, #[1]), ("", .note, 4, 6, #[]),
-      ("c", .definition, 6, 7, #[])] && Cad.rowAt? rs 5 == some 2) s!"{repr rs}"
-  let old : Ideil.Core.Cad.Features :=
-    { f with commands := #[{ span := span 0 99 1, kind := .code }] }
-  check "part rows: commands of a longer text are not used"
-    (Cad.rows lines (some old) == Cad.rows lines none) ""
   -- states never outlive their text
-  let a : Ideil.Core.Cad.Feature := { decl := `a, name := "a", kind := .solid, span := span 0 0 10 }
-  let p : Cad.Parts := { list? := some { f with features := #[a] } }
+  let a : Ideil.Core.Cad.Feature := { decl := `a, name := "a", kind := .solid, span := ⟨⟨0, 0⟩, ⟨0, 10⟩⟩ }
+  let p : Cad.Parts := { list? := some { version := 1, features := #[a] } }
   let p := p.withState 1 `a (.built .exact #[])
   check "part rows: a state is of one version"
     (p.stateOf 1 `a == .built .exact #[] && p.stateOf 2 `a == .outOfDate &&

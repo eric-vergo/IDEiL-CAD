@@ -3,6 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.UI.PxGutter
+import Ideil.UI.PxRing
 import Ideil.UI.RowHeaders
 
 /-!
@@ -49,6 +50,8 @@ def gap : Nat := 2
 def side : Nat := 6
 /-- The corner radius of a card. -/
 def radius : Nat := 6
+/-- The side of the icon of an operation. -/
+def iconSize : Nat := 16
 /-- The indentation of a header, in points for each step (`RowHeader.indent`). -/
 def step : Nat := 14
 
@@ -122,11 +125,18 @@ def headerOps (s : State) (v : RowView) (w h : Nat) : Array ChromeOp := Id.run d
       (mid 14) 14 dim)
     x := x + 18
     let tint := if v.selected then pickColor s else dim
-    out := out.push (.icon (Codicon.cp hd.icon) x (mid 16) 16 tint)
+    if (RingIcons.icon? hd.icon).isSome then
+      out := out ++ RingIcons.ops hd.icon (x * 100 : Nat) (mid iconSize * 100 : Nat) iconSize
+        (PxRing.ctx s).dpi tint 255
+    else out := out.push (.icon (Codicon.cp hd.icon) x (mid iconSize) iconSize tint)
     x := x + 22
   -- from the right end: the state word, then the marks
   let mut right := w - min w 12
-  if !hd.state.isEmpty then
+  if m.icons && hd.state == RowView.tick then
+    right := right - min right 14
+    out := out.push (.icon (Codicon.cp "check-all") right (mid 14) 14 (toneColor s hd.tone))
+    right := right - min right 10
+  else if !hd.state.isEmpty then
     let word := m.ellipsize 12 400 hd.state (w / 2)
     let ww := m.widthPt 12 400 word
     right := right - min right ww
@@ -196,6 +206,22 @@ def ops (s : State) (l : Layout := layout s) : Array ChromeOp :=
       let st := s.inactiveLook
       groupOps st (layout st) p)
 
+/-- The masks of the drawn icons of the headers on screen, for the shell: one `FormulaDraw` without
+ops, nothing without such an icon. -/
+def formulaMasks (s : State) (l : Layout := layout s) : Array FormulaDraw := Id.run do
+  let some p := l.px | return #[]
+  let of (st : State) (l : Layout) : Array String :=
+    match column? st l p with
+    | some c => (st.rowsShown c.rows).map (·.header.icon)
+    | none => #[]
+  let names := of s l ++ (if l.splitBorder.isEmpty then #[] else
+    let st := s.inactiveLook
+    of st (layout st))
+  let names := names.foldl (fun ns n => if ns.contains n then ns else ns.push n) #[]
+  let ms := names.flatMap fun n =>
+    if (RingIcons.icon? n).isSome then RingIcons.masks n iconSize (PxRing.ctx s).dpi else #[]
+  return if ms.isEmpty then #[] else #[{ x := 0, y := 0, w := 0, h := 0, masks := ms }]
+
 /-- The place of the block below a row of the active tab, when a part of it is on screen
 (`State.setRowBlock`). -/
 def blockPlace? (s : State) (l : Layout := layout s) : Option BlockPlace := do
@@ -211,15 +237,21 @@ def blockPlace? (s : State) (l : Layout := layout s) : Option BlockPlace := do
            h := c.pts row.blockRows - 2 * gap, clip := c.clip }
 
 /-- The named targets of the headers on screen: `row:<name>`, where a press opens or closes the
-row. -/
+row. With two groups they are those of the group that shows rows, the focused one first. -/
 def targets (s : State) (l : Layout := layout s) : Array (String × PxRect) := Id.run do
-  let some c := l.px.bind (column? s l) | return #[]
-  let mut out := #[]
-  for v in s.rowsShown c.rows do
-    if v.cut > 0 then continue
-    let name := if v.row.key.isEmpty then toString (v.row.first + 1) else v.row.key
-    out := out.push (s!"row:{name}", ⟨c.x, c.top + c.pts v.from_, c.w, c.pts s.cur.fold.headerRows⟩)
-  return out
+  let some p := l.px | return #[]
+  let of (st : State) (l : Layout) : Array (String × PxRect) :=
+    match column? st l p with
+    | none => #[]
+    | some c => (st.rowsShown c.rows).filterMap fun v =>
+      if v.cut > 0 then none else
+      let name := if v.row.key.isEmpty then toString (v.row.first + 1) else v.row.key
+      some (s!"row:{name}",
+        ⟨c.x, c.top + c.pts v.from_, c.w, c.pts st.cur.fold.headerRows⟩)
+  let own := of s l
+  if !own.isEmpty || l.splitBorder.isEmpty then return own
+  let st := s.inactiveLook
+  return of st (layout st)
 
 end PxRows
 

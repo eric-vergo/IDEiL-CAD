@@ -8,9 +8,8 @@ import Ideil.UI.RunCadSelect
 # The features of a CAD view: its answers, the part up to a feature, and the three-way selection
 
 The CAD worker lists the features of the document (`Ideil.UI.Cad.Parts`), and gives the state of
-those whose rows are on the screen, one by one. Whoever draws the rows takes them from
-`State.cadRows`, says which states it needs (`State.cadWantStates`) and reads them with
-`State.cadFeatureState`.
+those whose rows are on the screen, one by one. The rows of the CAD layout
+(`Ideil/UI/RunCadTree.lean`) say which states they need (`State.cadWantStates`).
 
 * **Showing the part up to a feature** shows the shape of that feature in the place of the solid of
   a `#cad` command. The text does not change. The worker evaluates it with every check of `#cad`.
@@ -23,7 +22,7 @@ those whose rows are on the screen, one by one. Whoever draws the rows takes the
 
 ## Main definitions
 
-* `Ideil.UI.State.cadRows`, `Ideil.UI.State.cadWantStates`, `Ideil.UI.State.cadFeatureState`.
+* `Ideil.UI.State.cadWantStates`, `Ideil.UI.State.cadFeatureState`.
 * `Ideil.UI.State.cadShowUpTo`, `Ideil.UI.State.cadShowWhole`, `Ideil.UI.State.cadSelectFeature`.
 * `Ideil.UI.RunCadFeatures.handle`: the commands.
 
@@ -85,14 +84,6 @@ def cadFeatureState (s : State) (src : System.FilePath) (decl : Lean.Name) :
     match p.featureState decl with
     | .notChecked => .notChecked
     | b => if (s.cadFeaturesNow? src).isNone then .outOfDate else b
-
-/-- The rows of the document `src`: from its features when they are of the text in its tab, else
-from that text alone. The work is linear in the text, so a caller that draws keeps the result until
-the text or the features change. -/
-def cadRows (s : State) (src : System.FilePath) : Array Cad.Row :=
-  match s.allDocs.find? fun d => d.kind == .text && d.doc.path == src with
-  | none => #[]
-  | some d => Cad.rows d.buf.lines (s.cadFeaturesNow? src)
 
 /-- Asks for the states of the features `decls` of `src`, in that order: those whose rows are on the
 screen. A state that is known for the text is not asked for again. -/

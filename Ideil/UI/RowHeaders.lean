@@ -2,6 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
+import Ideil.UI.Chrome
 import Ideil.UI.State.Fold
 import Ideil.UI.State.Engine
 
@@ -17,7 +18,9 @@ The content comes from three places:
 * the text: the name, the keyword, and the word `sorry`;
 * the facts that others gave (`RowFact`): the icon, the values, the state;
 * the diagnostics of the lines of the row. They show on the header whether the row is open or
-  closed, so nothing hidden is without a sign.
+  closed, so nothing hidden is without a sign. The first line of the result of a `#cad` command
+  shows too, with its label as the state word;
+* the mark of a theorem, which is that of the gutter (`Chrome.declMark`) and has the same rules.
 -/
 
 namespace Ideil.UI
@@ -77,9 +80,46 @@ def headerOf (r : FoldRow) (x? : Option RowFact) (gen : Nat) : RowHeader :=
     if !h.state.isEmpty && x.gen?.any (· != gen) then
       { h with state := "out of date", tone := .warn } else h
 
+/-- What starts the label of the volume in the first line of a `#cad` result, the words of
+`State.quotesCadResult`. -/
+private def resultLabels : Array String :=
+  #[", exact, not proved", ", approximate", ", computed bounds, ", ", guaranteed"]
+
+/-- The first line of the message `t` of a `#cad` command in two parts: the volume, and its label
+with what follows. The two are drawn at the two ends of a header, so that a header without room cuts
+the volume and keeps the label. `none` for a line without a label. -/
+def resultParts? (t : String) : Option (String × String) :=
+  let line := (t.takeWhile (· != '\n')).toString
+  let cut (l : String) : Option (String × String) :=
+    match line.splitOn l with
+    | a :: b :: rest => some (a, (l.drop 2).toString ++ l.intercalate (b :: rest))
+    | _ => none
+  (resultLabels.filterMap cut).foldl (init := none) fun best x =>
+    match best with
+    | some y => if x.1.length < y.1.length then some x else best
+    | none => some x
+
+/-- The header `h` of a row with the result `t?` of its `#cad` command. -/
+def withResult (h : RowHeader) (t? : Option String) : RowHeader :=
+  match t?.bind resultParts? with
+  | some (value, label) => { h with detail := value, state := label }
+  | none => h
+
+/-- The mark of a theorem that a second checker accepted, as the gutter writes it. -/
+def tick : String := "✓✓"
+
 end RowView
 
 namespace State
+
+/-- The header `h` of row `r` with the tick of its theorem, when the gutter of the tab has it now.
+-/
+private def withTick (s : State) (r : FoldRow) (h : RowHeader) : RowHeader :=
+  if r.found.kind != .decl || !h.state.isEmpty ||
+      !(r.found.word == "theorem" || r.found.word == "lemma") then h else
+  match Chrome.declMark s r.found.head with
+  | some (_, .proved) => { h with state := RowView.tick, tone := .proved }
+  | _ => h
 
 /-- The rows of the CAD layout on a screen of `h` rows, from the top. Empty for a tab shown as plain
 text. -/
@@ -90,8 +130,13 @@ def rowsShown (s : State) (h : Nat) : Array RowView := Id.run do
   let facts := f.rowFacts
   -- the diagnostics by row
   let mut marks : Array (Nat × Nat × Bool) := Array.replicate f.rows.size (0, 0, false)
-  for d in s.shownDiags s.cur s.diagnostics do
-    if d.severity == .info then continue
+  -- the results of the `#cad` commands, with the words that `shownDiags` puts before them
+  let mut results : Array (Nat × String) := #[]
+  for (d, own) in (s.shownDiags s.cur s.diagnostics).zip s.diagnostics do
+    if d.severity == .info then
+      if isCadResult own then
+        if let some i := f.rowIdx? d.start.line then results := results.push (i, d.message)
+      continue
     let sorry_ := d.severity == .warning && (d.message.splitOn "declaration uses").length > 1
     if let some i := f.rowIdx? d.start.line then
       marks := marks.modify i fun (e, w, x) =>
@@ -114,7 +159,8 @@ def rowsShown (s : State) (h : Nat) : Array RowView := Id.run do
         | _ => 1
       out := out.push
         { idx := i, row, from_ := r, to := r + 1, cut, goesOn := false, selected := sel? == some i,
-          header := RowView.headerOf row x? s.cur.editGen, notes := f.notesOf row x?, errors,
+          header := s.withTick row <| RowView.withResult (RowView.headerOf row x? s.cur.editGen)
+            ((results.find? (·.1 == i)).map (·.2)), notes := f.notesOf row x?, errors,
           warnings, hasSorry := bySorry || row.found.hasSorry }
   -- the last one goes on when the row below the screen is its own
   if let some b := out.back? then

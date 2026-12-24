@@ -79,11 +79,15 @@ says why.
 
 ## The rows
 
-`Ideil.UI.Cad.rows` gives each line of the text to exactly one row. While the worker's answer is of
-this text, its commands are the rows, and lines that it did not name are filled in from the text. While
-it is not, the commands are found in the text alone, by the words at the starts of lines outside
-strings and comments (`scan`). So the rows are there while the file has errors, while it is edited and
-without a worker. A blank line belongs to the row above it, and a comment to the command directly below.
+The rows of a part are those of the text (`Ideil.UI.CommandRows`, `code-folding.md`), found in the text
+alone. So they are there while the file has errors, while it is edited and without a worker. In the CAD
+layout `State.treeFollow` (`Ideil/UI/RunCadTree.lean`) runs after each event and gives each feature's row
+what the worker said of it: an icon and the operation with its numbers, and the state as a word. The
+word "built" is for an exact solid; a rounded or approximate one says so. No state says that a thing is
+proved: the tick in the row of a theorem is the one of the gutter, under the same rules. The label of a
+`#cad` volume is the state word of its row, which is never cut; the number gives way first. While the
+view has an older text, every state is "out of date". The states are asked for only for the rows on the
+screen.
 
 ## Row, picture and text
 
@@ -93,8 +97,14 @@ that went through it. *CAD: Select This Feature in the View* selects them. The o
 of a face is the one whose definition holds the text that made it, and the feature at the text cursor
 is the one whose definition holds the line.
 
+In the CAD layout the two follow each other. Selecting a row selects the faces of its feature, and opens
+its code. A click on a face selects the row of its feature, and the row stays as it was, open or closed.
+A new solid keeps the feature selected when the row was what selected it. Nothing in the picture moves
+the text cursor except such a click.
+
 ## Tests
 
 - `LeanTests/CadFeatures.lean`, lane `cadfeatures`: the list, the states, the checks and the shapes
   from a real worker. `ideil-engine-test --cad-features-times FOLDER 5 50 200` prints the times.
-- `LeanTests/PartRows.lean`: the rows of whole and half-written texts; the commands in a window.
+- `LeanTests/PartRows.lean`: the states, and the commands in a window.
+- `LeanTests/CadTree.lean`: the CAD layout as a user works in it: rows, states, one selection.

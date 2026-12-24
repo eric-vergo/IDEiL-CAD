@@ -2,6 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
+import Ideil.UI.CadPart
 import Ideil.UI.Layout.Cells
 
 /-!
@@ -45,6 +46,26 @@ structure CadLayout.Kept where
   activeGroup : Nat := 0
   /-- The tab that the CAD layout showed as the text when it was switched on. -/
   text : Nat := 0
+  /-- The tabs that were shown as rows. -/
+  rows : Array Nat := #[]
+  deriving Repr, BEq, Inhabited
+
+/-- What the rows of the text and the picture have of each other (`State.treeFollow`). It is compared
+with what they have now, to find which of the two the user changed. -/
+structure CadLayout.Tree where
+  /-- What the facts of the rows were made from: the tab, its edit generation in the view, and the
+  version and the count of answers of the view (`Cad.Parts.stamp`). -/
+  facts? : Option (Nat × Nat × Nat × Nat) := none
+  /-- The tab and the name of the row that was selected. -/
+  row : Nat × String := (0, "")
+  /-- The parts that were selected in the picture. -/
+  parts : Array Cad.Part := #[]
+  /-- The scene that `parts` count in (`Cad.Selection.scene`). -/
+  scene : Nat := 0
+  /-- True if the parts were selected by their row, not in the picture. -/
+  byRow : Bool := false
+  /-- True if the text had the focus. -/
+  onText : Bool := false
   deriving Repr, BEq, Inhabited
 
 /-- The CAD layout of a window. -/
@@ -60,6 +81,8 @@ structure CadLayout where
   /-- The session of the folder asks for the CAD layout: it goes on as soon as the tabs of the
   session are open in a window with pixel chrome. -/
   want : Bool := false
+  /-- The rows and the picture as they were after the last event. -/
+  tree : CadLayout.Tree := {}
   deriving Repr, BEq, Inhabited
 
 namespace CadLayout

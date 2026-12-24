@@ -27,6 +27,7 @@ import LeanTests.CadPick
 import LeanTests.CadPointer
 import LeanTests.CadScene
 import LeanTests.CadSelect
+import LeanTests.CadTree
 import LeanTests.CadView
 import LeanTests.CadViewGpu
 import LeanTests.CellLayout
@@ -605,7 +606,8 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.SketchMode.run ck  -- sketch mode: gestures, drags, the frame
   LeanTests.FeatureWrite.run ck  -- the features of a part: made, changed, undone; the table
   LeanTests.LoftMode.run ck  -- the kind of a loft: the ring, the menu, the text, the undo
-  LeanTests.PartRows.run ck  -- the rows of a part, the part up to a feature, the linked selection
+  LeanTests.PartRows.run ck  -- the part up to a feature, the states, the linked selection
+  LeanTests.CadTree.run ck  -- the rows of the CAD layout and its picture: one selection, the states
   LeanTests.CadLayoutUI.run ck  -- the CAD layout: on and off, its ribbon, New Part, Export STEP
   LeanTests.SketchSolids.run ck  -- sketches to solids to exact volumes
 

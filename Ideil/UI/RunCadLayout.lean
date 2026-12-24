@@ -68,16 +68,18 @@ namespace RunCadLayout
 
 /-- `View: CAD Layout`. -/
 def switch (s : State) : State × Array Cmd :=
-  if s.cadLayout.on then
-    (s.leaveCadLayout.clampScroll.withMessage "CAD layout off", #[.docSwitched, .redraw])
+  if let some k := s.cadLayout.kept? then
+    let s := s.leaveCadLayout.keepRows fun d => k.rows.contains d.uid
+    (s.clampScroll.ensureVisible.withMessage "CAD layout off", #[.docSwitched, .redraw])
   else if s.pxGeom.isNone then
     s.say "The CAD layout needs the window of IDEiL: the terminal shows no 3D picture"
   else
     let (s, c) := s.enterCadLayout.arrangeCad
     (s.withMessage "CAD layout on (View: CAD Layout switches back)", #[.docSwitched, .redraw] ++ c)
 
-/-- `CAD: Lean Text`: more room for the text, and back. Outside the CAD layout the text has all
-the room that it can get, so it only says so. -/
+/-- `CAD: Lean Text`: the text of the file in place of its rows, with more room, and back. Outside
+the CAD layout the text has all the room that it can get, so it only says so. The rows follow in
+`State.treeFollow`. -/
 def leanText (s : State) : State × Array Cmd :=
   if !s.cadLayout.on then s.say "Lean Text is a button of the CAD layout (View: CAD Layout)" else
   let on := !s.cadLayout.leanText
@@ -164,6 +166,8 @@ column stays the focused one, except that sketch mode and its tools go to the pi
 def routed (c : Command) (run : State → State × Array Cmd) (s : State) : State × Array Cmd :=
   if !s.cadLayout.on then run s else
   if let some why := columnsText c then s.say why else
+  -- the layout has one switch between the rows and the plain text
+  if c == .toggleRows then leanText s else
   if let some why := Ribbon.needs? s c then s.say why else
   let otherIs (p : EditorDoc → Bool) : Bool := s.otherCur?.any p
   if onPicture c && !s.cur.kind.isCad && otherIs (·.kind.isCad) then
