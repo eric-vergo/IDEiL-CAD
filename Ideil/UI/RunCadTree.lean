@@ -21,8 +21,9 @@ part. `State.treeFollow` runs after each event. It keeps these in step:
   selected in the picture selects the row of the feature that made it. That row stays closed when it
   is closed.
 
-A state word says what the worker found and never that something is proved. The mark of a theorem is
-the one of the gutter (`Ideil.UI.State.rowsShown`), and is not made here.
+A state word says what the worker found and never that something is proved. The tick of a theorem is
+the one of the gutter (`Ideil.UI.RowView.ticked`), and is not made here. Beside it stands the mark
+of the solid that the theorem is linked to (`markOfPart`).
 
 ## Main definitions
 
@@ -130,15 +131,33 @@ def header (nameOf : Lean.Name → String) (f : Feature) (b : Built) : RowHeader
     { icon, detail, state := "suppressed", tone := .muted, struck := true }
   else { icon, detail, state, tone, notes, struck := f.suppressed }
 
+/-- The word in the row of a theorem for the part `f` in the state `b` that it is linked to. The
+theorem is about the recipe of the part, so the mark of the solid stands beside the theorem. -/
+def markOfPart (f : Feature) (b : Built) : String × RowTone :=
+  match b with
+  | .built .exact _ => (s!"{f.name}: exact", .plain)
+  | .built .rounded _ => (s!"{f.name}: rounded", .plain)
+  | .built .approximate _ => (s!"{f.name}: approximate", .warn)
+  | .notChecked | .outOfDate => ("", .muted)
+  | _ => (s!"{f.name}: no solid", .warn)
+
 /-- The facts of the rows for the features `fs`, whose states `built` gives, of the text of
-generation `gen`. A theorem linked to a feature is one step to the right. -/
-def facts (fs : Features) (built : Lean.Name → Built) (gen : Nat) : Array RowFact :=
+generation `gen`. A theorem linked to a feature is one step to the right and has the mark of the
+feature beside it; of several features the last one leads, since it is made from the others. -/
+def facts (fs : Features) (built : Lean.Name → Built) (gen : Nat) : Array RowFact := Id.run do
   let nameOf (d : Lean.Name) : String :=
     ((fs.features.find? (·.decl == d)).map (·.name)).getD d.toString
-  (fs.features.map fun f =>
-    { key := f.name, header := header nameOf f (built f.decl), gen? := some gen }) ++
-  fs.features.flatMap fun f => f.theorems.filterMap fun t =>
-    if t.line?.isNone then none else some { key := t.name, header := { indent := 1 } }
+  let mut out := fs.features.map fun f =>
+    { key := f.name, header := header nameOf f (built f.decl), gen? := some gen }
+  let mut seen : Array String := #[]
+  for f in fs.features.reverse do
+    let (state, tone) := markOfPart f (built f.decl)
+    for t in f.theorems do
+      if t.line?.isNone || seen.contains t.name then continue
+      seen := seen.push t.name
+      out := out.push
+        { key := t.name, header := { indent := 1, state, tone }, gen? := some gen }
+  return out
 
 end RunCadTree
 
@@ -170,13 +189,15 @@ private def treeFacts (s : State) : State := Id.run do
   if s.cadLayout.tree.facts? == now then return s
   let some fs := p.parts.of? p.version | return s
   let s := s.setRowFacts d.doc.path (facts fs (p.parts.stateOf p.version) gen)
-  return { s with cadLayout := { s.cadLayout with tree := { s.cadLayout.tree with facts? := now } } }
+  let tree := { s.cadLayout.tree with facts? := now }
+  return { s with cadLayout := { s.cadLayout with tree } }
 
 /-- The feature of row `r`: the first whose definition starts in it. -/
 private def featureOfRow? (fs : Features) (r : FoldRow) : Option Feature :=
   fs.features.find? fun f => r.holds f.span.start.line || r.holds f.span.stop.line
 
-/-- Asks for the states of the features whose rows are on the screen, the first one first. -/
+/-- Asks for the states of the features whose rows, or the rows of whose theorems, are on the
+screen, the first one first. -/
 private def treeStates (s : State) : State := Id.run do
   let some d := Ribbon.text? s | return s
   if !d.fold.rowsOn then return s
@@ -186,8 +207,12 @@ private def treeStates (s : State) : State := Id.run do
   for (line, _) in (t.viewRows t.editorRows).rows do
     if let some i := d.fold.rowIdx? line then
       if rows.back? != some i then rows := rows.push i
-  let decls := rows.filterMap fun i =>
-    ((d.fold.rows[i]?).bind (featureOfRow? fs)).map (·.decl)
+  let decls := rows.flatMap fun i => match d.fold.rows[i]? with
+    | none => #[]
+    | some r => match featureOfRow? fs r with
+      | some f => #[f.decl]
+      | none =>
+        (fs.features.filter (·.theorems.any (·.line?.any r.holds))).map (·.decl)
   return s.cadWantStates d.doc.path decls
 
 /-- The row selected and the parts selected in the picture brought together: the one that the user

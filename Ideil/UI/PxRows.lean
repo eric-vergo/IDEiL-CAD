@@ -132,15 +132,21 @@ def headerOps (s : State) (v : RowView) (w h : Nat) : Array ChromeOp := Id.run d
     x := x + 22
   -- from the right end: the state word, then the marks
   let mut right := w - min w 12
-  if m.icons && hd.state == RowView.tick then
-    right := right - min right 14
-    out := out.push (.icon (Codicon.cp "check-all") right (mid 14) 14 (toneColor s hd.tone))
-    right := right - min right 10
-  else if !hd.state.isEmpty then
-    let word := m.ellipsize 12 400 hd.state (w / 2)
+  if !hd.state.isEmpty then
+    -- (a state can be a label of an amount, so the other words give way first)
+    let word := m.ellipsize 12 400 hd.state (w - min w 120)
     let ww := m.widthPt 12 400 word
     right := right - min right ww
     out := out.push (.text right (textY 12) word 12 (toneColor s hd.tone))
+    right := right - min right 10
+  if v.ticked then
+    let c := toneColor s .proved
+    if m.icons then
+      right := right - min right 14
+      out := out.push (.icon (Codicon.cp "check-all") right (mid 14) 14 c)
+    else
+      right := right - min right (m.widthPt 12 400 "✓✓")
+      out := out.push (.text right (textY 12) "✓✓" 12 c)
     right := right - min right 10
   if v.hasSorry then
     let ww := m.widthPt 12 400 "sorry"

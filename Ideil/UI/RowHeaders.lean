@@ -51,6 +51,8 @@ structure RowView where
   warnings : Nat
   /-- True if the row has the word `sorry`, or a warning says so. -/
   hasSorry : Bool
+  /-- True for a theorem with the mark `MarkKind.proved` in the gutter now. -/
+  ticked : Bool := false
 deriving Inhabited
 
 namespace RowView
@@ -105,21 +107,14 @@ def withResult (h : RowHeader) (t? : Option String) : RowHeader :=
   | some (value, label) => { h with detail := value, state := label }
   | none => h
 
-/-- The mark of a theorem that a second checker accepted, as the gutter writes it. -/
-def tick : String := "✓✓"
-
 end RowView
 
 namespace State
 
-/-- The header `h` of row `r` with the tick of its theorem, when the gutter of the tab has it now.
--/
-private def withTick (s : State) (r : FoldRow) (h : RowHeader) : RowHeader :=
-  if r.found.kind != .decl || !h.state.isEmpty ||
-      !(r.found.word == "theorem" || r.found.word == "lemma") then h else
-  match Chrome.declMark s r.found.head with
-  | some (_, .proved) => { h with state := RowView.tick, tone := .proved }
-  | _ => h
+/-- True when the gutter of the tab has the tick for the theorem of row `r` now. -/
+private def ticked (s : State) (r : FoldRow) : Bool :=
+  r.found.kind == .decl && (r.found.word == "theorem" || r.found.word == "lemma") &&
+    (Chrome.declMark s r.found.head).any (·.2 == .proved)
 
 /-- The rows of the CAD layout on a screen of `h` rows, from the top. Empty for a tab shown as plain
 text. -/
@@ -159,9 +154,10 @@ def rowsShown (s : State) (h : Nat) : Array RowView := Id.run do
         | _ => 1
       out := out.push
         { idx := i, row, from_ := r, to := r + 1, cut, goesOn := false, selected := sel? == some i,
-          header := s.withTick row <| RowView.withResult (RowView.headerOf row x? s.cur.editGen)
-            ((results.find? (·.1 == i)).map (·.2)), notes := f.notesOf row x?, errors,
-          warnings, hasSorry := bySorry || row.found.hasSorry }
+          ticked := s.ticked row
+          header := RowView.withResult (RowView.headerOf row x? s.cur.editGen)
+            ((results.find? (·.1 == i)).map (·.2))
+          notes := f.notesOf row x?, errors, warnings, hasSorry := bySorry || row.found.hasSorry }
   -- the last one goes on when the row below the screen is its own
   if let some b := out.back? then
     if b.to ≥ h then

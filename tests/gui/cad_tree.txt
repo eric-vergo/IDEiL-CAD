@@ -1,0 +1,74 @@
+# The rows of a part and its picture in the CAD layout (tests/gui/app-flows.sh flow cad-tree), the engine on: each row
+# has the operation and the state that the worker found, a click on a row selects its faces and opens its code, a click
+# on a face selects its row, which stays closed, an edit in a row changes the picture, and the ordinary window comes back.
+resize 1440 900 pt
+wait 800
+expect tab = Bracket.lean
+menu View CAD Layout
+expect cadlayout ~ on text=427
+expect 240000 cadtext ~ drawn by the GPU's 3D pass
+expect 60000 cadrows ~ base: block 4 × 2 × 1/2 | built
+expect 60000 cadrows ~ bore: cut: cylinder, radius 1/4 | built
+expect 60000 cadrows ~ soft: filleted | refused
+expect 120000 cadrows ~ | exact, not proved
+expect cadrows !~ (open)
+move 5 5
+wait 1000
+shot cad_tree_rows.png
+mouse click @row:base
+expect cadrows ~ *base (open): block
+expect 30000 cadlit ~ base faces=
+wait 600
+shot cad_tree_row_open.png
+mouse click @row:bore
+expect 30000 cadlit ~ bore faces=
+expect cadrows ~ *bore (open)
+menu View Fold All
+expect cadrows !~ (open)
+# a click on a face: its row, which stays closed
+mouse click 950 520
+expect 30000 cadlit !~ none
+expect cadrows !~ (open)
+wait 600
+shot cad_tree_face.png
+# an edit in the row of the plate
+mouse click @row:base
+expect cadrows ~ *base (open): block
+key End
+key BackSpace
+key BackSpace
+key BackSpace
+key BackSpace
+key BackSpace
+key BackSpace
+key BackSpace
+type 1))
+expect cadrows ~ base (open): block 4 × 2 × 1/2 | out of date
+expect 240000 cadrows ~ base (open): block 4 × 2 × 1 | built
+expect 60000 cad ~ stale=false
+expect 30000 cadlit ~ base faces=
+wait 800
+shot cad_tree_edited.png
+# saved, the second checker marks the theorem as in the gutter
+key C-s
+expect dirty = false
+expect 240000 cadrows ~ two ✓✓: theorem
+wait 500
+shot cad_tree_saved.png
+mouse press @ribbon.cadLeanText
+mouse release @ribbon.cadLeanText
+expect cadlayout ~ leantext=true
+expect cadrows = 
+wait 800
+shot cad_tree_lean_text.png
+mouse press @ribbon.cadLeanText
+mouse release @ribbon.cadLeanText
+expect cadrows ~ base
+# a narrow window
+resize 900 700 pt
+wait 1200
+shot cad_tree_narrow.png
+menu View CAD Layout
+expect cadlayout = off
+expect cadrows = 
+quit

@@ -9,8 +9,8 @@ import LeanTests.LoftMode
 /-!
 # The rows of the CAD layout and its picture, as a user meets them
 
-Run from `LeanTests/StubUnits.lean` (alone: `IDEIL_TEST_UNITS=LeanTests.CadTree.run`). The first part
-runs while this module is elaborated, in the window of `LeanTests.LoftMode`: it opens a part in the
+Run from `LeanTests/StubUnits.lean` (alone: `IDEIL_TEST_UNITS=LeanTests.CadTree.run`). The first
+part runs while this module is elaborated, in the window of `LeanTests.LoftMode`: it opens a part in the
 CAD layout, presses rows and the picture, edits, and gives the view the answers of the worker's
 handlers. What it checks is what the rows say and which feature is selected. The second part checks
 the words of a header in compiled code.
@@ -131,7 +131,8 @@ def failures (env : Environment) : IO (Array String) := do
     check "an edit makes every state out of date at once"
       ((← says "base").2 == "out of date" && (← says "big").2 == "out of date")
     rest
-    check "the states come back" ((← says "base").2 != "out of date" && (← says "big").2 == "refused")
+    check "the states come back"
+      ((← says "base").2 != "out of date" && (← says "big").2 == "refused")
     check "the feature of the row stays selected in the new solid" ((← lit) == some 0)
     -- the plain text
     command .cadLeanText
@@ -154,13 +155,17 @@ def run (check : Check) : IO Unit := do
     .built .approximate #[], .refused "why" "" none, .broken, .notEvaluated "why", .outOfDate]
   let heads := states.map (RunCadTree.header toString f)
   check "cad tree: no state of a feature says that a thing is proved"
-    (heads.all fun h => !has h.state "prove" && !has h.state "verif" && h.tone != .proved &&
-      h.state != RowView.tick) s!"{heads.map (·.state)}"
+    (heads.all fun h => !has h.state "prove" && !has h.state "verif" && h.tone != .proved)
+    s!"{heads.map (·.state)}"
   check "cad tree: only an exact solid is called built without a word more"
     ((heads.filter (·.state == "built")).length == 1) s!"{heads.map (·.state)}"
   check "cad tree: brackets go only where they are one pair round the whole"
     (["(1/4)", "(a) + (b)", "((1/2))", "x"].map RunCadTree.bare ==
       ["1/4", "(a) + (b)", "(1/2)", "x"]) ""
+  check "cad tree: a theorem has the mark of its part beside it, and no word of proof"
+    (states.all fun b => let (w, t) := RunCadTree.markOfPart f b
+      !has w "prove" && t != .proved &&
+        (!(b matches .built .approximate _) || w == "a: approximate")) ""
   let off := { f with suppressed := true }
   check "cad tree: a suppressed feature is struck, and a refusal in it still shows"
     ((RunCadTree.header toString off (.built .exact #[])).state == "suppressed" &&

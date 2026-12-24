@@ -50,8 +50,8 @@ structure CadLayout.Kept where
   rows : Array Nat := #[]
   deriving Repr, BEq, Inhabited
 
-/-- What the rows of the text and the picture have of each other (`State.treeFollow`). It is compared
-with what they have now, to find which of the two the user changed. -/
+/-- What the rows of the text and the picture have of each other (`State.treeFollow`). It is
+compared with what they have now, to find which of the two the user changed. -/
 structure CadLayout.Tree where
   /-- What the facts of the rows were made from: the tab, its edit generation in the view, and the
   version and the count of answers of the view (`Cad.Parts.stamp`). -/

@@ -844,6 +844,7 @@ private def drawRowHeader (scr : Screen) (s : State) (l : Layout) (r line k : Na
     (if v.warnings > 0 then #[(s!"W{v.warnings}", { base with fg := (th.diag .warning).fg })]
       else #[]) ++
     (if v.hasSorry then #[("sorry", { base with fg := (th.diag .warning).fg })] else #[]) ++
+    (if v.ticked then #[("✓✓", { base with fg := (Chrome.markStyle th .proved).fg })] else #[]) ++
     (if hd.state.isEmpty then #[] else #[(hd.state, tone)])
   let mut right := x + w - min w 1
   for (t, st) in words.reverse do
