@@ -27,6 +27,7 @@ import Ideil.UI.RunMarkdown
 import Ideil.UI.RunCad
 import Ideil.UI.RunCadSelect
 import Ideil.UI.RunLoft
+import Ideil.UI.RunFeature
 import Ideil.UI.RunRing
 import Ideil.UI.RunSketch
 import Ideil.UI.RunSplit

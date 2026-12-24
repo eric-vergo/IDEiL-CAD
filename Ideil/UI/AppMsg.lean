@@ -342,6 +342,8 @@ inductive AppMsg where
   in the order of `Cad.SketchData.values`), and what the solver says of them. -/
   | cadDragged (src : System.FilePath) (sid n version : Nat) (decl : Lean.Name) (serial : Nat)
       (values : Array UInt64) (note : String)
+  /-- The edits of the document that do the change number `serial` of its features. -/
+  | cadEdits (src : System.FilePath) (sid n serial : Nat) (edits : Ideil.Core.Cad.FeatureEdits)
   /-- The request `ask` failed with `why`; `restricted`: workspace trust refuses the folder. -/
   | cadFailed (src : System.FilePath) (sid n : Nat) (ask : Cad.Ask) (why : String)
       (restricted : Bool)

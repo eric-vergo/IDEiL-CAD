@@ -63,7 +63,7 @@ def viewModule : Name := `CadView.Cad.View
 
 /-- The modules whose definitions may be entry points. -/
 def entryModules : Array Name := #[viewModule, `CadView.Cad.Source,
-  `CadView.Cad.LoftKind, `SketchView.View]
+  `CadView.Cad.LoftKind, `CadView.Cad.Write, `SketchView.View]
 
 /-- The types of the entry points' arguments and results. -/
 def tc (n : Name) : Expr := .const n []

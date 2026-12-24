@@ -200,6 +200,12 @@ def answer (live : CadLive) (a : Cad.Ask) (n : Nat) : IO Event := do
     | .error e => fail e
     | .ok l => if l.version != v then fail staleText else
       return .app (.cadLofted src sid n (loftOf l))
+  | .edit v serial e =>
+    match ← s.edits e with
+    | .error e => fail e
+    | .ok es => if es.version != v then fail staleText else
+      return .app (.cadEdits src sid n serial { es with
+        title := Ideil.Term.Screen.safeText es.title, note := Ideil.Term.Screen.safeText es.note })
   | .sketch v d =>
     match ← s.sketch d with
     | .error e => fail e
