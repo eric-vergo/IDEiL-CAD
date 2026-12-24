@@ -250,7 +250,8 @@ def extrude (s : Sketch) (x : Vector) (lo hi : Surd) : Except String Solid := do
       constraints := Constraint.fixed i (rounded p.1) (rounded p.2) :: constraints
     | .arc .. | .circle .. => throw "numeric extrusion needs a polygon without round entities"
     | _ => pure ()
-  let nearby : Sketch := { entities := s.entities, constraints := constraints.reverse }
+  let nearby : Sketch :=
+    { entities := s.entities, constraints := constraints.reverse, construction := s.construction }
   let result := do
     let sol ← nearby.solve
     sol.extrude lo hi

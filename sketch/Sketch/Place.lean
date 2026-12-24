@@ -191,7 +191,7 @@ def settle (s : Sketch) : Except Refusal Solution :=
   match s.solve b with
   | .ok sol => .ok sol
   | .error r =>
-    if r.kind != .underDetermined || s.places.isEmpty then .error r else
+    if !(r.kind matches .underDetermined) || s.places.isEmpty then .error r else
     match fault s b with
     | some r => .error r
     | none =>
