@@ -66,6 +66,9 @@ structure CadLayout.Tree where
   byRow : Bool := false
   /-- True if the text had the focus. -/
   onText : Bool := false
+  /-- Why the last command on a feature was refused: the document, its version in the view, the
+  whole name of the feature and the sentence. Its row shows it until the text changes. -/
+  said? : Option (System.FilePath × Nat × String × String) := none
   deriving Repr, BEq, Inhabited
 
 /-- The CAD layout of a window. -/

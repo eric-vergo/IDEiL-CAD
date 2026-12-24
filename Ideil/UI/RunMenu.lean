@@ -2,6 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
+import Ideil.UI.RunCadFeatures
 import Ideil.UI.RunCore
 import Ideil.UI.RunMru
 import Ideil.UI.RunTree
@@ -88,6 +89,14 @@ def textMenu (s : State) (p : Option Pos) (col row : Nat) (r : Region) : State :
     (cad := s.isGui && s.cur.lang == .lean && s.cur.kind == .text &&
       s.cur.buf.lines.any Cad.lineHasCad)) col row r
 
+/-- What the menu of row `i` says of its feature: whether it is switched off, and whether the
+picture shows the part up to it. `none` for a row that is no feature. -/
+def rowFeature? (s : State) (i : Nat) : Option (Bool × Bool) := do
+  let r ← s.cur.fold.rows[i]?
+  let p ← s.cadPane? s.cur.doc.path
+  let f ← (← p.parts.list?).features.find? (·.name == r.key)
+  return (f.suppressed, p.parts.upTo? == some f.decl)
+
 /-- The menu of the header under the cell (`col`, `row`) (`textRow`: the screen row drawn under the
 pointer), or `none` when there is none. The row is selected first, and it does not open. -/
 def rowMenu? (s : State) (col row textRow : Nat) : Option State := do
@@ -95,7 +104,7 @@ def rowMenu? (s : State) (col row textRow : Nat) : Option State := do
   let (i, .header _) ← s.rowPartAt? r | none
   let s := { s.selectRow i with focus := .editor }
   let isOpen := (s.cur.fold.rows[i]?.map (·.isOpen)).getD false
-  return s.showMenu (ContextMenu.forRow isOpen s.isGui) col row .text
+  return s.showMenu (ContextMenu.forRow isOpen s.isGui (s.rowFeature? i)) col row .text
 
 /-- A right press (or Shift-F10) at screen cell (col, row): the menu for the region there. Nothing
 opens where there is nothing to offer (the status bar, the message line, borders). In the text,
@@ -273,7 +282,7 @@ def hunkRevertAsk (s : State) (line : Nat) : State × Array Cmd :=
 /-- The `≡` button: the menu names, which hang from the bar cell. A row opens its menu next to it
 (`openSubmenu`). -/
 def openMenuBar (s : State) (col row : Nat) : State :=
-  s.showMenu MenuTree.topItems col row .commandBar
+  s.showMenu (MenuTree.topItems s.isGui) col row .commandBar
 
 /-- The box of the rows of menu `name`, next to row `i` of the parent. It goes to the right of the
 parent, or to its left when the right side goes off the screen. Its first row is on the row of the

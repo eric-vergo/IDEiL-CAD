@@ -161,6 +161,8 @@ def actionsOf (s : State) (l : Layout) (strips : Thunk (Array PxTabs.Strip))
         l.px.bind fun p => (PxPanel.more? s p l).bind fun (b, _) =>
           if b.contains x y then some (.cmd .panelTabsMore) else none },
     { surface := .ribbon, action? := fun x y => (PxRibbon.actionAt? s l x y).map .cmd },
+    { surface := .canvas, action? := fun x y =>  -- the first solids of an empty part
+        (PxBegin.actionAt? s l x y).map .cmd },
     { surface := .side, action? := fun x y =>
         (PxSide.actionAt? s x y (gitPt ()) l).map fun
           | .cmd c => .cmd c | .pressPt a b => .pressPt a b | .pressCell c r => .pressCell c r }]

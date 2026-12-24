@@ -2,6 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
+import Ideil.Core.CadOps
 import Ideil.Lang.Lex
 import Ideil.UI.CadSelect
 import Ideil.UI.Form.TextField
@@ -143,6 +144,8 @@ inductive FieldKind
   | check
   /-- A name for a new definition (`Value.text`). -/
   | name
+  /-- A term of Lean that the document computes, shown as its text (`Value.text`). -/
+  | term
   /-- Things picked (`Value.picks`): at least `least`, at most `most`. `offers` are shown as buttons
   under the box, such as the base planes. -/
   | pick (what : PickKind) (least : Nat := 1) (most : Option Nat := none)
@@ -288,6 +291,10 @@ def above0 (id : String) (vs : Values) : Option String :=
   | some x => if x > 0 then none else some "This must be above 0."
   | none => none
 
+/-- What is wrong with `t` as a term of Lean on one line, as far as the text alone shows it. -/
+def termProblem? (t : String) : Option String :=
+  (Core.Cad.textRefusal? t).map fun why => s!"This cannot be written into the code: {why}."
+
 /-! ## Names -/
 
 /-- What is wrong with `t` as the name of a new definition, `taken` being the names in use. -/
@@ -318,6 +325,10 @@ def PickKind.word (k : PickKind) (n : Nat := 1) : String :=
 /-- `2 edges`, `one edge`. -/
 def PickKind.count (k : PickKind) (n : Nat) : String :=
   s!"{if n == 1 then "one" else toString n} {k.word n}"
+
+/-- The feature, sketch or offer called `name` as a thing picked. -/
+def named (kind : PickKind) (name : String) : Picked :=
+  { kind, names := #[#[name]], label := name, decl := name }
 
 /-- Where a thing of the kind is picked. -/
 def PickKind.where_ : PickKind → String
@@ -450,6 +461,12 @@ structure Form where
   marked : Option Nat := none
   /-- After Apply: the next change of the document is the form's own, so `srcGen` follows it. -/
   renew : Bool := false
+  /-- The values that the form opened with. When the text changes, a value that is still the same
+  takes the new one of the text. -/
+  base : Form.Values := #[]
+  /-- The number of the change of the document that OK asked for (`Cad.Writing.serial`), and `true`
+  for Apply. The form closes when the change is made, and stays when it is refused. -/
+  writing? : Option (Nat × Bool) := none
 deriving Inhabited
 
 namespace Form
@@ -488,6 +505,10 @@ private def troubleOf (taken : Array String) (vs : Values) (i : Nat) (d : Field)
       if d.optional then none else
         some { field := i, say := s!"{d.label}: write a name.", missing := true }
     else (nameProblem? taken t.text).elim checked fun say => some { field := i, say }
+  | .term, .text t =>
+    if t.text.trimAscii.isEmpty then
+      some { field := i, say := s!"{d.label}: write its value.", missing := true }
+    else (termProblem? t.text).elim checked fun say => some { field := i, say }
   | .pick what least most _, .picks ps =>
     if ps.size < least then
       some { field := i, say := askPick what least most ps.size, missing := true }
@@ -639,6 +660,7 @@ def start (spec : Spec) (src : System.FilePath) (preset : Values := #[])
     (taken : Array String := #[]) : Form :=
   let entries := spec.fields.map fun d => .of ((preset.get? d.id).getD d.init)
   let f : Form := { spec, entries, src, srcGen, target?, taken }
+  let f := { f with base := f.values }
   let f := { f with live := f.openPick? <|> f.emptyPick? }
   let isNumber : Spot → Bool
     | .at i _ => match f.kindAt? i with
