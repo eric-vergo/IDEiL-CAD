@@ -338,7 +338,8 @@ short label, then the status and the worker's words when they say more than that
 shown. A part without a solid has none, because the picture says how to begin (`beginLines`). -/
 def layoutTexts (p : Cad.Pane) : Array (String × Nat) :=
   if !(beginLines p).isEmpty then #[] else
-  let worker := if (failedWords p).isEmpty && p.shownScene?.all (·.scene.deviation > 0) then none else workerText? p
+  let quiet := (failedWords p).isEmpty && p.shownScene?.all (·.scene.deviation > 0)
+  let worker := if quiet then none else workerText? p
   #[(shortLabel p, 0)] ++ (if plainly p then #[] else #[(statusText p, 1)]) ++
     (worker.map (·, 2)).toArray
 
