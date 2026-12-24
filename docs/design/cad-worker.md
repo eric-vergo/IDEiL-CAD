@@ -226,6 +226,16 @@ trust now refuses, and so ends its worker, also one that is still starting ("Clo
 above). A quit closes every session and removes the folder of the
 files (`CadWorker.closeAll`).
 
+## The worker of a preview
+
+The preview of an operation has a session of its own (`Ideil.UI.App.CadPreview.sync`), the same as
+that of a CAD view: the same gate before the start and before each text, the same evaluation, and the
+same checks of what it answers. `stopRefused` and `closeAll` end it like the others. The app has at
+most one. It opens with the form, ends with it, and does nothing but previews, so a value that is
+typed anew never ends the worker of the document. A request about an older value gets 400 ms to end by
+itself before `Session.update` ends the worker for it (`Cad.Trial.graceMs`). See
+`docs/design/form.md`, "The preview".
+
 ## The files
 
 The folder and the names follow `docs/design/cad-scene-format.md` ("Where the files live"): the

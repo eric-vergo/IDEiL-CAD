@@ -4,6 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (O
 -/
 import Ideil.UI.RunImage
 import Ideil.UI.RunMarkdown
+import Ideil.UI.CadDrawn
 import Ideil.UI.RunCadSelect
 import Ideil.UI.RunFold
 import Ideil.UI.RunWebTab
@@ -694,7 +695,7 @@ points (`RunCad.squarePt`) when the pass drew the scene shown (its path names th
 draw makes a new frame), else the texture of the CPU's picture on the picture's square
 (`Cad.Pane.geom`) when a picture of the solid shown along the camera's direction is there. -/
 def cadImages (s : State) (l : Layout) : Array ImageDraw := Id.run do
-  let p := s.cur.cad
+  let p := s.cadDrawn s.cur.cad
   if let some n := p.gpuShown? then
     let some g := RunCad.geom? l p | return #[]
     let (x, y, side) := RunCad.squarePt g
@@ -809,7 +810,12 @@ def drawCad (scr : Screen) (s : State) (l : Layout) : Screen := Id.run do
   if a.h ≥ RunCad.topRows + RunCad.infoRows + extra then
     let y := a.y + a.h - RunCad.infoRows - extra
     let warn := p.outOfDate || p.restricted.isSome
-    for ((t, k), i) in (RunCad.infoLines p w).zipIdx do
+    let lines := match s.trialShown? p with
+      | some r =>
+        let texts := #[(RunCadPreview.labelText, 0), (RunCadPreview.statusText r, 1)]
+        RunCad.wrapLines texts w extra
+      | none => RunCad.infoLines p w
+    for ((t, k), i) in lines.zipIdx do
       let st := if k == 1 then
           (if warn then { (th.diag .warning) with bg } else { th.editor with bg })
         else { th.dim with bg }

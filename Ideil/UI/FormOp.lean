@@ -117,6 +117,6 @@ def State.openOperation (s : State) (id : String) : State × Array Cmd :=
   match Cad.Ops.find? id, src? with
   | none, _ => s.say s!"There is no operation {id}"
   | _, none => s.say "Open a document or its CAD view first"
-  | some o, some src => s.openForm (Form.ofOp o) src
+  | some o, some src => s.openForm (Form.ofOp o (previews := true)) src
 
 end Ideil.UI

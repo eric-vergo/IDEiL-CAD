@@ -606,6 +606,13 @@ that explains it. These are the modules of IDEiL:
   keys and picks, the form of an entry of the table of operations, and the place where its answer
   arrives. A form writes nothing to the document.
 
+: {api}`Ideil.UI.CadPreview`, {api}`Ideil.UI.RunCadPreview`, {api}`Ideil.UI.FormEdit`,
+  {api}`Ideil.UI.CadDiff`, {api}`Ideil.UI.CadDrawn`, {api}`Ideil.UI.PxCadPreview`
+
+  The preview of the open form in the picture: how far it is, its course from the values of the form
+  to a scene, the change of the features that OK and the preview ask for, what differs from the scene
+  of the document, the pane that is drawn, and the label over the picture.
+
 : {api}`Ideil.UI.CadLayer`, {api}`Ideil.UI.CadInput`, {api}`Ideil.UI.RunCadCamera`,
   {api}`Ideil.UI.RunCadSelect`, {api}`Ideil.UI.Ring`, {api}`Ideil.UI.RingSets`,
   {api}`Ideil.UI.RingIcons`, {api}`Ideil.UI.RunRing`

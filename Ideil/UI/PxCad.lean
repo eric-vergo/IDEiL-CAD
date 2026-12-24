@@ -5,6 +5,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 import Ideil.UI.PxCadSelect
 import Ideil.UI.PxForm
 import Ideil.UI.PxRing
+import Ideil.UI.PxCadPreview
 import Ideil.UI.PxSketch
 import Ideil.UI.View
 
@@ -53,7 +54,8 @@ for another tab kind, under the key reference, and without pixel chrome. -/
 def groupOps (s : State) (l : Layout) : Array ChromeOp :=
   if !RunCad.drawsPixels s l then #[] else
   match RunCad.geom? l s.cur.cad with
-  | some g => overlay s.cur.cad g s.theme.editor.fg ++ PxCadSelect.ops s l ++ PxSketch.ops s l
+  | some g => overlay s.cur.cad g s.theme.editor.fg ++ PxCadSelect.ops s l ++
+      PxCadPreview.ops s l g ++ PxSketch.ops s l
   | none => #[]
 
 /-- How to begin a part (`RunCad.beginLines`), in the middle of the picture of the CAD layout: the
@@ -120,7 +122,8 @@ for another tab kind, under the key reference, and without pixel chrome. -/
 def gpuGroup (s : State) (l : Layout) : Option GpuView := do
   if !RunCad.drawsPixels s l then none
   let src ← s.cur.kind.cadSrc?
-  let p := s.cur.cad
+  let tried? := s.trialShown? s.cur.cad
+  let p := s.cadDrawn s.cur.cad
   if s.cur.uid == 0 || !p.gpuWanted then none
   let scene ← p.meshScene?
   let g ← RunCad.geom? l p
@@ -128,7 +131,7 @@ def gpuGroup (s : State) (l : Layout) : Option GpuView := do
   if side == 0 then none
   return { src, uid := s.cur.uid, scene, camera := p.camera, x, y, side, stale := p.outOfDate,
            clear := s.theme.editor.bg, edge := s.theme.editor.fg,
-           marks := p.sel.marks }
+           marks := (tried?.map (·.marks)).getD p.sel.marks }
 
 /-- The CAD views of both editor groups that the 3D pass is to draw in the frame of `s`. The work
 is constant for each view: nothing here reads the scene's triangles. -/

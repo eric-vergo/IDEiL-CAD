@@ -68,6 +68,9 @@ and the named targets.
 * `camera`: target, direction, up and half width of the active CAD view.
 * `cadtext`: the status row and the worker's row of that view (`RunCad.statusText`,
   `RunCad.workerText?`), joined by ` / `, or `none` without one.
+* `cadtrial`: the preview of the open form: the state line, what the picture shows of it
+  (`shown=<marks> at <divisions>`, `shown=none`), and the milliseconds from the last change of a
+  value to each step (`Ideil.UI.Cad.Trial.stepsText`); `none` without one.
 * `imagesource`: the lines under the picture of the active image tab, as it draws them
   (`State.imageLines`: the lines of the standing that the file records, then those of the source
   line), joined by ` / `. It is `none` without a record, or on a different tab.
@@ -336,6 +339,12 @@ def value (s : State) (scr : Screen) (key : String) : String :=
     match (s.allDocs.filter (·.kind.isCad))[0]? with
     | none => "none"
     | some d => " / ".intercalate ([RunCad.statusText d.cad] ++ (RunCad.workerText? d.cad).toList)
+  | ["cadtrial"] =>
+    match s.trial?, s.form? with
+    | some t, some f =>
+      let shown := (t.shown?.map fun r => s!"{r.marks.size} at {r.scene.divisions}").getD "none"
+      s!"{f.status.say} / shown={shown} / {t.stepsText}"
+    | _, _ => "none"
   | ["imagesource"] => match s.cur.kind with  -- the image tab's lines (`State.imageLines`)
     | .image info =>
       let ls := s.imageLines (layout s)

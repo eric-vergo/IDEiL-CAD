@@ -1,0 +1,65 @@
+# The preview of a CAD operation (tests/gui/app-flows.sh flow cad-preview), the engine on: the form of a cylinder cut
+# out of a bracket shows the hole in the picture before OK, a new radius shows a new hole, a radius that leancad refuses
+# is said and leaves the picture of the document, a join is shown as added, Esc brings the picture of the document back.
+# The document is never written.
+resize 1500 900 pt
+wait 800
+expect tab = Bracket.lean
+menu View CAD: Open CAD View to the Side
+expect kind = cad
+expect 240000 cadtext ~ drawn by the GPU's 3D pass
+expect 60000 cad ~ stale=false
+operation cylinder
+expect 90000 cadtrial ~ shown=
+expect 90000 cadtrial ~ Preview. Nothing is written yet.
+wait 1500
+shot cad_preview_new.png
+mouse click @form.field:p.0
+key C-a
+type 2
+key Tab
+type 1
+key Tab
+type -1
+key Tab
+type 2
+key Tab
+type 1
+key Tab
+type 3
+key Tab
+type 1/4
+mouse click @form.choice:result
+mouse click @form.option:result.cut
+wait 300
+mouse press @tile:editor by 170 -35
+mouse release @tile:editor by 170 -35
+expect targets ~ form.drop:input.0
+expect 60000 cadtrial ~ settled=
+expect cadtrial ~ Preview. Nothing is written yet.
+expect cadtrial !~ shown=none
+wait 1000
+shot cad_preview_cut.png
+expect dirty = false
+probe cadtrial
+mouse click @form.field:r
+key C-a
+type 1/2
+expect 5000 cadtrial ~ shown=none
+expect 60000 cadtrial ~ settled=
+probe cadtrial
+wait 1000
+shot cad_preview_larger.png
+mouse click @form.choice:result
+mouse click @form.option:result.join
+expect 60000 cadtrial ~ settled=
+probe cadtrial
+wait 1000
+shot cad_preview_join.png
+key Esc
+expect cadtrial = none
+expect cadtext ~ drawn by the GPU's 3D pass
+wait 600
+shot cad_preview_gone.png
+expect dirty = false
+quit

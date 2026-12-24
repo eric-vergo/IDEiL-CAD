@@ -282,7 +282,8 @@ def step (b : Backend) (held : Held) (st : State) (l : Layout) : IO (State × He
   if views.isEmpty && held.views.isEmpty then return (st, held)
   let live := st.allDocs.filterMap fun d =>
     if d.kind.isCad && d.uid != 0 then
-      let key := if d.cad.gpuWanted then d.cad.meshScene?.map (meshKey d.uid ·.id) else none
+      let p := st.cadDrawn d.cad
+      let key := if p.gpuWanted then p.meshScene?.map (meshKey d.uid ·.id) else none
       some (d.uid, key)
     else none
   let mut held ← releaseStale b held live
