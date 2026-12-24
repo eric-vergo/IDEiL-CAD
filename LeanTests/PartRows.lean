@@ -159,7 +159,8 @@ run_cmd do
 /-- The checks of the states. -/
 def run (check : Check) : IO Unit := do
   -- states never outlive their text
-  let a : Ideil.Core.Cad.Feature := { decl := `a, name := "a", kind := .solid, span := ⟨⟨0, 0⟩, ⟨0, 10⟩⟩ }
+  let a : Ideil.Core.Cad.Feature :=
+    { decl := `a, name := "a", kind := .solid, span := ⟨⟨0, 0⟩, ⟨0, 10⟩⟩ }
   let p : Cad.Parts := { list? := some { version := 1, features := #[a] } }
   let p := p.withState 1 `a (.built .exact #[])
   check "part rows: a state is of one version"

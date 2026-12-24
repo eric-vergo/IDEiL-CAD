@@ -50,8 +50,8 @@ private def isWritten (t : String) : Bool :=
     | c :: rest => c.isAlpha && rest.all fun c => c.isAlphanum || c == '_' || c == '\''
 
 /-- The name by which the document of `p` can speak of the solid or sketch `decl`, or why it has
-none. The definition that a `#cad` or `#sketch` command makes has a name of the command's own, so the name
-is read from the command: `plate` in `#cad plate`. -/
+none. The definition that a `#cad` or `#sketch` command makes has a name of the command's own, so the
+name is read from the command: `plate` in `#cad plate`. -/
 def writtenName (p : Cad.Pane) (decl : Lean.Name) : Except String String := do
   let own := toString decl
   let line? := (p.solids.find? (·.decl == decl)).bind (·.line?)
