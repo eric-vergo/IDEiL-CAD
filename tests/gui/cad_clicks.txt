@@ -29,6 +29,7 @@ shot cad_clicks_block.png
 mouse click @ribbon.cadCylinder
 expect 60000 targets ~ form.ok
 mouse click @form.choice:result
+expect targets ~ form.option:result.cut
 mouse click @form.option:result.cut
 mouse click @form.field:name
 key C-a

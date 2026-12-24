@@ -324,6 +324,27 @@ private def partShown (s : State) : State := Id.run do
     return s
   return s.cadShowPart src (some f.decl)
 
+/-- The form `f` of a new feature after a change of the text to the features `fs`: when its name is in
+use now (as after Apply), it gets a free one and goes after the selected row, and the features that
+it has not picked are those of a new form. -/
+private def formRenewed (s : State) (f : Form) (fs : Features) (gen? : Option (Nat × Nat)) :
+    Form := Id.run do
+  let taken := FormEdit.taken fs
+  let f := { f with srcGen := gen?, taken }
+  let name := f.values.text FormEdit.nameId
+  let some o := Cad.Ops.find? f.spec.op | return f
+  if !taken.contains name then return f
+  let (spec, first, _) := newForm fs o (s.featureAimed? fs)
+  let own := #[FormEdit.nameId, FormEdit.afterId]
+  let values := f.values.map fun (id, v) =>
+    let init := (spec.fields.find? (·.id == id)).map (·.init)
+    if own.contains id then (id, init.getD v) else match v with
+    | .picks #[] => (id, (first.get? id).getD v)
+    | _ => (id, v)
+  let g := Form.start spec f.src values gen? none taken
+  return { g with focused := f.focused, focus := f.focus, live := f.live, scroll := f.scroll,
+                  gen := f.gen + 1, reveal := false }
+
 /-- The open form after a change of its document that it did not make: it takes the new values of
 the feature that it edits, and keeps those that the user has changed. When the feature is gone, or
 has another operation now, the form closes. -/
@@ -335,7 +356,7 @@ private def formRefresh (s : State) : State × Array Cmd := Id.run do
   if gen? == f.srcGen then return (s, #[])
   let some fs := s.cadFeaturesNow? f.src | return (s, #[])
   let some target := f.target?
-    | return ({ s with form? := some { f with srcGen := gen?, taken := FormEdit.taken fs } }, #[])
+    | return ({ s with form? := some (s.formRenewed f fs gen?) }, #[.redraw])
   let close (why : String) : State × Array Cmd := s.closeForm.say s!"The form was closed: {why}"
   let some x := fs.features.find? (·.decl.toString == target)
     | return close s!"{target} is no longer in the text"

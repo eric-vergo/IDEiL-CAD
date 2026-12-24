@@ -37,7 +37,10 @@ def press (name : String) (clicks : Nat := 1) : T Unit := do
   let some (_, r) := (PxTargets.targets (← get).st).find? (·.1 == name)
     | throw (IO.userError s!"no {name}: {(PxTargets.targets (← get).st).map (·.1)} \
         {(← get).st.message}")
-  let m := PaneScroll.at_ (← get).st .press (r.x + r.w / 2) (r.y + r.h / 2)
+  let (x, y) := (r.x + r.w / 2, r.y + r.h / 2)
+  -- (the shell runs the command of a button of the ribbon or of the empty picture)
+  if let some (.cmd c) := (VM.Hit.Map.of (← get).st).actionAt? x y then return ← command c
+  let m := PaneScroll.at_ (← get).st .press x y
   for k in [1:clicks + 1] do
     send (.mouse { m with clicks := k })
     send (.mouse { m with kind := .release, clicks := k })
@@ -113,12 +116,29 @@ def failures (env : Environment) : IO (Array String) := do
         (← selected) == (name, false) && (← get).st.form?.isNone)
       texts := texts.push (← text)
     check "the command shows the last one" (has (← text) "#cad rim")
+    -- a form with an Apply button stays, for one more
+    command (.cadOperation "ball")
+    modify fun w => { w with st := w.st.modifyForm fun f =>
+      { f with spec := { f.spec with apply := true } } }
+    fill "name" (.text "eye")
+    press "form.apply"
+    rest
+    check "Apply writes and keeps the form, with a free name and the new feature to join to"
+      (has (← text) "def eye : Res Solid" && (← field "name") == "ball1" &&
+        (← field "input") == "eye")
+    press "form.cancel"
+    onText
+    command .undo
+    rest
+    check "and is one undo too" ((← text) == texts.back!)
+    clickRow "rim"
+    clickRow "rim"
     -- a dimension, by a double click on the row
     press "row:base" 2
     check "a double click opens the form with the values of the text"
       ((← form).spec.title == "Block base" && (← form).target? == some "base")
     check "and leaves the row closed" ((← selected) == ("base", false))
-    let some (id, _) := (← form).values.find? fun (_, v) => v matches .vector _
+    let some (id, _) := (← form).values.find? fun (_, v) => (v matches .vector _)
       | throw (IO.userError "no point in the form")
     fill id (.vector #["50", "20", "10"])
     ok

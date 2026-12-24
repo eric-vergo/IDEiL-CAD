@@ -139,8 +139,9 @@ private def dropWriting (s : State) (f : Form) : State :=
     if p.writing?.any (·.serial == n) then { p with writing? := none } else p
 
 /-- `s` after an answer of its form that is done with: the form closes, or with `again` (Apply)
-stays with its values and without the things picked. -/
-private def formDone (s : State) (again : Bool) : State :=
+stays with its values and without the things picked. `renew`: the next change of the document is the
+form's own. -/
+private def formDone (s : State) (again : Bool) (renew : Bool := true) : State :=
   match s.form? with
   | none => s
   | some f =>
@@ -149,7 +150,7 @@ private def formDone (s : State) (again : Bool) : State :=
       | (id, .picks _) => (id, Form.Value.picks #[])
       | x => x
     let g := Form.start f.spec f.src values f.srcGen f.target? f.taken
-    { s with form? := some { g with renew := true, gen := f.gen + 1 } }
+    { s with form? := some { g with renew, gen := f.gen + 1 } }
 
 /-- The form `f` of `s` cancelled. A change that it asked for and that is not made yet is dropped.
 -/
@@ -489,7 +490,8 @@ private def formWritten (s : State) : State := Id.run do
   | some { serial, result } =>
     if serial != n then return stay lostText
     match result with
-    | .ok _ => return s.formDone again
+    -- (the features are read again: `State.partFollow` gives the form a free name and new picks)
+    | .ok _ => return s.formDone again (renew := false)
     | .error why => return stay why
   | none => return stay lostText
 
