@@ -168,6 +168,8 @@ inductive Surface
   | library
   /-- The body of a dialog that is taller than its box (`PxDialog.scrollMax`). -/
   | dialog
+  /-- The fields of the form of an operation (points). -/
+  | form
 deriving BEq, Repr, Inhabited
 
 /-! ### The classifier -/

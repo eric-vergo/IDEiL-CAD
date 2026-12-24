@@ -119,6 +119,7 @@ def layersOf (s : State) (l : Layout) (p : PxLayout) (strips : Thunk (Array PxTa
       { surface := .pick,
         answer := fun x y strict => answerOf (PxPick.cellAt? s x y (plain x y strict) l pick) }
   if let some ly := find.bind fun (vm, hs) => PxFind.layer vm l hs then out := out.push ly
+  if let some ly := PxForm.layer? s l then out := out.push ly
   -- the hover and the suggest widget (over the editor's cells)
   out := out.push
     (cells .hover fun x y => PxHover.cellAt? s x y (p.cellAt? ts x y false) l hover.get.1

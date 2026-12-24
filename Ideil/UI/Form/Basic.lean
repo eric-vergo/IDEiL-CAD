@@ -147,6 +147,8 @@ structure Field where
   kind : FieldKind
   /-- Its value when the form opens. -/
   init : Value
+  /-- True when a number or a name may be left empty. -/
+  optional : Bool := false
   /-- A sentence on a limit, always shown under the field; empty for none. -/
   note : String := ""
   /-- What is wrong with the value, in a sentence. It is asked only while the value is well formed
@@ -431,6 +433,10 @@ structure Form where
   middle? : Option (Nat × Nat) := none
   /-- The last key or click may have moved the caret or the focus: they are brought into view. -/
   reveal : Bool := true
+  /-- The generation of the values whose picks are marked in the picture. -/
+  marked : Option Nat := none
+  /-- After Apply: the next change of the document is the form's own, so `srcGen` follows it. -/
+  renew : Bool := false
 deriving Inhabited
 
 namespace Form
@@ -452,7 +458,7 @@ private def troubleOf (taken : Array String) (vs : Values) (i : Nat) (d : Field)
   match d.kind, e with
   | .number _, .text t =>
     if t.text.trimAscii.isEmpty then
-      some { field := i, say := s!"{d.label}: write a number, such as 3/8.", missing := true }
+      if d.optional then none else some { field := i, say := s!"{d.label}: write a number, such as 3/8.", missing := true }
     else (numberProblem? t.text).elim checked fun say => some { field := i, say }
   | .vector parts _, .vector ts =>
     let bad := ts.mapIdx fun k t =>
@@ -464,7 +470,7 @@ private def troubleOf (taken : Array String) (vs : Values) (i : Nat) (d : Field)
     (bad.findSome? id).orElse fun _ => checked
   | .name, .text t =>
     if t.text.isEmpty then
-      some { field := i, say := s!"{d.label}: write a name.", missing := true }
+      if d.optional then none else some { field := i, say := s!"{d.label}: write a name.", missing := true }
     else (nameProblem? taken t.text).elim checked fun say => some { field := i, say }
   | .pick what least most _, .picks ps =>
     if ps.size < least then

@@ -144,6 +144,9 @@ def shapeAt (s : State) (col row : Nat) (pt? : Option (Nat × Nat) := none) : Cu
   | none =>
   -- dialog buttons, [×], popups, find bar buttons
   if let some h := s.overlayPointer? col row then (if h then .pointingHand else .default) else
+  -- the form of an operation: the I-beam over its texts
+  if let some t := pt?.bind fun (x, y) => PxForm.overText? s x y then
+    (if t then .ibeam else .default) else
   -- scrollbar thumbs, gutter marks, ‹ ›, panel header buttons
   if let some h := s.barsPointer? col row then (if h then .pointingHand else .default) else
   if ThemeEditor.clickable s col row then .pointingHand else

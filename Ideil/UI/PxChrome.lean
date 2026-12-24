@@ -13,6 +13,7 @@ import Ideil.UI.PxScroll
 import Ideil.UI.PxPick
 import Ideil.UI.PxMenu
 import Ideil.UI.PxFind
+import Ideil.UI.PxForm
 import Ideil.UI.PxTitle
 import Ideil.UI.PxTrust
 import Ideil.UI.PxDialog
@@ -282,7 +283,7 @@ def ops (s : State) (l : Layout := layout s) : Array ChromeOp :=
 /-- The boxes of the pixel overlays (find widget, toast, quick pick, menus, dialog). A native web
 view gets a hole there (`Backend.webViewHoles`), so a page never hides an overlay. -/
 def overlayRects (s : State) (l : Layout := layout s) : Array PxRect :=
-  ((PxFind.frame? s l).bind (·.2.get? .box)).toArray ++ (PxDialog.toasts s l).map (·.box) ++
+  ((PxFind.frame? s l).bind (·.2.get? .box)).toArray ++ PxForm.boxes s l ++ (PxDialog.toasts s l).map (·.box) ++
   (PxPick.geo? s l).toArray.map (·.box) ++ (PxMenu.boxes s l).map (·.box) ++
     (PxDialog.geo? s l).toArray.map (·.box) ++
   PxHover.boxes s l ++ ((PxHelp.frame? s l).bind (·.2.get? .box)).toArray
@@ -290,6 +291,7 @@ def overlayRects (s : State) (l : Layout := layout s) : Array PxRect :=
 /-- The overlays in pixels, over all other items. These are hovers, the find widget, the toasts, the
 quick pick, the context menus, the dialog and the key reference. -/
 def overlayOps (s : State) (l : Layout := layout s) : Array ChromeOp :=
+  ((PxForm.frame? s l).map (PxForm.ops s)).getD #[] ++
   PxHover.ops s l ++ ((PxFind.frame? s l).map fun (vm, hs) => PxFind.ops vm s hs).getD #[] ++
   PxDialog.toastOps s l ++ PxPick.ops s l ++ PxMenu.ops s l ++ PxDialog.dialogOps s l ++
   ((PxHelp.frame? s l).map fun (vm, hs) => PxHelp.ops vm s hs).getD #[]
@@ -297,7 +299,8 @@ def overlayOps (s : State) (l : Layout := layout s) : Array ChromeOp :=
 /-- The text cursor of a pixel input, if one has it. The input is the quick pick, the inline name
 input of the tree, or the field of the find widget. -/
 def cursor? (s : State) (l : Layout := layout s) : Option (Nat × Nat) :=
-  ((PxPick.cursor? s l).orElse fun _ => PxSide.inputCursor? s l).orElse fun _ =>
+  (((PxPick.cursor? s l).orElse fun _ => PxSide.inputCursor? s l).orElse fun _ =>
+    PxForm.caret? s l).orElse fun _ =>
     (PxFind.frame? s l).bind fun (vm, hs) => PxFind.cursor? vm s hs
 
 /-- The caret of a UI input. It is 1 point wide, as in the browser, in `input.foreground` (the caret

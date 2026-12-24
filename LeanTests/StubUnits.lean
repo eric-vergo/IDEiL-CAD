@@ -22,6 +22,7 @@ import LeanTests.CadKernel
 import LeanTests.CadLoad
 import LeanTests.CadMesh
 import LeanTests.CadPick
+import LeanTests.CadForm
 import LeanTests.CadPointer
 import LeanTests.CadScene
 import LeanTests.CadSelect
@@ -584,6 +585,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.CadPick.run ck  -- the part under the pointer: a cube by hand, edges, the box tree
   LeanTests.CadSelect.run ck  -- a selected part after an edit: followed or given up
   LeanTests.CadPointer.run ck  -- mouse and trackpad in the CAD view; the selection and its source
+  LeanTests.CadForm.run ck  -- the form of an operation: keys, pointer and picks
   LeanTests.CadInput.run ck  -- the CAD view's camera, layers, colours and worker messages
   LeanTests.CadFrame.run ck  -- a CAD picture's frame against its pixels; a refused solid
   LeanTests.BundledLibs.run ck  -- the libraries that come with the app: list, folders, rules
