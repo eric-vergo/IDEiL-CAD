@@ -618,6 +618,11 @@ that explains it. These are the modules of IDEiL:
   source text that made each face. The colors of the parts. The order of coarse and settled scenes.
   The marked faces over a picture of the CPU. The names of the parts in words.
 
+: {api}`Ideil.UI.CadBodies`, {api}`Ideil.UI.CadBodyColor`, {api}`Ideil.UI.RunCadBodies`
+
+  The bodies of a part. The bodies that the view hides, and their rows for a list. The colors in the
+  text of the `#cad` command, read and written. The commands that show, hide and color a body.
+
 : {api}`Ideil.UI.Form.Basic`, {api}`Ideil.UI.Form.TextField`, {api}`Ideil.UI.Form.Geo`
 
   The form of an operation as a value: its fields, their values and checks, the text of one field,

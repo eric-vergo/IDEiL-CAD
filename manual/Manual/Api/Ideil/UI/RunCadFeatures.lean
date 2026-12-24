@@ -40,8 +40,6 @@ tag := "api-Ideil.UI.RunCadFeatures-defs"
 
 {apiDecl Ideil.UI.State.cadFeatureState}
 
-{apiDecl Ideil.UI.State.cadRows}
-
 {apiDecl Ideil.UI.State.cadWantStates}
 
 {apiDecl Ideil.UI.State.cadFeaturedMsg}
