@@ -56,6 +56,9 @@ inductive FieldKind where
   | check
   /-- The name of a definition. -/
   | name
+  /-- A term that the document computes, as its text. No entry of the table has it: a form shows an
+  argument so when its own field cannot hold it (`Op.withTerms`). -/
+  | term
   /-- A feature of the file; several with `many`. -/
   | feature (many : Bool := false)
   /-- A body of a part that has several; several bodies with `many`. -/
@@ -441,6 +444,11 @@ namespace Op
 /-- The values of a new form of the operation. -/
 def defaults (o : Op) : Array (String × Value) :=
   o.fields.filterMap fun f => f.default?.map (f.id, ·)
+
+/-- The operation with the fields `ids` shown as the text of their terms. -/
+def withTerms (o : Op) (ids : Array String) : Op :=
+  { o with fields := o.fields.map fun f =>
+      if ids.contains f.id then { f with kind := .term, check := .given, note := "" } else f }
 
 /-- What is wrong with the values `vs`, field by field, as far as it shows without the worker. -/
 def refusals (o : Op) (vs : Array (String × Value)) : Array (String × String) :=

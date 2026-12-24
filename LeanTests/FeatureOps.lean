@@ -1,0 +1,219 @@
+/-
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+-/
+import Ideil.UI.RunFeatureOps
+import LeanTests.CadTree
+
+/-!
+# A part made by clicks alone: the ribbon, the forms, the rows and the undo
+
+Run from `LeanTests/StubUnits.lean` (alone: `IDEIL_TEST_UNITS=LeanTests.FeatureOps.run`). The first
+part runs while this module is elaborated, in the window of `LeanTests.LoftMode` with the CAD layout
+on. It begins with a part without a solid, presses buttons and rows, answers forms by the keys, and
+gives the view the answers of the worker's handlers. What it checks is the text of the document, the
+row that is selected and the picture. The second part checks keys, menus and first values in
+compiled code.
+-/
+
+namespace LeanTests.FeatureOps
+
+open Lean
+open Ideil Ideil.Core Ideil.Term Ideil.UI
+open LeanTests.Support (Check)
+open LeanTests.LoftMode (T pane text rest command within has send src)
+open LeanTests.CadTree (rows selected says clickAt clickRow)
+
+/-- A part without a solid. -/
+def empty : String := "/-!
+# A part
+-/
+
+open LeanKernel Solid
+"
+
+/-- A press of the named target. -/
+def press (name : String) (clicks : Nat := 1) : T Unit := do
+  let some (_, r) := (PxTargets.targets (← get).st).find? (·.1 == name)
+    | throw (IO.userError s!"no {name}: {(PxTargets.targets (← get).st).map (·.1)} \
+        {(← get).st.message}")
+  let (x, y) := (r.x + r.w / 2, r.y + r.h / 2)
+  -- (the shell runs the command of a button of the ribbon or of the empty picture)
+  if let some (.cmd c) := (VM.Hit.Map.of (← get).st).actionAt? x y then return ← command c
+  let m := PaneScroll.at_ (← get).st .press x y
+  for k in [1:clicks + 1] do
+    send (.mouse { m with clicks := k })
+    send (.mouse { m with kind := .release, clicks := k })
+
+/-- The open form. -/
+def form : T Form := do
+  let some f := (← get).st.form? | throw (IO.userError s!"no form: {(← get).st.message}")
+  return f
+
+/-- The text of the field `id` of the open form. -/
+def field (id : String) : T String := do
+  match (← form).values.get? id with
+  | some (.text t) | some (.choice t) => return t
+  | some (.vector ts) => return " ".intercalate ts.toList
+  | some (.picks ps) => return " ".intercalate (ps.map (·.label)).toList
+  | _ => return "?"
+
+/-- The value `v` in the field `id` of the open form. -/
+def fill (id : String) (v : Form.Value) : T Unit := do
+  discard form
+  modify fun w => { w with st := w.st.modifyForm fun f =>
+    let entries := f.entries.mapIdx fun i e =>
+      if f.spec.fields[i]?.any (·.id == id) then Form.Entry.of v else e
+    { f with entries }.changed }
+
+/-- OK in the open form, then the worker's answers. -/
+def ok : T Unit := do
+  press "form.ok"
+  rest
+
+/-- The document's text as the focused column. -/
+def onText : T Unit := do
+  if (← get).st.cur.kind != .text then
+    modify fun w => { w with st := w.st.swapped }
+
+/-- The failures of the gestures. -/
+def failures (env : Environment) : IO (Array String) := do
+  let out ← IO.mkRef #[]
+  let check (name : String) (ok : Bool) : T Unit := do
+    unless ok do out.modify (·.push s!"{name}: {(← get).st.message}; row {← selected}; form \
+      {(← get).st.form?.map fun f => (f.spec.title, f.note, f.values.map (·.1))}\n{← text}")
+  within (draws := true) (links := true) env empty do
+    modify fun w => { w with st := (w.st.switchTab 0).1 }
+    command .cadLayout
+    rest
+    -- the first solid, from the button in the empty picture
+    press "begin.cadBlock"
+    check "the button opens the form of a block, with a free name"
+      ((← form).spec.title == "Block" && (← field "name") == "block1" &&
+        (← field "result") == "new")
+    check "and writes nothing" ((← text) == empty)
+    press "form.cancel"
+    check "nor does Cancel" ((← text) == empty && (← get).st.form?.isNone)
+    press "begin.cadBlock"
+    fill "name" (.text "base")
+    ok
+    let one ← text
+    check "OK writes the solid and shows it" (has one "def base : Res Solid := " &&
+      has one "#cad base" && (← get).st.form?.isNone)
+    check "its row is selected and closed" ((← selected) == ("base", false))
+    check "the picture follows" ((← pane).shownScene?.isSome)
+    -- more features from the ribbon
+    let mut texts := #[empty, one]
+    for (id, name) in [("cylinder", "pin"), ("ball", "knob"), ("cone", "tip"), ("ring", "rim")] do
+      command (.cadOperation id)
+      check s!"{id}: the selected feature is the one to join to"
+        ((← field "result") == "join" && (← field "input") == (← selected).1)
+      if id == "cylinder" then fill "result" (.choice "cut")
+      fill "name" (.text name)
+      ok
+      check s!"{id}: written, its row selected and closed"
+        (has (← text) s!"def {name} : Res Solid" &&
+        (← selected) == (name, false) && (← get).st.form?.isNone)
+      texts := texts.push (← text)
+    check "the command shows the last one" (has (← text) "#cad rim")
+    -- a form with an Apply button stays, for one more
+    command (.cadOperation "ball")
+    modify fun w => { w with st := w.st.modifyForm fun f =>
+      { f with spec := { f.spec with apply := true } } }
+    fill "name" (.text "eye")
+    press "form.apply"
+    rest
+    check "Apply writes and keeps the form, with a free name and the new feature to join to"
+      (has (← text) "def eye : Res Solid" && (← field "name") == "ball1" &&
+        (← field "input") == "eye")
+    press "form.cancel"
+    onText
+    command .undo
+    rest
+    check "and is one undo too" ((← text) == texts.back!)
+    clickRow "rim"
+    clickRow "rim"
+    -- a dimension, by a double click on the row
+    press "row:base" 2
+    check "a double click opens the form with the values of the text"
+      ((← form).spec.title == "Block base" && (← form).target? == some "base")
+    check "and leaves the row closed" ((← selected) == ("base", false))
+    let some (id, _) := (← form).values.find? fun (_, v) => (v matches .vector _)
+      | throw (IO.userError "no point in the form")
+    fill id (.vector #["50", "20", "10"])
+    ok
+    check "OK changes the one dimension" (has (← text) "50" && (← text) != texts.back! &&
+      (← selected) == ("base", false))
+    texts := texts.push (← text)
+    -- a new name, by the key of the closed row
+    send (.key (.fn 2))
+    check "F2 asks for the name" ((← get).st.overlay matches some (.quickPick _))
+    modify fun w => { w with st := { w.st with overlay := none, pickAccepted? := some "plate" } }
+    command .cadFeatureRename
+    rest
+    check "every use has the new name" (has (← text) "def plate" && !has (← text) "base" &&
+      (← selected) == ("plate", false))
+    texts := texts.push (← text)
+    -- a name in use
+    modify fun w => { w with st := { w.st with pickAccepted? := some "pin" } }
+    command .cadFeatureRename
+    check "a name in use is refused, at the row" ((← text) == texts.back! &&
+      (← rows).any fun v => v.header.name == "plate" && !v.header.said.isEmpty)
+    -- a refusal of the writer: the leancad of the build may not be able to switch a feature off
+    command .cadFeatureSuppress
+    rest
+    if (← text) == texts.back! then
+      check "a refusal of the writer stands in the row, and nothing is written"
+        ((← rows).any fun v => v.header.name == "plate" && v.header.said.any (has · "switch"))
+    else
+      command .undo
+      rest
+    -- a feature that others use
+    onText
+    clickRow "knob"
+    clickRow "knob"
+    send (.key .delete)
+    check "Delete lists who uses the feature" (match (← get).st.overlay with
+      | some (.prompt d) => d.body.any (has · "used by tip")
+      | _ => false)
+    send (.key .enter)
+    rest
+    check "and gives them its input" (!has (← text) "knob" && has (← text) "def tip")
+    texts := texts.push (← text)
+    -- the end of the part
+    clickRow "pin"
+    clickRow "pin"
+    command .cadShowUpTo
+    rest
+    check "the picture shows the part up to a row, and the row says so"
+      ((← pane).parts.upTo? == some `pin &&
+        (← rows).any fun v => v.header.name == "pin" && !v.header.said.isEmpty)
+    command .cadShowUpTo
+    rest
+    check "again: the whole part" ((← pane).parts.upTo?.isNone && (← text) == texts.back!)
+    -- everything back, one undo a feature
+    for t in texts.pop.reverse do
+      onText
+      command .undo
+      check "one undo takes one change back" ((← text) == t)
+    check "to the empty part, byte for byte" ((← text) == empty)
+  out.get
+
+run_cmd do
+  let bad ← failures (← getEnv)
+  unless bad.isEmpty do throwError String.intercalate "\n" bad.toList
+
+/-- The checks of keys, menus and first values. -/
+def run (check : Check) : IO Unit := do
+  let ops := Core.Cad.Ops.table.map fun o => Command.cadOperation o.id
+  check "feature ops: every operation of the table is in the palette and in the Part menu"
+    (ops.all fun c => Command.all.contains c &&
+      (MenuTree.items true "Part").any fun i => i.action == .command c) ""
+  check "feature ops: the terminal has no Part menu"
+    (!(MenuTree.topItems false).any (·.title == "Part")) ""
+  check "feature ops: the keys of a closed row are not those of a text"
+    (KeyMap.lookupRow (.key .delete {}) == some .cadFeatureDelete &&
+      KeyMap.lookup .editor (.key .delete {}) != some .cadFeatureDelete &&
+      (KeyMap.guiBindingFor .cadFeatureDelete).isNone) ""
+
+end LeanTests.FeatureOps

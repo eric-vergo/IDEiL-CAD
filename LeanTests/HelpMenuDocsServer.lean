@@ -268,7 +268,7 @@ private def menus (check : Check) : IO Unit := do
   check "tree: Key Reference left the View menu"
     (!(MenuTree.entries "View").any (·.cmd == some .help)) ""
   check "bar: … Terminal, Window, Help (macOS order)"
-    ((Menu.menus.map (·.1)).toList.drop 8 == ["Terminal", "Window", "Help"])
+    ((Menu.menus.map (·.1)).toList.drop 9 == ["Terminal", "Window", "Help"])
         s!"{Menu.menus.map (·.1)}"
   let ids := Menu.flatWithMenu.zipIdx.filterMap fun ((m, e), i) =>
       if m == "Help" then some (e, i) else none

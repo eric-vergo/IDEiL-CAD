@@ -3,7 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.Core.CadOps
-import Ideil.UI.RunForm
+import Ideil.UI.Form.Basic
 
 /-!
 # The form of an operation of the table
@@ -19,7 +19,7 @@ table's own, which `Ideil.Core.Cad.Op.make` reads.
 
 namespace Ideil.UI
 
-open Ideil.Core (Cad.Op Cad.Ops.find?)
+open Ideil.Core (Cad.Op)
 
 namespace Form
 
@@ -51,12 +51,12 @@ def opValues (vs : Values) : Array (String × Core.Cad.Value) :=
   vs.map fun (id, v) => (id, opValue v)
 
 /-- A value of the table as a value of a form. The names of features come back as things picked. -/
-private def ofOpValue : Core.Cad.Value → Value
+def ofOpValue : Core.Cad.Value → Value
   | .text t => .text t
   | .triple x y z => .vector #[x, y, z]
   | .chosen id => .choice id
   | .flag on => .flag on
-  | .names ns => .picks (ns.map (RunForm.named .feature))
+  | .names ns => .picks (ns.map (named .feature))
 
 /-- The sentence `why` of the table without the label before it. -/
 private def sentence (label why : String) : String :=
@@ -70,7 +70,7 @@ private def sentence (label why : String) : String :=
 
 /-- The coordinate axes, or the coordinate planes, as things picked. -/
 private def offers (kind : PickKind) (names : Array String) : Array Picked :=
-  names.map fun n => { RunForm.named kind n with decl := "" }
+  names.map fun n => { named kind n with decl := "" }
 
 /-- The kind of a field of the table, and its value when the table gives none. -/
 private def kindOf (d : Core.Cad.Field) : FieldKind × Value :=
@@ -84,6 +84,7 @@ private def kindOf (d : Core.Cad.Field) : FieldKind × Value :=
     (.choice (os.map fun o => (o.id, o.title)), .choice ((os[0]?.map (·.id)).getD ""))
   | .check => (.check, .flag false)
   | .name => (.name, .text "")
+  | .term => (.term, .text "")
   | .feature many => pick .feature many
   | .body many => pick .body many
   | .edges => pick .edges true
@@ -109,14 +110,5 @@ def ofOp (o : Cad.Op) (previews : Bool := false) : Spec :=
     fields := o.fields.map ofOpField, previews }
 
 end Form
-
-/-- Opens the form of the operation of the table called `id` for the document of the active tab. -/
-def State.openOperation (s : State) (id : String) : State × Array Cmd :=
-  let src? := s.cur.kind.cadSrc?.orElse fun _ =>
-    if s.cur.kind == .text then some s.cur.doc.path else none
-  match Cad.Ops.find? id, src? with
-  | none, _ => s.say s!"There is no operation {id}"
-  | _, none => s.say "Open a document or its CAD view first"
-  | some o, some src => s.openForm (Form.ofOp o (previews := true)) src
 
 end Ideil.UI

@@ -30,7 +30,7 @@ import Ideil.UI.RunCadExport
 import Ideil.UI.RunCadSelect
 import Ideil.UI.RunCadFeatures
 import Ideil.UI.RunLoft
-import Ideil.UI.RunFeature
+import Ideil.UI.RunFeatureOps
 import Ideil.UI.RunRing
 import Ideil.UI.RunSketch
 import Ideil.UI.RunSplit
@@ -112,7 +112,8 @@ def handlers : List CommandHandler := [
   -- find / replace in files, Search: Run Last Search Again
   RunSearch.handle,
   RunDiff.handle,  -- diff with HEAD / another file, the Comparator audit
-  RunCadFeatures.handle,  -- the features of a part
+  RunFeatureOps.handle,  -- the features of a part: new ones, their forms, changes
+  RunCadFeatures.handle,  -- the features of a part in its picture
   inCad RunLoft.handle,  -- the kind of the loft in a CAD view (before Quick Fix)
   CodeActions.handle,  -- Quick Fix… (Alt-Enter; GUI Ctrl-. / Cmd-.)
   RunDisk.handle,  -- File: Revert File

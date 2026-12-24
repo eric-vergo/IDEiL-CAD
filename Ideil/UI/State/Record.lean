@@ -60,6 +60,9 @@ namespace Ideil.UI
 
 open Ideil.Core
 
+/-- Clicks in this many ms on the same cell count as a double or triple click. -/
+def multiClickMs : Nat := 350
+
 /-- A modal state of the editor that takes the keys before the panes. -/
 inductive Mode where
   /-- The edit mode: keys go to the focused pane or the overlay. -/
@@ -768,6 +771,16 @@ structure State where
   -- The preview of the form in the picture (`Ideil/UI/RunCadPreview.lean`)
   /-- What OK would make of the open form, and what of it the picture shows. -/
   trial? : Option Cad.Trial := none
+  -- The features of a part (`Ideil/UI/RunFeatureOps.lean`)
+  /-- A command on the features of the document that waits until its text is read. The next key or
+  press drops it. -/
+  partWait? : Option (System.FilePath × Command) := none
+  /-- A feature that was written and that the picture is to show, by its whole name, as soon as the
+  text of the document is read. -/
+  partNew? : Option (System.FilePath × String) := none
+  /-- A press on the row of a feature that opens or closes it unless a second press makes it a
+  double click: the uid of the tab, the key of the row, and the time that decides. -/
+  rowPress? : Option (Nat × String × Nat) := none
   -- The CAD layout (`Ideil/UI/RunCadLayout.lean`)
   /-- The CAD layout of the window, and the ordinary window kept while it is on. -/
   cadLayout : CadLayout := {}

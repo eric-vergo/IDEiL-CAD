@@ -54,7 +54,9 @@ private def formRoom (t : State) (l : Layout) (f : Form) : State := Id.run do
   let some c := l.px.bind (PxRows.column? t l) | return t
   let rows := t.cur.fold.rows
   if rows.isEmpty then return t
-  let own? := f.target?.bind fun d => rows.findIdx? (·.key == d)
+  -- (a row has the name that the text writes, which can be the end of the whole one)
+  let own? := f.target?.bind fun d => rows.findIdx? fun r =>
+    !r.key.isEmpty && (r.key == d || d.endsWith s!".{r.key}")
   let i := (((t.blockRow?.orElse fun _ => own?).orElse fun _ => t.selectedRow?).getD
     (rows.size - 1))
   let w := min (c.w - min c.w 12) formRowWidth
