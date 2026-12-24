@@ -13,8 +13,8 @@ them. Each new text is compared byte for byte with the text that is expected, an
 no error that the text before did not have. A change and its opposite give back the text, byte for
 byte, also in long random sequences. What the writer must leave alone, it refuses with a reason.
 
-The words `feature` and `suppressed`, and parts of several bodies, are tested with the definitions of
-leancad where the leancad of the build has them, and else with those of `words`.
+The words `feature` and `suppressed`, and parts of several bodies, are tested with the definitions
+of leancad where the leancad of the build has them, and else with those of `words`.
 -/
 
 open Lean Elab Command CadView.Cad.Write

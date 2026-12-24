@@ -48,25 +48,26 @@ and the commands are in `Ideil/UI/RunCadLayout.lean`.
 * The side bar, the panel and the infoview are hidden. **Infoview** opens beside the picture and is
   about the text. **CAD: Lean Text** gives the text half of the room.
 * `CadLayout.kept?` holds the ordinary window: its panes, their sizes in points, its groups, the
-  active tabs and the focus. Switching off gives it back. Tabs opened meanwhile stay, and closed ones
-  are gone. The session file of the folder has the ordinary window too, with `cadLayout = on` beside
-  it, so a folder opens in the layout that it had. The terminal has no such layout, and it keeps the line.
+  active tabs and the focus. Switching off gives it back. Tabs opened meanwhile stay, and closed
+  ones are gone. The session file of the folder has the ordinary window too, with `cadLayout = on`
+  beside it, so a folder opens in the layout that it had. The terminal has no such layout, and it
+  keeps the line.
 
 **The ribbon** (`Ideil/UI/Ribbon.lean`, drawn by `Ideil/UI/PxRibbon.lean`) is one row under the
 title bar. `Ribbon.Group.commands` is its table: an entry is a `Command`, with the icon and the name
 of `RingSets.face`, so that the rings, the menus, the palette and the ribbon name a command alike. A
 command that is not in the program is not in the table. An entry that needs something
-(`Ribbon.needs?`) is dimmed, and a press on it says what it needs. Entries for which there is no room
-are in the menu of the last button. Undo, redo and save act on the text while the picture has the
-focus, and the views act on the picture while the text has it (`RunCadLayout.routed`).
+(`Ribbon.needs?`) is dimmed, and a press on it says what it needs. Entries for which there is no
+room are in the menu of the last button. Undo, redo and save act on the text while the picture has
+the focus, and the views act on the picture while the text has it (`RunCadLayout.routed`).
 
 **File: New Part…** asks for a name and makes a Lean file with the import and the names that a part
 needs, open in the CAD layout. Its picture says how to begin.
 
-**File: Export STEP…** asks for a path and writes the solid shown (`Ideil/UI/RunCadExport.lean`). The
-worker makes the file and leancad reads it back (`CadView.Cad.SeveralStep.file`). Of a part of several
-bodies the file holds the bodies that the view shows, each as a solid with its name, and the message
-and the dialog say how many of them those are. The answer says "checked"
+**File: Export STEP…** asks for a path and writes the solid shown (`Ideil/UI/RunCadExport.lean`).
+The worker makes the file and leancad reads it back (`CadView.Cad.SeveralStep.file`). Of a part of
+several bodies the file holds the bodies that the view shows, each as a solid with its name, and the
+message and the dialog say how many of them those are. The answer says "checked"
 only when that comparison left nothing open. Otherwise it says "not checked", with what was left. A
 file that contradicts its solid is not written, and neither is one for a text that has changed
 since. An existing file is replaced only after a question, and only if it is still the one that the
@@ -210,6 +211,11 @@ buffers plus 8,388,608 bytes for color and depth, without allocator overhead.
 | Sponge, `spongeInBall 2` | 0.001 | 42,488 | 13.694 | 0.472 | 9,561,488 |
 
 The plate has eight faces and 16 edges. The sponge has 31 faces and 1,020 edges.
+
+`ideil-pass3d-test --measure-bodies` does the same for a cube cut into 27 bodies by six planes, 324
+triangles in all. One sample run: the scene of all bodies, 66,364 bytes, took 20 ms; the scene when
+the view has them all, 3,400 bytes, less than 0.1 ms; from the decoded scene to the mesh 0.7 ms; the
+upload with the first frame 11.4 ms; a frame while turning 0.57 ms, the mean of 600.
 
 ## Several bodies
 
@@ -412,14 +418,15 @@ pointed at orange), the same in every theme. A color is never the only sign: eac
 
 ## The features of a part, changed in the text
 
-A part is a file in which each feature is a definition. A command or a form changes the features with
-`State.writeFeature` (`Ideil/UI/RunFeature.lean`): a new feature, other arguments, another name, a
-feature deleted, a feature switched off or on (`Ideil.Core.Cad.FeatureEdit`). What an operation is, is
-an entry in the table `Ideil.Core.Cad.Ops.table`, and no operation has code of its own.
+A part is a file in which each feature is a definition. A command or a form changes the features
+with `State.writeFeature` (`Ideil/UI/RunFeature.lean`): a new feature, other arguments, another
+name, a feature deleted, a feature switched off or on (`Ideil.Core.Cad.FeatureEdit`). What an
+operation is, is an entry in the table `Ideil.Core.Cad.Ops.table`, and no operation has code of its
+own.
 
-* The CAD worker computes the edits (`Req.cadEdit`, `CadView.Cad.Write.write`), since syntax and types
-  are known there. All edits of an answer are of one version of the text and touch only the places
-  that change.
+* The CAD worker computes the edits (`Req.cadEdit`, `CadView.Cad.Write.write`), since syntax and
+  types are known there. All edits of an answer are of one version of the text and touch only the
+  places that change.
 * It rewrites only a definition without parameters whose value is one operation on earlier features.
   In code of another form it changes the arguments of the one call that is meant, and refuses the
   rest. A comment is never overwritten, and a deleted definition takes only its docstring and the
@@ -427,8 +434,8 @@ an entry in the table `Ideil.Core.Cad.Ops.table`, and no operation has code of i
 * Before it answers, it elaborates each definition that it wrote or changed, in a copy of the
   environment. What Lean does not accept is refused with Lean's words.
 * A name is changed wherever Lean resolved it, and in the names of faces and bodies that start with
-  it. If the name stands at a place that Lean did not resolve, the change is refused. Other files are
-  not looked at.
+  it. If the name stands at a place that Lean did not resolve, the change is refused. Other files
+  are not looked at.
 * The editor checks the answer (`Ideil.Core.Cad.editsRefusal?`: the old text of each edit, their
   order, their number and size) and writes it as one undo step, only into the text for which the
   change was asked. If the text changed in between, nothing is written and the view says so.

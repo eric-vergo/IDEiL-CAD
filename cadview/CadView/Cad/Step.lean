@@ -7,10 +7,10 @@ import CadView.Cad.View
 /-!
 # A solid as a STEP file
 
-`CadView.Cad.Step.file` is the STEP file of one solid of a `#cad` command, with what leancad's check of that file gave. leancad
-reads the text of the file back and compares it with the solid (`LeanKernel.Step.checked`). A file
-that contradicts its solid is refused. What the check could not decide is in the answer, and in the
-description that the file itself holds.
+`CadView.Cad.Step.file` is the STEP file of one solid of a `#cad` command, with what leancad's check
+of that file gave. leancad reads the text of the file back and compares it with the solid
+(`LeanKernel.Step.checked`). A file that contradicts its solid is refused. What the check could not
+decide is in the answer, and in the description that the file itself holds.
 
 `CadView.Cad.SeveralStep.file`, the entry point of IDEiL's CAD worker, gives it for one solid.
 -/
@@ -47,8 +47,8 @@ def ofBuilt (name : String) (b : Loft.Built) : Except String Written :=
     Measure.builtRefused
 
 /-- The STEP file of the solid of the record `r`, which `env` may evaluate
-(`CadView.Cad.View.shapeOf`), with its check, or why there is none. `name` is the name of the product
-in the file. -/
+(`CadView.Cad.View.shapeOf`), with its check, or why there is none. `name` is the name of the
+product in the file. -/
 def file (env : Environment) (opts : Options) (r : Record) (name : String) :
     Except String Written := do
   let out ← if r.loft then
