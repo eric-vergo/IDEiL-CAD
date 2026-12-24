@@ -35,13 +35,13 @@ shot cad_tree_face.png
 mouse click @row:base
 expect cadrows ~ *base (open): block
 key End
-key BackSpace
-key BackSpace
-key BackSpace
-key BackSpace
-key BackSpace
-key BackSpace
-key BackSpace
+key BS
+key BS
+key BS
+key BS
+key BS
+key BS
+key BS
 type 1))
 expect cadrows ~ base (open): block 4 × 2 × 1/2 | out of date
 expect 240000 cadrows ~ base (open): block 4 × 2 × 1 | built
