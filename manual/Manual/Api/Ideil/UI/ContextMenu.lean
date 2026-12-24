@@ -50,6 +50,8 @@ tag := "api-Ideil.UI.ContextMenu-defs"
 
 {apiDecl Ideil.UI.ContextMenu.forText}
 
+{apiDecl Ideil.UI.ContextMenu.forRow}
+
 {apiDecl Ideil.UI.ContextMenu.forCad}
 
 {apiDecl Ideil.UI.ContextMenu.treeOps}

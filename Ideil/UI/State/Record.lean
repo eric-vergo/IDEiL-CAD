@@ -2,8 +2,10 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
+import Ideil.UI.CadLayoutState
 import Ideil.UI.ContextMenu
 import Ideil.UI.Dialog
+import Ideil.UI.Form.Basic
 import Ideil.UI.PasteWarning
 import Ideil.UI.TexMath
 import Ideil.UI.HoverItems
@@ -756,6 +758,15 @@ structure State where
   /-- The ring that is open, or the press that may open one. It is not an `overlay`: the solid stays
   visible behind it. -/
   ring : Option Ring.Open := none
+  -- The form of an operation (`Ideil/UI/RunForm.lean`)
+  /-- The open form. It is not an `overlay`: the picture and the text stay live beside it. -/
+  form? : Option Form := none
+  /-- The answer of the last form that closed or was applied, until something takes it
+  (`State.formAnswered`). -/
+  formAnswer? : Option Form.Answer := none
+  -- The CAD layout (`Ideil/UI/RunCadLayout.lean`)
+  /-- The CAD layout of the window, and the ordinary window kept while it is on. -/
+  cadLayout : CadLayout := {}
 deriving Inhabited
 
 end Ideil.UI

@@ -25,9 +25,13 @@ import Ideil.UI.RunEol
 import Ideil.UI.RunMru
 import Ideil.UI.RunMarkdown
 import Ideil.UI.RunCad
+import Ideil.UI.RunCadLayout
+import Ideil.UI.RunCadExport
 import Ideil.UI.RunCadSelect
 import Ideil.UI.RunCadBodies
+import Ideil.UI.RunCadFeatures
 import Ideil.UI.RunLoft
+import Ideil.UI.RunFeature
 import Ideil.UI.RunRing
 import Ideil.UI.RunSketch
 import Ideil.UI.RunSplit
@@ -40,6 +44,7 @@ import Ideil.UI.RunTrust
 import Ideil.UI.RunDocs
 import Ideil.UI.RunScratch
 import Ideil.UI.RunDialog
+import Ideil.UI.RunFold
 import Ideil.UI.RunMouse
 import Ideil.UI.RunSorries
 import Ideil.UI.RunTexMacros
@@ -92,6 +97,7 @@ def inCad (h : CommandHandler) : CommandHandler := fun c s =>
 /-- The handlers of the command families, highest precedence first. -/
 def handlers : List CommandHandler := [
   RunPanel.handle,  -- find, panel tabs, next / previous diagnostic (before core), back / forward
+  RunFold.handle,  -- folded lines, the rows of the CAD layout
   RunEdit.handle,  -- editing operations, the abbreviation toggle
   RunInfoview.handle,  -- pin, toggle (auto-show off), the infoview's width when focused
   RunGit.handle,  -- git commands; F5 refreshes git too (before RunTree)
@@ -107,6 +113,7 @@ def handlers : List CommandHandler := [
   -- find / replace in files, Search: Run Last Search Again
   RunSearch.handle,
   RunDiff.handle,  -- diff with HEAD / another file, the Comparator audit
+  RunCadFeatures.handle,  -- the features of a part
   inCad RunLoft.handle,  -- the kind of the loft in a CAD view (before Quick Fix)
   CodeActions.handle,  -- Quick Fix… (Alt-Enter; GUI Ctrl-. / Cmd-.)
   RunDisk.handle,  -- File: Revert File
@@ -121,6 +128,8 @@ def handlers : List CommandHandler := [
   inCad RunCadSelect.handle,  -- CAD: the selection and its source
   inCad RunRing.handle,  -- CAD: the rings
   inCad RunSketch.handle,  -- CAD: sketch mode
+  RunCadExport.handle,  -- File: Export STEP…
+  RunCadLayout.handle,  -- View: CAD Layout, its ribbon, New Part
   RunSplit.handle,  -- the split editor
   RunWeb.handle,  -- Open URL in Web View, Close Web View
   -- a project without a Verso blueprint: its generated site (before the Verso blueprint's)
@@ -143,8 +152,12 @@ def handlers : List CommandHandler := [
   RunCore.handle]
 
 /-- The state after command `c`, and the effects to run. This comes from the first handler that
-makes the command, or it is the "Not available yet" status message. -/
-def run (c : Command) (s : State) : State × Array Cmd :=
+makes the command, or it is the "Not available yet" status message. In the CAD layout, the command
+acts on the column that it is for (`RunCadLayout.routed`). -/
+def run (c : Command) (s : State) : State × Array Cmd := RunCadLayout.routed c (one c) s
+where
+  /-- One command on the focused tab. -/
+  one (c : Command) (s : State) : State × Array Cmd :=
   match handlers.findSome? (· c s) with
   | some (s, cs) =>
     -- F5, a diff or an audit first re-reads the tabs whose file changed on disk

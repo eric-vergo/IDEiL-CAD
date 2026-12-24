@@ -152,6 +152,10 @@ def scrollInfo (s : State) (p : Layout.ScrollPane) : Option ScrollInfo :=
   match p with
   | .editor =>
     if l.text.isEmpty || s.cur.kind == .themeEditor then none else
+    if s.folded then
+      some { total := s.cur.fold.map.total s.buf.lineCount, visible := max 1 s.editorRows,
+             top := s.cur.topRow }
+    else
     -- math preview: block rows count (those of the lines scanned so far)
     some { total := s.buf.lineCount + s.mathRowsBefore s.buf.lineCount,
            visible := max 1 s.editorRows,
@@ -160,9 +164,9 @@ def scrollInfo (s : State) (p : Layout.ScrollPane) : Option ScrollInfo :=
     match s.otherCur? with
     | some d =>
       if l.text2.isEmpty || d.kind != .text then none else
-      some { total := d.buf.lineCount,
+      some { total := d.fold.map.total d.buf.lineCount,
              visible := max 1 (l.text2.h - (if d.kind.isMarkdown then 1 else 0)),
-             top := d.scrollLine }
+             top := d.topRow }
     | none => none
   | .tree =>
     if l.sidebar.isEmpty then none else
@@ -193,12 +197,12 @@ def scrollInfo (s : State) (p : Layout.ScrollPane) : Option ScrollInfo :=
 def setScrollTop (s : State) (p : Layout.ScrollPane) (top : Nat) : State :=
   match p with
   | .editor =>
+    if s.folded then s.scrollToRow top else
     let mx := s.buf.lineCount - min s.buf.lineCount 1
     s.setScrollLine (min (s.lineAtRow top) mx)
   | .editor2 =>  -- the other group's active tab scrolls in place (the focus stays)
-    { s with other? := s.other?.map fun g => { g with docs := g.docs.modify g.active fun d =>
-        let mx := d.buf.lineCount - min d.buf.lineCount 1
-        { d with scrollLine := min top mx, scrollSub := 0 } } }
+    { s with other? := s.other?.map fun g =>
+        { g with docs := g.docs.modify g.active fun d => d.atTopRow (min top d.lastTopRow) } }
   | .tree =>
     let l := layout s
     let vis := l.sidebar.h - min l.sidebar.h (Chrome.outlineRows s l)

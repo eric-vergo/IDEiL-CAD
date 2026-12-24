@@ -184,10 +184,17 @@ def forText (hasSel identUnder isGui writable : Bool) (quickFix : Bool := false)
     out := MenuItem.group out #[cmdItem isGui .mdPreview "Open Preview",
       cmdItem isGui .mdPreviewSide "Open Preview to the Side"]
   -- a Lean file with a `#cad` command
-  if cad then out := MenuItem.group out #[cmdItem isGui .cadViewSide "Open CAD View to the Side"]
+  if cad then out := MenuItem.group out #[cmdItem isGui .cadViewSide "Open CAD View to the Side",
+    cmdItem isGui .cadShowUpTo "Show the Part up to This Feature"]
   -- a Lean file in a workspace with a blueprint
   if reveal then out := MenuItem.group out #[cmdItem isGui .blueprintReveal "Reveal in Blueprint"]
   return MenuItem.group out #[c .selectAll]
+
+/-- The header of a row of the CAD layout: its code, then all rows. -/
+def forRow (isOpen : Bool) (isGui : Bool := true) : Array MenuItem :=
+  #[if isOpen then cmdItem isGui .fold "Close Code" else cmdItem isGui .unfold "Show Code",
+    cmdItem isGui .unfoldAll "Open All Rows", cmdItem isGui .foldAll "Close All Rows",
+    cmdItem isGui .toggleRows "Lean Text"]
 
 /-- The picture of a CAD view: what works on the part under the pointer or the selection (`part`:
 there is one), the bodies of a part of several (`bodies`), the kinds of the loft shown (`loft?`),
@@ -198,7 +205,8 @@ def forCad (part : Bool) (isGui : Bool := true) (loft? : Option Cad.LoftData := 
     (cs.filter fun (c, _) => !c.hidden).map fun (c, title) => cmdItem isGui c title
   let onPart := if part then
       rows #[(.cadRevealSource, "Reveal Source"), (.cadFitSelection, "Fit Selection"),
-        (.cadSelectNext, "Select Next Part"), (.cadClearSelection, "Clear Selection")]
+        (.cadSelectNext, "Select Next Part"), (.cadClearSelection, "Clear Selection"),
+        (.cadShowUpTo, "Show the Part up to This Feature")]
     else #[]
   let onPart := if !bodies then onPart else
     MenuItem.group onPart <|
@@ -221,7 +229,8 @@ def forCad (part : Bool) (isGui : Bool := true) (loft? : Option Cad.LoftData := 
       (rows #[(.cadIso, "Isometric View"), (.cadTop, "Top View"), (.cadBottom, "Bottom View"),
         (.cadFront, "Front View"), (.cadBack, "Back View"), (.cadLeft, "Left View"),
         (.cadRight, "Right View"), (.cadFit, "Fit View")]))
-    (rows #[(.cadSketchMode, "Sketch Mode"), (.cadRefresh, "Refresh View"),
+    (rows #[(.cadSketchMode, "Sketch Mode"), (.cadShowWhole, "Show the Whole Part"),
+      (.cadRefresh, "Refresh View"),
       (.palette, "Command Palette…")])
 
 /-- The New File…, New Folder…, Rename… and Delete… rows of the tree for `p`. `dir` is the

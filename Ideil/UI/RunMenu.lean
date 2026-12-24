@@ -9,6 +9,7 @@ import Ideil.UI.RunNav
 import Ideil.UI.RunPanel
 import Ideil.UI.RunWorkspace
 import Ideil.UI.RunTreeOps
+import Ideil.UI.RunFold
 import Ideil.UI.RunGit  -- the gutter's Revert hunk
 import Ideil.UI.MenuTree  -- the `≡` menu
 import Ideil.UI.MenuTree
@@ -26,7 +27,7 @@ opens it as `Overlay.contextMenu`.
 * An identifier under the cell (`Buffer.wordAt`, not in a comment or string) adds the navigation
   commands.
 * A file tree row, a tab, a panel row and the infoview get their own items
-  (`Ideil/UI/ContextMenu.lean`).
+  (`Ideil/UI/ContextMenu.lean`). So does the header of a row of the CAD layout.
 * `Command.contextMenu` (Shift-F10) opens the menu at the cursor cell.
 
 When the menu is open, `menuKey` takes Up, Down, Home, End, Enter (runs the row) and Esc (closes).
@@ -87,6 +88,15 @@ def textMenu (s : State) (p : Option Pos) (col row : Nat) (r : Region) : State :
     (cad := s.isGui && s.cur.lang == .lean && s.cur.kind == .text &&
       s.cur.buf.lines.any Cad.lineHasCad)) col row r
 
+/-- The menu of the header under the cell (`col`, `row`) (`textRow`: the screen row drawn under the
+pointer), or `none` when there is none. The row is selected first, and it does not open. -/
+def rowMenu? (s : State) (col row textRow : Nat) : Option State := do
+  let r := textRow - min textRow (layout s).text.y
+  let (i, .header _) ← s.rowPartAt? r | none
+  let s := { s.selectRow i with focus := .editor }
+  let isOpen := (s.cur.fold.rows[i]?.map (·.isOpen)).getD false
+  return s.showMenu (ContextMenu.forRow isOpen s.isGui) col row .text
+
 /-- A right press (or Shift-F10) at screen cell (col, row): the menu for the region there. Nothing
 opens where there is nothing to offer (the status bar, the message line, borders). In the text,
 `textRow` is the row drawn under the pointer (`State.textRowOf`, by default the cell's own
@@ -102,6 +112,7 @@ def openContextMenu (s : State) (col row : Nat) (textRow : Option Nat := none) :
             !sc.scene.bodies.isEmpty))
         col row .text
     else
+    if let some s := s.rowMenu? col row (textRow.getD row) then s else
     let r := (l.hit col row).getD .text
     let tcol := if r == .gutter then l.text.x else col
     let trow := textRow.getD row

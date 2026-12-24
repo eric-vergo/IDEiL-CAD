@@ -289,7 +289,8 @@ def runKept (check : Check) : IO Unit := do
     check s!"scroll kept (cells): a drag of {name} keeps the first shown line"
       (scrollOf c2 == scrollOf c) s!"{scrollOf c} → {scrollOf c2} drag {repr c1.drag}"
 
-/-- Check 9: every command of the command table, from the menu and from the palette. -/
+/-- Check 9: every command of the command table, from the menu and from the palette. The command
+that shows the file as rows is left out, because it changes which lines there are to scroll. -/
 def runSweep (check : Check) : IO Unit := do
   for px in [true, false] do
     let shell := if px then "pixel chrome" else "cells"
@@ -297,6 +298,7 @@ def runSweep (check : Check) : IO Unit := do
     let mut menuBad : Array String := #[]
     let mut menuLeft := 0
     for c in Command.all do
+      if c == .toggleRows then continue
       let (w1, _) := w.menuCommand c
       if leftAlone w w1 then
         menuLeft := menuLeft + 1
@@ -311,6 +313,7 @@ def runSweep (check : Check) : IO Unit := do
       for (i, _) in q.filtered do
         let some it := q.items[i]? | continue
         let .command c := it.action | continue
+        if c == .toggleRows then continue
         let some k := q.filtered.findIdx? (·.1 == i) | continue
         let p1 := { p with overlay := some (.quickPick { q with sel := k }) }
         let (w1, _) := update p1 (.key .enter {})

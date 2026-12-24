@@ -63,6 +63,9 @@ inductive AppMsg where
   /-- A command from the macOS menu bar (`IdeilGui.Menu`). The reducer first closes an open
   mode or overlay, then runs the command as a key does. -/
   | command (c : Command)
+  /-- Opens the form of the operation `id` of the table of CAD operations
+  (`State.openOperation`). -/
+  | openOperation (id : String)
   /-- The theme file was written (`Cmd.io (.saveTheme spec)`). -/
   | themeSaved (ok : Bool) (path : String := "theme.conf")
   /-- The UI config file was written (`Cmd.io (.saveConfig cfg)`). -/
@@ -334,6 +337,11 @@ inductive AppMsg where
   | cadPictured (src : System.FilePath) (sid n : Nat) (pic : Cad.Picture)
   /-- Which source text made the parts of the scene that `links` names. -/
   | cadLinked (src : System.FilePath) (sid n version : Nat) (decl : Lean.Name) (links : Cad.Links)
+  /-- The commands and the features of the document, at the version that they name. -/
+  | cadFeatured (src : System.FilePath) (sid n : Nat) (features : Ideil.Core.Cad.Features)
+  /-- What leancad gives for the feature `decl` at `version`. -/
+  | cadStated (src : System.FilePath) (sid n version : Nat) (decl : Lean.Name)
+      (built : Ideil.Core.Cad.Built)
   /-- The kinds that a loft of the document can have, at the version it names. -/
   | cadLofted (src : System.FilePath) (sid n : Nat) (loft : Cad.LoftData)
   /-- A sketch of the document at the version it names. -/
@@ -342,6 +350,10 @@ inductive AppMsg where
   in the order of `Cad.SketchData.values`), and what the solver says of them. -/
   | cadDragged (src : System.FilePath) (sid n version : Nat) (decl : Lean.Name) (serial : Nat)
       (values : Array UInt64) (note : String)
+  /-- The edits of the document that do the change number `serial` of its features. -/
+  | cadEdits (src : System.FilePath) (sid n serial : Nat) (edits : Ideil.Core.Cad.FeatureEdits)
+  /-- What became of the STEP file for `path` that the view asked for. -/
+  | cadStepped (src : System.FilePath) (sid n : Nat) (path : System.FilePath) (r : Cad.StepEnd)
   /-- The request `ask` failed with `why`; `restricted`: workspace trust refuses the folder. -/
   | cadFailed (src : System.FilePath) (sid n : Nat) (ask : Cad.Ask) (why : String)
       (restricted : Bool)

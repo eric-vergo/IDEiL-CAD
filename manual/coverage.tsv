@@ -34,6 +34,12 @@ command	quickOpen	quick-open
 command	outline	outline
 command	help	help-menu
 command	toggleComment	line-commands
+command	fold	folding
+command	unfold	folding
+command	toggleFold	folding
+command	foldAll	folding
+command	unfoldAll	folding
+command	toggleRows	folding
 command	duplicateLine	line-commands
 command	copyLineUp	line-commands
 command	indentLines	line-commands
@@ -127,6 +133,11 @@ command	cadOnlyBody	cad-bodies
 command	cadAllBodies	cad-bodies
 command	cadBodies	cad-bodies
 command	cadBodyColor	cad-bodies
+command	cadLayout	cad-view
+command	cadLeanText	cad-view
+command	cadNewPart	cad-view
+command	cadExportStep	cad-view
+command	cadRibbonMore	cad-view
 command	cadLoftKind	cad-lofts
 command	cadLoftSmooth	cad-lofts
 command	cadLoftStraight	cad-lofts
@@ -142,6 +153,9 @@ command	cadLoftUpperSquare	cad-lofts
 command	cadFit	cad-view
 command	cadRefresh	cad-view
 command	cadRevealSource	cad-select
+command	cadShowUpTo	cad-steps
+command	cadShowWhole	cad-steps
+command	cadSelectFeature	cad-steps
 command	cadRevealInView	cad-select
 command	cadClearSelection	cad-select
 command	cadSelectNext	cad-select
@@ -793,6 +807,7 @@ behaviour	A sketch checker theorem	marks
 behaviour	A numeric sketch preview	marks
 behaviour	`#sketch s` in a file	cad-sketch
 behaviour	Sketch mode of the CAD view	cad-sketch
+behaviour	The form of a CAD operation	cad-view
 behaviour	Rings over a CAD view	cad-rings
 behaviour	A file imports a library that comes with the app	arch-project
 behaviour	A project with its own copy of a library that comes with the app	arch-project

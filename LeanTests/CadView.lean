@@ -240,6 +240,7 @@ def Worker.start (w : Worker) : IO (Engine × Ideil.Engine.Supervised.Handle) :=
       let v := if w.fault == .otherVersion then v + 1 else v
       answerFile w dir v "png" (png (if w.fault == .wrongSize then 256 else size)) fr hash marks
     -- links that know no piece of source for any face
+    | .cadFeatures v => return .ok (.cadFeatures { version := v })
     | .cadLinks v decl sceneHash =>
       let scene? := (← w.scene?.get).bind fun b => (CadView.Scene.decode b).toOption
       let n := (scene?.map (·.faces.size)).getD 0
@@ -805,12 +806,12 @@ def capped (check : Check) : IO Unit := do
   let edges := (Array.range n).map fun i =>
     let f (k : Nat) : Float := Float.ofNat (i % k) / Float.ofNat k
     FloatArray.mk #[f 97, f 89, f 83, f 79, f 73, f 71]
-  let shape : Cad.Shape := { box := ⟨⟨0, 0, 0⟩, ⟨1, 1, 1⟩⟩, edges }
+  let shape : Ideil.UI.Cad.Shape := { box := ⟨⟨0, 0, 0⟩, ⟨1, 1, 1⟩⟩, edges }
   let fill (p : Cad.Pane) : Cad.Pane :=
     let p : Cad.Pane :=
       { p with pick := some `x, solids := #[{ decl := `x }], listed := some p.version,
                scene := some { id := 1, version := p.version, decl := `x, scene := shape },
-               camera := p.camera.fit shape.box, fitted := true }
+               camera := p.camera.fit shape.box, fitted := true, wantFeatures := false }
     let p := p.refreshOverlay
     -- no picture comes: the edges alone
     match p.next? with

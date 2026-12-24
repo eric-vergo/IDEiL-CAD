@@ -58,6 +58,7 @@ expect [ms] <key…> <op> <pattern>   wait until probe <key> (IdeilGui.Probe) sa
 probe <key…>          print `probe <key>\t<value>` on stderr
 web <id> <verb> [arg] act inside web tab <id>'s page (IdeilGui.WebTest: click, clicktext,
                       type, key, scroll, eval, find, button, close)
+operation <id>        open the form of the CAD operation <id> of the table (`Ideil.Core.Cad.Ops`)
 masks <n> <w> <h>     put n masks of w × h pixels (blank, keys of their own) into the backend's
                       mask store, as the frame's mask fill puts them (the store's limits under test;
                       `probe masks` reads it)
@@ -405,6 +406,7 @@ def parseLine (line : String) : Except String (Option Step) := do
       return some (.expect ms (" ".intercalate key) op (" ".intercalate pat))
     | [] => throw s!"bad step '{t}' (no operator: ~ !~ = !=)"
   | "probe" :: key@(_ :: _) => return some (.probe (" ".intercalate key))
+  | ["operation", id] => return some (.input #[.app (.openOperation id)])
   | ["masks", n, w, h] => return some (.masks (← nat n) (← nat w) (← nat h))
   | ["appearance", "light"] => return some (.appearance true)
   | ["appearance", "dark"] => return some (.appearance false)

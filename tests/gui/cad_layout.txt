@@ -1,0 +1,90 @@
+# The CAD layout (tests/gui/app-flows.sh flow cad-layout): samples/HalfRing.lean and samples/LoftTower.lean in a trusted
+# folder. The layout goes on with the picture beside the text; the infoview and the room for the text come with their
+# buttons; at a narrow width the last entries are in the overflow menu; off again, the window is the one of before.
+resize 1440 900 pt
+wait 800
+# (both files shown before, so that Go Back is there before and after)
+key C-1
+expect tab = HalfRing.lean
+key C-2
+expect tab = LoftTower.lean
+key C-1
+expect tab = HalfRing.lean
+expect cadlayout = off
+# (one resize first: a full repaint draws the overhang of a few glyphs that the first paint cuts)
+move 5 5
+resize 820 700 pt
+wait 800
+resize 1440 900 pt
+move 5 5
+wait 1500
+shot cad_layout_before.png
+menu View CAD Layout
+expect cadlayout ~ on text=427 leantext=false ribbon=1440 infoview=false
+expect sidebar = false
+expect tabs2 ~ HalfRing
+expect 240000 cadtext ~ drawn by the GPU's 3D pass
+expect 60000 cad ~ stale=false
+move 5 5
+wait 1500
+shot cad_layout_on.png
+# an entry of the ribbon
+move @ribbon.cadTop
+wait 1200
+shot cad_layout_tip.png
+mouse press @ribbon.cadTop
+mouse release @ribbon.cadTop
+wait 1000
+shot cad_layout_top.png
+# an entry that needs something says it
+mouse press @ribbon.cadSketchMode
+mouse release @ribbon.cadSketchMode
+expect message ~ Sketch Mode needs a sketch in the file
+# the infoview
+mouse press @ribbon.toggleInfoview
+mouse release @ribbon.toggleInfoview
+expect infoview = true
+move 5 5
+wait 1000
+shot cad_layout_infoview.png
+mouse press @ribbon.toggleInfoview
+mouse release @ribbon.toggleInfoview
+expect infoview = false
+mouse press @ribbon.cadLeanText
+mouse release @ribbon.cadLeanText
+expect cadlayout ~ leantext=true
+wait 1000
+shot cad_layout_lean_text.png
+mouse press @ribbon.cadLeanText
+mouse release @ribbon.cadLeanText
+expect cadlayout ~ text=427 leantext=false
+# another text brings its own picture
+key C-2
+expect tab = LoftTower.lean
+expect 240000 cadtext ~ drawn by the GPU's 3D pass
+expect tabs2 ~ LoftTower
+wait 1000
+shot cad_layout_loft.png
+key C-1
+expect tab = HalfRing.lean
+expect 240000 cadtext ~ drawn by the GPU's 3D pass
+# a narrow window
+resize 820 700 pt
+wait 1500
+shot cad_layout_narrow.png
+mouse press @ribbon.cadRibbonMore
+mouse release @ribbon.cadRibbonMore
+wait 600
+shot cad_layout_narrow_more.png
+key Esc
+resize 1440 900 pt
+wait 800
+menu View CAD Layout
+expect cadlayout = off
+expect tab = HalfRing.lean
+expect tabs2 = (no split)
+key Esc
+move 5 5
+wait 1500
+shot cad_layout_after.png
+quit

@@ -34,6 +34,42 @@ the editor's room, sits beside its document in a split, and closes with Esc or i
 documents can each have a view open. A panel would be one view for whichever tab is active, and
 would share its room with the terminal and the problems.
 
+## The CAD layout
+
+**View: CAD Layout** (the palette and the View menu, GUI only) switches the window between the
+ordinary panes and a layout for making parts. The state is `State.cadLayout`
+(`Ideil/UI/CadLayoutState.lean`), the change of the window is in `Ideil/UI/State/CadLayout.lean`,
+and the commands are in `Ideil/UI/RunCadLayout.lean`.
+
+* The texts are at the left in a column of 427 points (its border can be dragged, a double click
+  gives the default width), the CAD view of the text shown is at the right. Another text brings its
+  own view. Beside a text that is not Lean the last picture stays. Each open view has a worker
+  process, so of the views that the layout opened only one stays open.
+* The side bar, the panel and the infoview are hidden. **Infoview** opens beside the picture and is
+  about the text. **CAD: Lean Text** gives the text half of the room.
+* `CadLayout.kept?` holds the ordinary window: its panes, their sizes in points, its groups, the
+  active tabs and the focus. Switching off gives it back. Tabs opened meanwhile stay, and closed ones
+  are gone. The session file of the folder has the ordinary window too, with `cadLayout = on` beside
+  it, so a folder opens in the layout that it had. The terminal has no such layout, and it keeps the line.
+
+**The ribbon** (`Ideil/UI/Ribbon.lean`, drawn by `Ideil/UI/PxRibbon.lean`) is one row under the
+title bar. `Ribbon.Group.commands` is its table: an entry is a `Command`, with the icon and the name
+of `RingSets.face`, so that the rings, the menus, the palette and the ribbon name a command alike. A
+command that is not in the program is not in the table. An entry that needs something
+(`Ribbon.needs?`) is dimmed, and a press on it says what it needs. Entries for which there is no room
+are in the menu of the last button. Undo, redo and save act on the text while the picture has the
+focus, and the views act on the picture while the text has it (`RunCadLayout.routed`).
+
+**File: New Part…** asks for a name and makes a Lean file with the import and the names that a part
+needs, open in the CAD layout. Its picture says how to begin.
+
+**File: Export STEP…** asks for a path and writes the solid shown (`Ideil/UI/RunCadExport.lean`). The
+worker makes the file and leancad reads it back (`CadView.Cad.Step.file`). The answer says "checked"
+only when that comparison left nothing open. Otherwise it says "not checked", with what was left. A
+file that contradicts its solid is not written, and neither is one for a text that has changed
+since. An existing file is replaced only after a question, and only if it is still the one that the
+question was about.
+
 ## Versions
 
 The view keeps a version of its own (`Cad.Pane.version`), one more for each text it takes from its

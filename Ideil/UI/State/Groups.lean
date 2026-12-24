@@ -46,6 +46,15 @@ def swapped (s : State) : State :=
 /-- The other group's active tab. -/
 def otherCur? (s : State) : Option EditorDoc := s.other?.map fun g => g.docs.getD g.active default
 
+/-- True if the infoview shows the text tab of the other group: in the CAD layout, while the picture
+has the focus. -/
+def infoBeside (s : State) : Bool :=
+  s.cadLayout.on && s.cur.kind.isCad && s.otherCur?.any (·.kind == .text)
+
+/-- The tab that the infoview is about (`infoBeside`). -/
+def infoTab (s : State) : EditorDoc :=
+  if s.infoBeside then s.otherCur?.getD default else s.cur
+
 /-- Focuses group `g` (0 left, 1 right). The groups swap, and the engine follows (`.docSwitched`).
 -/
 def focusGroup (s : State) (g : Nat) : State × Array Cmd :=

@@ -6,7 +6,7 @@ import CadView.Scene.Color
 import CadView.Scene.Merge
 import Ideil.UI.App.Files
 import Ideil.UI.EngineBridge.Config
-import Ideil.Project.CadScene
+import Ideil.Project.CadFeatures
 
 /-!
 # The CAD views and their CAD workers
@@ -23,10 +23,11 @@ tick, `sync` keeps them in step:
 * When the session has the view's version and no request is under way, the view's next request
   (`Cad.Pane.next?`) runs in a task of its own, never on the thread of the GUI; its answer comes
   back as a message (`AppMsg.cadListed`, `cadSceneRead`, `cadPictured`, `cadLinked`, `cadLofted`,
-  `cadSketched`, `cadDragged`, `cadFailed`). * A view that waits for nothing asks for everything
-  again when its project changed, although its document is the same (`outdated`): a module was built
-  again, or what Lake missed can be there. * The session of a view that was closed is closed, which
-  ends its worker.
+  `cadFeatured`, `cadStated`, `cadEdits`, `cadSketched`, `cadDragged`, `cadStepped`, `cadFailed`).
+* A view that waits for nothing asks for everything again when its project changed,
+  although its document is the same (`outdated`): a module was built again, or what Lake missed can
+  be there.
+* The session of a view that was closed is closed, which ends its worker.
 
 The worker's answers are not trusted (`answer`): a scene is decoded with its bounds
 (`Answer.scene`); a picture is taken only when its PNG header says the size asked, before anything
@@ -120,10 +121,10 @@ def bodiesOf (sc : CadView.Scene) (faces : Array Cad.FacePart) (edges : Array Ca
 its faces (one array, in the order of the faces), the points of its edges, its parts and the box
 tree that finds them, its stated deviation and its message, and no label (`Cad.Shape`). The work is
 done once, in the task that decoded the scene. -/
-def shapeOf (sc : CadView.Scene) (sceneHash : String := "") : Cad.Shape :=
+def shapeOf (sc : CadView.Scene) (sceneHash : String := "") : Ideil.UI.Cad.Shape :=
   let v (p : CadView.Scene.Vec3) : Cad.Vec3 := ⟨p.x, p.y, p.z⟩
   let (bodies, faces, edgeParts) := bodiesOf sc (facesOf sc) (edgesOf sc)
-  let shape : Cad.Shape := {
+  let shape : Ideil.UI.Cad.Shape := {
     sceneHash, points := sc.edges.foldl (fun n e => n + e.pointCount) 0,
     box := ⟨v sc.box.lo, v sc.box.hi⟩, verts := sc.vertices,
     tris := sc.faces.foldl (fun t f => t ++ f.triangles) #[], deviation := sc.deviation,
@@ -160,6 +161,25 @@ def loftOf (l : Ideil.Engine.Protocol.CadLoftData) : Cad.LoftData :=
     choices := l.choices.map fun c =>
       { id := c.id, title := Ideil.Term.Screen.safeText c.title, now := c.now,
         why? := c.why?.map Ideil.Term.Screen.safeText, newText := c.newText } }
+
+/-- The checked features `f` with the texts that a view shows as names visible-safe. The texts of
+arguments and the docstrings stay as they are in the document; whoever draws them makes
+them safe. -/
+def featuresOf (f : Ideil.Core.Cad.Features) : Ideil.Core.Cad.Features :=
+  let safe := Ideil.Term.Screen.safeText
+  { f with
+    commands := f.commands.map fun c => { c with name := safe c.name }
+    features := f.features.map fun x =>
+      { x with name := safe x.name, theorems := x.theorems.map fun t =>
+          { t with name := safe t.name, decl := safe t.decl } } }
+
+/-- The state `b` with its words visible-safe. -/
+def builtOf : Ideil.Core.Cad.Built → Ideil.Core.Cad.Built
+  | .refused why op origin? =>
+    .refused (Ideil.Term.Screen.safeText why) (Ideil.Term.Screen.safeText op) origin?
+  | .notEvaluated why => .notEvaluated (Ideil.Term.Screen.safeText why)
+  | .built mark bodies => .built mark (bodies.map Ideil.Term.Screen.safeText)
+  | b => b
 
 /-- The checked sketch `d` as the view keeps it, its texts visible-safe. -/
 def sketchOf (d : Ideil.Engine.Protocol.CadSketchData) : Cad.SketchData :=
@@ -211,6 +231,33 @@ def checkPicture (a : Answer) (size : Nat) : Except String Unit := do
 /-- The key of a picture in the picture store: its SHA-256 and `.png`. -/
 def pictureKey (a : Answer) : String := a.sha256 ++ ".png"
 
+/-- Writes the STEP file of the solid `d` of the version `v` of the session `s` to `path`, when
+`found` is what is there: the file is the worker's, read with its hash, its size and its first line
+checked (`Session.fetch`), and written with the checked write of a user file (`writeChecked`). It
+first looks at the path, so a question about a file there comes before the work. -/
+def writeStep (s : Ideil.Project.CadWorker.Session) (v : Nat) (d : Lean.Name)
+    (path : System.FilePath) (found : Ideil.Core.Recorded) (only : Array String := #[]) :
+    IO Cad.StepEnd := do
+  try
+    match Ideil.Core.SaveStep.decide found (← Ideil.Rt.IO.observe path) with
+    | .refuse => return .refused s!"{path} is not a file that IDEiL can write"
+    | .conflict => return .taken (← Ideil.Rt.IO.observe path)
+    | _ => pure ()
+    match ← s.fetch (.step d ((path.fileStem.getD "part").take 100).copy only) with
+    | .error e => return .refused e
+    | .ok ans =>
+      try
+        if ans.version != v || !(← s.isCurrent ans) then
+          return .refused "the text changed meanwhile. Export it again"
+        let some c := ans.step? | return .refused "the file came without its check"
+        match ← Ideil.Rt.IO.writeChecked path ans.bytes found with
+        | .written _ =>
+          return .written ans.bytes.size c.places (c.left.map Ideil.Term.Screen.safeText) c.fitted
+        | .conflict f => return .taken f
+        | .refused why => return .refused s!"{path} {why}"
+      finally s.release ans
+  catch e => return .refused (toString e)
+
 /-- The request `a` (number `n`) of the view of `src` to its live session, as the message of its
 answer. It runs in a task of its own. A failure says the session's or the worker's words; in a
 folder that trust refuses it says why and marks the view restricted. -/
@@ -221,8 +268,13 @@ def answer (live : CadLive) (a : Cad.Ask) (n : Nat) : IO Event := do
   let fail (why : String) : IO Event := do
     let r ← s.refusal
     return .app (.cadFailed src sid n a (r.getD why) r.isSome)
-  if let some why ← s.refusal then return .app (.cadFailed src sid n a why true)
+  if let some why ← s.refusal then
+    if let .step _ _ path _ := a then
+      return .app (.cadStepped src sid n path (.refused why))
+    return .app (.cadFailed src sid n a why true)
   match a with
+  | .step v d path found only =>
+    return .app (.cadStepped src sid n path (← writeStep s v d path found only))
   | .list v =>
     match ← s.solids with
     | .ok (v', ss) =>
@@ -255,6 +307,22 @@ def answer (live : CadLive) (a : Cad.Ask) (n : Nat) : IO Event := do
     | .error e => fail e
     | .ok l => if l.version != v then fail staleText else
       return .app (.cadLofted src sid n (loftOf l))
+  | .features v =>
+    match ← s.features with
+    | .error e => fail e
+    | .ok f => if f.version != v then fail staleText else
+      return .app (.cadFeatured src sid n (featuresOf f))
+  | .state v d =>
+    match ← s.state d with
+    | .error e => fail e
+    | .ok (v', b) => if v' != v then fail staleText else
+      return .app (.cadStated src sid n v d (builtOf b))
+  | .edit v serial e =>
+    match ← s.edits e with
+    | .error e => fail e
+    | .ok es => if es.version != v then fail staleText else
+      return .app (.cadEdits src sid n serial { es with
+        title := Ideil.Term.Screen.safeText es.title, note := Ideil.Term.Screen.safeText es.note })
   | .sketch v d =>
     match ← s.sketch d with
     | .error e => fail e

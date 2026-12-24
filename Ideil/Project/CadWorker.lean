@@ -5,6 +5,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (O
 import Std.Data.HashMap
 import Std.Sync.Mutex
 import Ideil.Core.Hex
+import Ideil.Engine.StepAnswer
 import Ideil.Engine.Supervised
 import Ideil.Project.CacheDir
 import Ideil.Project.ConfigDir
@@ -323,6 +324,8 @@ structure Config where
   sceneMaxBytes : Nat := 64 * 1024 * 1024
   /-- The largest picture file read, in bytes. -/
   pictureMaxBytes : Nat := 16 * 1024 * 1024
+  /-- The largest STEP file read, in bytes. -/
+  stepMaxBytes : Nat := 64 * 1024 * 1024
   deriving Inhabited
 
 /-- A running CAD worker. -/
@@ -351,6 +354,9 @@ inductive Kind where
   `hidden`. -/
   | picture (decl : Lean.Name) (way : Array UInt64) (size : Nat) (hash : String)
       (points : Nat) (hidden : Array String := #[])
+  /-- The STEP file of the solid `decl`, with `name` as the name of the product: of the bodies
+  `only` of a part of several, or of all of them when that is empty. -/
+  | step (decl : Lean.Name) (name : String) (only : Array String := #[])
   deriving BEq, Repr, Inhabited
 
 /-- An answer: the bytes of a scene or a picture of one version of the document. -/
@@ -367,6 +373,8 @@ structure Answer where
   frame : Array Float
   /-- The visibility of the edge points. Empty for a scene. -/
   marks : String := ""
+  /-- The check of a STEP file (`checkStep`), `none` for a scene or a picture. -/
+  step? : Option Protocol.CadStepCheck := none
   /-- An answer cannot cross a change of worker and hence of project setup. -/
   worker : Nat := 0
   deriving Inhabited
@@ -376,6 +384,23 @@ def Answer.fileName (a : Answer) : String :=
   match a.kind with
   | .scene .. => s!"{a.sha256}.{CadAnswer.sceneExt}"
   | .picture .. => s!"{a.sha256}.{CadAnswer.pictureExt}"
+  | .step .. => s!"{a.sha256}.{StepAnswer.stepExt}"
+
+/-- The most bytes of one entry of `Protocol.CadStepCheck.left`. -/
+def maxStepText : Nat := 400
+
+/-- Why the bytes `b` with the check `c?` are not a STEP file that the session gives, or `none`: a
+file starts with the first line of the format, and its check has at most `Protocol.maxStepLeft`
+short texts. -/
+def stepRefusal? (b : ByteArray) (c? : Option Protocol.CadStepCheck) : Option String :=
+  if b.extract 0 13 != "ISO-10303-21;".toUTF8 then
+    some "the CAD worker's file is not a STEP file, so it is not used"
+  else match c? with
+  | none => some "the CAD worker's STEP file came without its check, so it is not used"
+  | some c =>
+    if c.left.size > Protocol.maxStepLeft || c.left.any (·.utf8ByteSize > maxStepText) then
+      some "the check of the CAD worker's STEP file is too long, so the file is not used"
+    else none
 
 /-- The observation of one shutdown, shared with the cleanup task. -/
 structure WorkerEnd where
@@ -852,6 +877,8 @@ def Session.fetch (s : Session) (k : Kind) : IO (Except String Answer) := s.newe
     | .picture decl way size hash _ hidden =>
       (Req.cadPicture v decl f.path way size hash hidden, CadAnswer.pictureExt,
         s.cfg.pictureMaxBytes, "picture")
+    | .step decl name only =>
+      (Req.cadStep v decl f.path name only, StepAnswer.stepExt, s.cfg.stepMaxBytes, "STEP file")
   let mut asked := 0
   repeat
     asked := asked + 1
@@ -876,6 +903,10 @@ def Session.fetch (s : Session) (k : Kind) : IO (Except String Answer) := s.newe
           unless marksOk hash points cf do
             dropFile name
             return .error "the CAD worker's edge marks do not match the scene"
+        if k matches .step .. then
+          if let some why := stepRefusal? bytes cf.step? then
+            dropFile name
+            return .error why
         if let some why ← s.refusal then
           dropFile name
           return .error why
@@ -887,7 +918,7 @@ def Session.fetch (s : Session) (k : Kind) : IO (Except String Answer) := s.newe
           return .error staleText
         let a : Answer :=
           { kind := k, version := v, sha256 := cf.sha256, bytes, frame, marks := cf.marks,
-            worker := ← s.starts.get }
+            step? := cf.step?, worker := ← s.starts.get }
         use a.fileName
         s.held.modify (·.push a.fileName)
         -- a close since the check above released the files that it found, but not this one

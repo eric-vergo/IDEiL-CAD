@@ -40,13 +40,16 @@ namespace State
 /-- The path and cursor of the active document, as a navigation stack entry. -/
 def curLoc (s : State) : NavLoc := ⟨s.doc.path, s.buf.cur⟩
 
-/-- Keeps the current place before a jump. -/
-def pushNav (s : State) : State := { s with nav := s.nav.push s.curLoc, centerJump := true }
+/-- Keeps the current place before a jump. The jump opens the row that it leads to, also when the
+caret already stands for that row (`Folding.parked?`). -/
+def pushNav (s : State) : State :=
+  { s.modifyFold ({ · with parked? := none }) with nav := s.nav.push s.curLoc, centerJump := true }
 
 /-- Puts the cursor on `p` in the active document (no selection). It closes the undo group. -/
 def setCursorAt (s : State) (p : Pos) : State :=
   s.modifyDoc fun d =>
-    { d with buf := d.buf.setCursor p, anchor := none, undo := d.undo.breakGroup }
+    { d with buf := d.buf.setCursor p, anchor := none, undo := d.undo.breakGroup,
+             fold := { d.fold with parked? := none } }
 
 /-- Jumps to `p` in the active document. Go Back returns (`pushNav`), the jump is centered, and the
 editor takes the focus. `RunChrome` and `RunInfoview` also jump through it. -/
@@ -126,7 +129,8 @@ def findShow (s : State) (f : FindState) (keep : Bool := false) : State :=
     -- the match is revealed also when the caret was on it already (a single match, the view
     -- scrolled away), as VS Code reveals the match it goes to
     | some (a, _) => if keep then s else (s.setCursorAt a).ensureVisible
-    | none => if keep || f.navigated then s else s.setCursorAt f.origin
+    | none => if keep || f.navigated then s
+      else (s.setCursorAt f.origin).landed f.origin
   -- the count shows once: on the bar, or on the message line when the bar is
   -- too narrow for it
   s.withMessage (if CellFind.showsCount f.countText s.cols then "" else f.countText)

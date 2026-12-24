@@ -97,7 +97,7 @@ def styleOf (v : PxCad.GpuView) (pal : Array UInt32) (dpi : Nat) : Style :=
 /-- The mesh of the scene `s`, its hidden bodies left out (`Ideil.UI.Cad.Shape.drawn`), recentered
 on the center of its box (`Pass3D.Mesh.ofTable`). The work
 is linear in the scene; `Pass3DMeshes` makes it once, at the upload. -/
-def meshOf (s : Cad.Shape) : Mesh :=
+def meshOf (s : Ideil.UI.Cad.Shape) : Mesh :=
   let (tris, edges) := s.drawn
   Mesh.ofTable (Bounds.center (boundsOf s.box)) s.verts tris edges
 where

@@ -2,13 +2,14 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
-import CadView.Cad.View
+import CadView.Cad.Step
 
 /-!
 # Several bodies as one STEP file
 
-`CadView.Cad.SeveralStep.file` is an entry point of IDEiL's CAD worker: the STEP file of the bodies
-of a part, or of the ones chosen, each as a solid with the name of its body. leancad writes the
+`CadView.Cad.SeveralStep.file` is an entry point of IDEiL's CAD worker: the STEP file of a solid or
+a loft (`CadView.Cad.Step.file`), or of the bodies of a part, or of the ones chosen, each as a solid
+with the name of its body. leancad writes the
 solids, reads the text back and compares it with them (`LeanKernel.Step.checked`), as for a single
 solid. The names are in the text before it is read back. That each solid has the name of its own
 body is not a part of leancad's comparison: `named` writes the name into the entities that the body
@@ -64,23 +65,24 @@ def ofBodies (name : String) (l : List (String × Brep)) : Res (String × Reread
     refuse .unclosed s!"the boundary of the body \"{n}\" does not close"
   LeanKernel.Step.checked name do return (← l.mapM fun (n, b) => named n b).flatten
 
-/-- The STEP file of the bodies of the `#cad` command whose definition is `decl`: those named in
-`only`, or all of them when it is empty. `name` is the name of the product in the file. The result
+/-- The STEP file of the solid or the part `decl` (`CadView.Cad.View.shapeOf`). Of a part it holds
+the bodies named in `only`, or all of them when it is empty. `name` is the name of the product in the file. The result
 is the text; the accuracy of the check, as the power of ten that it is the reciprocal of; what the
 check did not show, empty when it showed that the file is one of the bodies; and whether it showed
 at least that the edges fit. -/
 def file (env : Environment) (opts : Options) (decl : Name) (name : String) (only : Array String) :
-    Except String (String × Int × List String × Bool) := do
-  let r ← View.recordOf env decl
-  unless r.bodies do throw "this part is not one of several bodies"
-  let out ← evalBodies env opts decl r.result fun part => Id.run do
+    BaseIO (Except String (String × Int × List String × Bool)) := do
+  let (env, r) ← match ← View.shapeOf env opts decl with
+    | .error e => return .error e
+    | .ok x => pure x
+  if !r.bodies then return Step.file env opts r name
+  return (evalBodies env opts r.decl r.result fun part => Id.run do
     match (do
       let bodies ← part
       bodies.refuseUnknown only.toList
       let l := bodies.list.filter fun x => only.isEmpty || only.contains x.name
       ofBodies name (← l.mapM fun x => return (x.name, ← x.boundary.get)) : Res _) with
     | .error e => return Except.error (toString e)
-    | .ok (t, v) => return .ok (t, v.places, v.left, v.fitted)
-  out
+    | .ok (t, v) => return .ok (t, v.places, v.left, v.fitted)).bind id
 
 end CadView.Cad.SeveralStep

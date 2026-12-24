@@ -103,6 +103,10 @@ tag := "api-Ideil.Project.CadWorker-defs"
 
 {apiDecl Ideil.Project.CadWorker.Answer.fileName}
 
+{apiDecl Ideil.Project.CadWorker.maxStepText}
+
+{apiDecl Ideil.Project.CadWorker.stepRefusal?}
+
 {apiDecl Ideil.Project.CadWorker.sessions}
 
 {apiDecl Ideil.Project.CadWorker.sessionCount}

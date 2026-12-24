@@ -28,11 +28,14 @@ cad-view
 cad-gpu
 cad-pick
 cad-pick-cpu
+cad-form
 cad-ring
 cad-bodies
 cad-controller
 cad-sketch
 cad-loft
+cad-layout
+cad-tree
 cad-beside
 search
 outline

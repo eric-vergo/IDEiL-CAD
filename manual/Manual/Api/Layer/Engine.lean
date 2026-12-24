@@ -26,6 +26,7 @@ import Manual.Api.Ideil.Engine.Embedded.Tokens
 import Manual.Api.Ideil.Engine.External
 import Manual.Api.Ideil.Engine.External.Limits
 import Manual.Api.Ideil.Engine.External.Nav
+import Manual.Api.Ideil.Engine.FeatureAnswer
 import Manual.Api.Ideil.Engine.LinksAnswer
 import Manual.Api.Ideil.Engine.LoftAnswer
 import Manual.Api.Ideil.Engine.Pool
@@ -34,6 +35,7 @@ import Manual.Api.Ideil.Engine.RuntimePins
 import Manual.Api.Ideil.Engine.SharedRuntime
 import Manual.Api.Ideil.Engine.SketchAnswer
 import Manual.Api.Ideil.Engine.SrcPath
+import Manual.Api.Ideil.Engine.StepAnswer
 import Manual.Api.Ideil.Engine.Supervised
 import Manual.Api.Ideil.Engine.Types
 import Manual.Api.Ideil.Engine.Worker
@@ -90,6 +92,8 @@ module's docstring:
   different toolchain gets, and how IDEiL tells this
 * {ref "api-Ideil.Engine.External.Nav"}[`Ideil.Engine.External.Nav`] — Navigation and completion
   over the language server of Lean
+* {ref "api-Ideil.Engine.FeatureAnswer"}[`Ideil.Engine.FeatureAnswer`] — The CAD worker's answers
+  about the features of a part
 * {ref "api-Ideil.Engine.LinksAnswer"}[`Ideil.Engine.LinksAnswer`] — The CAD worker's answer to
   which source text made a face
 * {ref "api-Ideil.Engine.LoftAnswer"}[`Ideil.Engine.LoftAnswer`] — The CAD worker's answer to which
@@ -104,6 +108,8 @@ module's docstring:
   about a sketch
 * {ref "api-Ideil.Engine.SrcPath"}[`Ideil.Engine.SrcPath`] — Module → source file, and module →
   compiled file
+* {ref "api-Ideil.Engine.StepAnswer"}[`Ideil.Engine.StepAnswer`] — The CAD worker's answer with a
+  STEP file
 * {ref "api-Ideil.Engine.Supervised"}[`Ideil.Engine.Supervised`] — Supervised engine
 * {ref "api-Ideil.Engine.Types"}[`Ideil.Engine.Types`] — Engine interface
 * {ref "api-Ideil.Engine.Worker"}[`Ideil.Engine.Worker`] — Engine worker
@@ -152,6 +158,8 @@ module's docstring:
 
 {include 1 Manual.Api.Ideil.Engine.External.Nav}
 
+{include 1 Manual.Api.Ideil.Engine.FeatureAnswer}
+
 {include 1 Manual.Api.Ideil.Engine.LinksAnswer}
 
 {include 1 Manual.Api.Ideil.Engine.LoftAnswer}
@@ -167,6 +175,8 @@ module's docstring:
 {include 1 Manual.Api.Ideil.Engine.SketchAnswer}
 
 {include 1 Manual.Api.Ideil.Engine.SrcPath}
+
+{include 1 Manual.Api.Ideil.Engine.StepAnswer}
 
 {include 1 Manual.Api.Ideil.Engine.Supervised}
 

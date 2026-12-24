@@ -1715,6 +1715,54 @@ private def checkedHost (host : Measure.Host) : Measure.Host := fun env ctx => d
       lease.guardAccess publishing fun level => do
         if level == .live && (← retired.get) then f .ordinary else f level }
 
+/-- What decides whether a term may be evaluated. A term that rests on `sorry` or another axiom is
+not: its compiled code relies on proofs that need not hold. A term whose scan stopped at its budget
+is not, since the scan did not see every proof. Nor is one that relies on a declaration that Lean's
+kernel does not accept when it checks it again, and none is while the environment holds a
+declaration under a name of the compiler's own code. This holds in every process. -/
+structure Vetted where
+  /-- The lemmas that the scan read. -/
+  forms : CsimpForms
+  /-- The scan of the term. -/
+  scan : Scan
+  /-- The constants that rest on another axiom (`unprovedProofs`). -/
+  unproved : Array (Name × Array Name × Array Name)
+  /-- The other axioms of the whole term, looked for when `unproved` is empty. -/
+  rest : Array Name
+  /-- The reasons that belong to the whole term. -/
+  whole : Array String
+  /-- True when a reason is about a proof. -/
+  proofs : Bool
+  /-- True when the term is not evaluated. -/
+  refused : Bool
+
+/-- Looks through the closed term `e`, whose definition `decl` the environment holds, with the
+budget `budget` for the scan and `cad.kernelBudget` for the kernel's check. -/
+def vet (decl : Name) (e : Expr) (budget : Nat) : MetaM Vetted := do
+  let env ← getEnv
+  let forms ← csimpForms
+  let scan ← scanTerm env e budget forms
+  let unproved ← unprovedProofs scan
+  let rest ← if unproved.isEmpty && scan.complete then
+      pure (nonstandard (← collectAxioms decl))
+    else pure #[]
+  let unchecked ← if scan.complete then
+      recheck (recheckRoots decl scan) (cad.kernelBudget.get (← getOptions))
+    else pure #[]
+  let named ← compilerNamedDecls
+  let whole := unchecked.map (uncheckedText decl) ++
+    (if named.isEmpty then #[] else #[compilerNamedText named])
+  let proofs := !unproved.isEmpty || !rest.isEmpty || !scan.complete || !unchecked.isEmpty
+  return { forms, scan, unproved, rest, whole, proofs, refused := proofs || !named.isEmpty }
+
+/-- The words of `#cad`'s error for the term of the definition `decl`, `none` when it may be
+evaluated (`Record.refused?`). `budget` is that of the scan. -/
+def Vetted.refused? (v : Vetted) (decl : Name) (budget : Nat) : Option String :=
+  if v.refused then
+    some (refusedText (proofReasons decl v.unproved v.rest v.scan.complete budget v.scan.replaced
+      v.whole) v.proofs)
+  else none
+
 -- `#cad` for the term of `stx`, or for the solid `solid?` that a library shows in its place.
 -- `before` is the environment before the command, the object that the state of the command has.
 private partial def runCad (host : Measure.Host) (stx : Syntax) (before : Environment)
@@ -1758,33 +1806,13 @@ private partial def runCad (host : Measure.Host) (stx : Syntax) (before : Enviro
   let holds := if loft?.isSome then loftTypeOf result built
     else if bodies?.isSome then bodiesType result else solidType result
   addSolidDecl decl holds e
-  -- a term that rests on `sorry` or another axiom is not evaluated: its compiled code relies on
-  -- proofs that need not hold; the axioms of the whole term too, for what the scan did not see;
-  -- and a term whose scan stopped at its budget is not, since the scan did not see every proof.
-  -- This holds in every process, the CAD worker's (`cad.evaluate` false) too, through the record.
+  let v ← vet decl e budget
+  let s := v.scan
   let env ← getEnv
-  let forms ← csimpForms
-  let s ← scanTerm env e budget forms
-  let unproved ← unprovedProofs s
-  let rest ← if unproved.isEmpty && s.complete then pure (nonstandard (← collectAxioms decl))
-    else pure #[]
-  -- Lean's kernel checks again every declaration that the term relies on, and no term is evaluated
-  -- while the environment holds a declaration under a name of the compiler's own code
-  let unchecked ← if s.complete then
-      recheck (recheckRoots decl s) (cad.kernelBudget.get (← getOptions))
-    else pure #[]
-  let named ← compilerNamedDecls
-  let wholeWhy := unchecked.map (uncheckedText decl) ++
-    (if named.isEmpty then #[] else #[compilerNamedText named])
-  let proofs := !unproved.isEmpty || !rest.isEmpty || !s.complete || !unchecked.isEmpty
-  let refused := proofs || !named.isEmpty
   let record : Record :=
     { decl := decl, start := range.start.byteIdx, stop := range.stop.byteIdx, result := result,
       loft := loft?.isSome, built, bodies := bodies?.isSome, colors,
-      refused? := if refused then
-        some (refusedText (proofReasons decl unproved rest s.complete budget s.replaced wholeWhy)
-          proofs)
-      else none }
+      refused? := v.refused? decl budget }
   modifyEnv (recordExt.addEntry · record)
   unless cad.evaluate.get (← getOptions) do return
   let entries := commandElabAttribute.getEntries (← getEnv) `CadView.Cad.cad
@@ -1803,10 +1831,10 @@ private partial def runCad (host : Measure.Host) (stx : Syntax) (before : Enviro
     return
   let trees := ((← getInfoState).trees.toArray.extract n0 (← getInfoState).trees.size)
   let whole : Piece := { stx := t, range, expr := e, result }
-  if refused then
+  if v.refused then
     let all ← piecesOf whole trees
-    for (i, ws) in proofRefusals decl all unproved rest s.complete budget s.replaced wholeWhy do
-      logErrorAt all[i]!.stx (refusedText ws proofs)
+    for (i, ws) in proofRefusals decl all v.unproved v.rest s.complete budget s.replaced v.whole do
+      logErrorAt all[i]!.stx (refusedText ws v.proofs)
     discard <| publish session prior false
     return
   if loft?.isSome then
@@ -1927,7 +1955,8 @@ private partial def runCad (host : Measure.Host) (stx : Syntax) (before : Enviro
       let compared := fun deadline =>
         comparedAt session { key with depth } result c deadline (start depth)
       let all ← piecesOf whole trees
-      confirmAndReport session all s forms budget first depth deadline limit patient c compared job?
+      confirmAndReport session all s v.forms budget first depth deadline limit patient c compared
+        job?
       sayWalls all
       return
   discard <| publish session prior false

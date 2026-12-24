@@ -177,16 +177,19 @@ def setPos (s : State) (l : Layout) (pane : Layout.ScrollPane) (pos : Nat) : Sta
   let pts := (pos + 99) / 100
   match pane with
   | .editor =>
+    if s.folded then
+      let r := min (pos / u) s.cur.lastTopRow
+      return s.setTopRow r (if s.pixelScroll && r < s.cur.lastTopRow then pos % u else 0)
     let s := s.setScrollTop .editor (pos / u)
     -- the part of a row on a line's own first row (not inside a display formula's rows)
     let first := s.scrollLine + s.mathRowsBefore s.scrollLine == pos / u
     s.setScrollPos s.scrollLine (if s.pixelScroll && first then pos % u else 0)
   | .editor2 =>
-    return { s with other? := s.other?.map fun g => { g with docs := g.docs.modify g.active fun d =>
-        let mx := d.buf.lineCount - min d.buf.lineCount 1
-        let line := min (pos / u) mx
-        { d with scrollLine := line,
-                 scrollSub := if d.scrollsByPt && line == pos / u then pos % u else 0 } } }
+    let move (d : EditorDoc) : EditorDoc :=
+      let row := min (pos / u) d.lastTopRow
+      d.atTopRow row (if d.scrollsByPt && row == pos / u then pos % u else 0)
+    return { s with other? := s.other?.map fun g =>
+      { g with docs := g.docs.modify g.active move } }
   | .tree =>
     let some (mx, mxSub) := s.treeDeepest l | return s
     let (scroll, scrollSub) := RowScroll.move (FileTree.rowPt s.tree.rows) mx 0 0 pts mxSub
@@ -488,7 +491,7 @@ editor. It has a 1 point line in the color along the top of the gutter and the t
 is under it, cut to the editor. Empty at the top of the file, and for a tab that is not text. -/
 def shadowOps (s : State) (l : Layout := layout s) : Array ChromeOp := Id.run do
   let some p := l.px | return #[]
-  if s.cur.kind != .text || (s.scrollLine == 0 && s.cur.scrollSub == 0) then return #[]
+  if s.cur.kind != .text || (s.cur.topRow == 0 && s.cur.scrollSub == 0) then return #[]
   if l.text.isEmpty then return #[]
   let (x, y) := p.cellPt p.tiles l.gutter.x l.text.y
   let (x1, _) := p.cellPt p.tiles (l.text.x + l.text.w - 1) l.text.y

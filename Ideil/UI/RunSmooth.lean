@@ -87,8 +87,8 @@ def scrollMark (s : State) (sf : Wheel.Surface) : List Nat :=
   let o (x : Option Nat) : List Nat := match x with | some v => [1, v] | none => [0]
   match sf with
   | .editor g =>
-    if g == s.activeGroup then [s.scrollLine, s.scrollSub]
-    else (s.otherCur?.map fun d => [d.scrollLine, d.scrollSub]).getD []
+    if g == s.activeGroup then [s.cur.topRow, s.scrollSub]
+    else (s.otherCur?.map fun d => [d.topRow, d.scrollSub]).getD []
   | .infoview => [s.cur.info.scroll, s.cur.info.subShown]
   | .panelBuild => o s.build.scroll ++ [s.build.scrollSub]
   | .panelList =>
@@ -125,7 +125,7 @@ before it moves its index, not the document. -/
 private def edKey (s : State) : Nat × System.FilePath := (s.activeGroup, s.doc.path)
 
 /-- The focused editor at `p` hundredths of a point. -/
-private def atPos (s : State) (p : Nat) : State := s.setScrollPos (p / s.rowHund) (p % s.rowHund)
+private def atPos (s : State) (p : Nat) : State := s.setTopRow (p / s.rowHund) (p % s.rowHund)
 
 /-- The ease of the focused editor, when it belongs to the shown document. -/
 private def edRun? (s : State) : Option EditorRun :=
@@ -147,10 +147,10 @@ private def docAt (s : State) (g : Nat) (path : System.FilePath) (p : Int)
     (from? : Option Nat := none) : State :=
   let rh := s.rowHund
   s.modifyGroupDoc g path fun d =>
-    if from?.any (· != d.scrollLine * rh + d.scrollSub) then d else
-    let mx := (d.buf.lineCount - min d.buf.lineCount 1) * rh
+    if from?.any (· != d.topRow * rh + d.scrollSub) then d else
+    let mx := d.lastTopRow * rh
     let p := min mx (max 0 p).toNat
-    { d with scrollLine := p / rh, scrollSub := p % rh }
+    d.atTopRow (p / rh) (p % rh)
 
 /-- `s` with the focused editor that eases from `d` (where it is drawn) to `n` from `now`. The ease
 in progress `r?` gets the new aim (the `combine` of VS Code), or otherwise a new ease starts. The
@@ -201,7 +201,7 @@ private def endRunAway (s : State) (r : WheelRun) : State :=
     let path : System.FilePath := r.owner
     let rh := s.rowHund
     let pos (ds : Array EditorDoc) : Option Nat :=
-      (ds.find? (·.doc.path == path)).map fun d => d.scrollLine * rh + d.scrollSub
+      (ds.find? (·.doc.path == path)).map fun d => d.topRow * rh + d.scrollSub
     let p? := if g == s.activeGroup then pos s.docs else s.other?.bind (pos ·.docs)
     match p? with
     | some p => s.docAt g path ((p : Int) + (r.ease.target - r.posted) * 100)

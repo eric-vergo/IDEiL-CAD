@@ -1,0 +1,46 @@
+# A new part (tests/gui/app-flows.sh flow cad-layout): an empty trusted folder. New Part makes the file in the CAD
+# layout with an empty picture that says how to begin; two lines later the picture shows the solid; Export STEP writes
+# it and says what leancad's check gave; again onto the same file it asks first.
+resize 1440 900 pt
+wait 800
+menu File New Part…
+expect overlay ~ New part
+wait 400
+shot cad_part_ask.png
+key Enter
+expect tab = Part1.lean
+expect cadlayout ~ on text=427
+expect 240000 cadtext ~ No #cad command of this document gives a solid
+wait 1000
+shot cad_part_empty.png
+key Enter
+key Enter
+type def base : Solid := block (vec 0 0 0) (vec 4 2 1)
+key Enter
+type #cad base
+expect 240000 cadtext ~ drawn by the GPU's 3D pass
+wait 1000
+shot cad_part_block.png
+key C-s
+expect dirty = false
+mouse press @ribbon.cadExportStep
+mouse release @ribbon.cadExportStep
+expect overlay ~ Export STEP
+wait 400
+shot cad_part_export_ask.png
+key Enter
+expect 120000 message ~ Part1.step:
+wait 500
+shot cad_part_export_done.png
+expect message ~ Part1.step: written
+key Esc
+mouse press @ribbon.cadExportStep
+mouse release @ribbon.cadExportStep
+expect overlay ~ Export STEP
+key Enter
+expect 60000 message ~ already exists
+wait 500
+shot cad_part_export_replace.png
+key Esc
+wait 1500
+quit

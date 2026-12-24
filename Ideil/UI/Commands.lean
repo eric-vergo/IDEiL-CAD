@@ -67,6 +67,18 @@ inductive Command where
   | help
   /-- Toggle Line Comment. -/
   | toggleComment
+  /-- Fold. -/
+  | fold
+  /-- Unfold. -/
+  | unfold
+  /-- Toggle Fold. -/
+  | toggleFold
+  /-- Fold All. -/
+  | foldAll
+  /-- Unfold All. -/
+  | unfoldAll
+  /-- Lean Text / Rows: the file as rows, or as plain text. -/
+  | toggleRows
   /-- Duplicate Line. -/
   | duplicateLine
   /-- Move Line Up. -/
@@ -275,6 +287,12 @@ inductive Command where
   -- The parts of a CAD view (`RunCadSelect`).
   /-- CAD: Reveal Source of Selection. -/
   | cadRevealSource
+  /-- CAD: Show the Part up to This Feature. -/
+  | cadShowUpTo
+  /-- CAD: Show the Whole Part. -/
+  | cadShowWhole
+  /-- CAD: Select This Feature in the View. -/
+  | cadSelectFeature
   /-- CAD: Select What the Source Here Makes. -/
   | cadRevealInView
   /-- CAD: Clear Selection. -/
@@ -510,6 +528,19 @@ inductive Command where
   /-- The overflow button (`...`) of the panel header. It opens the menu of the tabs that do not fit
   (`PxPanel.more?`). It is an internal step of the button, and is never in the palette. -/
   | panelTabsMore
+  -- The CAD layout (`Ideil.UI.RunCadLayout`)
+  /-- View: CAD Layout. It switches the window between its ordinary layout and the CAD layout. -/
+  | cadLayout
+  /-- CAD: Lean Text. In the CAD layout, it gives the text of the part more room, or takes it back.
+  -/
+  | cadLeanText
+  /-- File: New Part… It asks for a name, writes a new part there and opens it in the CAD layout. -/
+  | cadNewPart
+  /-- File: Export STEP… It writes the solid of the CAD view to a STEP file. -/
+  | cadExportStep
+  /-- The overflow button of the ribbon. It opens the menu of the commands that do not fit. It is an
+  internal step of the button, and is never in the palette. -/
+  | cadRibbonMore
 deriving Repr, BEq, Inhabited
 
 namespace Command
@@ -520,7 +551,8 @@ def all : Array Command := #[
   cut, copy, paste, selectAll,
   find, findReplace, findNext, findPrev, replaceOne, replaceAll,
   gotoLine, palette, quickOpen, outline, help,
-  toggleComment, duplicateLine, moveLineUp, moveLineDown,
+  toggleComment, fold, unfold, toggleFold, foldAll, unfoldAll, toggleRows,
+  duplicateLine, moveLineUp, moveLineDown,
   wordLeft, wordRight, deleteWordLeft, deleteWordRight,
   nextDiag, prevDiag, problems, toggleSidebar, focusNext, toggleInfoview, pinInfoview,
   gotoDefinition, back, forward, hover, references, rename, completion,
@@ -550,6 +582,7 @@ def all : Array Command := #[
   cadLoft .byHand, cadLoft .inOrder, cadLoft .starting, cadLoft .lowerFree, cadLoft .lowerSquare,
   cadLoft .upperFree, cadLoft .upperSquare, cadFit,
   cadRefresh, toggleSpaceMouse,
+  cadShowUpTo, cadShowWhole, cadSelectFeature,
   cadRevealSource, cadRevealInView, cadClearSelection, cadSelectNext, cadFitSelection,
   cadHideBody, cadOnlyBody, cadAllBodies, cadBodies, cadBodyColor,
   cadRing 0, cadRing 1, cadRing 2,
@@ -589,7 +622,8 @@ def all : Array Command := #[
   blueprintCodeSite,
   blueprintScaffold, blueprintMigrateComparator,
   workspaceSymbols,
-  toggleStatusBar, webOpenBrowser, panelTabsMore]
+  toggleStatusBar, webOpenBrowser, panelTabsMore,
+  cadLayout, cadLeanText, cadNewPart, cadExportStep, cadRibbonMore]
 
 /-- True if the command acts on the parts selected in a CAD view. -/
 def isCadSelect : Command → Bool
@@ -604,6 +638,11 @@ def isCadRing : Command → Bool
 /-- True if the command is one of sketch mode. -/
 def isCadSketch : Command → Bool
   | cadSketchMode | cadSketchTool _ | cadConstrain _ | cadSketchDelete | cadSketchDimension => true
+  | _ => false
+
+/-- True if the command is one of the CAD layout. -/
+def isCadLayout : Command → Bool
+  | cadLayout | cadLeanText | cadNewPart | cadExportStep | cadRibbonMore => true
   | _ => false
 
 /-- True if the command is one that only the GUI shell can do (the palette hides these commands in
@@ -623,7 +662,8 @@ def guiOnly : Command → Bool
   | cadBack | cadLeft | cadBottom => true
   | cadLoft _ => true
   | cadHideBody | cadOnlyBody | cadAllBodies | cadBodies | cadBodyColor => true
-  | c => c.isCadSelect || c.isCadRing || c.isCadSketch
+  | cadShowUpTo | cadShowWhole | cadSelectFeature => true
+  | c => c.isCadSelect || c.isCadRing || c.isCadSketch || c.isCadLayout
 
 /-- True if the palette never lists the command: an internal step of a prompt, or a command of the
 CAD view that is not complete yet (`Cad.Ready`). -/
@@ -636,6 +676,7 @@ def hidden : Command → Bool
   | trustGrant => true  -- the trust prompt's button
   | libraryAccept => true  -- the Library dialog's button
   | panelTabsMore => true  -- the panel's overflow button
+  | cadRibbonMore => true  -- the ribbon's overflow button
   | c => (c.isCadSelect && !Cad.Ready.select) || (c.isCadRing && !Cad.Ready.ring) ||
       (c.isCadSketch && !Cad.Ready.sketch)
 
@@ -664,6 +705,12 @@ def title : Command → String
   | outline => "Go to Symbol in File…"
   | help => "Help: Key Reference"
   | toggleComment => "Toggle Line Comment"
+  | fold => "Fold"
+  | unfold => "Unfold"
+  | toggleFold => "Toggle Fold"
+  | foldAll => "Fold All"
+  | unfoldAll => "Unfold All"
+  | toggleRows => "Lean Text / Rows"
   | duplicateLine => "Duplicate Line"
   | moveLineUp => "Move Line Up"
   | moveLineDown => "Move Line Down"
@@ -756,6 +803,9 @@ def title : Command → String
   | cadFit => "CAD: Fit View"
   | cadRefresh => "CAD: Refresh View"
   | toggleSpaceMouse => "CAD: Toggle SpaceMouse"
+  | cadShowUpTo => "CAD: Show the Part up to This Feature"
+  | cadShowWhole => "CAD: Show the Whole Part"
+  | cadSelectFeature => "CAD: Select This Feature in the View"
   | cadRevealSource => "CAD: Reveal Source of Selection"
   | cadRevealInView => "CAD: Select What the Source Here Makes"
   | cadClearSelection => "CAD: Clear Selection"
@@ -774,6 +824,11 @@ def title : Command → String
   | cadConstrain k => s!"Sketch: Constrain {k.word}"
   | cadSketchDelete => "Sketch: Delete Selection"
   | cadSketchDimension => "Sketch: Change Number"
+  | cadLayout => "View: CAD Layout"
+  | cadLeanText => "CAD: Lean Text"
+  | cadNewPart => "File: New Part…"
+  | cadExportStep => "File: Export STEP…"
+  | cadRibbonMore => "CAD: More Commands of the Ribbon"
   | splitEditor => "View: Split Editor Right"
   | joinEditors => "View: Join Editors"
   | focusGroup1 => "View: Focus First Editor Group"

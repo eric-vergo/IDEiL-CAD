@@ -56,14 +56,15 @@ def linksAt (scenes : Scenes) (eng : Engine) (doc : Doc) (version : Nat) (decl :
   match ← elabAt eng doc version with
   | .error e => return .error e
   | .ok (r, _) =>
+    let env := envOf r decl
     if sceneHash.isEmpty then return .error "links need the scene that they are of"
-    if let .error e ← pictureScene scenes r.finalEnv version decl sceneHash then
+    if let .error e ← pictureScene scenes env version decl sceneHash then
       return .error s!"no links to the source: {e}"
     match evalEntry (Environment → Options → Array (Option Elab.InfoTree) → Name →
-        BaseIO (Except String Found)) r.finalEnv `CadView.Cad.Source.links linksType with
+        BaseIO (Except String Found)) env `CadView.Cad.Source.links linksType with
     | .error e => return .error e
     | .ok f =>
-      match ← f r.finalEnv {} (r.commands.map (·.tree?)) decl with
+      match ← f env {} (r.commands.map (·.tree?)) decl with
       | .error e => return .error s!"no links to the source: {e}"
       | .ok (parts, faces, made) =>
         if parts.size > maxLinkParts || faces.any (·.size > maxLinksPerFace) then

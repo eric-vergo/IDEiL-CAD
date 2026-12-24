@@ -32,6 +32,12 @@ tag := "api-Ideil.UI.DisplayMap-types"
 
 {apiDecl Ideil.UI.LineMap}
 
+{apiDecl Ideil.UI.RowPart}
+
+{apiDecl Ideil.UI.Band}
+
+{apiDecl Ideil.UI.FoldMap}
+
 {apiDecl Ideil.UI.ViewRows}
 
 # Definitions
@@ -69,6 +75,44 @@ tag := "api-Ideil.UI.DisplayMap-defs"
 
 {apiDecl Ideil.UI.LineMap.onMark}
 
+{apiDecl Ideil.UI.Band.lines}
+
+{apiDecl Ideil.UI.Band.size}
+
+{apiDecl Ideil.UI.Band.stop}
+
+{apiDecl Ideil.UI.Band.holds}
+
+{apiDecl Ideil.UI.FoldMap.ofBands}
+
+{apiDecl Ideil.UI.FoldMap.isEmpty}
+
+{apiDecl Ideil.UI.FoldMap.countWhile}
+
+{apiDecl Ideil.UI.FoldMap.before?}
+
+{apiDecl Ideil.UI.FoldMap.bandAt?}
+
+{apiDecl Ideil.UI.FoldMap.hides}
+
+{apiDecl Ideil.UI.FoldMap.owner}
+
+{apiDecl Ideil.UI.FoldMap.groupSize}
+
+{apiDecl Ideil.UI.FoldMap.groupRow}
+
+{apiDecl Ideil.UI.FoldMap.textOffset}
+
+{apiDecl Ideil.UI.FoldMap.lineRow}
+
+{apiDecl Ideil.UI.FoldMap.atRow}
+
+{apiDecl Ideil.UI.FoldMap.total}
+
+{apiDecl Ideil.UI.FoldMap.next}
+
+{apiDecl Ideil.UI.FoldMap.lastOwner}
+
 {apiDecl Ideil.UI.ViewRows.build}
 
 {apiDecl Ideil.UI.ViewRows.rowAt}
@@ -76,3 +120,5 @@ tag := "api-Ideil.UI.DisplayMap-defs"
 {apiDecl Ideil.UI.ViewRows.rowOf?}
 
 {apiDecl Ideil.UI.ViewRows.total}
+
+{apiDecl Ideil.UI.ViewRows.stopLine}

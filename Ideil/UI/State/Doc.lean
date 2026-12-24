@@ -9,6 +9,7 @@ import Ideil.Core.Undo
 import Ideil.Edit.Abbrev
 import Ideil.UI.ColorPicker
 import Ideil.UI.EngineReport
+import Ideil.UI.Folding
 import Ideil.UI.Git
 import Ideil.UI.MarkdownState
 import Ideil.UI.CadPane
@@ -181,6 +182,10 @@ structure EditorDoc where
   pixel chrome, for text tabs, it is less than the cell height. The first row is drawn this far
   above the top of the text area. It is always 0 in the terminal UI, which scrolls by lines. -/
   scrollSub : Nat := 0
+  /-- The rows of the group of `scrollLine` that are above the editor area (`FoldMap.groupSize`).
+  The header and the form of a row of the CAD layout are such rows. It is 0 in a tab that shows no
+  rows. -/
+  scrollRow : Nat := 0
   /-- First codepoint column shown in the editor area (0-based). -/
   scrollCol : Nat := 0
   /-- The selection anchor. The selection is `[min anchor cur, max anchor cur)`. -/
@@ -332,6 +337,8 @@ structure EditorDoc where
   /-- The bidirectional and invisible characters of the text, as of the last
   `State.prepareFrame` (the tab's Problems row, `State.problems`). -/
   invisible : Ideil.Core.Invisible.Scan := {}
+  /-- What the tab hides: its closed folds, or its rows in the CAD layout. -/
+  fold : Folding := {}
 deriving Inhabited
 
 /-- Identity used by a write or an external comparison. -/
@@ -374,9 +381,30 @@ def EditorDoc.withUid (d : EditorDoc) (uid : Nat) : EditorDoc :=
 /-- `d` with the text `b`: the one way that the lines of an open tab change. The version tag moves
 with them (`editGen`). Thus nothing said of the earlier text (a check, code actions, an outline) is
 read as said of this text. This is true whichever caller changed it, and if the tab is shown or not.
-A change of only the cursor assigns `buf` directly. -/
+A change of only the cursor assigns `buf` directly. What the tab hides follows the change
+(`Folding.afterText`). -/
 def EditorDoc.withText (d : EditorDoc) (b : Buffer) : EditorDoc :=
-  { d with buf := b, editGen := d.editGen + 1 }
+  { d with buf := b, editGen := d.editGen + 1, fold := d.fold.afterText d.buf.lines b.lines }
+
+/-- The position of the tab as a row of the document (`FoldMap`), without the rows of display math.
+It is `scrollLine` in a tab that hides nothing. -/
+def EditorDoc.topRow (d : EditorDoc) : Nat :=
+  let m := d.fold.map
+  if m.isEmpty then d.scrollLine else
+  let o := m.owner d.scrollLine
+  m.groupRow o + (if o == d.scrollLine then min d.scrollRow (m.groupSize o - 1) else 0)
+
+/-- `d` scrolled to row `r` of the document, and `sub` hundredths of a point below its top. -/
+def EditorDoc.atTopRow (d : EditorDoc) (r : Nat) (sub : Nat := 0) : EditorDoc :=
+  let (l, k) := d.fold.map.atRow r
+  { d with scrollLine := l, scrollRow := k, scrollSub := sub }
+
+/-- The deepest position of the tab: the first row of its last line, or of the closed row that
+holds it. -/
+def EditorDoc.lastTopRow (d : EditorDoc) : Nat :=
+  let n := d.buf.lineCount
+  let m := d.fold.map
+  if m.isEmpty then n - min n 1 else m.lineRow (n - min n 1)
 
 /-- `d` pointed again at the file `path` (shown as `displayName`). This is the one way that an open
 tab comes to name a different file. Examples are the rename in the Explorer of its file or of a

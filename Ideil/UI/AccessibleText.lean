@@ -219,8 +219,8 @@ def visibleSource (s : State) (l : Layout) : Array (Pos × Pos) := Id.run do
   let w := if s.cur.kind.isDiff then l.text.w - (l.text.w / 2 + 1) else l.text.w
   if w == 0 || !s.cur.kind.hasTextCaret then return #[]
   let mut spans := #[]
-  for (line, sub) in (s.viewRows (l.text.h + s.textRowsAfter l)).rows do
-    if sub != 0 then continue
+  for (line, part) in (s.viewRows (l.text.h + s.textRowsAfter l)).rows do
+    if part != .text then continue
     let m := s.lineMap line
     -- The diff draws only the right marker. A cut line in a diff has no long-line button.
     let cells := if s.cur.kind.isDiff then m.cells - m.markCells else m.cells

@@ -370,6 +370,36 @@ tag := "commands-editing"
   * {kbd}[Cmd-/] (editor)
   * {kbd}[Ctrl-/] (editor), {kbd}[Ctrl-K Ctrl-C] (editor), {kbd}[Ctrl-K Ctrl-U] (editor)
   * {ref "line-commands"}[Lines and Comments]
+* * {cmd}[Fold]
+  * {menu}[View ▸ Fold]
+  * {kbd}[Cmd-Option-\[] (editor)
+  * —
+  * {ref "folding"}[Folding]
+* * {cmd}[Unfold]
+  * {menu}[View ▸ Unfold]
+  * {kbd}[Cmd-Option-\]] (editor)
+  * —
+  * {ref "folding"}[Folding]
+* * {cmd}[Toggle Fold]
+  * {menu}[View ▸ Toggle Fold]
+  * {kbd}[Cmd-K Cmd-L] (editor)
+  * {kbd}[Ctrl-K Ctrl-L] (editor)
+  * {ref "folding"}[Folding]
+* * {cmd}[Fold All]
+  * {menu}[View ▸ Fold All]
+  * {kbd}[Cmd-K Cmd-0] (editor)
+  * —
+  * {ref "folding"}[Folding]
+* * {cmd}[Unfold All]
+  * {menu}[View ▸ Unfold All]
+  * {kbd}[Cmd-K Cmd-J] (editor)
+  * —
+  * {ref "folding"}[Folding]
+* * {cmd}[Lean Text / Rows]
+  * {menu}[View ▸ Lean Text / Rows]
+  * —
+  * —
+  * {ref "folding"}[Folding]
 * * {cmd}[Duplicate Line]
   * {menu}[Edit ▸ Duplicate Line]
   * {kbd}[Option-Shift-Down] (editor)
@@ -938,6 +968,21 @@ tag := "commands-cad"
   * —
   * app only
   * {ref "cad-view"}[The CAD View]
+* * {cmd}[CAD: Show the Part up to This Feature]
+  * —
+  * —
+  * app only
+  * {ref "cad-steps"}[One Step of a Part]
+* * {cmd}[CAD: Show the Whole Part]
+  * —
+  * —
+  * app only
+  * {ref "cad-steps"}[One Step of a Part]
+* * {cmd}[CAD: Select This Feature in the View]
+  * —
+  * —
+  * app only
+  * {ref "cad-steps"}[One Step of a Part]
 * * {cmd}[CAD: Reveal Source of Selection]
   * —
   * —
@@ -1108,6 +1153,26 @@ tag := "commands-cad"
   * —
   * app only
   * {ref "cad-sketch"}[Sketches]
+* * {cmd}[View: CAD Layout]
+  * {menu}[View ▸ CAD Layout]
+  * —
+  * app only
+  * {ref "cad-view"}[The CAD View]
+* * {cmd}[CAD: Lean Text]
+  * {menu}[View ▸ CAD: Lean Text]
+  * —
+  * app only
+  * {ref "cad-view"}[The CAD View]
+* * {cmd}[File: New Part…]
+  * {menu}[File ▸ New Part…]
+  * —
+  * app only
+  * {ref "cad-view"}[The CAD View]
+* * {cmd}[File: Export STEP…]
+  * {menu}[File ▸ Export STEP…]
+  * —
+  * app only
+  * {ref "cad-view"}[The CAD View]
 :::
 
 # Markdown
@@ -1398,6 +1463,7 @@ menu of the terminal has the same menus and entries, without the app-only entrie
 : File
 
   * {menu}[New File]: {cmd}[File: New File]
+  * {menu}[New Part…]: {cmd}[File: New Part…]
   * {menu}[Open File…]: {cmd}[File: Open File…]
   * {menu}[Open Folder…]: {cmd}[File: Open Folder…]
   * {menu}[Open Recent…]: {cmd}[File: Open Recent…]
@@ -1405,6 +1471,7 @@ menu of the terminal has the same menus and entries, without the app-only entrie
   * {menu}[Save]: {cmd}[File: Save]
   * {menu}[Save All]: {cmd}[File: Save All]
   * {menu}[Revert File]: {cmd}[File: Revert File]
+  * {menu}[Export STEP…]: {cmd}[File: Export STEP…]
   * {menu}[Explorer: New File…]: {cmd}[Explorer: New File…]
   * {menu}[Explorer: New Folder…]: {cmd}[Explorer: New Folder…]
   * {menu}[Explorer: Rename…]: {cmd}[Explorer: Rename…]
@@ -1445,6 +1512,7 @@ menu of the terminal has the same menus and entries, without the app-only entrie
 
 : View
 
+  * {menu}[CAD Layout]: {cmd}[View: CAD Layout]
   * {menu}[Toggle Sidebar]: {cmd}[View: Toggle Sidebar]
   * {menu}[Toggle Infoview]: {cmd}[Lean: Toggle Infoview]
   * {menu}[Toggle Panel]: {cmd}[View: Toggle Panel]
@@ -1458,6 +1526,12 @@ menu of the terminal has the same menus and entries, without the app-only entrie
   * {menu}[Unicode Abbreviations]: {cmd}[Toggle Unicode Abbreviations]
   * {menu}[Scrollbars]: {cmd}[View: Toggle Scrollbars]
   * {menu}[Status Bar]: {cmd}[View: Toggle Status Bar Visibility]
+  * {menu}[Fold]: {cmd}[Fold]
+  * {menu}[Unfold]: {cmd}[Unfold]
+  * {menu}[Toggle Fold]: {cmd}[Toggle Fold]
+  * {menu}[Fold All]: {cmd}[Fold All]
+  * {menu}[Unfold All]: {cmd}[Unfold All]
+  * {menu}[Lean Text / Rows]: {cmd}[Lean Text / Rows]
   * {menu}[Color Theme…]: {cmd}[Preferences: Color Theme…]
   * {menu}[Color Theme Editor]: {cmd}[Preferences: Color Theme Editor]
   * {menu}[Save Theme]: {cmd}[Preferences: Save Theme]
@@ -1479,6 +1553,7 @@ menu of the terminal has the same menus and entries, without the app-only entrie
   * {menu}[Image: Fit to Window]: {cmd}[Image: Fit to Window]
   * {menu}[Image: Actual Size]: {cmd}[Image: Actual Size]
   * {menu}[CAD: Open CAD View to the Side]: {cmd}[CAD: Open CAD View to the Side]
+  * {menu}[CAD: Lean Text]: {cmd}[CAD: Lean Text]
   * {menu}[Welcome]: {cmd}[View: Welcome]
   * {menu}[Reopen Session Tabs]: {cmd}[View: Reopen Session Tabs]
   * {menu}[Split Editor Right]: {cmd}[View: Split Editor Right]

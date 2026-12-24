@@ -161,6 +161,9 @@ structure LayoutPrefs where
   (a border drag, the split of a session). The groups keep this ratio at any window size. `none`
   means an even split. -/
   splitProp : Option (Nat × Nat) := none
+  /-- The height of the ribbon in points (0: none). The preferences in force have it
+  (`State.layoutPrefs`) while the CAD layout is on; the saved ones never do. -/
+  ribbonPt : Nat := 0
 deriving Repr, BEq, Inhabited
 
 /-- Every pane's rectangle in cells for one window size and state (`Layout.compute`). A hidden
@@ -227,6 +230,8 @@ structure Layout where
   editorPt : Nat := 0
   /-- The editor card's height in points (0: no pixel chrome). -/
   editorHPt : Nat := 0
+  /-- The height of the ribbon over the cards in points (0: none). It has no cell row. -/
+  ribbonPt : Nat := 0
 deriving Repr, BEq, Inhabited
 
 /-- What a cell belongs to, for the mouse (`Layout.hit`). -/
@@ -592,9 +597,10 @@ def hit (l : Layout) (col row : Nat) (wide : Bool := false) : Option Region :=
 
 /-- The top edge of the cards in points. It is under the title row when `titled` is true. Then the
 command bar is shown, or the unified title bar has the traffic lights on it. Else it is the margin
-of the window. It is also under the trust banner when `banner` is true. -/
-def cardsTop (titled banner : Bool) : Nat :=
-  (if titled then VsM.titleH else VsM.gap) + (if banner then VsM.bannerH else 0)
+of the window. It is also under the trust banner when `banner` is true, and under a ribbon `ribbon`
+points high. -/
+def cardsTop (titled banner : Bool) (ribbon : Nat := 0) : Nat :=
+  (if titled then VsM.titleH else VsM.gap) + (if banner then VsM.bannerH else 0) + ribbon
 
 /-- The top of the status area in a window `winH` high: `VsM.statusAreaH` over the bottom. When the
 status bar is hidden (`status = false`), it is the bottom itself. -/
@@ -622,7 +628,7 @@ def compose (l : Layout) (g : PxGeom) : PxLayout := Id.run do
   -- the trust banner right under the title bar, full width; the cards start below it
   let banY := if titled then VsM.titleH else 0
   let banH := if l.banner.isEmpty then 0 else VsM.bannerH
-  let top := cardsTop titled (!l.banner.isEmpty)
+  let top := cardsTop titled (!l.banner.isEmpty) l.ribbonPt
   let shown := !l.status.isEmpty
   let statusTop := statusTopOf H shown
   let bottom := cardsBottom H shown
@@ -710,6 +716,7 @@ def compose (l : Layout) (g : PxGeom) : PxLayout := Id.run do
   return { p0 with
     title := if cmd then ⟨0, 0, W, VsM.titleH⟩ else {}
     banner := if banH > 0 then ⟨0, banY, W, banH⟩ else {}
+    ribbon := if l.ribbonPt > 0 then ⟨0, banY + banH, W, l.ribbonPt⟩ else {}
     activity := ⟨VsM.actX, top, VsM.actW, bottom - min bottom top⟩
     sidebar := if sideW > 0 then ⟨actRight, top, sw, bottom - min bottom top⟩ else {}
     editor := ⟨ex, top, right - min right ex, l.editorHPt⟩
@@ -736,7 +743,7 @@ def hitPt (l : Layout) (x y : Nat) (wide : Bool := true) : Option Region :=
 cut to them.
 -/
 def sidebarRowsPx (l : Layout) (g : PxGeom) : Nat :=
-  let top := cardsTop (!l.commandBar.isEmpty || g.titleInset > 0) (!l.banner.isEmpty)
+  let top := cardsTop (!l.commandBar.isEmpty || g.titleInset > 0) (!l.banner.isEmpty) l.ribbonPt
   let bottom := cardsBottom g.winH (!l.status.isEmpty)
   -- room for two 28 point section headers (the folder's, OUTLINE's; `PxSide.headerH`)
   (bottom - min bottom (top + 2 + VsM.paneTitleH + 12)) / VsM.rowH

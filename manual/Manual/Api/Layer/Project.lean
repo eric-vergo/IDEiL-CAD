@@ -18,6 +18,7 @@ import Manual.Api.Ideil.Project.BuildVerify
 import Manual.Api.Ideil.Project.Bundled
 import Manual.Api.Ideil.Project.BundledReach
 import Manual.Api.Ideil.Project.CacheDir
+import Manual.Api.Ideil.Project.CadFeatures
 import Manual.Api.Ideil.Project.CadScene
 import Manual.Api.Ideil.Project.CadWorker
 import Manual.Api.Ideil.Project.CodeSite
@@ -98,6 +99,8 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.Project.BundledReach"}[`Ideil.Project.BundledReach`] — Do a project's imports
   reach a library?
 * {ref "api-Ideil.Project.CacheDir"}[`Ideil.Project.CacheDir`] — Where IDEiL keeps a cache
+* {ref "api-Ideil.Project.CadFeatures"}[`Ideil.Project.CadFeatures`] — The features of a CAD
+  document, checked
 * {ref "api-Ideil.Project.CadScene"}[`Ideil.Project.CadScene`] — A CAD worker's scene, decoded
 * {ref "api-Ideil.Project.CadWorker"}[`Ideil.Project.CadWorker`] — The CAD worker and its supervisor
 * {ref "api-Ideil.Project.CodeSite"}[`Ideil.Project.CodeSite`] — The generated blueprint site of a
@@ -186,6 +189,8 @@ modules, with the title of each module's docstring:
 {include 1 Manual.Api.Ideil.Project.BundledReach}
 
 {include 1 Manual.Api.Ideil.Project.CacheDir}
+
+{include 1 Manual.Api.Ideil.Project.CadFeatures}
 
 {include 1 Manual.Api.Ideil.Project.CadScene}
 

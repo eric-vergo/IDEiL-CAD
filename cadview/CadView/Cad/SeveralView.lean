@@ -169,16 +169,15 @@ private def bodiesOf (env : Environment) (opts : Options) (r : Record) :
   if opts == {} then last.set (some { env, decl := r.decl, value })
   return value
 
-/-- The scene of the solid or of the part of the `#cad` command whose definition is `decl`
-(`sceneOf`), or why there is none. `have_` are the keys of the bodies whose geometry the view has,
+/-- The scene of the solid or of the part `decl` (`CadView.Cad.View.shapeOf`, `sceneOf`), or why there is none. `have_` are the keys of the bodies whose geometry the view has,
 and `whole` asks for all bodies at once; a single solid has no use for either. -/
 def scene (env : Environment) (opts : Options) (decl : Name) (divisions : Nat)
     (have_ : Array (UInt64 × UInt64)) (whole : Bool) : BaseIO (Except String ByteArray) := do
-  let r ← match View.recordOf env decl with
+  let (within, r) ← match ← View.shapeOf env opts decl with
     | .error e => return .error e
-    | .ok r => pure r
+    | .ok x => pure x
   if !r.bodies then return ← View.scene env opts decl divisions
-  let all ← match ← bodiesOf env opts r with
+  let all ← match ← bodiesOf within opts r with
     | .error e => return .error e
     | .ok all => pure all
   let s ← sceneOf all r.colors divisions have_ whole
@@ -270,16 +269,16 @@ where
       e := e + b.edges
     return out
 
-/-- The picture of the solid or the part of the recorded command `decl` in the directions `way`
+/-- The picture of the solid or the part `decl` (`CadView.Cad.View.shapeOf`) in the directions `way`
 (`CadView.Cad.View.picture`), without the bodies named in `hidden`. -/
 def picture (env : Environment) (opts : Options) (decl : Name) (way : Array Float) (size : Nat)
     (scene : ByteArray) (hidden : Array String) :
     BaseIO (Except String (ByteArray × Array Float × String)) := do
-  let r ← match View.recordOf env decl with
+  let (within, r) ← match ← View.shapeOf env opts decl with
     | .error e => return .error e
-    | .ok r => pure r
-  if !r.bodies then return View.picture env opts decl way size scene
-  let all ← match ← bodiesOf env opts r with
+    | .ok x => pure x
+  if !r.bodies then return ← View.picture env opts decl way size scene
+  let all ← match ← bodiesOf within opts r with
     | .error e => return .error e
     | .ok all => pure all
   let colored := all.mapIdx fun i k =>

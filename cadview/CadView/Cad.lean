@@ -19,6 +19,9 @@ import CadView.Cad.SeveralView
 import CadView.Cad.Mesh
 import CadView.Cad.Source
 import CadView.Cad.LoftKind
+import CadView.Cad.Feature
+import CadView.Cad.Write
+import CadView.Cad.Step
 
 /-!
 # The `#cad` command and its labels
@@ -43,4 +46,7 @@ a theorem to a solid. The design is in `docs/design/cad-command.md`.
 * `CadView.Cad.SeveralStep`: its STEP file, each body a solid with its name.
 * `CadView.Cad.Mesh`: triangles of a boundary with a stated bound, and their scene.
 * `CadView.Cad.Source`: which source text made a face.
+* `CadView.Cad.Feature`: the features of a part, from its elaborated file.
+* `CadView.Cad.Write`: the edits of the text that change the features of a part.
+* `CadView.Cad.Step`: a solid as a STEP file, with leancad's check of the file.
 -/

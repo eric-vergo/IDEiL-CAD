@@ -5,6 +5,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (O
 import Ideil.UI.RunChrome
 import Ideil.UI.RunSplit
 import Ideil.UI.RunDiff
+import Ideil.UI.RunFold
 import Ideil.UI.RunDialog
 import Ideil.UI.RunTreeOps
 import Ideil.UI.Scrollbar
@@ -140,7 +141,7 @@ def gutterCell? (s : State) (col row : Nat) : Option (Nat × Bool × Bool) :=
   if l.gutter.isEmpty || !l.gutter.contains col row || s.cur.kind != .text then none else
   -- math preview: a display block's row is no line
   match (s.viewRows l.gutter.h).rowAt (row - l.gutter.y) with
-  | some (line, 0) =>
+  | some (line, .text) =>
     let numW := l.gutter.w - min l.gutter.w 2
     let free := numW - min numW (toString (line + 1)).length
     let onMarker := col == l.gutter.x + numW + 1
@@ -387,8 +388,8 @@ the outline (see the module doc). It is hooked in `Update.updateCore`, before th
 split editor. `none` means that the event is not on one of them. -/
 def barsMouse (run : Command → State → State × Array Cmd) (s : State) (m : Mouse) :
     Option (State × Array Cmd) :=
-  s.scrollbarMouse m <|> s.tabStripMouse m <|> s.gutterMouse run m <|> s.crumbMouse m <|>
-    s.panelHeaderMouse run m <|> s.outlineMouse m
+  s.scrollbarMouse m <|> s.tabStripMouse m <|> s.foldMouse m <|> s.gutterMouse run m <|>
+    s.crumbMouse m <|> s.panelHeaderMouse run m <|> s.outlineMouse m
 
 /-- The answers of the shell that this module handles: the HEAD text of a pending `Revert hunk`, and
 the tree operations. -/
@@ -446,7 +447,7 @@ def barsPointer? (s : State) (col row : Nat) : Option Bool :=
   | some (_, _, .thumb _) => some true
   | some _ => some false
   | none =>
-    if s.gutterClickable col row || (s.tabArrowAt col row).isSome ||
+    if s.gutterClickable col row || s.foldClickable col row || (s.tabArrowAt col row).isSome ||
       (s.panelHeaderButtonAt col row).isSome then some true
     else none
 
