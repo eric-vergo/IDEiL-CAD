@@ -4,6 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Lean.Data.Json
 import Ideil.Core.CadFeature
+import Ideil.Core.CadWrite
 import Ideil.Engine.Types
 
 /-!
@@ -39,10 +40,10 @@ Project layer. `Ideil.Project.AutoBlueprint` sends it to a worker that it starts
 only.
 
 `Req.cadSolids`, `Req.cadScene`, `Req.cadPicture`, `Req.cadLinks`, `Req.cadSketch`, `Req.cadDrag`,
-`Req.cadLoft`, `Req.cadFeatures` and `Req.cadState` are not `Engine` fields either. Only a CAD
-worker (`ideil-engine --serve --cad`, `Ideil.Engine.CadAnswer`, `LinksAnswer`, `SketchAnswer`,
-`LoftAnswer`, `FeatureAnswer`) answers them; the supervisor of the CAD worker
-(`Ideil.Project.CadWorker`) sends them through `Supervised.Handle`.
+`Req.cadLoft`, `Req.cadFeatures`, `Req.cadState` and `Req.cadEdit` are not `Engine` fields either.
+Only a CAD worker (`ideil-engine --serve --cad`, `Ideil.Engine.CadAnswer`, `LinksAnswer`,
+`SketchAnswer`, `LoftAnswer`, `FeatureAnswer`, `WriteAnswer`) answers them; the supervisor of the
+CAD worker (`Ideil.Project.CadWorker`) sends them through `Supervised.Handle`.
 
 `status` and `diagnostics` are not requested. The worker pushes them (`Notify.status`,
 `Notify.diagnostics`), and the parent keeps copies of them in refs. Thus, they do not block.
@@ -76,6 +77,8 @@ deriving instance ToJson, FromJson for Ideil.Core.Cad.Command
 deriving instance ToJson, FromJson for Ideil.Core.Cad.Features
 deriving instance ToJson, FromJson for Ideil.Core.Cad.ShapeMark
 deriving instance ToJson, FromJson for Ideil.Core.Cad.Built
+deriving instance ToJson, FromJson for Core.Cad.MakeArg, Core.Cad.Make, Core.Cad.Follow,
+  Core.Cad.FeatureEdit
 
 /-- A request from the supervised engine to its worker. There is one constructor for each `Engine`
 field, except `status` and `diagnostics` (pushed as `Notify`) and `restart`. (The supervised engine
@@ -176,6 +179,9 @@ inductive Req where
   at `version`. It is evaluated only when `#cad` would evaluate it. The answer is `Resp.cadState`,
   or `Resp.error` as for `cadSolids`. -/
   | cadState (version : Nat) (decl : Lean.Name)
+  /-- Not an `Engine` field: the edits of the CAD worker's document at `version` that do `edit`. The
+  answer is `Resp.cadEdits`, or `Resp.error` as for `cadSolids`, or with why it is not done. -/
+  | cadEdit (version : Nat) (edit : Core.Cad.FeatureEdit)
   deriving BEq, Repr, Inhabited, ToJson, FromJson
 
 /-- One solid of the CAD worker's document: one `#cad` command (`Req.cadSolids`). -/
@@ -366,6 +372,31 @@ structure CadLoftData where
   choices : Array CadLoftChoice := #[]
   deriving BEq, Repr, Inhabited, ToJson, FromJson
 
+/-- One replacement in the text of the CAD worker's document. -/
+structure CadEdit where
+  /-- The range that is replaced. -/
+  range : Range
+  /-- The text of that range, with its line endings made LF. The reader compares it with the
+  document, so that an edit never replaces another text. -/
+  oldText : String
+  /-- The new text. -/
+  newText : String
+  deriving BEq, Repr, Inhabited, ToJson, FromJson
+
+/-- The edits that change the features of the CAD worker's document (`Req.cadEdit`). -/
+structure CadEdits where
+  /-- The document version. -/
+  version : Nat
+  /-- The edits, in the order of the text; no two overlap. -/
+  edits : Array CadEdit
+  /-- The whole name of the feature to select afterwards; empty for none. -/
+  select : String
+  /-- What was done. -/
+  title : String
+  /-- What the user should know. -/
+  note : String
+  deriving BEq, Repr, Inhabited, ToJson, FromJson
+
 /-- The most choices in a `CadLoftData`. -/
 def maxLoftChoices : Nat := 64
 
@@ -490,6 +521,8 @@ inductive Resp where
   | cadFeatures (f : Ideil.Core.Cad.Features)
   /-- The answer to `Req.cadState`: the state of `decl` in the document at `version`. -/
   | cadState (version : Nat) (decl : Lean.Name) (state : Ideil.Core.Cad.Built)
+  /-- The answer to `Req.cadEdit`. -/
+  | cadEdits (e : CadEdits)
   deriving BEq, Repr, Inhabited, ToJson, FromJson
 
 /-- A push from the worker that the parent did not ask for. `seq` is the number of mutations that

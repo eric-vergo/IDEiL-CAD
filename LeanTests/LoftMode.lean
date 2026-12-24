@@ -7,6 +7,7 @@ import Ideil.Engine.FeatureAnswer
 import Ideil.Engine.LinksAnswer
 import Ideil.Engine.LoftAnswer
 import Ideil.Project.CadFeatures
+import Ideil.Engine.WriteAnswer
 import Ideil.UI.App.Cad
 import LeanTests.CadView
 
@@ -89,10 +90,9 @@ def engineOf (w : World) : Engine := {
   shutdown := pure ()
   elabResult := return some w.doc.1 }
 
-/-- One answer of the worker, when the view waits for nothing and asks for something. -/
-def serveOne : T Bool := do
+/-- The answer of the worker to the request `a` of the view, which now waits for it. -/
+def answerTo (a : Cad.Ask) : T AppMsg := do
   let p ← pane
-  let some a := p.next? | return false
   let w ← get
   let n := w.asks + 1
   set { w with asks := n, st := w.st.modifyCad src fun p => { p with sid := 1, asking := some n } }
@@ -104,11 +104,12 @@ def serveOne : T Bool := do
     let doc := return (w.version, w.doc.2)
     let some r := CadAnswer.answer w.scenes (engineOf w) doc r <|>
         LoftAnswer.answer (engineOf w) doc r <|> FeatureAnswer.answer (engineOf w) doc r <|>
-        LinksAnswer.answer w.scenes (engineOf w) doc r | return .error "no answer"
+        WriteAnswer.answer (engineOf w) doc r <|> LinksAnswer.answer w.scenes (engineOf w) doc r
+      | return .error "no answer"
     r
   let fail (why : String) : AppMsg := .cadFailed src 1 n a why false
   let v := p.version
-  let m ← match a with
+  match a with
     | .list _ => match ← ask (.cadSolids v) with
       | .cadSolids _ ss => pure (.cadListed src 1 n v (ss.map App.Cad.solidOf))
       | .error e => pure (fail e)
@@ -146,8 +147,18 @@ def serveOne : T Bool := do
       | .cadLinks l => pure (.cadLinked src 1 n v d (App.Cad.linksOf l))
       | .error e => pure (fail e)
       | _ => pure (fail "another answer")
+    | .edit _ i e => match ← ask (.cadEdit v e) with
+      | .cadEdits es => match Ideil.Project.CadWorker.checkEdits w.doc.2 es with
+        | .ok es => pure (.cadEdits src 1 n i es)
+        | .error e => pure (fail e)
+      | .error e => pure (fail e)
+      | _ => pure (fail "another answer")
     | _ => pure (fail "not asked in these tests")
-  send (.app m)
+
+/-- One answer of the worker, when the view waits for nothing and asks for something. -/
+def serveOne : T Bool := do
+  let some a := (← pane).next? | return false
+  send (.app (← answerTo a))
   return true
 
 /-- Time passes and the worker answers until the view waits for nothing. -/

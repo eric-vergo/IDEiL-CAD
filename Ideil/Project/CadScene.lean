@@ -178,6 +178,26 @@ def Session.loft (s : Session) (decl : Lean.Name) : IO (Except String CadLoftDat
       if l.version != v || l.decl != decl then .error staleText else checkLoft text l
     | _ => .error "the CAD worker gave another answer"
 
+/-- The edits `e` of `text` as the editor takes them, or why they are refused
+(`Core.Cad.editsRefusal?`), or a text of them is too long. -/
+def checkEdits (text : String) (e : CadEdits) : Except String Core.Cad.FeatureEdits := do
+  if [e.select, e.title, e.note].any (·.utf8ByteSize > maxTextBytes) then
+    throw "a text of the change is too long"
+  let edits := e.edits.map fun x =>
+    { start := ⟨x.range.start.line, x.range.start.col⟩
+      stop := ⟨x.range.stop.line, x.range.stop.col⟩, oldText := x.oldText, newText := x.newText :
+      Core.Cad.SourceEdit }
+  if let some why := Core.Cad.editsRefusal? (text.splitOn "\n").toArray edits then throw why
+  return { version := e.version, edits, select := e.select, title := e.title, note := e.note }
+
+/-- The edits of the document that do `edit`, checked (`checkEdits`). -/
+def Session.edits (s : Session) (edit : Core.Cad.FeatureEdit) :
+    IO (Except String Core.Cad.FeatureEdits) :=
+  s.answerOf (.cadEdit · edit) s.cfg.lateMs "change of the features" fun resp v text =>
+    match resp with
+    | .cadEdits e => if e.version != v then .error staleText else checkEdits text e
+    | _ => .error "the CAD worker gave another answer"
+
 /-- The numbers of the sketch `decl` after the move `serial` of its point `point` to `(x, y)`, two
 binary64 words, with the version of the document they are of and what the solver says. -/
 def Session.drag (s : Session) (decl : Lean.Name) (serial point : Nat) (x y : UInt64) :

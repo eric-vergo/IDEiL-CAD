@@ -216,6 +216,10 @@ def shownWords (t : String) : String :=
   let t := if t.length ≤ wordsMax then t else (t.take (wordsMax - 1)).copy ++ "…"
   Ideil.Term.Screen.safeText t
 
+/-- What a change of the features says when the text of the document changed before it was made. -/
+def changeDroppedText : String :=
+  "The text changed before the part did, so nothing is written: try once more"
+
 /-- What the status of a view starts with while what it shows is of an older text of the document
 than its tab holds, or of the project before it changed. -/
 def staleLead : String :=
@@ -290,7 +294,7 @@ def workerText? (p : Cad.Pane) : Option String :=
     | .list _ => true
     | .scene _ d _ => p.pick == some d
     | .sketch _ d => p.pick == some d
-    | .links .. | .loft .. | .drag .. | .features _ | .state .. => false
+    | .links .. | .loft .. | .drag .. | .features _ | .state .. | .edit .. => false
     | .picture _ d w .. => p.pick == some d && w == p.way
   let why := (mine.back?.map (·.2)).toList
   let refusal := if p.picksSketch then ((p.sketch.data?.map (·.refusal)).getD "") else ""
@@ -451,7 +455,16 @@ def refreshCadGroup (s : State) : State := Id.run do
     if p.srcGen == some gen && p.readAt == sd.doc.readAt then
       if d.cad.srcGone then s := { s with docs := s.docs.set! i { d with cad := p } }
       continue
-    let wait := if p.sketch.live then 0 else RunCad.debounceMs
+    -- a change of the features is made in the text for which it was asked, or not at all
+    let dropped? := p.writing?.filter (·.gen != gen)
+    let p := match dropped? with
+      | some w =>
+        let written : Cad.Written :=
+          { serial := w.serial, result := .error RunCad.changeDroppedText }
+        { p with writing? := none, written? := some written }
+      | none => p
+    if dropped?.any (·.use == .write) then s := s.withMessage RunCad.changeDroppedText
+    let wait := if p.sketch.live || p.writing?.isSome then 0 else RunCad.debounceMs
     let due := if p.srcGen == some gen then s.nowMs
       else if p.dueGen == some gen then p.dueAt.getD (s.nowMs + wait)
       else s.nowMs + wait

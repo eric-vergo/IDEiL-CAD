@@ -2,6 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
+import Ideil.Core.CadWrite
 import Ideil.Core.CodeWords
 import Ideil.Lang.Lex
 import Ideil.Term.Input
@@ -125,12 +126,43 @@ inductive Ask where
   | features (version : Nat)
   /-- What leancad gives for the feature `decl`. -/
   | state (version : Nat) (decl : Lean.Name)
+  /-- The edits that change the features of the document; `serial` counts the changes asked. -/
+  | edit (version serial : Nat) (edit : Ideil.Core.Cad.FeatureEdit)
   deriving Repr, BEq, Inhabited
 
 /-- The version a request is about. -/
 def Ask.version : Ask → Nat
   | .list v | .scene v .. | .picture v .. | .links v .. | .loft v _ | .sketch v _
-  | .drag v .. | .features v | .state v _ => v
+  | .drag v .. | .features v | .state v _ | .edit v .. => v
+
+/-- What becomes of the edits that the worker computes. -/
+inductive EditUse where
+  /-- They are written into the document, as one undo step. -/
+  | write
+  /-- They stay with the view, for a preview; the document does not change. -/
+  | keep
+  deriving Repr, BEq, Inhabited
+
+/-- A change of the features that was asked and is not made yet. -/
+structure Writing where
+  /-- Its number among those of the view. -/
+  serial : Nat
+  /-- What is asked. -/
+  edit : Ideil.Core.Cad.FeatureEdit
+  /-- The document's tab and edit generation at which it was asked: the only text that it is made
+  in. -/
+  gen : Nat × Nat
+  /-- What becomes of the edits. -/
+  use : EditUse := .write
+  deriving Repr, BEq, Inhabited
+
+/-- How the last change of the features that was asked ended. -/
+structure Written where
+  /-- `Writing.serial`. -/
+  serial : Nat
+  /-- The edits, or why there are none. -/
+  result : Except String Ideil.Core.Cad.FeatureEdits
+  deriving Inhabited
 
 /-- The layers of a CAD view that take the pointer, in their order. -/
 inductive Layer where
@@ -382,6 +414,12 @@ structure Pane where
   ownerButton : Ideil.Term.MouseButton := .none
   /-- Sketch mode. -/
   sketch : SketchPane := {}
+  /-- The change of the features that waits for the worker's edits (`State.writeFeature`). -/
+  writing? : Option Writing := none
+  /-- The end of the last such change. -/
+  written? : Option Written := none
+  /-- The number of the changes asked so far. -/
+  writings : Nat := 0
   deriving Inhabited
 
 namespace Pane
@@ -485,7 +523,8 @@ def featureState (p : Pane) (decl : Lean.Name) : Ideil.Core.Cad.Built :=
   | b => if p.dueAt.isSome then .outOfDate else b
 
 /-- The next request for what the view draws, or `none` when it has what it needs or a request
-failed. The order is: the newest move of a dragged sketch point, the list for the view's version,
+failed. The order is: a change of the features of the text that the view has, the newest move of a
+dragged sketch point, the list for the view's version,
 the sketch picked, the scenes of the solid picked from coarse to settled (`Load.next?`), its links,
 the kinds that it can have when it is a loft, and then its picture along the camera's direction,
 unless the 3D pass is to draw the scene shown (`gpuWanted`). Nothing is asked in a folder that is
@@ -493,6 +532,8 @@ not trusted. -/
 def nextShown? (p : Pane) : Option Ask := do
   if p.restricted.isSome || p.version == 0 then none
   let open_ (a : Ask) : Bool := (p.failure? a).isNone
+  if let some w := p.writing? then
+    if p.srcGen == some w.gen then return .edit p.version w.serial w.edit
   if let (some (point, n), some data) := (p.sketch.drag?, p.sketch.data?) then
     if n > p.sketch.dragged && data.version == p.version then
       let a := Ask.drag p.version data.decl n point p.sketch.dragAt.1.toBits
@@ -567,6 +608,7 @@ def waitingText? (p : Pane) : Option String :=
   | some (.list _) => some (p.loading.getD "reading the document's solids…")
   | some (.scene ..) => some "computing the edges…"
   | some (.sketch ..) => some "solving the sketch…"
+  | some (.edit ..) => some "changing the part…"
   | some (.links ..) | some (.loft ..) | some (.drag ..) | some (.features _)
   | some (.state ..) => none
   | some (.picture _ _ _ size ..) =>

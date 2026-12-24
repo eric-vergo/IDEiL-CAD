@@ -9,6 +9,7 @@ import Ideil.Engine.CadAnswer
 import Ideil.Engine.LinksAnswer
 import Ideil.Engine.LoftAnswer
 import Ideil.Engine.FeatureAnswer
+import Ideil.Engine.WriteAnswer
 import Ideil.Engine.SketchAnswer
 import Ideil.Rt.IO
 import Ideil.Rt.TestHooks
@@ -395,7 +396,7 @@ partial def serve (permit : Ideil.Rt.Permit .engine) (a : Args) (pid : Nat)
     if !a.cad then none else
     CadAnswer.answer scenes eng doc.get req <|> LinksAnswer.answer scenes eng doc.get req <|>
       SketchAnswer.answer sketches eng doc.get req <|> LoftAnswer.answer eng doc.get req <|>
-      FeatureAnswer.answer eng doc.get req
+      FeatureAnswer.answer eng doc.get req <|> WriteAnswer.answer eng doc.get req
   let mutation (id : Nat) (k : IO Unit) : IO Unit := do
     let r ← try k; pure Resp.unit catch e => pure (.error (toString e))
     o.seq.modify (· + 1)
