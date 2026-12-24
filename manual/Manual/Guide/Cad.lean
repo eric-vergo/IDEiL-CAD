@@ -194,8 +194,8 @@ tools above. The same command gives the ordinary window back. {cmd}[File: New Pa
 file in this layout.
 
 The first picture of a part is from a corner. {menu}[More] at the end of the ribbon has the views
-and tools that have no button. The line below the picture says that the picture is approximate. Keep the
-pointer on it to see how the picture was made.
+and tools that have no button. The line below the picture says that the picture is approximate. Keep
+the pointer on it to see how the picture was made.
 
 The file is the list of features. Each definition, `#cad` command and theorem is a row, in the order
 of the text:

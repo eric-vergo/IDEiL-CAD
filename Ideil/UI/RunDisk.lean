@@ -151,7 +151,8 @@ def failedDoc (d : EditorDoc) (now : Found) (why : String) : EditorDoc :=
            reloadFailed := some why, overwriteArmed := false, conflictFound := none }
 
 /-- Tab `d` with the text that was read from disk (`doc`, `buf`). The cursor and the first shown
-line stay where the new text allows. The undo history (of the old text) is removed. IDEiL asks for
+line stay where the new text allows. A cursor that comes into a closed row stands for the row
+(`EditorDoc.stand`). The undo history (of the old text) is removed. IDEiL asks for
 the git hunks again. -/
 def reloadDoc (d : EditorDoc) (doc : Document) (buf : Buffer) : EditorDoc :=
   let b := buf.setCursor (buf.clamp d.buf.cur)
@@ -162,7 +163,7 @@ def reloadDoc (d : EditorDoc) (doc : Document) (buf : Buffer) : EditorDoc :=
            scrollSub := if d.scrollLine + 1 < b.lineCount then d.scrollSub else 0,
            overwriteArmed := false, conflictFound := none,
            diskNoticed := none, reloadFailed := none,
-           gitHunks := none, abbrev? := none, declFresh := none }.asLoaded
+           gitHunks := none, abbrev? := none, declFresh := none }.asLoaded.stand
 
 /-! ### File ▸ New File -/
 

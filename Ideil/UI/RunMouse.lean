@@ -123,7 +123,7 @@ deriving Repr, BEq, Inhabited
 
 /-- The marker that the gutter shows on buffer `line`, or `none` for a blank marker cell. -/
 def gutterMarker? (s : State) (line : Nat) : Option GutterMarker :=
-  let diags := s.diagsOnLine line
+  let diags := s.marksOnLine line
   let bulb := s.lightbulbLine? == some line
   let strong := diags.any (·.severity != .info)
   match diags[0]? with
@@ -240,6 +240,7 @@ def gutterMouse (run : Command → State → State × Array Cmd) (s : State) (m 
         let s :=
           { s.setCursorAt d.start with focus := .editor, message := s!"{d.severity.word}: {msg}" }
         -- the fixes of the line, when the engine has them for this text
+        let s := if s.caretHidden then s.ensureVisible else s
         if s.hasCodeActions then some (s.openQuickFixPick, #[]) else some (s, #[])
       | some .bulb =>
         let s := { s.setCursorAt ⟨line, s.buf.cur.col⟩ with focus := .editor }
@@ -432,10 +433,12 @@ def hunkTreeMsg (s : State) (m : AppMsg) : Option (State × Array Cmd) :=
           match result with
           | none => some (s.say "Revert hunk: the hunk could not be matched")
           | some (lines, cur, change) =>
-            let (s', cs) := s.edit (fun _ => (Buffer.ofLines lines).setCursor ⟨cur, 0⟩)
-              .other (some [change])
-            some (s'.withMessage
-              s!"Hunk reverted ({s.keyOf .save} saves, {s.keyOf .undo} undoes)", cs)
+            match s.tryEdit (fun _ => (Buffer.ofLines lines).setCursor ⟨cur, 0⟩)
+                .other (some [change]) with
+            | .error why => some (s.say s!"Hunk not reverted: {why}")
+            | .ok (s', cs) =>
+              some (s'.withMessage
+                s!"Hunk reverted ({s.keyOf .save} saves, {s.keyOf .undo} undoes)", cs)
   | _, _ => s.treeMsg m
 
 /-- The GUI pointer rule for the targets of this module. A hand (`some true`) shows over a thumb, a

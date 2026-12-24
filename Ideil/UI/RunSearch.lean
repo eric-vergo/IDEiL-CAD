@@ -423,22 +423,28 @@ def replaceConfirmText (s : State) : Except String (Array String × Nat) :=
 
 /-- The buffer part of a replace: tabs `bufs` of the focused group (one undo step each, with the
 hits replaced one time for each buffer). The value is the state, the commands of the active tab, the
-matches and the replaced files. -/
+matches and the files that were replaced, and the files whose text did not take the edit, with the
+reason. -/
 def replaceInBufs (s : State) (bufs : Array (Nat × Array SearchHit)) (r : String) :
-    State × Array Cmd × Nat × Nat := Id.run do
+    State × Array Cmd × Nat × Nat × Array NotReplaced := Id.run do
   let active := s.active
   let mut s := s
   let mut cmds : Array Cmd := #[]
   let mut nb := 0
   let mut fb := 0
+  let mut failed : Array NotReplaced := #[]
   for (i, hs) in bufs do
     s := { s with active := i }
     s := s.modifyDoc fun d => { d with undo := d.undo.breakGroup }
     -- the tab's text with the hits replaced, and how many were
     let (lines, k) := Search.replaceHits s.buf.lines hs r s.search.toQuery
-    let (s', cs) := s.edit (fun b =>
-      let b' := { b with lines }
-      b'.setCursor (b'.clamp b.cur)) .other
+    let (s', cs) ← match s.tryEdit (fun b =>
+        let b' := { b with lines }
+        b'.setCursor (b'.clamp b.cur)) .other with
+      | .ok r => pure r
+      | .error why =>
+        failed := failed.push { path := s.doc.path, missed := hs.size, planned := hs.size, why }
+        continue
     -- (the edit moved the tab's version tag itself, `EditorDoc.withText`, also for a tab that is
     -- not shown, which no `Cmd.docChanged` reaches)
     s := s'.modifyDoc fun d => { d with undo := d.undo.breakGroup }
@@ -446,7 +452,7 @@ def replaceInBufs (s : State) (bufs : Array (Nat × Array SearchHit)) (r : Strin
     if countsTab s.activeGroup i hs then
       nb := nb + k
       fb := fb + 1
-  return ({ s with active }, cmds, nb, fb)
+  return ({ s with active }, cmds, nb, fb, failed)
 
 /-- Accept only the active dialog and its exact request. Consume its token before editing the
 open documents and sending disk matches to the shell. Without a token no edit is possible. -/
@@ -465,12 +471,17 @@ def doReplace (s : State) (token : Nat := 0) : State × Array Cmd := Id.run do
   -- Count agreeing tabs once. Conflicting versions never enter either plan.
   let only := s.otherOnlyPlan
   let shared := s.otherPlan.filter fun (i, _) => !only.any (·.1 == i)
-  let (s, nb0, fb0) := if only.isEmpty then (s, 0, 0) else
-    let (s2, _, n, f) := s.swapped.replaceInBufs only r
-    (s2.swapped, n, f)
-  let s := if shared.isEmpty then s else (s.swapped.replaceInBufs shared r).1.swapped
+  let (s, nb0, fb0, no0) := if only.isEmpty then (s, 0, 0, #[]) else
+    let (s2, _, n, f, no) := s.swapped.replaceInBufs only r
+    (s2.swapped, n, f, no)
+  let (s, no1) := if shared.isEmpty then (s, #[]) else
+    let (s2, _, _, _, no) := s.swapped.replaceInBufs shared r
+    (s2.swapped, no)
   -- then the focused group's
-  let (s, cmds, n1, f1) := s.replaceInBufs bufs r
+  let (s, cmds, n1, f1, no2) := s.replaceInBufs bufs r
+  -- a file whose text did not take the edit is named, one time, with those open read-only
+  let ro := (no0 ++ no1 ++ no2).foldl (init := ro) fun ro x =>
+    if ro.any (·.path == x.path) then ro else ro.push x
   let (nb, fb) := (nb0 + n1, fb0 + f1)
   let mut s := s
   if disk.isEmpty then

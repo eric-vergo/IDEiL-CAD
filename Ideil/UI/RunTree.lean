@@ -251,6 +251,18 @@ undo step leads back to it (`restoreRecovery`). -/
 def restoreLoses (s : State) (readAt? : Option System.FilePath) : Bool :=
   s.doc.readAt != readAt? && s.cur.holdsChange
 
+/-- The text of a recovery copy as lines and line ends for the active tab (`view`: its final newline
+and its sequence, when the copy has them). -/
+def recoveryLayout (s : State) (text : String) (view : Option (Bool × Bool)) : Document.Layout :=
+  let x := Document.decodeLayout text ((view.map (·.1)).getD s.doc.finalNewline)
+  { x with crlf := (view.map (·.2)).getD (Document.copyCrlf text s.doc.crlf) }
+
+/-- True if the active tab is that of `p` and its text is that of the copy `b`. Only then is the
+copy taken: a save of the file can remove it. -/
+def holdsCopy (s : State) (p : System.FilePath) (b : Backup) : Bool :=
+  let x := s.recoveryLayout b.text b.view
+  s.doc.path == p && s.doc.loadError.isNone && x.agrees s.cur.layout && x.crlf == s.doc.crlf
+
 /-- Restore the copy in one edit, including physical separators. When the copy has no view
 metadata, retain the tab's EOF convention where possible and infer the insertion preference
 from the copy. Never replace a failed read or a read-only buffer. The tab records the place
@@ -269,8 +281,7 @@ def restoreRecovery (s : State) (p : System.FilePath) (t : Option String)
     s.say s!"{name} could not be read ({e}), so its tab cannot be saved; its recovery copy \
       is kept"
   | some text, none =>
-    let x := Document.decodeLayout text ((view.map (·.1)).getD s.doc.finalNewline)
-    let x := { x with crlf := (view.map (·.2)).getD (Document.copyCrlf text s.doc.crlf) }
+    let x := s.recoveryLayout text view
     if x.agrees s.cur.layout && x.crlf == s.doc.crlf then
       s.say s!"The recovery copy of {name} matches the buffer"
     else if s.readOnly then s.say State.readOnlyMessage
@@ -280,8 +291,12 @@ def restoreRecovery (s : State) (p : System.FilePath) (t : Option String)
         s!"Not restored: save {name} or close it without saving first", #[])
     else
       let nb := Buffer.ofLines x.lines
-      let (s', cs) := s.edit (fun _ => nb.setCursor (nb.clamp s.buf.cur)) .other
-        (some [replaceEnds s.cur x])
+      match s.tryEdit (fun _ => nb.setCursor (nb.clamp s.buf.cur)) .other
+        (some [replaceEnds s.cur x]) with
+      | .error why =>
+        (s.withMessageShort s!"Not restored: {why}. The recovery copy of {name} is kept"
+          s!"Not restored: the copy of {name} is kept", #[])
+      | .ok (s', cs) =>
       let here := s.doc.readAt == readAt?
       let s' := if here then s' else s'.modifyDoc fun d =>
         { d with undo := {}, doc := { d.doc with readAt := readAt? } }
