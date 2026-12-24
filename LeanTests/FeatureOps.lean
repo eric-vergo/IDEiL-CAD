@@ -106,12 +106,12 @@ def failures (env : Environment) : IO (Array String) := do
     let mut texts := #[empty, one]
     for (id, name) in [("cylinder", "pin"), ("ball", "knob"), ("cone", "tip"), ("ring", "rim")] do
       command (.cadOperation id)
-      check s!"{id}: the selected feature is the one to join to"
+      check s!"the selected feature is the one to join to: {id}"
         ((← field "result") == "join" && (← field "input") == (← selected).1)
       if id == "cylinder" then fill "result" (.choice "cut")
       fill "name" (.text name)
       ok
-      check s!"{id}: written, its row selected and closed"
+      check s!"written, its row selected and closed: {id}"
         (has (← text) s!"def {name} : Res Solid" &&
         (← selected) == (name, false) && (← get).st.form?.isNone)
       texts := texts.push (← text)
@@ -147,7 +147,9 @@ def failures (env : Environment) : IO (Array String) := do
     texts := texts.push (← text)
     -- a new name, by the key of the closed row
     send (.key (.fn 2))
-    check "F2 asks for the name" ((← get).st.overlay matches some (.quickPick _))
+    check "F2 asks for the name of the feature" (match (← get).st.overlay with
+      | some (.quickPick q) => q.title == RunFeatureOps.newNamePrompt
+      | _ => false)
     modify fun w => { w with st := { w.st with overlay := none, pickAccepted? := some "plate" } }
     command .cadFeatureRename
     rest

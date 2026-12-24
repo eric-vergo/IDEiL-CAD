@@ -70,7 +70,8 @@ def saidAtRow (s : State) (src : System.FilePath) (edit : Cad.FeatureEdit) (why 
     | .rename d _ | .delete d _ | .suppress d _ => some d
   match decl?, s.paneOf? src with
   | some d, some p =>
-    let tree := { s.cadLayout.tree with said? := some (src, p.version, d, why), facts? := none }
+    let said? := some (src, p.version, d, s!"Nothing was changed: {why}")
+    let tree := { s.cadLayout.tree with said?, facts? := none }
     { s with cadLayout := { s.cadLayout with tree } }
   | _, _ => s
 
