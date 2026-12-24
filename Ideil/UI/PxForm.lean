@@ -3,7 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.UI.Codicon
-import Ideil.UI.FormHost
+import Ideil.UI.FormPlace
 import Ideil.UI.PxRing
 import Ideil.UI.PxThemeEd
 

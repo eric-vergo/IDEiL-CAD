@@ -2,15 +2,15 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
-import Ideil.UI.Form.Geo
-import Ideil.UI.RunCad
+import Ideil.UI.Form.Basic
+import Ideil.UI.State
 
 /-!
-# Where a form stands
+# What holds a form
 
-The one place that says where the open form is. The form stands at the left edge of the picture of
-the CAD view of its document, in either editor group. Painting, the pointer, the caret and the keys
-ask `State.formPlace?`.
+When a tab of its document is on screen as rows, the open form is a block below one of the rows.
+Otherwise it stands over the picture of the CAD view. `Ideil/UI/FormPlace.lean` has its place in
+points.
 
 ## References
 
@@ -19,31 +19,31 @@ ask `State.formPlace?`.
 
 namespace Ideil.UI
 
+/-- What holds the open form, and the editor group of it: `other` is true for the group without the
+focus. -/
+inductive FormHost where
+  /-- A row of the document. -/
+  | row (other : Bool)
+  /-- The picture of the CAD view. -/
+  | picture (other : Bool)
+deriving BEq, Repr
+
 namespace State
 
-/-- The space between the edge of the picture and the form, in points. -/
-def formMargin : Nat := 8
-
-/-- True when the active tab of the focused group of `s` is the CAD view of `src`. -/
-private def showsCad (s : State) (src : System.FilePath) : Bool := s.cur.kind == .cad src
-
-/-- True while the open form is on screen: its CAD view is the active tab of an editor group, and no
-page is over the window. -/
-def formShown (s : State) : Bool :=
-  match s.form? with
-  | none => false
-  | some f => s.mode != .help && (s.showsCad f.src || s.otherCur?.any (·.kind == .cad f.src))
-
-/-- Where the open form stands in the layout `l` of `s`; `none` when it is not on screen, and
-without pixel chrome. -/
-def formPlace? (s : State) (l : Layout := layout s) : Option Form.Place := do
+/-- What holds the open form; `none` when it is not on screen. It can be scrolled out of sight in the
+rows. -/
+def formHost? (s : State) : Option FormHost := do
   let f ← s.form?
-  if !s.formShown then none
-  let (t, l) := if s.showsCad f.src then (s, l) else (s.swapped, layout s.inactiveLook)
-  let r ← RunCad.picturePt? l (RunCad.deviceRows t.cur.cad)
-  let w := min PxForm.width (r.w - min r.w (2 * formMargin))
-  let h := min (PxForm.height s f w) (r.h - min r.h (2 * formMargin))
-  return { x := r.x + formMargin, y := r.y + formMargin, w, h, clip := r }
+  if s.mode == .help then none
+  let rows (s : State) : Bool := s.cur.kind == .text && s.cur.doc.path == f.src && s.asRows
+  if rows s then return .row false
+  if s.isSplit && rows s.swapped then return .row true
+  if s.cur.kind == .cad f.src then return .picture false
+  if s.otherCur?.any (·.kind == .cad f.src) then return .picture true
+  none
+
+/-- True while the open form has a place in the window. -/
+def formShown (s : State) : Bool := s.formHost?.isSome
 
 /-- True while the open form takes the keys. -/
 def formHasKeys (s : State) : Bool :=
@@ -51,34 +51,5 @@ def formHasKeys (s : State) : Bool :=
     s.formShown && s.isGui
 
 end State
-
-namespace PxForm
-
-open Ideil.UI.VM
-
-/-- The open form in its place. -/
-structure Frame where
-  /-- The form. -/
-  form : Form
-  /-- Its place. -/
-  place : Form.Place
-  /-- Its layout. -/
-  sheet : Sheet
-  /-- The lower edge of the window. -/
-  bottom : Nat
-  /-- Its targets in window points. -/
-  hits : Hits Target
-deriving Inhabited
-
-/-- The frame of the open form, `none` when it is not on screen. -/
-def frame? (s : State) (l : Layout := layout s) : Option Frame := do
-  let f ← s.form?
-  let place ← s.formPlace? l
-  let px ← l.px
-  let bottom := px.status.y + px.status.h
-  let sh := sheet s f place.w
-  return { form := f, place, sheet := sh, bottom, hits := hits f sh place bottom }
-
-end PxForm
 
 end Ideil.UI

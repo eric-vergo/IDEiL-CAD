@@ -3,7 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.UI.FormAnswer
-import Ideil.UI.FormHost
+import Ideil.UI.FormPlace
 import Ideil.UI.RunCadSelect
 import Ideil.UI.RunSketch
 
@@ -384,6 +384,8 @@ def formMouse (s : State) (m : Mouse) : State × Option (State × Array Cmd) :=
     | .press =>
       if m.button == .left then (s, some (s.formPress F t x m)) else (s, some (s, #[]))
     | .wheelUp | .wheelDown =>
+      -- the rows scroll with a form that shows all its fields
+      if F.sheet.scrollMax F.place == 0 && s.formHost? matches some (.row _) then (s, none) else
       let (d, s) := s.wheelRows .form m Wheel.unitsPerPt
       let most := F.sheet.scrollMax F.place
       let at_ : Int := min f.scroll most
@@ -444,9 +446,9 @@ private def formReveal (s : State) (F : PxForm.Frame) : Form := Id.run do
 picture, the place with the keys is in view, and the form gives up the keys when the event went to
 another pane or tab. A form whose document and view are both closed is cancelled. -/
 def formFollow (s old : State) : State × Array Cmd := Id.run do
-  let some f := s.form? | return (s, #[])
+  let some f := s.form? | return (if old.form?.isSome then s.formBlock else s, #[])
   if !s.allDocs.any (fun d => d.kind == .cad f.src || (d.kind == .text && d.doc.path == f.src)) then
-    return { s with form? := none }.formAnswered f.cancelled
+    return { s with form? := none }.formBlock.formAnswered f.cancelled
   let mut s := s
   let mut f := f
   if old.form?.isSome && f.focused &&
@@ -460,7 +462,9 @@ def formFollow (s old : State) : State × Array Cmd := Id.run do
   if f.marked != some f.gen then
     f := { f with marked := some f.gen }
     s := { s with form? := some f }.formMarks f
+  s := s.formBlock
   if f.reveal then
+    s := s.formInView
     if let some F := PxForm.frame? s then s := { s with form? := some (s.formReveal F) }
   return (s, #[])
 

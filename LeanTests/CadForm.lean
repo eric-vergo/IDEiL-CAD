@@ -24,6 +24,7 @@ the state, the answer and the composed frame.
 * a click of the middle button is OK, a drag of it turns the solid;
 * a press in the text takes the keys, a press in the form gives them back;
 * a window too low for the form: the fields scroll and the buttons stay;
+* a document shown as rows has the form as a block below a row; as text, the picture has it;
 * the form of every operation of the table gives back values that the table accepts.
 -/
 
@@ -357,6 +358,35 @@ private def focus (check : Check) (s0 : State) : IO Unit := do
   check "cad form: with its view closed the form is not on screen, and takes no keys"
     (!there closed "form" && !closed.formHasKeys) ""
 
+private def rows (check : Check) (s0 : State) : IO Unit := do
+  let s0 := settle ((s0.swapped.setRowMode true).swapped)
+  let s := opened s0 round
+  let box (s : State) : PxRect := (PxTargets.find? s "form").getD {}
+  let room (s : State) : Nat := (s.allDocs.map fun d =>
+    (d.fold.rows.map (·.blockRows)).foldl (· + ·) 0).foldl (· + ·) 0
+  let view := (PxTargets.find? s "tile:editor").getD {}
+  check "cad form: with the document as rows it is a block below a row, beside the view"
+    (s.formHost? == some (.row true) && (box s).w > 200 && there s "form.ok" &&
+      ((box s).x + (box s).w ≤ view.x || view.x + view.w ≤ (box s).x)) s!"{repr (box s)}"
+  let named := settle (s0.openForm round samplePath (target? := some "plate")).1
+  check "cad form: it stands below the row of the definition that is edited"
+    ((named.swapped.blockRow?.bind (named.swapped.cur.fold.rows[·]?)).any (·.key == "plate")) ""
+  let t := typed s "3/8"
+  let one := click t (seenAt t ⟨2, 0, 0.5⟩)
+  check "cad form: below a row it is typed in and takes a click in the picture"
+    (value one "r" == "3/8" && (picked one "edges").size == 1 && source one == source s0) (line one)
+  let wrong := typed (key one [.ctrl 'a']) "0"
+  check "cad form: the row gives the room for one more line"
+    ((box wrong).h > (box one).h && there wrong "form.ok") s!"{(box one).h} {(box wrong).h}"
+  let done := key one [.enter]
+  check "cad form: OK takes the block away"
+    (done.form?.isNone && room done == 0 && room one > 0 &&
+      done.formAnswer?.any (·.values?.isSome)) s!"{room done}"
+  let plain := settle ((one.swapped.setRowMode false).swapped)
+  check "cad form: with the text shown again it goes to the picture, and keeps its values"
+    (plain.formHost? == some (.picture false) && there plain "form.ok" && value plain "r" == "3/8" &&
+      room plain == 0) s!"{room plain}"
+
 private def table (check : Check) (s0 : State) : IO Unit := do
   for o in Cad.Ops.table do
     let s := settle (evs s0 [.app (.openOperation o.id)]).1
@@ -393,6 +423,7 @@ def run (check : Check) : IO Unit := LeanTests.CadView.withSceneFolder check do
   others check s
   preview check s
   focus check s
+  rows check s
   table check s
   App.Cad.closeAll sh
 
