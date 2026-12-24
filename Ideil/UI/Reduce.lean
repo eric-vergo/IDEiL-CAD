@@ -297,7 +297,10 @@ def tryEdit (s : State) (f : Buffer → Buffer) (kind : EditKind := .other)
   if s.readOnly then return .error readOnlyMessage
   let stands := s.caretHidden && s.cur.fold.parked? == some s.buf.cur && s.selection?.isNone
   let after (s : State) : State :=
-    if stands then s.stand else s.modifyFold ({ · with parked? := none })
+    if stands then s.stand else
+    -- (a closed row that the caret comes into opens when the change is shown, a fold at once)
+    let s := s.modifyFold ({ · with parked? := none })
+    if s.cur.fold.rowsOn then s else s.stand
   let b := f s.buf
   let old := s.cur.layout
   let o := s.buf.cur
@@ -316,8 +319,10 @@ def tryEdit (s : State) (f : Buffer → Buffer) (kind : EditKind := .other)
     x.separators.values != old.separators.values)
   let diff := LineDiff.of s.buf.lines b.lines
   if !physical && diff.pre == s.buf.lines.size && diff.pre == b.lines.size then
-    -- (nothing changed, so no row opens)
-    return .ok ((s.modifyDoc fun d => { d with buf := b, anchor := none }).stand, #[])
+    -- nothing changed, so no row opens
+    let s := s.modifyDoc fun d => { d with buf := b, anchor := none }
+    return .ok (if s.caretHidden && s.cur.fold.rowsOn then
+      s.modifyFold ({ · with parked? := some s.buf.cur }) else s.stand, #[])
   let delta : Int := Int.ofNat b.lineCount - Int.ofNat s.buf.lineCount
   let lenDelta : Int :=
     Int.ofNat (b.getLine o.line).length - Int.ofNat (s.buf.getLine o.line).length
