@@ -66,6 +66,8 @@ tag := "api-Ideil.Engine.CadAnswer-defs"
 
 {apiDecl Ideil.Engine.CadAnswer.envAt}
 
+{apiDecl Ideil.Engine.CadAnswer.envOf}
+
 {apiDecl Ideil.Engine.CadAnswer.positions}
 
 {apiDecl Ideil.Engine.CadAnswer.sketchesType}

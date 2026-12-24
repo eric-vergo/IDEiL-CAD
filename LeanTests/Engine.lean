@@ -18,6 +18,7 @@ import LeanTests.EngineClient
 import LeanTests.SpawnClass
 import LeanTests.LakeReuse
 import LeanTests.CachedImports
+import LeanTests.CadFeatures
 import LeanTests.CadLinks
 import LeanTests.DocumentIdentity
 import LeanTests.LinkedFolders
@@ -1552,6 +1553,9 @@ def program : LeanTests.Support.Program where
     ⟨"--auto-blueprint-in STORE", "the same with the cache folder STORE"⟩,
     ⟨"--cached-imports",
       "an import from Lake's artifact cache that is built again (`LeanTests.CachedImports`)"⟩,
+    ⟨"--cad-features FOLDER", "the features of a part (`LeanTests.CadFeatures`)"⟩,
+    ⟨"--cad-features-times FOLDER N…",
+      "the times of the answers for a file with N features (`LeanTests.CadFeatures`)"⟩,
     ⟨"--cad-links FOLDER", "the source text that made each face (`LeanTests.CadLinks`)"⟩,
     ⟨"--document-identity",
       "one file under each spelling of its path (`LeanTests.DocumentIdentity`)"⟩,
@@ -1794,6 +1798,15 @@ def selected? (args : List String) : IO (Option UInt32) := do
     let res ← r.get
     IO.println s!"left-running: {res.passed} passed, {res.failed} failed"
     return some (if res.failed == 0 then 0 else 1)
+  if let ["--cad-features", dir] := args then
+    -- the features that the CAD view's worker lists for the documents that this writes, alone
+    try return some (← LeanTests.CadFeatures.main dir)
+    finally Ideil.Project.CadWorker.closeAll
+  if let "--cad-features-times" :: dir :: ns := args then
+    try
+      for n in ns.filterMap String.toNat? do LeanTests.CadFeatures.measure dir n
+      return some 0
+    finally Ideil.Project.CadWorker.closeAll
   if let ["--cad-links", dir] := args then
     -- which source text the CAD view's worker names for each face of the documents that this writes
     -- into the folder `dir`, alone

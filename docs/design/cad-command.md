@@ -647,7 +647,7 @@ The refusal is decided at each elaboration before the memo is asked: no result i
 term, and a term whose proof is completed is computed then. The CAD worker, which records solids
 without evaluating them (`cad.evaluate`), decides it as well and keeps the error's words in the
 record (`Record.refused?`): it lists such a solid, and for its scene and its picture it gives
-those words instead (`CadView.Cad.View.recordOf`), so a term that `#cad` refuses in the editor is
+those words instead (`CadView.Cad.View.shapeOf`), so a term that `#cad` refuses in the editor is
 neither drawn nor run in the worker.
 
 ## Declarations that Lean's kernel checks again

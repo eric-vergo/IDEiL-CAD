@@ -938,6 +938,21 @@ tag := "commands-cad"
   * —
   * app only
   * {ref "cad-view"}[The CAD View]
+* * {cmd}[CAD: Show the Part up to This Feature]
+  * —
+  * —
+  * app only
+  * {ref "cad-steps"}[One Step of a Part]
+* * {cmd}[CAD: Show the Whole Part]
+  * —
+  * —
+  * app only
+  * {ref "cad-steps"}[One Step of a Part]
+* * {cmd}[CAD: Select This Feature in the View]
+  * —
+  * —
+  * app only
+  * {ref "cad-steps"}[One Step of a Part]
 * * {cmd}[CAD: Reveal Source of Selection]
   * —
   * —

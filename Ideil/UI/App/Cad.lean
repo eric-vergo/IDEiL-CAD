@@ -4,7 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (O
 -/
 import Ideil.UI.App.Files
 import Ideil.UI.EngineBridge.Config
-import Ideil.Project.CadScene
+import Ideil.Project.CadFeatures
 
 /-!
 # The CAD views and their CAD workers
@@ -21,10 +21,11 @@ tick, `sync` keeps them in step:
 * When the session has the view's version and no request is under way, the view's next request
   (`Cad.Pane.next?`) runs in a task of its own, never on the thread of the GUI; its answer comes
   back as a message (`AppMsg.cadListed`, `cadSceneRead`, `cadPictured`, `cadLinked`, `cadLofted`,
-  `cadSketched`, `cadDragged`, `cadFailed`). * A view that waits for nothing asks for everything
-  again when its project changed, although its document is the same (`outdated`): a module was built
-  again, or what Lake missed can be there. * The session of a view that was closed is closed, which
-  ends its worker.
+  `cadFeatured`, `cadStated`, `cadSketched`, `cadDragged`, `cadFailed`).
+* A view that waits for nothing asks for everything again when its project changed,
+  although its document is the same (`outdated`): a module was built again, or what Lake missed can
+  be there.
+* The session of a view that was closed is closed, which ends its worker.
 
 The worker's answers are not trusted (`answer`): a scene is decoded with its bounds
 (`Answer.scene`); a picture is taken only when its PNG header says the size asked, before anything
@@ -110,6 +111,25 @@ def loftOf (l : Ideil.Engine.Protocol.CadLoftData) : Cad.LoftData :=
     choices := l.choices.map fun c =>
       { id := c.id, title := Ideil.Term.Screen.safeText c.title, now := c.now,
         why? := c.why?.map Ideil.Term.Screen.safeText, newText := c.newText } }
+
+/-- The checked features `f` with the texts that a view shows as names visible-safe. The texts of
+arguments and the docstrings stay as they are in the document; whoever draws them makes
+them safe. -/
+def featuresOf (f : Ideil.Core.Cad.Features) : Ideil.Core.Cad.Features :=
+  let safe := Ideil.Term.Screen.safeText
+  { f with
+    commands := f.commands.map fun c => { c with name := safe c.name }
+    features := f.features.map fun x =>
+      { x with name := safe x.name, theorems := x.theorems.map fun t =>
+          { t with name := safe t.name, decl := safe t.decl } } }
+
+/-- The state `b` with its words visible-safe. -/
+def builtOf : Ideil.Core.Cad.Built → Ideil.Core.Cad.Built
+  | .refused why op origin? =>
+    .refused (Ideil.Term.Screen.safeText why) (Ideil.Term.Screen.safeText op) origin?
+  | .notEvaluated why => .notEvaluated (Ideil.Term.Screen.safeText why)
+  | .built mark bodies => .built mark (bodies.map Ideil.Term.Screen.safeText)
+  | b => b
 
 /-- The checked sketch `d` as the view keeps it, its texts visible-safe. -/
 def sketchOf (d : Ideil.Engine.Protocol.CadSketchData) : Cad.SketchData :=
@@ -200,6 +220,16 @@ def answer (live : CadLive) (a : Cad.Ask) (n : Nat) : IO Event := do
     | .error e => fail e
     | .ok l => if l.version != v then fail staleText else
       return .app (.cadLofted src sid n (loftOf l))
+  | .features v =>
+    match ← s.features with
+    | .error e => fail e
+    | .ok f => if f.version != v then fail staleText else
+      return .app (.cadFeatured src sid n (featuresOf f))
+  | .state v d =>
+    match ← s.state d with
+    | .error e => fail e
+    | .ok (v', b) => if v' != v then fail staleText else
+      return .app (.cadStated src sid n v d (builtOf b))
   | .sketch v d =>
     match ← s.sketch d with
     | .error e => fail e

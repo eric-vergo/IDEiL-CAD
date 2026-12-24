@@ -137,6 +137,9 @@ command	cadLoftUpperSquare	cad-lofts
 command	cadFit	cad-view
 command	cadRefresh	cad-view
 command	cadRevealSource	cad-select
+command	cadShowUpTo	cad-steps
+command	cadShowWhole	cad-steps
+command	cadSelectFeature	cad-steps
 command	cadRevealInView	cad-select
 command	cadClearSelection	cad-select
 command	cadSelectNext	cad-select

@@ -334,6 +334,11 @@ inductive AppMsg where
   | cadPictured (src : System.FilePath) (sid n : Nat) (pic : Cad.Picture)
   /-- Which source text made the parts of the scene that `links` names. -/
   | cadLinked (src : System.FilePath) (sid n version : Nat) (decl : Lean.Name) (links : Cad.Links)
+  /-- The commands and the features of the document, at the version that they name. -/
+  | cadFeatured (src : System.FilePath) (sid n : Nat) (features : Ideil.Core.Cad.Features)
+  /-- What leancad gives for the feature `decl` at `version`. -/
+  | cadStated (src : System.FilePath) (sid n version : Nat) (decl : Lean.Name)
+      (built : Ideil.Core.Cad.Built)
   /-- The kinds that a loft of the document can have, at the version it names. -/
   | cadLofted (src : System.FilePath) (sid n : Nat) (loft : Cad.LoftData)
   /-- A sketch of the document at the version it names. -/

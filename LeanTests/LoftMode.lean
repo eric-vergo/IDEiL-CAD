@@ -3,7 +3,10 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import CadView
+import Ideil.Engine.FeatureAnswer
+import Ideil.Engine.LinksAnswer
 import Ideil.Engine.LoftAnswer
+import Ideil.Project.CadFeatures
 import Ideil.UI.App.Cad
 import LeanTests.CadView
 
@@ -42,6 +45,8 @@ structure World where
   draws : Bool
   /-- The last scene of the worker. -/
   scenes : CadAnswer.Scenes
+  /-- True when the worker answers which source made the faces; else that is refused. -/
+  links : Bool := false
   /-- Requests so far. -/
   asks : Nat := 0
 
@@ -98,7 +103,8 @@ def serveOne : T Bool := do
   let ask (r : Req) : IO Resp := do
     let doc := return (w.version, w.doc.2)
     let some r := CadAnswer.answer w.scenes (engineOf w) doc r <|>
-        LoftAnswer.answer (engineOf w) doc r | return .error "no answer"
+        LoftAnswer.answer (engineOf w) doc r <|> FeatureAnswer.answer (engineOf w) doc r <|>
+        LinksAnswer.answer w.scenes (engineOf w) doc r | return .error "no answer"
     r
   let fail (why : String) : AppMsg := .cadFailed src 1 n a why false
   let v := p.version
@@ -113,14 +119,31 @@ def serveOne : T Bool := do
         else return .error "not drawn in this test") with
       | .ok bytes =>
         match CadView.Scene.decode bytes with
-        | .ok sc => pure (.cadSceneRead src 1 n v d
-            { scene := App.Cad.shapeOf sc s!"scene {v}", divisions := k })
+        | .ok sc => do
+          let hash := s!"scene {v} {d}"
+          w.scenes.set (some (v, d, hash, bytes))
+          pure (.cadSceneRead src 1 n v d { scene := App.Cad.shapeOf sc hash, divisions := k })
         | .error e => pure (fail e.text)
       | .error e => pure (fail e)
     | .loft _ d => match ← ask (.cadLoft v d) with
       | .cadLoft l => match Ideil.Project.CadWorker.checkLoft w.doc.2 l with
         | .ok l => pure (.cadLofted src 1 n (App.Cad.loftOf l))
         | .error e => pure (fail e)
+      | .error e => pure (fail e)
+      | _ => pure (fail "another answer")
+    | .features _ => match ← ask (.cadFeatures v) with
+      | .cadFeatures f => match Ideil.Project.CadWorker.checkFeatures w.doc.2 f with
+        | .ok f => pure (.cadFeatured src 1 n (App.Cad.featuresOf f))
+        | .error e => pure (fail e)
+      | .error e => pure (fail e)
+      | _ => pure (fail "another answer")
+    | .state _ d => match ← ask (.cadState v d) with
+      | .cadState _ _ b => pure (.cadStated src 1 n v d (App.Cad.builtOf b))
+      | .error e => pure (fail e)
+      | _ => pure (fail "another answer")
+    | .links _ d h => if !w.links then pure (fail "not asked in these tests") else
+      match ← ask (.cadLinks v d h) with
+      | .cadLinks l => pure (.cadLinked src 1 n v d (App.Cad.linksOf l))
       | .error e => pure (fail e)
       | _ => pure (fail "another answer")
     | _ => pure (fail "not asked in these tests")
@@ -186,12 +209,13 @@ def file (args : String) (eol := "\n") : String :=
     s!"def post : Res Loft := Loft.through ends{args}", "", "#cad post", ""]
 
 /-- `t` in a new world, in the CAD view of the document `text`. -/
-def within (env : Environment) (text : String) (t : T Unit) (draws := false) : IO Unit := do
+def within (env : Environment) (text : String) (t : T Unit) (draws := false)
+    (links := false) : IO Unit := do
   let st := (LeanTests.CadView.start text).openCadView false |>.1
   let go : T Unit := do rest; t
   discard <| go.run
     { st := LeanTests.CadView.settle st, env, doc := (← elaborate env "", "")
-      draws, scenes := ← IO.mkRef none }
+      draws, links, scenes := ← IO.mkRef none }
 
 /-- True if `part` is in `t`. -/
 def has (t part : String) : Bool := (t.splitOn part).length > 1

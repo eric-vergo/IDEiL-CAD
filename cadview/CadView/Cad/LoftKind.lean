@@ -375,9 +375,9 @@ is written out because the engine compares it as it stands here. -/
 def view (env : Environment) (opts : Options) (trees : Array (Option InfoTree)) (decl : Name) :
     BaseIO (Except String ((Nat × Nat) × (Nat × Nat) × (Nat × Nat) × String ×
       Array (String × String × Bool × Option String × String))) := do
-  match View.recordOf env decl with
+  match ← View.shapeOf env opts decl with
   | .error e => return .error e
-  | .ok r =>
+  | .ok (env, r) =>
     if !r.loft then return .error "this solid is not a loft"
     let trees := trees.filterMap id
     let some map := Source.fileMapIn? trees

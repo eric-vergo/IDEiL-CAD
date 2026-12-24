@@ -1,0 +1,100 @@
+# The features of a part
+
+A CAD document is a Lean file, and its features are the definitions in it that make a solid. The app
+lists them as rows, shows the part up to any of them, and leads from a row to the faces it made, to
+its text, and back. All of it is read from the file as Lean elaborated it. Nothing is written into the
+file, and no list is kept beside it.
+
+The code:
+
+- `Ideil/Core/CadFeature.lean`: the types that the worker, the rows and the forms share;
+- `cadview/CadView/Cad/Feature.lean`: reads the features from an elaborated file (`list`), and finds
+  the state of one (`state`); `View.lean` (`openedAs`, `shapeOf`): a shape for a definition that no
+  `#cad` command names; `Dispatch.lean` (`vet`): the checks of `#cad`, one copy for both;
+- `Ideil/Engine/FeatureAnswer.lean`: the worker's answers (`Req.cadFeatures`, `Req.cadState`);
+  `Ideil/Project/CadFeatures.lean`: the same answers checked against the text of the document;
+- `Ideil/UI/CadFeatures.lean`: the rows, and the links between a feature, its text and its faces;
+  `Ideil/UI/RunCadFeatures.lean`: the commands and what a view of the rows calls.
+
+## The list
+
+The list comes from elaboration alone: the information trees, the declarations and the text. It
+evaluates nothing, so it is also there for a part that leancad refuses. A definition is a feature when
+its type is a solid, several solids, a loft, a sketch, or a function to one of these.
+
+Each feature has its name, docstring, range, the calls in its value with their arguments, the earlier
+features it uses, and the theorems linked to it with `@[cad_proves]`. Each argument has the name that
+the called function gives it, a kind, its range and its text; `plain` says that it is a literal and
+not a computation. The supervisor takes every text of an argument from the document itself and refuses
+an answer with a place outside it.
+
+The **grade** says how much of the value the list understands:
+
+| grade | the value is |
+| --- | --- |
+| full | calls with every argument in its place, each a literal, a name or such a call |
+| partly | the same, with some argument that is a computation |
+| code | anything else: a function, `let`, `match`, recursion, a loop |
+
+A feature of the grade "code" has a row like any other. A file by hand never makes the request fail.
+
+`LeanKernel.suppressed input (…)` is a suppressed feature: the call in it is listed, and the value is
+its input.
+
+## The states
+
+A state is asked for by itself, one feature at a time, for the rows on the screen. Finding one computes
+the solid, so it costs what `#cad` costs.
+
+| state | meaning |
+| --- | --- |
+| not checked | nobody asked yet |
+| built, with *exact*, *rounded* or *approximate* | leancad made a boundary; the mark is as strong as `#cad`'s label, never stronger |
+| refused | leancad's reason, the operation, and the first feature that was refused for that reason |
+| error | Lean reports an error in the definition |
+| not evaluated | `#cad` would not evaluate it, with the words of `#cad`'s error |
+| out of date | the answer is about an earlier text |
+
+"Built" is what a computation gave. It is not a proof, and no state has a word for one. A theorem
+linked to a feature has the mark that the app's own re-check gives it (`proved-and-marks.md`).
+
+The worker keeps the states it found, each with the environment after its definition. That environment
+stays the same object when text below it changes, so those states cost nothing after such an edit.
+
+## The part up to a feature
+
+*CAD: Show the Part up to This Feature* shows the shape of one feature in the place of the solid of a
+`#cad` command. The text does not change and the camera stays. The view keeps showing that feature
+across edits until another solid is picked, *CAD: Show the Whole Part* runs, or its definition is gone.
+
+A definition that no `#cad` names is opened as `#cad` would open it after the last command
+(`View.openedAs`): a temporary definition holds its name, and `vet` applies every check of `#cad` to it.
+These are `sorry` and other axioms, in it or in anything it uses, `unsafe` and replaced code, names of
+the compiler's own, and the budget of the scan. A definition that does not pass gives no scene, no
+picture, no links and no state but "not evaluated". A definition of another module is refused. A
+folder that is not trusted has no worker, so nothing is asked there.
+
+A function, a list of solids, several bodies and a sketch have no part "up to" them, and the command
+says why.
+
+## The rows
+
+`Ideil.UI.Cad.rows` gives each line of the text to exactly one row. While the worker's answer is of
+this text, its commands are the rows, and lines that it did not name are filled in from the text. While
+it is not, the commands are found in the text alone, by the words at the starts of lines outside
+strings and comments (`scan`). So the rows are there while the file has errors, while it is edited and
+without a worker. A blank line belongs to the row above it, and a comment to the command directly below.
+
+## Row, picture and text
+
+The links of a scene (`cad-view.md`) say which text made each face. The faces of a feature are those
+whose text lies in its definition; for a call of a function of the file, whose text is elsewhere, those
+that went through it. *CAD: Select This Feature in the View* selects them. The other way, the feature
+of a face is the one whose definition holds the text that made it, and the feature at the text cursor
+is the one whose definition holds the line.
+
+## Tests
+
+- `LeanTests/CadFeatures.lean`, lane `cadfeatures`: the list, the states, the checks and the shapes
+  from a real worker. `ideil-engine-test --cad-features-times FOLDER 5 50 200` prints the times.
+- `LeanTests/PartRows.lean`: the rows of whole and half-written texts; the commands in a window.

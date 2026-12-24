@@ -3,6 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Lean.Data.Json
+import Ideil.Core.CadFeature
 import Ideil.Engine.Types
 
 /-!
@@ -37,10 +38,11 @@ handler that its caller gives to `Worker.serve` (`EngineMain`), because the extr
 Project layer. `Ideil.Project.AutoBlueprint` sends it to a worker that it starts for that request
 only.
 
-`Req.cadSolids`, `Req.cadScene`, `Req.cadPicture`, `Req.cadLinks`, `Req.cadSketch`, `Req.cadDrag`
-and `Req.cadLoft` are not `Engine` fields either. Only a CAD worker (`ideil-engine --serve --cad`,
-`Ideil.Engine.CadAnswer`, `LinksAnswer`, `SketchAnswer`, `LoftAnswer`) answers them; the supervisor
-of the CAD worker (`Ideil.Project.CadWorker`) sends them through `Supervised.Handle`.
+`Req.cadSolids`, `Req.cadScene`, `Req.cadPicture`, `Req.cadLinks`, `Req.cadSketch`, `Req.cadDrag`,
+`Req.cadLoft`, `Req.cadFeatures` and `Req.cadState` are not `Engine` fields either. Only a CAD
+worker (`ideil-engine --serve --cad`, `Ideil.Engine.CadAnswer`, `LinksAnswer`, `SketchAnswer`,
+`LoftAnswer`, `FeatureAnswer`) answers them; the supervisor of the CAD worker
+(`Ideil.Project.CadWorker`) sends them through `Supervised.Handle`.
 
 `status` and `diagnostics` are not requested. The worker pushes them (`Notify.status`,
 `Notify.diagnostics`), and the parent keeps copies of them in refs. Thus, they do not block.
@@ -57,6 +59,23 @@ a constructor or a parameter changes the wire format.
 namespace Ideil.Engine.Protocol
 
 open Lean
+
+/-! The features of a part (`Ideil.Core.Cad.Features`), as JSON. -/
+
+deriving instance ToJson, FromJson for Ideil.Core.Pos
+deriving instance ToJson, FromJson for Ideil.Core.Cad.Span
+deriving instance ToJson, FromJson for Ideil.Core.Cad.Grade
+deriving instance ToJson, FromJson for Ideil.Core.Cad.FeatureKind
+deriving instance ToJson, FromJson for Ideil.Core.Cad.ArgKind
+deriving instance ToJson, FromJson for Ideil.Core.Cad.Arg
+deriving instance ToJson, FromJson for Ideil.Core.Cad.Call
+deriving instance ToJson, FromJson for Ideil.Core.Cad.LinkedTheorem
+deriving instance ToJson, FromJson for Ideil.Core.Cad.Feature
+deriving instance ToJson, FromJson for Ideil.Core.Cad.CommandKind
+deriving instance ToJson, FromJson for Ideil.Core.Cad.Command
+deriving instance ToJson, FromJson for Ideil.Core.Cad.Features
+deriving instance ToJson, FromJson for Ideil.Core.Cad.ShapeMark
+deriving instance ToJson, FromJson for Ideil.Core.Cad.Built
 
 /-- A request from the supervised engine to its worker. There is one constructor for each `Engine`
 field, except `status` and `diagnostics` (pushed as `Notify`) and `restart`. (The supervised engine
@@ -149,6 +168,14 @@ inductive Req where
   document at `version` can have. The answer is `Resp.cadLoft`, or `Resp.error` as for `cadSolids`,
   or with why its kind cannot be changed. -/
   | cadLoft (version : Nat) (decl : Lean.Name)
+  /-- Not an `Engine` field: the commands and the features of the CAD worker's document at `version`
+  (`Ideil.Core.Cad.Features`). Nothing is evaluated for it. The answer is `Resp.cadFeatures`, or
+  `Resp.error` as for `cadSolids`. -/
+  | cadFeatures (version : Nat)
+  /-- Not an `Engine` field: what leancad gives for the feature `decl` of the CAD worker's document
+  at `version`. It is evaluated only when `#cad` would evaluate it. The answer is `Resp.cadState`,
+  or `Resp.error` as for `cadSolids`. -/
+  | cadState (version : Nat) (decl : Lean.Name)
   deriving BEq, Repr, Inhabited, ToJson, FromJson
 
 /-- One solid of the CAD worker's document: one `#cad` command (`Req.cadSolids`). -/
@@ -459,6 +486,10 @@ inductive Resp where
   | cadDrag (serial : Nat) (values : Array UInt64) (note : String)
   /-- The answer to `Req.cadLoft`. -/
   | cadLoft (l : CadLoftData)
+  /-- The answer to `Req.cadFeatures`. -/
+  | cadFeatures (f : Ideil.Core.Cad.Features)
+  /-- The answer to `Req.cadState`: the state of `decl` in the document at `version`. -/
+  | cadState (version : Nat) (decl : Lean.Name) (state : Ideil.Core.Cad.Built)
   deriving BEq, Repr, Inhabited, ToJson, FromJson
 
 /-- A push from the worker that the parent did not ask for. `seq` is the number of mutations that

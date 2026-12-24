@@ -1,0 +1,948 @@
+/-
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+-/
+import CadView.Cad.Source
+
+/-!
+# The features of a part, from its elaborated file
+
+A part is a file with one definition for each step, a *feature*. The entry point `list` gives the
+commands of the file and its features, each with the operation that makes it, the arguments as they
+are written, and the earlier features it uses. It reads the syntax and the elaborated declarations,
+and evaluates nothing, so it costs no geometry and needs no check of a proof.
+
+A body is read from the outside in. What only wraps a value (`.ok`, `pure`, `return`, a `do` block
+of one line, `LeanKernel.feature`, brackets) is passed over; `LeanKernel.suppressed` marks the
+feature as switched off. What remains is a call when its function is one of leancad's, or any
+other, and gives solids. Every other body is `code`: it is listed, and nothing is claimed about it.
+Thus no table of operations is needed here, and a new operation of leancad is known by its name.
+
+The entry point `state` evaluates one feature as `#cad` would (`CadView.Cad.View.shapeOf`) and says
+whether leancad builds it, with leancad's mark, or refuses it, and which feature refused first.
+
+The answers are JSON texts, since the worker links none of this package. Their shape is that of
+`Ideil.Core.Cad.Features` and `Ideil.Core.Cad.Built`, whose field names the structures here repeat.
+
+## Main definitions
+
+* `CadView.Cad.Feature.list`: the entry point for the features.
+* `CadView.Cad.Feature.state`: the entry point for the state of one feature.
+
+## Tags
+
+CAD, feature, worker
+-/
+
+namespace CadView.Cad.Feature
+
+open Lean Meta Elab LeanKernel
+
+/-! ### The answer -/
+
+/-- A place in the text: line and column in characters, both from 0. -/
+structure Pos where
+  /-- The line. -/
+  line : Nat
+  /-- The column. -/
+  col : Nat
+  deriving ToJson, Inhabited
+
+/-- A piece of the text, without the character at `stop`. -/
+structure Span where
+  /-- Its start. -/
+  start : Pos
+  /-- Its end. -/
+  stop : Pos
+  deriving ToJson, Inhabited
+
+/-- How much of a feature is understood. -/
+inductive Grade where
+  /-- Known operations on features and on values that are written out. -/
+  | full
+  /-- A call with an argument that is computed, or of a function that is not leancad's. -/
+  | partly
+  /-- Anything else. -/
+  | code
+  deriving ToJson, BEq, Inhabited
+
+/-- What a definition gives. -/
+inductive Kind where
+  /-- One solid. -/
+  | solid
+  /-- Several bodies. -/
+  | bodies
+  /-- A loft. -/
+  | loft
+  /-- A sketch. -/
+  | sketch
+  /-- A function that gives one of these. -/
+  | function
+  /-- A value that holds some of these. -/
+  | group
+  deriving ToJson, BEq, Inhabited
+
+/-- The kind of a parameter. -/
+inductive ArgKind where
+  /-- A number. -/
+  | number
+  /-- A point or a vector. -/
+  | point
+  /-- True or false. -/
+  | check
+  /-- A type that lists its values. -/
+  | choice
+  /-- A text or a name. -/
+  | text
+  /-- A solid or bodies. -/
+  | solid
+  /-- A sketch. -/
+  | sketch
+  /-- A selector of edges. -/
+  | edges
+  /-- A selector of faces. -/
+  | faces
+  /-- A function that says yes or no. -/
+  | rule
+  /-- A list. -/
+  | list
+  /-- Another type. -/
+  | other
+  deriving ToJson, BEq, Inhabited
+
+/-- An argument of a call. -/
+structure Arg where
+  /-- The parameter. -/
+  name : String
+  /-- Its kind. -/
+  kind : ArgKind := .other
+  /-- The place of the value, `none` when it is not written. -/
+  span? : Option Span := none
+  /-- The text there. -/
+  text : String := ""
+  /-- True for `(name := value)`. -/
+  named : Bool := false
+  /-- True when the value is written out. -/
+  plain : Bool := true
+  /-- The feature that the value names. -/
+  feature? : Option Nat := none
+  /-- The calls in the value. -/
+  calls : Array Nat := #[]
+  deriving ToJson, Inhabited
+
+/-- A call in the body of a feature. -/
+structure Call where
+  /-- The short name of the operation. -/
+  operation : String
+  /-- The function. -/
+  callee : String := ""
+  /-- Its place. -/
+  span : Span
+  /-- Its arguments. -/
+  args : Array Arg := #[]
+  /-- The call around it. -/
+  parent? : Option Nat := none
+  deriving ToJson, Inhabited
+
+/-- A theorem linked to a feature. -/
+structure LinkedTheorem where
+  /-- Its full name. -/
+  decl : String
+  /-- Its name as written. -/
+  name : String
+  /-- The line of its name in this file. -/
+  line? : Option Nat := none
+  deriving ToJson, Inhabited
+
+/-- A definition that makes a solid. -/
+structure Item where
+  /-- Its full name. -/
+  decl : Name
+  /-- Its name as written. -/
+  name : String
+  /-- What it gives. -/
+  kind : Kind := .solid
+  /-- Its docstring. -/
+  doc : String := ""
+  /-- The command. -/
+  span : Span
+  /-- Its name. -/
+  nameSpan? : Option Span := none
+  /-- Its value. -/
+  bodySpan? : Option Span := none
+  /-- The calls. -/
+  calls : Array Call := #[]
+  /-- The features that it uses. -/
+  uses : Array Nat := #[]
+  /-- How much is understood. -/
+  grade : Grade := .code
+  /-- True when it is switched off. -/
+  suppressed : Bool := false
+  /-- True when it has an error or uses `sorry`. -/
+  broken : Bool := false
+  /-- The theorems linked to it. -/
+  theorems : Array LinkedTheorem := #[]
+  deriving ToJson, Inhabited
+
+/-- What a command is. -/
+inductive CommandKind where
+  /-- A definition that makes a solid. -/
+  | feature
+  /-- `#cad` or `#sketch`. -/
+  | shown
+  /-- A theorem or an example. -/
+  | statement
+  /-- Another definition. -/
+  | definition
+  /-- `open`, `namespace`, `set_option` and their kin. -/
+  | setting
+  /-- The text of a module. -/
+  | note
+  /-- Any other command. -/
+  | code
+  deriving ToJson, BEq, Inhabited
+
+/-- A command of the file. -/
+structure Command where
+  /-- Its place. -/
+  span : Span
+  /-- What it is. -/
+  kind : CommandKind := .code
+  /-- The name that it declares, or its first word. -/
+  name : String := ""
+  /-- The features that it is about. -/
+  features : Array Nat := #[]
+  deriving ToJson, Inhabited
+
+/-- The answer of `list`. -/
+structure Answer where
+  /-- The commands that have a place. -/
+  commands : Array Command := #[]
+  /-- The features. -/
+  features : Array Item := #[]
+  deriving ToJson, Inhabited
+
+/-- leancad's mark on a shape. -/
+inductive ShapeMark where
+  /-- By exact arithmetic alone. -/
+  | exact
+  /-- From numbers rounded on purpose. -/
+  | rounded
+  /-- With floating point in some part, or when that is not ruled out. -/
+  | approximate
+  deriving ToJson, BEq, Inhabited
+
+/-- The answer of `state`. -/
+inductive Built where
+  /-- leancad builds it. -/
+  | built (mark : ShapeMark) (bodies : Array String)
+  /-- leancad refuses it. -/
+  | refused (why operation : String) (origin? : Option Name)
+  /-- It has an error. -/
+  | broken
+  /-- It is not evaluated. -/
+  | notEvaluated (why : String)
+  deriving ToJson, Inhabited
+
+/-! ### Types -/
+
+/-- The type of several bodies. It is named by its text, as a file's leancad may have none. -/
+def bodiesName : Name := `LeanKernel.Bodies
+
+/-- The type of a sketch, whose package this one does not import. -/
+def sketchName : Name := `Sketch.Sketch
+
+/-- What a value of the type `ty` is, `none` when it holds nothing that a view shows. -/
+def kindOf? (ty : Expr) : MetaM (Option Kind) := do
+  let ty ← whnfR ty
+  let inner ← if ty.isAppOfArity ``Except 2 then whnfR ty.appArg! else pure ty
+  if inner.isConstOf ``Solid then return some .solid
+  if inner.isConstOf bodiesName then return some .bodies
+  if inner.isConstOf sketchName then return some .sketch
+  if inner.isConstOf ``Loft || inner.isConstOf ``Loft.Built then return some .loft
+  let holds := ty.getUsedConstants.any fun c =>
+    [``Solid, ``Loft, ``Loft.Built, bodiesName].contains c
+  return if holds then some .group else none
+
+/-- What a definition of the type `ty` is as a feature. -/
+def featureKind? (ty : Expr) : MetaM (Option Kind) :=
+  forallTelescopeReducing ty fun xs last => do
+    let some k ← kindOf? last | return none
+    return some (if xs.isEmpty then k else .function)
+
+/-- True for a type of numbers. -/
+def isNumber (ty : Expr) : Bool :=
+  [``Nat, ``Int, ``Rat, ``Float, ``Surd, `Real].any ty.isConstOf
+
+/-- True for pairs of numbers, also longer ones. -/
+partial def isNumbers (ty : Expr) : MetaM Bool := do
+  let ty ← whnfR ty
+  if isNumber ty then return true
+  if ty.isAppOfArity ``Prod 2 then
+    return (← isNumbers ty.appFn!.appArg!) && (← isNumbers ty.appArg!)
+  return false
+
+/-- The kind of a parameter of the type `ty`. -/
+partial def argKind (ty : Expr) : MetaM ArgKind := do
+  let ty := ty.cleanupAnnotations
+  if ty.isConstOf ``P3 then return .point
+  let ty ← whnfR ty
+  if isNumber ty then return .number
+  if ty.isAppOf ``V3 || (← isNumbers ty) then return .point
+  if ty.isConstOf ``Bool || ty.isProp then return .check
+  if ty.isConstOf ``String || ty.isConstOf ``Name then return .text
+  match ← kindOf? ty with
+  | some .sketch => return .sketch
+  | some .group => return .list
+  | some _ => return .solid
+  | none => pure ()
+  if ty.isForall then
+    return ← forallTelescopeReducing ty fun _ last => do
+      let last ← whnfR last
+      return if last.isConstOf ``Bool || last.isProp then .rule else .other
+  let named := ty.getUsedConstants.filterMap fun c =>
+    match c with
+    | .str _ s => if c.getRoot == `LeanKernel then some s else none
+    | _ => none
+  if named.any (·.startsWith "Edge") then return .edges
+  if named.any (·.startsWith "Face") then return .faces
+  if ty.isAppOf ``List || ty.isAppOf ``Array then return .list
+  if let .const c _ := ty.getAppFn then
+    if let some (.inductInfo i) := (← getEnv).find? c then
+      let bare ← i.ctors.allM fun k => return (← getConstInfoCtor k).numFields == 0
+      if bare && i.ctors.length > 1 then return .choice
+  return .other
+
+/-! ### The reading of a body -/
+
+/-- A parameter that a call can be given a value for. -/
+structure Param where
+  /-- Its name. -/
+  name : String
+  /-- Its kind. -/
+  kind : ArgKind
+  /-- The type's name, for the value before the dot of `x.f`. -/
+  head : Name
+  /-- True when the call may leave it out. -/
+  optional : Bool
+  deriving Inhabited
+
+/-- What is known of a function. -/
+structure Callee where
+  /-- Its explicit parameters. -/
+  params : Array Param
+  /-- True when it gives something that a view shows. -/
+  makes : Bool
+  deriving Inhabited
+
+/-- What the reading of one file knows. -/
+structure Ctx where
+  /-- The text. -/
+  map : FileMap
+  /-- The features by their full names. -/
+  features : NameMap Nat
+  /-- The constant at each name in the text, by the bytes of its place. -/
+  names : Std.HashMap (Nat × Nat) Name := {}
+  /-- The namespace of the command. -/
+  currNamespace : Name := .anonymous
+  /-- The open namespaces of the command. -/
+  openDecls : List OpenDecl := []
+
+/-- The state of the reading of one body. -/
+structure State where
+  /-- The calls so far. -/
+  calls : Array Call := #[]
+  /-- True when `suppressed` was passed. -/
+  suppressed : Bool := false
+  /-- The functions met, in the whole file. -/
+  callees : NameMap Callee := {}
+
+/-- The monad of the reading. -/
+abbrev ReadM := ReaderT Ctx <| StateRefT State MetaM
+
+/-- The range of `stx` as a span. -/
+def spanOf (map : FileMap) (r : Lean.Syntax.Range) : Span :=
+  let p := fun (i : String.Pos.Raw) =>
+    let q := map.toPosition i; (⟨q.line - 1, q.column⟩ : Pos)
+  ⟨p r.start, p r.stop⟩
+
+/-- The place of `stx`, from its first token to its last. -/
+def rangeOf? (stx : Syntax) : Option Lean.Syntax.Range := stx.getRange? (canonicalOnly := true)
+
+/-- The constant and the fields after it that the identifier `stx` stands for. -/
+def constAt? (stx : Syntax) : ReadM (Option (Name × List String)) := do
+  let ctx ← read
+  if stx.isIdent && ctx.features.contains stx.getId then return some (stx.getId, [])
+  if let some r := rangeOf? stx then
+    if let some c := ctx.names[(r.start.byteIdx, r.stop.byteIdx)]? then return some (c, [])
+  let env ← getEnv
+  let found := ResolveName.resolveGlobalName env (← getOptions) ctx.currNamespace ctx.openDecls
+    stx.getId.eraseMacroScopes
+  return found.find? (·.2.isEmpty) <|> found.head?
+
+/-- What the function `c` takes and gives. -/
+def callee (c : Name) : ReadM Callee := do
+  if let some k := (← get).callees.find? c then return k
+  let some info := (← getEnv).find? c | return default
+  let k ← try
+      forallTelescopeReducing info.type fun xs last => do
+        let mut params := #[]
+        for x in xs do
+          let d ← x.fvarId!.getDecl
+          if d.binderInfo.isExplicit then
+            let ty := d.type.cleanupAnnotations
+            let inner := if ty.isAppOf ``List || ty.isAppOf ``Except then ty.appArg! else ty
+            params := params.push
+              { name := d.userName.eraseMacroScopes.toString (escape := false), kind := ← argKind ty
+                head := inner.getAppFn.constName?.getD .anonymous
+                optional := d.type.isOptParam || d.type.isAutoParam }
+        return { params, makes := (← kindOf? last).isSome }
+    catch _ => pure default
+  modify fun s => { s with callees := s.callees.insert c k }
+  return k
+
+/-- A call as it is written: the function, the value before the dot of `x.f`, and the arguments. -/
+structure Written where
+  /-- The function. -/
+  callee : Name
+  /-- The value before the dot. -/
+  receiver? : Option Syntax := none
+  /-- The arguments. -/
+  args : Array Syntax := #[]
+
+/-- The constant that `x.field` calls, where the elaborator did not say. -/
+def fieldOf? (field : String) : ReadM (Option Name) := do
+  let env ← getEnv
+  return [``Solid, bodiesName, ``Loft, ``Loft.Built].findSome? fun ns =>
+    let c := ns ++ field.toName
+    if env.contains c then some c else none
+
+/-- The call that `stx` is, when its function is a constant. -/
+partial def written? (stx : Syntax) : ReadM (Option Written) := do
+  match stx.getKind with
+  | ``Parser.Term.app =>
+    let some w ← written? stx[0] | return none
+    return some { w with args := w.args ++ stx[1].getArgs }
+  | `«term_<|_» | `«term_$__» =>
+    let some w ← written? stx[0] | return none
+    return some { w with args := w.args.push stx[2] }
+  | `«term_|>_» =>
+    let some w ← written? stx[2] | return none
+    return some { w with args := w.args.push stx[0] }
+  | ``Parser.Term.proj | ``Parser.Term.pipeProj =>
+    unless stx[2].isIdent do return none
+    let field := stx[2].getId.eraseMacroScopes
+    let ctx ← read
+    let c? := (rangeOf? stx[2]).bind fun r => ctx.names[(r.start.byteIdx, r.stop.byteIdx)]?
+    let c? ← if c?.isSome then pure c? else fieldOf? field.toString
+    let some c := c? | return none
+    let args := if stx.getKind == ``Parser.Term.pipeProj then stx[4].getArgs else #[]
+    return some { callee := c, receiver? := some stx[0], args }
+  | ``Parser.Term.dotIdent =>
+    let ctx ← read
+    let known? := [stx, stx[1]].findSome? fun s => (rangeOf? s).bind fun r =>
+      ctx.names[(r.start.byteIdx, r.stop.byteIdx)]?
+    if let some c := known? then return some { callee := c }
+    let id := stx[1].getId.eraseMacroScopes
+    if id == `ok then return some { callee := ``Except.ok }
+    return (← fieldOf? id.toString).map ({ callee := · })
+  | `ident =>
+    let ctx ← read
+    let found ← constAt? stx
+    -- `base.filleted`: the elaborator gives the function for the whole, the text the part before
+    -- the dot
+    let split := (ResolveName.resolveGlobalName (← getEnv) (← getOptions) ctx.currNamespace
+      ctx.openDecls stx.getId.eraseMacroScopes)
+    let found := if split.any (·.2.isEmpty) then found.map ((·.1, [])) else
+      (split.find? (!·.2.isEmpty)).orElse fun _ => found
+    match found with
+    | some (c, []) => return some { callee := c }
+    | some (c, fields) =>
+      let whole? := (rangeOf? stx).bind fun r => ctx.names[(r.start.byteIdx, r.stop.byteIdx)]?
+      let f? ← if whole?.isSome then pure whole? else fieldOf? (".".intercalate fields)
+      let some f := f? | return none
+      let some r := rangeOf? stx | return none
+      let short := (".".intercalate fields).utf8ByteSize + 1
+      let r : Lean.Syntax.Range := ⟨r.start, ⟨r.stop.byteIdx - short⟩⟩
+      let x := mkIdentFrom (.ofRange r) c (canonical := true)
+      return some { callee := f, receiver? := some x }
+    | none => return none
+  | _ => return none
+
+/-- The functions that only hand on their last argument. -/
+def wrappers : List Name := [``Except.ok, ``Pure.pure, `LeanKernel.feature]
+
+/-- `suppressed input x`, which gives `input` in the place of `x`. -/
+def suppressor : Name := `LeanKernel.suppressed
+
+/-- The arguments of `args` that stand in their places, without those with names. -/
+def placed (args : Array Syntax) : Array Syntax :=
+  args.filter (·.getKind != ``Parser.Term.namedArgument)
+
+/-- `stx` without what only wraps it. -/
+partial def peel (stx : Syntax) : ReadM Syntax := do
+  match stx.getKind with
+  | ``Parser.Term.paren | ``Parser.Term.typeAscription | ``Parser.Term.nestedAction
+  | ``Parser.Term.doExpr => peel stx[if stx.getKind == ``Parser.Term.doExpr then 0 else 1]
+  | ``Parser.Term.do =>
+    let items := match stx[1].getKind with
+      | ``Parser.Term.doSeqBracketed => stx[1][1].getArgs
+      | _ => stx[1][0].getArgs
+    match items with
+    | #[item] => peel item[0]
+    | _ => return stx
+  | ``Parser.Term.doReturn => if stx[1].getNumArgs == 1 then peel stx[1][0] else return stx
+  | ``Parser.Term.app | `«term_<|_» | `«term_$__» | `«term_|>_» =>
+    let some w ← written? stx | return stx
+    let args := placed w.args
+    if w.receiver?.isNone then
+      if wrappers.contains w.callee && args.size == 1 then return ← peel args[0]!
+      if w.callee == suppressor && args.size == 2 then
+        modify ({ · with suppressed := true })
+        return ← peel args[1]!
+    return stx
+  | _ => return stx
+
+/-- The feature that `stx` names, brackets and arrows aside. -/
+def featureAt? (stx : Syntax) : ReadM (Option Nat) := do
+  let stx ← peel stx
+  unless stx.isIdent do return none
+  match ← constAt? stx with
+  | some (c, []) => return (← read).features.find? c
+  | _ => return none
+
+/-- The members of a list that is written out. -/
+def members? (stx : Syntax) : Option (Array Syntax) :=
+  match stx.getKind with
+  | `«term[_]» | `«term#[_,]» => some stx[1].getSepArgs
+  | _ => none
+
+/-- True when the value `stx` is written out (`Ideil.Core.Cad.Arg.plain`). -/
+partial def isPlain (stx : Syntax) : ReadM Bool := do
+  match stx.getKind with
+  | `num | `scientific | `str | `char | `name => return true
+  | ``Parser.Term.paren | ``Parser.Term.nestedAction | ``Parser.Term.doExpr | ``Parser.Term.do
+  | ``Parser.Term.doReturn =>
+    let inner ← peel stx
+    if inner == stx then return false
+    isPlain inner
+  | ``Parser.Term.namedArgument => isPlain stx[3]
+  | `«term-_» => isPlain stx[1]
+  | `«term_/_» => return isDigits stx[0] && isDigits stx[2]
+  | `«term_\_» | `«term_∪_» | `«term_∩_» => return (← isPlain stx[0]) && (← isPlain stx[2])
+  | ``Parser.Term.tuple | ``Parser.Term.anonymousCtor =>
+    let parts := stx[1].getArgs.flatMap fun a => if a.getKind == nullKind then a.getArgs else #[a]
+    (parts.filter (!·.isAtom)).allM isPlain
+  | ``Parser.Term.dotIdent => return true
+  | `ident =>
+    match ← constAt? stx with
+    | some (c, []) =>
+      return (← read).features.contains c || (← getEnv).isConstructor c ||
+        c.getRoot == `LeanKernel
+    | _ => return false
+  | ``Parser.Term.app | ``Parser.Term.proj | ``Parser.Term.pipeProj | `«term_<|_» =>
+    let some w ← written? stx | return false
+    unless (← getEnv).isConstructor w.callee || w.callee.getRoot == `LeanKernel ||
+      (← read).features.contains w.callee || wrappers.contains w.callee do return false
+    if let some r := w.receiver? then
+      unless ← isPlain r do return false
+    w.args.allM isPlain
+  | _ =>
+    if let some l := members? stx then l.allM isPlain else return false
+where
+  /-- True for a number, also with a sign or in brackets. -/
+  isDigits (s : Syntax) : Bool :=
+    match s.getKind with
+    | `num | `scientific => true
+    | `«term-_» | ``Parser.Term.paren => isDigits s[1]
+    | _ => false
+
+/-- The text of `r`. -/
+def textAt (r : Lean.Syntax.Range) : ReadM String :=
+  return String.Pos.Raw.extract (← read).map.source r.start r.stop
+
+mutual
+
+/-- Reads the value `stx` of the parameter `p`, which stands in the call `parent`. -/
+partial def argOf (parent : Nat) (p : Param) (stx : Syntax) (named : Bool) : ReadM Arg := do
+  let some r := rangeOf? stx | return { name := p.name, kind := p.kind }
+  let mut out : Arg :=
+    { name := p.name, kind := p.kind, span? := some (spanOf (← read).map r)
+      text := ← textAt r, named, plain := ← isPlain stx }
+  unless p.kind == .solid || p.kind == .list || p.kind == .other do return out
+  out := { out with feature? := ← featureAt? stx }
+  if out.feature?.isNone then
+    let inner ← peel stx
+    let parts := (members? inner).getD #[inner]
+    for m in parts do
+      if (← featureAt? m).isNone then
+        if let some i ← callOf (← peel m) (some parent) then
+          out := { out with calls := out.calls.push i }
+  return out
+
+/-- Reads the call that `stx` is, and gives its place in `State.calls`; `none` when it is none. -/
+partial def callOf (stx : Syntax) (parent? : Option Nat) : ReadM (Option Nat) := do
+  let some r := rangeOf? stx | return none
+  let i := (← get).calls.size
+  if i ≥ 256 then return none
+  let put (operation : String) (callee : Name) (args : ReadM (Array Arg)) : ReadM (Option Nat) := do
+    let call : Call :=
+      { operation, callee := callee.toString, span := spanOf (← read).map r, parent? }
+    modify fun s => { s with calls := s.calls.push call }
+    let args ← args
+    modify fun s => { s with calls := s.calls.modify i ({ · with args }) }
+    return some i
+  let two (operation : String) (callee : Name) := put operation callee do
+    let p (n : String) : Param := { name := n, kind := .solid, head := ``Solid, optional := false }
+    return #[← argOf i (p "a") stx[0] false, ← argOf i (p "b") stx[2] false]
+  match stx.getKind with
+  | `«term_\_» => two "diff" ``SDiff.sdiff
+  | `«term_∪_» => two "union" ``Union.union
+  | `«term_∩_» => two "inter" ``Inter.inter
+  | _ =>
+    let some w ← written? stx | return none
+    let env ← getEnv
+    if env.isConstructor w.callee && w.callee.getPrefix != ``Solid then return none
+    let k ← callee w.callee
+    unless k.makes do return none
+    let isFeature := (← read).features.contains w.callee
+    if isFeature && k.params.isEmpty then return none
+    let known := w.callee.getRoot == `LeanKernel
+    put (if known then w.callee.componentsRev.head!.toString else "call") w.callee do
+      let named := w.args.filterMap fun a =>
+        if a.getKind == ``Parser.Term.namedArgument then some (a[1].getId.eraseMacroScopes, a[3])
+        else none
+      let mut out : Array (Option Arg) := .replicate k.params.size none
+      if let some x := w.receiver? then
+        let j := (k.params.findIdx? (·.head == w.callee.getPrefix)).getD 0
+        if let some p := k.params[j]? then out := out.set! j (some (← argOf i p x false))
+      for (n, v) in named do
+        if let some j := k.params.findIdx? (·.name == n.toString (escape := false)) then
+          out := out.set! j (some (← argOf i k.params[j]! v true))
+      let mut extra := #[]
+      for a in placed w.args do
+        match out.findIdx? (·.isNone) with
+        | some j => out := out.set! j (some (← argOf i k.params[j]! a false))
+        | none =>
+          extra := extra.push (← argOf i
+            { name := s!"argument {out.size + extra.size + 1}", kind := .other
+              head := .anonymous, optional := false } a false)
+      let rest := (out.zip k.params).filterMap fun (a?, p) =>
+        a? <|> if p.optional then some { name := p.name, kind := p.kind } else none
+      return rest ++ extra
+
+end
+
+/-- Reads the body `stx` of a feature: its calls, and how much is understood. -/
+def bodyOf (stx : Syntax) (kind : Kind) : ReadM (Array Call × Grade × Bool) := do
+  modify ({ · with calls := #[], suppressed := false })
+  let inner ← peel stx
+  if let some f ← featureAt? inner then
+    let some r := rangeOf? inner | return (#[], .code, false)
+    let span := spanOf (← read).map r
+    let arg : Arg := { name := "part", kind := .solid, span? := some span, text := ← textAt r
+                       feature? := some f }
+    return (#[{ operation := "same", span, args := #[arg] }], .full, (← get).suppressed)
+  let found? ← callOf inner none
+  let s ← get
+  if found?.isNone then return (#[], .code, s.suppressed)
+  let whole := s.calls.all fun c => c.operation != "call" && c.args.all (·.plain)
+  return (s.calls, if whole && kind != .function then .full else .partly, s.suppressed)
+
+/-! ### The commands -/
+
+/-- The syntax of the command of the tree `t`, with its context. -/
+partial def commandOf? (ctx? : Option ContextInfo) : InfoTree → Option (Syntax × ContextInfo)
+  | .context i t => commandOf? (i.mergeIntoOuter? ctx?) t
+  | .node (.ofCommandInfo c) _ => ctx?.map (c.stx, ·)
+  | .node _ cs => cs.toArray.findSome? (commandOf? ctx?)
+  | .hole _ => none
+
+/-- The declarations in the command `stx`: itself, those of a `mutual` block, and the one that
+follows `… in`. -/
+partial def declarationsIn (stx : Syntax) : Array Syntax :=
+  match stx.getKind with
+  | ``Parser.Command.declaration => #[stx]
+  | ``Parser.Command.mutual => stx[1].getArgs.flatMap declarationsIn
+  | ``Parser.Command.in => declarationsIn stx[2]
+  | _ => #[]
+
+/-- The first word of `stx`. -/
+partial def firstWord : Syntax → String
+  | .atom _ v => v.trimAscii.toString
+  | .ident _ raw _ _ => raw.toString
+  | .node _ _ as => (as.findSome? fun a =>
+      let w := firstWord a; if w.isEmpty then none else some w).getD ""
+  | .missing => ""
+
+/-- The words that start a command which only sets something for those after it. -/
+def settings : List String :=
+  ["open", "namespace", "section", "end", "variable", "universe", "set_option", "attribute",
+    "noncomputable", "export", "local", "scoped", "public", "omit", "include"]
+
+/-- The kind of the command `stx`, features aside. -/
+partial def commandKind (stx : Syntax) : CommandKind :=
+  match stx.getKind with
+  | ``Parser.Command.moduleDoc => .note
+  | ``Parser.Command.in => commandKind stx[2]
+  | ``Parser.Command.declaration =>
+    match stx[1].getKind with
+    | ``Parser.Command.theorem | ``Parser.Command.example => .statement
+    | ``Parser.Command.axiom => .code
+    | _ => .definition
+  | ``Parser.Command.mutual => .definition
+  | _ =>
+    let w := firstWord stx
+    if w == "#cad" || w == "#sketch" then .shown
+    else if settings.contains w then .setting else .code
+
+/-- A definition of the file before its body is read. -/
+structure Draft where
+  /-- Its place among the commands. -/
+  command : Nat
+  /-- The declaration. -/
+  stx : Syntax
+  /-- The context of the command. -/
+  ctx : ContextInfo
+  /-- The tree of the command. -/
+  tree : InfoTree
+  /-- What is known now. -/
+  item : Item
+
+/-- True when the type written in `sig` names something that a view shows. -/
+partial def namesShape (sig : Syntax) : Bool :=
+  match sig with
+  | .ident _ _ n _ => ["Solid", "Bodies", "Loft", "Built"].contains n.getString!
+  | .node _ _ as => as.any namesShape
+  | _ => false
+
+/-- The value written in the declaration `d` (`def …`), and its place. -/
+def valueIn? (d : Syntax) : Option Syntax :=
+  d.getArgs.find? fun a =>
+    [``Parser.Command.declValSimple, ``Parser.Command.declValEqns,
+      ``Parser.Command.whereStructInst].contains a.getKind
+
+/-- True when the definition of `info` has an error: Lean put a `sorry` of its own into it. One that
+the text writes is not an error. -/
+def hasError (info : ConstantInfo) : Bool :=
+  info.type.hasSyntheticSorry || (info.value? (allowOpaque := true)).any (·.hasSyntheticSorry)
+
+/-- The feature that the declaration `stx` is, without its body. -/
+def draft? (map : FileMap) (command : Nat) (whole : Syntax) (tree : InfoTree) (ctx : ContextInfo)
+    (stx : Syntax) : MetaM (Option Draft) := do
+  let d := stx[1]
+  unless [``Parser.Command.definition, ``Parser.Command.abbrev, ``Parser.Command.opaque].contains
+    d.getKind do return none
+  let id := d[1][0]
+  unless id.isIdent do return none
+  let env ← getEnv
+  let short := id.getId.eraseMacroScopes
+  let full := if (`_root_).isPrefixOf short then short.replacePrefix `_root_ .anonymous
+    else ctx.currNamespace ++ short
+  let decl? := [full, mkPrivateName env full].find? fun n => env.contains n && Source.ofFile env n
+  let decl := decl?.getD full
+  let info? := decl?.bind env.find?
+  let kind? ← match info? with
+    | some info => try featureKind? info.type catch _ => pure none
+    | none => pure (if namesShape d[2] then some .solid else none)
+  let some kind := kind? | return none
+  let some r := rangeOf? whole | return none
+  let doc ← match decl? with
+    | some n => (·.getD "") <$> findDocString? env n
+    | none => pure ""
+  let value? := valueIn? d
+  let body? := value?.map fun v => if v.getKind == ``Parser.Command.declValSimple then v[1] else v
+  let broken := match info? with
+    | none => true
+    | some info => hasError info
+  return some { command, stx, ctx, tree, item := {
+    decl, name := short.toString, kind, doc := doc.trimAscii.toString, span := spanOf map r
+    nameSpan? := (rangeOf? id).map (spanOf map)
+    bodySpan? := (body?.bind rangeOf?).map (spanOf map), broken } }
+
+/-- The constants at the names in the text of the tree `t`. -/
+partial def namesOf (t : InfoTree) (acc : Std.HashMap (Nat × Nat) Name) :
+    Std.HashMap (Nat × Nat) Name :=
+  match t with
+  | .context _ t => namesOf t acc
+  | .hole _ => acc
+  | .node i cs =>
+    let acc := match i with
+      | .ofTermInfo ti =>
+        match ti.expr.getAppFn.constName?, rangeOf? ti.stx with
+        | some c, some r =>
+          let one := ti.stx.isIdent || ti.stx.getKind == ``Parser.Term.dotIdent
+          if one && !ti.isBinder then acc.insert (r.start.byteIdx, r.stop.byteIdx) c else acc
+        | _, _ => acc
+      | _ => acc
+    cs.foldl (fun acc t => namesOf t acc) acc
+
+/-- The features that the constants `cs` lead to: those among them, and those behind other
+definitions of the file, but not those behind a feature. -/
+def featuresIn (env : Environment) (features : NameMap Nat) (cs : Array Name) : Array Nat :=
+  Id.run do
+    let mut out := #[]
+    let mut seen : NameSet := {}
+    let mut todo := cs
+    while !todo.isEmpty do
+      let c := todo.back!
+      todo := todo.pop
+      if seen.contains c then continue
+      seen := seen.insert c
+      if let some i := features.find? c then
+        out := out.push i
+      else if Source.ofFile env c then
+        if let some v := (env.find? c).bind (·.value? (allowOpaque := true)) then
+          todo := todo ++ v.getUsedConstants
+    return out.qsort (· < ·)
+
+/-- The commands and the features of the file of `trees`. -/
+def read (map : FileMap) (trees : Array InfoTree) : MetaM Answer := do
+  let env ← getEnv
+  let mut commands : Array Command := #[]
+  let mut drafts : Array Draft := #[]
+  for t in trees do
+    let some (stx, ctx) := commandOf? none t | continue
+    let some r := rangeOf? stx | continue
+    if r.start == r.stop || Parser.isTerminalCommand stx then continue
+    let mine := declarationsIn stx
+    let name := match mine[0]? with
+      | some d => if d[1][1][0].isIdent then d[1][1][0].getId.eraseMacroScopes.toString
+        else firstWord d[1]
+      | none => firstWord stx
+    for d in mine do
+      if let some x ← draft? map commands.size stx t ctx d then drafts := drafts.push x
+    commands := commands.push { span := spanOf map r, kind := commandKind stx, name }
+  drafts := drafts.extract 0 4096
+  let features : NameMap Nat := drafts.zipIdx.foldl (fun m (d, i) => m.insert d.item.decl i) {}
+  let mut callees : NameMap Callee := {}
+  let mut items : Array Item := #[]
+  for (d, i) in drafts.zipIdx do
+    commands := commands.modify d.command fun c =>
+      { c with kind := .feature, features := c.features.push i }
+    let mut item := d.item
+    if let some v := valueIn? d.stx[1] then
+      if v.getKind == ``Parser.Command.declValSimple && v[3].getNumArgs == 0 then
+        let ctx : Ctx :=
+          { map, features := features.erase item.decl, names := namesOf d.tree {}
+            currNamespace := d.ctx.currNamespace, openDecls := d.ctx.openDecls }
+        let ((calls, grade, suppressed), s) ← ((bodyOf v[1] item.kind).run ctx).run { callees }
+        callees := s.callees
+        item := { item with calls, grade, suppressed }
+    let used := match (env.find? item.decl).bind (·.value? (allowOpaque := true)) with
+      | some v => v.getUsedConstants
+      | none => #[]
+    -- (the text names features that a definition with an error may have lost)
+    let named := item.calls.flatMap fun c => c.args.filterMap (·.feature?)
+    let uses := (featuresIn env features used).filter (· != i)
+    items := items.push { item with
+      uses := (uses ++ named.filter (!uses.contains ·)).toList.eraseDups.toArray.qsort (· < ·) }
+  -- the links of `cad_proves`
+  for (thm, solid) in linkExt.getState env do
+    let some i := solid.consumeMData.getAppFn.constName?.bind features.find? | continue
+    let line? := if Source.ofFile env thm then
+        (declRangeExt.find? env thm).map (·.selectionRange.pos.line - 1)
+      else none
+    let linked : LinkedTheorem :=
+      { decl := thm.toString, name := (privateToUserName thm).componentsRev.head!.toString, line? }
+    items := items.modify i fun x => { x with theorems := x.theorems.push linked }
+    if let some l := line? then
+      commands := commands.map fun c =>
+        if c.kind == .statement && c.span.start.line ≤ l && l ≤ c.span.stop.line &&
+          !c.features.contains i then { c with features := c.features.push i } else c
+  -- the terms of `#cad`
+  let shown := (records env).map fun r =>
+    ((map.toPosition ⟨r.start⟩).line - 1,
+      featuresIn env features ((env.find? r.decl).bind (·.value?) |>.elim #[] (·.getUsedConstants)))
+  commands := commands.map fun c =>
+    if c.kind != .shown then c else
+      match shown.find? fun (l, _) => c.span.start.line ≤ l && l ≤ c.span.stop.line with
+      | some (_, fs) => { c with features := fs }
+      | none => c
+  return { commands, features := items }
+
+/-- Runs `x` in the environment `env`. -/
+def inEnv {α : Type} (env : Environment) (opts : Options) (x : MetaM α) :
+    BaseIO (Except String α) := do
+  let ctx : Core.Context :=
+    { fileName := "<cad>", fileMap := default, options := opts, maxRecDepth := 10000
+      maxHeartbeats := 0 }
+  match ← (x.run'.toIO ctx { env }).toBaseIO with
+  | .ok (a, _) => return .ok a
+  | .error e => return .error (toString e)
+
+/-- The commands and the features of the file that `env` elaborates, as the JSON text of an
+`Answer`. `trees` are the information trees of the commands of the file. It evaluates nothing. -/
+def list (env : Environment) (opts : Options) (trees : Array (Option InfoTree)) :
+    BaseIO (Except String String) := do
+  let trees := trees.filterMap id
+  let some map := Source.fileMapIn? trees | return .ok (toJson ({} : Answer)).compress
+  return (← inEnv env opts (read map trees)).map fun a => (toJson a).compress
+
+/-! ### The state of a feature -/
+
+/-- What leancad gives for the solid of `r`: its mark, or its refusal. -/
+def markOf (clear : Bool) (r : Res Solid) : Except (String × String) ShapeMark := do
+  let told (e : Refusal) := (e.why, e.operation.getD "")
+  let s ← r.mapError told
+  let b ← (boundary? s).mapError told
+  let word := kernelWord b
+  return if word.exact && clear then .exact
+    else if word.mark == .rounded then .rounded else .approximate
+
+/-- The states found so far. An entry belongs to the environment in which it was found, so it stays
+true for as long as the text up to the feature stays. -/
+private initialize known : IO.Ref (Array (Environment × Name × Built)) ← IO.mkRef #[]
+
+/-- The most states that are kept. -/
+def maxKnown : Nat := 512
+
+/-- The state of the feature `decl` in `env`. -/
+partial def stateOf (env : Environment) (opts : Options) (decl : Name) : BaseIO Built := do
+  if let some (_, _, b) := (← known.get).find? fun (e, d, _) => d == decl && sameEnv e env then
+    return b
+  let b ← find
+  known.modify fun a =>
+    (if a.size ≥ maxKnown then a.extract (maxKnown / 2) a.size else a).push (env, decl, b)
+  return b
+where
+  /-- The state, computed. -/
+  find : BaseIO Built := do
+    let some info := env.find? decl | return .broken
+    if hasError info then
+      return .broken
+    match ← View.openedAs env opts decl with
+    | .error why => return .notEvaluated why
+    | .ok o =>
+      if let some why := o.record.refused? then return .notEvaluated why
+      let r := o.record
+      let found : Except String (Except (String × String) ShapeMark) :=
+        if r.built then
+          evalBuilt o.env opts r.decl fun b => (View.builtBytesOf b 8).mapError (·, "")
+            |>.map fun _ => .approximate
+        else if r.loft then
+          evalLoft o.env opts r.decl r.result fun t =>
+            t.mapError (fun e => (e.why, e.operation.getD "")) |>.map fun _ => .approximate
+        else evalWith o.env opts r.decl r.result (markOf o.clear)
+      match found with
+      | .error why => return .notEvaluated why
+      | .ok (.ok mark) => return .built mark #[]
+      | .ok (.error (why, operation)) =>
+        -- the first feature that this one uses and that is refused in the same words
+        let used := match info.value? (allowOpaque := true) with
+          | some v => v.getUsedConstants.filter fun c => c != decl && Source.ofFile env c
+          | none => #[]
+        for c in used do
+          let some ty := (env.find? c).map (·.type) | continue
+          let .ok (some k) ← inEnv env opts (featureKind? ty) | continue
+          unless k == .solid || k == .bodies || k == .loft do continue
+          if let .refused w _ first? ← stateOf env opts c then
+            if w == why then return .refused why operation (some (first?.getD c))
+        return .refused why operation none
+
+/-- The state of the feature `decl` of the file that `env` elaborates, as the JSON text of a
+`Built`. It is evaluated only when `#cad` would evaluate it. -/
+def state (env : Environment) (opts : Options) (decl : Name) : BaseIO (Except String String) := do
+  return .ok (toJson (← stateOf env opts decl)).compress
+
+end CadView.Cad.Feature

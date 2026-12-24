@@ -268,9 +268,15 @@ Four more requests are about the source text of a solid:
 each). {api}`Ideil.Engine.LinksAnswer`, {api}`Ideil.Engine.SketchAnswer` and
 {api}`Ideil.Engine.LoftAnswer` hold the answers.
 
+Two requests are about the steps of a part. {name}`Ideil.Engine.Protocol.Req.cadFeatures` lists the
+definitions that make a solid, and evaluates nothing.
+{name}`Ideil.Engine.Protocol.Req.cadState` asks whether leancad builds one of them.
+{api}`Ideil.Engine.FeatureAnswer` holds the answers. See {file}`docs/design/cad-features.md`.
+
 The worker gives an answer only for a version that its engine states as finished. It evaluates only
 the entry points of the cadview package that have the types that it expects, and only for a solid
-that a `#cad` of the document recorded. It writes a scene or a picture into the folder that the
+that a `#cad` of the document recorded, or for a definition of the document that passes each check
+of `#cad`. It writes a scene or a picture into the folder that the
 request names. The name of the file is the SHA-256 of its bytes.
 
 The worker cannot stop a calculation of leancad. Thus it does not limit its own work. Its supervisor
@@ -554,11 +560,19 @@ that explains it. These are the modules of IDEiL:
   The permission of each command, and the start of the library in a worker.
 
 : {api}`Ideil.Engine.CadAnswer`, {api}`Ideil.Engine.LinksAnswer`,
-  {api}`Ideil.Engine.SketchAnswer`, {api}`Ideil.Engine.LoftAnswer`
+  {api}`Ideil.Engine.SketchAnswer`, {api}`Ideil.Engine.LoftAnswer`,
+  {api}`Ideil.Engine.FeatureAnswer`
 
   The answers of a CAD worker: the list of the solids of a document, and the scene and the picture
-  of one solid. The answers about the source text of a scene, about a sketch
-  and about the kinds of a loft.
+  of one solid. The answers about the source text of a scene, about a sketch,
+  about the kinds of a loft and about the features of a part.
+
+: {api}`Ideil.Core.CadFeature`, {api}`Ideil.Project.CadFeatures`, {api}`Ideil.UI.CadFeatures`,
+  {api}`Ideil.UI.RunCadFeatures`
+
+  The features of a part. The types that the worker and the view share. The check of an answer
+  against the text. The rows of a file, and the faces of a feature. The commands that show the part
+  up to a feature.
 
 : {api}`Ideil.Project.CadWorker`, {api}`Ideil.Project.CadScene`
 

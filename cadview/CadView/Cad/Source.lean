@@ -888,9 +888,9 @@ def links (env : Environment) (opts : Options) (trees : Array (Option Elab.InfoT
     (decl : Name) : BaseIO (Except String
       (Array (String × Option Name × (Nat × Nat) × (Nat × Nat) × Option Nat) ×
         Array (Array Nat) × Array Nat)) := do
-  match View.recordOf env decl with
+  match ← View.shapeOf env opts decl with
   | .error e => return .error e
-  | .ok r =>
+  | .ok (env, r) =>
     if r.loft then return .error "the faces of a loft are not followed to the source"
     let act : CoreM Answer := (linksOf (trees.filterMap id) r).run'
     let ctx : Core.Context := {
