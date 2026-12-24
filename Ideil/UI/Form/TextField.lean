@@ -171,7 +171,7 @@ def key (f : TextField) (k : Key) (m : Mods) : Option (TextField × Effect) :=
   match k with
   | .char c =>
     if m.ctrl || (m.alt && c.toNat < 128) then Option.none
-    else some (f.replace c.toString (typed := !f.hasSelection), .none)
+    else some (f.replace c.toString (typed := true), .none)
   | .paste t => some (f.replace t, .none)
   | .backspace =>
     let to := if m.cmd then 0 else if m.alt || m.ctrl then f.wordLeft f.caret else f.caret - 1

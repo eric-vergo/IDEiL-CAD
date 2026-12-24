@@ -543,7 +543,8 @@ def typedBreak (s : State) (tab : Bool) : State × Array Cmd :=
 def updateCore (s : State) (e : Event) (fuel : Nat := 1) : State × Array Cmd :=
   match e with
   -- CSI Z
-  | .key .tab m => if m.shift && !s.termCaptures && !s.formHasKeys then (s, #[]) else s.keyEvent .tab m
+  | .key .tab m => if m.shift && !s.termCaptures && !s.formHasKeys then (s, #[]) else
+    s.keyEvent .tab m
   | .key k m => s.keyEvent k m
   -- a quit question that is open takes no quit request (`quitDialogOpen`); else, with recovery
   -- copies kept: quit at once, never held up by another dialog (`closeRequestQuit`); without: the

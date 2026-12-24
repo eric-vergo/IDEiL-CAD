@@ -805,7 +805,7 @@ def capped (check : Check) : IO Unit := do
   let edges := (Array.range n).map fun i =>
     let f (k : Nat) : Float := Float.ofNat (i % k) / Float.ofNat k
     FloatArray.mk #[f 97, f 89, f 83, f 79, f 73, f 71]
-  let shape : Cad.Shape := { box := ⟨⟨0, 0, 0⟩, ⟨1, 1, 1⟩⟩, edges }
+  let shape : Ideil.UI.Cad.Shape := { box := ⟨⟨0, 0, 0⟩, ⟨1, 1, 1⟩⟩, edges }
   let fill (p : Cad.Pane) : Cad.Pane :=
     let p : Cad.Pane :=
       { p with pick := some `x, solids := #[{ decl := `x }], listed := some p.version,

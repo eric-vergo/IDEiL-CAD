@@ -74,10 +74,22 @@ structure Picked where
   ref? : Option Cad.PartRef := none
 deriving Repr, Inhabited
 
+/-- True when `a` and `b` tell the same face of one solid. Faces without a name and without a known
+piece of source are told by their centres. -/
+private def sameFace (a b : Cad.FaceRef) : Bool :=
+  a.tags == b.tags && a.surface == b.surface && a.tagPlace == b.tagPlace &&
+    (!a.tags.isEmpty || (a.centre.x == b.centre.x && a.centre.y == b.centre.y &&
+      a.centre.z == b.centre.z))
+
 /-- True when `a` and `b` are the same thing of the same shape. -/
 def Picked.same (a b : Picked) : Bool :=
   a.kind == b.kind && a.decl == b.decl && a.names == b.names && a.place == b.place &&
-    a.label == b.label
+    match a.ref?, b.ref? with
+    | some (.face x), some (.face y) => sameFace x y
+    | some (.edge xs n _ _), some (.edge ys k _ _) =>
+      n == k && xs.size == ys.size && (xs.zip ys).all fun (x, y) => sameFace x y
+    | none, none => a.label == b.label
+    | _, _ => false
 
 /-- The value of a field. -/
 inductive Value
@@ -165,8 +177,9 @@ structure Spec where
   op : String
   /-- The title. -/
   title : String
-  /-- The Codicon beside the title. -/
-  icon : Nat := 0
+  /-- The icon beside the title: a name of `Ideil.UI.RingIcons` or of a Codicon. A name that is
+  neither shows none. -/
+  icon : String := ""
   /-- The fields, from the top. -/
   fields : Array Field
   /-- True for a form with an Apply button: OK, and then the same form again. -/
@@ -458,7 +471,8 @@ private def troubleOf (taken : Array String) (vs : Values) (i : Nat) (d : Field)
   match d.kind, e with
   | .number _, .text t =>
     if t.text.trimAscii.isEmpty then
-      if d.optional then none else some { field := i, say := s!"{d.label}: write a number, such as 3/8.", missing := true }
+      if d.optional then none else
+        some { field := i, say := s!"{d.label}: write a number, such as 3/8.", missing := true }
     else (numberProblem? t.text).elim checked fun say => some { field := i, say }
   | .vector parts _, .vector ts =>
     let bad := ts.mapIdx fun k t =>
@@ -466,11 +480,13 @@ private def troubleOf (taken : Array String) (vs : Values) (i : Nat) (d : Field)
       if t.text.trimAscii.isEmpty then
         some { field := i, part := k, say := s!"{d.label}: write a number for {name}.",
                missing := true : Trouble }
-      else (numberProblem? t.text).map fun say => { field := i, part := k, say := s!"{name}: {say}" }
+      else (numberProblem? t.text).map fun say =>
+        { field := i, part := k, say := s!"{name}: {say}" }
     (bad.findSome? id).orElse fun _ => checked
   | .name, .text t =>
     if t.text.isEmpty then
-      if d.optional then none else some { field := i, say := s!"{d.label}: write a name.", missing := true }
+      if d.optional then none else
+        some { field := i, say := s!"{d.label}: write a name.", missing := true }
     else (nameProblem? taken t.text).elim checked fun say => some { field := i, say }
   | .pick what least most _, .picks ps =>
     if ps.size < least then
@@ -590,7 +606,12 @@ def wants? (f : Form) : Option PickKind := do
 /-- The first pick field shown that has too little. -/
 private def openPick? (f : Form) : Option Nat :=
   (Array.range f.spec.fields.size).find? fun i =>
-    f.isShown i && (f.pickField? i).any fun (_, least, _) => (f.picksAt i).size < max 1 least
+    f.isShown i && (f.pickField? i).any fun (_, least, _) => (f.picksAt i).size < least
+
+/-- The first empty pick field shown. -/
+private def emptyPick? (f : Form) : Option Nat :=
+  (Array.range f.spec.fields.size).find? fun i =>
+    f.isShown i && (f.pickField? i).isSome && (f.picksAt i).isEmpty
 
 /-- The form with the keys at `s`. The text there is selected when `select` holds. A pick field
 that gets them takes the clicks from then on. -/
@@ -612,13 +633,13 @@ def changed (f : Form) : Form :=
 
 /-- The open form of `spec` with the values `preset` where they are given, else the fields' own. The
 first number has the keys, with its text selected; the first pick field that has too little takes
-the clicks. -/
+the clicks, or the first empty one. -/
 def start (spec : Spec) (src : System.FilePath) (preset : Values := #[])
     (srcGen : Option (Nat × Nat) := none) (target? : Option String := none)
     (taken : Array String := #[]) : Form :=
   let entries := spec.fields.map fun d => .of ((preset.get? d.id).getD d.init)
   let f : Form := { spec, entries, src, srcGen, target?, taken }
-  let f := { f with live := f.openPick? }
+  let f := { f with live := f.openPick? <|> f.emptyPick? }
   let isNumber : Spot → Bool
     | .at i _ => match f.kindAt? i with
       | some (.number _) | some (.vector ..) => true
@@ -675,8 +696,8 @@ def setPicks (f : Form) (i : Nat) (ps : Array Picked) : Form :=
   { f with entries := f.entries.modify i fun | .picks _ => .picks ps | e => e }.changed
 
 /-- `p` picked for the field that takes clicks: added, or taken out when it is there. A field for
-one thing takes the new one in place of the old, and then the next empty pick field takes the
-clicks. -/
+one thing takes the new one in place of the old, and then the next pick field that has too little
+takes the clicks. -/
 def pick (f : Form) (p : Picked) : Form :=
   match f.live.bind fun i => (f.pickField? i).map (i, ·) with
   | none => f

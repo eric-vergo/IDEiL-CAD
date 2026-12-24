@@ -83,9 +83,9 @@ def edgesOf (sc : CadView.Scene) : Array Cad.EdgePart := Id.run do
 its faces (one array, in the order of the faces), the points of its edges, its parts and the box
 tree that finds them, its stated deviation and its message, and no label (`Cad.Shape`). The work is
 done once, in the task that decoded the scene. -/
-def shapeOf (sc : CadView.Scene) (sceneHash : String := "") : Cad.Shape :=
+def shapeOf (sc : CadView.Scene) (sceneHash : String := "") : Ideil.UI.Cad.Shape :=
   let v (p : CadView.Scene.Vec3) : Cad.Vec3 := ⟨p.x, p.y, p.z⟩
-  let shape : Cad.Shape := {
+  let shape : Ideil.UI.Cad.Shape := {
     sceneHash, points := sc.edges.foldl (fun n e => n + e.pointCount) 0,
     box := ⟨v sc.box.lo, v sc.box.hi⟩, verts := sc.vertices,
     tris := sc.faces.foldl (fun t f => t ++ f.triangles) #[], deviation := sc.deviation,

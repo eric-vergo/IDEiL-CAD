@@ -1220,6 +1220,12 @@ PY
           "$out/${label}_face.diff.png" 0,0,815,800 815,0,485,146 815,622,485,178 1291,146,9,476 || fail=1
         rm -rf "$w"
       fi ;;
+    cad-form)  # the form of an operation over the CAD view: typed in, a choice, a feature picked in the picture, Esc
+      w="$(mktemp -d /tmp/ideil-app-cad-form.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
+      printf '%s\n' "$w/part" > "$w/trust"
+      if run cad_form "$w/part" "IDEIL_ENGINE=off IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" samples/PlateWithHoles.lean; then
+        rm -rf "$w"
+      fi ;;
     cad-ring)  # the rings over the CAD view: the right button in the middle and near an edge, a stroke, the menu, the keys
       w="$(mktemp -d /tmp/ideil-app-cad-ring.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
       printf '%s\n' "$w/part" > "$w/trust"

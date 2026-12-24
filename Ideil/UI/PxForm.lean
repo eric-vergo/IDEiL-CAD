@@ -4,13 +4,15 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.UI.Codicon
 import Ideil.UI.FormHost
+import Ideil.UI.PxRing
 import Ideil.UI.PxThemeEd
 
 /-!
 # The form in pixels
 
-`ops`, `caret?` and `targets` read the frame of the open form (`PxForm.frame?`). The colours are those of the theme's inputs and buttons. The frame of the form is of the accent, and the
-pick field that takes clicks has the colour of a selected part, as the parts in the picture have.
+`ops`, `caret?` and `targets` read the frame of the open form (`PxForm.frame?`). The colours are
+those of the theme's inputs and buttons. The frame of the form is of the accent, and the pick field
+that takes clicks has the colour of a selected part, as the parts in the picture have.
 
 ## References
 
@@ -32,6 +34,24 @@ private def lineOp (s : State) (t : Line) : ChromeOp :=
     | .dim => s.theme.dim.fg
     | .bad => (s.theme.diag .error).fg
   .text t.x t.y t.text t.size c
+
+/-- The side of the icon beside the title. -/
+private def titleIconSize : Nat := 16
+
+/-- The icon beside the title: the drawn one of that name, else the Codicon, else nothing. -/
+private def titleIcon (s : State) (f : Form) : Array ChromeOp :=
+  let c := s.theme.fgOr .iconFg s.theme.editor.fg
+  if (RingIcons.icon? f.spec.icon).isSome then
+    RingIcons.ops f.spec.icon (pad * 100 : Nat) 800 titleIconSize (PxRing.ctx s).dpi c 255
+  else match Codicon.cp? f.spec.icon with
+    | some cp => #[.icon cp pad 8 titleIconSize c]
+    | none => #[]
+
+/-- The masks of the icon beside the title of the form, for the shell. -/
+def masks (s : State) : Array MaskSpec :=
+  match s.form? with
+  | some f => RingIcons.masks f.spec.icon titleIconSize (PxRing.ctx s).dpi
+  | none => #[]
 
 /-- The frame of an input in `r`: in the colour of the focus when it has the keys, of an error when
 its value is wrong, else in that of the theme's inputs. -/
@@ -190,15 +210,15 @@ def ops (s : State) (F : Frame) : Array ChromeOp := Id.run do
     let (x, y) := ((x : Int) - p.x, (y : Int) - top)
     if x < 0 || y < 0 || f.list?.isSome then none else some (x.toNat, y.toNat) }
   let frame := th.accent.fg
+  let icon := titleIcon s f
   let head : Array ChromeOp := #[
     .rect 0 0 p.w p.h (th.bgOr .widget th.tabActiveBg) 8,
     .stroke 0 0 p.w p.h (if f.focused then frame else th.fgOr .widgetBorder th.borderLine) 1 8,
     .rect 1 (headH - 1) (p.w - min p.w 2) 1 th.borderLine,
-    .text (pad + 24) ((headH - min headH (m.lineBox 13 700)) / 2)
+    .text (if icon.isEmpty then pad else pad + 24) ((headH - min headH (m.lineBox 13 700)) / 2)
       (m.ellipsize 13 700 f.spec.title (p.w - min p.w 80)) 13 th.editor.fg 700,
     .icon (Codicon.cp "close") (p.w - min p.w 27) 8 16 (th.fgOr .iconFg th.editor.fg)]
-  let head := if f.spec.icon == 0 then head else
-    head.push (.icon f.spec.icon pad 8 16 (th.fgOr .iconFg th.editor.fg))
+  let head := head ++ icon
   let c := bodyClip sh p
   let top := bodyTop f sh p
   let foot := footTop sh p

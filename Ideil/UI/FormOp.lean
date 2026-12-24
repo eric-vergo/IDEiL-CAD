@@ -3,7 +3,6 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.Core.CadOps
-import Ideil.UI.Codicon
 import Ideil.UI.RunForm
 
 /-!
@@ -48,7 +47,8 @@ def opValue : Value → Core.Cad.Value
     | some .sketch | some .axis => .text ((ps[0]?.map (·.label)).getD "")
 
 /-- The values `vs` as values of the table. -/
-def opValues (vs : Values) : Array (String × Core.Cad.Value) := vs.map fun (id, v) => (id, opValue v)
+def opValues (vs : Values) : Array (String × Core.Cad.Value) :=
+  vs.map fun (id, v) => (id, opValue v)
 
 /-- A value of the table as a value of a form. The names of features come back as things picked. -/
 private def ofOpValue : Core.Cad.Value → Value
@@ -80,7 +80,8 @@ private def kindOf (d : Core.Cad.Field) : FieldKind × Value :=
   match d.kind with
   | .number => (.number, .text "")
   | .point | .vector => (.vector, .vector #["0", "0", "0"])
-  | .choice os => (.choice (os.map fun o => (o.id, o.title)), .choice ((os[0]?.map (·.id)).getD ""))
+  | .choice os =>
+    (.choice (os.map fun o => (o.id, o.title)), .choice ((os[0]?.map (·.id)).getD ""))
   | .check => (.check, .flag false)
   | .name => (.name, .text "")
   | .feature many => pick .feature many
@@ -104,7 +105,7 @@ def ofOpField (d : Core.Cad.Field) : Field :=
 
 /-- The form of the operation `o`. -/
 def ofOp (o : Cad.Op) (previews : Bool := false) : Spec :=
-  { op := o.id, title := o.title, icon := (Codicon.cp? o.icon).getD 0
+  { op := o.id, title := o.title, icon := o.icon
     fields := o.fields.map ofOpField, previews }
 
 end Form

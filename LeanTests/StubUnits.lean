@@ -15,6 +15,7 @@ import LeanTests.BoundsCommandBar
 import LeanTests.BufferSplit
 import LeanTests.BuildVerify
 import LeanTests.BundledLibs
+import LeanTests.CadForm
 import LeanTests.CadFrame
 import LeanTests.CadHoles
 import LeanTests.CadInput
@@ -22,7 +23,6 @@ import LeanTests.CadKernel
 import LeanTests.CadLoad
 import LeanTests.CadMesh
 import LeanTests.CadPick
-import LeanTests.CadForm
 import LeanTests.CadPointer
 import LeanTests.CadScene
 import LeanTests.CadSelect
@@ -92,10 +92,10 @@ import LeanTests.LeanOutline
 import LeanTests.Library
 import LeanTests.LibraryPointer
 import LeanTests.LineEndings
-import LeanTests.LoftMode
 import LeanTests.ListSliders
 import LeanTests.LiveResize
 import LeanTests.LocalHardening
+import LeanTests.LoftMode
 import LeanTests.LongLine
 import LeanTests.LookupPermit
 import LeanTests.MacAppKeys
@@ -110,8 +110,6 @@ import LeanTests.MathTypingRegressions
 import LeanTests.MathlibDocs
 import LeanTests.MenuTerminalRegressions
 import LeanTests.MenusMouse
-import LeanTests.Rings
-import LeanTests.RingsMouse
 import LeanTests.MessageCaret
 import LeanTests.MessageCut
 import LeanTests.NativeKeys
@@ -152,6 +150,8 @@ import LeanTests.RepoHardening
 import LeanTests.ResidentBuilds
 import LeanTests.ResizeMonotonic
 import LeanTests.ResizeScroll
+import LeanTests.Rings
+import LeanTests.RingsMouse
 import LeanTests.SafeSave
 import LeanTests.SameFileRegressions
 import LeanTests.Scaffold

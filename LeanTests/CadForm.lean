@@ -2,6 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
+import Ideil.UI.PxTargets
 import LeanTests.CadPointer
 
 /-!
@@ -54,11 +55,11 @@ private def shift : Mods := { shift := true }
 
 /-- The text of the field `id`. -/
 private def value (s : State) (id : String) : String :=
-  ((s.form?.map (·.values)).getD #[]).text id
+  (s.form?.map fun f => f.values.text id).getD ""
 
 /-- The number of things picked in the field `id`. -/
 private def picked (s : State) (id : String) : Array Form.Picked :=
-  ((s.form?.map (·.values)).getD #[]).picks id
+  (s.form?.map fun f => f.values.picks id).getD #[]
 
 /-- The state line of the form. -/
 private def line (s : State) : String := (s.form?.map (·.status.say)).getD ""
@@ -76,7 +77,7 @@ private def source (s : State) : String :=
 private def round : Form.Spec where
   op := "round"
   title := "Round edges"
-  icon := Codicon.cp "circle"
+  icon := "sketch-circle"
   fields := #[
     { id := "edges", label := "Edges", kind := .pick .edges, init := .picks #[] },
     { id := "r", label := "Radius", kind := .number, init := .text "1/4", check := Form.above0 "r",
@@ -111,6 +112,11 @@ private def typing (check : Check) (s0 : State) : IO Unit := do
   check "cad form: it is on screen with its title, fields and buttons"
     (["form", "form.field:r", "form.pick:edges", "form.ok", "form.cancel", "form.apply"].all
       (there s) && says s "Round edges" && says s "Radius" && says s "Click in the picture") ""
+  check "cad form: its drawn icon stands beside the title, with a mask for the shell"
+    (((frame s).chrome.any fun
+      | .bitmap k .. | .shift _ _ (.bitmap k ..) => k.startsWith "ring.sketch-circle."
+      | _ => false) && (PxCad.formulaMasks s).any fun d =>
+        d.masks.any (·.key.startsWith "ring.sketch-circle.")) ""
   check "cad form: the first number has the keys, and what is missing is said"
     (s.form?.any (·.focus == .at 1) && line s == "Pick one or more edges in the picture.")
     (line s)
@@ -198,9 +204,13 @@ private def picks (check : Check) (s0 : State) : IO Unit := do
   check "cad form: the edge is marked in the picture" ((pane one).sel.shown.size == 1) ""
   let two := edge one ⟨2, 2, 0.5⟩
   check "cad form: a second click adds without Shift"
-    ((picked two "edges").size == 2 && says two "2 edges" && there two "form.clear:edges") ""
+    ((picked two "edges").size == 2 && says two "2 edges" && there two "form.clear:edges")
+    s!"{repr ((picked two "edges").map (·.label))} {line two} {seenAt one ⟨2, 2, 0.5⟩} \
+      {repr (PxTargets.find? one "form")}"
   check "cad form: a second click on the same edge takes it out"
     ((picked (edge two ⟨2, 0, 0.5⟩) "edges").size == 1) ""
+  -- the two edges lie between faces without a name: only their places tell them apart
+  check "cad form: both edges are marked in the picture" ((pane two).sel.shown.size == 2) ""
   let dropped := on two "form.drop:edges.0"
   check "cad form: the × takes out its own edge"
     ((picked dropped "edges").map (·.label) == ((picked two "edges").extract 1 2).map (·.label) &&
@@ -236,7 +246,8 @@ private def picks (check : Check) (s0 : State) : IO Unit := do
     (again.formAnswer?.any (·.again) && (picked again "edges").isEmpty && value again "r" == "1/8")
     ""
   -- chosen first, then the operation
-  let before := click (click s0 (seenAt s0 ⟨2, 0, 0.5⟩)) (seenAt s0 ⟨2, 2, 0.5⟩) (shift := true)
+  let before := click (click s0 (seenAt s0 ⟨2, 0, 0.5⟩))
+    (seenAt s0 ⟨2, 2, 0.5⟩) (shift := true)
   check "cad form: edges selected before the form opens are in it"
     ((picked (opened before round) "edges").size == 2) ""
 
@@ -282,14 +293,16 @@ private def others (check : Check) (s0 : State) : IO Unit := do
   check "cad form: a part of a point is typed on its own"
     (v.form?.any fun f => f.values.get? "at" matches some (.vector #["1", "2/3", "0"])) ""
   let solids := settle (e.modifyCad samplePath fun p =>
-    { p with solids := #[{ decl := `plate, range? := none, result := false },
-        { decl := `lid, range? := none, result := false }] })
+    { p with solids := #[{ decl := `plate },
+        { decl := `lid }] })
   let l := layout solids
   let label := (RunCad.solidLabels solids.cur.cad).getD 1 (0, "", 0)
   let cell := (l.text.x + label.1 + 1, l.text.y + 1)
-  let listed := settle (evs solids [.mouse { kind := .press, button := .left, col := cell.1,
-    row := cell.2, pt := (l.px.map fun px => let (x, y) := px.cellPt px.tiles cell.1 cell.2
-      (x + 2, y + 6)) }]).1
+  let at? := l.px.map fun px =>
+    let (x, y) := px.cellPt px.tiles cell.1 cell.2
+    (x + 2, y + 6)
+  let listed := settle (evs solids
+    [.mouse { kind := .press, button := .left, col := cell.1, row := cell.2, pt := at? }]).1
   check "cad form: a name in the list of the view fills the field, and the view stays"
     ((picked listed "body").map (·.label) == #["lid"] && (pane listed).pick == (pane e).pick)
     s!"{repr ((picked listed "body").map (·.label))}"

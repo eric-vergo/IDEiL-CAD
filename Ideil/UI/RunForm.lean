@@ -354,7 +354,8 @@ it. -/
 private def formSolid? (s : State) (f : Form) (m : Mouse) : Option State := do
   let what ← s.formWants? f.src
   if !(what matches .feature | .body | .sketch) then none
-  let (t, l) := if s.cur.kind == .cad f.src then (s, layout s) else (s.swapped, layout s.inactiveLook)
+  let (t, l) := if s.cur.kind == .cad f.src then (s, layout s) else
+    (s.swapped, layout s.inactiveLook)
   if t.cur.kind != .cad f.src then none
   let sd ← t.cur.cad.solids[← RunCad.solidAt l t.cur.cad m.col m.row]?
   return if sd.sketch != (what == .sketch) then
