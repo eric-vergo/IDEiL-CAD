@@ -63,7 +63,7 @@ private def operations (g : Core.Cad.OpGroup) : Array Command :=
 /-- The commands of the group, in their order. The tools of a sketch come after them while the
 picture shows a sketch (`sketchTools`). -/
 def commands : Group → Array Command
-  | .sketch => #[.cadSketchMode]
+  | .sketch => operations .sketch ++ #[.cadSketchMode]
   | .solids => operations .solids
   | .features => #[.cadLoftKind]
   | .bodies => operations .combine
@@ -74,8 +74,8 @@ end Group
 
 /-- The tools of a sketch that the ribbon has while the picture shows one. -/
 def sketchTools : Array Command :=
-  #[.cadSketchTool .select, .cadSketchTool (.draw .segment), .cadSketchTool (.draw .circle),
-    .cadSketchTool (.draw .arc), .cadSketchDimension]
+  #[.cadSketchFinish, .cadSketchTool .select, .cadSketchTool .run, .cadSketchTool .rectangle,
+    .cadSketchTool (.draw .circle), .cadSketchTool .arc3, .cadSketchDimension, .cadSketchMark]
 
 /-- The picture of the CAD layout: the CAD view in one of the two columns. -/
 def picture? (s : State) : Option Cad.Pane :=
@@ -100,8 +100,8 @@ def needs? (s : State) (c : Command) : Option String :=
   | .cadFit | .cadIso | .cadFront | .cadTop | .cadRight | .cadBack | .cadLeft | .cadBottom =>
     picture fun _ => none
   | .cadSketchMode => picture fun p =>
-    if p.solids.any (·.sketch) then none
-    else some "a sketch in the file: a definition of type Sketch, shown with #sketch"
+    if p.solids.any (·.sketch) || p.parts.list?.any (·.features.any (·.kind == .sketch)) then none
+    else some "a sketch in the part (Sketch makes one)"
   | .cadLoftKind => picture fun p =>
     if p.loft.any (!·.choices.isEmpty) then none else some "a loft in the picture"
   | .cadExportStep => picture fun p =>

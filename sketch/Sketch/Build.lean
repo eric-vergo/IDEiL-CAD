@@ -32,7 +32,7 @@ def triangle : Sketch := sketch do
 ## Main definitions
 
 * `Sketch.Build`: a sketch being written.
-* `Sketch.Build.sketch`: the sketch that a `Build` writes.
+* `Sketch.Build.sketch`: the sketch that a `Build` writes, with its plane.
 -/
 
 namespace Sketch
@@ -62,8 +62,9 @@ abbrev Build := StateM Sketch
 
 namespace Build
 
-/-- The sketch that `b` writes, from an empty one. -/
-def sketch (b : Build Unit) : Sketch := (b.run { entities := [], constraints := [] }).2
+/-- The sketch that `b` writes, from an empty one in the plane `plane`. -/
+def sketch (b : Build Unit) (plane : Plane := .xy) : Sketch :=
+  (b.run { entities := [], constraints := [], plane }).2
 
 /-- Adds an entity and gives its place. -/
 def entity (e : Entity) : Build Nat :=

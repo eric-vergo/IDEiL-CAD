@@ -100,10 +100,10 @@ def more (s : State) : State × Array Cmd :=
 
 /-! ### New Part -/
 
-/-- The text of a new part: the import that gives `#cad`, the names of the kernel in scope, and no
+/-- The text of a new part: the imports that give `#cad` and sketches, the names of the kernel in scope, and no
 feature. -/
 def partText : String :=
-  "import CadView\n\n/-!\n# A part\n-/\n\nopen LeanKernel Solid\n"
+  "import CadView\nimport SketchView\n\n/-!\n# A part\n-/\n\nopen LeanKernel Solid\n"
 
 /-- The title of the question for the name. -/
 def partPrompt : String := "New part: its name (a path; Enter makes the file, Esc cancels)"

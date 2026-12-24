@@ -5,6 +5,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 import Ideil.UI.PxBegin
 import Ideil.UI.PxCadSelect
 import Ideil.UI.PxForm
+import Ideil.UI.PxPlanes
 import Ideil.UI.PxRing
 import Ideil.UI.PxSketch
 import Ideil.UI.View
@@ -24,7 +25,8 @@ the triangles, and no line is drawn here (`Cad.Pane.gpuWanted`).
 editor group whose scene has triangles, with its square in points.
 
 `overlay` is the one function that makes the lines of a view. Over them come the selection
-(`PxCadSelect.ops`), the sketch (`PxSketch.ops`) and the open ring (`PxRing.ops`).
+(`PxCadSelect.ops`), the sketch (`PxSketch.ops`), the planes that a form can take (`PxPlanes.ops`)
+and the open ring (`PxRing.ops`).
 
 ## References
 
@@ -54,7 +56,8 @@ for another tab kind, under the key reference, and without pixel chrome. -/
 def groupOps (s : State) (l : Layout) : Array ChromeOp :=
   if !RunCad.drawsPixels s l then #[] else
   match RunCad.geom? l s.cur.cad with
-  | some g => overlay s.cur.cad g s.theme.editor.fg ++ PxCadSelect.ops s l ++ PxSketch.ops s l
+  | some g => overlay s.cur.cad g s.theme.editor.fg ++ PxCadSelect.ops s l ++ PxSketch.ops s l ++
+      PxPlanes.ops s l
   | none => #[]
 
 /-- What the CAD views of both editor groups draw in pixels, and the open ring over them. -/

@@ -2,6 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
+import Ideil.UI.CadCamera
 import Ideil.UI.CadColor
 import Ideil.UI.CadSketchKind
 
@@ -45,6 +46,8 @@ structure SketchEntity where
   construction : Bool := false
   /-- The statement that marks it. -/
   marked? : Option ((Nat × Nat) × (Nat × Nat)) := none
+  /-- True for an entity that is taken from the part that the sketch lies on. -/
+  taken : Bool := false
   deriving Repr, BEq, Inhabited
 
 /-- A constraint of a sketch as the view shows it. -/
@@ -75,6 +78,36 @@ structure SketchPlace where
   y? : Option ((Nat × Nat) × (Nat × Nat)) := none
   deriving Repr, BEq, Inhabited
 
+/-- The plane of a sketch in space: the place `(x, y)` of the sketch is at `o + x i + y j`, and `k`
+is the side that an extrusion goes to. -/
+structure Frame where
+  /-- The origin. -/
+  o : Vec3 := ⟨0, 0, 0⟩
+  /-- The first direction. -/
+  i : Vec3 := ⟨1, 0, 0⟩
+  /-- The second direction. -/
+  j : Vec3 := ⟨0, 1, 0⟩
+  /-- The normal. -/
+  k : Vec3 := ⟨0, 0, 1⟩
+  deriving Repr, BEq, Inhabited
+
+namespace Frame
+
+/-- The frame of twelve binary64 words. -/
+def ofBits? (b : Array UInt64) : Option Frame :=
+  let v (n : Nat) : Vec3 := ⟨.ofBits b[n]!, .ofBits b[n + 1]!, .ofBits b[n + 2]!⟩
+  if b.size == 12 then some ⟨v 0, v 3, v 6, v 9⟩ else none
+
+/-- The place of `p` of the sketch in space. -/
+def point (f : Frame) (p : Float × Float) : Vec3 :=
+  V.add f.o (V.add (V.smul p.1 f.i) (V.smul p.2 f.j))
+
+/-- The place of the sketch that lies under the point `q` of space, seen along the normal. -/
+def under (f : Frame) (q : Vec3) : Float × Float :=
+  (V.dot (V.sub q f.o) f.i, V.dot (V.sub q f.o) f.j)
+
+end Frame
+
 /-- A sketch of the document. -/
 structure SketchData where
   /-- The version of the document. -/
@@ -98,10 +131,20 @@ structure SketchData where
   /-- Where a new entity and a new constraint are written (line, and the column of the
   indentation); `none` when the sketch is not a `sketch do` block of this file. -/
   insert? : Option (Nat × Nat × Nat) := none
-  /-- The outlines, when the edges are closed outlines: for each one its edges in order, as the
-  place in `entities` and whether the outline goes from the start of the entity to its stop. A place
-  in an odd number of outlines is in a region of the profile. -/
+  /-- The closed outlines: for each one its edges in order, as the place in `entities` and whether
+  the outline goes from the start of the entity to its stop. A place in an odd number of outlines is
+  in a region of the profile. -/
   outlines : Array (Array (Nat × Bool)) := #[]
+  /-- The chains of edges that do not close, in the same form. -/
+  opens : Array (Array (Nat × Bool)) := #[]
+  /-- Why the edges make no profile, visible-safe, when the sketch is solved and they make none. -/
+  crossed : String := ""
+  /-- The plane in space, `z = 0` when it is not known. -/
+  frame : Frame := {}
+  /-- True when the plane is known. -/
+  placed : Bool := true
+  /-- The plane where the source writes it. -/
+  plane? : Option ((Nat × Nat) × (Nat × Nat)) := none
   deriving Inhabited
 
 instance : BEq SketchData where
@@ -109,7 +152,8 @@ instance : BEq SketchData where
     a.constraints == b.constraints && a.places == b.places &&
     a.values.data == b.values.data && a.freedom == b.freedom &&
     a.refusal == b.refusal && a.exact == b.exact && a.insert? == b.insert? &&
-    a.outlines == b.outlines
+    a.outlines == b.outlines && a.opens == b.opens && a.crossed == b.crossed &&
+    a.frame == b.frame && a.placed == b.placed && a.plane? == b.plane?
 
 instance : Repr SketchData :=
   ⟨fun s _ => s!"<sketch {s.decl} v{s.version} of {s.entities.size} entities>"⟩
@@ -145,6 +189,8 @@ structure SketchPane where
   tool : SketchTool := .select
   /-- The points placed so far by the tool, in the sketch's plane. -/
   draft : Array (Float × Float) := #[]
+  /-- The end of the chain drawn last, from which the next segment or arc goes on. -/
+  chain? : Option (Float × Float) := none
   /-- The entities selected. -/
   picked : Array Nat := #[]
   /-- The point being dragged, with the number of the last move made. -/
@@ -165,6 +211,12 @@ structure SketchPane where
   /-- Take each new text of the document at once, not after a pause: set while a drag writes its
   numbers into the source. -/
   live : Bool := false
+  /-- The camera of the part before the sketch was opened, for when it is left. -/
+  before? : Option Camera := none
+  /-- The text above the sketch, as a hash. -/
+  above : UInt64 := 0
+  /-- The same when the part behind the sketch came: another text can give another part. -/
+  behind? : Option UInt64 := none
   /-- What the view says of the last gesture, in its own words, visible-safe. -/
   note : String := ""
   deriving Inhabited

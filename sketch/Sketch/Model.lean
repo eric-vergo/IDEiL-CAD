@@ -3,6 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import LeanKernel.Ops
+import Sketch.Plane
 
 /-!
 # The sketch model
@@ -10,7 +11,7 @@ import LeanKernel.Ops
 A sketch is a list of entities (points, lines, segments, circles and arcs), a list of constraints
 between them, a list of choices and a list of places. A choice says which of the positions that a
 construction gives is meant, as a sign that the solved sketch must have. A place says where a point
-goes as far as the constraints leave it free. Each entity is referred to by its
+goes as far as the constraints leave it free. The sketch lies in a plane (`Sketch.Plane`). Each entity is referred to by its
 place in the list, counted from zero; a constraint and a choice refer to entities so. Dimensions
 are exact numbers of leancad (`LeanKernel.Surd`): rationals and square roots, nested where
 needed. An angle is a rational number of degrees.
@@ -127,6 +128,15 @@ structure Sketch where
   any other and are no edges of a profile. A line is construction without being listed. No solver
   or checker reads this. -/
   construction : List Nat := []
+  /-- The plane that the sketch lies in. The solver works in its two coordinates and does not read
+  it. -/
+  plane : Sketch.Plane := .xy
+  /-- How exactly the numbers taken from a part are known (`Sketch.Build.edgeOf`). What is made of
+  the sketch is no more exact. -/
+  exactness : LeanKernel.Exactness := .exact
+  /-- Why something that the sketch takes from a part was not found. Such a sketch is not well
+  formed. -/
+  missing : List String := []
 deriving Repr, Inhabited
 
 namespace Sketch
@@ -373,7 +383,8 @@ def choiceFault (s : Sketch) (c : Choice) : Option String :=
 
 /-- Why a sketch is not well formed, when it is not: the first fault found. -/
 def malformed (s : Sketch) : Option String :=
-  if s.entities.length > maxEntities then
+  if let why :: _ := s.missing then some why
+  else if s.entities.length > maxEntities then
     some s!"{s.entities.length} entities, above the cap of {maxEntities}"
   else if s.constraints.length > maxConstraints then
     some s!"{s.constraints.length} constraints, above the cap of {maxConstraints}"

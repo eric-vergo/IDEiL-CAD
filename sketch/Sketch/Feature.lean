@@ -20,6 +20,8 @@ def slab : Res Solid := feature do plan.extrude 0 5 (plane := .offset .xy 3)
 def turned : Res Bodies := feature do (← cube).split (← cut.revolveCutter .y (plane := .xz))
 ```
 
+Each lies in the plane of its sketch, unless it is given another one.
+
 * `Sketch.extrude` carries the regions of the sketch along the normal of the plane, between two
   heights on any side of it.
 * `Sketch.revolve` turns them about a line of the sketch, all the way round or by an angle.
@@ -205,33 +207,44 @@ def Solution.beside (sol : Solution) (l : List Chain) (axis : Axis) (plane : Fac
   let u := if turned then scale (-1) u else u
   return { chains := l, frame := plane.axis p u, turned }
 
+/-- How exact a thing made of `s` in the plane `site` can be: no more than the numbers that the
+sketch and its plane take from a part. -/
+def markOn (s : Sketch) (site : Site) : Exactness := s.exactness.min site.exactness
+
+/-- What `c` makes, marked as no more exact than `m`. -/
+def _root_.LeanKernel.Cutter.withMark (c : Cutter) (m : Exactness) : Cutter :=
+  { c with solidFor := fun b => return (← c.solidFor b).withMark m }
+
 /-- The regions of a sketch in the plane `plane`, carried along its normal from the height `lo` to
 the height `hi`. The heights are given in either order, and one below zero is on the other side of
 the plane. The face over each edge of the sketch has the name of the edge. The end that the normal
 points out of is the `top`, and the other is the `bottom`. -/
-def extrude (s : Sketch) (lo hi : Surd) (plane : FaceFrame := .xy) : Res Solid :=
+def extrude (s : Sketch) (lo hi : Surd) (plane : Plane := s.plane) : Res Solid :=
     Res.during "extrude" do
   let (sol, remarks) ← s.drawn
+  let site ← plane.found
   let made := (← toRes (sol.extrude lo hi)).withRemarks remarks
-  if plane == .xy then return made else made.onFrame plane
+  let made ← if site.frame == .xy then pure made else made.onFrame site.frame
+  return made.withMark (s.markOn site)
 
 /-- The regions of a sketch in the plane `plane`, turned about the axis `axis` of the sketch by
 `degrees`, from the plane on: right-handed about the axis, or the other way where `degrees` is below
 zero. Without an angle it is a full turn. The face over each edge of the sketch has the name of the
 edge. For less than a full turn the flat face in the plane of the sketch is the `start`, and the
 other one the `end`. -/
-def revolve (s : Sketch) (axis : Axis) (degrees : Sweep := .full) (plane : FaceFrame := .xy) :
+def revolve (s : Sketch) (axis : Axis) (degrees : Sweep := .full) (plane : Plane := s.plane) :
     Res Solid := Res.during "revolve" do
   if let .none d := degrees then
     refuse .invalid s!"a sketch turned by {d}°: the angle has to be above 0° and at most \
       360°, or the same below 0° to turn the other way"
   let (sol, remarks) ← s.drawn
-  let b ← toRes (do sol.beside (← sol.outlines) axis plane)
+  let site ← plane.found
+  let b ← toRes (do sol.beside (← sol.outlines) axis site.frame)
   let whole ← solidOf (regions b.chains) fun o =>
     match o.polygon? with
     | some pts => .ok (Solid.revolved pts (o.names s))
     | none => Solid.revolvedPath o.start o.legs (o.names s)
-  let whole := whole.withRemarks remarks
+  let whole := (whole.withRemarks remarks).withMark (s.markOn site)
   let .part a back := degrees | return ← whole.onFrame b.frame
   -- the turn about the axis of the frame goes from the plane of the sketch on, or back to it
   let back := back != b.turned
@@ -262,23 +275,28 @@ def Solution.cutter (sol : Solution) (l : List Chain) (remarks : List String)
 ways along the normal. The inside of closed outlines is what they enclose. The inside of an open
 chain is to the left of it, as its first edge is drawn, and the chain is carried on straight at its
 ends (`LeanKernel.Cutter.extruded`). -/
-def extrudeCutter (s : Sketch) (plane : FaceFrame := .xy) : Res Cutter :=
+def extrudeCutter (s : Sketch) (plane : Plane := s.plane) : Res Cutter :=
     Res.during "extrude" do
   let (sol, remarks) ← s.drawn
-  plane.check
-  toRes (do sol.cutter (← sol.chains) remarks fun o =>
-    .extruded o.start o.legs plane.o plane.i plane.j (o.names s))
+  let site ← plane.found
+  let f := site.frame
+  f.check
+  let c ← toRes (do sol.cutter (← sol.chains) remarks fun o =>
+    .extruded o.start o.legs f.o f.i f.j (o.names s))
+  return c.withMark (s.markOn site)
 
 /-- What a sketch in the plane `plane` cuts when it is turned all the way round about the axis
 `axis` of the sketch. The inside of closed outlines is what they enclose. The inside of an open
 chain is to the left of it, as its first edge is drawn, and the chain is carried on straight at its
 ends, up to the axis on that side (`LeanKernel.Cutter.revolved`). -/
-def revolveCutter (s : Sketch) (axis : Axis) (plane : FaceFrame := .xy) : Res Cutter :=
+def revolveCutter (s : Sketch) (axis : Axis) (plane : Plane := s.plane) : Res Cutter :=
     Res.during "revolve" do
   let (sol, remarks) ← s.drawn
-  plane.check
-  let b ← toRes (do sol.beside (← sol.chains) axis plane)
-  toRes <| sol.cutter b.chains remarks fun o =>
+  let site ← plane.found
+  site.frame.check
+  let b ← toRes (do sol.beside (← sol.chains) axis site.frame)
+  let c ← toRes <| sol.cutter b.chains remarks fun o =>
     .revolved o.start o.legs b.frame.o b.frame.k (o.names s)
+  return c.withMark (s.markOn site)
 
 end Sketch

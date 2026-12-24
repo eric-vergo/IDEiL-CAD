@@ -181,6 +181,7 @@ import LeanTests.SketchDrag
 import LeanTests.SketchFeatures
 import LeanTests.SketchFile
 import LeanTests.SketchMode
+import LeanTests.SketchPlanes
 import LeanTests.SketchRefusals
 import LeanTests.SketchSolids
 import LeanTests.SketchSolve
@@ -606,6 +607,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.SketchStates.run ck  -- what is fixed, free or in conflict in a sketch; places
   LeanTests.SketchFile.run ck  -- `#sketch` in a file, the worker's answers, the time of a move
   LeanTests.SketchMode.run ck  -- sketch mode: gestures, drags, the frame
+  LeanTests.SketchPlanes.run ck  -- the planes of sketches: text, frames, the pointer
   LeanTests.FeatureWrite.run ck  -- the features of a part: made, changed, undone; the table
   LeanTests.LoftMode.run ck  -- the kind of a loft: the ring, the menu, the text, the undo
   LeanTests.PartRows.run ck  -- the part up to a feature, the states, the linked selection

@@ -485,7 +485,7 @@ def refreshCadGroup (s : State) : State := Id.run do
         { p with version := p.version + 1, text := tabText sd, readAt := sd.doc.readAt,
                  -- (trust is asked again for a text from another place)
                  restricted := if p.readAt == sd.doc.readAt then p.restricted else none,
-                 srcGen := some gen, dueAt := none, dueGen := none, failed := #[] }
+                 srcGen := some gen, dueAt := none, dueGen := none, failed := #[] }.ofAbove
       else { p with dueAt := some due, dueGen := some gen }
     s := { s with docs := s.docs.set! i { d with cad := p } }
   return s
@@ -515,7 +515,7 @@ def cadSceneMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl 
     (msg : Cad.SceneMsg) : State × Array Cmd :=
   let sc := msg.scene
   s.cadAnswer src sid n fun p =>
-    if version != p.version || p.pick != some decl then p else
+    if version != p.version || p.sceneOf? != some decl then p else
     let id := p.scenes + 1
     -- a finer scene of the same text has the same parts at the same places
     let finer := p.scene.any fun o => o.version == version && o.decl == decl
@@ -526,7 +526,14 @@ def cadSceneMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl 
     let p := { p with
       scene := some { id, version, decl, scene := sc, divisions := msg.divisions }, scenes := id,
       load, links, sel := p.sel.follow sc links finer }
-    let p := if !p.fitted && p.pick == some decl then
+    let p := if p.picksSketch then
+        -- (a sketch without a size is seen with the part behind it)
+        let first := p.sketch.behind?.isNone && !p.manualFrame
+        let p := { p with sketch := { p.sketch with behind? := some p.sketch.above } }
+        match p.sketch.data? with
+        | some d => if first then { p with camera := p.cameraAt d, fitted := true } else p
+        | none => p
+      else if !p.fitted then
         { p with camera := p.camera.fit sc.box, fitted := true, manualFrame := false } else p
     p.refreshOverlay
 
@@ -566,7 +573,9 @@ def cadSketchedMsg (s : State) (src : System.FilePath) (sid n : Nat) (d : Cad.Sk
     State × Array Cmd :=
   s.cadAnswer src sid n fun p =>
     if d.version != p.version || p.pick != some d.decl || !p.picksSketch then p else
-    { p with sketch := { p.sketch with data? := some d } }
+    -- (a sketch whose plane is another one is seen square again)
+    let moved := p.sketch.data?.any fun o => o.decl == d.decl && o.frame != d.frame
+    { p with sketch := { p.sketch with data? := some d }, fitted := p.fitted && !moved }
 
 /-- The numbers after a move of the dragged sketch point (`AppMsg.cadDragged`): taken when they are
 of the sketch shown, newer than the last ones, and as many as it has. -/

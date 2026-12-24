@@ -91,6 +91,16 @@ def table : Array (String × Icon) := #[
     "M2 3.5V12.5M14 3.5V12.5M2.5 8H13.5M2.5 8L5 6.5M2.5 8L5 9.5M13.5 8L11 6.5M13.5 8L11 9.5" }),
   ("sketch-point", {
     fills := #[(dot "8" "8", 100)], lines := "M8 2V4.5M8 11.5V14M2 8H4.5M11.5 8H14" }),
+  ("sketch-new", { lines :=
+    "M4.5 2.5H14.5L11.5 13.5H1.5ZM5.5 10.5C6 7 8 5.5 10.5 5.5" }),
+  ("sketch-plane", { fills := #[("M4.5 2.5H14.5L11.5 13.5H1.5Z", 35)], lines :=
+    "M4.5 2.5H14.5L11.5 13.5H1.5ZM8 8V1.5M6.5 3L8 1.5L9.5 3" }),
+  ("sketch-arc3", {
+    fills := #[(dot "2.5" "12.5" ++ dot "13.5" "12.5" ++ dot "8" "4", 100)],
+    lines := "M2.5 12.5A6.2 6.2 0 1 1 13.5 12.5" }),
+  ("sketch-construction", { dashes := "M2.5 13.5L13.5 2.5" }),
+  ("sketch-take", { fills := #[(dot "4" "13" ++ dot "13" "13", 100)], lines :=
+    "M4 13H13M4 13V6L7 3H13V10M8.5 5.5V9.5M6.8 8L8.5 9.7L10.2 8" }),
   -- what is under the pointer
   ("part-area", { lines := "M2.5 2.5H13.5V13.5H2.5ZM2.5 8L8 2.5M2.5 13.5L13.5 2.5M8 13.5L13.5 8" }),
   ("part-next", { fills := #[("M2 3H8V13H2Z", 60)], lines := "M2 3H14V13H2ZM8 3V13" }),

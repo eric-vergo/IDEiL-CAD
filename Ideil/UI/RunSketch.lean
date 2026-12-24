@@ -3,6 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.UI.CadLayer
+import Ideil.UI.RunCadFeatures
 import Ideil.UI.RunNav
 import Ideil.UI.SketchBar
 
@@ -210,11 +211,25 @@ private def spots (d : Cad.SketchData) (draft : Array (Float × Float)) : Array 
     | some i => .old i
     | none => .new p.1 p.2
 
-/-- Writes the entity of the tool on the places `draft`. -/
+/-- The digits of a place in the view of `src`. -/
+private def digitsOf (s : State) (src : System.FilePath) : Nat :=
+  Cad.digitsFor (2 * (((s.paneOf? src).map (·.camera.half)).getD 1) / 400)
+
+/-- The point of the sketch at which the chain drawn last ends, when the tool goes on from there. -/
+private def chainStart? (p : Cad.Pane) (d : Cad.SketchData) : Option (Float × Float) := do
+  let (x, y) ← p.sketch.chain?
+  guard (p.sketch.tool.chains && p.sketch.draft.isEmpty)
+  let far (q : Float × Float) : Float := ((q.1 - x) ^ 2 + (q.2 - y) ^ 2).sqrt
+  let near := ((Array.range d.entities.size).filterMap d.at?).foldl
+    (init := (none : Option (Float × Float))) fun b q => if b.all (far q < far ·) then some q else b
+  near.filter (far · ≤ p.camera.half * 0.03)
+
+/-- Writes the entity of the tool on the places `draft`. With `goesOn` the next segment or arc starts
+at the last of them. -/
 private def finishDraft (s : State) (src : System.FilePath) (kind : Cad.EntityKind)
-    (draft : Array (Float × Float)) (closed : Bool) : State × Array Cmd :=
-  let half := ((s.paneOf? src).map (·.camera.half)).getD 1
-  let digits := Cad.digitsFor (2 * half / 400)
+    (draft : Array (Float × Float)) (closed : Bool) (goesOn : Bool := false) :
+    State × Array Cmd :=
+  let digits := s.digitsOf src
   let r? := if kind != .circle then none else do
     let (c, p) := (← draft[0]?, ← draft[1]?)
     return ((p.1 - c.1) ^ 2 + (p.2 - c.2) ^ 2).sqrt
@@ -222,7 +237,8 @@ private def finishDraft (s : State) (src : System.FilePath) (kind : Cad.EntityKi
   let (s, c) := s.gesture src fun d lines => do
     let g ← d.drawing lines kind (spots d places) digits r? closed
     return (g, "")
-  (s.modifyCad src fun p => { p with sketch := { p.sketch with draft := #[] } }, c)
+  let chain? := if goesOn then draft.back? else none
+  (s.modifyCad src fun p => { p with sketch := { p.sketch with draft := #[], chain? } }, c)
 
 /-- Keeps the places `draft` of the tool. -/
 private def holdDraft (s : State) (src : System.FilePath) (draft : Array (Float × Float)) :
@@ -239,7 +255,9 @@ private def drawClick (s : State) (src : System.FilePath) (kind : Cad.EntityKind
     | .ok (d, _) => pure d
   let some p := s.paneOf? src | return (s, #[])
   let place := (on?.bind d.at?).getD place
-  let draft := p.sketch.draft
+  let draft := match chainStart? p d with
+    | some q => #[q]
+    | none => p.sketch.draft
   -- the end of an arc goes onto its circle
   let place := if kind == .arc && draft.size == 2 && on?.isNone then
       let ((cx, cy), (ax, ay)) := (draft[0]!, draft[1]!)
@@ -260,13 +278,81 @@ private def drawClick (s : State) (src : System.FilePath) (kind : Cad.EntityKind
   let needs := if kind == .circle then 2 else kind.points
   return if draft.size ≥ needs then s.finishDraft src kind draft false else s.holdDraft src draft
 
+/-- A click of the tool for a rectangle or for an arc through three points, at `place`, on the point
+`on?` when there is one. -/
+private def placeClick (s : State) (src : System.FilePath) (place : Float × Float)
+    (on? : Option Nat) : State × Array Cmd := Id.run do
+  let d ← match s.sketchFresh? src with
+    | .error why => return s.noteCad src why
+    | .ok (d, _) => pure d
+  let some p := s.paneOf? src | return (s, #[])
+  let place := (on?.bind d.at?).getD place
+  let draft := match chainStart? p d with
+    | some q => #[q]
+    | none => p.sketch.draft
+  if draft.contains place then return s.noteCad src "Click another place"
+  let draft := draft.push place
+  let arc := p.sketch.tool == .arc3
+  if draft.size < (if arc then 3 else 2) then return s.holdDraft src draft
+  let digits := s.digitsOf src
+  let at_ := spots d draft
+  let (s', c) := s.gesture src fun d lines => do
+    let g ← if arc then d.arcThrough lines at_[0]! at_[1]! draft[2]! digits
+      else d.rectangle lines at_[0]! at_[1]! digits
+    return (g, "")
+  -- (a place that gives no arc is clicked again, and the ones before it stay)
+  if ((s'.paneOf? src).map (·.sketch.note)).any (!·.isEmpty) then
+    return (s'.modifyCad src fun p =>
+      { p with sketch := { p.sketch with draft := draft.pop } }, c)
+  let chain? := if arc then draft[1]? else none
+  return (s'.modifyCad src fun p =>
+    { p with sketch := { p.sketch with draft := #[], chain? } }, c)
+
+/-- What tells the edge `e` of the part behind the sketch in the source, and whether it is a circle:
+the names of its two faces. -/
+private def edgePick (sc : Cad.SceneData) (e : Nat) : Except String (String × Bool) := do
+  let part := sc.scene.edgeParts.getD e {}
+  let #[a, b] := part.faces.map (sc.scene.faces.getD · {})
+    | throw "This edge does not lie between two faces, so it has no name"
+  let (some x, some y) := (a.names[0]?, b.names[0]?)
+    | throw "A face beside this edge has no name, so the source cannot tell the edge"
+  let round := a.surface != "plane" || b.surface != "plane"
+  let all := sc.scene.edgesBetween part.faces
+  let named := s!".edge {x.quote} {y.quote}"
+  if all.size ≤ 1 then return (named, round)
+  -- several edges between the two faces are counted along the line on which they lie
+  let many := s!"There are {all.size} edges between the same two faces, and this one cannot be told"
+  if round then throw many
+  let (some n, some m) := (sc.scene.faceFrame? (part.faces[0]!), sc.scene.faceFrame? part.faces[1]!)
+    | throw many
+  let along := Cad.V.cross n.k m.k
+  let place (i : Nat) : Float :=
+    let ps := sc.scene.edges.getD i .empty
+    if ps.size < 3 then 0 else Cad.V.dot ⟨ps.get! 0, ps.get! 1, ps.get! 2⟩ along
+  let before := (all.filter fun i => place i < place e).size
+  return (s!"{named} (nth := {before + 1}) (count := {all.size})", round)
+
+/-- A click of the tool that takes an edge of the part behind the sketch. -/
+def sketchTake (s : State) (a : Cad.At) : State × Array Cmd :=
+  let hit? := (s.cadHits a).findSome? fun h => match h.part with
+    | .edge e => some e
+    | .face _ => none
+  match (s.paneOf? a.src).bind (·.shownScene?), hit? with
+  | none, _ => s.noteCad a.src "There is no part behind this sketch"
+  | _, none => s.noteCad a.src "Click an edge of the part"
+  | some sc, some e =>
+    match edgePick sc e with
+    | .error why => s.noteCad a.src why
+    | .ok (pick, round) => s.gesture a.src fun d lines => do
+      return (← d.taking lines pick round, "")
+
 /-! ## The layer -/
 
 /-- The first place of a run of segments that is not a point yet, when the pointer is over it. -/
 private def onFirst? (p : Cad.Pane) (g : Cad.Pane.Geom) (at_ : Float × Float) :
     Option (Float × Float) := do
   let first ← p.sketch.draft[0]?
-  let q := Cad.screenOf p.camera g first
+  let q := Cad.screenOf ((p.sketch.data?.map (·.frame)).getD {}) p.camera g first
   guard (((q.1 - at_.1) ^ 2 + (q.2 - at_.2) ^ 2).sqrt ≤ Cad.pointReach)
   return first
 
@@ -292,12 +378,15 @@ def sketchMouse (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cm
   let r ← RunCad.picturePt? l (RunCad.deviceRows p)
   let row? := d.rowUnder? (r.x, r.y, r.w, r.h) a.x a.y
   let at_ := (a.x, a.y)
-  let place? := Cad.onPlane? p.camera a.u a.v
+  let place? := Cad.onPlane? d.frame p.camera a.u a.v
   let set (s : State) (f : Cad.SketchPane → Cad.SketchPane) : State × Array Cmd :=
     (s.modifyCad a.src fun p => { p with sketch := f p.sketch }, #[.redraw])
+  -- the tool that takes edges points at the part behind the sketch
+  let onPart := p.sketch.tool == .take && row?.isNone && p.owner != some .sketch
   match m.kind with
   | .press =>
     if m.button != .left then none
+    if onPart then return s.sketchTake a
     if let some k := row? then
       -- a row leads to its statement
       let c ← d.constraints[k]?
@@ -315,8 +404,15 @@ def sketchMouse (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cm
     match p.sketch.tool with
     | .draw kind => return draw kind false
     | .run => return draw .segment true
+    | .arc3 | .rectangle =>
+      match place? with
+      | none => return s.noteCad a.src "Turn the view to see the sketch's plane"
+      | some place =>
+        return s.placeClick a.src place (d.under? p.camera g at_ (pointsOnly := true))
+    | .take => return s.sketchTake a
     | .select =>
-      let i ← d.under? p.camera g at_
+      let some i := d.under? p.camera g at_
+        | return set s fun k => { k with picked := #[], note := "" }
       let more := m.mods.shift || m.mods.cmd
       let picked := if !more then #[i] else
         if p.sketch.picked.contains i then p.sketch.picked.filter (· != i)
@@ -332,11 +428,12 @@ def sketchMouse (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cm
     if m.button == .none then
       -- the pointer moves with no button held; a press whose release went elsewhere ends here
       if p.sketch.hold?.any (!·.released) then return s.sketchLetGo a.src
+      if onPart then none
       let pointed := match row? with
         | some k => ((d.constraints[k]?).map (·.entities)).getD #[]
         | none => (d.under? p.camera g at_).toArray
       let drawing := p.sketch.tool != .select
-      if pointed == p.sketch.pointed && !drawing then none
+      if pointed == p.sketch.pointed && !drawing then return (s, #[])
       return set s fun k => { k with pointed, pointer? := if drawing then place? else none }
     if m.button != .left || p.owner != some .sketch then none
     let some h := p.sketch.hold? | return (s, #[])
@@ -374,7 +471,11 @@ def sketchKey (s : State) (k : Key) : Option (State × Array Cmd) := do
   match k with
   | .esc =>
     if q.hold?.isSome then return s.sketchDragBack src
-    if !q.draft.isEmpty then return set fun k => { k with draft := #[], note := "" }
+    -- what is drawn of a run stays: it is written, as Enter does
+    if q.tool == .run && q.draft.size ≥ 2 then
+      return s.finishDraft src .segment q.draft false
+    if !q.draft.isEmpty || q.chain?.isSome then
+      return set fun k => { k with draft := #[], chain? := none, note := "" }
     if q.tool != .select then return set fun k => { k with tool := .select, note := "" }
     -- with nothing left to give up, the view stays open
     return set fun k => { k with picked := #[], note := "" }
@@ -433,28 +534,68 @@ def sketchDimension (s : State) (src : System.FilePath) : State × Array Cmd :=
         s.askNumber s!"New number of: {(d.constraints[k]!).text}" now "[Change]" .cadSketchDimension
 
 /-- An update of the view of `src` when it was given a sketch: the first one of the sketch picked is
-seen from above, in the middle of the view. -/
+seen square to its plane, in the middle of the view. -/
 def sketchShown (s : State) (src : System.FilePath) : State :=
   s.modifyCad src fun p =>
     match p.sketch.data? with
     | some d =>
       if p.fitted || !p.picksSketch then p else
-      { p with camera := (p.camera.standard .top).fit d.box, fitted := true, manualFrame := false }
+      { p with camera := p.cameraAt d, fitted := true, manualFrame := false }
     | none => p
 
-/-- Shows the first sketch of the view, seen from above, or turns to the sketch shown. -/
+/-- Shows a sketch of the view, seen square to its plane, or turns to the sketch shown: that of the
+first `#sketch` command, or the last sketch among the features. -/
 def sketchMode (s : State) (src : System.FilePath) : State × Array Cmd :=
   let s := if s.cur.cad.picksSketch then s else
     match s.cur.cad.solids.findIdx? (·.sketch) with
     | some i => (s.cadPick i).1
-    | none => s
+    | none =>
+      match s.cur.cad.parts.list?.bind (·.features.findRev? fun f => f.kind == .sketch && !f.broken)
+        with
+      | some f => s.cadShowPart src (some f.decl)
+      | none => s
   if !s.cur.cad.picksSketch then
-    s.say "This document has no #sketch command that gives a sketch" else
+    s.say "This document has no sketch yet (Sketch in the ribbon makes one)" else
   (s.modifyCad src fun p =>
-    let camera := p.camera.standard .top
     match p.sketch.data? with
-    | some d => { p with camera := camera.fit d.box, fitted := true }
-    | none => { p with camera, fitted := false }, #[.redraw])
+    | some d => { p with camera := p.cameraAt d, fitted := true, manualFrame := false }
+    | none => { p with fitted := false }, #[.redraw])
+
+/-- Takes the tool `tool` in the view of `src`. A run of segments that is not written yet is written,
+and a tool that draws chains goes on from its end. -/
+def sketchTool (s : State) (src : System.FilePath) (tool : Cad.SketchTool) :
+    State × Array Cmd :=
+  let q := ((s.paneOf? src).getD {}).sketch
+  let (s, c) := if q.tool == .run && q.draft.size ≥ 2 && tool != .run then
+      s.finishDraft src .segment q.draft false (goesOn := tool.chains)
+    else (s, #[])
+  (s.modifyCad src fun p =>
+    let q := p.sketch
+    let on := tool.chains && q.tool.chains
+    let draft := if on then q.draft.extract 0 1 else #[]
+    let chain? := if on then q.chain? else none
+    { p with sketch := { q with tool, draft, chain?, pointer? := none } }, c.push .redraw)
+
+/-- Marks what is selected in the view of `src` as construction, or as edges again. -/
+def sketchMark (s : State) (src : System.FilePath) : State × Array Cmd :=
+  let picked := ((s.paneOf? src).map (·.sketch.picked)).getD #[]
+  s.gesture src fun d lines => d.marking lines picked
+
+/-- Leaves the sketch of the view of `src`: a run that is not written yet is written, and the view
+shows the part again as it was seen before. -/
+def sketchFinish (s : State) (src : System.FilePath) : State × Array Cmd :=
+  let q := ((s.paneOf? src).getD {}).sketch
+  let (s, c) := if q.tool == .run && q.draft.size ≥ 2 then
+      s.finishDraft src .segment q.draft false
+    else (s, #[])
+  let s := (s.cadShowPart src none).modifyCad src fun p =>
+    -- the sketch of a `#sketch` command gives its place to a solid
+    let p := if !p.picksSketch then p else
+      { p with pick := (p.solids.find? (!·.sketch)).map (·.decl) }
+    match q.before? with
+    | some camera => { p with camera, fitted := true }
+    | none => { p with fitted := false }
+  (s, c.push .redraw)
 
 end State
 
@@ -464,7 +605,7 @@ namespace RunSketch
 def handle (c : Command) (s : State) : Option (State × Array Cmd) := do
   match c with
   | .cadSketchMode | .cadSketchTool _ | .cadConstrain _ | .cadSketchDelete
-  | .cadSketchDimension => pure ()
+  | .cadSketchDimension | .cadSketchMark | .cadSketchFinish => pure ()
   | _ => none
   let some src := s.cur.kind.cadSrc?
     | return { s with pickAccepted? := none }.say "Sketch commands act on a CAD view"
@@ -472,9 +613,9 @@ def handle (c : Command) (s : State) : Option (State × Array Cmd) := do
   if !s.cur.cad.picksSketch then
     return { s with pickAccepted? := none }.say "The CAD view shows no sketch"
   match c with
-  | .cadSketchTool tool =>
-    let set (k : Cad.SketchPane) : Cad.SketchPane := { k with tool, draft := #[], note := "" }
-    return (s.modifyCad src fun p => { p with sketch := set p.sketch }, #[.redraw])
+  | .cadSketchTool tool => return s.sketchTool src tool
+  | .cadSketchMark => return s.sketchMark src
+  | .cadSketchFinish => return s.sketchFinish src
   | .cadConstrain k => return s.sketchConstrain src k
   | .cadSketchDelete => return s.sketchDelete src
   | .cadSketchDimension => return s.sketchDimension src
