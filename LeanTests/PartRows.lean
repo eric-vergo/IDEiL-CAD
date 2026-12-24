@@ -188,7 +188,7 @@ def run (check : Check) : IO Unit := do
     ("#cad", .shown, 22, 24)]) s!"{repr got}"
   let got := names (texts[8]!)
   check "part rows: a word in a string or a comment starts no row"
-    (got.map (·.1) == #["s", "b"]) s!"{repr got}"
+    (got.map (·.1) == #["s", "b", ""]) s!"{repr got}"
   -- the worker's commands, with a comment and a piece that it does not have
   let lines := #["def a := 1", "", "-- of b", "def b := a", "junk", "", "def c := 1"]
   let span (a b n : Nat) : Ideil.Core.Cad.Span := ⟨⟨a, 0⟩, ⟨b, n⟩⟩

@@ -11,6 +11,7 @@ import Manual.Api.Ideil.UI.BlueprintFresh
 import Manual.Api.Ideil.UI.BuildPanel
 import Manual.Api.Ideil.UI.CadCamera
 import Manual.Api.Ideil.UI.CadColor
+import Manual.Api.Ideil.UI.CadFeatures
 import Manual.Api.Ideil.UI.CadFill
 import Manual.Api.Ideil.UI.CadInput
 import Manual.Api.Ideil.UI.CadLayer
@@ -138,6 +139,7 @@ import Manual.Api.Ideil.UI.RunBlueprintFresh
 import Manual.Api.Ideil.UI.RunBounds
 import Manual.Api.Ideil.UI.RunCad
 import Manual.Api.Ideil.UI.RunCadCamera
+import Manual.Api.Ideil.UI.RunCadFeatures
 import Manual.Api.Ideil.UI.RunCadSelect
 import Manual.Api.Ideil.UI.RunChrome
 import Manual.Api.Ideil.UI.RunCodeSite
@@ -295,6 +297,8 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.BuildPanel"}[`Ideil.UI.BuildPanel`] — Build panel
 * {ref "api-Ideil.UI.CadCamera"}[`Ideil.UI.CadCamera`] — The camera of a CAD view
 * {ref "api-Ideil.UI.CadColor"}[`Ideil.UI.CadColor`] — The colours of a CAD view
+* {ref "api-Ideil.UI.CadFeatures"}[`Ideil.UI.CadFeatures`] — The rows of a part, and how a row, the
+  picture and the text find each other
 * {ref "api-Ideil.UI.CadFill"}[`Ideil.UI.CadFill`] — Marked faces over the picture of the CPU
 * {ref "api-Ideil.UI.CadInput"}[`Ideil.UI.CadInput`] — The order of the layers of a CAD view
 * {ref "api-Ideil.UI.CadLayer"}[`Ideil.UI.CadLayer`] — The pointer over the picture of a CAD view
@@ -447,6 +451,8 @@ modules, with the title of each module's docstring:
   worker's answers, keys and mouse
 * {ref "api-Ideil.UI.RunCadCamera"}[`Ideil.UI.RunCadCamera`] — The camera of a CAD view: the pointer
   and the keys
+* {ref "api-Ideil.UI.RunCadFeatures"}[`Ideil.UI.RunCadFeatures`] — The features of a CAD view: its
+  answers, the part up to a feature, and the three-way selection
 * {ref "api-Ideil.UI.RunCadSelect"}[`Ideil.UI.RunCadSelect`] — The selection of a CAD view: the
   pointer, the keys and the commands
 * {ref "api-Ideil.UI.RunChrome"}[`Ideil.UI.RunChrome`] — VS Code chrome: presses and the symbols
@@ -639,6 +645,8 @@ modules, with the title of each module's docstring:
 {include 1 Manual.Api.Ideil.UI.CadCamera}
 
 {include 1 Manual.Api.Ideil.UI.CadColor}
+
+{include 1 Manual.Api.Ideil.UI.CadFeatures}
 
 {include 1 Manual.Api.Ideil.UI.CadFill}
 
@@ -893,6 +901,8 @@ modules, with the title of each module's docstring:
 {include 1 Manual.Api.Ideil.UI.RunCad}
 
 {include 1 Manual.Api.Ideil.UI.RunCadCamera}
+
+{include 1 Manual.Api.Ideil.UI.RunCadFeatures}
 
 {include 1 Manual.Api.Ideil.UI.RunCadSelect}
 

@@ -6,6 +6,7 @@ import VersoManual
 import Manual.Meta
 import Manual.Api.Ideil.Core.AppIdentity
 import Manual.Api.Ideil.Core.Buffer
+import Manual.Api.Ideil.Core.CadFeature
 import Manual.Api.Ideil.Core.CaseFold
 import Manual.Api.Ideil.Core.CharClass
 import Manual.Api.Ideil.Core.CodeWords
@@ -48,6 +49,7 @@ module's docstring:
 
 * {ref "api-Ideil.Core.AppIdentity"}[`Ideil.Core.AppIdentity`] — The identity of the app
 * {ref "api-Ideil.Core.Buffer"}[`Ideil.Core.Buffer`] — Text buffer
+* {ref "api-Ideil.Core.CadFeature"}[`Ideil.Core.CadFeature`] — The features of a part
 * {ref "api-Ideil.Core.CaseFold"}[`Ideil.Core.CaseFold`] — Unicode simple case folding
   (generated; do not edit)
 * {ref "api-Ideil.Core.CharClass"}[`Ideil.Core.CharClass`] — Two classes of Unicode code points
@@ -79,6 +81,8 @@ module's docstring:
 {include 1 Manual.Api.Ideil.Core.AppIdentity}
 
 {include 1 Manual.Api.Ideil.Core.Buffer}
+
+{include 1 Manual.Api.Ideil.Core.CadFeature}
 
 {include 1 Manual.Api.Ideil.Core.CaseFold}
 

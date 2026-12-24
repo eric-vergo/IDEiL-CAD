@@ -111,6 +111,12 @@ tag := "api-Ideil.UI.CadPane-defs"
 
 {apiDecl Ideil.UI.Cad.Pane.shownLoft?}
 
+{apiDecl Ideil.UI.Cad.Pane.nextFeature?}
+
+{apiDecl Ideil.UI.Cad.Pane.featureState}
+
+{apiDecl Ideil.UI.Cad.Pane.nextShown?}
+
 {apiDecl Ideil.UI.Cad.Pane.next?}
 
 {apiDecl Ideil.UI.Cad.Pane.again}

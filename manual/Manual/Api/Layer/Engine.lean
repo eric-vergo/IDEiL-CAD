@@ -26,6 +26,7 @@ import Manual.Api.Ideil.Engine.Embedded.Tokens
 import Manual.Api.Ideil.Engine.External
 import Manual.Api.Ideil.Engine.External.Limits
 import Manual.Api.Ideil.Engine.External.Nav
+import Manual.Api.Ideil.Engine.FeatureAnswer
 import Manual.Api.Ideil.Engine.LinksAnswer
 import Manual.Api.Ideil.Engine.LoftAnswer
 import Manual.Api.Ideil.Engine.Pool
@@ -90,6 +91,8 @@ module's docstring:
   different toolchain gets, and how IDEiL tells this
 * {ref "api-Ideil.Engine.External.Nav"}[`Ideil.Engine.External.Nav`] — Navigation and completion
   over the language server of Lean
+* {ref "api-Ideil.Engine.FeatureAnswer"}[`Ideil.Engine.FeatureAnswer`] — The CAD worker's answers
+  about the features of a part
 * {ref "api-Ideil.Engine.LinksAnswer"}[`Ideil.Engine.LinksAnswer`] — The CAD worker's answer to
   which source text made a face
 * {ref "api-Ideil.Engine.LoftAnswer"}[`Ideil.Engine.LoftAnswer`] — The CAD worker's answer to which
@@ -151,6 +154,8 @@ module's docstring:
 {include 1 Manual.Api.Ideil.Engine.External.Limits}
 
 {include 1 Manual.Api.Ideil.Engine.External.Nav}
+
+{include 1 Manual.Api.Ideil.Engine.FeatureAnswer}
 
 {include 1 Manual.Api.Ideil.Engine.LinksAnswer}
 
