@@ -99,6 +99,7 @@ if [ -z "${ENGINE_LANE:-}" ] && [ $update = 0 ] && [ $serial = 0 ]; then  # the 
   lanes+=(cadworker)  # the CAD worker and its supervisor
   lanes+=(cadlinks)  # from a face to the source text that made it
   lanes+=(cadfeatures)  # the features of a part, the state of each and the part up to one
+  lanes+=(cadedits)  # changes of the features of a part
   lanes+=(cadretire)  # CAD process identity and withdrawal of trust
   lanes+=(helpers)  # a worker whose document starts a process with the default streams
   lanes+=(lakerule)  # Lake only under the project's toolchain; the environment of servers and workers
@@ -2149,6 +2150,17 @@ if lane cadfeatures; then  # the features of a part, asked of the CAD worker (Le
     fail=$((fail+1)); echo "FAIL cadfeatures: the features of a part"; sed 's/^/    /' "$out/cadfeatures.out" | head -40
   fi
   rm -rf "$cf"
+fi
+
+if lane cadedits; then  # changes of the features of a part, asked of the CAD worker (LeanTests/CadEdits.lean)
+  ce="$(cd "$(mktemp -d /tmp/ideil-cadedits.XXXXXX)" && pwd -P)"
+  mkdir -p "$ce/docs"
+  if env -u IDEIL_WORKER_RUNTIME IDEIL_HOME="$ce/home" "$tbin" --cad-edits "$ce/docs" >"$out/cadedits.out" 2>&1; then
+    pass=$((pass+1))
+  else
+    fail=$((fail+1)); echo "FAIL cadedits: the changes of the features of a part"; sed 's/^/    /' "$out/cadedits.out" | head -40
+  fi
+  rm -rf "$ce"
 fi
 
 # ENGINE_LANE=cadgeometry limits this lane to ordinary geometry, edits and workspace trust.

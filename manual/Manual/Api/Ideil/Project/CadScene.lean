@@ -56,4 +56,8 @@ tag := "api-Ideil.Project.CadScene-defs"
 
 {apiDecl Ideil.Project.CadWorker.Session.loft}
 
+{apiDecl Ideil.Project.CadWorker.checkEdits}
+
+{apiDecl Ideil.Project.CadWorker.Session.edits}
+
 {apiDecl Ideil.Project.CadWorker.Session.drag}

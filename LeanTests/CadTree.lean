@@ -10,7 +10,8 @@ import LeanTests.LoftMode
 # The rows of the CAD layout and its picture, as a user meets them
 
 Run from `LeanTests/StubUnits.lean` (alone: `IDEIL_TEST_UNITS=LeanTests.CadTree.run`). The first
-part runs while this module is elaborated, in the window of `LeanTests.LoftMode`: it opens a part in the
+part runs while this module is elaborated, in the window of `LeanTests.LoftMode`: it opens a part in
+the
 CAD layout, presses rows and the picture, edits, and gives the view the answers of the worker's
 handlers. What it checks is what the rows say and which feature is selected. The second part checks
 the words of a header in compiled code.

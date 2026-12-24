@@ -1343,7 +1343,7 @@ PY
     cad-tree)  # the rows of a part in the CAD layout, with the engine on: states, one selection, an edit in a row
       w="$(mktemp -d /tmp/ideil-app-cad-tree.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
       printf '%s\n' "$w/part" > "$w/trust"
-      cat > "$w/part/Bracket.lean" <<'LEAN'
+      cat > "$w/Bracket.lean" <<'LEAN'
 import CadView
 
 open LeanKernel Solid
@@ -1364,7 +1364,7 @@ theorem two : 1 + 1 = 2 := by decide
 #cad bore
 LEAN
       if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_tree "$w/part" \
-          "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/part/Bracket.lean"; then rm -rf "$w"; fi ;;
+          "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/Bracket.lean"; then rm -rf "$w"; fi ;;
     cad-beside)  # a file beside its CAD view and beside its sketch, with the engine on: its results come without a click
       w="$(mktemp -d /tmp/ideil-app-cad-beside.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part" "$w/sketch"
       printf '%s\n' "$w/part" "$w/sketch" > "$w/trust"; ok=1

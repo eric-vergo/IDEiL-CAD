@@ -36,6 +36,12 @@ tag := "api-Ideil.UI.CadPane-types"
 
 {apiDecl Ideil.UI.Cad.Export}
 
+{apiDecl Ideil.UI.Cad.EditUse}
+
+{apiDecl Ideil.UI.Cad.Writing}
+
+{apiDecl Ideil.UI.Cad.Written}
+
 {apiDecl Ideil.UI.Cad.Layer}
 
 {apiDecl Ideil.UI.Cad.Basis}

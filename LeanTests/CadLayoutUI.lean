@@ -149,7 +149,7 @@ def ribbon (check : Check) : IO Unit := do
     (top.activeGroup == 0 && (top.otherCur?.map (reprStr ·.cad.camera.dir)) !=
       (solid.otherCur?.map (reprStr ·.cad.camera.dir))) ""
   -- the text's commands from the picture
-  let typed := PixelHitPath.typeIn on "x"
+  let typed := PixelHitPath.typeIn (run1 on .unfoldAll) "x"
   let undone := run1 (run1 typed .focusGroup2) .undo
   check "ribbon: undo acts on the text while the picture has the focus"
     (undone.cur.kind.isCad && (undone.otherCur?.map (·.buf.lines[0]!)) ==
