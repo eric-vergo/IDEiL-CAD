@@ -278,6 +278,18 @@ def links : CadLinks :=
       { key := "b", module? := some `Part.B, range? := some ⟨⟨9, 0⟩, ⟨9, 1⟩⟩ }]
     faces := #[#[1, 0], #[2]], made := #[1, 1] }
 
+/-- A definition with one call, whose argument is a call of another feature. -/
+def features : Ideil.Core.Cad.Features :=
+  let span (a b : Nat) : Ideil.Core.Cad.Span := ⟨⟨0, a⟩, ⟨0, b⟩⟩
+  { version := 5
+    commands := #[{ span := span 0 10, kind := .feature, name := "a", features := #[0] }]
+    features := #[{ decl := `a, name := "a", kind := .solid, doc := "α", span := span 0 10
+                    nameSpan? := some (span 4 5), uses := #[0], grade := .partly
+                    calls := #[{ operation := "union", callee := `Union.union, span := span 9 10
+                                 args := #[{ name := "a", kind := .solid, feature? := some 0
+                                             span? := some (span 9 10), text := "1" }] }]
+                    theorems := #[{ decl := "t", name := "t", line? := some 0 }] }] }
+
 /-- A sketch of two points, the segment between them and a circle, with one place. -/
 def sketch : CadSketchData :=
   let bits (x : Float) : UInt64 := x.toBits
@@ -296,12 +308,14 @@ def sketch : CadSketchData :=
 def messages (check : Check) : IO Unit := do
   let v : UInt64 := (0.1 : Float).toBits
   let reqs : Array Req := #[.cadScene 1 `a "/tmp/x" 40, .cadLinks 2 `a "ab", .cadSketch 3 `a.b,
-    .cadDrag 4 `a 7 1 v 0xFFFFFFFFFFFFFFFF]
+    .cadDrag 4 `a 7 1 v 0xFFFFFFFFFFFFFFFF, .cadFeatures 5, .cadState 6 `a.b]
   for (r, i) in reqs.zipIdx do
     check s!"cad input: request {i} to the CAD worker comes back the same" (tripText r)
       (toJson r).compress
   check "cad input: links and a sketch come back the same" (trip links && trip sketch) ""
-  let resps : Array Resp := #[.cadLinks links, .cadSketch sketch, .cadDrag 7 #[v] "note"]
+  let resps : Array Resp := #[.cadLinks links, .cadSketch sketch, .cadDrag 7 #[v] "note",
+    .cadFeatures features, .cadState 6 `a.b (.refused "too large" "filleted" (some `a)),
+    .cadState 6 `a (.built .rounded #["x"])]
   for (r, i) in resps.zipIdx do
     check s!"cad input: answer {i} of the CAD worker comes back the same" (tripText r) ""
   -- the places of an answer

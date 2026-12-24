@@ -12,11 +12,11 @@ commands of the file and its features, each with the operation that makes it, th
 are written, and the earlier features it uses. It reads the syntax and the elaborated declarations,
 and evaluates nothing, so it costs no geometry and needs no check of a proof.
 
-A body is read from the outside in. What only wraps a value (`.ok`, `pure`, `return`, a `do` block of
-one line, `LeanKernel.feature`, brackets) is passed over; `LeanKernel.suppressed` marks the feature as
-switched off. What remains is a call when its function is one of leancad's, or any other, and gives
-solids. Every other body is `code`: it is listed, and nothing is claimed about it. Thus no table of
-operations is needed here, and a new operation of leancad is known by its name.
+A body is read from the outside in. What only wraps a value (`.ok`, `pure`, `return`, a `do` block
+of one line, `LeanKernel.feature`, brackets) is passed over; `LeanKernel.suppressed` marks the
+feature as switched off. What remains is a call when its function is one of leancad's, or any
+other, and gives solids. Every other body is `code`: it is listed, and nothing is claimed about it.
+Thus no table of operations is needed here, and a new operation of leancad is known by its name.
 
 The entry point `state` evaluates one feature as `#cad` would (`CadView.Cad.View.shapeOf`) and says
 whether leancad builds it, with leancad's mark, or refuses it, and which feature refused first.
@@ -464,7 +464,8 @@ partial def written? (stx : Syntax) : ReadM (Option Written) := do
       let some r := rangeOf? stx | return none
       let short := (".".intercalate fields).utf8ByteSize + 1
       let r : Lean.Syntax.Range := ⟨r.start, ⟨r.stop.byteIdx - short⟩⟩
-      return some { callee := f, receiver? := some (mkIdentFrom (.ofRange r) c (canonical := true)) }
+      let x := mkIdentFrom (.ofRange r) c (canonical := true)
+      return some { callee := f, receiver? := some x }
     | none => return none
   | _ => return none
 
@@ -721,6 +722,11 @@ def valueIn? (d : Syntax) : Option Syntax :=
     [``Parser.Command.declValSimple, ``Parser.Command.declValEqns,
       ``Parser.Command.whereStructInst].contains a.getKind
 
+/-- True when the definition of `info` has an error: Lean put a `sorry` of its own into it. One that
+the text writes is not an error. -/
+def hasError (info : ConstantInfo) : Bool :=
+  info.type.hasSyntheticSorry || (info.value? (allowOpaque := true)).any (·.hasSyntheticSorry)
+
 /-- The feature that the declaration `stx` is, without its body. -/
 def draft? (map : FileMap) (command : Nat) (whole : Syntax) (tree : InfoTree) (ctx : ContextInfo)
     (stx : Syntax) : MetaM (Option Draft) := do
@@ -748,7 +754,7 @@ def draft? (map : FileMap) (command : Nat) (whole : Syntax) (tree : InfoTree) (c
   let body? := value?.map fun v => if v.getKind == ``Parser.Command.declValSimple then v[1] else v
   let broken := match info? with
     | none => true
-    | some info => (info.value? (allowOpaque := true)).any (·.hasSorry) || info.type.hasSorry
+    | some info => hasError info
   return some { command, stx, ctx, tree, item := {
     decl, name := short.toString, kind, doc := doc.trimAscii.toString, span := spanOf map r
     nameSpan? := (rangeOf? id).map (spanOf map)
@@ -903,7 +909,7 @@ where
   /-- The state, computed. -/
   find : BaseIO Built := do
     let some info := env.find? decl | return .broken
-    if (info.value? (allowOpaque := true)).any (·.hasSorry) || info.type.hasSorry then
+    if hasError info then
       return .broken
     match ← View.openedAs env opts decl with
     | .error why => return .notEvaluated why

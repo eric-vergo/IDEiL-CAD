@@ -275,6 +275,12 @@ inductive Command where
   -- The parts of a CAD view (`RunCadSelect`).
   /-- CAD: Reveal Source of Selection. -/
   | cadRevealSource
+  /-- CAD: Show the Part up to This Feature. -/
+  | cadShowUpTo
+  /-- CAD: Show the Whole Part. -/
+  | cadShowWhole
+  /-- CAD: Select This Feature in the View. -/
+  | cadSelectFeature
   /-- CAD: Select What the Source Here Makes. -/
   | cadRevealInView
   /-- CAD: Clear Selection. -/
@@ -539,6 +545,7 @@ def all : Array Command := #[
   cadLoft .byHand, cadLoft .inOrder, cadLoft .starting, cadLoft .lowerFree, cadLoft .lowerSquare,
   cadLoft .upperFree, cadLoft .upperSquare, cadFit,
   cadRefresh, toggleSpaceMouse,
+  cadShowUpTo, cadShowWhole, cadSelectFeature,
   cadRevealSource, cadRevealInView, cadClearSelection, cadSelectNext, cadFitSelection,
   cadRing 0, cadRing 1, cadRing 2,
   cadSketchMode, cadSketchTool .select, cadSketchTool (.draw .point), cadSketchTool (.draw .line),
@@ -610,6 +617,7 @@ def guiOnly : Command → Bool
   | cadViewSide | cadFront | cadTop | cadRight | cadIso | cadFit | cadRefresh => true
   | cadBack | cadLeft | cadBottom => true
   | cadLoft _ => true
+  | cadShowUpTo | cadShowWhole | cadSelectFeature => true
   | c => c.isCadSelect || c.isCadRing || c.isCadSketch
 
 /-- True if the palette never lists the command: an internal step of a prompt, or a command of the
@@ -743,6 +751,9 @@ def title : Command → String
   | cadFit => "CAD: Fit View"
   | cadRefresh => "CAD: Refresh View"
   | toggleSpaceMouse => "CAD: Toggle SpaceMouse"
+  | cadShowUpTo => "CAD: Show the Part up to This Feature"
+  | cadShowWhole => "CAD: Show the Whole Part"
+  | cadSelectFeature => "CAD: Select This Feature in the View"
   | cadRevealSource => "CAD: Reveal Source of Selection"
   | cadRevealInView => "CAD: Select What the Source Here Makes"
   | cadClearSelection => "CAD: Clear Selection"

@@ -32,4 +32,7 @@ def sketch : Bool := true
 /-- The CAD worker answers which source text made each face. -/
 def links : Bool := true
 
+/-- The CAD worker answers which features a part has. -/
+def features : Bool := true
+
 end Ideil.UI.Cad.Ready

@@ -29,7 +29,8 @@ open Ideil.Engine Ideil.Engine.Protocol
 open Ideil.Core.Cad (Arg Call Feature Features Built maxFeatures maxCalls)
 
 /-- The engine's range of the span `s`. -/
-def rangeOf (s : Ideil.Core.Cad.Span) : Range := ⟨⟨s.start.line, s.start.col⟩, ⟨s.stop.line, s.stop.col⟩⟩
+def rangeOf (s : Ideil.Core.Cad.Span) : Range :=
+  ⟨⟨s.start.line, s.start.col⟩, ⟨s.stop.line, s.stop.col⟩⟩
 
 /-- `t`, cut where it has more than `maxTextBytes` characters. -/
 def shortened (t : String) : String :=
@@ -82,17 +83,17 @@ def Session.features (s : Session) : IO (Except String Features) :=
     | .cadFeatures f => if f.version != v then .error staleText else checkFeatures text f
     | _ => .error "the CAD worker gave another answer"
 
-/-- What leancad gives for the feature `decl` of the document. -/
-def Session.state (s : Session) (decl : Lean.Name) : IO (Except String Built) :=
+/-- What leancad gives for the feature `decl` of the document, with the version of the document. -/
+def Session.state (s : Session) (decl : Lean.Name) : IO (Except String (Nat × Built)) :=
   s.answerOf (.cadState · decl) s.cfg.lateMs "state of the feature" fun resp v _ =>
     match resp with
     | .cadState w d b =>
       if w != v || d != decl then .error staleText else
-      match b with
-      | .refused why op origin? => .ok (.refused (shortened why) (shortened op) origin?)
-      | .notEvaluated why => .ok (.notEvaluated (shortened why))
-      | .built mark bodies => .ok (.built mark ((bodies.extract 0 maxFeatures).map shortened))
-      | b => .ok b
+      .ok (v, match b with
+        | .refused why op origin? => .refused (shortened why) (shortened op) origin?
+        | .notEvaluated why => .notEvaluated (shortened why)
+        | .built mark bodies => .built mark ((bodies.extract 0 maxFeatures).map shortened)
+        | b => b)
     | _ => .error "the CAD worker gave another answer"
 
 end Ideil.Project.CadWorker

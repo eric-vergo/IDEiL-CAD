@@ -1629,7 +1629,8 @@ private partial def runCad (host : Measure.Host) (stx : Syntax) (before : Enviro
       let compared := fun deadline =>
         comparedAt session { key with depth } result c deadline (start depth)
       let all ← piecesOf whole trees
-      confirmAndReport session all s v.forms budget first depth deadline limit patient c compared job?
+      confirmAndReport session all s v.forms budget first depth deadline limit patient c compared
+        job?
       sayWalls all
       return
   discard <| publish session prior false

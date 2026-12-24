@@ -156,6 +156,11 @@ def solidName (sd : Cad.Solid) : String :=
 /-- The solid `sd` of `p` in the view's own words: the line of its term (from 1), else its place
 in the solids row (`solid 2`). It holds no text of the folder. -/
 def solidPlace (p : Cad.Pane) (sd : Cad.Solid) : String :=
+  if p.parts.upTo? == some sd.decl then
+    match p.parts.find? sd.decl with
+    | some f => s!"the part up to line {f.span.start.line + 1}"
+    | none => "the part up to a feature"
+  else
   match sd.line? with
   | some l => s!"line {l + 1}"
   | none =>
@@ -240,7 +245,7 @@ def statusText (p : Cad.Pane) : String :=
     if p.dueAt.isNone && p.next?.isNone then staleFailedLead else staleLead
   if let some l := p.noneAt.filter fun _ => p.listed == some p.version then
     lead ++ noneText l !p.solids.isEmpty else
-  if p.listed == some p.version && p.solids.isEmpty then
+  if p.listed == some p.version && p.solids.isEmpty && p.parts.upTo?.isNone then
     lead ++ "No #cad command of this document gives a solid" else
   let who := match p.pick with
     | some d =>
@@ -285,7 +290,7 @@ def workerText? (p : Cad.Pane) : Option String :=
     | .list _ => true
     | .scene _ d _ => p.pick == some d
     | .sketch _ d => p.pick == some d
-    | .links .. | .loft .. | .drag .. => false
+    | .links .. | .loft .. | .drag .. | .features _ | .state .. => false
     | .picture _ d w .. => p.pick == some d && w == p.way
   let why := (mine.back?.map (·.2)).toList
   let refusal := if p.picksSketch then ((p.sketch.data?.map (·.refusal)).getD "") else ""
@@ -344,8 +349,12 @@ def picked (p : Cad.Pane) : Cad.Pane :=
   let byLine := p.pickLine.bind (solidOfLine p)
   let noneAt := if byLine.isSome || p.listed.isNone then none else p.pickLine.filter fun l =>
     (Cad.commandLines ((p.text.splitOn "\n").toArray.extract 0 (l + 1))).getD l false
+  -- the part shown up to a feature stays until another solid is picked or the feature is gone
+  let upTo? := if byLine.isSome || noneAt.isSome then none else p.parts.upTo?
+  let p := { p with parts := { p.parts with upTo? } }
   let pick := if noneAt.isSome then none else
-    byLine <|> (p.pick.filter fun d => p.solids.any (·.decl == d)) <|> (p.solids[0]?.map (·.decl))
+    byLine <|> upTo? <|>
+      (p.pick.filter fun d => p.solids.any (·.decl == d)) <|> (p.solids[0]?.map (·.decl))
   ({ p with pick, noneAt, fitted := p.fitted && pick == p.pick } : Cad.Pane).refreshOverlay
 
 end RunCad
@@ -357,7 +366,7 @@ def Cad.Pane.withoutWorker (p : Cad.Pane) : Cad.Pane :=
     solids := #[], listed := none, pick := none, noneAt := none, failed := #[], asking := none,
     scene := none, picture := none, overlay := {}, gpu := none, pictureAfter := 0,
     fitted := false, manualFrame := false, sel := {}, links := none, owner := none,
-    ownerButton := .none, sketch := {} }
+    ownerButton := .none, sketch := {}, parts := {} }
 
 namespace State
 
@@ -608,7 +617,8 @@ def cadPick (s : State) (i : Nat) : State × Array Cmd :=
       if d.cad.pick == some sd.decl then d else
       let p := { d.cad with
         pick := some sd.decl, pickLine := none, noneAt := none, fitted := false, scene := none,
-        picture := none, sel := {}, links := none, loft := none, sketch := {} }
+        picture := none, sel := {}, links := none, loft := none, sketch := {}
+        parts := { d.cad.parts with upTo? := none } }
       { d with cad := p.refreshOverlay }, #[.redraw])
 
 /-- Shows the solid `k` places after the shown one (`k = -1`: before), round the list. When none is

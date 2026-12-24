@@ -14,8 +14,8 @@ are what both sides agree on, so they depend on neither Lean's elaborator nor th
 
 * `Features` is the whole answer about one version of a document: its commands in the order of the
   text, and the features.
-* A feature is one or more *calls* of operations. The first call is the one that makes it; the others
-  stand in arguments, as `cylinder …` does in `(← base) \ cylinder …`.
+* A feature is one or more *calls* of operations. The first call is the one that makes it; the
+  others stand in arguments, as `cylinder …` does in `(← base) \ cylinder …`.
 * `Built` is what is known of one feature after it was evaluated. It is asked for one feature at a
   time. It says what leancad did, and nothing about a proof: only IDEiL's re-check gives a theorem
   its mark.
