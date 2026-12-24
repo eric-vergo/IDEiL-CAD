@@ -74,12 +74,17 @@ def buttons : Array (Nat × String × Action) :=
     (44, "[Back]", .view .back), (51, "[Left]", .view .left), (58, "[Bottom]", .view .bottom),
     (67, "[Fit Selection]", .fitSelection)]
 
-/-- The rows at the top of the area: the toolbar and the solids. -/
-def topRows : Nat := 2
+/-- The rows at the top of the area: the toolbar and the solids. The picture of the CAD layout has
+none, because the ribbon and the rows of the text stand for them. -/
+def topRows (p : Cad.Pane) : Nat := if p.inLayout then 0 else 2
+
+/-- Space for the controller line only when a device is present. -/
+def deviceRows (p : Cad.Pane) : Nat :=
+  if p.controller == .absent then 0 else if p.controller == .held then 3 else 1
 
 /-- The rows at the bottom of the area: the label, the status and the worker's words, each on at
-most `rowsEach` rows (`infoLines`). -/
-def infoRows : Nat := 6
+most `rowsEach` rows (`infoLines`), and the controller. -/
+def infoRows (p : Cad.Pane) : Nat := (if p.inLayout then 3 else 6) + deviceRows p
 
 /-- The rows that each text of the info rows may take. -/
 def rowsEach : Nat := 2
@@ -88,15 +93,16 @@ def rowsEach : Nat := 2
 def area (l : Layout) : Rect := ⟨l.gutter.x, l.text.y, l.gutter.w + l.text.w, l.text.h⟩
 
 /-- The cells of the picture: the text columns between the top rows and the info rows. -/
-def pictureRect (l : Layout) (extra : Nat := 0) : Rect :=
-  let infoRows := infoRows + extra
+def pictureRect (l : Layout) (p : Cad.Pane := {}) : Rect :=
+  let topRows := topRows p
+  let infoRows := infoRows p
   if l.text.h < topRows + infoRows + 1 || l.text.w == 0 then {}
   else ⟨l.text.x, l.text.y + topRows, l.text.w, l.text.h - topRows - infoRows⟩
 
 /-- The points of the picture's cells (`pictureRect`) with pixel chrome, `none` without it. -/
-def picturePt? (l : Layout) (extra : Nat := 0) : Option PxRect := do
+def picturePt? (l : Layout) (p : Cad.Pane := {}) : Option PxRect := do
   let px ← l.px
-  let r := pictureRect l extra
+  let r := pictureRect l p
   if r.w == 0 || r.h == 0 then none
   let (x, y) := px.cellPt px.tiles r.x r.y
   let (x1, y1) := px.cellPt px.tiles (r.x + r.w - 1) (r.y + r.h - 1)
@@ -104,14 +110,10 @@ def picturePt? (l : Layout) (extra : Nat := 0) : Option PxRect := do
   if x1 ≤ x || y1 ≤ y then none
   some ⟨x, y, x1 - x, y1 - y⟩
 
-/-- Space for the controller line only when a device is present. -/
-def deviceRows (p : Cad.Pane) : Nat :=
-  if p.controller == .absent then 0 else if p.controller == .held then 3 else 1
-
 /-- Where the CAD view of `p` draws in the layout `l` with pixel chrome (`Cad.Pane.geom` in the
 points of the picture's cells), `none` without it. -/
 def geom? (l : Layout) (p : Cad.Pane) : Option Cad.Pane.Geom :=
-  (picturePt? l (deviceRows p)).map fun r => p.geom r.x r.y r.w r.h
+  (picturePt? l p).map fun r => p.geom r.x r.y r.w r.h
 
 /-- True when the pixels of the CAD view in the active tab of `s` are drawn. With pixel chrome,
 menus, lists and dialogs are drawn over them; without it, an overlay is in the cells below a
@@ -125,9 +127,9 @@ shown. -/
 def squarePt (g : Cad.Pane.Geom) : Nat × Nat × Nat :=
   ((Cad.roundInt g.sx).toNat, (Cad.roundInt g.sy).toNat, (Cad.roundInt g.side).toNat)
 
-/-- The toolbar button under a cell. -/
-def buttonAt (l : Layout) (col row : Nat) : Option Action :=
-  if row != l.text.y || col < l.text.x || l.text.h == 0 then none else
+/-- The toolbar button of the view `p` under a cell. -/
+def buttonAt (l : Layout) (p : Cad.Pane) (col row : Nat) : Option Action :=
+  if p.inLayout || row != l.text.y || col < l.text.x || l.text.h == 0 then none else
   (buttons.find? fun (bx, label, _) =>
     l.text.x + bx ≤ col && col < l.text.x + bx + label.length && bx + label.length ≤ l.text.w).map
       (·.2.2)
@@ -182,7 +184,7 @@ def solidLabels (p : Cad.Pane) : Array (Nat × String × Nat) := Id.run do
 
 /-- The solid under a cell of the solids row. -/
 def solidAt (l : Layout) (p : Cad.Pane) (col row : Nat) : Option Nat :=
-  if row != l.text.y + 1 || col < l.text.x || l.text.h < 2 then none else
+  if p.inLayout || row != l.text.y + 1 || col < l.text.x || l.text.h < 2 then none else
   ((solidLabels p).find? fun (x, t, _) =>
     l.text.x + x ≤ col && col < l.text.x + x + t.length && x + t.length ≤ l.text.w).map (·.2.2)
 
@@ -258,7 +260,7 @@ def statusText (p : Cad.Pane) : String :=
     if !p.outOfDate then "" else
     if p.dueAt.isNone && p.next?.isNone then staleFailedLead else staleLead
   if let some l := p.noneAt.filter fun _ => p.listed == some p.version then
-    lead ++ noneText l !p.solids.isEmpty else
+    lead ++ noneText l (!p.inLayout && !p.solids.isEmpty) else
   if p.listed == some p.version && p.solids.isEmpty && p.parts.upTo?.isNone then
     lead ++ "No #cad command of this document gives a solid" else
   let who := match p.pick with
@@ -296,25 +298,54 @@ def statusText (p : Cad.Pane) : String :=
       s!"{who}{what}.{cut}"
   lead ++ p.partText?.getD body
 
-/-- The CAD worker's words for the solid shown: why the newest request that failed failed, then the
-message of the scene shown. They are the folder's text: the view writes them on a row of their own,
-after `CAD worker:`. -/
-def workerText? (p : Cad.Pane) : Option String :=
+/-- Why the newest request for the solid shown failed, in the CAD worker's words, and why it refuses
+the sketch shown. -/
+def failedWords (p : Cad.Pane) : List String :=
   let mine := p.failed.filter fun (a, _) => a.version == p.version && match a with
     | .list _ => true
     | .scene _ d _ => p.pick == some d
     | .sketch _ d => p.pick == some d
     | .links .. | .loft .. | .drag .. | .features _ | .state .. | .edit .. | .step .. => false
     | .picture _ d w .. => p.pick == some d && w == p.way
-  let why := (mine.back?.map (·.2)).toList
   let refusal := if p.picksSketch then ((p.sketch.data?.map (·.refusal)).getD "") else ""
-  let why := if refusal.isEmpty then why else why ++ [refusal]
+  (mine.back?.map (·.2)).toList ++ (if refusal.isEmpty then [] else [refusal])
+
+/-- The CAD worker's words for the solid shown: why the newest request that failed failed, then the
+message of the scene shown. They are the folder's text: the view writes them on a row of their own,
+after `CAD worker:`. -/
+def workerText? (p : Cad.Pane) : Option String :=
   let note := match p.shownScene? with
     | some sc => if sc.scene.message.isEmpty then [] else [sc.scene.message]
     | none => []
-  match why ++ note with
+  match failedWords p ++ note with
   | [] => none
   | ws => some s!"CAD worker: {shownWords ("; ".intercalate ws)}"
+
+/-- The label of the picture of the CAD layout. The whole text is its tooltip (`noteTip`). -/
+def shortLabel (p : Cad.Pane) : String :=
+  if p.picksSketch then Cad.sketchLabel else "Approximate picture (the pointer here shows how)"
+
+/-- True if the view shows its solid and there is nothing else to say about it: the picture is of
+the text as it is, nothing is selected, awaited or failed, and the worker states how far the drawing
+can be from the solid. -/
+def plainly (p : Cad.Pane) : Bool :=
+  !p.outOfDate && !p.srcGone && p.restricted.isNone && p.noneAt.isNone && p.sketchText?.isNone &&
+  p.partText?.isNone && p.waitingText?.isNone && p.parts.upTo?.isNone && p.gpuRefused?.isNone &&
+  p.gpuShown?.any (!·.marksCut) && p.shownScene?.any (·.scene.deviation > 0)
+
+/-- What the info rows of the picture of the CAD layout hold, with the kinds of `infoLines`: the
+short label, then the status and the worker's words when they say more than that the solid is
+shown. A part without a solid has none, because the picture says how to begin (`beginLines`). -/
+def layoutTexts (p : Cad.Pane) : Array (String × Nat) :=
+  if !(beginLines p).isEmpty then #[] else
+  let worker := if (failedWords p).isEmpty && p.shownScene?.all (·.scene.deviation > 0) then none else workerText? p
+  #[(shortLabel p, 0)] ++ (if plainly p then #[] else #[(statusText p, 1)]) ++
+    (worker.map (·, 2)).toArray
+
+/-- The whole text under the picture of the CAD layout, for the tooltip of its label. -/
+def noteTip (p : Cad.Pane) : Option String :=
+  if !p.inLayout || !(beginLines p).isEmpty then none else
+  some ("\n".intercalate ([labelText p, statusText p] ++ (workerText? p).toList))
 
 /-- What the info rows of a view `w` columns wide hold, each line with its kind (0: the view's
 label, 1: status or controller, 2: the worker's words). Each text wraps to `w` columns in at
@@ -323,19 +354,23 @@ label comes first, so the worker's words can never stand in its place. -/
 def infoLines (p : Cad.Pane) (w : Nat) : Array (String × Nat) := Id.run do
   let w := max w 2
   let extra := deviceRows p
-  let texts := #[(labelText p, 0), (statusText p, 1)] ++
-    ((workerText? p).map (·, 2)).toArray ++
+  let texts := (if p.inLayout then layoutTexts p else
+      #[(labelText p, 0), (statusText p, 1)] ++ ((workerText? p).map (·, 2)).toArray) ++
     (if extra == 0 then #[] else #[(p.controller.text, 3)])
   let mut out := #[]
   for (t, k) in texts do
     let ls := QuickPickState.wrapWords w t
     let ls := ls.map fun l => if l.length ≤ w then l else (l.take w).copy
-    let rowsEach := if k == 3 then extra else rowsEach
+    let rowsEach := if k == 3 then extra else if p.inLayout && k != 1 then 1 else rowsEach
     let shown := ls.extract 0 rowsEach
     let shown := if ls.size ≤ rowsEach then shown else
       shown.modify (rowsEach - 1) fun l => (l.take (w - 1)).copy ++ "…"
     for l in shown do out := out.push (l, if k == 3 then 1 else k)
-  return out.extract 0 (infoRows + extra)
+  return if p.inLayout then
+      -- the controller's lines are the last, and keep their place
+      let own := out.size - min out.size extra
+      out.extract 0 (min own (infoRows p - extra)) ++ out.extract own
+    else out.extract 0 (infoRows p)
 
 /-- The solid of the `#cad` command on the line `l` of `p`'s text: the solid whose term starts on
 that line, else the first whose term starts after it with no other `#cad` command between, nor on
@@ -683,7 +718,7 @@ def cadMouse (s : State) (m : Mouse) : Option (State × Array Cmd) :=
   match m.kind with
   | .press =>
     if m.button != .left then some (s, #[]) else
-    match RunCad.buttonAt l m.col m.row with
+    match RunCad.buttonAt l s.cur.cad m.col m.row with
     | some a => some (s.cadAct a)
     | none =>
       match RunCad.solidAt l s.cur.cad m.col m.row with
@@ -697,7 +732,7 @@ def cadPointer? (s : State) (col row : Nat) : Option Bool :=
   if !s.cur.kind.isCad || s.overlay.isSome || s.mode != .normal then none else
   let l := layout s
   if !(RunCad.area l).contains col row then none else
-  some ((RunCad.buttonAt l col row).isSome || (RunCad.solidAt l s.cur.cad col row).isSome)
+  some ((RunCad.buttonAt l s.cur.cad col row).isSome || (RunCad.solidAt l s.cur.cad col row).isSome)
 
 end State
 

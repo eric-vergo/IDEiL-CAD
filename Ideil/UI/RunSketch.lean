@@ -289,7 +289,7 @@ def sketchMouse (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cm
   let d ← p.sketch.data?
   let l := layout s
   let g ← RunCad.geom? l p
-  let r ← RunCad.picturePt? l (RunCad.deviceRows p)
+  let r ← RunCad.picturePt? l p
   let row? := d.rowUnder? (r.x, r.y, r.w, r.h) a.x a.y
   let at_ := (a.x, a.y)
   let place? := Cad.onPlane? p.camera a.u a.v
@@ -489,7 +489,7 @@ def State.sketchLayer (s : State) (a : Cad.At) (m : Mouse) : Option (State × Ar
   if !p.picksSketch then none
   let hit? : Option (Nat × SketchBar.Button) := do
     guard (p.sketch.hold?.isNone && (m.kind == .press || m.button == .none))
-    let r ← RunCad.picturePt? (layout s) (RunCad.deviceRows p)
+    let r ← RunCad.picturePt? (layout s) p
     let bs := SketchBar.buttons (← p.sketch.data?) p.sketch
     let i ← SketchBar.under? r bs a.x a.y
     return (i, ← bs[i]?)

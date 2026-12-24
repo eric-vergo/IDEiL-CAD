@@ -42,7 +42,7 @@ def formPlace? (s : State) (l : Layout := layout s) : Option Form.Place := do
     return { x := b.x, y := b.y, w := min b.w formRowWidth, h := b.h, clip := b.clip }
   | .picture other =>
     let (t, l) := at_ other
-    let r ← RunCad.picturePt? l (RunCad.deviceRows t.cur.cad)
+    let r ← RunCad.picturePt? l t.cur.cad
     let w := min PxForm.width (r.w - min r.w (2 * formMargin))
     let h := min (PxForm.height s f w) (r.h - min r.h (2 * formMargin))
     return { x := r.x + formMargin, y := r.y + formMargin, w, h, clip := r }

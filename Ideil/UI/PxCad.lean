@@ -6,6 +6,7 @@ import Ideil.UI.PxCadSelect
 import Ideil.UI.PxForm
 import Ideil.UI.PxRing
 import Ideil.UI.PxSketch
+import Ideil.UI.Ribbon
 import Ideil.UI.View
 
 /-!
@@ -61,7 +62,7 @@ first line in the ink of the text, the others dimmer. -/
 def beginOps (s : State) (l : Layout) : Array ChromeOp := Id.run do
   if !s.cadLayout.on || !RunCad.drawsPixels s l then return #[]
   let lines := RunCad.beginLines s.cur.cad
-  let some r := RunCad.picturePt? l (RunCad.deviceRows s.cur.cad) | return #[]
+  let some r := RunCad.picturePt? l s.cur.cad | return #[]
   if lines.isEmpty || r.h < 24 * lines.size then return #[]
   let y := r.y + (r.h - 24 * lines.size) / 2
   let mut out := #[ChromeOp.clip r.x r.y r.w r.h]
@@ -70,6 +71,22 @@ def beginOps (s : State) (l : Layout) : Array ChromeOp := Id.run do
     out := out.push (.text (r.x + (r.w - min r.w w) / 2) (y + 24 * i) lines[i] 13
       s.theme.editor.fg 400 (if i == 0 then 255 else 170))
   return out.push .unclip
+
+/-- The rows under the picture of the CAD layout, of both editor groups: `cad.note`. -/
+def noteTargets (s : State) (l : Layout := layout s) : Array (String × PxRect) :=
+  let group (s : State) (l : Layout) : Array (String × PxRect) :=
+    if !s.cur.kind.isCad || !s.cur.cad.inLayout then #[] else
+    match RunCad.picturePt? l s.cur.cad, l.px with
+    | some r, some px =>
+      let h := RunCad.infoRows s.cur.cad * px.geom.cellH / 100
+      #[("cad.note", ⟨r.x, r.y + r.h, r.w, h⟩)]
+    | _, _ => #[]
+  group s l ++
+    (if l.splitBorder.isEmpty then #[] else let s2 := s.inactiveLook; group s2 (layout s2))
+
+/-- The tooltip of `cad.note` (`RunCad.noteTip`). -/
+def noteTip? (s : State) : Option String := do
+  RunCad.noteTip (← Ribbon.picture? s)
 
 /-- What the CAD views of both editor groups draw in pixels, and the open ring over them. -/
 def ops (s : State) (l : Layout := layout s) : Array ChromeOp :=

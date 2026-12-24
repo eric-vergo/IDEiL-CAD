@@ -68,7 +68,7 @@ def ops (s : State) (l : Layout) : Array ChromeOp := Id.run do
   if !p.picksSketch then return #[]
   let some d := p.sketch.data? | return #[]
   let some g := RunCad.geom? l p | return #[]
-  let some r := RunCad.picturePt? l (RunCad.deviceRows p) | return #[]
+  let some r := RunCad.picturePt? l p | return #[]
   let c := p.camera
   -- a drag keeps the sketch current; another edit makes it old
   let alpha := if p.outOfDate && p.sketch.drag?.isNone then 90 else 255
@@ -135,7 +135,7 @@ def ops (s : State) (l : Layout) : Array ChromeOp := Id.run do
 def masks (s : State) (l : Layout) : Array MaskSpec :=
   let p := s.cur.cad
   if !p.picksSketch then #[] else
-  match p.sketch.data?, RunCad.picturePt? l (RunCad.deviceRows p) with
+  match p.sketch.data?, RunCad.picturePt? l p with
   | some d, some r => SketchBar.masks s r d p.sketch
   | _, _ => #[]
 

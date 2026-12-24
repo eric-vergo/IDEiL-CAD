@@ -779,7 +779,8 @@ def drawMarkdown (scr : Screen) (s : State) (l : Layout) (src : System.FilePath)
 solids of the document (the one shown in brackets), then the picture's rows, which the GUI covers
 with the picture and the edges (`images`, `PxCad.ops`) and which say so in the terminal, then three
 rows: the view's label (the word "approximate"), its status, and the CAD worker's words after
-`CAD worker:`, each on a row of its own. -/
+`CAD worker:`, each on a row of its own. The picture of the CAD layout has no toolbar and no row of
+solids, and its rows are shorter (`RunCad.layoutTexts`). -/
 def drawCad (scr : Screen) (s : State) (l : Layout) : Screen := Id.run do
   let th := s.theme
   let a := RunCad.area l
@@ -790,10 +791,10 @@ def drawCad (scr : Screen) (s : State) (l : Layout) : Screen := Id.run do
   let x0 := l.text.x
   let w := l.text.w
   let bg := th.editor.bg
-  for (bx, label, _) in RunCad.buttons do
+  for (bx, label, _) in (if p.inLayout then #[] else RunCad.buttons) do
     if bx + label.length ≤ w then
       scr := scr.putStr a.y (x0 + bx) label { th.accent with bg, bold := true }
-  if a.h ≥ 2 then
+  if a.h ≥ 2 && !p.inLayout then
     scr := scr.putStr (a.y + 1) x0 RunCad.solidsLead { th.dim with bg } w
     for (x, t, i) in RunCad.solidLabels p do
       if x + t.length ≤ w then
@@ -801,13 +802,12 @@ def drawCad (scr : Screen) (s : State) (l : Layout) : Screen := Id.run do
             { th.accent with bg, bold := true }
           else { th.editor with bg }
         scr := scr.putStr (a.y + 1) (x0 + x) t st
-  let extra := RunCad.deviceRows p
-  let pr := RunCad.pictureRect l extra
+  let pr := RunCad.pictureRect l p
   if pr.h > 0 && l.px.isNone then
     let t := "[the picture and the edges are drawn in the GUI window]"
     scr := scr.putStr (pr.y + pr.h / 2) (x0 + (w - min w t.length) / 2) t { th.dim with bg } w
-  if a.h ≥ RunCad.topRows + RunCad.infoRows + extra then
-    let y := a.y + a.h - RunCad.infoRows - extra
+  if a.h ≥ RunCad.topRows p + RunCad.infoRows p then
+    let y := a.y + a.h - RunCad.infoRows p
     let warn := p.outOfDate || p.restricted.isSome
     for ((t, k), i) in (RunCad.infoLines p w).zipIdx do
       let st := if k == 1 then
