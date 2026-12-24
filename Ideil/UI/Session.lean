@@ -4,6 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.UI.RunTree
 import Ideil.UI.RunSplit
+import Ideil.UI.State.CadLayout
 import Ideil.Core.Num
 import Ideil.UI.Debounce
 import Ideil.UI.FileTree
@@ -112,8 +113,13 @@ def sessionPanes (s : State) : Session → Session := fun sess =>
 
 end State
 
-/-- The session of `s` (see the module doc), or `none` without a workspace root. -/
+/-- The session of `s` (see the module doc), or `none` without a workspace root. While the CAD
+layout is on, the panes and the groups are those of the ordinary window, and the session says that
+the layout is on. A session that asks for the layout in the terminal, which has none, keeps
+asking. -/
 def Session.ofState (s : State) : Option Session :=
+  let c := s.cadLayout
+  let s := s.ordinary
   let root := s.tree.root.toString
   if root.isEmpty then none else Id.run do
   let mut tabs : Array SessionTab := #[]
@@ -136,7 +142,9 @@ def Session.ofState (s : State) : Option Session :=
   return some <| s.sessionPanes
     { root, tabs, active, sidebar := some s.prefs.sidebar, infoview,
       panelVisible := s.build.visible, panelTab := panelTabName s.panel.tab,
-      window := s.pxGeom.map fun g => (g.winW, g.winH) }
+      window := s.pxGeom.map fun g => (g.winW, g.winH)
+      cadLayout := c.on || c.want
+      cadTextPt := (some c.treePt).filter (· != CadLayout.defaultTreePt) }
 
 namespace State
 
@@ -151,6 +159,7 @@ namespace State
 * A split with proportions comes back with them (the GUI). The terminal, whose split is the width of
   its right group, takes the width of the right group. -/
 def applySessionPrefs (s : State) (sess : Session) : State :=
+  let s := s.leaveCadLayout
   let p := s.prefs
   let (cw, ch) := match s.pxGeom with
     | some g => (max g.cellW 1, max g.cellH 1)
@@ -183,6 +192,8 @@ def applySessionPrefs (s : State) (sess : Session) : State :=
                     build := { s.build with visible := sess.panelVisible },
                     panel := { s.panel with tab := (panelTabOf? sess.panelTab).getD s.panel.tab } }
   let s := { s with windowWant := sess.window }  -- the GUI shell sizes the window
+  let s := { s with cadLayout := { want := sess.cadLayout,
+                                   treePt := sess.cadTextPt.getD CadLayout.defaultTreePt } }
   if sess.infoview.isSome then { s with infoAuto := false } else s
 
 /-- The index of the open tab that shows `p` (absolute). -/

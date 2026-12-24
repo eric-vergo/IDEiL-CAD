@@ -68,20 +68,23 @@ def siteNoteShort : String := "IDEiL has not checked this site's marks"
 
 * Tabs without an engine get no infoview, so their room goes to the content. These are the Color
   Theme tab, a diff, the Welcome tab, a Markdown preview, a CAD view and a web tab. The preference
-  is kept, and other tabs show the infoview again.
+  is kept, and other tabs show the infoview again. In the CAD layout, the infoview stays while the
+  picture has the focus, and is about the text beside it (`State.infoBeside`).
 * With pixel chrome, the tab strip is always shown.
 * With pixel chrome, the Welcome page, the Color Theme editor and a web tab of the sites of IDEiL
   itself (`webSlim`) have no breadcrumbs. -/
 def State.layoutPrefs (s : State) : LayoutPrefs :=
   -- The inactive group's drawing takes the rule from the focused group's tab.
   let k := if s.drawingOther then (s.otherCur?.map (·.kind)).getD s.cur.kind else s.cur.kind
-  let p := if k == .themeEditor || k == .welcome || k.isDiff || k.isMarkdown || k.isCad ||
-      k.isWeb || k == .library then
+  let p := if k == .themeEditor || k == .welcome || k.isDiff || k.isMarkdown ||
+      (k.isCad && !s.cadLayout.on) || k.isWeb || k == .library then
     { s.prefs with infoview := false } else s.prefs
   -- the pixel chrome's tab strip is always shown, as VS Code's
   let p := if s.pxGeom.isSome then { p with tabsAlways := true } else p
   -- the workspace-trust banner while the root or the active file is in restricted mode
   let p := { p with banner := s.trust.bannerShown }
+  -- the ribbon of the CAD layout is drawn in points only
+  let p := if s.cadLayout.on && s.pxGeom.isSome then { p with ribbonPt := VsM.ribbonH } else p
   -- VS Code's Welcome page and its settings-like pages (the Color Theme editor) have no resource,
   -- so no breadcrumbs; the terminal keeps its row
   -- the slim row of IDEiL's own sites has no breadcrumbs (`webSlim`)
@@ -105,12 +108,14 @@ def State.barShownPx (p : LayoutPrefs) (g : PxGeom) : Bool :=
 def State.pointInput (s : State) (p : LayoutPrefs) (g : PxGeom) : Layout.Points.Input :=
   let cw := max g.cellW 1
   let ch := max g.cellH 1
-  let top := Layout.cardsTop (State.barShownPx p g || g.titleInset > 0) p.banner
+  let top := Layout.cardsTop (State.barShownPx p g || g.titleInset > 0) p.banner p.ribbonPt
   let head := 2 + VsM.paneTitleH
   let panel := match p.panelRows with
     | none => if s.panelAutoPt > 0 then s.panelAutoPt else g.winH / 3
     | some r => if p.panelPt > 0 then p.panelPt else head + (r - min r 1) * ch / 100
   let split : Layout.Points.Split := if s.other?.isNone then .one else
+    if s.cadLayout.on then
+      (if s.cadLayout.widthPt == 0 then .even else .left s.cadLayout.widthPt) else
     match p.splitProp with
     | some (l, r) => .ratio l r
     | none => if p.splitWidth == 0 then .even
@@ -264,7 +269,7 @@ def layout (s : State) : Layout :=
     |>.scrolledBy s.cur.subShown ((s.otherCur?.map (·.subShown)).getD 0) s.cur.fixedRows
       ((s.otherCur?.map (·.fixedRows)).getD 0)
     -- and the infoview's
-    |>.infoScrolledBy s.cur.info.subShown
+    |>.infoScrolledBy s.infoTab.info.subShown
     -- the row in part under the whole rows for the tabs that scroll by points
     |>.tailsFor s.cur.scrollsByPt ((s.otherCur?.map (·.scrollsByPt)).getD true)
     -- and the build output's
@@ -402,6 +407,9 @@ def State.sashDragTo (s : State) (k : Drag) (pos : Nat) : State := Id.run do
     p := { p with panelPt := pt, panelRows := some (1 + (pt - min pt head) * 100 / ch) }
   | _ =>
     let (l, r) := ((at_ 0).size, (at_ 1).size)
+    -- the border of the CAD layout is not the split of the ordinary window
+    if s.cadLayout.on then
+      return { s with cadLayout := s.cadLayout.setWidth l, sash? := some (d, start) }
     p := { p with splitProp := some (l, r), splitPt := r, splitWidth := Layout.splitCellsOf r cw }
   return { s with prefs := p, sash? := some (d, start) }
 

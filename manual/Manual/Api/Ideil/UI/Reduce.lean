@@ -137,6 +137,8 @@ tag := "api-Ideil.UI.Reduce-defs"
 
 {apiDecl Ideil.UI.State.closePrompt}
 
+{apiDecl Ideil.UI.State.pictureStaysText}
+
 {apiDecl Ideil.UI.State.closeTabNow}
 
 {apiDecl Ideil.UI.State.closeTab}

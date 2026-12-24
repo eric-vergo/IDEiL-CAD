@@ -94,6 +94,8 @@ def setWorkspace (root : System.FilePath) (s : State) : State × Array Cmd := Id
     return s.say "Not opening / as a workspace (the whole disk): choose a project folder"
   -- the old root's session is saved before the switch
   let (s, saveOld) := s.sessionKick (quitting := true)
+  -- the CAD layout is remembered for each folder, so the new one starts with its own choice
+  let s := { s.leaveCadLayout with cadLayout := {} }
   let s :=
     { s with sessionSaved := none, sessionPending? := none, sessionRestored? := none,
              sessionScrolls := #[] }
@@ -138,6 +140,7 @@ def closeWorkspace (s : State) : State × Array Cmd :=
   let name := s.tree.root.fileName.getD s.tree.root.toString
   -- Close Folder saves the session first
   let (s, saveFirst) := s.sessionKick (quitting := true)
+  let s := { s.leaveCadLayout with cadLayout := {} }
   let s :=
     { s with sessionSaved := none, sessionPending? := none, sessionRestored? := none,
              sessionScrolls := #[] }

@@ -239,6 +239,16 @@ def noneText (l : Nat) (others : Bool) : String :=
   s!"The #cad command on line {l + 1} gave no solid." ++
     (if others then " The row at the top lists the solids of the other commands." else "")
 
+/-- What the picture of the CAD layout says in place of a solid when the text beside it shows none:
+how to begin a part. Empty in every other case. -/
+def beginLines (p : Cad.Pane) : Array String :=
+  if p.restricted.isSome || p.srcGone || p.dueAt.isSome || p.listed != some p.version ||
+      !p.solids.isEmpty then #[] else
+  #["This part has no solid yet.",
+    "Write one into the text at the left, for example:",
+    "def base : Solid := block (vec 0 0 0) (vec 4 2 1)",
+    "#cad base"]
+
 /-- The view's status, in its own words (never the worker's): a closed document tab or out of date
 first when it is, then the solid by its place (`solidPlace`), then what is shown or awaited; or that
 the command it was opened from gave no solid. -/
@@ -294,7 +304,7 @@ def workerText? (p : Cad.Pane) : Option String :=
     | .list _ => true
     | .scene _ d _ => p.pick == some d
     | .sketch _ d => p.pick == some d
-    | .links .. | .loft .. | .drag .. | .features _ | .state .. | .edit .. => false
+    | .links .. | .loft .. | .drag .. | .features _ | .state .. | .edit .. | .step .. => false
     | .picture _ d w .. => p.pick == some d && w == p.way
   let why := (mine.back?.map (·.2)).toList
   let refusal := if p.picksSketch then ((p.sketch.data?.map (·.refusal)).getD "") else ""
@@ -398,6 +408,17 @@ def cadViewOpen (s : State) : Bool := s.allDocs.any (·.kind.isCad)
 /-- The document of the CAD view that the focused editor group shows, if it shows one. -/
 def activeCadView? (s : State) : Option System.FilePath := s.cur.kind.cadSrc?
 
+/-- A new tab with the CAD view of the text tab `d`. With `pickLine`, it first shows the solid of
+the `#cad` command on that line. -/
+def newCadView (d : EditorDoc) (pickLine : Option Nat := none) : EditorDoc :=
+  let src := d.doc.path
+  let pane : Cad.Pane :=
+    { src, version := 1, text := tabText d, readAt := d.doc.readAt,
+      srcGen := some (d.uid, d.editGen), pickLine }
+  { doc := { path := RunCad.viewPath src, displayName := RunCad.displayName src, existed := true },
+    buf := Buffer.ofLines #[""], readOnly := true, kind := .cad src, gitHunks := some #[],
+    lang := .text, cad := pane }
+
 /-- Opens the CAD view of the active Lean tab (or focuses it). With `side`, it opens in the other
 editor group, or as a tab here when the window is too narrow for a split. With the cursor on the
 line of a `#cad` command, that command's solid is shown, or that it gave none. -/
@@ -410,14 +431,7 @@ def openCadView (s : State) (side : Bool) : State × Array Cmd :=
   let src := d.doc.path
   let line := d.buf.cur.line
   let pickLine := if Cad.lineHasCad (d.buf.lines.getD line "") then some line else none
-  let pane : Cad.Pane :=
-    { src, version := 1, text := tabText d, readAt := d.doc.readAt,
-      srcGen := some (d.uid, d.editGen), pickLine }
-  let newDoc : EditorDoc :=
-    { doc :=
-        { path := RunCad.viewPath src, displayName := RunCad.displayName src, existed := true },
-      buf := Buffer.ofLines #[""], readOnly := true, kind := .cad src, gitHunks := some #[],
-      lang := .text, cad := pane }
+  let newDoc := newCadView d pickLine
   -- a view that exists shows the solid of the line it is opened from
   let repick (s : State) : State := s.modifyCad src fun p => RunCad.picked { p with pickLine }
   if side && (s.isSplit || s.splitRefused?.isNone) then
@@ -645,14 +659,15 @@ def cadPickStep (s : State) (k : Int) : State × Array Cmd :=
     | none => if k > 0 then -1 else 0
   s.cadPick (((i + k) % (n : Int) + n) % n).toNat
 
-/-- Keys on a CAD view: Esc closes it, `f` fits, `[` and `]` show the previous and the next
-solid. `none`: not a CAD view, or a key for the usual handler. -/
+/-- Keys on a CAD view: Esc closes it (in the CAD layout it goes to the text beside it), `f` fits,
+`[` and `]` show the previous and the next solid. `none`: not a CAD view, or a key for the usual
+handler. -/
 def cadKey (s : State) (k : Key) (m : Mods) : Option (State × Array Cmd) :=
   if s.focus != .editor || !s.cur.kind.isCad || s.overlay.isSome || s.mode != .normal then
     none else
   if m.ctrl || m.alt then none else
   match k with
-  | .esc => some (s.closeTabNow s.active)
+  | .esc => some (if s.cadLayout.on then s.focusGroup 0 else s.closeTabNow s.active)
   | .char 'f' => some (s.cadAct .fit)
   | .char '[' => some (s.cadPickStep (-1))
   | .char ']' => some (s.cadPickStep 1)

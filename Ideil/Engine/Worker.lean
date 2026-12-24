@@ -10,6 +10,7 @@ import Ideil.Engine.LinksAnswer
 import Ideil.Engine.LoftAnswer
 import Ideil.Engine.FeatureAnswer
 import Ideil.Engine.WriteAnswer
+import Ideil.Engine.StepAnswer
 import Ideil.Engine.SketchAnswer
 import Ideil.Rt.IO
 import Ideil.Rt.TestHooks
@@ -340,7 +341,8 @@ handler of the caller for the requests that are not `Engine` fields (`Req.autoBl
 this one: it asks Lake about an import that leads to the CAD library, with `permit`, in this
 process. A CAD worker (`Args.cad`) elaborates with `CadAnswer.workerOptions` and answers the CAD
 requests itself (`CadAnswer.answer`, `LinksAnswer.answer`, `SketchAnswer.answer`,
-`LoftAnswer.answer`), from the document version and text that it was last given. -/
+`LoftAnswer.answer`, `StepAnswer.answer`), from the document version and text that it was last
+given. -/
 partial def serve (permit : Ideil.Rt.Permit .engine) (a : Args) (pid : Nat)
     (exit : UInt8 → IO Unit)
     (extra : Req → Option (IO Resp) := fun _ => none)
@@ -396,7 +398,8 @@ partial def serve (permit : Ideil.Rt.Permit .engine) (a : Args) (pid : Nat)
     if !a.cad then none else
     CadAnswer.answer scenes eng doc.get req <|> LinksAnswer.answer scenes eng doc.get req <|>
       SketchAnswer.answer sketches eng doc.get req <|> LoftAnswer.answer eng doc.get req <|>
-      FeatureAnswer.answer eng doc.get req <|> WriteAnswer.answer eng doc.get req
+      FeatureAnswer.answer eng doc.get req <|> WriteAnswer.answer eng doc.get req <|>
+      StepAnswer.answer eng doc.get req
   let mutation (id : Nat) (k : IO Unit) : IO Unit := do
     let r ← try k; pure Resp.unit catch e => pure (.error (toString e))
     o.seq.modify (· + 1)

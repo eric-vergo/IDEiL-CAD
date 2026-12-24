@@ -586,9 +586,15 @@ Ctrl-W. -/
 def closePrompt (name : String) (key : String := "Ctrl-W") : String :=
   s!"Unsaved changes in {name}. {key} again closes, Esc cancels"
 
-/-- Closes tab `i` without a question. An empty untitled document replaces the last tab. -/
+/-- What closing the picture of the CAD layout says. -/
+def pictureStaysText : String :=
+  "The picture is part of the CAD layout (View: CAD Layout switches back to the ordinary window)"
+
+/-- Closes tab `i` without a question. An empty untitled document replaces the last tab. The picture
+of the CAD layout stays. -/
 def closeTabNow (s : State) (i : Nat) : State × Array Cmd :=
   if i ≥ s.docs.size then (s, #[]) else
+  if s.cadLayout.on && s.docs[i]?.any (·.kind.isCad) then s.say pictureStaysText else
   -- the theme designer closed while an imported theme is shown: the import is cancelled
   let imp? := s.docs[i]?.bind fun d =>
     if d.kind == .themeEditor then d.themeEd.importing?.filter (·.spec == s.themeSpec) else none

@@ -302,9 +302,9 @@ def splitMouse (s : State) (m : Mouse) (again : Option (State → State × Array
     | some .splitBorder =>
       if m.button != .left then none
       else if m.clicks ≥ 2 then
-        some
-          ({ s with prefs := { s.prefs with splitWidth := 0 }, drag := none }.clampScroll,
-            #[.redraw])
+        let s := if s.cadLayout.on then { s with cadLayout := s.cadLayout.setWidth 0 }
+          else { s with prefs := { s.prefs with splitWidth := 0 } }
+        some ({ s with drag := none }.clampScroll, #[.redraw])
       else some ({ s with drag := some .splitBorder }, #[])
     | some .tabBar =>
       if m.button != .left || m.mods.ctrl || m.mods.shift then none else
@@ -327,6 +327,7 @@ def splitMouse (s : State) (m : Mouse) (again : Option (State → State × Array
       match s.pxGeom, m.pt with
       | some _, some (x, _) => some (s.sashDragTo .splitBorder x, #[])
       | _, _ =>
+      if s.cadLayout.on then some (s, #[]) else
       some ({ s with prefs := { s.prefs with splitWidth := w } }.clampScroll, #[])
     | some (.tab i) =>
       let s := s.tabDragAutoScroll m  -- the strip scrolls at its ends

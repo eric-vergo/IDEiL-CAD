@@ -88,7 +88,7 @@ def requestGoalHover (s : State) (i c0 : Nat) (r : SpanRef) (jump : Bool := fals
     (auto : Bool := false) : State :=
   let part : UIGoalPart := r.part
   { s with navReq? := some { id := s.navNextId, kind := .goalHover r.goal part r.line r.col jump,
-                             pos := s.infoState.pos, path := s.doc.path, auto },
+                             pos := s.infoState.pos, path := s.infoTab.doc.path, auto },
            navNextId := s.navNextId + 1, goalHoverAnchor? := some (i, c0), hover? := none }
 
 /-- The span on which F4 and Enter act: the span of the span cursor, otherwise the first span of the

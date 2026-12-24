@@ -561,7 +561,7 @@ that explains it. These are the modules of IDEiL:
 
 : {api}`Ideil.Engine.CadAnswer`, {api}`Ideil.Engine.LinksAnswer`,
   {api}`Ideil.Engine.SketchAnswer`, {api}`Ideil.Engine.LoftAnswer`,
-  {api}`Ideil.Engine.FeatureAnswer`
+  {api}`Ideil.Engine.FeatureAnswer`, {api}`Ideil.Engine.StepAnswer`
 
   The answers of a CAD worker: the list of the solids of a document, and the scene and the picture
   of one solid. The answers about the source text of a scene, about a sketch,
@@ -601,6 +601,13 @@ that explains it. These are the modules of IDEiL:
   The place of the pointer in a CAD view. The order of the layers that get it: a ring, a sketch, the
   camera, the selection. The layer that takes a press gets each event until the release. The camera,
   the selection and the rings as layers. The commands on each ring and their icons.
+
+: {api}`Ideil.UI.CadLayoutState`, {api}`Ideil.UI.State.CadLayout`, {api}`Ideil.UI.RunCadLayout`,
+  {api}`Ideil.UI.Ribbon`, {api}`Ideil.UI.PxRibbon`, {api}`Ideil.UI.RunCadExport`
+
+  The CAD layout: the text at the left, its picture at the right, and one row of commands above. The
+  ordinary window, which comes back when the layout is switched off. The table of the row, and its
+  drawing. A new part, and the export of a STEP file with the result of its check.
 
 : {api}`Ideil.UI.CadSketch`, {api}`Ideil.UI.CadSketchKind`, {api}`Ideil.UI.RunSketch`,
   {api}`Ideil.UI.SketchEdit`, {api}`Ideil.UI.SketchShape`, {api}`Ideil.UI.SketchBar`,

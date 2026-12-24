@@ -35,6 +35,7 @@ import Manual.Api.Ideil.Engine.RuntimePins
 import Manual.Api.Ideil.Engine.SharedRuntime
 import Manual.Api.Ideil.Engine.SketchAnswer
 import Manual.Api.Ideil.Engine.SrcPath
+import Manual.Api.Ideil.Engine.StepAnswer
 import Manual.Api.Ideil.Engine.Supervised
 import Manual.Api.Ideil.Engine.Types
 import Manual.Api.Ideil.Engine.Worker
@@ -107,6 +108,8 @@ module's docstring:
   about a sketch
 * {ref "api-Ideil.Engine.SrcPath"}[`Ideil.Engine.SrcPath`] — Module → source file, and module →
   compiled file
+* {ref "api-Ideil.Engine.StepAnswer"}[`Ideil.Engine.StepAnswer`] — The CAD worker's answer with a
+  STEP file
 * {ref "api-Ideil.Engine.Supervised"}[`Ideil.Engine.Supervised`] — Supervised engine
 * {ref "api-Ideil.Engine.Types"}[`Ideil.Engine.Types`] — Engine interface
 * {ref "api-Ideil.Engine.Worker"}[`Ideil.Engine.Worker`] — Engine worker
@@ -172,6 +175,8 @@ module's docstring:
 {include 1 Manual.Api.Ideil.Engine.SketchAnswer}
 
 {include 1 Manual.Api.Ideil.Engine.SrcPath}
+
+{include 1 Manual.Api.Ideil.Engine.StepAnswer}
 
 {include 1 Manual.Api.Ideil.Engine.Supervised}
 

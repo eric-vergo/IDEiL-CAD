@@ -28,8 +28,8 @@ document (`checkLinks`, `checkSketch`, `checkLoft`).
 
 namespace Ideil.Project.CadWorker
 
-/-- The scene of the answer `a` (`CadView.Scene.decode`), or why there is none: `a` is a picture, or
-the decoder refuses its bytes. -/
+/-- The scene of the answer `a` (`CadView.Scene.decode`), or why there is none: `a` is a picture
+or a STEP file, or the decoder refuses its bytes. -/
 def Answer.scene (a : Answer) : Except String CadView.Scene :=
   match a.kind with
   | .scene .. =>
@@ -37,6 +37,7 @@ def Answer.scene (a : Answer) : Except String CadView.Scene :=
     | .ok s => .ok s
     | .error e => .error s!"the CAD worker's scene is refused: {e.text}"
   | .picture .. => .error "a picture, not a scene"
+  | .step .. => .error "a STEP file, not a scene"
 
 open Ideil.Engine Ideil.Engine.Protocol
 

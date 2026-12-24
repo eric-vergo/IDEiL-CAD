@@ -6,6 +6,7 @@ import Ideil.Core.CadWrite
 import Ideil.Core.CodeWords
 import Ideil.Lang.Lex
 import Ideil.Term.Input
+import Ideil.Core.SaveCheck
 import Ideil.UI.CadColor
 import Ideil.UI.CadFeatures
 import Ideil.UI.CadLoad
@@ -128,12 +129,38 @@ inductive Ask where
   | state (version : Nat) (decl : Lean.Name)
   /-- The edits that change the features of the document; `serial` counts the changes asked. -/
   | edit (version serial : Nat) (edit : Ideil.Core.Cad.FeatureEdit)
+  /-- The STEP file of `decl`, written to `path` when `found` is what is there. -/
+  | step (version : Nat) (decl : Lean.Name) (path : System.FilePath)
+      (found : Ideil.Core.Recorded)
+  deriving Repr, BEq, Inhabited
+
+/-- What became of a STEP file that the view asked for (`Ask.step`). -/
+inductive StepEnd where
+  /-- The file has `bytes` bytes. leancad's check of it went to `10 ^ -places` of a millimetre and
+  left `left` open; `fitted`: it showed at least that the edges fit. -/
+  | written (bytes : Nat) (places : Int) (left : Array String) (fitted : Bool)
+  /-- Nothing was written: the file `found` is at the path. -/
+  | taken (found : Ideil.Core.Found)
+  /-- Nothing was written, for the reason `why`. -/
+  | refused (why : String)
+  deriving Repr, BEq, Inhabited
+
+/-- A STEP file that the view is to write. -/
+structure Export where
+  /-- The version of the text whose solid it is. -/
+  version : Nat
+  /-- The definition of the solid. -/
+  decl : Lean.Name
+  /-- Where the file goes. -/
+  path : System.FilePath
+  /-- What may be there: nothing, or the file that the user said to replace. -/
+  found : Ideil.Core.Recorded := .absent
   deriving Repr, BEq, Inhabited
 
 /-- The version a request is about. -/
 def Ask.version : Ask → Nat
   | .list v | .scene v .. | .picture v .. | .links v .. | .loft v _ | .sketch v _
-  | .drag v .. | .features v | .state v _ | .edit v .. => v
+  | .drag v .. | .features v | .state v _ | .edit v .. | .step v .. => v
 
 /-- What becomes of the edits that the worker computes. -/
 inductive EditUse where
@@ -406,6 +433,8 @@ structure Pane where
   parts : Parts := {}
   /-- Ask for the features. -/
   wantFeatures : Bool := Ready.features
+  /-- The STEP file that waits to be written (`Ask.step`). -/
+  exporting : Option Export := none
   /-- The scenes to ask for. -/
   load : Load := {}
   /-- The layer that took a press and gets every event until the release. -/
@@ -524,8 +553,8 @@ def featureState (p : Pane) (decl : Lean.Name) : Ideil.Core.Cad.Built :=
 
 /-- The next request for what the view draws, or `none` when it has what it needs or a request
 failed. The order is: a change of the features of the text that the view has, the newest move of a
-dragged sketch point, the list for the view's version,
-the sketch picked, the scenes of the solid picked from coarse to settled (`Load.next?`), its links,
+dragged sketch point, the STEP file to write, the list for the view's version, the sketch picked,
+the scenes of the solid picked from coarse to settled (`Load.next?`), its links,
 the kinds that it can have when it is a loft, and then its picture along the camera's direction,
 unless the 3D pass is to draw the scene shown (`gpuWanted`). Nothing is asked in a folder that is
 not trusted. -/
@@ -539,6 +568,7 @@ def nextShown? (p : Pane) : Option Ask := do
       let a := Ask.drag p.version data.decl n point p.sketch.dragAt.1.toBits
         p.sketch.dragAt.2.toBits
       if open_ a then return a
+  if let some e := p.exporting then return .step e.version e.decl e.path e.found
   if p.listed != some p.version then
     let a := Ask.list p.version
     if !open_ a then none
@@ -609,6 +639,7 @@ def waitingText? (p : Pane) : Option String :=
   | some (.scene ..) => some "computing the edges…"
   | some (.sketch ..) => some "solving the sketch…"
   | some (.edit ..) => some "changing the part…"
+  | some (.step ..) => some "writing the STEP file and checking it…"
   | some (.links ..) | some (.loft ..) | some (.drag ..) | some (.features _)
   | some (.state ..) => none
   | some (.picture _ _ _ size ..) =>

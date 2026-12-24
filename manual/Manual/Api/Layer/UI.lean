@@ -15,6 +15,7 @@ import Manual.Api.Ideil.UI.CadFeatures
 import Manual.Api.Ideil.UI.CadFill
 import Manual.Api.Ideil.UI.CadInput
 import Manual.Api.Ideil.UI.CadLayer
+import Manual.Api.Ideil.UI.CadLayoutState
 import Manual.Api.Ideil.UI.CadLinks
 import Manual.Api.Ideil.UI.CadLoad
 import Manual.Api.Ideil.UI.CadLoftKind
@@ -112,6 +113,7 @@ import Manual.Api.Ideil.UI.PxPanel
 import Manual.Api.Ideil.UI.PxPanelList
 import Manual.Api.Ideil.UI.PxPick
 import Manual.Api.Ideil.UI.PxPicker
+import Manual.Api.Ideil.UI.PxRibbon
 import Manual.Api.Ideil.UI.PxRing
 import Manual.Api.Ideil.UI.PxScroll
 import Manual.Api.Ideil.UI.PxSide
@@ -127,6 +129,7 @@ import Manual.Api.Ideil.UI.PxWelcome
 import Manual.Api.Ideil.UI.QuickPick
 import Manual.Api.Ideil.UI.QuitRule
 import Manual.Api.Ideil.UI.Reduce
+import Manual.Api.Ideil.UI.Ribbon
 import Manual.Api.Ideil.UI.Ring
 import Manual.Api.Ideil.UI.RingIcons
 import Manual.Api.Ideil.UI.RingSets
@@ -140,6 +143,8 @@ import Manual.Api.Ideil.UI.RunBounds
 import Manual.Api.Ideil.UI.RunCad
 import Manual.Api.Ideil.UI.RunCadCamera
 import Manual.Api.Ideil.UI.RunCadFeatures
+import Manual.Api.Ideil.UI.RunCadExport
+import Manual.Api.Ideil.UI.RunCadLayout
 import Manual.Api.Ideil.UI.RunCadSelect
 import Manual.Api.Ideil.UI.RunChrome
 import Manual.Api.Ideil.UI.RunCodeSite
@@ -214,6 +219,7 @@ import Manual.Api.Ideil.UI.Sorries
 import Manual.Api.Ideil.UI.State
 import Manual.Api.Ideil.UI.State.Access
 import Manual.Api.Ideil.UI.State.Blueprint
+import Manual.Api.Ideil.UI.State.CadLayout
 import Manual.Api.Ideil.UI.State.Cmd
 import Manual.Api.Ideil.UI.State.Doc
 import Manual.Api.Ideil.UI.State.Engine
@@ -302,6 +308,8 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.CadFill"}[`Ideil.UI.CadFill`] — Marked faces over the picture of the CPU
 * {ref "api-Ideil.UI.CadInput"}[`Ideil.UI.CadInput`] — The order of the layers of a CAD view
 * {ref "api-Ideil.UI.CadLayer"}[`Ideil.UI.CadLayer`] — The pointer over the picture of a CAD view
+* {ref "api-Ideil.UI.CadLayoutState"}[`Ideil.UI.CadLayoutState`] — The CAD layout: what the state
+  keeps
 * {ref "api-Ideil.UI.CadLinks"}[`Ideil.UI.CadLinks`] — Which source text made a part
 * {ref "api-Ideil.UI.CadLoad"}[`Ideil.UI.CadLoad`] — Coarse and settled scenes
 * {ref "api-Ideil.UI.CadLoftKind"}[`Ideil.UI.CadLoftKind`] — The kinds of a loft
@@ -418,6 +426,7 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.PxPick"}[`Ideil.UI.PxPick`] — The quick pick in pixels
 * {ref "api-Ideil.UI.PxPicker"}[`Ideil.UI.PxPicker`] — The color picker of the theme editor in
   pixels
+* {ref "api-Ideil.UI.PxRibbon"}[`Ideil.UI.PxRibbon`] — The ribbon of the CAD layout in pixels
 * {ref "api-Ideil.UI.PxRing"}[`Ideil.UI.PxRing`] — A ring in pixels
 * {ref "api-Ideil.UI.PxScroll"}[`Ideil.UI.PxScroll`] — Overlay scrollbars and sashes in pixels
 * {ref "api-Ideil.UI.PxSide"}[`Ideil.UI.PxSide`] — The activity bar and the side bar in pixels
@@ -435,6 +444,7 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.QuitRule"}[`Ideil.UI.QuitRule`] — The quit rule: unsaved text is never lost
   without a word
 * {ref "api-Ideil.UI.Reduce"}[`Ideil.UI.Reduce`] — Reducer building blocks
+* {ref "api-Ideil.UI.Ribbon"}[`Ideil.UI.Ribbon`] — The ribbon of the CAD layout, as data
 * {ref "api-Ideil.UI.Ring"}[`Ideil.UI.Ring`] — Rings of commands over a CAD view
 * {ref "api-Ideil.UI.RingIcons"}[`Ideil.UI.RingIcons`] — The drawn icons of the rings
 * {ref "api-Ideil.UI.RingSets"}[`Ideil.UI.RingSets`] — What the rings hold
@@ -453,6 +463,8 @@ modules, with the title of each module's docstring:
   and the keys
 * {ref "api-Ideil.UI.RunCadFeatures"}[`Ideil.UI.RunCadFeatures`] — The features of a CAD view: its
   answers, the part up to a feature, and the three-way selection
+* {ref "api-Ideil.UI.RunCadExport"}[`Ideil.UI.RunCadExport`] — Export STEP
+* {ref "api-Ideil.UI.RunCadLayout"}[`Ideil.UI.RunCadLayout`] — The CAD layout, the reducer side
 * {ref "api-Ideil.UI.RunCadSelect"}[`Ideil.UI.RunCadSelect`] — The selection of a CAD view: the
   pointer, the keys and the commands
 * {ref "api-Ideil.UI.RunChrome"}[`Ideil.UI.RunChrome`] — VS Code chrome: presses and the symbols
@@ -551,6 +563,7 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.State"}[`Ideil.UI.State`] — Editor state (re-export)
 * {ref "api-Ideil.UI.State.Access"}[`Ideil.UI.State.Access`] — State accessors
 * {ref "api-Ideil.UI.State.Blueprint"}[`Ideil.UI.State.Blueprint`] — Blueprint mirror
+* {ref "api-Ideil.UI.State.CadLayout"}[`Ideil.UI.State.CadLayout`] — The CAD layout on the state
 * {ref "api-Ideil.UI.State.Cmd"}[`Ideil.UI.State.Cmd`] — Shell commands
 * {ref "api-Ideil.UI.State.Doc"}[`Ideil.UI.State.Doc`] — Documents and engine updates
 * {ref "api-Ideil.UI.State.Engine"}[`Ideil.UI.State.Engine`] — Applying engine updates
@@ -653,6 +666,8 @@ modules, with the title of each module's docstring:
 {include 1 Manual.Api.Ideil.UI.CadInput}
 
 {include 1 Manual.Api.Ideil.UI.CadLayer}
+
+{include 1 Manual.Api.Ideil.UI.CadLayoutState}
 
 {include 1 Manual.Api.Ideil.UI.CadLinks}
 
@@ -848,6 +863,8 @@ modules, with the title of each module's docstring:
 
 {include 1 Manual.Api.Ideil.UI.PxPicker}
 
+{include 1 Manual.Api.Ideil.UI.PxRibbon}
+
 {include 1 Manual.Api.Ideil.UI.PxRing}
 
 {include 1 Manual.Api.Ideil.UI.PxScroll}
@@ -878,6 +895,8 @@ modules, with the title of each module's docstring:
 
 {include 1 Manual.Api.Ideil.UI.Reduce}
 
+{include 1 Manual.Api.Ideil.UI.Ribbon}
+
 {include 1 Manual.Api.Ideil.UI.Ring}
 
 {include 1 Manual.Api.Ideil.UI.RingIcons}
@@ -903,6 +922,9 @@ modules, with the title of each module's docstring:
 {include 1 Manual.Api.Ideil.UI.RunCadCamera}
 
 {include 1 Manual.Api.Ideil.UI.RunCadFeatures}
+{include 1 Manual.Api.Ideil.UI.RunCadExport}
+
+{include 1 Manual.Api.Ideil.UI.RunCadLayout}
 
 {include 1 Manual.Api.Ideil.UI.RunCadSelect}
 
@@ -1051,6 +1073,8 @@ modules, with the title of each module's docstring:
 {include 1 Manual.Api.Ideil.UI.State.Access}
 
 {include 1 Manual.Api.Ideil.UI.State.Blueprint}
+
+{include 1 Manual.Api.Ideil.UI.State.CadLayout}
 
 {include 1 Manual.Api.Ideil.UI.State.Cmd}
 

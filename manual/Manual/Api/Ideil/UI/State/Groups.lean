@@ -42,6 +42,10 @@ tag := "api-Ideil.UI.State.Groups-defs"
 
 {apiDecl Ideil.UI.State.otherCur?}
 
+{apiDecl Ideil.UI.State.infoBeside}
+
+{apiDecl Ideil.UI.State.infoTab}
+
 {apiDecl Ideil.UI.State.focusGroup}
 
 {apiDecl Ideil.UI.State.mapAllDocs}

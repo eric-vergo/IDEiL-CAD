@@ -749,6 +749,7 @@ def updateCore (s : State) (e : Event) (fuel : Nat := 1) : State × Array Cmd :=
   | .app (.cadStated p sid n v d b) => s.cadStatedMsg p sid n v d b
   | .app (.cadEdits p sid n i es) => s.featureEdits p sid n i es
   | .app (.cadFailed p sid n (.edit _ i _) why r) => s.featureRefused p sid n i why r
+  | .app (.cadStepped p sid n path r) => s.cadSteppedMsg p sid n path r
   | .app (.cadSketched p sid n d) =>
     let (s, c) := s.cadSketchedMsg p sid n d
     (s.sketchShown p, c)
@@ -822,6 +823,11 @@ def update (s : State) (e : Event) : State × Array Cmd :=
   let (s', cmds) := let (s'', c) := s'.findKick; (s'', cmds ++ c)
   -- Markdown previews follow their source (300 ms) and the width
   let s' := s'.refreshPreviews
+  -- the CAD layout keeps its columns in order; the session of a folder can ask for it
+  let (s', cmds) := if e matches .app (.sessionLoaded ..) then (s', cmds) else
+    let (s'', c) := s'.wantedCadLayout; (s'', cmds ++ c)
+  let (s', cmds) := let (s'', c) := s'.arrangeCad; (s'', cmds ++ c)
+  let (s', cmds) := let (s'', c) := s'.infoOnText; (s'', cmds ++ c)
   -- CAD views take their document's text (300 ms after an edit) under their next version
   let s' := s'.refreshCadViews
   -- the selection of a CAD view follows its scene, its links and the cursor in its source

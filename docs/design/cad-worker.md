@@ -54,8 +54,9 @@ search path, plugins and options as the main worker gets them. Two things differ
 
 What the worker evaluates comes from the packages `cadview` and `sketch`, in the user's environment:
 the entry points of `CadView.Cad.View` (`solids`, `scene`, `picture`), of `CadView.Cad.Source`
-(`links`), of `CadView.Cad.LoftKind` (`view`), of `CadView.Cad.Feature` (`list`, `state`) and of
-`SketchView.View`. The engine executable loads
+(`links`), of `CadView.Cad.LoftKind` (`view`), of `CadView.Cad.Feature` (`list`, `state`), of
+`CadView.Cad.Write` (`edits`), of `CadView.Cad.Step` (`file`, a STEP file with what leancad's check
+of it gave) and of `SketchView.View`. The engine executable loads
 the CAD libraries for the file's import of `CadView`. Their entry points use arguments and results of
 types of Lean's core library. The worker evaluates an entry point only when it is declared in the
 module that its name begins with, one of `CadAnswer.entryModules`, with exactly the type that the
