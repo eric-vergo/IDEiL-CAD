@@ -11,8 +11,7 @@ import LeanTests.LoftMode
 
 Run from `LeanTests/StubUnits.lean` (alone: `IDEIL_TEST_UNITS=LeanTests.CadTree.run`). The first
 part runs while this module is elaborated, in the window of `LeanTests.LoftMode`: it opens a part in
-the
-CAD layout, presses rows and the picture, edits, and gives the view the answers of the worker's
+the CAD layout, presses rows and the picture, edits, and gives the view the answers of the worker's
 handlers. What it checks is what the rows say and which feature is selected. The second part checks
 the words of a header in compiled code.
 -/
@@ -60,11 +59,12 @@ def selected : T (String × Bool) := do
   | some v => return (v.header.name, v.row.isOpen)
   | none => return ("", false)
 
-/-- A left click at a window point. -/
+/-- A left click at a window point, and the time after which it is no double click any more. -/
 def clickAt (x y : Nat) : T Unit := do
   let m := PaneScroll.at_ (← get).st .press x y
   LoftMode.send (.mouse m)
   LoftMode.send (.mouse { m with kind := .release })
+  LoftMode.send (.tick ((← get).st.nowMs + multiClickMs))
 
 /-- A left click on the header of the row `name`, near its name. -/
 def clickRow (name : String) : T Unit := do

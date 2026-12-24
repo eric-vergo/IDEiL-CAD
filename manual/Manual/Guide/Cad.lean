@@ -225,6 +225,65 @@ The view shows this step also after an edit, until you select another solid or d
 function has no shape, and the status bar says so. A step that uses `sorry` or an axiom has no
 picture, for the same reason that `#cad` gives.
 
+# Solids by Clicks
+%%%
+tag := "cad-features"
+%%%
+
+A part can be made without writing Lean. Turn on {cmd}[View: CAD Layout]. Each definition of the
+file is then a row at the left, and the picture stands beside the rows. An empty part has buttons
+for the first solid in its picture.
+
+*A new solid.* Press {menu}[Block], {menu}[Cylinder], {menu}[Cone], {menu}[Ball] or {menu}[Ring] in
+the ribbon, or use the {menu}[Part] menu. A form opens below the selected row, with values to begin
+with and a free name. The field {menu}[Result] says what becomes of the solid: a new one, or joined
+to, cut from, or kept in common with another feature, which the next field names. To name it, press
+its row or one of its faces in the picture. {menu}[Join], {menu}[Cut] and {menu}[Common] do the same
+with two features that are there.
+
+*OK and Cancel.* The file does not change before you press {menu}[OK]. Then the definition is
+written and the line `#cad` shows it, as one change that one undo takes back. The new row is
+selected and stays closed. {menu}[Cancel] or {kbd}[Esc] closes the form and writes nothing. If the
+change is refused, the form stays open and says why.
+
+*The commands of a row.* They are in the menu of the right button on the row, in the {menu}[Part]
+menu, and on keys while the row is closed and selected.
+
+:::table +header
+* * To do this
+  * Command
+  * On a row
+* * Change the values
+  * {cmd}[Part: Edit Feature…]
+  * double click, or {kbd}[Shift] and {kbd}[Enter]
+* * Give a new name, also where the feature is used
+  * {cmd}[Part: Rename Feature…]
+  * {kbd}[F2]
+* * Delete
+  * {cmd}[Part: Delete Feature]
+  * {kbd}[Delete]
+* * Switch off, or on again
+  * {cmd}[Part: Suppress or Unsuppress Feature]
+  * {kbd}[Cmd] and {kbd}[/]
+* * Show the part up to here, or the full part again
+  * {cmd}[CAD: Show the Part up to This Feature]
+  * {kbd}[Cmd] and {kbd}[Enter]
+:::
+
+*Values that are computed.* A dimension can be an expression. If the text of a feature has an
+argument that is not a plain value, the form shows it as text, and you can edit it. A definition
+that no form knows opens its code, and the message line says why. No form rewrites such code.
+
+*Delete.* If other features use the one that you delete, a question names them and offers
+{cmd}[Part: Delete Feature and Reconnect]: they then take the input of the deleted feature. A
+feature without a single input is not deleted while others use it.
+
+*Switch off.* This needs a version of leancad that can switch a feature off. With an older one the
+row says so, and nothing changes.
+
+*Edits while a form is open.* If you change the text of the same feature, the form takes the new
+values and keeps those that you changed in it. If the feature is gone, the form closes.
+
 # Rings
 %%%
 tag := "cad-rings"

@@ -143,12 +143,15 @@ def markOfPart (f : Feature) (b : Built) : String × RowTone :=
 
 /-- The facts of the rows for the features `fs`, whose states `built` gives, of the text of
 generation `gen`. A theorem linked to a feature is one step to the right and has the mark of the
-feature beside it; of several features the last one leads, since it is made from the others. -/
-def facts (fs : Features) (built : Lean.Name → Built) (gen : Nat) : Array RowFact := Id.run do
+feature beside it; of several features the last one leads, since it is made from the others. `said`
+gives the lines that the row of a feature shows also while it is closed. -/
+def facts (fs : Features) (built : Lean.Name → Built) (gen : Nat)
+    (said : String → Array String := fun _ => #[]) : Array RowFact := Id.run do
   let nameOf (d : Lean.Name) : String :=
     ((fs.features.find? (·.decl == d)).map (·.name)).getD d.toString
   let mut out := fs.features.map fun f =>
-    { key := f.name, header := header nameOf f (built f.decl), gen? := some gen }
+    { key := f.name, gen? := some gen
+      header := { header nameOf f (built f.decl) with said := said f.decl.toString } }
   let mut seen : Array String := #[]
   for f in fs.features.reverse do
     let (state, tone) := markOfPart f (built f.decl)
@@ -202,7 +205,14 @@ private def treeFacts (s : State) : State := Id.run do
   let now := some (uid, gen, p.version, p.parts.stamp)
   if s.cadLayout.tree.facts? == now then return s
   let some fs := p.parts.of? p.version | return s
-  let s := s.setRowFacts d.doc.path (facts fs (p.parts.stateOf p.version) gen)
+  let said (d' : String) : Array String :=
+    (match s.cadLayout.tree.said? with
+      | some (src, v, x, why) =>
+        if src == d.doc.path && v == p.version && x == d' then #[why] else #[]
+      | none => #[]) ++
+    (if p.parts.upTo?.any (·.toString == d') then #["The picture shows the part up to here."]
+      else #[])
+  let s := s.setRowFacts d.doc.path (facts fs (p.parts.stateOf p.version) gen said)
   let tree := { s.cadLayout.tree with facts? := now }
   return { s with cadLayout := { s.cadLayout with tree } }
 
