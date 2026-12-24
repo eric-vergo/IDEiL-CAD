@@ -22,6 +22,10 @@ What it holds to:
   is refused with a sentence.
 * Before it answers, each definition that it wrote or changed is elaborated in its place, in a copy
   of the environment. What Lean does not accept is refused with Lean's words.
+* Then the new text is read from the first change on, and every definition is compared with what it
+  was. Its type and value are the same but for what was asked: the other name, the input in the
+  place of the deleted feature, the changed argument. Where that does not come out, nothing is
+  written (`meansTheSame`).
 * A name is changed at every place that Lean resolved to it. A place where the name stands and Lean
   recorded nothing is a refusal, and so is a new name that stands anywhere in the file.
 
@@ -126,6 +130,26 @@ def applied (src : String) (es : Array Ed) (a b : Nat) : String := Id.run do
     at_ := e.stop
   return out ++ slice src at_ b
 
+/-- What a change is meant to do; everything else stays what it is. -/
+inductive Aim where
+  /-- The feature `n` is called `new`. -/
+  | renamed (n new : Name)
+  /-- The feature `n` is new, as `m` says; `users` take it in place of `old`. -/
+  | added (n : Name) (m : Make) (old : Name) (users : Array Name)
+  /-- The feature `n` has other arguments in its call: the parameters `params`, true for those that
+  go back to the default. With `whole` its sign or its input is another one too, as `m` says. The
+  names `names` of the new arguments mean something at the top of the file. -/
+  | changed (n : Name) (m : Make) (params : Array (Name × Bool)) (whole : Bool) (names : Array Name)
+  /-- The feature `n` goes; `users` take `new` in its place. -/
+  | gone (n new : Name) (users : Array Name)
+  /-- The feature `n` is off and gives `input`, or on again. -/
+  | switched (n input : Name) (off : Bool)
+
+/-- The feature that a change is about. -/
+def Aim.feature : Aim → Name
+  | .renamed n _ | .changed n .. | .gone n .. | .switched n .. => n
+  | .added _ _ old _ => old
+
 /-- The answer in bytes. -/
 structure Answer where
   /-- The edits, in the order of the text. -/
@@ -136,6 +160,8 @@ structure Answer where
   title : String
   /-- What the user should know. -/
   note : String := ""
+  /-- What the edits are to do, when there are any. -/
+  aim? : Option Aim := none
 
 /-! ### The file -/
 
@@ -290,7 +316,8 @@ def run {α : Type} (st : Command.State) (x : Command.CommandElabM α) : W (α �
 /-- The state in which Lean reads the command number `k`, in the environment `env`. -/
 def scopeAt (k : Nat) (env : Environment) : W Command.State := do
   let f ← read
-  let mut st := Command.mkState env {} (f.opts.setBool `Elab.async false)
+  let opts := f.opts.setBool `Elab.async false |>.setBool `cad.evaluate false
+  let mut st := Command.mkState env {} opts
   for c in f.cmds[0:k] do
     if scoping.contains c.stx.getKind then
       st := (← run st (Command.elabCommand c.stx)).2
@@ -665,6 +692,34 @@ def faceTexts (short : String) : W (Array Ref × Array Nat) := do
         else elsewhere := elsewhere.push (f.line a)
   return (out, elsewhere)
 
+/-- The lines of the comments and docstrings of the file that have the word `short`. -/
+def commentsWith (short : String) : W (Array Nat) := do
+  let f ← read
+  let src := f.src
+  let rec leaves (s : Syntax) : Array (Nat × Nat) := match s with
+    | .node _ k args =>
+      -- (the text of a docstring is one word of the syntax)
+      if k == ``Command.docComment || k == ``Command.moduleDoc then #[]
+      else args.attach.flatMap fun ⟨x, _⟩ => leaves x
+    | _ => (rangeOf? s).toArray
+  let code := f.cmds.flatMap fun c => leaves c.stx
+  let inName (c : Char) : Bool := isIdRest c || c == '«' || c == '»'
+  let mut out := #[]
+  let mut k := 0
+  let mut i := 0
+  for part in (src.splitOn short).dropLast do
+    k := k + part.utf8ByteSize
+    let stop := k + short.utf8ByteSize
+    let before := String.Pos.Raw.get src (String.Pos.Raw.prev src ⟨k⟩)
+    let alone := (k == 0 || !inName before) &&
+      (stop ≥ src.utf8ByteSize || !inName (String.Pos.Raw.get src ⟨stop⟩))
+    while (code[i]?).any (·.2 ≤ k) do i := i + 1
+    if alone && !(code[i]?).any (·.1 < stop) then
+      let line := f.line k
+      unless out.contains line do out := out.push line
+    k := stop
+  return out
+
 /-- Refuses when the last part of the name of `n` stands at a place of the file that Lean resolved
 neither to `n`, at one of `refs`, nor to another thing: in a definition with an error, for one. What
 uses `n` is then not known. -/
@@ -825,13 +880,16 @@ partial def endsOpen (s : Syntax) : Bool :=
   | none => false
 
 /-- The edits that give the call `call` of `decl` the arguments `args`. Arguments that are not among
-them stay. -/
+them stay. With them the parameters whose arguments change, true for those that go back to the
+default, and the names in the new texts that mean something at `st`. -/
 def argEdits (st : Command.State) (call : Syntax) (decl : Name) (method : Bool)
-    (args : Array MakeArg) : W (Array Ed) := do
+    (args : Array MakeArg) : W (Array Ed × Array (Name × Bool) × Array Name) := do
   let f ← read
   let params := paramsOf f.env decl method
   let given ← givenOf call params
   let mut out := #[]
+  let mut changed := #[]
+  let mut meant := #[]
   let mut added := ""
   let mut places := (given.filter (!·.named)).size
   let mut names := given.any (·.named)
@@ -844,9 +902,16 @@ def argEdits (st : Command.State) (call : Syntax) (decl : Name) (method : Bool)
       if [← textOf g.value, ← textOf (unparen g.value)].contains a.text.trimAscii.toString then
         unless a.dflt && g.named do continue
     let (new, text) ← valueOf st a
+    if old?.isNone && a.dflt then continue
+    meant := meant ++ (identsOf new).filterMap fun (raw, _, _, _) =>
+      if (meanings st raw.toName).isEmpty then none else some raw.toName
+    changed := changed.push (p, a.dflt)
     match old? with
     | some g =>
-      if a.dflt && g.named then
+      -- (without a name in front an argument behind it would take its place)
+      let last := given.all fun h => h.named || (rangeOf? h.stx).any fun (x, _) =>
+        (rangeOf? g.stx).any fun (y, _) => x < y
+      if a.dflt && g.named && last then
         let (x, y) ← rangeOf g.stx
         noComment x y
         -- the blank before it goes too
@@ -860,7 +925,6 @@ def argEdits (st : Command.State) (call : Syntax) (decl : Name) (method : Bool)
           if some (e.start, e.stop) != rangeOf? g.value then e
           else { e with new := text.trimAscii.toString }
     | none =>
-      if a.dflt then continue
       if !a.named && !names && params[places]? == some p then
         added := added ++ " " ++ argument new text
         places := places + 1
@@ -872,7 +936,7 @@ def argEdits (st : Command.State) (call : Syntax) (decl : Name) (method : Bool)
       throw "the last argument of this call has no brackets, so nothing is written behind it"
     let (_, y) ← rangeOf call
     out := out.push ⟨y, y, added⟩
-  return out
+  return (out, changed, meant)
 
 /-- The text of a call with the arguments `args`; `fn` is the function as it is written. -/
 def callText (st : Command.State) (fn : String) (decl : Name) (method : Bool)
@@ -1079,10 +1143,468 @@ def definitionText (name type value : String) (opens : Bool) : String :=
     s!"{head}\n  {value}"
   if opens then "open LeanKernel Solid in\n" ++ body else body
 
-/-! ### The actions -/
-
-/-- The names of `ns` in words. -/
+/-- The names `l` in words. -/
 def listed (l : Array String) : String := ", ".intercalate l.toList
+
+/-! ### What the text means after the edits
+
+The edits are put into the text, and the commands that they can reach are elaborated again, each in
+the environment that it has in the file. Then every definition of the file is compared with what it
+was: its type and its value are the same, but for what was asked. -/
+
+/-- The parts of a call that may differ after a change of arguments. -/
+structure CallRule where
+  /-- The function. -/
+  decl : Name
+  /-- The parameters whose arguments were changed, true for those that go back to the default. -/
+  params : Array (Name × Bool)
+  /-- True when the value that the function is applied to was changed too. -/
+  self : Bool := false
+
+/-- What two terms are compared under. -/
+structure Rule where
+  /-- The environment of the old term. -/
+  old : Environment
+  /-- That of the new term. -/
+  new : Environment
+  /-- The new name of a constant. -/
+  name : Name → Name := id
+  /-- True for the features that a `do` block reads with an arrow. -/
+  isFeature : Name → Bool := fun _ => false
+  /-- The new text of a literal, where it may have one. -/
+  text? : String → Option String := fun _ => none
+  /-- The call with other arguments. -/
+  call? : Option CallRule := none
+
+/-- `e` where a step of a `do` block that only reads a feature, `let x ← base; b`, is `b` with
+`base` in the place of `x`. A feature with an arrow and one without are then taken in the same
+way. -/
+partial def flat (isFeature : Name → Bool) (e : Expr) : Expr := e.replace fun s =>
+  if !s.isAppOfArity ``Bind.bind 6 then none else
+    let (x, g) := ((s.getArg! 4).consumeMData, (s.getArg! 5).consumeMData)
+    if x.constName?.any isFeature && g.isLambda then
+      some (flat isFeature (g.bindingBody!.instantiate1 x))
+    else none
+
+/-- True for the constants that Lean makes for its own use, whose names can have other numbers. -/
+def isOwn (env : Environment) (n : Name) : Bool := n.isInternalDetail || isReservedName env n
+
+/-- The old term `e` as it is expected in the new text, but for the names of constants that Lean
+made. -/
+def Rule.expected (r : Rule) (e : Expr) : Expr := (flat r.isFeature e).replace fun
+  | .const m us =>
+    if isOwn r.old m || r.name m == m then none else some (.const (r.name m) us)
+  | _ => none
+
+/-- The parameters of the function of type `t`: name, kind and type. -/
+def binders (t : Expr) : Array (Name × BinderInfo × Expr) := Id.run do
+  let mut out := #[]
+  let mut e := t.consumeMData
+  while e.isForall do
+    out := out.push (e.bindingName!, e.bindingInfo!, e.bindingDomain!)
+    e := e.bindingBody!.consumeMData
+  return out
+
+mutual
+
+/-- True if the new term `b` is the old term `a` under the rule `r`. The state has the pairs of
+constants made by Lean that were compared. -/
+partial def sameTerm (r : Rule) (a b : Expr) : StateM (Std.HashSet (Name × Name)) Bool := do
+  let (a, b) := (a.consumeMData, b.consumeMData)
+  match a, b with
+  | .const m us, .const n vs => return us == vs && (← sameConst r m n)
+  | .lit (.strVal s), .lit (.strVal t) => return s == t || r.text? s == some t
+  | .app .., .app .. =>
+    -- (the term that stands for an error has the place of the error in it)
+    if a.getAppFn.isConstOf ``sorryAx && b.getAppFn.isConstOf ``sorryAx then return true
+    let (xs, ys) := (a.getAppArgs, b.getAppArgs)
+    unless xs.size == ys.size do return false
+    if let some c := r.call? then
+      if a.getAppFn.isConstOf c.decl && b.getAppFn.isConstOf c.decl then
+        return ← sameCall { r with call? := none } c xs ys
+    unless ← sameTerm r a.getAppFn b.getAppFn do return false
+    for (x, y) in xs.zip ys do unless ← sameTerm r x y do return false
+    return true
+  | .lam _ t x _, .lam _ u y _ | .forallE _ t x _, .forallE _ u y _ =>
+    return (← sameTerm r t u) && (← sameTerm r x y)
+  | .letE _ t v x _, .letE _ u w y _ =>
+    return (← sameTerm r t u) && (← sameTerm r v w) && (← sameTerm r x y)
+  | .proj s i x, .proj t j y => return (s == t || r.name s == t) && i == j && (← sameTerm r x y)
+  | _, _ => return a == b
+
+/-- True if the new constant `n` is the old constant `m`. -/
+partial def sameConst (r : Rule) (m n : Name) : StateM (Std.HashSet (Name × Name)) Bool := do
+  unless isOwn r.old m && isOwn r.new n do return m == n
+  if m == n && (r.old.getModuleIdxFor? m).isSome then return true
+  if (← get).contains (m, n) then return true
+  modify (·.insert (m, n))
+  let (some i, some j) := (r.old.find? m, r.new.find? n) | return false
+  unless ← sameTerm r (r.expected i.type) (flat r.isFeature j.type) do return false
+  match i, j with
+  | .thmInfo _, .thmInfo _ => return true
+  | _, _ => match i.value? (allowOpaque := true), j.value? (allowOpaque := true) with
+    | some v, some w => sameTerm r (r.expected v) (flat r.isFeature w)
+    | none, none => return true
+    | _, _ => return false
+
+/-- True if the arguments `ys` of the function of `c` are `xs` but for those that `c` names. -/
+partial def sameCall (r : Rule) (c : CallRule) (xs ys : Array Expr) :
+    StateM (Std.HashSet (Name × Name)) Bool := do
+  let some info := r.new.find? c.decl | return false
+  let bs := binders info.type
+  let mut free : Array Nat := #[]
+  let mut self := c.self
+  for i in [0:xs.size] do
+    let some (n, bi, t) := bs[i]? | return false
+    if self && bi.isExplicit && t.getAppFn.isConstOf c.decl.getPrefix then
+      self := false; free := free.push i; continue
+    if let some (_, toDefault) := c.params.find? (·.1 == n) then
+      if toDefault then
+        let some d := t.getOptParamDefault? | return false
+        unless flat r.isFeature (d.instantiateRevRange 0 i ys) == ys[i]! do return false
+      free := free.push i; continue
+    if ← sameTerm r xs[i]! ys[i]! then continue
+    -- (what Lean itself fills in follows the arguments that it is about)
+    unless (!bi.isExplicit || t.isAppOf ``autoParam) &&
+        free.any (fun k => t.hasLooseBVar (i - 1 - k)) do return false
+    free := free.push i
+  return true
+
+end
+
+/-- The errors of `ms` in words. -/
+def errorsIn (ms : MessageLog) : IO (Array String) := do
+  let es := ms.toArray.filter (·.severity == .error)
+  es.mapM fun m => return (← m.data.toString).trimAscii.toString
+
+/-- Elaborates the command `stx` after `st` and gives the state and the errors. With a limit `ms` it
+is given up after that many milliseconds, and then there is no state. -/
+def step (st : Command.State) (stx : Syntax) (ms : Nat := 0) :
+    W (Option Command.State × Array String) := do
+  let f ← read
+  let token ← IO.CancelToken.new
+  let over ← IO.mkRef false
+  if ms > 0 then
+    discard <| IO.asTask (prio := .dedicated) do
+      let stop := (← IO.monoMsNow) + ms
+      while (← IO.monoMsNow) < stop do
+        IO.sleep 20
+        if ← over.get then return
+      token.set
+  let ctx : Command.Context :=
+    { fileName := "<part>", fileMap := f.map, snap? := none, cancelTk? := some token }
+  let st := { st with messages := {}, infoState := { enabled := true } }
+  let act : Command.CommandElabM Unit := try Command.elabCommand stx catch e => logException e
+  let r ← ((act.run ctx).run st).toBaseIO
+  let late ← token.isSet
+  over.set true
+  if late then return (none, #[])
+  match r with
+  | .ok (_, st) => return (some st, ← errorsIn st.messages)
+  | .error e =>
+    let words : String ← try e.toMessageData.toString catch _ => pure "no reason"
+    return (some st, #[words])
+
+/-- The environment that `t` records last. -/
+def environmentOf? : InfoTree → Option Environment
+  | .context (.commandCtx c) _ => some c.env
+  | .context _ t => environmentOf? t
+  | _ => none
+
+/-- The namespace in which a file is tried whose state before the first command is not known: that
+command is then a definition, and all definitions are there already. -/
+def trialRoot : Name := `cadTrial
+
+/-- The state before the command number `k` for a new trial of the file from there, with the
+namespace of the trial: `trialRoot` or none. Nothing is compiled in it, no solid is computed, and
+nobody reads its warnings. -/
+def stateBefore (k : Nat) : W (Command.State × Name) := do
+  let f ← read
+  let st ← scopeAt k f.env
+  let env? := do environmentOf? (← f.cmds[← if k > 0 then some (k - 1) else none]?).tree
+  let root := if env?.isSome then .anonymous else trialRoot
+  let quiet (s : Command.Scope) : Command.Scope :=
+    { s with isNoncomputable := true, opts := s.opts.setBool `linter.all false
+             currNamespace := root ++ s.currNamespace }
+  let env := env?.getD (f.env.registerNamespace root)
+  return ({ st with env, scopes := st.scopes.map quiet }, root)
+
+/-- The definition or theorem that `c` is, when it is one with nothing before it but its docstring:
+its syntax, and true for a theorem. -/
+def plainDecl? (c : Cmd) : Option (Syntax × Bool) := do
+  guard (c.stx.isOfKind ``Command.declaration)
+  let d := c.stx[1]
+  guard (d.isOfKind ``Command.definition || d.isOfKind ``Command.theorem)
+  let isTheorem := d.isOfKind ``Command.theorem
+  guard (isTheorem || c.stx[0].getArgs.toList.tail.all (·.getNumArgs == 0))
+  return (d, isTheorem)
+
+/-- `env` with the constant `n` of the file as it is, after the constants that it needs; `none` when
+it is of a kind that has to be elaborated. A theorem comes without its proof. The constants have the
+names `name` in `env`. -/
+partial def carried (file : Environment) (name : Name → Name) (n : Name) (env : Environment) :
+    Option Environment := do
+  if env.contains (name n) then return env
+  let info ← file.find? n
+  let add (env : Environment) (needs : Array Name) (d : Declaration) : Option Environment := do
+    let mut env := env
+    for m in needs do if m != n && !env.contains (name m) then env := ← carried file name m env
+    -- (it has no compiled code, which the compiler has to know)
+    return addNoncomputable (← (env.addDeclCore 0 0 d none (doCheck := false)).toOption) (name n)
+  let there (e : Expr) : Expr := e.replace fun
+    | .const m us => if name m == m then none else some (.const (name m) us)
+    | _ => none
+  match info with
+  | .thmInfo v =>
+    add env v.type.getUsedConstants (.axiomDecl
+      { name := name n, levelParams := v.levelParams, type := there v.type, isUnsafe := false })
+  | .defnInfo v =>
+    guard (v.safety == .safe && v.all.length ≤ 1)
+    add env (v.type.getUsedConstants ++ v.value.getUsedConstants) (.defnDecl
+      { v with name := name n, type := there v.type, value := there v.value, all := [name n] })
+  | _ => none
+
+/-- The operation that the definition of `n` in `c` is, is the one that `m` says. The features of
+the file have the names `name` in `env`. -/
+def isMake (env : Environment) (name : Name → Name) (c : Cmd) (n : Name) (m : Make) : W Bool := do
+  let f ← read
+  let ft ← withReader (fun _ => { f with env, cmds := #[c] }) (featOf n)
+  let some b := ft.body? | return false
+  let name? (s : String) : Option Name := if s.isEmpty then none else some (name s.toName)
+  let call := match b.call? with
+    | none => m.decl.isEmpty
+    | some s => (termsIn c.tree).any fun (_, y, ti) =>
+      ti.expr.getAppFn.isConstOf m.decl.toName && some y == (rangeOf? s).map (·.2)
+  return b.inner?.isNone && b.sign == m.sign && b.method == m.method && call &&
+    b.input?.map (·.decl) == name? m.input && b.other?.map (·.decl) == name? m.other
+
+/-- `s`, or `#check t` for `#eval t`. -/
+def looked (s : Syntax) : Syntax :=
+  if s.isOfKind ``Command.eval then .node .none ``Command.check #[mkAtomFrom s "#check", s[1]]
+  else s
+
+/-- The definition `d`, a part of a declaration, with `sorry` as its value. -/
+def withoutProof (d : Syntax) : Syntax :=
+  let hole := .node .none ``Term.sorry #[mkAtomFrom d "sorry"]
+  d.setArg 3 <| .node .none ``Command.declValSimple
+    #[mkAtomFrom d ":=", hole, .node .none ``Termination.suffix #[mkNullNode, mkNullNode],
+      mkNullNode]
+
+/-- How long the proofs of a file are tried after a change of a name, in milliseconds. -/
+def proofPatience : Nat := 8000
+
+/-- Refuses the edits `es` when a definition of the file would mean something else after them than
+`aim` says, or could not be read any more. Gives what the user should know. The proofs that name a
+renamed feature are tried for `patience` milliseconds; the statements of all are compared. -/
+def meansTheSame (es : Array Ed) (aim : Aim) (patience : Nat := proofPatience) : W String := do
+  let f ← read
+  let some e0 := es[0]? | return ""
+  let src := f.src
+  let new := applied src es 0 src.utf8ByteSize
+  let moved (k : Nat) : Nat := es.foldl (init := k) fun out e =>
+    if e.stop ≤ k then out + e.new.utf8ByteSize - (e.stop - e.start) else out
+  let after : File := { f with map := new.toFileMap }
+  let n := aim.feature
+  let isRename := aim matches .renamed ..
+  let short := lastPart n
+  let first := (f.cmds.findIdx? (·.stop ≥ e0.start)).getD f.cmds.size
+  let (st0, root) ← stateBefore first
+  -- the constants of the file from there on, each with the definition of the text that it is of
+  let mut owners : Std.HashSet Name := {}
+  for c in f.cmds[first:] do for (d, _, _) in c.decls do owners := owners.insert d
+  let rec owner? : Name → Option Name
+    | .anonymous => none
+    | m@(.str p _) | m@(.num p _) => if owners.contains m then some m else owner? p
+  let mut consts : Array ConstantInfo := #[]
+  let mut users : Std.HashSet Name := {}
+  for (c, info) in f.env.constants.map₂.toList do
+    -- (in a trial beside the file only what has an owner can be told from the rest)
+    if if root.isAnonymous then st0.env.contains c else (owner? c).isNone then continue
+    consts := consts.push info
+    if let some o := owner? c then
+      let used := info.type.getUsedConstants ++
+        ((info.value? (allowOpaque := true)).elim #[] (·.getUsedConstants))
+      if !n.isAnonymous && used.any (n.isPrefixOf ·) then users := users.insert o
+  let there (m : Name) : Name :=
+    if root.isAnonymous || (owner? m).isNone then m else root ++ m
+  -- the file after the edits, from there on
+  let mut st := st0
+  let input := mkInputContext new "<part>"
+  let (_, header, _) ← Parser.parseHeader input
+  let mut at_ := if first == 0 then header.pos.byteIdx else (f.cmds[first - 1]?).elim 0 (·.stop)
+  let mut made : Array Cmd := #[]
+  let mut kept : Std.HashSet Name := {}
+  let mut left := patience
+  let mut untried : Array String := #[]
+  let lineOf (k : Nat) : Nat := (after.map.toPosition ⟨k⟩).line
+  for k in [first:f.cmds.size + 1] do
+    let c? := f.cmds[k]?
+    let stop := c?.elim new.utf8ByteSize fun c => moved c.start
+    let gone := c?.any fun c => es.any fun e => e.start ≤ c.start && c.stop ≤ e.stop
+    -- commands that the edits bring
+    if !gone then
+      repeat
+        let next := afterBlank new at_
+        if next ≥ stop then break
+        let (stx, _, ms) := parseCommand input (parserContext st) { pos := ⟨next⟩ } {}
+        unless !ms.hasErrors && !isTerminalCommand stx && (rangeOf? stx).any (·.2 ≤ stop) do
+          throw s!"Lean does not read the new text at line {lineOf next}"
+        let (some st', errs) ← withReader (fun _ => after) (step st stx) | throw "no state"
+        if let some e := errs[0]? then throw s!"Lean does not accept it: {e}"
+        st := st'
+        for tree in st.infoState.trees do
+          made := made.push { stx, tree, start := next, stop := next, decls := #[] }
+        at_ := (rangeOf? stx).elim stop (·.2)
+    let some c := c? | break
+    if gone then continue
+    let start := moved c.start
+    let touched := es.any fun e => e.start ≤ c.stop && c.start ≤ e.stop
+    let uses := c.decls.any fun (d, _, _) => users.contains d
+    let plain? := plainDecl? c
+    let isTheorem := plain?.any (·.2)
+    let needed := touched || (if isRename then uses || (identsOf c.stx).any fun (raw, _, _, _) =>
+      (raw.splitOn short).length > 1 else uses && !isTheorem)
+    if !needed then
+      at_ := start + (c.stop - c.start)
+      if c.stx.isOfKind `CadView.Cad.cad then continue
+      if plain?.isSome then
+        let env? := c.decls.foldl (init := some st.env) fun env? (d, _, _) =>
+          env?.bind (carried f.env there d)
+        if let some env := env? then
+          st := { st with env }
+          for (d, _, _) in c.decls do kept := kept.insert d
+          continue
+    let (stx, _, ms) := parseCommand input (parserContext st) { pos := ⟨start⟩ } {}
+    let words := f.words k
+    unless !ms.hasErrors && stx.getKind == c.stx.getKind && (rangeOf? stx).any (·.1 == start) do
+      throw s!"after this change Lean would not read {words}"
+    at_ := (rangeOf? stx).elim start (·.2)
+    -- (nothing is computed here: `#eval` has its term looked at)
+    let stx := looked stx
+    let limit := if isTheorem && isRename then max left 1 else 0
+    let t0 ← IO.monoMsNow
+    let (st'?, errs) ← withReader (fun _ => after) (step st stx limit)
+    if limit > 0 then left := left - ((← IO.monoMsNow) - t0)
+    let some st' := st'?
+      | -- the statement without its proof
+        let some (d, _) := plainDecl? { c with stx } | throw s!"{words} took too long to try"
+        let stx := stx.setArg 1 (withoutProof d)
+        let (some st', errs) ← withReader (fun _ => after) (step st stx) | throw "no state"
+        if let some e := errs[0]? then
+          throw s!"after this change Lean would not accept {words}: {e}"
+        st := st'
+        untried := untried.push words
+        continue
+    if let some e := errs[0]? then
+      -- an error that the command has already is none of this change
+      let (was, _) ← stateBefore k
+      let (_, had) ← step was (looked c.stx)
+      if errs.size > had.size then
+        throw s!"after this change Lean would not accept {words}: {e}"
+    st := st'
+    if c.decls.any (·.1 == n) || uses then
+      for tree in st.infoState.trees do
+        made := made.push { stx, tree, start, stop := at_, decls := #[] }
+  -- the comparison
+  let env := st.env
+  let isFeature (m : Name) : Bool :=
+    (gives? f.env m).any (·.lifted) || (gives? env m).any (·.lifted)
+  let written := made.map fun c => { c with decls := (termsIn c.tree).filterMap fun (a, b, ti) => do
+    guard ti.isBinder
+    return (← constOf? ti.expr, a, b) }
+  let cmdOf (m : Name) : W Cmd := do
+    let some c := written.find? (·.decls.any (·.1 == m))
+      | throw s!"{lastPart m} is not in the new text"
+    return c
+  let other {α : Type} (m : Name) : W α :=
+    throw s!"{lastPart m} would mean something else after this change, so nothing is written"
+  let mut rule : Rule := { old := f.env, new := env, isFeature, name := there }
+  if let .renamed _ m := aim then
+    let to := lastPart m
+    rule := { rule with
+      name := fun x => if n.isPrefixOf x then root ++ x.replacePrefix n m else there x
+      text? := fun t => if t == short then some to else
+        let places := (featuresIn short t).toArray.qsort (· < ·)
+        some (applied t (places.map fun k => ⟨k, k + short.utf8ByteSize, to⟩) 0 t.utf8ByteSize) }
+  let mut expected : Std.HashSet Name := {}
+  for info in consts do
+    let c := info.name
+    let o := owner? c
+    if isOwn f.env c then continue
+    let c' := rule.name c
+    expected := expected.insert c'
+    if o.any kept.contains then continue
+    if let .gone n _ _ := aim then if n.isPrefixOf c then expected := expected.erase c'; continue
+    let some now := env.find? c'
+      | throw s!"after this change {lastPart c} would not be in the file, so nothing is written"
+    let seen : Std.HashSet (Name × Name) := {}
+    let same (r : Rule) (a b : Expr) : Bool :=
+      let (a, b) := (r.expected a, flat isFeature b)
+      if a == b && a.getUsedConstants.all fun m =>
+          !isOwn f.env m || (f.env.getModuleIdxFor? m).isSome then true
+        else ((sameTerm r a b).run seen).1
+    unless same rule info.type now.type do other c
+    if info matches .thmInfo _ then continue
+    let (some v, some w) := (info.value? (allowOpaque := true), now.value? (allowOpaque := true))
+      | if (info.value? (allowOpaque := true)).isSome != (now.value? (allowOpaque := true)).isSome
+          then other c
+        continue
+    let swapped (m to : Name) : Rule :=
+      { rule with name := fun x => there (if x == m then to else x) }
+    match aim with
+    | .added m _ old us =>
+      let r := if !us.contains c then rule else if root.isAnonymous then swapped old m else
+        { rule with name := fun x => if x == old then root ++ m else there x }
+      unless same r v w do other c
+    | .gone m to us => unless same (if us.contains c then swapped m to else rule) v w do other c
+    | .switched m input off =>
+      if c != m then (unless same rule v w do other c) else
+      let (whole, bare) := if off then (w, v) else (v, w)
+      let args := whole.getAppArgs
+      unless whole.getAppFn.isConstOf `LeanKernel.suppressed && args.size == 3 &&
+          (!off || args[1]!.getUsedConstants.contains (there input)) &&
+          (if off then same rule bare args[2]! else same rule args[2]! bare) do other c
+    | .changed m make params whole names =>
+      if c != m then (unless same rule v w do other c) else
+      let call : CallRule := { decl := make.decl.toName, params, self := whole }
+      let mut shift : Int := 0
+      for e in es do
+        let start := (Int.ofNat e.start + shift).toNat
+        shift := shift + e.new.utf8ByteSize - (e.stop - e.start)
+        for (x, y, ti) in termsIn (← cmdOf (there m)).tree do
+          if start ≤ x && y ≤ start + e.new.utf8ByteSize && ti.expr.isFVar &&
+              names.contains ti.stx.getId then
+            throw s!"{ti.stx.getId} is a value of its own inside {lastPart m} and also a name of \
+              the file, so it is left to the text"
+      let r := { rule with call? := if make.decl.isEmpty then none else some call }
+      if !whole then (unless same r v w do other c) else
+      unless ← isMake env there (← cmdOf (there m)) (there m) make do other c
+      unless make.decl.isEmpty do
+        let find (e : Expr) : Option Expr :=
+          (flat isFeature e).find? fun s => s.getAppFn.isConstOf call.decl &&
+            s.getAppNumArgs == ((f.env.find? call.decl).elim 0 (binders ·.type |>.size))
+        let (some x, some y) := (find v, find w) | other c
+        unless same r x y do other c
+    | .renamed .. => unless same rule v w do other c
+    -- the body of a definition that is not proved to end
+    let hidden := c ++ `_unsafe_rec
+    if let some i := f.env.find? hidden then
+      let some j := env.find? (c' ++ `_unsafe_rec) | other c
+      let (some x, some y) := (i.value?, j.value?) | other c
+      unless same rule x y do other c
+  if let .added m make _ _ := aim then
+    let m := if root.isAnonymous then m else root ++ m
+    unless ← isMake env there (← cmdOf m) m make do other m
+    expected := expected.insert m
+  for (c, _) in env.constants.map₂.toList do
+    let old := if root.isAnonymous then c else c.replacePrefix root .anonymous
+    if (if root.isAnonymous then st0.env.contains c else !root.isPrefixOf c) || isOwn env c ||
+        expected.contains c || (owner? old).any kept.contains then continue
+    throw s!"after this change there would be a definition {c} more, so nothing is written"
+  return if untried.isEmpty then "" else
+    s!"The proof of {listed untried} was not tried with the new name"
+
+/-! ### The actions -/
 
 /-- A new feature. -/
 def insert (m : Make) (name after : String) (follow : Follow) : W Answer := do
@@ -1156,8 +1678,10 @@ def insert (m : Make) (name after : String) (follow : Follow) : W Answer := do
     let head := (if opens then "open LeanKernel Solid in\n" else "") ++ "def "
     pure (head.utf8ByteSize, head.utf8ByteSize + name.utf8ByteSize)) f.env
   let mut edits : Array Ed := #[]
+  let mut follows : Array Name := #[]
   for i in users do
     let some (n, _, _) := (f.cmds[i]?).bind (·.decls[0]?) | continue
+    follows := follows.push n
     edits := edits ++ (← reconnect (← featOf n) input new gives after'.env)
   let mut tail := ""
   let shows := f.cmds.filter (·.stx.isOfKind `CadView.Cad.cad)
@@ -1170,7 +1694,8 @@ def insert (m : Make) (name after : String) (follow : Follow) : W Answer := do
         edits := edits.push ⟨a, b, shortName (← scopeAt i after'.env) new⟩
   let close := if place < f.src.utf8ByteSize && !blankLine f.src (place + 1) then "\n" else ""
   edits := edits.push ⟨place, place, "\n\n" ++ text ++ tail ++ close⟩
-  return { edits := ← ordered edits, select := new, title := s!"New feature {name}" }
+  return { edits := ← ordered edits, select := new, title := s!"New feature {name}"
+           aim? := some (.added new m input follows) }
 
 /-- Other arguments, another input, another sign. -/
 def change (n : Name) (m : Make) : W Answer := do
@@ -1184,9 +1709,10 @@ def change (n : Name) (m : Make) : W Answer := do
   checkMake m ft.at_
   let st ← scopeAt ft.at_ f.env
   let decl := m.decl.toName
-  let done (es : Array Ed) (check := true) : W Answer := do
-    if check && !es.isEmpty then tryEdits ft es f.env
-    return { edits := ← ordered es, select := n
+  let done (es : Array Ed) (params : Array (Name × Bool)) (names : Array Name) (whole : Bool) :
+      W Answer := do
+    if !es.isEmpty then tryEdits ft es f.env
+    return { edits := ← ordered es, select := n, aim? := some (.changed n m params whole names)
              title := if es.isEmpty then s!"{short} is as it was" else s!"Changed {short}" }
   -- the calls of the function in this definition, by the ends of their texts
   let calls : Array Nat := (termsIn ft.cmd.tree).foldl (init := #[]) fun out (_, b, ti) =>
@@ -1199,20 +1725,23 @@ def change (n : Name) (m : Make) : W Answer := do
     unless m.sign.isEmpty && !m.method && calls.size == 1 do own
     let some call := ft.value.find? fun s => s.isOfKind ``Term.app && isCall s | own
     unless call[0].isIdent do own
-    done (← argEdits st call decl false m.args)
+    let (es, params, names) ← argEdits st call decl false m.args
+    done es params names false
   | some b =>
     -- the call
     let mut es : Array Ed := #[]
+    let mut params : Array (Name × Bool) := #[]
+    let mut names : Array Name := #[]
     if let some call := b.call? then
       unless !m.decl.isEmpty && isCall call do another
-      es ← argEdits st call decl b.method m.args
+      (es, params, names) ← argEdits st call decl b.method m.args
     else unless m.decl.isEmpty do another
     if b.method != m.method then own
     -- the sign and the features
     let input? := if m.input.isEmpty then none else some m.input.toName
     let same := b.sign == m.sign && b.input?.map (·.decl) == input? &&
       (m.other.isEmpty || b.other?.map (·.decl) == some m.other.toName)
-    if same then return ← done es
+    if same then return ← done es params names false
     if b.inner?.isSome then throw s!"{short} is switched off: switch it on first"
     if b.sign.isEmpty != m.sign.isEmpty then
       -- the words around the call change
@@ -1226,7 +1755,7 @@ def change (n : Name) (m : Make) : W Answer := do
       let around ← valueText st m mark
       let [before, behind] := around.splitOn mark | own
       return ← done (es ++ #[⟨x, s, before⟩] ++ if t == y && behind.isEmpty then #[] else
-        #[⟨t, y, behind⟩])
+        #[⟨t, y, behind⟩]) params names true
     if b.sign != m.sign then
       let (x, y) ← rangeOf b.signAt
       es := es.push ⟨x, y, m.sign⟩
@@ -1235,7 +1764,7 @@ def change (n : Name) (m : Make) : W Answer := do
       if new.isEmpty || o.decl == new.toName then continue
       let some g := gives? f.env new.toName | own
       es := es.push (← swapEdit st o new.toName g)
-    done es
+    done es params names true
 
 /-- Another name for a feature, wherever it is used. -/
 def rename (n : Name) (name : String) : W Answer := do
@@ -1256,10 +1785,12 @@ def rename (n : Name) (name : String) : W Answer := do
     throw s!"two features are called {short}, and names of faces start with it, so it is left to \
       the text"
   let edits := (refs ++ faces).map fun r => (⟨r.start, r.stop, name⟩ : Ed)
-  let note := if elsewhere.isEmpty then "" else
-    s!"A text at line {listed (elsewhere.map toString)} still has the old name"
-  return { edits := ← ordered edits, select := n.getPrefix ++ name.toName, note
-           title := s!"{short} is now {name}" }
+  let at_ (what : String) (lines : Array Nat) : Array String := if lines.isEmpty then #[] else
+    #[s!"{what} at line {listed (lines.map toString)} still has the old name"]
+  let notes := at_ "A text" elsewhere ++ at_ "A comment" (← commentsWith short)
+  let new := n.getPrefix ++ name.toName
+  return { edits := ← ordered edits, select := new, note := ". ".intercalate notes.toList
+           title := s!"{short} is now {name}", aim? := some (.renamed n new) }
 
 /-- The range of the lines of the command `c`, with the comment behind it on its last line and with
 the blank lines before it, or its own range when something else stands before it on its line. -/
@@ -1296,6 +1827,7 @@ def delete (n : Name) (connect : Bool) : W Answer := do
     return if b.other?.isSome then none else b.input?
   let mut edits : Array Ed := #[]
   let mut select := Name.anonymous
+  let mut takers : Array Name := #[]
   let input ← (do input? : W (Option Operand)) <|> pure none
   if !users.isEmpty then
     let names := listed (users.map f.words)
@@ -1308,6 +1840,7 @@ def delete (n : Name) (connect : Bool) : W Answer := do
     for i in users do
       let some (u, _, _) := (f.cmds[i]?).bind (·.decls[0]?) | throw s!"{short} is used by {names}"
       if (gives? f.env u).isNone then throw s!"{short} is used by {f.words i}, which is no feature"
+      takers := takers.push u
       edits := edits ++ (← reconnect (← featOf u) n o.decl g f.env)
   if let some o := input then select := o.decl
   -- `#cad` goes to the input, or goes with the feature
@@ -1326,7 +1859,7 @@ def delete (n : Name) (connect : Bool) : W Answer := do
     | none => let (a, b) ← linesOf x; edits := edits.push ⟨a, b, ""⟩
   let (a, b) ← linesOf c
   edits := edits.push ⟨a, b, ""⟩
-  return { edits := ← ordered edits, select, title }
+  return { edits := ← ordered edits, select, title, aim? := some (.gone n select takers) }
 
 /-- A feature is switched off, or on again. -/
 def suppress (n : Name) (off : Bool) : W Answer := do
@@ -1353,23 +1886,28 @@ def suppress (n : Name) (off : Bool) : W Answer := do
     -- (the value stays as it is, so that switching on gives back every byte)
     let es : Array Ed := #[⟨x, x, s!"{word} {given} <| "⟩]
     tryEdits ft es f.env
-    return { edits := es, select := n, title := s!"{short} is switched off" }
+    return { edits := es, select := n, title := s!"{short} is switched off"
+             aim? := some (.switched n o.decl true) }
   let some inner := b.inner? | throw s!"{short} is switched on already"
   let (s, t) ← rangeOf inner
   noComment x s
   noComment t y
   let es : Array Ed := if t == y then #[⟨x, s, ""⟩] else #[⟨x, s, ""⟩, ⟨t, y, ""⟩]
   tryEdits ft es f.env
-  return { edits := es, select := n, title := s!"{short} is switched on" }
+  return { edits := es, select := n, title := s!"{short} is switched on"
+           aim? := some (.switched n .anonymous false) }
 
-/-- The edits for `e`. -/
-def answer (e : FeatureEdit) : W Answer :=
-  match e with
-  | .insert m name after follow => insert m name after follow
-  | .change n m => change n.toName m
-  | .rename n name => rename n.toName name
-  | .delete n connect => delete n.toName connect
-  | .suppress n off => suppress n.toName off
+/-- The edits for `e`, when the rest of the file means the same after them. -/
+def answer (e : FeatureEdit) : W Answer := do
+  let a ← match e with
+    | .insert m name after follow => insert m name after follow
+    | .change n m => change n.toName m
+    | .rename n name => rename n.toName name
+    | .delete n connect => delete n.toName connect
+    | .suppress n off => suppress n.toName off
+  let some aim := a.aim? | return a
+  let more ← meansTheSame a.edits aim
+  return { a with note := ". ".intercalate ([a.note, more].filter (!·.isEmpty)) }
 
 /-- The edits for the request `request`, a `FeatureEdit` as JSON: an object with `edits` (each with
 its first line and column, the line and column after it, the text there and the new text), `select`,
