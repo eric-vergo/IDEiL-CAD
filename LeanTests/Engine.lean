@@ -18,6 +18,7 @@ import LeanTests.EngineClient
 import LeanTests.SpawnClass
 import LeanTests.LakeReuse
 import LeanTests.CachedImports
+import LeanTests.CadEdits
 import LeanTests.CadLinks
 import LeanTests.DocumentIdentity
 import LeanTests.LinkedFolders
@@ -1552,6 +1553,7 @@ def program : LeanTests.Support.Program where
     ⟨"--auto-blueprint-in STORE", "the same with the cache folder STORE"⟩,
     ⟨"--cached-imports",
       "an import from Lake's artifact cache that is built again (`LeanTests.CachedImports`)"⟩,
+    ⟨"--cad-edits FOLDER", "changes of the features of a part (`LeanTests.CadEdits`)"⟩,
     ⟨"--cad-links FOLDER", "the source text that made each face (`LeanTests.CadLinks`)"⟩,
     ⟨"--document-identity",
       "one file under each spelling of its path (`LeanTests.DocumentIdentity`)"⟩,
@@ -1794,6 +1796,10 @@ def selected? (args : List String) : IO (Option UInt32) := do
     let res ← r.get
     IO.println s!"left-running: {res.passed} passed, {res.failed} failed"
     return some (if res.failed == 0 then 0 else 1)
+  if let ["--cad-edits", dir] := args then
+    -- the changes of features that the CAD view's worker computes for a part in `dir`, alone
+    try return some (← LeanTests.CadEdits.main dir)
+    finally Ideil.Project.CadWorker.closeAll
   if let ["--cad-links", dir] := args then
     -- which source text the CAD view's worker names for each face of the documents that this writes
     -- into the folder `dir`, alone

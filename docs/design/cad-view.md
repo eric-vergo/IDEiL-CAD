@@ -345,6 +345,30 @@ text and are made visible-safe, the kind of each surface, and the faces of each 
 `CadColor.lean` has one color for each meaning (fixed green, free blue, conflict red, selected and
 pointed at orange), the same in every theme. A color is never the only sign: each state has a word.
 
+## The features of a part, changed in the text
+
+A part is a file in which each feature is a definition. A command or a form changes the features with
+`State.writeFeature` (`Ideil/UI/RunFeature.lean`): a new feature, other arguments, another name, a
+feature deleted, a feature switched off or on (`Ideil.Core.Cad.FeatureEdit`). What an operation is, is
+an entry in the table `Ideil.Core.Cad.Ops.table`, and no operation has code of its own.
+
+* The CAD worker computes the edits (`Req.cadEdit`, `CadView.Cad.Write.write`), since syntax and types
+  are known there. All edits of an answer are of one version of the text and touch only the places
+  that change.
+* It rewrites only a definition without parameters whose value is one operation on earlier features.
+  In code of another form it changes the arguments of the one call that is meant, and refuses the
+  rest. A comment is never overwritten, and a deleted definition takes only its docstring and the
+  comment behind it on its last line.
+* Before it answers, it elaborates each definition that it wrote or changed, in a copy of the
+  environment. What Lean does not accept is refused with Lean's words.
+* A name is changed wherever Lean resolved it, and in the names of faces and bodies that start with
+  it. If the name stands at a place that Lean did not resolve, the change is refused. Other files are
+  not looked at.
+* The editor checks the answer (`Ideil.Core.Cad.editsRefusal?`: the old text of each edit, their
+  order, their number and size) and writes it as one undo step, only into the text for which the
+  change was asked. If the text changed in between, nothing is written and the view says so.
+* With `EditUse.keep` the edits stay with the view for a preview (`State.tentative?`).
+
 ## The kind of a loft
 
 After the scene, or after the refusal of a loft that leancad does not make, the view asks which kinds
@@ -542,6 +566,11 @@ text it would elaborate (`EngineBridge.guardEmbeddedCad`).
 
 The lane `cadlinks` of `tests/engine/run.sh` (`LeanTests/CadLinks.lean`) asks a worker for the links of
 small documents: a line of sight stands for a click, and the text that the links give is compared.
+
+The lane `cadedits` (`LeanTests/CadEdits.lean`) asks a worker for changes of the features of a part,
+writes them and draws the new text. The fixture `tests/fixtures/cad/FeatureWrite.lean` compares the
+texts that the writer gives for many files, and undoes random sequences of changes back to the first
+text byte for byte. `LeanTests/FeatureWrite.lean` does the same through the editor's own state.
 
 ## Alternatives not taken
 

@@ -3,9 +3,10 @@
 A document whose solids a viewport shows gets a second engine process, its **CAD worker**. It runs
 the same program as the document's main worker, on the shared runtime, so the kernel that comes
 with the app (`LeanKernel`, with `CadView`: `docs/design/bundled-libraries.md`) runs natively in it,
-and it elaborates the same text. It answers seven requests: the list of the document's solids, the
+and it elaborates the same text. It answers eight requests: the list of the document's solids, the
 scene of one solid, leancad's picture of one solid, which source text made each face of a scene, a
-sketch, the numbers of a sketch while a point is dragged, and the kinds that a loft can have.
+sketch, the numbers of a sketch while a point is dragged, the kinds that a loft can have, and the edits
+of the text that change the features of a part.
 leancad's computations cannot be stopped, so the worker never bounds them itself; its supervisor, on
 the side of the GUI, ends the whole process when an answer would be stale or late, and starts a new one for the next request. The main
 worker is never touched.
@@ -13,11 +14,11 @@ worker is never touched.
 The code:
 
 - `Ideil/Engine/CadAnswer.lean`: the worker's answers; `Ideil/Engine/LinksAnswer.lean`,
-  `Ideil/Engine/SketchAnswer.lean` and `Ideil/Engine/LoftAnswer.lean`: those about the source text,
-  about a sketch and about the kinds of a loft;
+  `Ideil/Engine/SketchAnswer.lean`, `Ideil/Engine/LoftAnswer.lean` and `Ideil/Engine/WriteAnswer.lean`:
+  those about the source text, about a sketch, about the kinds of a loft and about changes of features;
 - `Ideil/Engine/Worker.lean` (`Args.cad`, `--cad`), `Ideil/Engine/Protocol.lean` (`Req.cadSolids`,
   `Req.cadScene`, `Req.cadPicture`, `Req.cadLinks`, `Req.cadSketch`, `Req.cadDrag`,
-  `Req.cadLoft` and their answers), `Ideil/Engine/Supervised.lean`
+  `Req.cadLoft`, `Req.cadEdit` and their answers), `Ideil/Engine/Supervised.lean`
   (`Handle`: the requests that are not `Engine` fields, and an immediate end of the worker);
 - `Ideil/Project/Engines.lean` `createCadWorker`: the worker of a file, its project resolved as for
   the main worker;
@@ -51,7 +52,7 @@ search path, plugins and options as the main worker gets them. Two things differ
 
 What the worker evaluates comes from the packages `cadview` and `sketch`, in the user's environment:
 the entry points of `CadView.Cad.View` (`solids`, `scene`, `picture`), of `CadView.Cad.Source`
-(`links`), of `CadView.Cad.LoftKind` (`view`) and of `SketchView.View`. The engine executable loads
+(`links`), of `CadView.Cad.LoftKind` (`view`), of `CadView.Cad.Write` (`write`) and of `SketchView.View`. The engine executable loads
 the CAD libraries for the file's import of `CadView`. Their entry points use arguments and results of
 types of Lean's core library. The worker evaluates an entry point only when it is declared in the
 module that its name begins with, one of `CadAnswer.entryModules`, with exactly the type that the

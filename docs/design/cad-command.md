@@ -37,6 +37,7 @@ The code is in `cadview/CadView/Cad/`:
 - `Shown.lean`: terms of another type that a library shows by a solid (`cad_shows`), and when the claim
   of the library is called proved (`judge`);
 - `LoftKind.lean`: the kinds of a loft, as code actions and as the choices of the CAD view;
+- `Write.lean`: the edits of the text that change the features of a part;
 - `View.lean`, `Source.lean`, `Cast.lean`, `Mesh.lean` and `Mesh/`: what the CAD worker evaluates (see
   [the CAD worker](cad-worker.md), [the view](cad-view.md) and [the triangles](cad-mesh.md)). The
   command does not use them.
