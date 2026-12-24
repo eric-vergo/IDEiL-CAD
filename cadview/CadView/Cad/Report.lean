@@ -225,13 +225,14 @@ inductive Outcome where
 the counts of a boundary that it does not measure (`LeanKernel.Brep.account`), or the report of the
 boundary with `kernelWord` and its comparison with the bounds at the depth `depth`
 (`compareWithBounds`), or the contradiction that the comparison found. A number that is not of
-leancad's form comes first (`badNumber?`), since leancad's own refusal does not name it. -/
-def measureSolid (depth : Nat) (s : Solid) : Outcome :=
+leancad's form comes first (`badNumber?`), since leancad's own refusal does not name it. `boundary`
+is the boundary of `s`, which is not asked for before these two. -/
+def measureWith (depth : Nat) (s : Solid) (boundary : Thunk (Res Brep)) : Outcome :=
   if let some why := badNumber? s then .failed why else
   match s.no with
   | some why => .refused why
   | none =>
-    match boundary? s with
+    match boundary.get with
     | .error why => .failed why
     | .ok b =>
       match b.account with
@@ -245,6 +246,10 @@ def measureSolid (depth : Nat) (s : Solid) : Outcome :=
           | .ok check => .measured m (kernelWord b) check
         | .error why, _ => .counted ⟨a.faces, a.edges, a.vertices⟩ why
         | .ok _, none => .failed "leancad did not count the faces"
+
+/-- What leancad gives for the solid `s` (`measureWith`), with the boundary that it builds for it. -/
+def measureSolid (depth : Nat) (s : Solid) : Outcome :=
+  measureWith depth s (Thunk.mk fun _ => boundary? s)
 
 /-- What leancad gives for `r`, a solid or the refusal of the operation that made it, with the
 comparison at the depth `depth` (`measureSolid`). -/
@@ -497,12 +502,13 @@ def boundaryText (c : Counts) : String :=
   ", ".intercalate (faces ++ [count c.edges "edge" "edges", count c.vertices "vertex" "vertices"])
 
 /-- What Lake does with a message that it saved at compilation. -/
-private def replayText (compilation : Bool) : String :=
+def replayText (compilation : Bool) : String :=
   if compilation then
     "\nLake replays the saved result. Stock Lake with --old can show it after inputs change."
   else ""
 
-private def atBuildText (compilation : Bool) : String :=
+/-- The word after a value of a message that Lake saved at compilation. -/
+def atBuildText (compilation : Bool) : String :=
   if compilation then " (at compilation)" else ""
 
 /-- The report `m` in words, each value with the label `l`, and the bounds `b` on the volume. The

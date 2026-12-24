@@ -111,7 +111,7 @@ def badNumber? : Solid → Option Refusal
     sides.findSome? fun (s, (_ : Bool)) => badSurf? s
   | .union a b | .inter a b | .diff a b => (badNumber? a).orElse fun _ => badNumber? b
   | .refused _ => none
-  | .note ⟨(_ : Exactness), (_ : List String), sides⟩ s =>
+  | .note ⟨(_ : Exactness), (_ : List String), sides, (_ : Bool)⟩ s =>
     (sides.findSome? fun (t, (_ : List String)) => badSurf? t).orElse fun _ => badNumber? s
 
 /-- The boundary that leancad builds for the recipe `s`, or its refusal. A recipe with a number that

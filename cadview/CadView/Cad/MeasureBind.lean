@@ -150,11 +150,11 @@ private def kindQ : Refusal.Kind → Expr
 
 private def refusalQ (r : Refusal) : Expr :=
   let string := mkConst ``String
-  let operation := match r.operation with
+  let word : Option String → Expr
     | none => mkApp (mkConst ``Option.none [0]) string
-    | some op => mkApp2 (mkConst ``Option.some [0]) string (mkStrLit op)
-  mkApp4 (mkConst ``Refusal.mk) (kindQ r.kind) (mkStrLit r.why)
-    (listQ (mkConst ``Refusal.Operand) operandQ r.operands) operation
+    | some w => mkApp2 (mkConst ``Option.some [0]) string (mkStrLit w)
+  mkApp5 (mkConst ``Refusal.mk) (kindQ r.kind) (mkStrLit r.why)
+    (listQ (mkConst ``Refusal.Operand) operandQ r.operands) (word r.operation) (word r.feature)
 
 private def cornerQ (p : Rat × Rat × Rat) : Expr :=
   let r := mkConst ``Rat
@@ -167,7 +167,7 @@ private def boxQ : Option Box → Expr
     mkApp2 (mkConst ``Option.some [0]) (mkConst ``Box) q
 
 private def noteQ (note : LeanKernel.Note) : Expr :=
-  let ⟨mark, tags, sides⟩ := note
+  let ⟨mark, tags, sides, named⟩ := note
   let m := match mark with
     | .exact => mkConst ``Exactness.exact
     | .rounded => mkConst ``Exactness.rounded
@@ -176,8 +176,8 @@ private def noteQ (note : LeanKernel.Note) : Expr :=
   let names := listQ string mkStrLit
   let surf := mkConst ``Surf
   let many := mkApp (mkConst ``List [0]) string
-  mkApp3 (mkConst ``LeanKernel.Note.mk) m (names tags)
-    (listQ (prodQ surf many) (fun (s, l) => pairQ surf many (surfQ s) (names l)) sides)
+  mkApp4 (mkConst ``LeanKernel.Note.mk) m (names tags)
+    (listQ (prodQ surf many) (fun (s, l) => pairQ surf many (surfQ s) (names l)) sides) (boolQ named)
 
 private def solidQ : Solid → Expr
   | .prim ss box =>
@@ -224,6 +224,9 @@ inductive Failure where
   | memory
   /-- Lean's check of the recipe goes on, and its answer comes later (`Checking`). -/
   | checking
+  /-- The bodies of the part come from a split, which looks at boundaries to tell which bodies it goes
+  through. Lean's kernel is not asked to work out a boundary. -/
+  | split
   deriving BEq
 
 /-- The limit in raw heartbeats shared by all equality checks of a command. A raw heartbeat is one

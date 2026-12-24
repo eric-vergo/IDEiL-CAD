@@ -83,9 +83,20 @@ def solidKind? (ty : Expr) : MetaM (Option Bool) := do
     return some true
   return none
 
-/-- True if `ty` is `LeanKernel.Solid` or `LeanKernel.Res LeanKernel.Solid` (`solidKind?`). -/
+/-- As `solidKind?`, for a part of several bodies: `some false` for `LeanKernel.Bodies`, `some true`
+for `LeanKernel.Res LeanKernel.Bodies`. -/
+def bodiesKind? (ty : Expr) : MetaM (Option Bool) := do
+  let ty ← whnfR (← instantiateMVars ty)
+  if ty.isConstOf ``LeanKernel.Bodies then return some false
+  if ty.isAppOfArity ``Except 2 && ty.appArg!.isConstOf ``LeanKernel.Bodies &&
+      ty.appFn!.appArg!.isConstOf ``LeanKernel.Refusal then
+    return some true
+  return none
+
+/-- True if `ty` is a type of solids (`solidKind?`) or of parts of several bodies
+(`bodiesKind?`). -/
 def isSolidType (ty : Expr) : MetaM Bool :=
-  return (← solidKind? ty).isSome
+  return (← solidKind? ty).isSome || (← bodiesKind? ty).isSome
 
 /-- `@[cad_proves s]` links a theorem to the solid `s` (see the module docstring). -/
 syntax (name := cad_proves) "cad_proves " term : attr
