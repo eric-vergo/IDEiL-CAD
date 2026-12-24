@@ -214,11 +214,11 @@ def Worker.start (w : Worker) : IO (Engine × Ideil.Engine.Supervised.Handle) :=
     let (gv, text) ← w.given.get
     match req with
     | .cadSolids v => return .ok (.cadSolids v (if v == gv then solidsOf text else #[]))
-    | .cadScene v _ dir _ =>
+    | .cadScene v _ dir .. =>
       let label := if w.fault == .exactLabels then .exact else .approximate
       let bytes := (← w.scene?.get).getD (CadView.Scene.encode (blockScene label))
       answerFile w dir v "scene" bytes #[]
-    | .cadPicture v _ dir way size hash =>
+    | .cadPicture v _ dir way size hash .. =>
       w.pictures.modify (· + 1)
       let fr := blockFrame way size
       let fr := match w.fault with

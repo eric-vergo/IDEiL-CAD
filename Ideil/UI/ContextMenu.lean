@@ -190,16 +190,21 @@ def forText (hasSel identUnder isGui writable : Bool) (quickFix : Bool := false)
   return MenuItem.group out #[c .selectAll]
 
 /-- The picture of a CAD view: what works on the part under the pointer or the selection (`part`:
-there is one), the kinds of the loft shown (`loft?`), the standard views, then the rest. A command
-that the palette hides is left out. -/
-def forCad (part : Bool) (isGui : Bool := true) (loft? : Option Cad.LoftData := none) :
-    Array MenuItem :=
+there is one), the bodies of a part of several (`bodies`), the kinds of the loft shown (`loft?`),
+the standard views, then the rest. A command that the palette hides is left out. -/
+def forCad (part : Bool) (isGui : Bool := true) (loft? : Option Cad.LoftData := none)
+    (bodies : Bool := false) : Array MenuItem :=
   let rows (cs : Array (Command × String)) : Array MenuItem :=
     (cs.filter fun (c, _) => !c.hidden).map fun (c, title) => cmdItem isGui c title
   let onPart := if part then
       rows #[(.cadRevealSource, "Reveal Source"), (.cadFitSelection, "Fit Selection"),
         (.cadSelectNext, "Select Next Part"), (.cadClearSelection, "Clear Selection")]
     else #[]
+  let onPart := if !bodies then onPart else
+    MenuItem.group onPart <|
+      (if part then rows #[(.cadHideBody, "Hide Body"), (.cadOnlyBody, "Show Only This Body"),
+        (.cadBodyColor, "Change Body Color…")] else #[]) ++
+      rows #[(.cadAllBodies, "Show All Bodies"), (.cadBodies, "Show or Hide a Body…")]
   let onPart := match loft? with
     | none => onPart
     | some d =>

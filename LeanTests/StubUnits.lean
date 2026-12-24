@@ -15,6 +15,7 @@ import LeanTests.BoundsCommandBar
 import LeanTests.BufferSplit
 import LeanTests.BuildVerify
 import LeanTests.BundledLibs
+import LeanTests.CadBodies
 import LeanTests.CadFrame
 import LeanTests.CadHoles
 import LeanTests.CadInput
@@ -91,10 +92,10 @@ import LeanTests.LeanOutline
 import LeanTests.Library
 import LeanTests.LibraryPointer
 import LeanTests.LineEndings
-import LeanTests.LoftMode
 import LeanTests.ListSliders
 import LeanTests.LiveResize
 import LeanTests.LocalHardening
+import LeanTests.LoftMode
 import LeanTests.LongLine
 import LeanTests.LookupPermit
 import LeanTests.MacAppKeys
@@ -109,8 +110,6 @@ import LeanTests.MathTypingRegressions
 import LeanTests.MathlibDocs
 import LeanTests.MenuTerminalRegressions
 import LeanTests.MenusMouse
-import LeanTests.Rings
-import LeanTests.RingsMouse
 import LeanTests.MessageCaret
 import LeanTests.MessageCut
 import LeanTests.NativeKeys
@@ -151,6 +150,8 @@ import LeanTests.RepoHardening
 import LeanTests.ResidentBuilds
 import LeanTests.ResizeMonotonic
 import LeanTests.ResizeScroll
+import LeanTests.Rings
+import LeanTests.RingsMouse
 import LeanTests.SafeSave
 import LeanTests.SameFileRegressions
 import LeanTests.Scaffold
@@ -581,6 +582,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.RingsMouse.run ck  -- the rings over a CAD view: gestures through the reducer
   LeanTests.CadLoad.run ck  -- the CAD view: a coarse scene, then the settled one
   LeanTests.CadViewGpu.run ck  -- the CAD view on the 3D pass: one upload, draws, fallbacks, label
+  LeanTests.CadBodies.run ck  -- a part of several bodies: show, hide, color, merge, picture
   LeanTests.CadPick.run ck  -- the part under the pointer: a cube by hand, edges, the box tree
   LeanTests.CadSelect.run ck  -- a selected part after an edit: followed or given up
   LeanTests.CadPointer.run ck  -- mouse and trackpad in the CAD view; the selection and its source

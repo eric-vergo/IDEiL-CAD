@@ -5,6 +5,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (O
 import Ideil.Core.CodeWords
 import Ideil.Lang.Lex
 import Ideil.Term.Input
+import Ideil.UI.CadBodies
 import Ideil.UI.CadColor
 import Ideil.UI.CadLoad
 import Ideil.UI.CadLoftKind
@@ -101,6 +102,8 @@ structure Solid where
   line? : Option Nat := none
   /-- True for a sketch, the definition of a `#sketch` command. -/
   sketch : Bool := false
+  /-- The end of its term, a line and a column from 0, with the line. -/
+  stop? : Option (Nat × Nat) := none
   deriving Repr, BEq, Inhabited
 
 /-- A request of a CAD view to the CAD worker. -/
@@ -109,9 +112,10 @@ inductive Ask where
   | list (version : Nat)
   /-- The scene of `decl`, with the deviation one of `divisions` parts of the recipe box. -/
   | scene (version : Nat) (decl : Lean.Name) (divisions : Nat)
-  /-- A picture at `size` pixels with one mark for each point of the named scene. -/
+  /-- A picture at `size` pixels with one mark for each point of the named scene, without the
+  bodies `hidden`. -/
   | picture (version : Nat) (decl : Lean.Name) (way : Array UInt64) (size : Nat)
-      (sceneHash : String) (points : Nat)
+      (sceneHash : String) (points : Nat) (hidden : Array String := #[])
   /-- The links of the scene shown. -/
   | links (version : Nat) (decl : Lean.Name) (sceneHash : String)
   /-- The kinds that the loft `decl` can have. -/
@@ -165,6 +169,8 @@ structure Picture where
   sceneHash : String := ""
   /-- One visibility mark per edge point in scene order. -/
   marks : String := ""
+  /-- The bodies that are not in it. -/
+  hidden : Array String := #[]
   /-- Round trip for this picture, which limits the cost of refinement. -/
   elapsedMs : Nat := 0
   /-- Its pixels each way. -/
@@ -238,6 +244,8 @@ structure Overlay where
   lines : Array FloatArray := #[]
   /-- True when the scene had more than `maxSegments` segments and some were left out. -/
   cut : Bool := false
+  /-- True for each line that is not drawn, as its body is hidden; empty when all are drawn. -/
+  hidden : Array Bool := #[]
   deriving Inhabited
 
 /-- The edges of `s` projected on `b`, at most `maxSegments` segments in all. -/
@@ -245,19 +253,23 @@ def Overlay.of (s : SceneData) (b : Basis) : Overlay := Id.run do
   let mut lines : Array FloatArray := #[]
   let mut segs := 0
   let mut cut := false
-  for e in s.scene.edges do
+  let mut hidden : Array Bool := #[]
+  for h : i in [0:s.scene.edges.size] do
+    let e := s.scene.edges[i]
     let n := e.size / 3
     if n < 2 then continue
-    if segs + (n - 1) > maxSegments then
+    let drawn := s.scene.edgeShown i
+    if drawn && segs + (n - 1) > maxSegments then
       cut := true
       break
-    segs := segs + (n - 1)
+    if drawn then segs := segs + (n - 1)
+    unless s.scene.bodies.isEmpty do hidden := hidden.push !drawn
     let mut uv : FloatArray := .empty
     for i in [0:n] do
       let p : Vec3 := ⟨e.get! (3 * i), e.get! (3 * i + 1), e.get! (3 * i + 2)⟩
       uv := (uv.push (V.dot p b.right)).push (V.dot p b.up)
     lines := lines.push uv
-  return { sceneId := s.id, basis := b, lines, cut }
+  return { sceneId := s.id, basis := b, lines, cut, hidden }
 
 /-- What the GUI's 3D pass did with a scene of a view (`Pane.gpu`), as the GUI shell reports it
 (`State.cadGpuNoted`). -/
@@ -337,6 +349,8 @@ structure Pane where
   scene : Option SceneData := none
   /-- The last picture. -/
   picture : Option Picture := none
+  /-- The names of the bodies that the user hides, also of ones that the scene does not have. -/
+  hidden : Array String := #[]
   /-- The edges of the shown scene, projected (`refreshOverlay`). -/
   overlay : Overlay := {}
   /-- The requests that failed, with why (in the worker's words or the view's). -/
@@ -417,7 +431,8 @@ def shownPicture? (p : Pane) : Option Picture := do
   if pic.sceneHash.isEmpty then
     guard sc.isNone
   else
-    guard (sc.any fun a => a.version == pic.version && a.scene.sceneHash == pic.sceneHash)
+    guard (sc.any fun a => a.version == pic.version && a.scene.sceneHash == pic.sceneHash &&
+      a.scene.hiddenNames == pic.hidden)
   return pic
 
 /-- True when what is shown is of an older version than the view's (an older text of the document,
@@ -444,6 +459,27 @@ def refreshOverlay (p : Pane) : Pane :=
     let b := p.basis
     if p.overlay.sceneId == sc.id && p.overlay.basis == b then p
     else { p with overlay := .of sc b }
+
+/-- `p` with the bodies named in `hidden` hidden, and no others. The scene shown is a new one for
+what draws it, and its parts keep their places; a part of a hidden body is no longer selected. The
+work is linear in the bodies. -/
+def withHidden (p : Pane) (hidden : Array String) : Pane :=
+  let p := { p with hidden }
+  match p.scene with
+  | none => p
+  | some sc =>
+    let scene := sc.scene.hiding hidden
+    let id := p.scenes + 1
+    let on (q : Part) : Bool := match q with
+      | .face i => scene.faceShown i
+      | .edge i => scene.edgeShown i
+    let sel := p.sel
+    -- (while the selection waits for the links of a new scene, its parts are not known yet)
+    let sel := if sel.waits sc.id then sel else
+      let kept := (sel.picked.zip sel.shown).filter (on ·.2)
+      { sel with picked := kept.map (·.1), shown := kept.map (·.2), scene := id }
+    let sel := { sel with pointed := none, fromText := #[], cursor? := none }
+    ({ p with scene := some { sc with id, scene }, scenes := id, sel } : Pane).refreshOverlay
 
 /-- The links of the scene shown, `none` while the view is out of date or they have not come. -/
 def shownLinks? (p : Pane) : Option Links := do
@@ -483,7 +519,12 @@ def next? (p : Pane) : Option Ask := do
     if p.sketch.data?.any fun s => s.version == p.version && s.decl == d then none
     let a := Ask.sketch p.version d
     if open_ a then return a else none
-  let have_ := (p.scene.filter fun s => s.version == p.version && s.decl == d).map (·.divisions)
+  let own := p.scene.filter fun s => s.version == p.version && s.decl == d
+  -- the rest of the bodies of the scene shown come before a finer one
+  if let some s := own.filter (·.scene.coming > 0) then
+    let a := Ask.scene p.version d s.divisions
+    if open_ a then return a
+  let have_ := own.map (·.divisions)
   -- after a coarse scene that failed, a finer one is not asked for
   let steps := p.load.steps.takeWhile fun n => open_ (.scene p.version d n)
   if let some n := { p.load with steps }.next? have_ then return .scene p.version d n
@@ -505,7 +546,8 @@ def next? (p : Pane) : Option Ask := do
   let size := match current with
     | none => previewSize
     | some pic => if pic.elapsedMs > 1200 then 160 else pictureSize
-  let a := Ask.picture p.version d p.way size hash points
+  let hidden := (sc.map (·.scene.hiddenNames)).getD #[]
+  let a := Ask.picture p.version d p.way size hash points hidden
   if !open_ a then none
   return a
 
@@ -533,7 +575,11 @@ def loadingText? (ms : Nat) (count? : Option Nat) (mathlib : Bool) : Option Stri
 def waitingText? (p : Pane) : Option String :=
   match p.next? with
   | some (.list _) => some (p.loading.getD "reading the document's solids…")
-  | some (.scene ..) => some "computing the edges…"
+  | some (.scene ..) =>
+    match (p.scene.filter (·.version == p.version)).map (·.scene) with
+    | some sh => if sh.coming == 0 then some "computing the edges…" else
+        some s!"drawing the bodies… {sh.bodies.size - sh.coming} of {sh.bodies.size}"
+    | none => some "computing the edges…"
   | some (.sketch ..) => some "solving the sketch…"
   | some (.links ..) | some (.loft ..) | some (.drag ..) => none
   | some (.picture _ _ _ size ..) =>
@@ -658,8 +704,14 @@ def segments (p : Pane) (g : Geom) : Array (Array (Nat × Nat × Nat × Nat)) :=
   let marks := (p.shownPicture?.map (·.marks.toUTF8)).getD .empty
   let mut offset := 0
   let mut lines := #[]
-  for uv in p.overlay.lines do
+  for h : k in [0:p.overlay.lines.size] do
+    let uv := p.overlay.lines[k]
     let n := uv.size / 2
+    if p.overlay.hidden.getD k false then
+      -- the lines keep their places
+      lines := lines.push #[]
+      offset := offset + n
+      continue
     let pt (i : Nat) : Float × Float :=
       (g.ax + g.bx * uv.get! (2 * i), g.ay - g.by_ * uv.get! (2 * i + 1))
     let mut out : Array (Nat × Nat × Nat × Nat) := #[]

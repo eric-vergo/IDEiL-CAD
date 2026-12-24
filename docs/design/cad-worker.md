@@ -80,6 +80,14 @@ allowed replacements (`docs/design/proofs-package.md`): a change of that file mo
   The scene's box tightly encloses its vertices and edge points. The viewport treats every
   part as approximate regardless of the labels in the file. The sample plate has eight faces,
   sixteen edges and a box from (0, 0, 0) to (4, 2, 1/2).
+- **Several bodies.** The entry points for scenes and pictures are `CadView.Cad.SeveralView.scene` and
+  `picture`; they hand a single solid to those of `View`. A part of several bodies is drawn body by body,
+  side by side. The first scene of a part goes out when all bodies are ready, or 300 ms after the start
+  (`patience`) with at least one, and names the others as pending; the GUI asks again. The request names the keys of the bodies that the GUI has at this resolution, and the
+  scene leaves out their geometry. A key is made of two hashes of the bytes of the recipe (`keyOf`); two
+  recipes with the same key would show an older drawing, never another number or label. The recipes and boundaries
+  of the last part are kept as for a single solid. After an edit the whole part is evaluated again, then only
+  the bodies with a new key are drawn.
 - **Two scenes, one boundary.** `View.scene` keeps the recipe and the boundary of its last request, or the
   reason why there is none, so the second scene computes only its triangles. The key is the environment
   itself (the same object, which stays alive while it is kept) and the definition, so an edit never finds

@@ -46,7 +46,7 @@ def openerOf (w : Worker) (asked : IO.Ref (Array (Nat × Nat))) (refused : Array
   return { s with start := fun p => do
     let (eng, h) ← s.start p
     let call (req : Req) (ms : Nat) : IO (Except String Resp) := do
-      let .cadScene v _ dir n := req | h.call req ms
+      let .cadScene v _ dir n .. := req | h.call req ms
       asked.modify (·.push (v, n))
       if refused.contains n then return .error refusal
       let sc := { blockScene .approximate with message := s!"at {n} divisions" }

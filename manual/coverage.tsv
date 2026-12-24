@@ -122,6 +122,11 @@ command	cadIso	cad-view
 command	cadBack	cad-view
 command	cadLeft	cad-view
 command	cadBottom	cad-view
+command	cadHideBody	cad-bodies
+command	cadOnlyBody	cad-bodies
+command	cadAllBodies	cad-bodies
+command	cadBodies	cad-bodies
+command	cadBodyColor	cad-bodies
 command	cadLoftKind	cad-lofts
 command	cadLoftSmooth	cad-lofts
 command	cadLoftStraight	cad-lofts

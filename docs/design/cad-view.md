@@ -173,6 +173,32 @@ buffers plus 8,388,608 bytes for color and depth, without allocator overhead.
 
 The plate has eight faces and 16 edges. The sponge has 31 faces and 1,020 edges.
 
+## Several bodies
+
+A part of several bodies (`LeanKernel.Bodies`) is one scene with one table of bodies
+(`docs/design/cad-scene-format.md`, "Bodies"). `App.Cad` gives each body its color: that of the clause
+of the file (`docs/design/cad-command.md`, "Several bodies"), else the color of its place in
+`CadView.Scene.defaultColors`. The 3D pass has one mesh for the whole part and draws each body as a run
+of its color (`CadGpu.marksOf`), so 27 bodies cost one upload and one draw. A body hidden or shown
+makes a new mesh. A mark on a face comes before the color of its body. Bodies are opaque.
+
+- **Shown and hidden.** `Pane.hidden` holds the names of the hidden bodies, so they stay hidden after an
+  edit; a body with another name is another body. It belongs to the view and is not in the file.
+  `Shape.hiding` leaves the runs of hidden bodies out of the shape: the pass does not draw them, the
+  pointer does not find them, and what they hid is found behind them. A picture of the CPU names the
+  hidden bodies in its request, and one with other hidden bodies is not shown.
+- **Commands.** "CAD: Hide Body" and "CAD: Show Only This Body" are about the bodies of the selected
+  parts, or the one under the pointer; "CAD: Show All Bodies"; "CAD: Show or Hide a Body…" and "CAD: Change
+  Body Color…" open a list. The color is written into the `#cad` command as one change of the text, which
+  Undo takes back (`Ideil/UI/CadBodyColor.lean`).
+- **Rows.** `State.cadBodyRows` gives the bodies as rows for a list or a tree: name, color, shown or
+  hidden, selected, and what is to be said about one that is not drawn.
+- **Words.** The name of a part ends with its body (`partName`), and a selection keeps the name of the
+  body, so a part is found again only in a body of the same name.
+- **Body by body.** While bodies are coming, the status says how many are drawn, and the view asks for the
+  same scene again. A request names the bodies that the view has (`Scene.held`), so an edit of one body
+  sends and decodes only that body. The mesh for the 3D pass is made anew from the merged scene.
+
 ## The picture
 
 The CAD worker prepares an orthographic camera in `CadView.Cad.Cast.make`. It takes the view
@@ -530,6 +556,9 @@ text it would elaborate (`EngineBridge.guardEmbeddedCad`).
 - `LeanTests/CadPick.lean`: the side of a cube under the pointer from eight views against the planes of
   its sides, edges at the reach of the pointer, hidden edges, and the box tree against every triangle
   of two samples. `IDEIL_CAD_PICK_TIMING=1` measures two million triangles.
+- `LeanTests/CadBodies.lean`: bodies hidden, shown alone and shown again with the commands, what the
+  pointer finds then, colors written into the file, a scene put together from an older and a newer one,
+  and the picture of the CPU with a color for each body.
 - `LeanTests/CadSelect.lean`: a selected wall, side and rim after edits of a plate's text.
 - `LeanTests/CadPointer.lean`: the gestures, the clicks and the marked source through `update`.
 - `tests/gui/app-flows.sh`, flow `cad-view` (`tests/gui/cad_view.txt`): the sample in a trusted

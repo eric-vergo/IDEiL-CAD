@@ -283,6 +283,17 @@ inductive Command where
   | cadSelectNext
   /-- CAD: Fit Selection. -/
   | cadFitSelection
+  -- The bodies of a part in a CAD view (`RunCadBodies`).
+  /-- CAD: Hide Body. -/
+  | cadHideBody
+  /-- CAD: Show Only This Body. -/
+  | cadOnlyBody
+  /-- CAD: Show All Bodies. -/
+  | cadAllBodies
+  /-- CAD: Show or Hide a Body… -/
+  | cadBodies
+  /-- CAD: Change Body Color… -/
+  | cadBodyColor
   -- The rings of a CAD view (`RunRing`).
   /-- CAD: Open Ring 1, 2 or 3, at the pointer. -/
   | cadRing (i : Fin 3)
@@ -540,6 +551,7 @@ def all : Array Command := #[
   cadLoft .upperFree, cadLoft .upperSquare, cadFit,
   cadRefresh, toggleSpaceMouse,
   cadRevealSource, cadRevealInView, cadClearSelection, cadSelectNext, cadFitSelection,
+  cadHideBody, cadOnlyBody, cadAllBodies, cadBodies, cadBodyColor,
   cadRing 0, cadRing 1, cadRing 2,
   cadSketchMode, cadSketchTool .select, cadSketchTool (.draw .point), cadSketchTool (.draw .line),
   cadSketchTool (.draw .segment), cadSketchTool .run, cadSketchTool (.draw .circle),
@@ -610,6 +622,7 @@ def guiOnly : Command → Bool
   | cadViewSide | cadFront | cadTop | cadRight | cadIso | cadFit | cadRefresh => true
   | cadBack | cadLeft | cadBottom => true
   | cadLoft _ => true
+  | cadHideBody | cadOnlyBody | cadAllBodies | cadBodies | cadBodyColor => true
   | c => c.isCadSelect || c.isCadRing || c.isCadSketch
 
 /-- True if the palette never lists the command: an internal step of a prompt, or a command of the
@@ -748,6 +761,11 @@ def title : Command → String
   | cadClearSelection => "CAD: Clear Selection"
   | cadSelectNext => "CAD: Select Next Part under the Pointer"
   | cadFitSelection => "CAD: Fit Selection"
+  | cadHideBody => "CAD: Hide Body"
+  | cadOnlyBody => "CAD: Show Only This Body"
+  | cadAllBodies => "CAD: Show All Bodies"
+  | cadBodies => "CAD: Show or Hide a Body…"
+  | cadBodyColor => "CAD: Change Body Color…"
   | cadRing i => s!"CAD: Open Ring {i.val + 1}"
   | cadSketchMode => "CAD: Sketch Mode"
   | cadSketchTool .select => "Sketch: Select"

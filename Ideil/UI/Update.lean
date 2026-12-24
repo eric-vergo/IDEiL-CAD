@@ -104,6 +104,10 @@ def quickPickAccept (s : State) (q : QuickPickState) : State × Array Cmd :=
         let (s, cs) := s0.loftChoose src id
         (s.noticed s0, cs)
       | none => (s0, #[])
+    -- the bodies of the part in a CAD view
+    | some (.cadBody n) => s0.cadBodyToggle n
+    | some (.cadBodyColorOf ns) => s0.cadBodyColorPick ns
+    | some (.cadBodyColor ns c?) => s0.cadBodyColorWrite ns c?
     | some (.leanDecl root n) =>  -- a web page's declarations
       (s0.withMessage s!"Looking for {n} in the project…", #[.io (.findDecl root n)])
     | some (.openAt p pos ro) =>  -- a definition target

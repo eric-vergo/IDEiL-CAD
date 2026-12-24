@@ -3,9 +3,12 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import CadView.Cad.Mesh
+import CadView.Cad.SeveralView
 import CadView.Scene.Decode
 import CadView.Scene.Encode
+import Ideil.UI.App.Cad
 import IdeilGui.CacheNative
+import IdeilGui.CadGpu
 import IdeilGui.Pass3DMeshes
 import IdeilGui.Pass3DNative
 import IdeilGui.Shot
@@ -48,7 +51,8 @@ With `--measure` it prints the times of the upload and of a frame for meshes of 
 makes of two sample parts (the plate of `samples/PlateWithHoles.lean` and `spongeInBall 2` of
 `samples/Sponge.lean`) at two requested deviations, the time from a new scene's bytes to its first
 drawn frame, the frame time while the camera turns, and the GPU memory that the view holds, as the
-CAD view draws them (`IdeilGui.CadGpu`). With `--record` it writes the golden picture again before
+CAD view draws them (`IdeilGui.CadGpu`). With `--measure-bodies` it prints the times for a cube cut
+by six planes into 27 bodies, each in its color. With `--record` it writes the golden picture again before
 the checks. With `--pictures FOLDER [FLOOR]` it writes pictures of the sample plate with marked
 parts into that folder instead, with `FLOOR` of 255 in place of `Pass3D.markFloor`. It is not run by
 the stub suite: it needs macOS and a Metal device.
@@ -594,6 +598,74 @@ def measureCad : IO Unit := do
         depth = {held} bytes"
       id := id + 1
 
+/-- A cube of side 6 cut into 27 bodies by six planes. -/
+def cutCube : LeanKernel.Res LeanKernel.Bodies := do
+  let axes := [LeanKernel.vec 1 0 0, LeanKernel.vec 0 1 0, LeanKernel.vec 0 0 1]
+  let planes := axes.flatMap fun n => [LeanKernel.Solid.halfSpace n (-1), .halfSpace n 1]
+  let cube := LeanKernel.Solid.block (LeanKernel.vec (-3) (-3) (-3)) (LeanKernel.vec 3 3 3)
+  let mut b : LeanKernel.Bodies := ⟨[.of "cube" cube]⟩
+  for (p, i) in planes.zipIdx do b ← b.split p (name := s!"cut{i}")
+  return b
+
+/-- Prints how long the 27 bodies of `cutCube` take: the cuts, the first scene with some bodies and
+the scene with all of them, the scene after an edit that changes no body, the view's side up to the
+first frame, and a frame while the camera turns, with a color for each body. -/
+def measureBodies : IO Unit := do
+  let _ ← CacheNative.rlTexRun
+    (TexCmd.Cmds.target {} cadTarget cadSide.toUInt32 cadSide.toUInt32).bytes
+  unless ← Pass3DNative.rlPass3dReady do
+    throw (IO.userError "measure: the 3D pass is unavailable")
+  let scene (all : Array CadView.Cad.SeveralView.Kept) (n : Nat) (have_ : Array (UInt64 × UInt64)) :
+      IO CadView.Scene := do
+    let t ← IO.monoNanosNow
+    let s ← IO.ofExcept (← CadView.Cad.SeveralView.sceneOf all #[] n have_ false)
+    let bytes := s.encode
+    let ms ← msSince t
+    let count (st : CadView.Scene.BodyState) := (s.bodies.filter (·.state == st)).size
+    IO.println s!"measure-bodies: {n} divisions: {ms} ms, {count .drawn} drawn, {count .kept} kept, \
+      {count .pending} to come, {bytes.size} bytes"
+    IO.ofExcept ((CadView.Scene.decode bytes).mapError (·.text))
+  let cut : IO (Array CadView.Cad.SeveralView.Kept) := do
+    let t ← IO.monoNanosNow
+    let b ← IO.ofExcept (cutCube.mapError toString)
+    IO.println s!"measure-bodies: six cuts, {b.list.length} bodies: {← msSince t} ms"
+    return b.list.toArray.map CadView.Cad.SeveralView.keep
+  let all ← cut
+  let mut m : CadView.Scene := {}
+  for n in [250, 1000] do
+    for _ in [0:100] do
+      m ← IO.ofExcept (m.merge (← scene all n (m.held n)))
+      if m.waiting == 0 then break
+  -- the same part evaluated again, as after an edit
+  let part ← scene (← cut) 1000 (m.held 1000)
+  let t2 ← IO.monoNanosNow
+  let (shape, _) ← IO.ofExcept (Ideil.UI.App.Cad.joined m part "")
+  let mesh := CadGpu.meshOf shape
+  let t3 ← IO.monoNanosNow
+  let lo := m.box.lo
+  let hi := m.box.hi
+  let box : Bounds := ⟨⟨lo.x, lo.y, lo.z⟩, ⟨hi.x, hi.y, hi.z⟩⟩
+  let runs := shape.bodies.map fun b => (b.drawTri, b.triCount, (b.color <<< 8) ||| CadGpu.bodyFloor)
+  let st : Style := { clear := 0x1E1E1EFF, face := 0xB4C3D2FF, edge := 0xCCCCCCFF, hidden := 0,
+                      width := (2 : Float).toFloat32.toBits }
+  let draw (a : Float) : Cmd :=
+    let (clip, normal) := (cadCam box a).matrices box cadSide cadSide
+    .draw { mesh := 40, target := cadTarget, clip, normal, style := st
+            faces := (CadGpu.spansOf runs).1 }
+  let ans ← Pass3DNative.rlPass3d (encode #[.upload 40 mesh, draw 0])
+  unless answers 2 ans == #[.done, .done] do
+    throw (IO.userError s!"measure: upload or first draw failed: {ans}")
+  probeWait
+  IO.println s!"measure-bodies: {shape.tris.size / 3} triangles, {shape.edges.size} edges: decoded \
+    scene to mesh {(t3 - t2).toFloat / 1e6} ms, upload and first frame {← msSince t3} ms"
+  let t4 ← IO.monoNanosNow
+  for k in [0:600] do
+    let code ← Pass3DNative.rlPass3d (encode #[draw (k.toFloat * 0.01)])
+    unless answers 1 code == #[.done] do throw (IO.userError "measure: draw failed")
+    probeWait
+  IO.println s!"measure-bodies: a frame while turning, mean of 600: {(← msSince t4) / 600} ms"
+  let _ ← Pass3DNative.rlPass3d (encode #[.free 40])
+
 /-- Pictures of the sample plate with marked parts in the folder `folder`, in the colors of a dark
 and of a light theme: nothing marked, the top face selected with a side pointed at, a bore selected
 with the top pointed at, and an edge selected with another pointed at. The shading leaves the marked
@@ -678,6 +750,9 @@ def main (args : List String) : IO UInt32 := withScratch do
     return 0
   if args.contains "--measure-cad" then
     measureCad
+    return 0
+  if args.contains "--measure-bodies" then
+    measureBodies
     return 0
   if let some i := args.idxOf? "--pictures" then
     let some folder := args[i + 1]? | throw (IO.userError "--pictures needs a folder")

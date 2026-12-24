@@ -303,7 +303,7 @@ def hidden (s : Shape) (g : Sight) (p : Vec3) : Bool :=
   let dev := if s.deviation > 0 then s.deviation else 1e-3 * size
   let nt := triCount s
   (near s.index at_ 0).any fun i =>
-    i < nt && match meets s at_ i with
+    i < nt && (s.bodies.isEmpty || (faceOf? s i).any s.faceShown) && match meets s at_ i with
       | some (z, slope) => z < q.z - (1e-6 * size + 4 * dev * (1 + min slope 50))
       | none => false
 
@@ -324,7 +324,7 @@ structure NearEdge where
 end Pick
 
 open Pick in
-/-- The parts at `(u, v)`, the front one first. An edge counts when it passes within `tol` (in the
+/-- The parts at `(u, v)`, the front one first, without those of hidden bodies. An edge counts when it passes within `tol` (in the
 units of `u` and `v`) and nothing hides it there; it comes before the faces that meet in it. Of the
 edges in front of every face, the one that passes nearest comes first. -/
 def Shape.hits (s : Shape) (c : Camera) (u v tol : Float) : Array Hit := Id.run do
@@ -337,11 +337,13 @@ def Shape.hits (s : Shape) (c : Camera) (u v tol : Float) : Array Hit := Id.run 
     if i < nt then
       let some (z, _) := meets s g i | continue
       let some f := faceOf? s i | continue
+      if !s.faceShown f then continue
       match faces.findIdx? (·.1 == f) with
       | some k => faces := faces.modify k fun (f, z') => (f, min z z')
       | none => faces := faces.push (f, z)
     else
       let some (e, k) := edgeOf? s (i - nt) | continue
+      if !s.edgeShown e then continue
       let (a, b) := (point s.edges[e]! k, point s.edges[e]! (k + 1))
       let (sa, sb) := (g.see a, g.see b)
       let (away, t) := nearest sa sb
