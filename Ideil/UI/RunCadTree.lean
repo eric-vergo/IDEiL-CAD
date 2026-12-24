@@ -193,7 +193,8 @@ private def treeFacts (s : State) : State := Id.run do
   let some fs := p.parts.of? p.version | return s
   let said (d' : String) : Array String :=
     (match s.cadLayout.tree.said? with
-      | some (src, v, x, why) => if src == d.doc.path && v == p.version && x == d' then #[why] else #[]
+      | some (src, v, x, why) =>
+        if src == d.doc.path && v == p.version && x == d' then #[why] else #[]
       | none => #[]) ++
     (if p.parts.upTo?.any (·.toString == d') then #["The picture shows the part up to here."]
       else #[])

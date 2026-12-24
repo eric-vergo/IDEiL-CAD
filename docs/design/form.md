@@ -1,7 +1,7 @@
 # The form of an operation
 
 A form asks for the values of a CAD operation: a radius, the edges to round, a name. It is built from
-data, and it gives values back. It never writes to a document.
+data, and it gives values back. It never writes to a document by itself.
 
 ## Data
 
@@ -14,8 +14,11 @@ needs no code of its own.
 
 `Form.Answer` is what comes back: the operation, the document, the document's tab and edit generation
 when the form opened, and the value of every field, or none after Cancel. `State.formAnswered`
-(`Ideil/UI/FormAnswer.lean`) is the one place that gets it. Whoever writes must compare the generation
-with the document's own, and write nothing when they differ.
+(`Ideil/UI/FormAnswer.lean`) is the one place that gets it. `State.formEdit` (`Ideil/UI/FormEdit.lean`)
+makes the values of an operation of the table a change of a feature, for OK and for the preview alike,
+and `State.writeFeature` asks the writer for it. An answer that was given to another text is refused.
+The form waits for the change (`Form.writing?`): it closes when the change is made, and stays with the
+reason when it is refused.
 
 A thing picked (`Form.Picked`) carries names: those of the face, or for an edge those of each face that
 meets in it, with its place among the parts of the same names and their number. Its `ref?` finds the

@@ -229,7 +229,8 @@ def deleteFeature (s : State) (reconnect : Bool) : State × Array Cmd :=
           buttons := #[("Delete and Reconnect", .run .cadFeatureReconnect), ("Cancel", .cancel)] }
       (s.openDialog d, #[])
     | _ =>
-      let why := s!"{f.name} is used by {named}. Delete those first, or let them use another feature."
+      let why := s!"{f.name} is used by {named}. Delete those first, or let them use another \
+        feature."
       (s.saidAtRow src edit why).say why
 
 /-- Shows the part up to the feature that the command is about, and the whole part when it is
@@ -258,8 +259,8 @@ def featureRowKey (run : Command → State → State × Array Cmd) (s : State) (
   let _ ← s.closedFeature?
   return run c s
 
-/-- `s` after the press that waits (`State.rowPress?`): its row, if it is still the selected one, opens
-or closes. -/
+/-- `s` after the press that waits (`State.rowPress?`): its row, if it is still the selected one,
+opens or closes. -/
 private def pressDone (s : State) : State :=
   match s.rowPress? with
   | none => s
@@ -273,12 +274,13 @@ private def pressDone (s : State) : State :=
     ((go s).orElse fun _ => (go s.swapped).map fun t => { t.swapped with focus := s.focus }).getD s
 
 /-- A left press on the header of the row of a feature. While a form wants a feature, the one of the
-row is picked. Else the row is selected, and opens or closes when no second press follows in the time
-of a double click; with a second press it stays as it was, and the form of the feature opens. -/
+row is picked. Else the row is selected, and opens or closes when no second press follows in the
+time of a double click; with a second press it stays as it was, and the form of the feature opens.
+-/
 def featureRowMouse (run : Command → State → State × Array Cmd) (s : State) (m : Mouse) :
     Option (State × Array Cmd) := do
-  if s.mode != .normal || s.overlay.isSome || m.kind != .press || m.button != .left || m.mods.ctrl ||
-    m.mods.shift || !s.asRows then none
+  if s.mode != .normal || s.overlay.isSome || m.kind != .press || m.button != .left ||
+    m.mods.ctrl || m.mods.shift || !s.asRows then none
   let l := layout s
   if (← l.hit m.col m.row) != .text then none
   let r := s.textRowOf m
@@ -322,9 +324,9 @@ private def partShown (s : State) : State := Id.run do
     return s
   return s.cadShowPart src (some f.decl)
 
-/-- The open form after a change of its document that it did not make: it takes the new values of the
-feature that it edits, and keeps those that the user has changed. When the feature is gone, or has
-another operation now, the form closes. -/
+/-- The open form after a change of its document that it did not make: it takes the new values of
+the feature that it edits, and keeps those that the user has changed. When the feature is gone, or
+has another operation now, the form closes. -/
 private def formRefresh (s : State) : State × Array Cmd := Id.run do
   let some f := s.form? | return (s, #[])
   if f.writing?.isSome || f.srcGen.isNone || (Cad.Ops.find? f.spec.op).isNone then return (s, #[])

@@ -604,7 +604,14 @@ that explains it. These are the modules of IDEiL:
 
   The open form in the window: below a row of the document or over the picture, its painting, its
   keys and picks, the form of an entry of the table of operations, and the place where its answer
-  arrives. A form writes nothing to the document.
+  arrives. A form writes nothing to the document. It asks the writer for a change, and closes when
+  the change is made.
+
+: {api}`Ideil.UI.FormEdit`, {api}`Ideil.UI.RunFeatureOps`, {api}`Ideil.UI.PxBegin`
+
+  The values of a form from the text of a feature, and the change of the text from the values. The
+  commands that make, edit, rename, switch off and delete features. The buttons in the picture of an
+  empty part.
 
 : {api}`Ideil.UI.CadLayer`, {api}`Ideil.UI.CadInput`, {api}`Ideil.UI.RunCadCamera`,
   {api}`Ideil.UI.RunCadSelect`, {api}`Ideil.UI.Ring`, {api}`Ideil.UI.RingSets`,

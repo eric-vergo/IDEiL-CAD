@@ -105,6 +105,7 @@ def exempt : Array (Command × String) := #[
   (.toggleMathPreview, "palette (an experimental setting)"),
   (.toggleSpaceMouse, "palette (a CAD setting)"),
   (.cadSelectFeature, "palette"),
+  (.cadFeatureReconnect, "palette; the button of the dialog that Delete Feature opens"),
   (.cadLoftKind, "palette; Quick Fix… at the call has the same choices"),
   (.toggleSmoothScrolling, "palette (a setting, as VS Code's editor.smoothScrolling)"),
   (.trustManage, "palette; the restricted-mode banner's Trust…"),
@@ -126,13 +127,13 @@ def exempt : Array (Command × String) := #[
 
 private def part1 (check : Check) : IO Unit := do
   -- 1. the bar and the tree
-  check "bar: IDEiL, File, Edit, View, Go, Lean, Git, Blueprint, Terminal, Window, Help"
+  check "bar: IDEiL, File, Edit, View, Go, Lean, Part, Git, Blueprint, Terminal, Window, Help"
     (Menu.menus.map (·.1) ==
-        #["IDEiL", "File", "Edit", "View", "Go", "Lean", "Git", "Blueprint", "Terminal", "Window",
-          "Help"]) s!"{Menu.menus.map (·.1)}"
+        #["IDEiL", "File", "Edit", "View", "Go", "Lean", "Part", "Git", "Blueprint", "Terminal",
+          "Window", "Help"]) s!"{Menu.menus.map (·.1)}"
   check "tree: the command menus in bar order"
       (MenuTree.names ==
-        #["File", "Edit", "View", "Go", "Lean", "Git", "Blueprint", "Terminal", "Help"]) ""
+        #["File", "Edit", "View", "Go", "Lean", "Part", "Git", "Blueprint", "Terminal", "Help"]) ""
   check
       "Lean = Build Project, Cancel Build, Restart Engine | Quick Fix…, Show Hover, Rename \
             Symbol | Comparator: Audit, Compare With… | Scratchpad"
@@ -209,8 +210,9 @@ private def part1 (check : Check) : IO Unit := do
   check "≡ rows run their command"
       ((MenuTree.items false "Git").map (·.action) ==
         #[.command .gitCommit, .command .gitStash, .command .gitRefresh, .command .gitDiffHead]) ""
-  check "≡ top level: one submenu row per menu"
-      (MenuTree.topItems.map (·.action) == MenuTree.names.map (.submenu ·)) ""
+  check "≡ top level: one submenu row per menu; Part has nothing for the terminal"
+      ((MenuTree.topItems true).map (·.action) == MenuTree.names.map (.submenu ·) &&
+        (MenuTree.topItems false).map (·.title) == MenuTree.names.filter (· != "Part")) ""
   -- the encoded bar: ids are indices, the new menus' commands resolve
   let idOf (c : Command) : Nat := (Menu.flat.findIdx? (·.cmd == some c)).getD 0
   check

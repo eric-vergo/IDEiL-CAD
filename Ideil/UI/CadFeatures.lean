@@ -53,7 +53,8 @@ structure Parts where
   wanted : Array Lean.Name := #[]
   /-- The feature up to which the part is shown, in the place of the solid of a `#cad` command. -/
   upTo? : Option Lean.Name := none
-  /-- How many answers came, and how often `upTo?` was chosen. Whoever keeps what it made from the list and the states compares it. -/
+  /-- How many answers came, and how often `upTo?` was chosen. Whoever keeps what it made from the
+  list and the states compares it. -/
   stamp : Nat := 0
   deriving Repr, Inhabited
 

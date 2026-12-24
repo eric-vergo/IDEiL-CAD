@@ -34,10 +34,10 @@ def run (check : Check) : IO Unit := do
       !(e.label.contains ' ') && !(System.Platform.isOSX && e.label.startsWith "Ctrl-"))
   check "menus: every entry has a title and an action, every key resolves" bad.isEmpty
     s!"{bad.map (·.title)}"
-  check "menus: App, File, Edit, View, Go, Lean, Git, Blueprint, Terminal, Window, Help"
+  check "menus: App, File, Edit, View, Go, Lean, Part, Git, Blueprint, Terminal, Window, Help"
     (Menu.menus.map (·.1) ==
-        #["IDEiL", "File", "Edit", "View", "Go", "Lean", "Git", "Blueprint", "Terminal", "Window",
-          "Help"]) ""
+        #["IDEiL", "File", "Edit", "View", "Go", "Lean", "Part", "Git", "Blueprint", "Terminal",
+          "Window", "Help"]) ""
   -- The File menu's layout (Open File / Folder / Recent, Close Folder; Go keeps Go to File…),
   -- Revert File, the Explorer group, Copy Path / Reveal in Sidebar, Close Other Tabs (Quit is the
   -- TUI's only)

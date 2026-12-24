@@ -53,8 +53,8 @@ private def isWritten (t : String) : Bool :=
     | c :: rest => c.isAlpha && rest.all fun c => c.isAlphanum || c == '_' || c == '\''
 
 /-- The name by which the document of `p` can speak of the solid or sketch `decl`, or why it has
-none. The definition that a `#cad` or `#sketch` command makes has a name of the command's own, so the name
-is read from the command: `plate` in `#cad plate`. -/
+none. The definition that a `#cad` or `#sketch` command makes has a name of the command's own,
+so the name is read from the command: `plate` in `#cad plate`. -/
 def writtenName (p : Cad.Pane) (decl : Lean.Name) : Except String String := do
   let own := toString decl
   let line? := (p.solids.find? (·.decl == decl)).bind (·.line?)
@@ -151,7 +151,8 @@ private def formDone (s : State) (again : Bool) : State :=
     let g := Form.start f.spec f.src values f.srcGen f.target? f.taken
     { s with form? := some { g with renew := true, gen := f.gen + 1 } }
 
-/-- The form `f` of `s` cancelled. A change that it asked for and that is not made yet is dropped. -/
+/-- The form `f` of `s` cancelled. A change that it asked for and that is not made yet is dropped.
+-/
 private def formCancel (s : State) (f : Form) : State × Array Cmd :=
   match (s.dropWriting f).formAnswered f.cancelled with
   | .ok (s, c, _) => (s, c)
@@ -475,14 +476,15 @@ def formMouse (s : State) (m : Mouse) : State × Option (State × Array Cmd) :=
 
 /-! ### What follows an event -/
 
-/-- The form after the end of the change of the document that it waits for: it closes when the change
-was made, and says why when it was not. -/
+/-- The form after the end of the change of the document that it waits for: it closes when the
+change was made, and says why when it was not. -/
 private def formWritten (s : State) : State := Id.run do
   let some f := s.form? | return s
   let some (n, again) := f.writing? | return s
   let p? := s.formPane? f.src
   if p?.any fun p => p.writing?.any (·.serial == n) then return s
-  let stay (why : String) : State := { s with form? := some { f with writing? := none, note := why } }
+  let stay (why : String) : State :=
+    { s with form? := some { f with writing? := none, note := why } }
   match p?.bind (·.written?) with
   | some { serial, result } =>
     if serial != n then return stay lostText

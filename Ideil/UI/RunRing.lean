@@ -206,8 +206,8 @@ def ringWakeAt? (s : State) : Option Nat := do
   else if s.nowMs < o.shownMs + k.appearMs then some (min (s.nowMs + 8) (o.shownMs + k.appearMs))
   else none
 
-/-- When the CAD layout or a ring changes the window by itself: `ringWakeAt?`, and the end of the time
-of a double click on a row (`State.rowPress?`). -/
+/-- When the CAD layout or a ring changes the window by itself: `ringWakeAt?`, and the end of the
+time of a double click on a row (`State.rowPress?`). -/
 def cadWakeAt? (s : State) : Option Nat :=
   match s.ringWakeAt?, s.rowPress? with
   | some a, some (_, _, b) => some (min a b)
