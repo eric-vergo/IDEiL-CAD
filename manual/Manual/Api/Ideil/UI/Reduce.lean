@@ -97,6 +97,8 @@ tag := "api-Ideil.UI.Reduce-defs"
 
 {apiDecl Ideil.UI.State.editRanges}
 
+{apiDecl Ideil.UI.State.writeRanges}
+
 {apiDecl Ideil.UI.State.editDelete}
 
 {apiDecl Ideil.UI.State.move}
@@ -192,6 +194,8 @@ tag := "api-Ideil.UI.Reduce-defs"
 {apiDecl Ideil.UI.State.dropStaleAbbrev}
 
 {apiDecl Ideil.UI.State.placeCursorOn}
+
+{apiDecl Ideil.UI.State.placeCursorNear}
 
 {apiDecl Ideil.UI.State.placeCursor}
 

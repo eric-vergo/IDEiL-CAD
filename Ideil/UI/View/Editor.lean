@@ -272,10 +272,10 @@ private def drawEditorLine (scr : Screen) (s : State) (l : Layout) (fr : EditorF
   -- layer 2: the cursor line's background (default in the terminal theme: nothing changes)
   let onCur := line == cur.line && th.currentLineBg != .default
   let base : Style := if onCur then { th.editor with bg := th.currentLineBg } else th.editor
+  -- the cursor line ends between the borders of the card of a row, three cells before the right end
+  let lineW := if s.asRows && s.pxGeom.isSome then w - 3 else w
   if onCur then
-    -- between the borders of the card of a row, three cells before the right end
-    let w := if s.asRows && s.pxGeom.isSome then w - 3 else w
-    scr := scr.fill y l.text.x w { ch := ' ', style := base }
+    scr := scr.fill y l.text.x lineW { ch := ' ', style := base }
   -- layers 3-4: lexer spans with the semantic overlay (frame data from `prepareFrame`)
   let spans : Array Ideil.Lang.Lex.Span := (s.cur.hl.spansFor? line).getD #[]
   let mut si := 0
@@ -494,14 +494,15 @@ private def drawEditorLine (scr : Screen) (s : State) (l : Layout) (fr : EditorF
   -- In the unfocused group of a split it is drawn for a theme without a line background only, as
   -- VS Code draws it there. A background left at `.default` is resolved to the colour the backend
   -- draws there first: a decoration at `.default` would be painted in the decoration line's colour
-  if s.isGui && line == cur.line && s.selection?.isNone && w > 0 &&
+  if s.isGui && line == cur.line && s.selection?.isNone && lineW > 0 &&
       (!s.drawingOther || th.currentLineBg == .default) then
     let edge := th.fgOr .currentLineBorder (ThemePalette.solidBg th base.bg)
-    scr := { scr with decos := scr.decos ++ #[.hline y l.text.x w .top edge,
-      .hline y l.text.x w .bottom edge, .vline l.text.x y 1 .left edge,
-      .vline (l.text.x + w - 1) y 1 .right edge] }
-  -- the error lens after the text (never on a `»` row)
-  scr := drawLens scr s line y x right base.bg (w > 1 && m.cells > w) w
+    scr := { scr with decos := scr.decos ++ #[.hline y l.text.x lineW .top edge,
+      .hline y l.text.x lineW .bottom edge, .vline l.text.x y 1 .left edge,
+      .vline (l.text.x + lineW - 1) y 1 .right edge] }
+  -- the error lens after the text and after the mark of a closed fold (never on a `»` row)
+  let lensX := if (s.foldMark? line).isSome then x + 4 else x
+  scr := drawLens scr s line y lensX (right - (w - lineW)) base.bg (w > 1 && m.cells > w) w
   if w > 1 && m.cells > w then
     scr := scr.set y (right - 1) { ch := '»', style := mark }
   if w > 1 && s.scrollCol > 0 && len > 0 then

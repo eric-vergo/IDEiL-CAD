@@ -230,6 +230,26 @@ tag := "keys-editing"
   * {kbd}[Cmd-/] (editor)
   * {kbd}[Ctrl-/] (editor), {kbd}[Ctrl-K Ctrl-C] (editor), {kbd}[Ctrl-K Ctrl-U] (editor)
   * {ref "line-commands"}[Lines and Comments]
+* * {cmd}[Fold]
+  * {kbd}[Cmd-Option-\[] (editor)
+  * —
+  * {ref "folding"}[Folding]
+* * {cmd}[Unfold]
+  * {kbd}[Cmd-Option-\]] (editor)
+  * —
+  * {ref "folding"}[Folding]
+* * {cmd}[Toggle Fold]
+  * {kbd}[Cmd-K Cmd-L] (editor)
+  * {kbd}[Ctrl-K Ctrl-L] (editor)
+  * {ref "folding"}[Folding]
+* * {cmd}[Fold All]
+  * {kbd}[Cmd-K Cmd-0] (editor)
+  * —
+  * {ref "folding"}[Folding]
+* * {cmd}[Unfold All]
+  * {kbd}[Cmd-K Cmd-J] (editor)
+  * —
+  * {ref "folding"}[Folding]
 * * {cmd}[Duplicate Line]
   * {kbd}[Option-Shift-Down] (editor)
   * {kbd}[Ctrl-D] (editor)

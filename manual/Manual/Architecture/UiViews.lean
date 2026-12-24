@@ -414,6 +414,30 @@ open image files with their stamps and reads a changed file again. The image tab
 {name Ideil.UI.ImageSource.row}`ImageSource.row` on its bottom row. {api}`Ideil.UI.RunImageSource`
 changes a press on that row, or `g`, into the declaration lookup that a `lean:decl/` link takes.
 
+# Hidden Lines and Rows
+%%%
+tag := "arch-ui-views-folding"
+%%%
+
+A tab can hide lines of its document. The document, its history and the diagnostics do not know
+about it. Only the map from lines to rows on the screen changes.
+
+* {name}`Ideil.UI.FoldMap` is that map. It has sorted bands of lines. A band can hide its lines,
+  and can have rows above them (a header) and below them (a form). Without bands, a line is its own
+  row, and the editor draws as if there were no map.
+* {name}`Ideil.UI.Folding` is the field of the tab that says what is hidden: the closed folds, or
+  the rows of a Lean file with the open and closed ones.
+  {name Ideil.UI.EditorDoc.withText}`EditorDoc.withText` is the place where the text of a tab
+  changes. It moves the folds and the rows by the difference of the two texts, so an edit reads
+  again only the commands around it.
+* The rows come from the text, not from the engine ({api}`Ideil.UI.CommandRows`). Every line is in
+  one row, so nothing can be hidden without a header that stands for it.
+* The scroll position is a line and a row of its group. Thus it stays correct when lines above it
+  open or close.
+* A caret in a hidden line opens what hides it when the editor scrolls to it. This serves find, Go
+  to Definition, Next Problem and undo. A caret that stands for a closed row is the exception. The
+  first key that would change the hidden text opens the row and changes nothing.
+
 # Frame Caches
 %%%
 tag := "arch-ui-views-caches"
@@ -572,6 +596,17 @@ tag := "arch-ui-views-modules"
 
   The layout, hit tests, scrolling and resize of the state. `prepareFrame` and the decoration
   hooks. The labels and widths of the tab strip, in cells and in points.
+
+: {api}`Ideil.UI.Folding`, {api}`Ideil.UI.State.Fold`, {api}`Ideil.UI.RunFold`,
+  {api}`Ideil.UI.FoldRanges`
+
+  What a tab hides and how an edit moves it. The changes to it on the state. The commands, the
+  chevrons and the mark of a closed fold. The ranges of a file that can be closed.
+
+: {api}`Ideil.UI.CommandRows`, {api}`Ideil.UI.RowHeaders`, {api}`Ideil.UI.PxRows`
+
+  The commands of a Lean file read from its text. What the header of each row on the screen shows.
+  The cards and headers of the GUI, and the place of a block below a row.
 
 : {api}`Ideil.UI.View`, {api}`Ideil.UI.View.StatusBar`, {api}`Ideil.UI.View.Editor`,
   {api}`Ideil.UI.View.Bars`, {api}`Ideil.UI.View.Panes`, {api}`Ideil.UI.View.Overlays`

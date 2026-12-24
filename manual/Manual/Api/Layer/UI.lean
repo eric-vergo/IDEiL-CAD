@@ -33,6 +33,7 @@ import Manual.Api.Ideil.UI.Chrome
 import Manual.Api.Ideil.UI.CodeActions
 import Manual.Api.Ideil.UI.Codicon
 import Manual.Api.Ideil.UI.ColorPicker
+import Manual.Api.Ideil.UI.CommandRows
 import Manual.Api.Ideil.UI.Commands
 import Manual.Api.Ideil.UI.ComparatorText
 import Manual.Api.Ideil.UI.Completion
@@ -53,6 +54,8 @@ import Manual.Api.Ideil.UI.Event
 import Manual.Api.Ideil.UI.FileIcons
 import Manual.Api.Ideil.UI.FileTree
 import Manual.Api.Ideil.UI.Find
+import Manual.Api.Ideil.UI.FoldRanges
+import Manual.Api.Ideil.UI.Folding
 import Manual.Api.Ideil.UI.Fuzzy
 import Manual.Api.Ideil.UI.FuzzyScore
 import Manual.Api.Ideil.UI.Git
@@ -115,6 +118,7 @@ import Manual.Api.Ideil.UI.PxPick
 import Manual.Api.Ideil.UI.PxPicker
 import Manual.Api.Ideil.UI.PxRibbon
 import Manual.Api.Ideil.UI.PxRing
+import Manual.Api.Ideil.UI.PxRows
 import Manual.Api.Ideil.UI.PxScroll
 import Manual.Api.Ideil.UI.PxSide
 import Manual.Api.Ideil.UI.PxSketch
@@ -133,6 +137,7 @@ import Manual.Api.Ideil.UI.Ribbon
 import Manual.Api.Ideil.UI.Ring
 import Manual.Api.Ideil.UI.RingIcons
 import Manual.Api.Ideil.UI.RingSets
+import Manual.Api.Ideil.UI.RowHeaders
 import Manual.Api.Ideil.UI.RowScroll
 import Manual.Api.Ideil.UI.Run
 import Manual.Api.Ideil.UI.RunAutoBlueprint
@@ -156,6 +161,7 @@ import Manual.Api.Ideil.UI.RunDisk
 import Manual.Api.Ideil.UI.RunDocs
 import Manual.Api.Ideil.UI.RunEdit
 import Manual.Api.Ideil.UI.RunEol
+import Manual.Api.Ideil.UI.RunFold
 import Manual.Api.Ideil.UI.RunGit
 import Manual.Api.Ideil.UI.RunHelp
 import Manual.Api.Ideil.UI.RunImage
@@ -223,6 +229,7 @@ import Manual.Api.Ideil.UI.State.CadLayout
 import Manual.Api.Ideil.UI.State.Cmd
 import Manual.Api.Ideil.UI.State.Doc
 import Manual.Api.Ideil.UI.State.Engine
+import Manual.Api.Ideil.UI.State.Fold
 import Manual.Api.Ideil.UI.State.Frame
 import Manual.Api.Ideil.UI.State.Groups
 import Manual.Api.Ideil.UI.State.Layout
@@ -329,6 +336,7 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.Codicon"}[`Ideil.UI.Codicon`] — Codicons name → code point
   (generated, do not edit)
 * {ref "api-Ideil.UI.ColorPicker"}[`Ideil.UI.ColorPicker`] — Color picker
+* {ref "api-Ideil.UI.CommandRows"}[`Ideil.UI.CommandRows`] — The commands of a Lean file as rows
 * {ref "api-Ideil.UI.Commands"}[`Ideil.UI.Commands`] — Commands
 * {ref "api-Ideil.UI.ComparatorText"}[`Ideil.UI.ComparatorText`] — What IDEiL says about Comparator
   files outside the layout of the generator
@@ -357,6 +365,8 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.FileIcons"}[`Ideil.UI.FileIcons`] — Drawn file icons: the set and the mapping
 * {ref "api-Ideil.UI.FileTree"}[`Ideil.UI.FileTree`] — File tree
 * {ref "api-Ideil.UI.Find"}[`Ideil.UI.Find`] — Find and replace bar
+* {ref "api-Ideil.UI.FoldRanges"}[`Ideil.UI.FoldRanges`] — The ranges that a file can fold
+* {ref "api-Ideil.UI.Folding"}[`Ideil.UI.Folding`] — What a tab folds
 * {ref "api-Ideil.UI.Fuzzy"}[`Ideil.UI.Fuzzy`] — Fuzzy matching
 * {ref "api-Ideil.UI.FuzzyScore"}[`Ideil.UI.FuzzyScore`] — The fuzzy score of VS Code, for the
   workspace symbols
@@ -428,6 +438,7 @@ modules, with the title of each module's docstring:
   pixels
 * {ref "api-Ideil.UI.PxRibbon"}[`Ideil.UI.PxRibbon`] — The ribbon of the CAD layout in pixels
 * {ref "api-Ideil.UI.PxRing"}[`Ideil.UI.PxRing`] — A ring in pixels
+* {ref "api-Ideil.UI.PxRows"}[`Ideil.UI.PxRows`] — The rows of the CAD layout in pixels
 * {ref "api-Ideil.UI.PxScroll"}[`Ideil.UI.PxScroll`] — Overlay scrollbars and sashes in pixels
 * {ref "api-Ideil.UI.PxSide"}[`Ideil.UI.PxSide`] — The activity bar and the side bar in pixels
 * {ref "api-Ideil.UI.PxSketch"}[`Ideil.UI.PxSketch`] — A sketch in pixels
@@ -448,6 +459,7 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.Ring"}[`Ideil.UI.Ring`] — Rings of commands over a CAD view
 * {ref "api-Ideil.UI.RingIcons"}[`Ideil.UI.RingIcons`] — The drawn icons of the rings
 * {ref "api-Ideil.UI.RingSets"}[`Ideil.UI.RingSets`] — What the rings hold
+* {ref "api-Ideil.UI.RowHeaders"}[`Ideil.UI.RowHeaders`] — The headers of the rows on screen
 * {ref "api-Ideil.UI.RowScroll"}[`Ideil.UI.RowScroll`] — Scroll positions by points over rows
 * {ref "api-Ideil.UI.Run"}[`Ideil.UI.Run`] — How a command runs
 * {ref "api-Ideil.UI.RunAutoBlueprint"}[`Ideil.UI.RunAutoBlueprint`] — Blueprint: Extract from Code
@@ -481,6 +493,7 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.RunDocs"}[`Ideil.UI.RunDocs`] — Find the Mathlib docs
 * {ref "api-Ideil.UI.RunEdit"}[`Ideil.UI.RunEdit`] — Command handlers for edits
 * {ref "api-Ideil.UI.RunEol"}[`Ideil.UI.RunEol`] — End-of-line conversion
+* {ref "api-Ideil.UI.RunFold"}[`Ideil.UI.RunFold`] — Folding: the commands and the mouse
 * {ref "api-Ideil.UI.RunGit"}[`Ideil.UI.RunGit`] — Git marks and commands: the reducer
 * {ref "api-Ideil.UI.RunHelp"}[`Ideil.UI.RunHelp`] — The Help menu: the manual, the key reference,
   About
@@ -567,6 +580,7 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.State.Cmd"}[`Ideil.UI.State.Cmd`] — Shell commands
 * {ref "api-Ideil.UI.State.Doc"}[`Ideil.UI.State.Doc`] — Documents and engine updates
 * {ref "api-Ideil.UI.State.Engine"}[`Ideil.UI.State.Engine`] — Applying engine updates
+* {ref "api-Ideil.UI.State.Fold"}[`Ideil.UI.State.Fold`] — The caret in a tab that hides lines
 * {ref "api-Ideil.UI.State.Frame"}[`Ideil.UI.State.Frame`] — Frame preparation
 * {ref "api-Ideil.UI.State.Groups"}[`Ideil.UI.State.Groups`] — Editor groups, the verdict of a tab,
   and tab names
@@ -703,6 +717,8 @@ modules, with the title of each module's docstring:
 
 {include 1 Manual.Api.Ideil.UI.ColorPicker}
 
+{include 1 Manual.Api.Ideil.UI.CommandRows}
+
 {include 1 Manual.Api.Ideil.UI.Commands}
 
 {include 1 Manual.Api.Ideil.UI.ComparatorText}
@@ -742,6 +758,10 @@ modules, with the title of each module's docstring:
 {include 1 Manual.Api.Ideil.UI.FileTree}
 
 {include 1 Manual.Api.Ideil.UI.Find}
+
+{include 1 Manual.Api.Ideil.UI.FoldRanges}
+
+{include 1 Manual.Api.Ideil.UI.Folding}
 
 {include 1 Manual.Api.Ideil.UI.Fuzzy}
 
@@ -867,6 +887,8 @@ modules, with the title of each module's docstring:
 
 {include 1 Manual.Api.Ideil.UI.PxRing}
 
+{include 1 Manual.Api.Ideil.UI.PxRows}
+
 {include 1 Manual.Api.Ideil.UI.PxScroll}
 
 {include 1 Manual.Api.Ideil.UI.PxSide}
@@ -902,6 +924,8 @@ modules, with the title of each module's docstring:
 {include 1 Manual.Api.Ideil.UI.RingIcons}
 
 {include 1 Manual.Api.Ideil.UI.RingSets}
+
+{include 1 Manual.Api.Ideil.UI.RowHeaders}
 
 {include 1 Manual.Api.Ideil.UI.RowScroll}
 
@@ -947,6 +971,8 @@ modules, with the title of each module's docstring:
 {include 1 Manual.Api.Ideil.UI.RunEdit}
 
 {include 1 Manual.Api.Ideil.UI.RunEol}
+
+{include 1 Manual.Api.Ideil.UI.RunFold}
 
 {include 1 Manual.Api.Ideil.UI.RunGit}
 
@@ -1081,6 +1107,8 @@ modules, with the title of each module's docstring:
 {include 1 Manual.Api.Ideil.UI.State.Doc}
 
 {include 1 Manual.Api.Ideil.UI.State.Engine}
+
+{include 1 Manual.Api.Ideil.UI.State.Fold}
 
 {include 1 Manual.Api.Ideil.UI.State.Frame}
 

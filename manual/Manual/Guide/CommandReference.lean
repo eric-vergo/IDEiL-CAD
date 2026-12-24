@@ -370,6 +370,36 @@ tag := "commands-editing"
   * {kbd}[Cmd-/] (editor)
   * {kbd}[Ctrl-/] (editor), {kbd}[Ctrl-K Ctrl-C] (editor), {kbd}[Ctrl-K Ctrl-U] (editor)
   * {ref "line-commands"}[Lines and Comments]
+* * {cmd}[Fold]
+  * {menu}[View ▸ Fold]
+  * {kbd}[Cmd-Option-\[] (editor)
+  * —
+  * {ref "folding"}[Folding]
+* * {cmd}[Unfold]
+  * {menu}[View ▸ Unfold]
+  * {kbd}[Cmd-Option-\]] (editor)
+  * —
+  * {ref "folding"}[Folding]
+* * {cmd}[Toggle Fold]
+  * {menu}[View ▸ Toggle Fold]
+  * {kbd}[Cmd-K Cmd-L] (editor)
+  * {kbd}[Ctrl-K Ctrl-L] (editor)
+  * {ref "folding"}[Folding]
+* * {cmd}[Fold All]
+  * {menu}[View ▸ Fold All]
+  * {kbd}[Cmd-K Cmd-0] (editor)
+  * —
+  * {ref "folding"}[Folding]
+* * {cmd}[Unfold All]
+  * {menu}[View ▸ Unfold All]
+  * {kbd}[Cmd-K Cmd-J] (editor)
+  * —
+  * {ref "folding"}[Folding]
+* * {cmd}[Lean Text / Rows]
+  * {menu}[View ▸ Lean Text / Rows]
+  * —
+  * —
+  * {ref "folding"}[Folding]
 * * {cmd}[Duplicate Line]
   * {menu}[Edit ▸ Duplicate Line]
   * {kbd}[Option-Shift-Down] (editor)
@@ -1496,6 +1526,12 @@ menu of the terminal has the same menus and entries, without the app-only entrie
   * {menu}[Unicode Abbreviations]: {cmd}[Toggle Unicode Abbreviations]
   * {menu}[Scrollbars]: {cmd}[View: Toggle Scrollbars]
   * {menu}[Status Bar]: {cmd}[View: Toggle Status Bar Visibility]
+  * {menu}[Fold]: {cmd}[Fold]
+  * {menu}[Unfold]: {cmd}[Unfold]
+  * {menu}[Toggle Fold]: {cmd}[Toggle Fold]
+  * {menu}[Fold All]: {cmd}[Fold All]
+  * {menu}[Unfold All]: {cmd}[Unfold All]
+  * {menu}[Lean Text / Rows]: {cmd}[Lean Text / Rows]
   * {menu}[Color Theme…]: {cmd}[Preferences: Color Theme…]
   * {menu}[Color Theme Editor]: {cmd}[Preferences: Color Theme Editor]
   * {menu}[Save Theme]: {cmd}[Preferences: Save Theme]

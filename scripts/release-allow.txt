@@ -35,6 +35,7 @@ role manual/Manual/Architecture/Sites.lean owner
 role manual/Manual/Architecture/Term.lean the owner collects
 role manual/Manual/Architecture/Docs.lean of its owner
 role manual/Manual/Api/Ideil/UI/Paint/Types.lean owner
+role manual/Manual/Api/Ideil/UI/DisplayMap.lean owner
 role manual/Manual/Meta/Excerpt.lean owner\?
 role manual/Manual/ProvedProperties.lean created for the owner only
 role manual/proved-chapter.json created for the owner only
@@ -46,6 +47,7 @@ role docs/design/blueprint.md generation\.owner
 role docs/design/cad-view.md Cad\.Pane\.owner
 role LeanTests/CadInput.lean cad\.owner
 role LeanTests/CadPointer.lean \)\.owner
+role LeanTests/CodeFolding.lean owner
 role docs/design/lean-features.md owner\?
 role docs/FEATURES.md owner probe|owner frames
 role LeanTests/Th*.lean [Oo]wner
