@@ -32,7 +32,7 @@ expect screen ~ cylinder (vec 1 1 (-1))
 menu View Fold All
 shot folds_closed.png
 menu View Unfold All
-move 38 21
+move @tile:editor by -451 -100
 wait 300
 shot folds_hover.png
 quit
