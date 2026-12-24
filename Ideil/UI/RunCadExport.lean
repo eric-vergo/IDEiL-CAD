@@ -60,14 +60,13 @@ def resultLines (path : System.FilePath) (r : Cad.StepEnd) : Array String :=
   | .written bytes places left fitted =>
     #[s!"{path} ({sizeText bytes})", ""] ++
     (if left.isEmpty then
-      #[s!"Checked: leancad read the file back and compared it with the solid. They agree \
-        within 1.E{-places} mm."]
+      #[s!"Checked: leancad read the file back and compared it with the numbers \
+        that it holds for this solid. They agree within 1.E{-places} mm."]
     else
       #["Not checked." ++ (if fitted then s!" The edges fit within 1.E{-places} mm, but the \
-          surfaces were not compared with the solid." else
+          surfaces were not compared with the solid. Left open:" else
           " leancad read the file back and found nothing that contradicts the solid, but it could \
-          not decide:")] ++
-        (if fitted then #[] else left.map ("- " ++ ·)))
+          not decide:")] ++ left.map ("- " ++ ·))
   | .taken _ => #[]
   | .refused why => #["No STEP file was written.", RunCad.shownWords why]
 
