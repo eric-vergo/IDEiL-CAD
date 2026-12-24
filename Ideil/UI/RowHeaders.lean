@@ -88,9 +88,9 @@ end RowView
 namespace State
 
 /-- The words for a row whose last line is `last` when Lean has not checked it as it is now:
-`checking` from the line that the engine is at, `Lean stopped`, or `not checked`. They are empty when
-the check of this text is done with the row, also when the tab is not the followed one now. They
-never say that something is right. -/
+`checking` from the line that the engine is at, `Lean stopped`, or `not checked`. They are empty
+when the check of this text is done with the row, also when the tab is not the followed one now.
+They never say that something is right. -/
 def rowCheck (s : State) : Nat → String :=
   let all (t : String) : Nat → String := fun _ => t
   match (s.verdictOf s.cur).engine, s.tabCheck? s.active with
