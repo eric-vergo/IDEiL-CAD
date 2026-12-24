@@ -1560,6 +1560,13 @@ private partial def runCad (host : Measure.Host) (stx : Syntax) (before : Enviro
     let prior ← Core.getMessageLog
     warnOfWalls session all
     discard <| publish session prior false
+  -- What a reader has to know of the recipe itself, such as a sketch with freedom left.
+  let sayRemarks (c : Measure.Candidate) : TermElabM Unit := do
+    let some solid := c.recipe.bind (Measure.solidOf? whole.result) | return
+    if solid.remarks.isEmpty || (← session.status) == .stale then return
+    let prior ← Core.getMessageLog
+    logInfoAt t (remarksText solid.remarks)
+    discard <| publish session prior false
   match answer with
   | none =>
     let waited := (← IO.monoMsNow) - began
@@ -1596,6 +1603,7 @@ private partial def runCad (host : Measure.Host) (stx : Syntax) (before : Enviro
       present (knowing s #[] (← boundsNow session job? limit boundsPatience))
         (reportFailure whole why all surfaces counts?)
       sayWalls all
+      sayRemarks c
       return
     | .contradicted why => logErrorAt t (contradictionText why depth s.byHand s.surfaces)
     | .measured .. =>
@@ -1604,6 +1612,7 @@ private partial def runCad (host : Measure.Host) (stx : Syntax) (before : Enviro
       let all ← piecesOf whole trees
       confirmAndReport session all s forms budget first depth deadline limit patient c compared job?
       sayWalls all
+      sayRemarks c
       return
   discard <| publish session prior false
 

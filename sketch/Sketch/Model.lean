@@ -39,15 +39,17 @@ open LeanKernel
 inductive Entity where
   /-- A point, with two unknown coordinates. -/
   | point (name : String)
-  /-- The infinite line through the points `a` and `b`: a construction line, never an edge of
-  a profile. -/
+  /-- The infinite line through the points `a` and `b`, never an edge of a profile. -/
   | line (name : String) (a b : Nat)
-  /-- The segment from the point `a` to the point `b`: an edge of a profile. -/
+  /-- The segment from the point `a` to the point `b`: an edge of a profile, unless it is
+  construction (`Sketch.construction`). -/
   | segment (name : String) (a b : Nat)
-  /-- The circle about the point `centre`, with an unknown radius: a construction circle. -/
+  /-- The circle about the point `centre`, with an unknown radius: an outline of its own, unless it
+  is construction. -/
   | circle (name : String) (centre : Nat)
   /-- The arc about the point `centre` from the point `start` to the point `stop`,
-  counter-clockwise when `ccw`, with an unknown radius: an edge of a profile. -/
+  counter-clockwise when `ccw`, with an unknown radius: an edge of a profile, unless it is
+  construction. -/
   | arc (name : String) (centre start stop : Nat) (ccw : Bool)
 deriving Repr, Inhabited, DecidableEq
 
@@ -121,6 +123,10 @@ structure Sketch where
   place is no constraint. `Sketch.solve`, `Sketch.check` and `Sketch.malformed` do not read it;
   `Sketch.settle` does. -/
   places : List (Nat × LeanKernel.Surd × LeanKernel.Surd) := []
+  /-- The segments, arcs and circles that are construction: they take part in the constraints like
+  any other and are no edges of a profile. A line is construction without being listed. No solver
+  or checker reads this. -/
+  construction : List Nat := []
 deriving Repr, Inhabited
 
 namespace Sketch

@@ -103,15 +103,15 @@ def badSurf? (s : Surf) : Option Refusal :=
 /-- The refusal of the recipe `s` when it has a number that is not of leancad's form
 (`badSurf?`), with the surface that has it. Every constructor is here with all that it holds. The
 corners of a box are rational numbers, which have no root, and their type is written so that a
-change of it stops the build. A refused part has no surface. A note holds a mark, names, and
-surfaces with their names. -/
+change of it stops the build. A refused part has no surface. A note holds a mark, names,
+surfaces with their names, and remarks. -/
 def badNumber? : Solid → Option Refusal
   | .prim sides box =>
     let _ : Option ((Rat × Rat × Rat) × (Rat × Rat × Rat)) := box.map fun ⟨lo, hi⟩ => (lo, hi)
     sides.findSome? fun (s, (_ : Bool)) => badSurf? s
   | .union a b | .inter a b | .diff a b => (badNumber? a).orElse fun _ => badNumber? b
   | .refused _ => none
-  | .note ⟨(_ : Exactness), (_ : List String), sides⟩ s =>
+  | .note ⟨(_ : Exactness), (_ : List String), sides, (_ : Bool), (_ : List String)⟩ s =>
     (sides.findSome? fun (t, (_ : List String)) => badSurf? t).orElse fun _ => badNumber? s
 
 /-- The boundary that leancad builds for the recipe `s`, or its refusal. A recipe with a number that

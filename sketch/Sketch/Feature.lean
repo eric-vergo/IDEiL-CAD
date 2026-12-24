@@ -1,0 +1,241 @@
+/-
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+-/
+import LeanKernel.Cutting
+import LeanKernel.Planes
+import Sketch.Place
+import Sketch.Profile
+
+/-!
+# A sketch as the input of a feature
+
+A sketch lies in a plane of space, given by a frame (`LeanKernel.FaceFrame`): the point `(x, y)` of
+the sketch is at `o + x i + y j`. This module makes solids and cutting surfaces of it, for the steps
+of a part:
+
+```
+def oring : Res Solid := feature do plan.revolve (.line "axis") (plane := .xz)
+def slab : Res Solid := feature do plan.extrude 0 5 (plane := .offset .xy 3)
+def turned : Res Bodies := feature do (← cube).split (← cut.revolveCutter .y (plane := .xz))
+```
+
+* `Sketch.extrude` carries the regions of the sketch along the normal of the plane, between two
+  heights on any side of it.
+* `Sketch.revolve` turns them about a line of the sketch, all the way round or by an angle.
+* `Sketch.extrudeCutter` and `Sketch.revolveCutter` make of its outlines, or of one open chain, what
+  bodies are split by (`LeanKernel.Cutter`).
+
+A sketch with freedom left is taken with the places as they are written (`Sketch.settle`), and the
+solid has a remark that says so (`LeanKernel.Note.remarks`).
+
+Everything is exact. A revolution needs the length of the direction of its axis; where that cannot
+be written within the budget of the sketch's numbers, it is refused. So is a profile that reaches to
+both sides of the axis. An angle that has no exact cosine and sine is rounded, and the solid is
+marked so (`LeanKernel.Solid.withMark`).
+
+## Main definitions
+
+* `Sketch.Axis`: the line that a sketch is revolved about.
+* `Sketch.extrude`, `Sketch.revolve`: the solids.
+* `Sketch.extrudeCutter`, `Sketch.revolveCutter`: the surfaces that split bodies.
+-/
+
+namespace Sketch
+
+open LeanKernel
+open LeanKernel.Solid (P2 Leg)
+open Exact
+
+/-- The line of a sketch that it is revolved about. It has a direction, which says which way a
+positive angle turns: right-handed about it. -/
+inductive Axis where
+  /-- The `x` axis of the sketch. -/
+  | x
+  /-- The `y` axis of the sketch. -/
+  | y
+  /-- The segment or line of the sketch with this name, from its first point to its second. -/
+  | line (name : String)
+deriving Repr, Inhabited, DecidableEq
+
+/-- A refusal of the sketcher as one of leancad. -/
+def Refusal.toKernel (r : Refusal) : LeanKernel.Refusal where
+  kind := match r.kind with
+    | .notConstructible | .tooLarge => .unsupported
+    | .notExact => .noRoot
+    | .fault => .contradicted
+    | _ => .invalid
+  why := r.message
+
+/-- What the sketcher gives, as a result of leancad. -/
+def toRes {α : Type} (r : Except Refusal α) : Res α := r.mapError (·.toKernel)
+
+/-- The solution that a feature takes of a sketch, with what its reader should know: that the sketch
+has freedom left and its places are taken. -/
+def drawn (s : Sketch) : Res (Solution × List String) :=
+  match s.solve with
+  | .ok sol => .ok (sol, [])
+  | .error r =>
+    if r.kind != .underDetermined then .error r.toKernel else do
+    let sol ← toRes s.settle
+    let left := if r.freedom ≤ 0 then "has freedom left" else
+      s!"has {r.freedom} {if r.freedom == 1 then "degree" else "degrees"} of freedom left"
+    return (sol, [s!"A sketch of this part {left}: its places as drawn are taken."])
+
+/-- An axis as a point of it and its direction, not of length one. -/
+def Solution.axis (sol : Solution) : Axis → Except Refusal (P2 × P2)
+  | .x => .ok ((0, 0), (1, 0))
+  | .y => .ok ((0, 0), (0, 1))
+  | .line name => do
+    let s := sol.sketch
+    let ends := s.entities.filterMap fun e => if e.name == name then e.ends? else none
+    match ends with
+    | [(a, b)] =>
+      let some p := sol.values.point? a | throw (Chain.refuse s!"{name} has no place")
+      let some q := sol.values.point? b | throw (Chain.refuse s!"{name} has no place")
+      return (p, sub q p)
+    | [] =>
+      let there := (s.entities.filter (·.ends?.isSome)).map Entity.name
+      throw (Chain.refuse s!"no segment or line of the sketch has the name {name} \
+        {if there.isEmpty then "(it has none)" else s!"(they are {", ".intercalate there})"}")
+    | _ => throw (Chain.refuse s!"{ends.length} segments or lines have the name {name}")
+
+/-- A chain with each of its points moved by `f`, which keeps left and right. -/
+def Chain.mapped (o : Chain) (f : P2 → P2) : Chain :=
+  { o with
+    start := f o.start
+    legs := o.legs.map fun
+      | .to p => .to (f p)
+      | .arc c ccw p => .arc (f c) ccw (f p)
+      | .bend p w q => .bend (f p) w (f q) }
+
+/-- Chains beside an axis, for a revolution about it: their points as `(ρ, z)`, the distance from
+the axis and the place along it. -/
+structure Beside where
+  /-- The chains, with `ρ ≥ 0`. -/
+  chains : List Chain
+  /-- The frame of the axis: `(ρ, z)` is at `o + ρ i + z k`. -/
+  frame : FaceFrame
+  /-- Whether the axis of the frame runs against the axis that was given. -/
+  turned : Bool
+
+/-- The chains `l` of a solved sketch in the plane `plane` beside the axis `axis`. They have to lie
+on one side of it. The frame has the chains to the right of its axis, so it runs against the axis
+given where they are to the left of that. -/
+def Solution.beside (sol : Solution) (l : List Chain) (axis : Axis) (plane : FaceFrame) :
+    Except Refusal Beside := do
+  let (p, d) ← sol.axis axis
+  let unwritten : Refusal := {
+    kind := .notExact
+    message := s!"sketch profile: the direction of the axis is ({d.1}, {d.2}), whose length is not \
+      written exactly within the budget of {sol.budget.terms} terms, roots {sol.budget.depth} deep \
+      and {sol.budget.checked} independent roots; turn about a line whose length is a simpler \
+      number" }
+  let small := fun (l : List Surd) =>
+    l.all sol.budget.admits && rootCount l ≤ sol.budget.checked
+  let d2 := norm2 d
+  unless small [d2] do throw unwritten
+  let some len := sqrt? d2 | throw unwritten
+  unless small [len] && !len.isZero do throw unwritten
+  let u := scale (1 / len) d
+  let numbers := fun (o : Chain) => o.pieces.flatMap fun q =>
+    [q.a.1, q.a.2] ++ (q.arc?.map fun (c, _) => [c.1, c.2]).getD []
+  unless small ([p.1, p.2, u.1, u.2] ++ l.flatMap numbers) do
+    throw { kind := .tooLarge, message := "sketch profile: the places of the outline and of the \
+      axis are written with too many independent square roots together to be turned exactly" }
+  let along := fun (o : Chain) => o.mapped fun x =>
+    let w := sub x p
+    (cross w u, dot w u)
+  let l := l.map along
+  -- a point off the axis says on which side the first chain is
+  let off := l.flatMap fun o =>
+    let starts := o.start :: o.legs.map Leg.stop
+    starts ++ (starts.zip o.legs).map fun (a, leg) => Leg.inside a leg
+  let turned := match off.find? fun x => !x.1.isZero with
+    | some x => x.1.sign < 0
+    | none => false
+  let l := if turned then l.map (·.mapped fun x => (-x.1, -x.2)) else l
+  if let some o := l.find? (·.passesLeft) then
+    throw (Chain.refuse s!"the profile is on both sides of the axis it is turned about, at \
+      {namesOf sol.sketch o.entities}; it has to lie on one side, and may touch the axis")
+  let u := if turned then scale (-1) u else u
+  return { chains := l, frame := plane.axis p u, turned }
+
+/-- The regions of a sketch in the plane `plane`, carried along its normal from the height `lo` to
+the height `hi`. The heights are given in either order, and one below zero is on the other side of
+the plane. The face over each edge of the sketch has the name of the edge. The end that the normal
+points out of is the `top`, and the other is the `bottom`. -/
+def extrude (s : Sketch) (lo hi : Surd) (plane : FaceFrame := .xy) : Res Solid :=
+    Res.during "extrude" do
+  let (sol, remarks) ← s.drawn
+  let made := (← toRes (sol.extrude lo hi)).withRemarks remarks
+  if plane == .xy then return made else made.onFrame plane
+
+/-- The regions of a sketch in the plane `plane`, turned about the axis `axis` of the sketch by
+`degrees`, from the plane on: right-handed about the axis, or the other way where `degrees` is below
+zero. At 360 it is a full turn. The face over each edge of the sketch has the name of the edge. For
+less than a full turn the flat face in the plane of the sketch is the `start`, and the other one the
+`end`. -/
+def revolve (s : Sketch) (axis : Axis) (degrees : Rat := 360) (plane : FaceFrame := .xy) :
+    Res Solid := Res.during "revolve" do
+  if degrees == 0 || degrees > 360 || degrees < -360 then
+    refuse .invalid s!"a sketch turned by {degrees}°: the angle has to be above 0° and at most \
+      360°, or the same below 0° to turn the other way"
+  let (sol, remarks) ← s.drawn
+  let b ← toRes (do sol.beside (← sol.outlines) axis plane)
+  let whole ← solidOf (regions b.chains) fun o =>
+    match o.polygon? with
+    | some pts => .ok (Solid.revolved pts (o.names s))
+    | none => Solid.revolvedPath o.start o.legs (o.names s)
+  let whole := whole.withRemarks remarks
+  if degrees == 360 || degrees == -360 then return ← whole.onFrame b.frame
+  -- the angle about the axis of the frame, and the plane of the sketch at its lower end or its upper
+  let back := (degrees < 0) != b.turned
+  let a := Angle.ofDegrees (if degrees < 0 then -degrees else degrees)
+  let part := (whole.sectorBy a).withSides
+    [(.plane (vec 0 (-1) 0) 0, [if back then "end" else "start"]),
+      (.plane (vec (-a.sin) a.cos 0) 0, [if back then "start" else "end"])]
+  if !back then return ← part.onFrame b.frame
+  let f := b.frame
+  part.onFrame { f with i := f.i.smul a.cos - f.j.smul a.sin, j := f.i.smul a.sin + f.j.smul a.cos }
+
+/-- What bodies are split by for the chains `l` of a solved sketch: the regions of its outlines, or its
+one open chain. `make` gives it for one chain. An open chain with anything beside it is refused. -/
+def Solution.cutter (sol : Solution) (l : List Chain) (remarks : List String)
+    (make : Chain → Cutter) : Except Refusal Cutter := do
+  match l with
+  | [o] => return { make o with
+      solidFor := fun b => do return (← (make o).solidFor b).withRemarks remarks }
+  | l =>
+    if let some o := l.find? (!·.closed) then
+      throw (Chain.refuse s!"{namesOf sol.sketch o.entities} do not close, and there is more in \
+        the sketch: a cutting surface is one open chain, or outlines that are all closed; mark \
+        what is not part of it as construction")
+    let l := regions l
+    return { solidFor := fun b => do
+      return (← solidOf l fun o => (make o).solidFor b).withRemarks remarks }
+
+/-- What a sketch in the plane `plane` cuts when it is carried straight through all the bodies, both
+ways along the normal. The inside of closed outlines is what they enclose. The inside of an open
+chain is to the left of it, as its first edge is drawn, and the chain is carried on straight at its
+ends (`LeanKernel.Cutter.extruded`). -/
+def extrudeCutter (s : Sketch) (plane : FaceFrame := .xy) : Res Cutter :=
+    Res.during "extrude" do
+  let (sol, remarks) ← s.drawn
+  plane.check
+  toRes (do sol.cutter (← sol.chains) remarks fun o =>
+    .extruded o.start o.legs plane.o plane.i plane.j (o.names s))
+
+/-- What a sketch in the plane `plane` cuts when it is turned all the way round about the axis `axis`
+of the sketch. The inside of closed outlines is what they enclose. The inside of an open chain is to
+the left of it, as its first edge is drawn, and the chain is carried on straight at its ends, up to
+the axis on that side (`LeanKernel.Cutter.revolved`). -/
+def revolveCutter (s : Sketch) (axis : Axis) (plane : FaceFrame := .xy) : Res Cutter :=
+    Res.during "revolve" do
+  let (sol, remarks) ← s.drawn
+  plane.check
+  let b ← toRes (do sol.beside (← sol.chains) axis plane)
+  toRes <| sol.cutter b.chains remarks fun o =>
+    .revolved o.start o.legs b.frame.o b.frame.k (o.names s)
+
+end Sketch
