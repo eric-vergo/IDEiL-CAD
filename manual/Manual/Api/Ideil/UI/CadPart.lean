@@ -32,6 +32,10 @@ tag := "api-Ideil.UI.CadPart-types"
 
 {apiDecl Ideil.UI.Cad.EdgePart}
 
+{apiDecl Ideil.UI.Cad.BodyShown}
+
+{apiDecl Ideil.UI.Cad.BodyPart}
+
 {apiDecl Ideil.UI.Cad.Part}
 
 {apiDecl Ideil.UI.Cad.PickIndex}
@@ -44,5 +48,13 @@ tag := "api-Ideil.UI.CadPart-defs"
 %%%
 
 {apiDecl Ideil.UI.Cad.Shape.hasTriangles}
+
+{apiDecl Ideil.UI.Cad.Shape.bodyShown}
+
+{apiDecl Ideil.UI.Cad.Shape.faceShown}
+
+{apiDecl Ideil.UI.Cad.Shape.edgeShown}
+
+{apiDecl Ideil.UI.Cad.Shape.bodyOf?}
 
 {apiDecl Ideil.UI.Cad.Shape.meshBytes}

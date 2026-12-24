@@ -30,6 +30,8 @@ tag := "api-Ideil.UI.CadLayoutState-types"
 
 {apiDecl Ideil.UI.CadLayout.Kept}
 
+{apiDecl Ideil.UI.CadLayout.Tree}
+
 {apiDecl Ideil.UI.CadLayout}
 
 # Definitions

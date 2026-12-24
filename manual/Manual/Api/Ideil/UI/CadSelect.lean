@@ -49,6 +49,8 @@ tag := "api-Ideil.UI.CadSelect-defs"
 
 {apiDecl Ideil.UI.Cad.Shape.faceMiddle}
 
+{apiDecl Ideil.UI.Cad.Shape.bodyName}
+
 {apiDecl Ideil.UI.Cad.FacePart.names}
 
 {apiDecl Ideil.UI.Cad.Shape.faceRef?}
