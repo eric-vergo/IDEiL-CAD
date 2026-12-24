@@ -354,7 +354,7 @@ def termOf (st : Command.State) (what text : String) : W Syntax := do
   if afterBlank text 0 != (rangeOf? stx).elim 0 (·.1) ||
       (slice text ((rangeOf? stx).elim 0 (·.2)) text.utf8ByteSize).any (!·.isWhitespace) then
     return ← bad "a value has no comment in it"
-  if (stx.find? fun s => s.isOfKind ``Term.nestedAction || s.isOfKind ``Term.syntheticHole ||
+  if (stx.find? fun s => s.isOfKind ``Term.syntheticHole ||
       s.isOfKind ``Term.sorry || s.isOfKind ``Term.cdot).isSome then
     return ← bad s!"{text} is not a value of its own"
   return stx
@@ -592,13 +592,13 @@ partial def identsOf (s : Syntax) (inNamed : Bool := false) :
     match rangeOf? s with
     | some (a, b) => #[(raw.toString, a, b, inNamed)]
     | none => #[]
-  | .atom _ v =>
-    -- (a quoted name)
-    match rangeOf? s with
-    | some (a, b) => if v.startsWith "`" then #[(v, a, b, false)] else #[]
-    | none => #[]
+  | .atom .. => #[]
   | .node _ k args =>
-    args.zipIdx.flatMap fun (x, i) => identsOf x (k == ``Term.namedArgument && i == 1)
+    if k == nameLitKind then
+      match rangeOf? s, args[0]? with
+      | some (a, b), some (Lean.Syntax.atom _ v) => #[(v, a, b, false)]
+      | _, _ => #[]
+    else args.zipIdx.flatMap fun (x, i) => identsOf x (k == ``Term.namedArgument && i == 1)
   | .missing => #[]
 
 /-- The parts of a written name with the byte at which each starts. -/
@@ -651,12 +651,17 @@ def faceTexts (short : String) : W (Array Ref × Array Nat) := do
             (rangeOf? ((args[0]?).getD .missing)).any fun (_, b) => ends.contains b
           args.attach.flatMap fun ⟨x, _⟩ => go x kernel
       | _ => #[]
+    let read := (termsIn c.tree).map (·.1)
+    let declares := c.stx.isOfKind ``Command.declaration || c.stx.isOfKind ``Command.in
     for (a, t, kernel) in go c.stx false do
       for k in featuresIn short t do
         -- (a literal that is not written as it reads, with an escape or a prefix, is not followed)
         let start := a + 1 + k
         if kernel && slice f.src a (a + 1 + t.utf8ByteSize) == "\"" ++ t then
           out := out.push { at_, start, stop := start + size : Ref }
+        else if declares && !read.contains a then
+          throw s!"line {f.line a} has the name {short} in a text that Lean did not read, so it is \
+            left to the text"
         else elsewhere := elsewhere.push (f.line a)
   return (out, elsewhere)
 
@@ -737,6 +742,18 @@ def noComment (a b : Nat) : W Unit := do
   if ["--", "/-"].any fun c => (t.splitOn c).length > 1 then
     throw s!"there is a comment in what would be replaced at line {f.line a}, so it is left to the \
       text"
+
+/-- The value of the argument `a` at `st`, with its text. A feature of the file that is a result
+stands there with an arrow, as in `(← base).split (← lid)`. -/
+def valueOf (st : Command.State) (a : MakeArg) : W (Syntax × String) := do
+  let new ← termOf st a.param a.text
+  let e := unparen new
+  if e.isIdent then
+    if let (n, []) :: _ := meanings st e.getId then
+      if (gives? (← read).env n).any (·.lifted) then
+        let text := s!"← {shortName st n}"
+        return (← termOf st a.param text, text)
+  return (new, a.text)
 
 /-- The edits that make the term `old` of the file the term `new`, written `text`: where both call
 the same function, only the arguments that differ change. -/
@@ -826,7 +843,7 @@ def argEdits (st : Command.State) (call : Syntax) (decl : Name) (method : Bool)
     if let some g := old? then
       if [← textOf g.value, ← textOf (unparen g.value)].contains a.text.trimAscii.toString then
         unless a.dflt && g.named do continue
-    let new ← termOf st a.param a.text
+    let (new, text) ← valueOf st a
     match old? with
     | some g =>
       if a.dflt && g.named then
@@ -837,18 +854,18 @@ def argEdits (st : Command.State) (call : Syntax) (decl : Name) (method : Bool)
         let from_ := if (slice f.src before x).contains '\n' then x else before
         out := out.push ⟨from_, y, ""⟩
       else
-        let es ← termEdits g.value new a.text
+        let es ← termEdits g.value new text
         -- (after `:=` a value needs no brackets)
         out := out ++ if !g.named then es else es.map fun e =>
           if some (e.start, e.stop) != rangeOf? g.value then e
-          else { e with new := a.text.trimAscii.toString }
+          else { e with new := text.trimAscii.toString }
     | none =>
       if a.dflt then continue
       if !a.named && !names && params[places]? == some p then
-        added := added ++ " " ++ argument new a.text
+        added := added ++ " " ++ argument new text
         places := places + 1
       else
-        added := added ++ s!" ({a.param} := {a.text.trimAscii})"
+        added := added ++ s!" ({a.param} := {text.trimAscii})"
         names := true
   unless added.isEmpty do
     if endsOpen call then
@@ -867,12 +884,12 @@ def callText (st : Command.State) (fn : String) (decl : Name) (method : Bool)
   for a in args do
     let p := a.param.toName
     unless params.contains p do throw s!"{decl} has no parameter {a.param}"
-    let t ← termOf st a.param a.text
+    let (t, text) ← valueOf st a
     if a.dflt then continue
     if !a.named && params[next]? == some p then
-      out := out ++ " " ++ argument t a.text
+      out := out ++ " " ++ argument t text
       next := next + 1
-    else out := out ++ s!" ({a.param} := {a.text.trimAscii})"; next := params.size
+    else out := out ++ s!" ({a.param} := {text.trimAscii})"; next := params.size
   return out
 
 /-- How the feature `n` stands in an operation: with an arrow when it is a result. -/
@@ -898,8 +915,12 @@ def valueText (st : Command.State) (m : Make) (call : String) : W String := do
 def belowText (n : Name) : String :=
   s!"{lastPart n} stands below this place in the file, so it cannot be used here"
 
-/-- Refuses a request that does not hang together, and a feature that stands below the command
-number `k` or in it. -/
+/-- What the refusals say of an operation on one solid, given the part `n` of several bodies. -/
+def severalText (n : Name) : String :=
+  s!"{lastPart n} has several bodies, and this works on one: pick a feature that is one solid"
+
+/-- Refuses a request that does not hang together, a part of several bodies with a sign, and a
+feature that stands below the command number `k` or in it. -/
 def checkMake (m : Make) (k : Nat) : W Unit := do
   let f ← read
   unless ["", "∪", "\\", "∩"].contains m.sign do throw s!"{m.sign} is no sign between solids"
@@ -909,7 +930,8 @@ def checkMake (m : Make) (k : Nat) : W Unit := do
   for n in [m.input, m.other] do
     if n.isEmpty then continue
     let n := n.toName
-    if (gives? f.env n).isNone then throw s!"{lastPart n} is not a solid of this file"
+    let some g := gives? f.env n | throw s!"{lastPart n} is not a solid of this file"
+    if !m.sign.isEmpty && (g == .bodies || g == .bodiesResult) then throw (severalText n)
     if let some i := f.commandOf? n then
       if i ≥ k then throw (belowText n)
 
@@ -962,14 +984,23 @@ def swapEdit (st : Command.State) (o : Operand) (new : Name) (gives : Gives) : W
   let short := shortName st new
   return ⟨a, b, if gives.lifted then s!"(← {short})" else short⟩
 
-/-- The places where the feature `ft` takes the feature `n`, when it takes it there and nowhere
-else. -/
+/-- The features that the term `s` of the command `c` names as a whole or in its parts. -/
+partial def operandsIn (f : File) (c : Cmd) (s : Syntax) : Array Operand :=
+  match operand? f c s with
+  | some o => #[o]
+  | none => s.getArgs.flatMap (operandsIn f c)
+
+/-- The places where the feature `ft` takes the feature `n`: as what it changes, and in the
+arguments of its call. Refused when it names `n` anywhere else. -/
 def operandsOf (ft : Feat) (n : Name) : W (Array Operand) := do
   let f ← read
   let own : String :=
     s!"{f.words ft.at_} uses {lastPart n} in code of its own, so it is left to the text"
   let some b := ft.body? | throw own
-  let os := (#[b.instead?, b.input?, b.other?].filterMap id).filter (·.decl == n)
+  let inCall := match b.call? with
+    | some call => if call.isIdent then #[] else operandsIn f ft.cmd call[1]
+    | none => #[]
+  let os := ((#[b.instead?, b.input?, b.other?].filterMap id) ++ inCall).filter (·.decl == n)
   let refs := (← refsOf n).filter (·.at_ == ft.at_)
   let through := (os.filterMap fun o => (rangeOf? o.ident).map (·.2))
   unless !os.isEmpty && refs.all fun r => through.contains r.stop do
@@ -1106,8 +1137,11 @@ def insert (m : Make) (name after : String) (follow : Follow) : W Answer := do
   -- those that take it as their input, and `#cad`
   let changes := !m.input.isEmpty && (after.isEmpty || m.input == after)
   let input := m.input.toName
-  let users ← if !changes then pure #[] else
-    (← usersOf input).filterM fun i => return i > k && (f.cmds[i]?).any isFeature
+  -- (one that only names a face of it stays as it is: the face keeps its name)
+  let refs ← if changes then refsOf input else pure #[]
+  if changes then refuseUnread input refs
+  let users := (refs.map (·.at_)).toList.eraseDups.toArray.filter fun i =>
+    i > k && (f.cmds[i]?).any isFeature
   let users ← match follow with
     | .none => pure #[]
     | .all => pure users
@@ -1308,6 +1342,10 @@ def suppress (n : Name) (off : Bool) : W Answer := do
       throw "this version of leancad cannot switch a feature off"
     let some o := b.input? | throw s!"{short} changes no other feature, so nothing would be left"
     unless ft.gives.lifted do throw s!"{short} is no result, so it is left to the text"
+    let one (g : Gives) : Bool := g == .solid || g == .result
+    if (gives? f.env o.decl).any (one · != one ft.gives) then
+      throw s!"{short} makes several bodies of {lastPart o.decl}, which is one, so the steps \
+        after it could not go on without it"
     let st ← scopeAt ft.at_ f.env
     let short' := shortName st o.decl
     let given := if o.lifted then short' else s!"(.ok {short'})"

@@ -26,22 +26,26 @@ expect cadrows ~ *bore (open)
 menu View Fold All
 expect cadrows !~ (open)
 # a click on a face: its row, which stays closed
-mouse click 950 520
-expect 30000 cadlit !~ none
+mouse click @tile:editor2 by 0 90
+expect 30000 cadlit !~ bore
+expect cadlit ~ faces=1
 expect cadrows !~ (open)
 wait 600
 shot cad_tree_face.png
+# a click beside the part: nothing is selected
+mouse click @tile:editor2 by 100 -100
+expect cadlit ~ faces=0
 # an edit in the row of the plate
 mouse click @row:base
 expect cadrows ~ *base (open): block
 key End
-key BackSpace
-key BackSpace
-key BackSpace
-key BackSpace
-key BackSpace
-key BackSpace
-key BackSpace
+key BS
+key BS
+key BS
+key BS
+key BS
+key BS
+key BS
 type 1))
 expect cadrows ~ base (open): block 4 × 2 × 1/2 | out of date
 expect 240000 cadrows ~ base (open): block 4 × 2 × 1 | built

@@ -19,7 +19,7 @@ tag := "api-Ideil.UI.State.Fold"
 shortTitle := "UI.State.Fold"
 %%%
 
-*Layer:* {ref "api-layer-ui"}[UI]
+*Layer:* {ref "api-layer-ui"}[UI] · *Architecture:* {ref "arch-ui-views"}[Layout and Cell Views]
 
 {apiModule Ideil.UI.State.Fold}
 

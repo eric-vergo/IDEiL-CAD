@@ -69,7 +69,7 @@ namespace RunCadLayout
 /-- `View: CAD Layout`. -/
 def switch (s : State) : State × Array Cmd :=
   if let some k := s.cadLayout.kept? then
-    let s := s.leaveCadLayout.keepRows fun d => k.rows.contains d.uid
+    let s := s.leaveCadLayout.keepRows k
     (s.clampScroll.ensureVisible.withMessage "CAD layout off", #[.docSwitched, .redraw])
   else if s.pxGeom.isNone then
     s.say "The CAD layout needs the window of IDEiL: the terminal shows no 3D picture"

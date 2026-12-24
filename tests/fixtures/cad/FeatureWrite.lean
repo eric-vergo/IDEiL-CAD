@@ -30,23 +30,30 @@ def feature (x : Res α) (name : String := by exact toString decl_name%) : Res �
   if name.isEmpty then x else x
 @[macro_inline] def suppressed (input : Res α) (_x : Res α) : Res α := input
 inductive EdgePick where
-  | edge (a b : String) (nth : Nat := 0) (count : Nat := 1)
+  | edge (a b : String) (nth : Nat := 0) (count : Nat := 1) (ends : List String := [])
+  | around (a : String) (count : Nat)
 structure Bodies where
   list : List (String × Solid)
-def Bodies.on (b : Bodies) (_ : String) (_ : Solid → Res Solid) : Res Bodies := .ok b
-def Bodies.split (b : Bodies) (x : Solid) : Res Bodies := .ok ⟨(\"\", x) :: b.list⟩
+structure Cutter where
+  solidFor : Option Box → Res Solid
+instance : Coe Solid Cutter := ⟨fun s => ⟨fun _ => .ok s⟩⟩
+def Bodies.on (b : Bodies) (_t : String) (_change : Solid → Res Solid) : Res Bodies := .ok b
+def Bodies.split (b : Bodies) (tool : Cutter) (only : List String := []) : Res Bodies :=
+  if only.isEmpty then .ok ⟨b.list ++ (tool.solidFor none).toOption.toList.map ((\"\", ·))⟩ else .ok b
 namespace Solid
-def filletedOn (s : Solid) (_ : List EdgePick) (_ : Surd) (_count : Nat := 1) : Res Solid := .ok s
-def split (s : Solid) (x : Solid) : Res Bodies := .ok ⟨[(\"\", s)]⟩
+def filletedOn (s : Solid) (_edges : List EdgePick) (_r : Surd) : Res Solid := .ok s
+def split (s : Solid) (tool : Cutter) : Res Bodies := Bodies.split ⟨[(\"\", s)]⟩ tool
 end Solid
 end LeanKernel
 "
 
-/-- The state after the commands of `src`, read in `env`. -/
+/-- The state after the commands of `src`, read in `env` in place of what its header imports. -/
 def process (env : Environment) (src : String) : IO Command.State := do
   let opts : Options := ({} : Options).setBool `cad.evaluate false
   let st := { Command.mkState env {} opts with infoState.enabled := true }
-  return (← IO.processCommands (Parser.mkInputContext src "<part>") {} st).commandState
+  let input := Parser.mkInputContext src "<part>"
+  let (_, start, _) ← Parser.parseHeader input
+  return (← IO.processCommands input start st).commandState
 
 /-- The errors in `st`. -/
 def errorsOf (st : Command.State) : IO (Array String) := do
@@ -139,7 +146,7 @@ def base : Res Solid := .ok (block (vec 0 0 0) (vec 4 2 1)) -- the base
 -- about the hole
 def drilled : Res Solid := do return (← base) \\ cylinder (vec 1 1 (-1)) (vec 1 /- y -/ 1 2) (1 / 4)
 
-/-- About the base. -/
+/-- `has` is about the base. -/
 theorem has : ∃ s, base = .ok s := ⟨_, rfl⟩
 
 #cad drilled
@@ -147,7 +154,7 @@ theorem has : ∃ s, base = .ok s := ⟨_, rfl⟩
 
 /-- A text as a person writes it: in a namespace, over several lines, with named arguments, code of
 its own, and a solid without `Res`. -/
-def byHand : String := "import_words
+def byHand : String := "import CadView -- the parts
 
 namespace Shop
 open LeanKernel
@@ -179,8 +186,7 @@ def own : Res Solid := do
 end Shop
 
 #cad Shop.bored
-".replace "import_words\n\n" ""
-
+"
 /-! ### Each change -/
 
 run_cmd do
@@ -275,7 +281,7 @@ run_cmd do
   gives env "a name of a solid without Res" byHand (.rename "Shop.plate" "slab")
     (put byHand "plate" "slab")
   refuses env "a feature that code of its own uses" byHand (.delete "Shop.bored" true) "code of its own"
-  refuses env "a feature that a function uses" byHand (.delete "Shop.plate" false) "two (line 16)"
+  refuses env "a feature that a function uses" byHand (.delete "Shop.plate" false) "two (line 18)"
   -- what Lean does not read, and what it does not resolve
   let bad := part ++ "\ndef x := base +\n"
   for e in [.rename "base" "b", .delete "drilled" false, .change "base" (block "vec 0 0 0" "vec 1 1 1")]
@@ -322,13 +328,51 @@ def said := \"cube.top\"
   gives env "a step out of the middle" t (.delete "eased" true)
     (put (put t "\n\ndef eased : Res Solid := feature do\n  -- the edge\n  (← cube).filletedOn \
       [.edge \"cube.top\" \"cube.left\"] (1 / 4)" "") "(← eased)" "(← cube)")
-  let tool := if env.contains `LeanKernel.Cutter then "tool" else "x"
   let split : Make :=
     { op := "split", stem := "split", decl := "LeanKernel.Bodies.split", sign := ""
-      input := "halves", other := "", method := true, args := #[arg tool "ball (vec 1 1 1) 1"] }
+      input := "halves", other := "", method := true, args := #[arg "tool" "ball (vec 1 1 1) 1"] }
   gives env "a method as the last step" t (.insert split "" "" .one)
     (put (put t "(ball (vec 0 0 0) 1)" "(ball (vec 0 0 0) 1)\n\ndef split1 : Res Bodies := feature do \
       (← halves).split (ball (vec 1 1 1) 1)") "#cad halves" "#cad split1")
+  -- a feature as the tool of another
+  let two := put t "\n#cad halves" "
+def lid : Res Solid := feature do return ball (vec 0 0 0) 1
+
+def core2 : Res Bodies := feature do (← halves).split (← lid) (only := [\"halves.inside\"])
+
+def eased2 : Res Bodies := feature do
+  (← core2).on \"halves.inside.core2.outside\" fun s => s.filletedOn [.around \"lid.wall\" 1] 1
+
+#cad halves"
+  gives env "a feature as an argument" two (.insert { split with args := #[arg "tool" "lid"] } "" "" .none)
+    (put two "\"lid.wall\" 1] 1" "\"lid.wall\" 1] 1\n\ndef split1 : Res Bodies := feature do (← \
+      halves).split (← lid)")
+  gives env "a tool that is changed" two (.insert (cylinder "vec 0 0 0" "vec 1 0 0" "1" "∪" "lid") "bolt"
+      "lid" .one)
+    (put (put two "ball (vec 0 0 0) 1\n\ndef core2" "ball (vec 0 0 0) 1\n\ndef bolt : Res Solid := \
+      feature do return (← lid) ∪ cylinder (vec 0 0 0) (vec 1 0 0) 1\n\ndef core2") "(← lid)" "(← bolt)"
+      |> fun t => put t "return (← bolt)" "return (← lid)")
+  gives env "a name inside the names of bodies" two (.rename "core2" "middle")
+    (put two "core2" "middle")
+  gives env "a name at the start of the names of bodies" two (.rename "halves" "parts")
+    (put two "halves" "parts")
+  gives env "nothing, of a tool and an argument with a name" two (.change "core2" { split with
+    args := #[arg "tool" "(← lid)", arg "only" "[\"halves.inside\"]" (named := true)] }) two
+  gives env "an argument that goes" two (.change "core2" { split with
+    args := #[arg "tool" "lid", arg "only" "[]" (dflt := true) (named := true)] })
+    (put two " (only := [\"halves.inside\"])" "")
+  let on : Make :=
+    { split with op := "on", decl := "LeanKernel.Bodies.on", input := "core2"
+                 args := #[arg "_t" "\"a\"", arg "_change" "fun s => .ok (·)"] }
+  refuses env "a dot of a function" two (.change "eased2" on) "of its own"
+  refuses env "a solid joined to several bodies" two (.insert
+    (cylinder "vec 0 0 0" "vec 1 0 0" "1" "∪" "halves") "" "" .none) "has several bodies"
+  refuses env "a split of one solid off" two (.suppress "halves" true) "makes several bodies"
+  gives env "a split of several bodies off" two (.suppress "core2" true)
+    (put two "core2 : Res Bodies := " "core2 : Res Bodies := suppressed halves <| ")
+  refuses env "a name of a face in a definition with an error"
+    (two ++ "\ndef x : Res Solid := missing [.edge \"lid.wall\" \"cube.top\"]\n") (.rename "lid" "b")
+    "line 24"
   -- the names of bodies
   unless featuresIn "core" "top.outside.core.inside" == [12] && featuresIn "top" "cube.top" == [] &&
       featuresIn "hole" "hole.3.wall" == [0] && featuresIn "base" "base" == [] do
@@ -361,7 +405,7 @@ def randomEdit (names : Array String) (n : Nat) : StateT StdGen CommandElabM Fea
 run_cmd do
   let env ← wordsEnv
   let start := part ++ "\n-- the end, without a last line break"
-  let marks := ["/-! A part — « ∀ » -/", "/-- About the base. -/", "-- about the hole",
+  let marks := ["/-! A part — « ∀ » -/", "/-- `has` is about the base. -/", "-- about the hole",
     "-- the end, without a last line break"]
   let mut done := 0
   let mut kinds : Array String := #[]

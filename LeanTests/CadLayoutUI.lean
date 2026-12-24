@@ -79,7 +79,8 @@ def switching (check : Check) : IO Unit := do
       l + r == 500 && r ≥ SplitView.Part.editorMinW) ""
   let off := run1 on .cadLayout
   check "cad layout: off gives the ordinary window back exactly"
-    (ordinaryLook off == ordinaryLook s) s!"{ordinaryLook s}\n{ordinaryLook off}"
+    (ordinaryLook off == ordinaryLook s && off.buf.cur == s.buf.cur && !off.asRows)
+    s!"{ordinaryLook s}\n{ordinaryLook off} {repr off.buf.cur}"
   -- the same with a split, a panel and the second group focused
   let s := run1 (run1 (run1 s .problems) .splitEditor) .focusGroup2
   let back := run1 (run1 (run1 s .cadLayout) .toggleInfoview) .cadLayout
@@ -149,7 +150,7 @@ def ribbon (check : Check) : IO Unit := do
     (top.activeGroup == 0 && (top.otherCur?.map (reprStr ·.cad.camera.dir)) !=
       (solid.otherCur?.map (reprStr ·.cad.camera.dir))) ""
   -- the text's commands from the picture
-  let typed := PixelHitPath.typeIn on "x"
+  let typed := PixelHitPath.typeIn (run1 on .unfoldAll) "x"
   let undone := run1 (run1 typed .focusGroup2) .undo
   check "ribbon: undo acts on the text while the picture has the focus"
     (undone.cur.kind.isCad && (undone.otherCur?.map (·.buf.lines[0]!)) ==
@@ -197,6 +198,12 @@ def files (check : Check) : IO Unit := do
   let ask := run1 s .cadNewPart
   let query := match ask.overlay with | some (.quickPick q) => q.query | _ => ""
   check "new part: it asks for the name and offers a free one" (query == "Part1.lean") query
+  let empty := run1 { s with docs := s.docs.modify s.active fun d =>
+    { d with buf := (Buffer.ofString "import CadView\n\nopen LeanKernel Solid\n").setCursor ⟨3, 0⟩ }
+    } .cadLayout
+  let first := PixelHitPath.typeIn empty "def a := 1"
+  check "new part: the first command is typed where the caret is, in the open row"
+    (empty.asRows && first.buf.getLine 3 == "def a := 1") s!"{repr first.buf.lines}"
   let (made, cmds) := Command.run .cadNewPart
     { ask with overlay := none, pickAccepted? := some "bracket" }
   check "new part: a tab with the first lines, saved under the name, in the CAD layout"
