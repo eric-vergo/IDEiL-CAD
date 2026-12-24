@@ -14,8 +14,8 @@ what the user can see:
 
 * **selections**: a selection has each closed row whole or not at all, and the header of each row
   that it has a part of is marked before a key changes the text;
-* **edits with their own places**: Replace All, Replace in Files, a restored copy, a reverted hunk, a
-  code action and a rename change the text while the caret stands for a closed row. When the text
+* **edits with their own places**: Replace All, Replace in Files, a restored copy, a reverted hunk,
+  a code action and a rename change the text while the caret stands for a closed row. When the text
   did not change, no message says that it did, and no recovery copy is removed;
 * **signs**: what the header of a closed row, and the head line of a closed fold, say of the code
   that is hidden.
@@ -194,7 +194,8 @@ def placedEdits (check : Check) (c : State) : IO Unit := do
     let (doc, buf) ← Document.load a
     let st : State := { docs := #[(({ buf, doc } : EditorDoc)).withLang], cols := 160, rows := 40,
                         tree := FileTree.ofRoot root.toString "/" }
-    let shell ← shellDrive { st := (cmd st .toggleRows).1.selectRow 2 } #[.app (.command .findInFiles)]
+    let shell ← shellDrive { st := (cmd st .toggleRows).1.selectRow 2 }
+      #[.app (.command .findInFiles)]
     let shell ← shellDrive shell (ReplaceInFilesDialog.typing "block" ++ #[.key .enter {}])
     let shell ← ReplaceInFilesDialog.openConfirm shell false "ball"
     let shell ← shellDrive shell #[.key .enter {}]
@@ -281,7 +282,8 @@ def recoveryCopies (check : Check) : IO Unit := withTempDir fun tmp => do
       let file := tmp / s!"r{late}.lean"
       IO.FS.writeFile file src
       let (doc, buf) ← Document.load file
-      let st : State := { docs := #[(({ buf, doc } : EditorDoc)).withLang], cols := 160, rows := 40 }
+      let st : State := { docs := #[(({ buf, doc } : EditorDoc)).withLang],
+                          cols := 160, rows := 40 }
       let sh : Shell := { st := (cmd st .toggleRows).1.selectRow 2 }
       let copy ← SharedSettingsFolder.plant (rdir / "old")
         (← Ideil.Project.Recovery.canonicalOf file) root "def mine := 1\n" 9
@@ -326,7 +328,8 @@ def signs (check : Check) (c : State) : IO Unit := do
     s!"{words (said .busy (some 10))}"
   check "signs: with an engine that stopped, each row says so"
     ((words (said .stopped none)).all (· == "Lean stopped")) s!"{words (said .stopped none)}"
-  check "signs: a finished check of this text needs no word" ((words (said .ready none)).all (· == ""))
+  check "signs: a finished check of this text needs no word"
+    ((words (said .ready none)).all (· == ""))
     s!"{words (said .ready none)}"
   -- a fact that says `proved` without its text
   let proved : RowHeader := { state := "proved", tone := .proved }
