@@ -4,6 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.UI.View
 import Ideil.UI.Codicon
+import Ideil.UI.RunFold
 
 /-!
 # The marks of the gutter in pixels
@@ -42,9 +43,20 @@ def groupOps (st : State) (p : PxLayout) (l? : Option Layout := none) : Array Ch
     | none => p.cellPt p.tiles c r
   -- math preview: the rows of `viewRows` (a display block's rows have no marks)
   let rows := st.viewRows shownRows
+  -- the chevrons of the ranges that can be closed show while the pointer is over the gutter
+  let over := !st.asRows && st.hoverPt.any fun (x, y) =>
+    let (x0, y0) := ptAt l.gutter.x l.gutter.y
+    let (x1, y1) := ptAt l.text.x (l.gutter.y + l.gutter.h)
+    x0 ≤ x && x < x1 && y0 ≤ y && y < y1
   for r in [0:shownRows] do
     let some (line, part) := rows.rowAt r | break
     if part != .text then continue
+    if over || (st.folded && st.foldedAt line) then
+      if let some closed := st.chevron? line then
+        let (x, y) := ptAt (l.gutter.x + numW) (l.gutter.y + r)
+        out := out.push (.icon (if closed then Codicon.chevronRight else Codicon.chevronDown)
+          (x - min x 2) (y + (p.geom.cellH / 100 - min (p.geom.cellH / 100) 11) / 2) 11
+          st.theme.gutter.fg)
     let diags := st.diagsOnLine line
     let strong := diags.any (·.severity != .info)
     let isBulb := bulb == some line

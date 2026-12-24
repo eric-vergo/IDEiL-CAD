@@ -4,6 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.UI.CommandRows
 import Ideil.UI.DisplayMap
+import Std.Data.HashMap
 
 /-!
 # What a tab folds
@@ -119,10 +120,15 @@ structure Folding where
   rows : Array FoldRow := #[]
   /-- The screen rows of a header. -/
   headerRows : Nat := 1
+  /-- The names of closed rows whose lines an edit made part of another row (an open comment above
+  them). When the rows come back, they are closed again. -/
+  shut : Array String := #[]
+  /-- The cells of the text area, for the lines under a header. -/
+  cols : Nat := 80
   /-- What others say of the rows. -/
   facts : Array RowFact := #[]
-  /-- The caret position that stands for a closed row. A caret in a closed row that is not at this
-  position opens the row (`State.revealCaret`). -/
+  /-- The caret position that stands for a closed row. A caret in a hidden line that is not at this
+  position opens what hides the line (`State.revealCaret`). -/
   parked? : Option Pos := none
   /-- The display map of the hidden lines (`Folding.remap`). -/
   map : FoldMap := {}
@@ -146,12 +152,51 @@ def bandsOf (folds : Array (Nat × Nat)) : Array Band := Id.run do
     | none => out := out.push { first := head + 1, last, shown := false }
   return out
 
+/-- The fact of each row: the one with its key. Of several rows with one key, the `k`-th takes the
+`k`-th fact. -/
+def rowFacts (f : Folding) : Array (Option RowFact) := Id.run do
+  if f.facts.isEmpty then return Array.replicate f.rows.size none
+  let mut byKey : Std.HashMap String (List RowFact) := {}
+  for x in f.facts.reverse do byKey := byKey.insert x.key (x :: byKey.getD x.key [])
+  let mut out := Array.mkEmpty f.rows.size
+  for r in f.rows do
+    match byKey.getD r.key [] with
+    | x :: rest =>
+      out := out.push (if r.key.isEmpty then none else some x)
+      byKey := byKey.insert r.key rest
+    | [] => out := out.push none
+  return out
+
+/-- The lines of text `t`, cut between words, for `cols` cells. -/
+def wrap (t : String) (cols : Nat) : Array String := Id.run do
+  let cols := max cols 20
+  let mut out := #[]
+  for para in t.splitOn "\n" do
+    let mut line := ""
+    for w in para.splitOn " " do
+      if line.isEmpty then line := w
+      else if line.length + 1 + w.length ≤ cols then line := s!"{line} {w}"
+      else out := out.push line; line := w
+    unless line.isEmpty do out := out.push line
+  return out
+
+/-- The notes shown under the header of a row with the fact `x?`, one for each screen row: all of
+them when the row is open, and for a refusal also when it is closed. -/
+def notesOf (f : Folding) (r : FoldRow) (x? : Option RowFact) : Array String :=
+  match x? with
+  | none => #[]
+  | some x =>
+    if !r.isOpen && x.header.tone != .bad then #[] else
+    x.header.notes.flatMap (wrap · (f.cols - min f.cols 6))
+
 /-- `f` with its display map computed from what it hides. -/
 def remap (f : Folding) : Folding :=
-  { f with map := FoldMap.ofBands (if f.rowsOn then
-      f.rows.map fun r => { first := r.first, last := r.last, above := f.headerRows,
-                            shown := r.isOpen, below := r.blockRows }
-    else bandsOf f.folds) }
+  if !f.rowsOn then { f with map := FoldMap.ofBands (bandsOf f.folds) } else
+  let xs := f.rowFacts
+  { f with map := FoldMap.ofBands (f.rows.mapIdx fun i r =>
+      { first := r.first, last := r.last,
+        above := f.headerRows + (f.notesOf r (xs[i]?.getD none)).size,
+        shown := r.isOpen, below := r.blockRows }) }
 
 /-- The index of the row that holds line `l`. -/
 def rowIdx? (f : Folding) (l : Nat) : Option Nat := Id.run do
@@ -179,15 +224,20 @@ def moveFolds (folds : Array (Nat × Nat)) (d : LineDiff) (old new : Nat) :
 /-- The rows after an edit that `d` describes, for the text `lines` (`old` lines before it). A row
 is open when a line of it that did not change was on screen. A row of changed lines is open when
 the row where the edit starts was open. -/
-def moveRows (rows : Array FoldRow) (lines : Array String) (d : LineDiff) (old : Nat) : Array FoldRow :=
+def moveRows (rows : Array FoldRow) (lines : Array String) (d : LineDiff) (old : Nat)
+    (shut : Array String := #[]) : Array FoldRow × Array String := Id.run do
   let (fs, kept, tail) := CommandRows.rescan (rows.map (·.found)) old lines d
   let n := lines.size
   let stop := old - d.suf
   let newStop := n - d.suf
   let home := ((rows.filter (·.first ≤ d.pre)).back?).getD default
-  fs.mapIdx fun i f =>
-    if i < kept then { rows[i]! with found := f }
-    else if i + tail ≥ fs.size then { rows[rows.size + i - fs.size]! with found := f }
+  let mut shut := shut
+  let mut out : Array FoldRow := Array.mkEmpty fs.size
+  for h : i in [0:fs.size] do
+    let f := fs[i]
+    if i < kept then out := out.push { rows[i]! with found := f }
+    else if i + tail ≥ fs.size then
+      out := out.push { rows[rows.size + i - fs.size]! with found := f }
     else
       -- the unchanged lines `[a, b]` of the new row, as lines of the old text
       let meets (r : FoldRow) (a b : Nat) : Bool := a ≤ b && r.first ≤ b && a ≤ r.last
@@ -196,20 +246,30 @@ def moveRows (rows : Array FoldRow) (lines : Array String) (d : LineDiff) (old :
           (f.last ≥ newStop && meets r (max f.first newStop + stop - newStop)
             (f.last + stop - newStop)))
       let changed := f.first < newStop && d.pre ≤ f.last
-      { found := f,
-        isOpen := (from? (·.isOpen)).isSome || (changed && home.isOpen),
-        -- the block stays below the row that has its first line
-        blockRows := ((from? fun r => r.blockRows > 0 &&
-          (if r.first < d.pre then r.first == f.first
-           else r.first ≥ stop && r.first + newStop == f.first + stop)).map (·.blockRows)).getD 0 }
+      let isOpen := (from? (·.isOpen)).isSome || (changed && home.isOpen)
+      -- the block stays below the row that has its first line
+      let sameStart (r : FoldRow) : Bool := if r.first < d.pre then r.first == f.first
+        else r.first ≥ stop && r.first + newStop == f.first + stop
+      let blockRows := ((from? fun r => r.blockRows > 0 && sameStart r).map (·.blockRows)).getD 0
+      let row : FoldRow := { found := f, isOpen, blockRows }
+      if row.isOpen && shut.contains row.key then
+        shut := shut.erase row.key
+        out := out.push { row with isOpen := false }
+      else out := out.push row
+  -- the closed rows that are gone
+  let mid := out.extract kept (out.size - tail)
+  for r in rows.extract kept (rows.size - tail) do
+    if !r.isOpen && !r.key.isEmpty && !mid.any (·.key == r.key) then shut := shut.push r.key
+  return (out, shut)
 
 /-- `f` after the text changed from `old` to `new`. It costs nothing for a tab that folds
 nothing. -/
 def afterText (f : Folding) (old new : Array String) : Folding :=
   if f.isPlain || sameLines old new then f else
   let d := LineDiff.of old new
-  remap { f with folds := moveFolds f.folds d old.size new.size,
-                 rows := if f.rows.isEmpty then #[] else moveRows f.rows new d old.size }
+  let (rows, shut) := if f.rows.isEmpty then (#[], #[]) else
+    moveRows f.rows new d old.size f.shut
+  remap { f with folds := moveFolds f.folds d old.size new.size, rows, shut }
 
 /-- `f` with the rows of the text `lines`, all closed. -/
 def withRows (f : Folding) (lines : Array String) : Folding :=
@@ -227,15 +287,6 @@ def reveal (f : Folding) (l : Nat) : Folding :=
     | some i => f.modifyRow i ({ · with isOpen := true })
     | none => f
   else remap { f with folds := f.folds.filter fun (h, last) => !(h < l && l ≤ last) }
-
-/-- The fact for row `i`: the one with its key. Of several rows with one key, the `k`-th takes the
-`k`-th fact. -/
-def fact? (f : Folding) (i : Nat) : Option RowFact := do
-  let r ← f.rows[i]?
-  let key := r.key
-  if key.isEmpty || f.facts.isEmpty then none
-  let k := (f.rows.extract 0 i).foldl (fun n q => if q.key == key then n + 1 else n) 0
-  (f.facts.filter (·.key == key))[k]?
 
 end Folding
 

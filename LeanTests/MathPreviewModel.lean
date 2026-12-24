@@ -210,12 +210,13 @@ private def mapChecks (check : Check) : IO Unit := do
   -- ViewRows
   let v := ViewRows.build 10 5 100
   check "math preview: without folding the rows map to themselves"
-      (v.rows == #[(10, 0), (11, 0), (12, 0), (13, 0), (14, 0)] && v.rowOf? 12 == some 2 &&
+      (v.rows == #[(10, .text), (11, .text), (12, .text), (13, .text), (14, .text)] && v.rowOf? 12 == some 2 &&
         v.rowOf? 9 == none && v.rowOf? 15 == none) ""
   let v := ViewRows.build 0 6 4 (fun l => if l == 1 then 2 else 0)
   check "rows: two block rows below line 1"
-      (v.rows == #[(0, 0), (1, 0), (1, 1), (1, 2), (2, 0), (3, 0)] && v.rowOf? 2 == some 4)
-      s!"{v.rows}"
+      (v.rows == #[(0, .text), (1, .text), (1, .math 1), (1, .math 2), (2, .text), (3, .text)] &&
+        v.rowOf? 2 == some 4)
+      s!"{repr v.rows}"
   check "reveal: caret at either end, inside, selection, a diagnostic, the scroll"
     (spanRevealed sp ⟨0, sp.start⟩ none #[] && spanRevealed sp ⟨0, sp.stop⟩ none #[] &&
      !spanRevealed sp ⟨0, sp.stop + 1⟩ none #[] &&

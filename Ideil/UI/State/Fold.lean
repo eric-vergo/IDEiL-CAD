@@ -1,0 +1,194 @@
+/-
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+-/
+import Ideil.UI.State.Layout
+
+/-!
+# The caret in a tab that hides lines
+
+The rules for the caret and for the rows of the CAD layout (`Folding`):
+
+* A movement never stops in a hidden line, and it opens nothing. At a closed fold it goes to the
+  next line on screen, as in VS Code. At a closed row it stands for the row: it is **parked** on the
+  line that starts the command (`State.landed`).
+* Any other way into a hidden line opens what hides it (`State.revealCaret`): Find, Go to
+  Definition, the next problem, Go to Line, undo.
+* A parked caret changes no text. A key that would change it opens the row, and the user sees the
+  code first (`State.openParked`).
+
+`State.setRowMode` shows the tab as rows, or as the plain text of the same document.
+-/
+
+namespace Ideil.UI.State
+
+open Ideil.Core Ideil.Term
+
+/-- True if the active tab is a text tab shown as rows. -/
+def asRows (s : State) : Bool := s.cur.fold.rowsOn && s.cur.kind == .text
+
+/-- True if the caret is in a hidden line. -/
+def caretHidden (s : State) : Bool := s.folded && s.cur.fold.map.hides s.buf.cur.line
+
+/-- The index of the row that has the caret (the selected row), when the tab is shown as rows. -/
+def selectedRow? (s : State) : Option Nat :=
+  if s.asRows then s.cur.fold.rowIdx? s.buf.cur.line else none
+
+/-- `s` with the caret at `p`, which stands for its closed row there, and without a selection. -/
+def parkAt (s : State) (p : Pos) : State :=
+  let s := (s.setBuf (s.buf.setCursor p)).setAnchor none
+  s.modifyFold ({ · with parked? := some s.buf.cur })
+
+/-- The state after a movement of the caret from `before`. A caret in a hidden line goes to a place
+on screen, in the direction of the movement:
+
+* in a closed row, it stands for the row. With a selection (`extend`), it goes to the far end of the
+  row, so that the selection has the whole row;
+* in a closed fold, it goes to the start of the next line on screen, or to the end of the line
+  before the fold. -/
+def landed (s : State) (before : Pos) (extend : Bool := false) : State :=
+  if !s.caretHidden then s else
+  let f := s.cur.fold
+  let p := s.buf.cur
+  let endOf (l : Nat) : Pos := ⟨l, (s.buf.getLine l).length⟩
+  let put (p : Pos) : State := s.modifyDoc fun d => { d with buf := { d.buf with cursor := p } }
+  if f.rowsOn then
+    match (f.rowIdx? p.line).bind (f.rows[·]?) with
+    | none => s
+    | some r =>
+      let q : Pos := if !extend then ⟨r.found.head, min p.col (s.buf.getLine r.found.head).length⟩
+        else if before < p then endOf r.last else ⟨r.first, 0⟩
+      (put q).modifyFold ({ · with parked? := some q })
+  else
+    let owner := f.map.owner p.line
+    let next := f.map.next owner
+    if before < p && next < s.buf.lineCount then s.setBuf (s.buf.setCursor ⟨next, 0⟩)
+    else s.setBuf (s.buf.setCursor (endOf owner))
+
+/-- The line where Up or Down goes from line `l` when lines are hidden: that of the next owner on
+screen. It is `l` at the end of the document. -/
+def lineBeside (s : State) (l : Nat) (down : Bool) : Nat :=
+  let m := s.cur.fold.map
+  let o := m.owner l
+  if down then
+    let n := m.next o
+    if n < s.buf.lineCount then n else l
+  else
+    let r := m.groupRow o
+    if r == 0 then l else (m.atRow (r - 1)).1
+
+/-- The lines that Page Up and Page Down move when lines are hidden: as many as fill `page` rows of
+the document. -/
+def foldedPage (s : State) (down : Bool) (page : Nat) : Nat :=
+  let m := s.cur.fold.map
+  let l := s.buf.cur.line
+  let r := m.lineRow l
+  let t := if down then (m.atRow (min (r + page) (m.total s.buf.lineCount - 1))).1
+    else (m.atRow (r - page)).1
+  max 1 (if down then t - l else l - t)
+
+/-! ## Rows -/
+
+/-- The keys that do not act on the text line of a caret that stands for a closed row. Right and
+Enter open the row, and the others do nothing. -/
+def rowKeys (_ : State) : List Key := [.left, .right, .home, .endKey, .enter]
+
+/-- `s` with row `i` open and the caret on the line that starts its command. A caret that is in the
+open row stays. -/
+def openRow (s : State) (i : Nat) : State :=
+  match s.cur.fold.rows[i]? with
+  | none => s
+  | some r =>
+    if r.isOpen && r.holds s.buf.cur.line then s else
+    let s := s.modifyFold fun f => { f.modifyRow i ({ · with isOpen := true }) with parked? := none }
+    s.modifyDoc fun d => { d with buf := d.buf.setCursor ⟨r.found.head, 0⟩, anchor := none,
+                                  undo := d.undo.breakGroup }
+
+/-- `s` with row `i` selected: the caret is in it. A closed row stays closed. -/
+def selectRow (s : State) (i : Nat) : State :=
+  match s.cur.fold.rows[i]? with
+  | none => s
+  | some r => if r.isOpen then s.openRow i else s.parkAt ⟨r.found.head, 0⟩
+
+/-- `s` with row `i` closed. A caret in it then stands for the row. -/
+def closeRow (s : State) (i : Nat) : State :=
+  match s.cur.fold.rows[i]? with
+  | none => s
+  | some r =>
+    let s := s.modifyFold (·.modifyRow i ({ · with isOpen := false }))
+    let s := s.modifyDoc fun d => { d with undo := d.undo.breakGroup }
+    if r.holds s.buf.cur.line then s.parkAt ⟨r.found.head, 0⟩ else s
+
+/-- A press on the header of row `i`: it opens and selects a closed row, and closes an open one. -/
+def pressRow (s : State) (i : Nat) : State :=
+  match s.cur.fold.rows[i]? with
+  | none => s
+  | some r => if r.isOpen then (s.closeRow i).selectRow i else s.openRow i
+
+/-- `s` with every row open, or with every row closed. The caret stays in its row, and its row stays
+on screen. -/
+def setAllRows (s : State) (isOpen : Bool) : State :=
+  let i? := s.selectedRow?
+  let s := s.modifyFold fun f =>
+    let rows := f.rows.map ({ · with isOpen })
+    ({ f with rows, shut := #[], parked? := none } : Folding).remap
+  let s := match i? with
+    | some i => if isOpen then s else s.selectRow i
+    | none => s
+  s.scrollToCaretRow
+
+/-- The row whose open code the user sees after a key that would have changed hidden text. The text
+stays as it was. -/
+def openParked (s : State) : State :=
+  match s.selectedRow? with
+  | some i =>
+    let name := ((s.cur.fold.rows[i]?.map (·.key)).getD "")
+    (s.openRow i).withMessage (if name.isEmpty then "The row is open now: type again to change it"
+      else s!"{name} is open now: type again to change it")
+  | none => s.revealCaret
+
+/-- The active tab shown as rows (`on`), or as plain text. The document, its history and the caret
+stay. All rows are closed the first time. Later, the rows that were open are open again. A tab that
+is no Lean file has no rows. -/
+def setRowMode (s : State) (on : Bool) : State :=
+  let d := s.cur
+  if d.fold.rowsOn == on || (on && (d.kind != .text || d.lang != .lean)) then s else
+  let headerRows := if s.pxGeom.isSome then 2 else 1
+  let s := s.modifyFold fun f =>
+    let f := { f with rowsOn := on, headerRows, cols := (layout s).text.w, parked? := none }
+    if on && f.rows.isEmpty then f.withRows d.buf.lines else f.remap
+  let s := if s.caretHidden && on then
+      match s.selectedRow? with
+      | some i => s.selectRow i
+      | none => s
+    else s
+  { s with centerJump := false }.ensureVisible
+
+/-! ## What others give to the rows -/
+
+/-- `s` with `facts` as what the headers of the document `path` show (`RowFact`), in each tab of
+it. -/
+def setRowFacts (s : State) (path : System.FilePath) (facts : Array RowFact) : State :=
+  let put (d : EditorDoc) : EditorDoc :=
+    if d.kind != .text || d.doc.path != path || d.fold.facts == facts then d
+    else { d with fold := { d.fold with facts }.remap }
+  { s with docs := s.docs.map put,
+           other? := s.other?.map fun g => { g with docs := g.docs.map put } }
+
+/-- `s` with a block of `height` points below row `i` of the active tab (the place of a form), and
+none below the other rows. The row can be open or closed. With `none`, the block goes away. The
+block has whole rows, so it can be some points higher than asked. -/
+def setRowBlock (s : State) (block? : Option (Nat × Nat)) : State :=
+  let unit := s.rowHund
+  s.modifyFold fun f =>
+    let rows := f.rows.mapIdx fun k r =>
+      { r with blockRows := match block? with
+          | some (i, h) => if i == k then (h * 100 + unit - 1) / unit else 0
+          | none => 0 }
+    ({ f with rows } : Folding).remap
+
+/-- The row that has a block below it. -/
+def blockRow? (s : State) : Option Nat :=
+  if s.asRows then s.cur.fold.rows.findIdx? (·.blockRows > 0) else none
+
+end Ideil.UI.State

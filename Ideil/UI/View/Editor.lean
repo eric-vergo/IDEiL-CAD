@@ -5,6 +5,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (O
 import Ideil.UI.RunImage
 import Ideil.UI.RunMarkdown
 import Ideil.UI.RunCadSelect
+import Ideil.UI.RunFold
 import Ideil.UI.RunWebTab
 import Ideil.UI.ThemeEditor
 import Ideil.UI.View.StatusBar
@@ -227,7 +228,11 @@ private def drawEditorLine (scr : Screen) (s : State) (l : Layout) (fr : EditorF
   let numStyle : Style := if line == cur.line then th.gutterCurrent else th.gutter
   -- the number cells follow the gutter's width (`Layout.gutterWidthFor`)
   let numW := l.gutter.w - min l.gutter.w 2
-  scr := scr.putStr y gx (padLeft (toString (line + 1)) numW) numStyle numW
+  -- (the rows of the CAD layout have no line numbers)
+  if !s.asRows then scr := scr.putStr y gx (padLeft (toString (line + 1)) numW) numStyle numW
+  -- with pixel chrome the chevrons are icons (`PxGutter`)
+  if s.pxGeom.isNone && s.folded && s.foldedAt line then
+    scr := scr.putStr y (gx + numW) "▸" th.gutterCurrent 1
   -- the declaration mark in the leading cell(s) (`✓✓` only when two cells are blank)
   -- with pixel chrome the mark is a codicon (`PxGutter.declOps`) over the blank cells
   if let some (g, k) := Chrome.declMark s line then
@@ -808,12 +813,65 @@ def drawCad (scr : Screen) (s : State) (l : Layout) : Screen := Id.run do
       scr := scr.putStr (y + i) x0 t st w
   return scr
 
+/-- Row `k` of the header of the row that has `line`, in cells: a mark for open or closed, the name,
+the words after it, and at the right end the problems in the row and its state. The notes are on the
+rows after the first. -/
+private def drawRowHeader (scr : Screen) (s : State) (l : Layout) (r line k : Nat) : Screen :=
+  Id.run do
+  let some i := s.cur.fold.rowIdx? line | return scr
+  let some v := (s.rowsShown (r + 1)).find? (·.idx == i) | return scr
+  let y := l.text.y + r
+  let x := l.gutter.x
+  let w := l.text.x + l.text.w - x
+  let th := s.theme
+  let base := if v.selected then { th.editor with bg := th.selection.bg } else th.editor
+  let mut scr := scr.fill y x w { ch := ' ', style := base }
+  let dim := { base with fg := th.dim.fg }
+  let head := s.cur.fold.headerRows
+  if k ≥ head then
+    return scr.putStr y (x + 4) (v.notes.getD (k - head) "") dim (w - min w 5)
+  if k > 0 then return scr
+  let hd := v.header
+  let tone : Style := match hd.tone with
+    | .plain | .muted => dim
+    | .warn => { base with fg := (th.diag .warning).fg }
+    | .bad => { base with fg := (th.diag .error).fg }
+    | .proved => { base with fg := (Chrome.markStyle th .proved).fg }
+  let words : Array (String × Style) :=
+    (if v.errors > 0 then #[(s!"E{v.errors}", { base with fg := (th.diag .error).fg })] else #[]) ++
+    (if v.warnings > 0 then #[(s!"W{v.warnings}", { base with fg := (th.diag .warning).fg })]
+      else #[]) ++
+    (if v.hasSorry then #[("sorry", { base with fg := (th.diag .warning).fg })] else #[]) ++
+    (if hd.state.isEmpty then #[] else #[(hd.state, tone)])
+  let mut right := x + w - min w 1
+  for (t, st) in words.reverse do
+    let n := Ideil.Term.listWidth t.toList
+    if right < x + n + 8 then break
+    right := right - n
+    scr := scr.putStr y right t st n
+    right := right - 1
+  let at_ := x + 1 + 2 * min hd.indent 8
+  scr := scr.putStr y at_ (if v.row.isOpen then "▾" else "▸") dim 1
+  let room := right - min right (at_ + 3)
+  let name := ellipsize hd.name room
+  scr := scr.putStr y (at_ + 2) name { (if hd.struck then dim else base) with bold := true } room
+  let nx := at_ + 3 + Ideil.Term.listWidth name.toList
+  if nx < right then scr := scr.putStr y nx (ellipsize hd.detail (right - nx)) dim (right - nx)
+  return scr
+
 /-- Screen row `r` of a text tab, which shows `part` of the group of buffer line `line`. -/
 private def drawPart (scr : Screen) (s : State) (l : Layout) (fr : EditorFrame) (r line : Nat) :
     RowPart → Screen
-  | .text => drawEditorLine scr s l fr r line
+  | .text =>
+    let scr := drawEditorLine scr s l fr r line
+    -- the mark after the head of a closed fold
+    match s.foldMark? line with
+    | some x => scr.putStr (l.text.y + r) (l.text.x + x) " ⋯ "
+        { s.theme.dim with bg := s.theme.selection.bg } 3
+    | none => scr
   | .math k => drawMathBlockRow scr s l r line k
-  | .header _ | .block _ => scr
+  | .header k => if s.pxGeom.isSome then scr else drawRowHeader scr s l r line k
+  | .block _ => scr
 
 /-- The editor area: the painter of the tab kind. For a text or diff tab, it is the gutter and the
 text rows (with the block rows of display math). -/

@@ -146,7 +146,7 @@ def targets (s : State) (l : Layout := layout s) : Array (String × PxRect) := I
   let mut out : Array (String × PxRect) := (frameHits s l p).named
   out := out ++ PxSide.targets s l
   out := out ++ PxTabs.targets s l
-  out := out ++ PxGutter.targets s l
+  out := out ++ PxGutter.targets s l ++ PxRows.targets s l
   out := out ++ PxCrumbs.targets s l
   out := out ++ PxInfo.targets s l
   out := out ++ PxInfoBody.targets s l

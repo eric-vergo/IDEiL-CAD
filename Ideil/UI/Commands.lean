@@ -67,6 +67,18 @@ inductive Command where
   | help
   /-- Toggle Line Comment. -/
   | toggleComment
+  /-- Fold. -/
+  | fold
+  /-- Unfold. -/
+  | unfold
+  /-- Toggle Fold. -/
+  | toggleFold
+  /-- Fold All. -/
+  | foldAll
+  /-- Unfold All. -/
+  | unfoldAll
+  /-- Lean Text / Rows: the file as rows, or as plain text. -/
+  | toggleRows
   /-- Duplicate Line. -/
   | duplicateLine
   /-- Move Line Up. -/
@@ -509,7 +521,8 @@ def all : Array Command := #[
   cut, copy, paste, selectAll,
   find, findReplace, findNext, findPrev, replaceOne, replaceAll,
   gotoLine, palette, quickOpen, outline, help,
-  toggleComment, duplicateLine, moveLineUp, moveLineDown,
+  toggleComment, fold, unfold, toggleFold, foldAll, unfoldAll, toggleRows,
+  duplicateLine, moveLineUp, moveLineDown,
   wordLeft, wordRight, deleteWordLeft, deleteWordRight,
   nextDiag, prevDiag, problems, toggleSidebar, focusNext, toggleInfoview, pinInfoview,
   gotoDefinition, back, forward, hover, references, rename, completion,
@@ -651,6 +664,12 @@ def title : Command → String
   | outline => "Go to Symbol in File…"
   | help => "Help: Key Reference"
   | toggleComment => "Toggle Line Comment"
+  | fold => "Fold"
+  | unfold => "Unfold"
+  | toggleFold => "Toggle Fold"
+  | foldAll => "Fold All"
+  | unfoldAll => "Unfold All"
+  | toggleRows => "Lean Text / Rows"
   | duplicateLine => "Duplicate Line"
   | moveLineUp => "Move Line Up"
   | moveLineDown => "Move Line Down"

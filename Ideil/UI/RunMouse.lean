@@ -5,6 +5,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (O
 import Ideil.UI.RunChrome
 import Ideil.UI.RunSplit
 import Ideil.UI.RunDiff
+import Ideil.UI.RunFold
 import Ideil.UI.RunDialog
 import Ideil.UI.RunTreeOps
 import Ideil.UI.Scrollbar
@@ -387,7 +388,7 @@ the outline (see the module doc). It is hooked in `Update.updateCore`, before th
 split editor. `none` means that the event is not on one of them. -/
 def barsMouse (run : Command → State → State × Array Cmd) (s : State) (m : Mouse) :
     Option (State × Array Cmd) :=
-  s.scrollbarMouse m <|> s.tabStripMouse m <|> s.gutterMouse run m <|> s.crumbMouse m <|>
+  s.scrollbarMouse m <|> s.tabStripMouse m <|> s.foldMouse m <|> s.gutterMouse run m <|> s.crumbMouse m <|>
     s.panelHeaderMouse run m <|> s.outlineMouse m
 
 /-- The answers of the shell that this module handles: the HEAD text of a pending `Revert hunk`, and
