@@ -324,9 +324,10 @@ structure NearEdge where
 end Pick
 
 open Pick in
-/-- The parts at `(u, v)`, the front one first, without those of hidden bodies. An edge counts when it passes within `tol` (in the
-units of `u` and `v`) and nothing hides it there; it comes before the faces that meet in it. Of the
-edges in front of every face, the one that passes nearest comes first. -/
+/-- The parts at `(u, v)`, the front one first, without those of hidden bodies. An edge counts when
+it passes within `tol` (in the units of `u` and `v`) and nothing hides it there; it comes before the
+faces that meet in it. Of the edges in front of every face, the one that passes nearest comes first.
+-/
 def Shape.hits (s : Shape) (c : Camera) (u v tol : Float) : Array Hit := Id.run do
   let g := Sight.of c u v
   let reach := tol * c.half

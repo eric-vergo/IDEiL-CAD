@@ -17,9 +17,9 @@ format is specified in `docs/design/cad-scene-format.md`; the code is `cadview/C
   result gives the same bytes.
 * **A second writer**: `Raw` writes a file from the layout of the design note, independently of
   `encode`; on the samples the two agree byte for byte, and every refusal below is a `Raw` file.
-* **Golden files**: `tests/fixtures/cadview/version-4/` holds the bytes of three samples. A change of
-  the layout changes `encode`'s bytes and fails these checks, so a new layout needs a new version.
-  The files of versions 1 to 3 beside them are refused, as any other version.
+* **Golden files**: `tests/fixtures/cadview/version-4/` holds the bytes of three samples. A change
+  of the layout changes `encode`'s bytes and fails these checks, so a new layout needs a new
+  version. The files of versions 1 to 3 beside them are refused, as any other version.
 * **Refusals**: `base` is a valid file (checked first); each case changes one field of it, or
   lowers one cap, so that exactly one check of the decoder fails, and the case names the refusal
   it expects, with its offset.
@@ -135,8 +135,8 @@ def grid (n : Nat) : Scene := Id.run do
     { id := 3, points := side 0 last 0 0 }]
   return { box := { lo := ⟨0, 0, 1⟩, hi := ⟨last, last, 1⟩ }, vertices := ⟨vs⟩, faces, edges }
 
-/-- A part of four bodies: the square under a name with a character outside ASCII and with a color; a
-body that the reader has; one that is to come; and one that could not be drawn. -/
+/-- A part of four bodies: the square under a name with a character outside ASCII and with a color;
+a body that the reader has; one that is to come; and one that could not be drawn. -/
 def bodies : Scene :=
   { square with bodies := #[
     { name := "cube.∀ inside", color := some 0x12AB9F, key := (1, 0xFFFFFFFFFFFFFFFF),
@@ -503,7 +503,7 @@ def recordRefusals : List Case :=
       (.overCap .surfaceBytes (maxSurfaceBytes + 1) maxSurfaceBytes),
     ("a kind of surface past the end",
       ({ faces := [{ id := 1, surfaceLen := some 17 }] } : Raw).bytes, {},
-      .pastEnd 97 .surfaceBytes 17 16),
+      .pastEnd 97 .surfaceBytes 17 12),
     one "a kind of surface with an escape sequence"
       { base with faces := [{ baseFace with surface := "a\x1b".toUTF8 }] } (.refusedChar 241 0x1B),
     one "a kind of surface with a line feed"

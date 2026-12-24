@@ -7,11 +7,12 @@ import CadView.Cad.View
 /-!
 # Several bodies as one STEP file
 
-`CadView.Cad.SeveralStep.file` is an entry point of IDEiL's CAD worker: the STEP file of the bodies of
-a part, or of the ones chosen, each as a solid with the name of its body. leancad writes the solids,
-reads the text back and compares it with them (`LeanKernel.Step.checked`), as for a single solid. The
-names are in the text before it is read back. That each solid has the name of its own body is not a
-part of leancad's comparison: `named` writes the name into the entities that the body made.
+`CadView.Cad.SeveralStep.file` is an entry point of IDEiL's CAD worker: the STEP file of the bodies
+of a part, or of the ones chosen, each as a solid with the name of its body. leancad writes the
+solids, reads the text back and compares it with them (`LeanKernel.Step.checked`), as for a single
+solid. The names are in the text before it is read back. That each solid has the name of its own
+body is not a part of leancad's comparison: `named` writes the name into the entities that the body
+made.
 
 The arguments and results are of types of Lean's core library.
 
@@ -32,28 +33,31 @@ private def digits (n width : Nat) : String :=
 
 /-- `t` as a text of a STEP file, without the quotes around it: a quote and a backslash stand twice,
 and a character that is not a printing one of ASCII is written by its code point (ISO 10303-21,
-`\\X2\\` and `\\X4\\`). -/
+with `\X` and the number of its bytes). -/
 def text (t : String) : String :=
   t.foldl (init := "") fun out c =>
     if c == '\'' || c == '\\' then (out.push c).push c
     else if ' ' ≤ c && c ≤ '~' then out.push c
-    else if c.toNat < 0x10000 then out ++ "\\X2\\" ++ digits c.toNat 4 ++ "\\X0\\"
-    else out ++ "\\X4\\" ++ digits c.toNat 8 ++ "\\X0\\"
+    else
+      let bytes := if c.toNat < 0x10000 then 2 else 4
+      s!"{out}\\X{bytes}\\{digits c.toNat (2 * bytes)}\\X0\\"
 
 /-- What writes the solids of the boundary `b`, each under the name `name`. -/
 def named (name : String) (b : Brep) : LeanKernel.Step.W (List Nat) := do
   modify ({ · with points := [] })
   let solids ← LeanKernel.Step.body b
   for n in solids do
-    let some line := (← get).lines[n - LeanKernel.Step.first]? | refuse .unsupported "a solid without an entity"
-    let some kind := ["MANIFOLD_SOLID_BREP", "BREP_WITH_VOIDS"].find? fun k => line.startsWith (k ++ "('',")
+    let some line := (← get).lines[n - LeanKernel.Step.first]?
+      | refuse .unsupported "a solid without an entity"
+    let some kind := ["MANIFOLD_SOLID_BREP", "BREP_WITH_VOIDS"].find? fun k =>
+        line.startsWith (k ++ "('',")
       | refuse .unsupported "a solid whose entity has no place for a name"
     let line := s!"{kind}('{text name}'," ++ (line.drop (kind.length + 4)).toString
     modify fun s => { s with lines := s.lines.set! (n - LeanKernel.Step.first) line }
   return solids
 
-/-- The STEP file of the bodies `l` under the name `name`, each as a solid with its own name, and what
-the check of the file gave. -/
+/-- The STEP file of the bodies `l` under the name `name`, each as a solid with its own name, and
+what the check of the file gave. -/
 def ofBodies (name : String) (l : List (String × Brep)) : Res (String × Reread.Verdict) := do
   if l.isEmpty then refuse .invalid "no body is chosen"
   if let some (n, _) := l.find? (!·.2.closed) then
@@ -61,10 +65,10 @@ def ofBodies (name : String) (l : List (String × Brep)) : Res (String × Reread
   LeanKernel.Step.checked name do return (← l.mapM fun (n, b) => named n b).flatten
 
 /-- The STEP file of the bodies of the `#cad` command whose definition is `decl`: those named in
-`only`, or all of them when it is empty. `name` is the name of the product in the file. The result is
-the text; the accuracy of the check, as the power of ten that it is the reciprocal of; what the check
-did not show, empty when it showed that the file is one of the bodies; and whether it showed at least
-that the edges fit. -/
+`only`, or all of them when it is empty. `name` is the name of the product in the file. The result
+is the text; the accuracy of the check, as the power of ten that it is the reciprocal of; what the
+check did not show, empty when it showed that the file is one of the bodies; and whether it showed
+at least that the edges fit. -/
 def file (env : Environment) (opts : Options) (decl : Name) (name : String) (only : Array String) :
     Except String (String × Int × List String × Bool) := do
   let r ← View.recordOf env decl

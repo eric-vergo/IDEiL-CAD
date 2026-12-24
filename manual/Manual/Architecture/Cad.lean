@@ -426,7 +426,9 @@ steps:
    Search the repository for the old revision to find each place.
 3. Decide if the operation makes the label weaker. If it reads the boundary of its solid, add it to
    `readersList` in {file}`cadview/CadView/Cad/Weaker.lean`. If it rounds and the recipe does not
-   say so, add it to `unmarkedList`. The scan sees a function with a floating-point type by itself.
+   say so, add it to `unmarkedList`. `ownMark` in the same file is for a function that reads a
+   boundary and lowers the mark of each solid that it gives by the exactness of that boundary; its
+   docstring has the rule. The scan sees a function with a floating-point type by itself.
    The lane `cadscan` of the engine suite fails with the name of a function that uses one of
    leancad's own rounding functions, or that gets a boundary, and that is in no list. Add the
    function to a list, or give a reason in `tests/fixtures/cad/KernelFunctions.lean`. *The lane does

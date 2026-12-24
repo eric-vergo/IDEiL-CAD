@@ -49,8 +49,8 @@ modules import the scene format (`CadView.Scene`, `docs/design/cad-scene-format.
 ## What the command shows
 
 `#cad t` takes a closed term of type `LeanKernel.Solid` or `LeanKernel.Res LeanKernel.Solid` (the
-result of an operation, which is a solid or the reason leancad refused it), a loft (section "Lofts") or
-several bodies (section "Several bodies"). Any other term is an
+result of an operation, which is a solid or the reason leancad refused it), a loft (section "Lofts")
+or several bodies (section "Several bodies"). Any other term is an
 error at the term that names its type.
 
 - **Values.** One information message at the term:
@@ -572,7 +572,16 @@ Two further conditions apply to the label. Both reports must pass the first one.
      `flatLoop`, and `Corner.piece`, `Corner.put`, `Corner.run` and `Corner.between`; and
      `Brep.make`, which builds such a boundary. A term that builds a boundary and rounds it,
      `do let b ← Brep.make valley; valley.filletedOnce b corner 1`, receives the
-     approximate label even if the report has a closed form.
+     approximate label even if the report has a closed form;
+   - what takes the boundary out of a body of a part of several (`Body.boundary`, `Body.measures`,
+     the functions that take a body apart), and `Bodies.split` and `Solid.split`, which decide by it
+     whether a tool goes through a body (`bodiesList`).
+
+   Making a body counts nothing: `Body.of` puts the boundary of a solid beside the solid, to be
+   worked out when it is asked for, and the solid does not depend on it. `ownMark` names this
+   function and the constants that the scan leaves out below it. Another function belongs there only
+   when it lowers the mark of each solid that it gives by the exactness of the boundary by which it
+   decided; then leancad's own mark says what the entry said.
 
    `uncoveredReaders` lists the functions of leancad that return a solid, are covered by no entry,
    and either work in floating point at any depth or take a boundary, a face, an edge, a coedge or
@@ -1035,25 +1044,27 @@ LeanKernel.Bodies`. The first line adds the bodies up, and each body has a line 
       …
 
 A body goes through all that a single solid goes through: the checks of the term, the numbers of its
-recipe, the scan of its code, the measuring program and the proposals of angles. Its label is the one
-that it would have alone, or a weaker one: the scan and the term are those of the whole part. The sum
-is exact only when each volume is and its closed form is at most 120 characters; its bounds are the sum of
-all bounds and are confirmed only when all are, for a recipe marked as the worst of them
-(`totalValue`, `totalBounds`). Without a volume of each body there is no sum, and the line says how many
-have none.
+recipe, the scan of its code, the measuring program and the proposals of angles. Its label is the
+one that it would have alone, or a weaker one: the scan and the term are those of the whole part.
+The sum is exact only when each volume is and its closed form is at most 120 characters; its bounds
+are the sum of all bounds and are confirmed only when all are, for a recipe marked as the worst of
+them (`totalValue`, `totalBounds`). Without a volume of each body there is no sum, and the line says
+how many have none.
 
 leancad looks at the boundary to see which bodies a tool goes through, so Lean's kernel does not
 confirm that `Bodies.split` gives these recipes, and what comes from it is approximate.
-`LeanKernel.Bodies.splitAs`, which is told the bodies, is confirmed.
+`LeanKernel.Bodies.splitAs`, which is told the bodies, reads no boundary: its bodies keep the label
+that their recipes have.
 
     #cad cube where "corner" := "red", "core" := "#808080"
 
-gives bodies colors, as a name (`Color.named`) or six hexadecimal digits. A color for a name that the
-part does not have, or for a single solid, is an error at that name. The record of the command holds the
-colors (`Record.colors`) and says that the term is a part of several bodies (`Record.bodies`).
+gives bodies colors, as a name (`Color.named`) or six hexadecimal digits. A color for a name that
+the part does not have, or for a single solid, is an error at that name. The record of the command
+holds the colors (`Record.colors`) and says that the term is a part of several bodies
+(`Record.bodies`).
 
-`CadView.Cad.SeveralStep.file` writes the bodies, or chosen ones, as one STEP file, each as a solid with the
-name of its body. leancad's comparison of the file with the solids does not read the names.
+`CadView.Cad.SeveralStep.file` writes the bodies, or chosen ones, as one STEP file, each as a solid
+with the name of its body. leancad's comparison of the file with the solids does not read the names.
 
 ## Terms that are no solid
 
@@ -1503,7 +1514,12 @@ matter of the lane `cad`.
     two roots out of order; a radius written in the same way that is of the form, exact, not proved;
     the check on sines, cosines, roots and what sums, products and quotients of them give, all of the
     form; and one surface of each kind, whose numbers must all be among those looked at;
-  - `Weaker.lean`: one `#cad` for each entry of the weakening list, each giving the approximate
+  - `Bodies.lean`: a part of several bodies: the sum and each body with its label, an exact body
+    beside an approximate one, a box given by hand in one body, a missing proof, colors, refusals; one
+    `#cad` for each entry of `bodiesList`; a body taken apart, a field of one read by its place, and a
+    function of the file that has the name of leancad's `split`, all approximate;
+  - `Weaker.lean`: one `#cad` for each other entry of the weakening list, each giving the
+    approximate
     label and a warning that names the function (an entry taken off the list changes the expected
     output, so the test fails), a rounding function reached through a definition, the solids that
     leancad reports exact although they are not (the valley rounded from a boundary that the term

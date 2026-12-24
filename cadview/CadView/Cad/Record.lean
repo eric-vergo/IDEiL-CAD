@@ -44,8 +44,8 @@ structure Record where
   loft : Bool := false
   /-- True when the loft is a recipe with solids, of type `LeanKernel.Loft.Built`. -/
   built : Bool := false
-  /-- True when the term is a part of several bodies: of type `LeanKernel.Res LeanKernel.Bodies` when
-  `result` is true, else `LeanKernel.Bodies`. -/
+  /-- True when the term is a part of several bodies: of type `LeanKernel.Res LeanKernel.Bodies`
+  when `result` is true, else `LeanKernel.Bodies`. -/
   bodies : Bool := false
   /-- The colors that the command gives to bodies: the name of the body and red, green and blue, a
   byte each. -/

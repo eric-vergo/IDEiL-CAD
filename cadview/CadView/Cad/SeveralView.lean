@@ -17,14 +17,14 @@ for a loft they are those of `CadView.Cad.View`. For a part of several bodies:
   computed for them but the evaluation of the part, so an edit that changes one body draws one body.
 * **Body by body.** The bodies are drawn side by side. After `patience` milliseconds the scene is
   sent with those that are drawn, at least one, and the others are said to be on their way
-  (`BodyState.pending`); the view shows these and asks again. The bodies and their boundaries stay in
-  the process for the next request.
+  (`BodyState.pending`); the view shows these and asks again. The bodies and their boundaries stay
+  in the process for the next request.
 * **Each by itself.** A body is drawn at the resolution of its own box, so its geometry does not
   depend on the other bodies. One that leancad cannot draw is named with the reason, and the others
   are drawn.
 
-A picture is ray-cast for each visible body in one frame, and each pixel shows the nearest one in its
-own color.
+A picture is ray-cast for each visible body in one frame, and each pixel shows the nearest one in
+its own color.
 
 ## Main definitions
 
@@ -91,8 +91,8 @@ def nameOk (name : String) : Bool :=
   name.utf8ByteSize ≤ Scene.maxBodyNameBytes && name.all (Scene.textCharOk false)
 
 /-- The scene of the bodies `all` at the resolution `divisions`, with the colors `colors` that the
-command gives. The geometry of a body whose key is among `have_` is left out. With `whole` no body is
-left for a later scene; else one that is not drawn `patience` milliseconds after the start is. -/
+command gives. The geometry of a body whose key is among `have_` is left out. With `whole` no body
+is left for a later scene; else one that is not drawn `patience` milliseconds after the start is. -/
 def sceneOf (all : Array Kept) (colors : Array (String × UInt32)) (divisions : Nat)
     (have_ : Array (UInt64 × UInt64)) (whole : Bool) : BaseIO (Except String Scene) := do
   if let some x := all.find? (!nameOk ·.name) then

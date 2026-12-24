@@ -49,8 +49,9 @@ structure Cast where
 
 namespace Cast
 
-/-- Prepare a picture of the solid `s` in the frame of the box `box`, with perpendicular unit vectors
-`dir` and `up`. Refuse if the frame is degenerate. The caller knows that `s` has a boundary. -/
+/-- Prepare a picture of the solid `s` in the frame of the box `box`, with perpendicular unit
+vectors `dir` and `up`. Refuse if the frame is degenerate. The caller knows that `s` has a boundary.
+-/
 def within (s : Solid) (box : Box) (dir up : F3) (size : Nat) : Except String Cast := do
   unless size > 0 && size ≤ 1024 && (dir.dot dir - 1).abs ≤ 1e-12 &&
       (up.dot up - 1).abs ≤ 1e-12 && (dir.dot up).abs ≤ 1e-12 do

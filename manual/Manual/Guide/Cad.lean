@@ -222,8 +222,8 @@ def halves : Res Bodies := feature do (← cube).split (halfSpace (vec 0 0 1) 2)
 #cad halves
 ```
 
-The infoview shows the volumes added together, then each body with its name, its volume and the words
-beside its number. The words beside the sum are the weakest of them. In the view, each body has its
+The infoview shows the volumes added together, then each body with its name, its volume and the
+words beside its number. The words beside the sum are the weakest of them. In the view, each body has its
 own color. The bodies come one after the other, and the status says how many are there.
 
 Select a face, or move the pointer to it. These commands then operate on its body:
@@ -233,8 +233,8 @@ Select a face, or move the pointer to it. These commands then operate on its bod
 * {cmd}[CAD: Show All Bodies] shows all again.
 * {cmd}[CAD: Change Body Color…] writes a color into the `#cad` line. Undo removes it.
 
-{cmd}[CAD: Show or Hide a Body…] opens a list of the bodies. A hidden body is hidden only in this view.
-The file does not change, and the volumes stay the same.
+{cmd}[CAD: Show or Hide a Body…] opens a list of the bodies. A hidden body is hidden only in this
+view. The file does not change, and the volumes stay the same.
 
 You can also write the colors yourself, as a name or as six hexadecimal digits:
 

@@ -102,9 +102,9 @@ private def bodiesOf (wild : Bool) (nv nf ne : Nat) : StateM Reader (Array Body)
   return out
 
 /-- A valid scene from the input's bytes: at most 7 vertices, 3 faces of at most 3 triangles,
-3 edges of 2 to 5 points, unique identifiers, edges of at most two faces, at most 4 bodies (`bodiesOf`), a deviation of 0 or more,
-and the tight box of its points. With `wild`, its texts may hold characters that the text rule
-refuses (`textOf`), so the scene may not be valid. -/
+3 edges of 2 to 5 points, unique identifiers, edges of at most two faces, at most 4 bodies
+(`bodiesOf`), a deviation of 0 or more, and the tight box of its points. With `wild`, its texts may
+hold characters that the text rule refuses (`textOf`), so the scene may not be valid. -/
 def sceneOf (wild : Bool := false) : StateM Reader Scene := do
   let nv ← Reader.below 8
   let mut vertices : Array Float := #[]
@@ -235,9 +235,9 @@ rather than from the decoder, and using none of its checks (not `textCharOk`, no
 negative zero, every vertex and point in the box, every index below the vertex
 count, distinct identifiers among the faces and among the edges, the faces of an edge in increasing
 order and below the face count, edges of at least two points, texts within their rules, and every
-count within its cap; and bodies with names that differ, colors and deviations with a meaning, geometry
-only for those that are drawn, and runs that make up the scene, each face and edge with what its own
-body has. -/
+count within its cap; and bodies with names that differ, colors and deviations with a meaning,
+geometry only for those that are drawn, and runs that make up the scene, each face and edge with
+what its own body has. -/
 def wellFormed (s : Scene) : Bool :=
   let nv := s.vertexCount
   let lo := s.box.lo

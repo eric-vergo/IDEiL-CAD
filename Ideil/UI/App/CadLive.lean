@@ -51,8 +51,8 @@ structure CadLive where
   keys : IO.Ref (Array String)
   /-- The last look at whether the view's answers still hold. -/
   look : IO.Ref CadLook
-  /-- The last scene of a part of several bodies, whole, with its definition: the bodies that did not
-  change are taken from it (`CadView.Scene.merge`). -/
+  /-- The last scene of a part of several bodies, whole, with its definition: the bodies that did
+  not change are taken from it (`CadView.Scene.merge`). -/
   last : IO.Ref (Option (Lean.Name × CadView.Scene))
 
 /-- How many picture keys a view keeps in the picture store: the picture shown and the one

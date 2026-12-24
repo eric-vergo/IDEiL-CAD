@@ -157,7 +157,8 @@ def gathered (told : Array (String × String)) : Array (String × Array String) 
   let mut out : Array (String × Array String) := #[]
   for (sentence, name) in told do
     match out.findIdx? (·.1 == sentence) with
-    | some i => out := out.modify i fun (s, ns) => (s, if ns.contains name then ns else ns.push name)
+    | some i =>
+      out := out.modify i fun (s, ns) => (s, if ns.contains name then ns else ns.push name)
     | none => out := out.push (sentence, #[name])
   return out
 

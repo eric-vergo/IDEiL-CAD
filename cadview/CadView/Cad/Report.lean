@@ -247,7 +247,8 @@ def measureWith (depth : Nat) (s : Solid) (boundary : Thunk (Res Brep)) : Outcom
         | .error why, _ => .counted ⟨a.faces, a.edges, a.vertices⟩ why
         | .ok _, none => .failed "leancad did not count the faces"
 
-/-- What leancad gives for the solid `s` (`measureWith`), with the boundary that it builds for it. -/
+/-- What leancad gives for the solid `s` (`measureWith`), with the boundary that it builds for it.
+-/
 def measureSolid (depth : Nat) (s : Solid) : Outcome :=
   measureWith depth s (Thunk.mk fun _ => boundary? s)
 

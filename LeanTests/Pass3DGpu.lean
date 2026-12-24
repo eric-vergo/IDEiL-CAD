@@ -52,10 +52,10 @@ makes of two sample parts (the plate of `samples/PlateWithHoles.lean` and `spong
 `samples/Sponge.lean`) at two requested deviations, the time from a new scene's bytes to its first
 drawn frame, the frame time while the camera turns, and the GPU memory that the view holds, as the
 CAD view draws them (`IdeilGui.CadGpu`). With `--measure-bodies` it prints the times for a cube cut
-by six planes into 27 bodies, each in its color. With `--record` it writes the golden picture again before
-the checks. With `--pictures FOLDER [FLOOR]` it writes pictures of the sample plate with marked
-parts into that folder instead, with `FLOOR` of 255 in place of `Pass3D.markFloor`. It is not run by
-the stub suite: it needs macOS and a Metal device.
+by six planes into 27 bodies, each in its color. With `--record` it writes the golden picture again
+before the checks. With `--pictures FOLDER [FLOOR]` it writes pictures of the sample plate with
+marked parts into that folder instead, with `FLOOR` of 255 in place of `Pass3D.markFloor`. It is not
+run by the stub suite: it needs macOS and a Metal device.
 -/
 
 namespace LeanTests.Pass3DGpu
@@ -622,8 +622,8 @@ def measureBodies : IO Unit := do
     let bytes := s.encode
     let ms ← msSince t
     let count (st : CadView.Scene.BodyState) := (s.bodies.filter (·.state == st)).size
-    IO.println s!"measure-bodies: {n} divisions: {ms} ms, {count .drawn} drawn, {count .kept} kept, \
-      {count .pending} to come, {bytes.size} bytes"
+    IO.println s!"measure-bodies: {n} divisions: {ms} ms, {count .drawn} drawn, \
+      {count .kept} kept, {count .pending} to come, {bytes.size} bytes"
     IO.ofExcept ((CadView.Scene.decode bytes).mapError (·.text))
   let cut : IO (Array CadView.Cad.SeveralView.Kept) := do
     let t ← IO.monoNanosNow
@@ -645,7 +645,9 @@ def measureBodies : IO Unit := do
   let lo := m.box.lo
   let hi := m.box.hi
   let box : Bounds := ⟨⟨lo.x, lo.y, lo.z⟩, ⟨hi.x, hi.y, hi.z⟩⟩
-  let runs := shape.bodies.map fun b => (b.drawTri, b.triCount, (b.color <<< 8) ||| CadGpu.bodyFloor)
+  let runs : Array (Nat × Nat × UInt32) := shape.bodies.map fun b =>
+    let color : UInt32 := b.color <<< (8 : UInt32)
+    (b.drawTri, b.triCount, color ||| CadGpu.bodyFloor)
   let st : Style := { clear := 0x1E1E1EFF, face := 0xB4C3D2FF, edge := 0xCCCCCCFF, hidden := 0,
                       width := (2 : Float).toFloat32.toBits }
   let draw (a : Float) : Cmd :=
@@ -731,6 +733,7 @@ def program : LeanTests.Support.Program where
     ⟨"--record", "everything, and the golden picture written again"⟩,
     ⟨"--measure", "the upload and frame times of large meshes"⟩,
     ⟨"--measure-cad", "the times of the CAD view's meshes"⟩,
+    ⟨"--measure-bodies", "the times of a cube cut into 27 bodies"⟩,
     ⟨"--pictures FOLDER [FLOOR]", "the pictures of the marked parts, written into FOLDER"⟩
   ]
 

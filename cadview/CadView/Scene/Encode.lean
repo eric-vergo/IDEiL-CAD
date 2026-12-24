@@ -63,10 +63,10 @@ def encodedSize (s : Scene) : Nat :=
 
 /-- The bytes of `s` in the format of `version`: the header (the magic, the version, the label of
 the scene, the box, the deviation, the counts of vertices, faces and edges, the length of the
-message), the vertex table, the faces, the edges, the bodies, then the message. The counts are those of the flat
-arrays: a vertex table whose size is not a multiple of six, or a list of indices or coordinates
-not a multiple of three, or an edge of more than 255 faces, gives a file that the decoder reads
-differently or refuses;
+message), the vertex table, the faces, the edges, the bodies, then the message. The counts are those
+of the flat arrays: a vertex table whose size is not a multiple of six, or a list of indices or
+coordinates not a multiple of three, or an edge of more than 255 faces, gives a file that the
+decoder reads differently or refuses;
 `encodeChecked` refuses such a scene before it writes. -/
 def encode (s : Scene) : ByteArray := Id.run do
   let mut out := ByteArray.emptyWithCapacity (encodedSize s)

@@ -10,8 +10,8 @@ import LeanTests.LoftMode
 
 Run from `LeanTests/StubUnits.lean` (alone: `IDEIL_TEST_UNITS=LeanTests.CadBodies.run`). The first
 part runs while this module is elaborated. It opens a document with a cube that is split twice and
-its CAD view in the reducer, points and clicks in the picture, runs the commands, elaborates each new
-text, and gives the view the scenes of the CAD worker's handler. What it checks is what the view
+its CAD view in the reducer, points and clicks in the picture, runs the commands, elaborates each
+new text, and gives the view the scenes of the CAD worker's handler. What it checks is what the view
 shows, the text of the document, and which bodies the worker drew. The second part has the pure
 pieces in compiled code: the clause of the colors, the runs of the 3D pass, the merge of two scenes
 and the picture of the CPU.
@@ -133,7 +133,8 @@ def failures (env : Environment) : IO (Array String) := do
   let out ← IO.mkRef #[]
   let check (name : String) (ok : Bool) : B Unit := do
     let p ← pane
-    unless ok do out.modify (·.push s!"{name}: {(← getThe World).st.message}; {p.failed.map (·.2)}; \
+    unless ok do
+      out.modify (·.push s!"{name}: {(← getThe World).st.message}; {p.failed.map (·.2)}; \
       {repr (← rows)}\n{← text}")
   let plain := file "#cad quarters"
   within env plain do

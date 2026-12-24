@@ -177,7 +177,8 @@ private def noteQ (note : LeanKernel.Note) : Expr :=
   let surf := mkConst ``Surf
   let many := mkApp (mkConst ``List [0]) string
   mkApp4 (mkConst ``LeanKernel.Note.mk) m (names tags)
-    (listQ (prodQ surf many) (fun (s, l) => pairQ surf many (surfQ s) (names l)) sides) (boolQ named)
+    (listQ (prodQ surf many) (fun (s, l) => pairQ surf many (surfQ s) (names l)) sides)
+      (boolQ named)
 
 private def solidQ : Solid → Expr
   | .prim ss box =>
@@ -224,8 +225,8 @@ inductive Failure where
   | memory
   /-- Lean's check of the recipe goes on, and its answer comes later (`Checking`). -/
   | checking
-  /-- The bodies of the part come from a split, which looks at boundaries to tell which bodies it goes
-  through. Lean's kernel is not asked to work out a boundary. -/
+  /-- The bodies of the part come from a split, which looks at boundaries to tell which bodies it
+  goes through. Lean's kernel is not asked to work out a boundary. -/
   | split
   deriving BEq
 

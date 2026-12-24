@@ -82,8 +82,8 @@ def edgesOf (sc : CadView.Scene) : Array Cad.EdgePart := Id.run do
     first := first + segCount
   return out
 
-/-- The bodies of `sc` as the view keeps them, each with its runs, and the faces `faces` and the edges
-`edges` with the places of their bodies. -/
+/-- The bodies of `sc` as the view keeps them, each with its runs, and the faces `faces` and the
+edges `edges` with the places of their bodies. -/
 def bodiesOf (sc : CadView.Scene) (faces : Array Cad.FacePart) (edges : Array Cad.EdgePart) :
     Array Cad.BodyPart × Array Cad.FacePart × Array Cad.EdgePart := Id.run do
   let colors := CadView.Scene.colorsOf sc.bodies

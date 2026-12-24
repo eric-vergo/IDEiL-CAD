@@ -108,12 +108,16 @@ def read (lines : Array String) (p : Pos) : Except String (Option ColorClause) :
     let l := ls.getD (q.line - base) #[]
     l.extract q.col (q.col + t.length) == t.toList.toArray
   let some at_ := skip ls base p | return none
-  if !text at_ "where" then return none
+  -- (a longer word that starts like this one belongs to the next command)
+  let after? := (ls.getD (at_.line - base) #[])[at_.col + 5]?
+  let longer := after?.any fun c => c.isAlphanum || "_'!?.".contains c || c.val > 127
+  if !text at_ "where" || longer then return none
   let start := at_
   let next (q : Pos) : Except String Pos := match skip ls base q with
     | some r => return r
     | none => throw unreadText
-  let str (q : Pos) : Except String (String × Pos) := match string? (ls.getD (q.line - base) #[]) q.col with
+  let str (q : Pos) : Except String (String × Pos) :=
+    match string? (ls.getD (q.line - base) #[]) q.col with
     | some (t, c) => return (t, ⟨q.line, c⟩)
     | none => throw unreadText
   let mut q ← next ⟨at_.line, at_.col + 5⟩
@@ -155,8 +159,8 @@ private def replaced (lines : Array String) (a b : Pos) (text : String) : Array 
     ((lines.getD b.line "").drop b.col).toString
   lines.extract 0 a.line ++ (all.splitOn "\n").toArray ++ lines.extract (b.line + 1) lines.size
 
-/-- The change of `colorEdit` for one body: the text to replace and the new text; `none` when nothing
-changes. -/
+/-- The change of `colorEdit` for one body: the text to replace and the new text; `none` when
+nothing changes. -/
 private def colorStep (lines : Array String) (stop : Pos) (name : String) (color? : Option String) :
     Except String (Option (Pos × Pos × String)) := do
   let clause? ← ColorClause.read lines stop
@@ -174,16 +178,17 @@ private def colorStep (lines : Array String) (stop : Pos) (name : String) (color
   | some i, none =>
     let some c := clause? | return none
     let e := entries[i]!
-    -- the only entry goes with its word, the first with the comma after it, another with that before
+    -- the only entry goes with its word, the first with the comma after it, another with that
+    -- before
     if entries.size == 1 then
       let blank := (between lines stop c.start).all (·.isWhitespace)
       return some (if blank then stop else c.start, e.stop, "")
     if i == 0 then return some (e.start, entries[1]!.start, "")
     return some (entries[i - 1]!.stop, e.stop, "")
 
-/-- The one change that gives the bodies `names` the color `color?`, a word or `#` and six digits, or
-their default ones (`none`), in the command whose term ends at `stop` of `lines`. It is `none` when
-the text says so already. -/
+/-- The one change that gives the bodies `names` the color `color?`, a word or `#` and six digits,
+or their default ones (`none`), in the command whose term ends at `stop` of `lines`. It is `none`
+when the text says so already. -/
 def colorEdit (lines : Array String) (stop : Pos) (names : Array String) (color? : Option String) :
     Except String (Option UITextEdit) := do
   let last (lines : Array String) : Except String Pos := do

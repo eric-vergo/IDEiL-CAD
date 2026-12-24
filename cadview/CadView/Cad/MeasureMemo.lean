@@ -576,7 +576,8 @@ def partsTask (s : Session) (key : MemoKey) (start : CoreM (Task (Except String 
       for x in b.list do
         if let some recipe := bodyRecipe? x then
           discard <| bodyIn ref now key.depth recipe fun _ => captureBody key.depth x
-    settle ref (fun | .partsPending _ token .. => token == id | _ => false) (some (.parts key answer))
+    settle ref (fun | .partsPending _ token .. => token == id | _ => false)
+      (some (.parts key answer))
     owner.set none
     promise.resolve answer
   return t

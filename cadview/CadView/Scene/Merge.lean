@@ -29,7 +29,8 @@ def noKey : UInt64 × UInt64 := (0, 0)
 /-- The keys of the bodies whose geometry `s` has at `divisions` or finer. -/
 def held (s : Scene) (divisions : Nat) : Array (UInt64 × UInt64) :=
   s.bodies.filterMap fun b =>
-    if b.state == .drawn && b.divisions.toNat ≥ divisions && b.key != noKey then some b.key else none
+    if b.state == .drawn && b.divisions.toNat ≥ divisions && b.key != noKey then some b.key
+    else none
 
 /-- The number of bodies of `s` that a later scene has. -/
 def waiting (s : Scene) : Nat := (s.bodies.filter (·.state == .pending)).size

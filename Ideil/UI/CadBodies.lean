@@ -9,16 +9,16 @@ import Ideil.UI.CadPick
 
 A part of several bodies is one scene in which each body has a run of the faces, the edges, the
 triangles and the segments (`Ideil.UI.Cad.BodyPart`). The user can hide bodies. A hidden body keeps
-its places in the scene, so that a part means the same as before, but it is not in the mesh of the 3D
-pass (`Shape.drawn`), not in the picture of the CPU, and the pointer goes through it
+its places in the scene, so that a part means the same as before, but it is not in the mesh of the
+3D pass (`Shape.drawn`), not in the picture of the CPU, and the pointer goes through it
 (`Shape.hits`). Which bodies are hidden belongs to the view (`Pane.hidden`), by name; the colors are
 text of the document (`Ideil.UI.CadBodyColor`).
 
 ## Main definitions
 
 * `Ideil.UI.Cad.Shape.hiding`: a scene with other bodies hidden.
-* `Ideil.UI.Cad.Shape.drawn`, `drawnFace?`, `drawnEdge?`: what the 3D pass draws, and where a part is
-  in it.
+* `Ideil.UI.Cad.Shape.drawn`, `drawnFace?`, `drawnEdge?`: what the 3D pass draws, and where a part
+  is in it.
 * `Ideil.UI.Cad.BodyRow`, `Ideil.UI.Cad.Shape.bodyRows`: the bodies for a list or a tree.
 
 ## References

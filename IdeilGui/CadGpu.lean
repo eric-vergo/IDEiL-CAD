@@ -94,8 +94,8 @@ def styleOf (v : PxCad.GpuView) (pal : Array UInt32) (dpi : Nat) : Style :=
   { clear := clear ||| 0xFF, face, edge := edge ||| 0xFF, hidden := hiddenColor,
     width := (Float.ofNat (max dpi 100) / 100).toFloat32.toBits }
 
-/-- The mesh of the scene `s`, its hidden bodies left out (`Ideil.UI.Cad.Shape.drawn`), recentered on
-the center of its box (`Pass3D.Mesh.ofTable`). The work
+/-- The mesh of the scene `s`, its hidden bodies left out (`Ideil.UI.Cad.Shape.drawn`), recentered
+on the center of its box (`Pass3D.Mesh.ofTable`). The work
 is linear in the scene; `Pass3DMeshes` makes it once, at the upload. -/
 def meshOf (s : Cad.Shape) : Mesh :=
   let (tris, edges) := s.drawn
@@ -122,12 +122,13 @@ def spansOf (runs : Array (Nat × Nat × UInt32)) : Array Span × Bool := Id.run
     stop := first + count
   return (out.extract 0 maxSpans, out.size > maxSpans)
 
-/-- The least brightness, out of 255, of a face in the color of its body: that of an unmarked face. -/
+/-- The least brightness, out of 255, of a face in the color of its body: that of an unmarked face.
+-/
 def bodyFloor : UInt32 := 0x4D
 
 /-- The runs `marks` with those of `runs`, which are in their order and do not meet, where no run of
-`marks` lies: the faces of a body in its color around the marked ones. The work is that of sorting the
-marks and linear in both. -/
+`marks` lies: the faces of a body in its color around the marked ones. The work is that of sorting
+the marks and linear in both. -/
 def between (runs marks : Array (Nat × Nat × UInt32)) : Array (Nat × Nat × UInt32) := Id.run do
   if runs.isEmpty then return marks
   let marks := (marks.filter (·.2.1 != 0)).qsort (·.1 < ·.1)
@@ -145,11 +146,11 @@ def between (runs marks : Array (Nat × Nat × UInt32)) : Array (Nat × Nat × U
     if at_ < stop then out := out.push (at_, stop - at_, color)
   return out
 
-/-- The marked parts of the view `v` and the colors of its bodies as the face spans and the edge spans of its draw, in the
-colors of `Ideil.UI.Cad.Mark.color`, a face with the least brightness `Pass3D.markFloor`, halfway to
-the background while the scene is out of date as the other faces and edges are (`styleOf`); and
-whether some marks are left out (`spansOf`). A part that the scene does not have is left out. The
-work is that of sorting the marks. -/
+/-- The marked parts of the view `v` and the colors of its bodies as the face spans and the edge
+spans of its draw, in the colors of `Ideil.UI.Cad.Mark.color`, a face with the least brightness
+`Pass3D.markFloor`, halfway to the background while the scene is out of date as the other faces and
+edges are (`styleOf`); and whether some marks are left out (`spansOf`). A part that the scene does
+not have is left out. The work is that of sorting the marks. -/
 def marksOf (v : PxCad.GpuView) (pal : Array UInt32) : Array Span × Array Span × Bool :=
   let color (m : Cad.Mark) : UInt32 :=
     let c := ThemePalette.wordIn pal m.color ThemePalette.defaultFg ||| 0xFF

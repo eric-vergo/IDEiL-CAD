@@ -30,8 +30,8 @@ code of the opened folder), so the decoder trusts nothing in it:
   face or an edge that names a vertex or a face of another body.
 
 The checks run in the order of the file, except the checks for an identifier used twice, which
-follow the last face, the last edge and the last body, and the check of the runs of the bodies, which
-is the last of all; the first check that fails gives the refusal, with the
+follow the last face, the last edge and the last body, and the check of the runs of the bodies,
+which is the last of all; the first check that fails gives the refusal, with the
 offset of the field where that can be said. A file that is accepted is the encoding of what was
 read, byte for byte: `encode (decode b) = b` whenever `decode b` succeeds, since the format has
 no padding and no field that the decoder skips.

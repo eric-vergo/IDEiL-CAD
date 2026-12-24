@@ -55,8 +55,8 @@ def named (names : Array String) : String :=
   | #[n] => s!"the body \"{Cad.shownName (Ideil.Term.Screen.safeText n)}\""
   | ns => s!"{ns.size} bodies"
 
-/-- The names of the bodies that a command acts on in the view `p`: those of the parts selected, else
-that of the part under the pointer. -/
+/-- The names of the bodies that a command acts on in the view `p`: those of the parts selected,
+else that of the part under the pointer. -/
 def targets (p : Cad.Pane) : Array String := Id.run do
   let some sc := p.shownScene? | return #[]
   let sh := sc.scene

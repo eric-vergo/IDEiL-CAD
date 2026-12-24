@@ -1,14 +1,14 @@
 # The CAD scene format
 
-A scene is the geometry of one solid, or of a part of several bodies, as the CAD worker computes it for the viewport: a table of
-vertices with normals, faces made of triangles over that table, each with the kind of its surface and
-the names the recipe gives it, edges drawn as polylines, each with the faces that meet in it and its
-place among the edges between them, a label for each face and edge, the bounding box of it all, one
-deviation that bounds how far the drawing may be from the solid, the bodies of a part of several, and
-a message. The worker evaluates the code of the opened folder and writes the scene to a
-file; the GUI reads that file and draws it. The file is plain numbers and identifiers, with nothing
-to evaluate, so the GUI never links or runs the CAD kernel, and it reads the file as input it does
-not control.
+A scene is the geometry of one solid, or of a part of several bodies, as the CAD worker computes it
+for the viewport: a table of vertices with normals, faces made of triangles over that table, each
+with the kind of its surface and the names the recipe gives it, edges drawn as polylines, each with
+the faces that meet in it and its place among the edges between them, a label for each face and
+edge, the bounding box of it all, one deviation that bounds how far the drawing may be from the
+solid, the bodies of a part of several, and a message. The worker evaluates the code of the opened
+folder and writes the scene to a file; the GUI reads that file and draws it. The file is plain
+numbers and identifiers, with nothing to evaluate, so the GUI never links or runs the CAD kernel,
+and it reads the file as input it does not control.
 
 This note specifies the file byte by byte, the checks a reader must make, the caps it applies, and
 where the files live. A reader written from this note in another language must accept exactly the
@@ -284,14 +284,15 @@ checks, in the order it makes them (the first that fails is the refusal):
    does not come after the one before it), the count of points (`overCap points` with the
    running total, `pastEnd` when `24 P` bytes are not left, then `shortEdge` when P < 2) and each
    point (`notFinite`, `outsideBox`). After the last edge, `duplicateId edges`.
-9. The count of the bodies (`overCap bodies`, then `pastEnd` when 53 bytes for each are not left), and
-   record by record: the name (`overCap bodyNameBytes`, `pastEnd`, `badUtf8`, `refusedChar`), the
-   color (`badColor`), the state (`badState`), the deviation (`notFinite`, `negativeDeviation`), the
-   message, and no geometry unless the body is drawn (`bodyGeometry`). After the last body, the names
-   (`duplicateName`).
+9. The count of the bodies (`overCap bodies`, then `pastEnd` when 53 bytes for each are not left),
+   and record by record: the name (`overCap bodyNameBytes`, `pastEnd`, `badUtf8`, `refusedChar`),
+   the color (`badColor`), the state (`badState`), the deviation (`notFinite`, `negativeDeviation`),
+   the message, and no geometry unless the body is drawn (`bodyGeometry`). After the last body, the
+   names (`duplicateName`).
 10. The message's text (`pastEnd`, `badUtf8`, `refusedChar`).
 11. Nothing after the message (`trailing offset size`).
-12. The runs of the bodies, when there are any: their sums (`bodyRuns` for the vertices, the faces and
+12. The runs of the bodies, when there are any: their sums (`bodyRuns` for the vertices, the faces
+    and
     the edges in this order), then each body's faces and edges (`otherBody`).
 
 Every count is read as an unsigned 32-bit number and compared in arbitrary-precision arithmetic, so
@@ -344,12 +345,12 @@ this, and checks every accepted scene against a separate statement of the rules
 
 ## Bodies that the reader has
 
-A request for a scene names the keys of the bodies whose geometry the view has at the resolution asked
-(`Scene.held`). The writer leaves these bodies out, and the reader puts them back from its last scene
-(`Scene.merge`). A body that the writer could not draw keeps its older drawing with the reason. The
-merged scene is checked as the parts were: each part came through the decoder, `merge` moves whole
-runs, and a body that would take the scene over a cap is left out, which its message says. A scene that
-leaves out a body that the reader does not have is refused.
+A request for a scene names the keys of the bodies whose geometry the view has at the resolution
+asked (`Scene.held`). The writer leaves these bodies out, and the reader puts them back from its
+last scene (`Scene.merge`). A body that the writer could not draw keeps its older drawing with the
+reason. The merged scene is checked as the parts were: each part came through the decoder, `merge`
+moves whole runs, and a body that would take the scene over a cap is left out, which its message
+says. A scene that leaves out a body that the reader does not have is refused.
 
 ## Where the files live
 
@@ -416,15 +417,15 @@ of about 120 MB for the program that holds the scene, its bytes and the decoded 
 ## What is tested
 
 - `LeanTests/CadScene.lean`: the round trips; a second writer that builds files byte by byte from
-  this note's tables; the golden files `square.scene`, `extremes.scene` and `bodies.scene` of version
-  4, compared byte for byte both ways, and those of versions 1 to 3, refused as of their versions; one refusal for each
-  check of the decoder, each with a file built to trip exactly that check and the exact refusal
-  (offset and values) expected, including counts and lengths of `2^32 - 1`, sizes that pass one
-  cap and fail the next, a valid header with a cut body, NaN, infinities and the largest finite
-  numbers, an inverted box on each axis, a deviation that is not a number, infinite, negative or a
-  negative zero, duplicate identifiers, and every refused character class in a tag and in the
-  message (private-use code points and noncharacters among them); and the text rule against
-  IDEiL's three classes of characters that show as nothing, over every code point.
+  this note's tables; the golden files `square.scene`, `extremes.scene` and `bodies.scene` of
+  version 4, compared byte for byte both ways, and those of versions 1 to 3, refused as of their
+  versions; one refusal for each check of the decoder, each with a file built to trip exactly that
+  check and the exact refusal (offset and values) expected, including counts and lengths of `2^32 -
+  1`, sizes that pass one cap and fail the next, a valid header with a cut body, NaN, infinities and
+  the largest finite numbers, an inverted box on each axis, a deviation that is not a number,
+  infinite, negative or a negative zero, duplicate identifiers, and every refused character class in
+  a tag and in the message (private-use code points and noncharacters among them); and the text rule
+  against IDEiL's three classes of characters that show as nothing, over every code point.
 - `LeanTests/Fuzz/CadScene.lean`: `cad-scene-decode` (any bytes: encodings of generated scenes
   whose texts now and then hold a refused character, as they are or mutated, with a count set
   large, or random bytes after a valid start; an accepted file must be well formed by a statement
