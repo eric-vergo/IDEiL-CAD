@@ -2,6 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
+import CadView.Scene.Basic
 
 /-!
 # The colors of bodies as text
@@ -15,6 +16,7 @@ of three bytes, red, green and blue, `0xRRGGBB`.
 * `CadView.Scene.colorWords`: the words, with their colors.
 * `CadView.Scene.colorOf?`: the color of a text.
 * `CadView.Scene.colorText`: the text of a color.
+* `CadView.Scene.defaultColor`: the color of a body to which the file gives none.
 -/
 
 namespace CadView.Scene
@@ -40,13 +42,30 @@ def colorOf? (t : String) : Option UInt32 :=
       ds.foldlM (init := 0) fun n c => (digit? c).map (n * 16 + ·)
   | _ => (colorWords.find? (·.1 == t)).map (·.2)
 
+/-- The six hexadecimal digits of the color `c`. -/
+def hexDigits (c : UInt32) : String :=
+  let ds := Nat.toDigits 16 (c &&& 0xFFFFFF).toNat
+  String.ofList (List.replicate (6 - ds.length) '0' ++ ds)
+
 /-- The text of the color `c`: its word when it has one, else its digits. `colorOf?` reads it. -/
 def colorText (c : UInt32) : String :=
   let c := c &&& 0xFFFFFF
   match colorWords.find? (·.2 == c) with
   | some (w, _) => w
-  | none =>
-    let ds := Nat.toDigits 16 c.toNat
-    "#" ++ String.ofList (List.replicate (6 - ds.length) '0' ++ ds)
+  | none => "#" ++ hexDigits c
+
+/-- The colors of the bodies to which a file gives none, in the order of the bodies. Neighbors in
+the list are clearly different, and none is near the orange of a selected face. -/
+def defaultColors : Array UInt32 :=
+  #[0x7FB2E5, 0xF0D264, 0x86C98A, 0xE08FB4, 0xB9A3E3, 0x5FC4BD, 0xC9A27C, 0xD5DBE1, 0x5C86C4,
+    0xA9BF4B, 0xA8637A, 0x7E8A97]
+
+/-- The color of the body at the place `i` when the file gives it none (`defaultColors`, from the
+start again after the last). -/
+def defaultColor (i : Nat) : UInt32 := defaultColors[i % defaultColors.size]!
+
+/-- The color that each of `bodies` is drawn in, `0xRRGGBB`. -/
+def colorsOf (bodies : Array Body) : Array UInt32 :=
+  bodies.mapIdx fun i b => b.color.getD (defaultColor i)
 
 end CadView.Scene

@@ -1,11 +1,11 @@
 # The CAD scene format
 
-A scene is the geometry of one solid as the CAD worker computes it for the viewport: a table of
+A scene is the geometry of one solid, or of a part of several bodies, as the CAD worker computes it for the viewport: a table of
 vertices with normals, faces made of triangles over that table, each with the kind of its surface and
 the names the recipe gives it, edges drawn as polylines, each with the faces that meet in it and its
 place among the edges between them, a label for each face and edge, the bounding box of it all, one
-deviation that bounds how far the drawing may be from the solid, and a message. The
-worker evaluates the code of the opened folder and writes the scene to a
+deviation that bounds how far the drawing may be from the solid, the bodies of a part of several, and
+a message. The worker evaluates the code of the opened folder and writes the scene to a
 file; the GUI reads that file and draws it. The file is plain numbers and identifiers, with nothing
 to evaluate, so the GUI never links or runs the CAD kernel, and it reads the file as input it does
 not control.
@@ -24,10 +24,13 @@ Where the parts live:
   `Scene.label` (always approximate), `Scene.bound?` and `Scene.tightBox`.
 - `cadview/CadView/Scene/Format.lean`: the magic, the version, the record sizes, the caps (`Caps`
   and the named constants), the rule of the deviation `deviationOk`, the text rule `textCharOk`.
+- `cadview/CadView/Scene/Color.lean`: the words for colors and the default colors of bodies.
+  `cadview/CadView/Scene/Merge.lean`: a scene without the bodies that its reader has (`held`,
+  `merge`).
 - `cadview/CadView/Scene/Encode.lean`: `Scene.encode`. `cadview/CadView/Scene/Decode.lean`:
   `decode`, `Refusal`, `encodeChecked`.
 - Tests: `LeanTests/CadScene.lean` (a unit of the stub suite, `LeanTests.CadScene.run`), the golden
-  files `tests/fixtures/cadview/version-3/` (and those of versions 1 and 2 beside them, which the
+  files `tests/fixtures/cadview/version-4/` (and those of versions 1 to 3 beside them, which the
   decoder refuses), and the fuzz targets
   `cad-scene-decode` and `cad-scene-roundtrip` in `LeanTests/Fuzz/CadScene.lean` (program
   `ideil-fuzz`).
@@ -95,7 +98,7 @@ start of the file.
 | Offset | Size | Type | Field | Rule |
 | --- | --- | --- | --- | --- |
 | 0 | 8 | bytes | magic | `43 41 44 53 43 45 4E 45` (`CADSCENE` in ASCII) |
-| 8 | 4 | u32 | version | 3 |
+| 8 | 4 | u32 | version | 4 |
 | 12 | 4 | u32 | label of the scene | 0 (approximate) |
 | 16 | 8 | f64 | box low x | finite |
 | 24 | 8 | f64 | box low y | finite |
@@ -109,9 +112,9 @@ start of the file.
 | 80 | 4 | u32 | E, edges | at most 65536 |
 | 84 | 4 | u32 | M, bytes of the message | at most 65536 |
 
-A file of any version other than 3 is refused (`unknownVersion`), whatever follows the version. The
-golden files of `tests/fixtures/cadview/version-1/` and `tests/fixtures/cadview/version-2/` have
-other layouts; they are kept as tests of that refusal.
+A file of any version other than 4 is refused (`unknownVersion`), whatever follows the version. The
+golden files of `tests/fixtures/cadview/version-1/`, `version-2/` and `version-3/` have other
+layouts; they are kept as tests of that refusal.
 
 The box is closed: a point `(x, y, z)` lies in it when `low ≤ coordinate ≤ high` on each axis,
 compared as IEEE numbers (so `-0` and `0` are equal).
@@ -173,7 +176,38 @@ place comes from exact numbers. It is 0 when an edge between the same faces is o
 whose arcs are put in order by floating-point numbers: the place can then name another arc after a
 small change, and a reader must not use it to find the edge again.
 
-### Message (M bytes, right after the edges)
+### Bodies (right after the edges)
+
+A `u32` B, at most 4096, then B records. B is 0 for a single solid.
+
+| Size | Type | Field | Rule |
+| --- | --- | --- | --- |
+| 4 + N | u32, bytes | N, the bytes of the name, then the name | N at most 1024; UTF-8, the text rule without line breaks; no other body has it |
+| 4 | u32 | color, `0x00RRGGBB` | at most `0xFFFFFF`, or `0xFFFFFFFF` for none |
+| 16 | u64 each | key, two words | any |
+| 1 | u8 | state | 0 drawn, 1 kept, 2 pending, 3 failed |
+| 4 | u32 | divisions | any |
+| 8 | f64 | deviation | finite, sign bit clear |
+| 4 + N | u32, bytes | N, the bytes of the message, then the message | N at most 65536; the text rule of the message |
+| 12 | u32 each | vertices, faces, edges of the body | 0 unless the state is 0 |
+
+The vertices, faces and edges of a body are a run of those of the scene, after those of the bodies
+before it. The runs make up the scene, and a face or an edge names only a vertex or a face of its
+own body. So one body can be taken out of a scene, or put into another, by moving three runs.
+
+- **Name.** The name of the body in the part; what commands and the color clause of `#cad` use.
+- **Color.** What the file gives the body. A reader gives a body without one the color of its place
+  in a list of its own (`defaultColor`).
+- **Key.** What tells the recipe of the body from others: two hashes of its bytes. Two zeros are a
+  recipe that the writer does not tell apart. No number and no label depends on a key.
+- **State.** `drawn`: the geometry is here. `kept`: the reader said that it has the geometry of this
+  key at this resolution or a finer one, so it is left out. `pending`: the writer sent the scene
+  before this body was ready, and a later request has it. `failed`: there is no drawing, and the
+  message says why.
+- **Divisions and deviation.** The resolution at which the body was drawn, and its own bound. The
+  bound of the scene is the largest of the bodies drawn, or 0 when one states none.
+
+### Message (M bytes, right after the bodies)
 
 UTF-8 text under the text rule, where a line feed (U+000A) and a tab (U+0009) are also allowed. The
 file ends right after the message: a byte after it is refused.
@@ -233,7 +267,7 @@ checks, in the order it makes them (the first that fails is the refusal):
    axis, x first (`invertedBox axis`). The deviation is finite (`notFinite 64`) and its sign bit
    is clear (`negativeDeviation 64`).
 4. V, F, E, M within their caps, in that order (`overCap`).
-5. The body fits: `48 V + 17 F + 63 E + M` is at most the bytes after the header
+5. The rest fits: `48 V + 17 F + 63 E + 4 + M` is at most the bytes after the header
    (`pastEnd 88 body need left`). 17 and 63 are the fewest bytes of a face and of an edge (an edge
    has at least two points). So a header whose counts ask for more than the file holds is refused
    before anything is allocated, whatever the counts are.
@@ -250,8 +284,15 @@ checks, in the order it makes them (the first that fails is the refusal):
    does not come after the one before it), the count of points (`overCap points` with the
    running total, `pastEnd` when `24 P` bytes are not left, then `shortEdge` when P < 2) and each
    point (`notFinite`, `outsideBox`). After the last edge, `duplicateId edges`.
-9. The message's text (`pastEnd`, `badUtf8`, `refusedChar`).
-10. Nothing after the message (`trailing offset size`).
+9. The count of the bodies (`overCap bodies`, then `pastEnd` when 53 bytes for each are not left), and
+   record by record: the name (`overCap bodyNameBytes`, `pastEnd`, `badUtf8`, `refusedChar`), the
+   color (`badColor`), the state (`badState`), the deviation (`notFinite`, `negativeDeviation`), the
+   message, and no geometry unless the body is drawn (`bodyGeometry`). After the last body, the names
+   (`duplicateName`).
+10. The message's text (`pastEnd`, `badUtf8`, `refusedChar`).
+11. Nothing after the message (`trailing offset size`).
+12. The runs of the bodies, when there are any: their sums (`bodyRuns` for the vertices, the faces and
+    the edges in this order), then each body's faces and edges (`otherBody`).
 
 Every count is read as an unsigned 32-bit number and compared in arbitrary-precision arithmetic, so
 no product or sum overflows. The memory a decode takes is bounded by the file: a vertex takes 48
@@ -274,6 +315,8 @@ decoder refuses and accept every file it accepts.
 | tags of a face | 32 | One for each named part of the recipe around the face; a few levels are usual. |
 | tag | 256 bytes | A name that a user gives a part is a short identifier. |
 | kind of a surface | 32 bytes | One of the kernel's few words. |
+| bodies | 4096 | The 3D pass draws at most so many runs of one color. |
+| name of a body | 1024 bytes | A split adds its own name to that of the body that it splits. |
 | faces of an edge | 4 | Two as a rule; four where two parts of the solid touch along it. |
 | message | 64 KiB | A few paragraphs. |
 
@@ -298,6 +341,15 @@ The encoding is canonical: every accepted file is the encoding of the scene it d
 is one encoding of each scene, and no byte is ignored). The fuzz target `cad-scene-decode` checks
 this, and checks every accepted scene against a separate statement of the rules
 (`LeanTests.Fuzz.CadScene.wellFormed`).
+
+## Bodies that the reader has
+
+A request for a scene names the keys of the bodies whose geometry the view has at the resolution asked
+(`Scene.held`). The writer leaves these bodies out, and the reader puts them back from its last scene
+(`Scene.merge`). A body that the writer could not draw keeps its older drawing with the reason. The
+merged scene is checked as the parts were: each part came through the decoder, `merge` moves whole
+runs, and a body that would take the scene over a cap is left out, which its message says. A scene that
+leaves out a body that the reader does not have is refused.
 
 ## Where the files live
 
@@ -364,8 +416,8 @@ of about 120 MB for the program that holds the scene, its bytes and the decoded 
 ## What is tested
 
 - `LeanTests/CadScene.lean`: the round trips; a second writer that builds files byte by byte from
-  this note's tables; the golden files `square.scene` and `extremes.scene` of version 3, compared
-  byte for byte both ways, and those of versions 1 and 2, refused as of their versions; one refusal for each
+  this note's tables; the golden files `square.scene`, `extremes.scene` and `bodies.scene` of version
+  4, compared byte for byte both ways, and those of versions 1 to 3, refused as of their versions; one refusal for each
   check of the decoder, each with a file built to trip exactly that check and the exact refusal
   (offset and values) expected, including counts and lengths of `2^32 - 1`, sizes that pass one
   cap and fail the next, a valid header with a cut body, NaN, infinities and the largest finite
@@ -390,7 +442,6 @@ of about 120 MB for the program that holds the scene, its bytes and the decoded 
 
 ## Known limits
 
-- The format describes one solid. A scene of several solids is several files.
 - Every number is finite, but a difference or a sum of two can overflow: a box may run from the
   most negative to the most positive finite double, and then its width is infinite. A reader that
   frames the camera or normalizes a vector from a scene scales by the largest magnitude first, or

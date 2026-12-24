@@ -49,7 +49,8 @@ modules import the scene format (`CadView.Scene`, `docs/design/cad-scene-format.
 ## What the command shows
 
 `#cad t` takes a closed term of type `LeanKernel.Solid` or `LeanKernel.Res LeanKernel.Solid` (the
-result of an operation, which is a solid or the reason leancad refused it). Any other term is an
+result of an operation, which is a solid or the reason leancad refused it), a loft (section "Lofts") or
+several bodies (section "Several bodies"). Any other term is an
 error at the term that names its type.
 
 - **Values.** One information message at the term:
@@ -1023,6 +1024,36 @@ A link is not a verdict. Whether a theorem is proved is what IDEiL's re-check sa
 mark beside the theorem with the rules of `docs/proved/MARKS.md`, and it goes stale with the text as
 every mark does. `#cad` reads no mark and shows none; its notes on the axioms only rule a theorem
 out.
+
+## Several bodies
+
+`#cad` takes a part of several bodies: a term of type `LeanKernel.Bodies` or `LeanKernel.Res
+LeanKernel.Bodies`. The first line adds the bodies up, and each body has a line of its own:
+
+    27 bodies, volume about 216, approximate
+      cube.a.inside: volume about 8, approximate
+      …
+
+A body goes through all that a single solid goes through: the checks of the term, the numbers of its
+recipe, the scan of its code, the measuring program and the proposals of angles. Its label is the one
+that it would have alone, or a weaker one: the scan and the term are those of the whole part. The sum
+is exact only when each volume is and its closed form is at most 120 characters; its bounds are the sum of
+all bounds and are confirmed only when all are, for a recipe marked as the worst of them
+(`totalValue`, `totalBounds`). Without a volume of each body there is no sum, and the line says how many
+have none.
+
+leancad looks at the boundary to see which bodies a tool goes through, so Lean's kernel does not
+confirm that `Bodies.split` gives these recipes, and what comes from it is approximate.
+`LeanKernel.Bodies.splitAs`, which is told the bodies, is confirmed.
+
+    #cad cube where "corner" := "red", "core" := "#808080"
+
+gives bodies colors, as a name (`Color.named`) or six hexadecimal digits. A color for a name that the
+part does not have, or for a single solid, is an error at that name. The record of the command holds the
+colors (`Record.colors`) and says that the term is a part of several bodies (`Record.bodies`).
+
+`CadView.Cad.SeveralStep.file` writes the bodies, or chosen ones, as one STEP file, each as a solid with the
+name of its body. leancad's comparison of the file with the solids does not read the names.
 
 ## Terms that are no solid
 
