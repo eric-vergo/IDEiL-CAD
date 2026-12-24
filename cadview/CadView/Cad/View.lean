@@ -26,10 +26,10 @@ brings them, so the arguments and results of the entry points are of types of Le
 * `CadView.Cad.View.picture`: the ray-cast picture of one solid as a PNG,
   with its frame and the visibility of each point of the scene.
 
-Each of the last two evaluates only a definition that a `#cad` command of the file recorded, and
-not one that `#cad` refuses to evaluate: a term that `#cad` does not evaluate, for any of the
-reasons its error gives (`CadView.Cad.Record.refused?`), gets the words of that error instead of a
-scene or a picture.
+Each of the last two evaluates the solid of a `#cad` command of the file, or a definition of the
+file that is a solid, as `#cad` with its name would (`shapeOf`). Neither evaluates one that `#cad`
+refuses to evaluate: a term that `#cad` does not evaluate, for any of the reasons its error gives
+(`CadView.Cad.Record.refused?`), gets the words of that error instead of a scene or a picture.
 
 ## The scene of a boundary
 
@@ -231,6 +231,73 @@ def recordOf (env : Environment) (decl : Name) : Except String Record :=
     else .ok r
   | none => .error s!"{decl} is not a solid of a #cad command of this file"
 
+/-- A solid ready to be evaluated: the environment that holds its definition, and its record. -/
+structure Opened where
+  /-- The environment. -/
+  env : Environment
+  /-- The record; `Record.refused?` says why the solid is not evaluated. -/
+  record : Record
+  /-- True when the scan of the definition saw all of it and found nothing that makes a label
+  weaker. -/
+  clear : Bool := false
+
+/-- The definitions opened last, each with the environment and the name that were asked for. The
+reference belongs to the process, as `kept` below. -/
+private initialize openedLast : IO.Ref (Array (Environment × Name × Except String Opened)) ←
+  IO.mkRef #[]
+
+/-- The most definitions that stay open. -/
+def maxOpened : Nat := 16
+
+/-- Opens the definition `decl` of the file as the command `#cad decl` after the last command of
+`env` would: it adds a definition with the constant `decl` as its value, and looks through that with
+every check of `#cad` (`vet`). The file and its environment stay as they are. The error says why
+`decl` has no shape; a refusal of `#cad` to evaluate it is in the record. -/
+def openedAs (env : Environment) (opts : Options) (decl : Name) :
+    BaseIO (Except String Opened) := do
+  if let some (_, _, o) := (← openedLast.get).find? fun (e, d, _) => d == decl && sameEnv e env then
+    return o
+  let act : MetaM Opened := do
+    let some info := env.find? decl | throwError "there is no definition {decl} in this file"
+    unless (env.getModuleIdxFor? decl).isNone do
+      throwError "{decl} is not a definition of this file"
+    unless info.levelParams.isEmpty do throwError "{decl} depends on a universe"
+    let e := mkConst decl
+    let loft? ← loftKind? info.type
+    let some result ← (match loft? with
+        | some r => pure (some r)
+        | none => solidKind? info.type)
+      | throwError "{decl} is not one solid, so there is no shape to show for it alone"
+    let built ← isBuilt info.type
+    let n ← temporaryName env (env.mainModule ++ `_cadShown)
+    addSolidDecl n (if loft?.isSome then loftTypeOf result built else solidType result) e
+    let budget := cad.scanBudget.get (← getOptions)
+    let v ← vet n e budget
+    return { env := ← getEnv, clear := v.scan.complete && v.scan.hits.isEmpty
+             record := { decl := n, start := 0, stop := 0, result, loft := loft?.isSome, built
+                         refused? := v.refused? n budget } }
+  let ctx : Core.Context :=
+    { fileName := "<cad>", fileMap := default, options := opts, maxRecDepth := 10000
+      maxHeartbeats := 0 }
+  let o ← match ← (act.run'.toIO ctx { env }).toBaseIO with
+    | .ok (o, _) => pure (.ok o)
+    | .error e => pure (.error (toString e))
+  openedLast.modify fun a => (if a.size ≥ maxOpened then a.extract 1 a.size else a).push
+    (env, decl, o)
+  return o
+
+/-- The solid `decl` ready to be evaluated: that of a `#cad` command of the file (`recordOf`), or a
+definition of the file (`openedAs`). Neither is given when `#cad` would not evaluate it; the error
+then has the words of `#cad`'s own. -/
+def shapeOf (env : Environment) (opts : Options) (decl : Name) :
+    BaseIO (Except String (Environment × Record)) := do
+  if (records env).any (·.decl == decl) then return (recordOf env decl).map (env, ·)
+  match ← openedAs env opts decl with
+  | .error e => return .error e
+  | .ok o => return match o.record.refused? with
+    | some why => .error why
+    | none => .ok (o.env, o.record)
+
 /-- The records of the `#cad` commands of the file that `env` elaborates, in order: for each, the
 definition that holds its term, the offsets of the term's first byte and one past its last in the
 text that Lean reads (the file's text with its line endings made LF), and whether the term is the
@@ -252,40 +319,42 @@ reference belongs to the process and not to an import: an environment that held 
 own would never be freed. -/
 private initialize kept : IO.Ref (Option Kept) ← IO.mkRef none
 
-/-- The scene of the solid of the `#cad` command whose definition is `decl` (`sceneBytesOf`), or
+/-- The scene of the solid `decl` (`shapeOf`, `sceneBytesOf`), or
 why there is none. The boundary stays for the next request (`kept`): a request for the same
 definition of the same environment gets what it would compute. -/
 def scene (env : Environment) (opts : Options) (decl : Name) (divisions : Nat) :
     BaseIO (Except String ByteArray) := do
-  let r ← match recordOf env decl with
+  let (within, r) ← match ← shapeOf env opts decl with
     | .error e => return .error e
-    | .ok r => pure r
+    | .ok x => pure x
   if r.loft then return do
-    let out ← if r.built then evalBuilt env opts decl (builtBytesOf · divisions)
-      else evalLoft env opts decl r.result (loftBytesOf · divisions)
+    let out ← if r.built then evalBuilt within opts r.decl (builtBytesOf · divisions)
+      else evalLoft within opts r.decl r.result (loftBytesOf · divisions)
     out
   let value ← match ← kept.get with
     | some k =>
-      if opts == {} && k.decl == decl && sameEnv k.env env then pure k.value else compute r
-    | none => compute r
+      if opts == {} && k.decl == decl && sameEnv k.env env then pure k.value else compute within r
+    | none => compute within r
   return do
     let (s, b) ← value
     sceneBytesAt s b divisions
 where
-  compute (r : Record) : BaseIO (Except String (Solid × Brep)) := do
+  compute (within : Environment) (r : Record) : BaseIO (Except String (Solid × Brep)) := do
     -- (the boundary before is not needed while this one is computed)
     kept.set none
-    let value := (evalWith env opts decl r.result boundaryOf).bind id
+    let value := (evalWith within opts r.decl r.result boundaryOf).bind id
     if opts == {} then kept.set (some { env, decl, value })
     return value
 
-/-- Draw the solid of the recorded command with the camera axes, pixel count
+/-- Draw the solid `decl` (`shapeOf`) with the camera axes, pixel count
 and scene bytes of the worker request. -/
 def picture (env : Environment) (opts : Options) (decl : Name) (way : Array Float) (size : Nat)
-    (scene : ByteArray) : Except String (ByteArray × Array Float × String) := do
-  let r ← recordOf env decl
-  if r.loft then throw "there is no ray-cast picture of a loft: its triangles are the drawing"
-  let out ← evalWith env opts decl r.result fun s => pictureOf s way size scene
-  out
+    (scene : ByteArray) : BaseIO (Except String (ByteArray × Array Float × String)) := do
+  match ← shapeOf env opts decl with
+  | .error e => return .error e
+  | .ok (within, r) => return do
+    if r.loft then throw "there is no ray-cast picture of a loft: its triangles are the drawing"
+    let out ← evalWith within opts r.decl r.result fun s => pictureOf s way size scene
+    out
 
 end CadView.Cad.View

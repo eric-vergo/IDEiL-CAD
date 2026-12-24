@@ -57,8 +57,8 @@ inductive Grade where
   /-- Known operations on earlier features and on values that are written out. A form can show and
   write all of it. -/
   | full
-  /-- A known call, or a call of a function of the file, with an argument that is computed. A form
-  shows such an argument as its text. -/
+  /-- A known call with an argument that is computed, or a call of a function that is not the
+  kernel's. A form shows such an argument as its text. -/
   | partly
   /-- Anything else. It is shown, and never rewritten. -/
   | code
@@ -138,7 +138,8 @@ structure Call where
   `cylinder`, `filleted`), `union`, `inter` and `diff` for `∪`, `∩` and `\`, `same` for a body that
   is another feature alone, and `call` for a function that is not the kernel's. -/
   operation : String
-  /-- The declaration that is called, as text. -/
+  /-- The whole name of the declaration that is called: `Union.union`, `Inter.inter` and
+  `SDiff.sdiff` for the signs. -/
   callee : String := ""
   /-- The place of the call. -/
   span : Span
@@ -183,7 +184,7 @@ structure Feature where
   grade : Grade := .code
   /-- True when the text switches the feature off, and it gives its input. -/
   suppressed : Bool := false
-  /-- True when its definition has an error, or rests on `sorry`. -/
+  /-- True when its definition has an error, or uses `sorry`. -/
   broken : Bool := false
   /-- The theorems linked to it, in the order of their links. -/
   theorems : Array LinkedTheorem := #[]
@@ -192,11 +193,11 @@ structure Feature where
 /-- The operation that makes the feature; empty when the body is no call. -/
 def Feature.operation (f : Feature) : String := (f.calls[0]?.map (·.operation)).getD ""
 
-/-- True when the feature has a shape or a drawing that a view can show. -/
+/-- True when the feature is one solid or one loft, which a CAD view shows by its name. -/
 def Feature.shows (f : Feature) : Bool :=
   match f.kind with
-  | .solid | .bodies | .loft | .sketch => true
-  | .function | .group => false
+  | .solid | .loft => true
+  | .bodies | .sketch | .function | .group => false
 
 /-- What a command of the file is, for its row. -/
 inductive CommandKind where

@@ -16,6 +16,7 @@ import CadView.Cad.View
 import CadView.Cad.Mesh
 import CadView.Cad.Source
 import CadView.Cad.LoftKind
+import CadView.Cad.Feature
 
 /-!
 # The `#cad` command and its labels
@@ -37,4 +38,5 @@ a theorem to a solid. The design is in `docs/design/cad-command.md`.
 * `CadView.Cad.View`: what IDEiL's CAD worker evaluates: the solids, a scene, a picture.
 * `CadView.Cad.Mesh`: triangles of a boundary with a stated bound, and their scene.
 * `CadView.Cad.Source`: which source text made a face.
+* `CadView.Cad.Feature`: the features of a part, from its elaborated file.
 -/
