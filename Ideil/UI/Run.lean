@@ -41,6 +41,7 @@ import Ideil.UI.RunTrust
 import Ideil.UI.RunDocs
 import Ideil.UI.RunScratch
 import Ideil.UI.RunDialog
+import Ideil.UI.RunFold
 import Ideil.UI.RunMouse
 import Ideil.UI.RunSorries
 import Ideil.UI.RunTexMacros
@@ -93,6 +94,7 @@ def inCad (h : CommandHandler) : CommandHandler := fun c s =>
 /-- The handlers of the command families, highest precedence first. -/
 def handlers : List CommandHandler := [
   RunPanel.handle,  -- find, panel tabs, next / previous diagnostic (before core), back / forward
+  RunFold.handle,  -- folded lines, the rows of the CAD layout
   RunEdit.handle,  -- editing operations, the abbreviation toggle
   RunInfoview.handle,  -- pin, toggle (auto-show off), the infoview's width when focused
   RunGit.handle,  -- git commands; F5 refreshes git too (before RunTree)

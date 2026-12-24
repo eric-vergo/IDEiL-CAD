@@ -97,6 +97,13 @@ def regionsOf (s : State) : Array (Paint.Box × String) := Id.run do
   let mut out : Array (Paint.Box × String) := #[]
   -- the editor's lines are named in text tabs only (a diff tab's rows are not lines)
   let lineCount := if s.cur.kind == .text then s.buf.lines.size else 0
+  -- the line on each row, by screen row: hidden lines have none
+  let editorRows : Array (Nat × Nat) :=
+    if s.cur.kind == .text && s.folded then
+      (s.viewRows l.text.h).rows.zipIdx.filterMap fun ((line, part), r) =>
+        if part == .text then some (line, r) else none
+    else (Array.range (min l.text.h (lineCount - min lineCount s.scrollLine))).map fun r =>
+      (s.scrollLine + r, r)
   match l.px with
   | some p =>
     let ts := PxFrame.tiles s l
@@ -118,9 +125,8 @@ def regionsOf (s : State) : Array (Paint.Box × String) := Id.run do
     out := add (pt l.tabBar2) "other group's tab strip" out
     out := add (pt l.text2) "other group" out
     out := add (pt l.infoview) "infoview" out
-    for r in [0:min l.text.h (lineCount - min lineCount s.scrollLine)] do
-      out := add (pt ⟨l.text.x, l.text.y + r, l.text.w, 1⟩) s!"editor, line {s.scrollLine + r + 1}"
-        out
+    for (line, r) in editorRows do
+      out := add (pt ⟨l.text.x, l.text.y + r, l.text.w, 1⟩) s!"editor, line {line + 1}" out
     if let some (_, hs) := PxFind.frame? s l then
       if let some (_, b) := hs[0]? then out := add (px b) "find widget" out
     if let some sg := PxHover.suggestGeo? s l then out := add (px sg.box) "completion list" out
@@ -144,8 +150,8 @@ def regionsOf (s : State) : Array (Paint.Box × String) := Id.run do
     out := add l.tabBar2 "other group's tab strip" out
     out := add l.text2 "other group" out
     out := add l.infoview "infoview" out
-    for r in [0:min l.text.h (lineCount - min lineCount s.scrollLine)] do
-      out := add ⟨l.text.x, l.text.y + r, l.text.w, 1⟩ s!"editor, line {s.scrollLine + r + 1}" out
+    for (line, r) in editorRows do
+      out := add ⟨l.text.x, l.text.y + r, l.text.w, 1⟩ s!"editor, line {line + 1}" out
     out := add l.find "find widget" out
     if let some c := s.completion? then out := add (completionRect s l c) "completion list" out
     if let some h := s.hover? then out := add (hoverRect s l h) "hover" out

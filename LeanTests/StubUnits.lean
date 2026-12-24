@@ -15,6 +15,7 @@ import LeanTests.BoundsCommandBar
 import LeanTests.BufferSplit
 import LeanTests.BuildVerify
 import LeanTests.BundledLibs
+import LeanTests.CadForm
 import LeanTests.CadFrame
 import LeanTests.CadHoles
 import LeanTests.CadInput
@@ -32,6 +33,7 @@ import LeanTests.CellPagesPixel
 import LeanTests.CheckedWords
 import LeanTests.CheckerSource
 import LeanTests.ChromePolish
+import LeanTests.CodeFolding
 import LeanTests.CodeSiteStatements
 import LeanTests.CodeSiteUi
 import LeanTests.CommandMru
@@ -553,6 +555,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.HiddenBarSignals.run ck  -- a search's end and a stale site, with the bar hidden
   LeanTests.ProcSample.run ck  -- a gone worker sampled without ps; a session's tree ended
   LeanTests.ProcSample.liveness ck  -- the process probe and the removals that rest on it
+  LeanTests.CodeFolding.run ck  -- folded lines and rows against plain models and a plain tab
   EditDiff.run ck  -- the editor against a model of its text (differential)
   TexMacrosTest.run ck  -- a project's TeX macros in the editor's formulas
   LeanTests.CheckerSource.run ck
@@ -586,6 +589,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.CadPick.run ck  -- the part under the pointer: a cube by hand, edges, the box tree
   LeanTests.CadSelect.run ck  -- a selected part after an edit: followed or given up
   LeanTests.CadPointer.run ck  -- mouse and trackpad in the CAD view; the selection and its source
+  LeanTests.CadForm.run ck  -- the form of an operation: keys, pointer and picks
   LeanTests.CadInput.run ck  -- the CAD view's camera, layers, colours and worker messages
   LeanTests.CadFrame.run ck  -- a CAD picture's frame against its pixels; a refused solid
   LeanTests.BundledLibs.run ck  -- the libraries that come with the app: list, folders, rules

@@ -45,6 +45,8 @@ inductive Surface
   | pick
   /-- The find and replace widget. -/
   | find
+  /-- The form of an operation. -/
+  | form
   /-- The hover and the suggest widget. -/
   | hover
   /-- The overlay scrollbars and the side bar's sash. -/

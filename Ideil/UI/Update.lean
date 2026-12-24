@@ -3,6 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.UI.CadInput
+import Ideil.UI.FormOp
 import Ideil.UI.Run
 import Ideil.UI.RunSmooth
 import Ideil.UI.RunImageSource
@@ -323,6 +324,9 @@ def dispatchKey (s : State) (k : Key) (m : Mods := {}) : State × Array Cmd :=
     | some r => r
     | none => { s with overlay := none }.commandKey k m
   | none =>
+    match s.formKey Command.run k m with  -- the form of an operation while it has the keys
+    | some r => r
+    | none =>
     -- the focused terminal takes the keys (except its pass-through set)
     match s.termKey k m with
     | some r => r
@@ -442,11 +446,16 @@ def menuCommand (s : State) (c : Command) : State × Array Cmd :=
   | .normal, .paste =>
     match s.overlay with
     | some (.quickPick _) => (s, #[.requestPaste])
-    | _ => let s := { s with mode := .normal, overlay := none, chord? := none, hover? := none,
+    | _ =>
+           if let some r := s.formCommand? Command.run c then r else
+           let s := { s with mode := .normal, overlay := none, chord? := none, hover? := none,
                              completion? := none, message := "", centerJump := false }
            let (s', cmds) := c.run s
            (s'.normalizeFocus.findRefresh.revealAfterKey s cmds |>.dropStaleAbbrev, cmds)
   | _, _ =>
+  match s.formCommand? Command.run c with  -- the Edit menu for the form that has the keys
+  | some r => r
+  | none =>
   let s := { s with mode := .normal, overlay := none, chord? := none, hover? := none,
                     completion? := none, message := "", centerJump := false }
   let (s', cmds) := c.run s
@@ -534,7 +543,8 @@ def typedBreak (s : State) (tab : Bool) : State × Array Cmd :=
 def updateCore (s : State) (e : Event) (fuel : Nat := 1) : State × Array Cmd :=
   match e with
   -- CSI Z
-  | .key .tab m => if m.shift && !s.termCaptures then (s, #[]) else s.keyEvent .tab m
+  | .key .tab m => if m.shift && !s.termCaptures && !s.formHasKeys then (s, #[]) else
+    s.keyEvent .tab m
   | .key k m => s.keyEvent k m
   -- a quit question that is open takes no quit request (`quitDialogOpen`); else, with recovery
   -- copies kept: quit at once, never held up by another dialog (`closeRequestQuit`); without: the
@@ -561,6 +571,11 @@ def updateCore (s : State) (e : Event) (fuel : Nat := 1) : State × Array Cmd :=
     | none =>
     -- an open context menu takes the mouse; a press outside closes it and goes on
     match s.menuMouse Command.run m with
+    | some r => r
+    | none =>
+    -- the form of an operation under the pointer; a press elsewhere can take the keys from it
+    let (s, inForm) := s.formMouse m
+    match inForm with
     | some r => r
     | none =>
     -- the layer of a CAD view that took the press gets every event until the release
@@ -648,6 +663,7 @@ def updateCore (s : State) (e : Event) (fuel : Nat := 1) : State × Array Cmd :=
     | some (s', c) => (s'.findRefresh.dropStaleAbbrev, c)
     | none => let (s', c) := s.mouseEvent m; (s'.findRefresh.dropStaleAbbrev, c)
   | .app (.command c) => s.menuCommand c  -- the macOS menu bar
+  | .app (.openOperation id) => s.openOperation id  -- the form of a CAD operation
   | .app (.themeSaved ok f) => s.themeSavedMsg ok f  -- names the path written
   | .app (.signalQuit sig) => ({ s with message := s!"Quitting on signal {sig}" }, #[.quit])
   -- the terminal's colours, for the theme designer's contrast figures
@@ -810,6 +826,8 @@ def update (s : State) (e : Event) : State × Array Cmd :=
   let s' := s'.refreshCadViews
   -- the selection of a CAD view follows its scene, its links and the cursor in its source
   let s' := s'.cadFollow
+  -- the form of an operation: its picks marked in the picture, its keys, its place in view
+  let (s', cmds) := let (s'', c) := s'.formFollow s; (s'', cmds ++ c)
   let (s', cmds) := let (s'', c) := s'.termSync; (s'', cmds ++ c)  -- pty follows the panel
   -- closed web tabs leave `webTabs` (the GUI closes their views)
   let s' := s'.pruneWebTabs

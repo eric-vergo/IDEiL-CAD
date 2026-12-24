@@ -146,7 +146,7 @@ def targets (s : State) (l : Layout := layout s) : Array (String × PxRect) := I
   let mut out : Array (String × PxRect) := (frameHits s l p).named
   out := out ++ PxSide.targets s l
   out := out ++ PxTabs.targets s l
-  out := out ++ PxGutter.targets s l
+  out := out ++ PxGutter.targets s l ++ PxRows.targets s l
   out := out ++ PxCrumbs.targets s l
   out := out ++ PxInfo.targets s l
   out := out ++ PxInfoBody.targets s l
@@ -158,6 +158,7 @@ def targets (s : State) (l : Layout := layout s) : Array (String × PxRect) := I
   out := out ++ PxPick.targets s l
   out := out ++ PxTitle.targets s l
   out := out ++ PxTrust.targets s l
+  out := out ++ PxForm.targets s l
   out := out ++ PxFind.targets s l
   out := out ++ PxWeb.targets s l  -- the web tab's toolbar
   out := out ++ PxHover.targets s l ++ PxHelp.targets s l ++ PxThemeEd.targets s l

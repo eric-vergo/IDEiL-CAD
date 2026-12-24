@@ -63,6 +63,9 @@ inductive AppMsg where
   /-- A command from the macOS menu bar (`IdeilGui.Menu`). The reducer first closes an open
   mode or overlay, then runs the command as a key does. -/
   | command (c : Command)
+  /-- Opens the form of the operation `id` of the table of CAD operations
+  (`State.openOperation`). -/
+  | openOperation (id : String)
   /-- The theme file was written (`Cmd.io (.saveTheme spec)`). -/
   | themeSaved (ok : Bool) (path : String := "theme.conf")
   /-- The UI config file was written (`Cmd.io (.saveConfig cfg)`). -/

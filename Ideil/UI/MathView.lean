@@ -45,8 +45,9 @@ def mathSpanAtCell? (s : State) (col row : Nat) : Option MathSpan := do
   if !s.mathActive then none
   let t := (layout s).text
   if col < t.x || row < t.y || col ≥ t.x + t.w then none
-  let (line, k) ← (s.viewRows t.h).rowAt (row - t.y)
-  if k > 0 then return (← s.mathBlockAt? line k).1
+  let (line, part) ← (s.viewRows t.h).rowAt (row - t.y)
+  if let .math k := part then return (← s.mathBlockAt? line k).1
+  if part != .text then none
   let m := s.lineMap line
   let dc := col - t.x
   let mut acc := 0
@@ -98,8 +99,8 @@ def mathCellRects (s : State) : Array (Nat × Nat × Nat × Nat) := Id.run do
   let rows := s.viewRows t.h
   let mut out := #[]
   for h : r in [0:rows.rows.size] do
-    let (line, k) := rows.rows[r]
-    if k == 0 then
+    let (line, part) := rows.rows[r]
+    if part == .text then
       let m := s.lineMap line
       let mut x := 0
       for seg in m.segs do
@@ -110,7 +111,8 @@ def mathCellRects (s : State) : Array (Nat × Nat × Nat × Nat) := Id.run do
           x := x + n
         | .text a b =>
           x := x + Ideil.Term.listWidth ((m.chars.extract a b).toList)
-    else if let some (sp, 0) := s.mathBlockAt? line k then
+    else if let some (sp, 0) := (match part with
+        | .math k => s.mathBlockAt? line k | _ => none) then
       let lead := Ideil.Core.Text.leadingSpaces (s.buf.getLine sp.line) + 2
       if lead ≥ s.scrollCol && lead - s.scrollCol < t.w then
         out := out.push

@@ -78,6 +78,8 @@ def menus : Array (String × Array MenuDef) := #[
     c "Zoom In" .zoomIn, c "Zoom Out" .zoomOut, c "Reset Zoom" .zoomReset, sep,
     c "Error Lens" .toggleErrorLens, c "Unicode Abbreviations" .toggleAbbrev,
     c "Scrollbars" .toggleScrollbars, c "Status Bar" .toggleStatusBar, sep,
+    c "Fold" .fold, c "Unfold" .unfold, c "Toggle Fold" .toggleFold, c "Fold All" .foldAll,
+    c "Unfold All" .unfoldAll, c "Lean Text / Rows" .toggleRows, sep,
     c "Color Theme…" .colorTheme, c "Color Theme Editor" .openThemeEditor,
     c "Save Theme" .saveTheme, c "Import VS Code Color Theme…" .importVsCodeTheme,
     c "Export Color Theme for VS Code…" .exportVsCodeTheme, c "Dark 2026 Theme" .resetThemeDark,

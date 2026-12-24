@@ -3,6 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.UI.PxCadSelect
+import Ideil.UI.PxForm
 import Ideil.UI.PxRing
 import Ideil.UI.PxSketch
 import Ideil.UI.View
@@ -62,12 +63,13 @@ def ops (s : State) (l : Layout := layout s) : Array ChromeOp :=
     (if s.ring.isSome then PxRing.ops s l else #[])
 
 /-- The masks of the icons over the CAD views of both editor groups, for the shell: one
-`FormulaDraw` without ops, nothing without a sketch. -/
+`FormulaDraw` without ops, nothing without a sketch or a form. -/
 def formulaMasks (s : State) (l : Layout := layout s) : Array FormulaDraw :=
   let group (s : State) (l : Layout) : Array MaskSpec :=
     if !RunCad.drawsPixels s l then #[] else PxSketch.masks s l
   let ms := group s l ++
-    (if l.splitBorder.isEmpty then #[] else let s2 := s.inactiveLook; group s2 (layout s2))
+    (if l.splitBorder.isEmpty then #[] else let s2 := s.inactiveLook; group s2 (layout s2)) ++
+    PxForm.masks s
   if ms.isEmpty then #[] else #[{ x := 0, y := 0, w := 0, h := 0, masks := ms }]
 
 /-- A CAD view that the GUI's 3D pass is to draw in a frame. -/

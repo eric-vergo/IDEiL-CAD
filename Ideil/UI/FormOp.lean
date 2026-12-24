@@ -1,0 +1,122 @@
+/-
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+-/
+import Ideil.Core.CadOps
+import Ideil.UI.RunForm
+
+/-!
+# The form of an operation of the table
+
+`Form.ofOp` makes the form of an entry of `Ideil.Core.Cad.Ops.table`: its fields, their defaults and
+notes, and what the table says of a value. `Form.opValues` gives the values of a form back as the
+table's own, which `Ideil.Core.Cad.Op.make` reads.
+
+## References
+
+* `docs/design/form.md`: the form.
+-/
+
+namespace Ideil.UI
+
+open Ideil.Core (Cad.Op Cad.Ops.find?)
+
+namespace Form
+
+/-- A list of selectors in the text of a feature for the edges or faces `ps`:
+`[.edge "base.top" "base.left"]`. An edge is named by a name of each of its faces, a face by one of
+its own. -/
+def selectorText (ps : Array Picked) : String :=
+  let one (p : Picked) : String :=
+    let word := if p.kind == .edges then ".edge" else ".face"
+    " ".intercalate (word :: (p.names.map fun ns => (ns[0]?.getD "").quote).toList)
+  s!"[{", ".intercalate (ps.map one).toList}]"
+
+/-- The value `v` as a value of the table. -/
+def opValue : Value → Core.Cad.Value
+  | .text t => .text t.trimAscii.toString
+  | .vector ts => .triple (ts.getD 0 "") (ts.getD 1 "") (ts.getD 2 "")
+  | .choice id => .chosen id
+  | .flag on => .flag on
+  | .picks ps =>
+    match (ps[0]?).map Picked.kind with
+    | none | some .feature | some .body => .names (ps.map (·.label))
+    | some .edges | some .faces => .text (selectorText ps)
+    | some .plane => .text (if ps.all (·.ref?.isNone) then (ps[0]?.map (·.label)).getD ""
+        else selectorText ps)
+    | some .sketch | some .axis => .text ((ps[0]?.map (·.label)).getD "")
+
+/-- The values `vs` as values of the table. -/
+def opValues (vs : Values) : Array (String × Core.Cad.Value) :=
+  vs.map fun (id, v) => (id, opValue v)
+
+/-- A value of the table as a value of a form. The names of features come back as things picked. -/
+private def ofOpValue : Core.Cad.Value → Value
+  | .text t => .text t
+  | .triple x y z => .vector #[x, y, z]
+  | .chosen id => .choice id
+  | .flag on => .flag on
+  | .names ns => .picks (ns.map (RunForm.named .feature))
+
+/-- The sentence `why` of the table without the label before it. -/
+private def sentence (label why : String) : String :=
+  let start := label ++ ": "
+  let t := if why.startsWith start then (why.drop start.length).toString else why
+  match t.toList with
+  | [] => ""
+  | c :: rest =>
+    let t := String.ofList (c.toUpper :: rest)
+    if t.endsWith "." then t else t ++ "."
+
+/-- The coordinate axes, or the coordinate planes, as things picked. -/
+private def offers (kind : PickKind) (names : Array String) : Array Picked :=
+  names.map fun n => { RunForm.named kind n with decl := "" }
+
+/-- The kind of a field of the table, and its value when the table gives none. -/
+private def kindOf (d : Core.Cad.Field) : FieldKind × Value :=
+  let least := if d.check == .optional then 0 else 1
+  let pick (k : PickKind) (many : Bool) (os : Array Picked := #[]) : FieldKind × Value :=
+    (.pick k least (if many then none else some 1) os, .picks #[])
+  match d.kind with
+  | .number => (.number, .text "")
+  | .point | .vector => (.vector, .vector #["0", "0", "0"])
+  | .choice os =>
+    (.choice (os.map fun o => (o.id, o.title)), .choice ((os[0]?.map (·.id)).getD ""))
+  | .check => (.check, .flag false)
+  | .name => (.name, .text "")
+  | .feature many => pick .feature many
+  | .body many => pick .body many
+  | .edges => pick .edges true
+  | .faces => pick .faces true
+  | .sketch => pick .sketch false
+  | .axis => pick .axis false (offers .axis #["X", "Y", "Z"])
+  | .plane => pick .plane false (offers .plane #["XY", "XZ", "YZ"])
+
+/-- The field of a form for the field `d` of the table. -/
+def ofOpField (d : Core.Cad.Field) : Field :=
+  let (kind, empty) := kindOf d
+  { id := d.id, label := d.label, kind, init := (d.default?.map ofOpValue).getD empty
+    optional := d.check == .optional
+    note := if d.note.isEmpty || d.note.endsWith "." then d.note else d.note ++ "."
+    check := fun vs =>
+      let ops := opValues vs
+      ((ops.find? (·.1 == d.id)).bind fun (_, v) => d.refusal? v ops).map (sentence d.label)
+    shown := fun vs => d.shown (opValues vs) }
+
+/-- The form of the operation `o`. -/
+def ofOp (o : Cad.Op) (previews : Bool := false) : Spec :=
+  { op := o.id, title := o.title, icon := o.icon
+    fields := o.fields.map ofOpField, previews }
+
+end Form
+
+/-- Opens the form of the operation of the table called `id` for the document of the active tab. -/
+def State.openOperation (s : State) (id : String) : State × Array Cmd :=
+  let src? := s.cur.kind.cadSrc?.orElse fun _ =>
+    if s.cur.kind == .text then some s.cur.doc.path else none
+  match Cad.Ops.find? id, src? with
+  | none, _ => s.say s!"There is no operation {id}"
+  | _, none => s.say "Open a document or its CAD view first"
+  | some o, some src => s.openForm (Form.ofOp o) src
+
+end Ideil.UI

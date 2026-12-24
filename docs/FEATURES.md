@@ -61,6 +61,12 @@ and the command row says whether the behaviour is tested.
 | `outline` | Go to Symbol in File… | `Unit: outline: choosing an entry jumps to its line`; `Unit: outline lists symbols indented` | `LeanOutline: state: Ctrl-T lists the syntactic outline at once` | `44_outline`; `95_outline_external` | none | none |
 | `help` | Help: Key Reference | `Unit: keymap: the generated key reference lists a command's keys` | `DialogsMouse: help: F1 is the palette` | `04_help_overlay` | `dialogs_mouse` | none |
 | `toggleComment` | Toggle Line Comment (the file's language: `--` in Lean, `#` in TOML / YAML / shell / Python; JSON, Markdown and plain text have none: nothing written, a message) | `Unit: comment: Ctrl-/ comments the cursor line`; `Unit: comment: Ctrl-/ uncomments the cursor line`; `Unit: comment is one undo step` | `SharedHelpers: Lean files unchanged`; `SharedHelpers: TOML, YAML, shell and Python files get #`; `SharedHelpers: no line comment in JSON` | `24_comment_toggle` | `dialogs_mouse` | none |
+| `fold` | Fold (the innermost open range at the caret; in a tab shown as rows, the row of the caret) | none | `CodeFolding: folds: Fold closes the range around the caret, which goes to the end of the head` | none | none | none |
+| `unfold` | Unfold (the closed range on the caret's line; in a tab shown as rows, the row of the caret) | none | `CodeFolding: rows: Right opens the row` | none | none | none |
+| `toggleFold` | Toggle Fold | none | `CodeFolding: folds: a click on the chevron folds` | none | none | none |
+| `foldAll` | Fold All (in a tab shown as rows, Close All Rows) | none | `CodeFolding: folds: Fold All and Unfold All` | none | none | none |
+| `unfoldAll` | Unfold All (in a tab shown as rows, Open All Rows) | none | `CodeFolding: folds: Fold All and Unfold All` | none | none | none |
+| `toggleRows` | Lean Text / Rows (a Lean file as closed rows with headers, or as plain text; one document and one undo history) | none | `CodeFolding: rows: all closed at first, no code on screen`; `CodeFolding: rows: the Lean text is the same document, with every line` | none | none | none |
 | `duplicateLine` | Duplicate Line | `Unit: lines: duplicate line copies the cursor line below` | none | `26_line_ops_home` | none | none |
 | `moveLineUp` | Move Line Up | `Unit: lines: Alt-Down and Alt-Up move the cursor line`; `Unit: move first line up is a no-op` | none | `26_line_ops_home` | none | none |
 | `moveLineDown` | Move Line Down | `Unit: lines: Alt-Down and Alt-Up move the cursor line`; `Unit: move block is one undo step` | none | `26_line_ops_home` | none | none |
@@ -334,6 +340,12 @@ and the command row says whether the behaviour is tested.
 | View > Unicode Abbreviations | `toggleAbbrev` | none | `FeatureGaps: menus: every menu-bar entry's id round-trips to its command`; `FeatureGaps: ≡ menu (TUI): every row runs its entry's command`; `MenusMouse: View: Pin / Unpin Infoview, Error Lens, Unicode Abbreviations, Scrollbars, the theme group, the image commands, the split group` | none | none | none |
 | View > Scrollbars | `toggleScrollbars` | none | `FeatureGaps: menus: every menu-bar entry's id round-trips to its command`; `MenusMouse: View: Pin / Unpin Infoview, Error Lens, Unicode Abbreviations, Scrollbars, the theme group, the image commands, the split group` | n.a. (GUI only) | none | none |
 | View > Status Bar | `toggleStatusBar` | none | `StatusBarHidden: status bar: the palette title is VS Code's and the View menu has Status Bar` | none | `status_bar` | none |
+| View > Fold | `fold` | none | `FeatureGaps: menus: every menu-bar entry's id round-trips to its command`; `FeatureGaps: ≡ menu (TUI): every row runs its entry's command` | none | none | none |
+| View > Unfold | `unfold` | none | `FeatureGaps: menus: every menu-bar entry's id round-trips to its command`; `FeatureGaps: ≡ menu (TUI): every row runs its entry's command` | none | none | none |
+| View > Toggle Fold | `toggleFold` | none | `FeatureGaps: menus: every menu-bar entry's id round-trips to its command`; `FeatureGaps: ≡ menu (TUI): every row runs its entry's command` | none | none | none |
+| View > Fold All | `foldAll` | none | `FeatureGaps: menus: every menu-bar entry's id round-trips to its command`; `FeatureGaps: ≡ menu (TUI): every row runs its entry's command` | none | none | none |
+| View > Unfold All | `unfoldAll` | none | `FeatureGaps: menus: every menu-bar entry's id round-trips to its command`; `FeatureGaps: ≡ menu (TUI): every row runs its entry's command` | none | none | none |
+| View > Lean Text / Rows | `toggleRows` | none | `FeatureGaps: menus: every menu-bar entry's id round-trips to its command`; `FeatureGaps: ≡ menu (TUI): every row runs its entry's command` | none | none | none |
 | View > Open Web Page in Browser | `webOpenBrowser` | none | `WebSlimRow: slim row: the View menu has Open Web Page in Browser and Move Web Page to New Window` | n.a. (GUI only) | none | none |
 | View > Color Theme… | `colorTheme` | none | `FeatureGaps: menus: every menu-bar entry's id round-trips to its command`; `FeatureGaps: ≡ menu (TUI): every row runs its entry's command`; `MenusMouse: View: Pin / Unpin Infoview, Error Lens, Unicode Abbreviations, Scrollbars, the theme group, the image commands, the split group` | none | none | none |
 | View > Color Theme Editor | `openThemeEditor` | none | `FeatureGaps: menus: every menu-bar entry's id round-trips to its command`; `FeatureGaps: ≡ menu (TUI): every row runs its entry's command`; `MenusMouse: View: Pin / Unpin Infoview, Error Lens, Unicode Abbreviations, Scrollbars, the theme group, the image commands, the split group` | none | `theme_mouse` | none |
@@ -450,6 +462,10 @@ and the command row says whether the behaviour is tested.
 | `Ctrl-T` | `outline` | `Unit: keymap: every binding is found again by its key`; `Unit: outline lists symbols indented` | none | `44_outline`; `95_outline_external` | none | none |
 | `Ctrl-Shift-O` | `outline` | `Unit: keymap: every binding is found again by its key` | none | n.a. (GUI only) | none | none |
 | `Ctrl-/` | `toggleComment` | `Unit: keymap: every binding is found again by its key`; `Unit: comment: Ctrl-/ comments the cursor line` | none | `24_comment_toggle` | none | none |
+| `Ctrl-Alt-[` | `fold` | `Unit: keymap: every binding is found again by its key` | `CodeFolding: folds: Fold closes the range around the caret, which goes to the end of the head` | n.a. (GUI only) | none | none |
+| `Ctrl-Alt-]` | `unfold` | `Unit: keymap: every binding is found again by its key` | `CodeFolding: folds: Fold closes the range around the caret, which goes to the end of the head` | n.a. (GUI only) | none | none |
+| `Ctrl-Shift-[` | `fold` | `Unit: keymap: every binding is found again by its key` | `CodeFolding: folds: Fold closes the range around the caret, which goes to the end of the head` | n.a. (GUI only) | none | none |
+| `Ctrl-Shift-]` | `unfold` | `Unit: keymap: every binding is found again by its key` | `CodeFolding: folds: Fold closes the range around the caret, which goes to the end of the head` | n.a. (GUI only) | none | none |
 | `Ctrl-D` | `duplicateLine` | `Unit: keymap: every binding is found again by its key`; `Unit: lines: duplicate line copies the cursor line below` | `MathlibDocs: the command makes the request` | `26_line_ops_home` | none | none |
 | `Alt-Up` | `moveLineUp` | `Unit: keymap: every binding is found again by its key`; `Unit: lines: Alt-Down and Alt-Up move the cursor line` | none | none | none | none |
 | `Alt-Down` | `moveLineDown` | `Unit: keymap: every binding is found again by its key`; `Unit: lines: Alt-Down and Alt-Up move the cursor line` | none | `26_line_ops_home` | none | none |
@@ -520,6 +536,9 @@ and the command row says whether the behaviour is tested.
 | `Ctrl-K Ctrl-I` | `hover` | none | `FeatureGaps: keys: every Ctrl-K chord dispatches through lookupChord in its scope` | none | none | none |
 | `Ctrl-K Ctrl-C` | `toggleComment` | none | `FeatureGaps: keys: every Ctrl-K chord dispatches through lookupChord in its scope` | `24_comment_toggle` | none | none |
 | `Ctrl-K Ctrl-U` | `toggleComment` | none | `FeatureGaps: keys: every Ctrl-K chord dispatches through lookupChord in its scope` | none | none | none |
+| `Ctrl-K Ctrl-L` | `toggleFold` | none | `FeatureGaps: keys: every Ctrl-K chord dispatches through lookupChord in its scope` | none | none | none |
+| `Ctrl-K Ctrl-0` | `foldAll` | none | `FeatureGaps: keys: every Ctrl-K chord dispatches through lookupChord in its scope` | none | none | none |
+| `Ctrl-K Ctrl-J` | `unfoldAll` | none | `FeatureGaps: keys: every Ctrl-K chord dispatches through lookupChord in its scope` | none | none | none |
 | `Ctrl-K Ctrl-F` | `findInFiles` | `Unit: keymap: the chord Ctrl-K Ctrl-F is find in files` | `FeatureGaps: keys: every Ctrl-K chord dispatches through lookupChord in its scope` | none | none | none |
 | `Ctrl-K V` | `mdPreviewSide` | none | `FeatureGaps: keys: every Ctrl-K chord dispatches through lookupChord in its scope`; `MarkdownPreview: commands: titles, palette, keys` | none | none | none |
 | `Ctrl-K 1` | `focusGroup1` | none | `FeatureGaps: keys: every Ctrl-K chord dispatches through lookupChord in its scope`; `SplitEditor: Ctrl-K 1 (TUI) and Ctrl-1 (GUI) focus the first group` | `85_split_editor` | none | none |

@@ -96,7 +96,7 @@ def styleOf (v : PxCad.GpuView) (pal : Array UInt32) (dpi : Nat) : Style :=
 
 /-- The mesh of the scene `s`, recentered on the center of its box (`Pass3D.Mesh.ofTable`). The work
 is linear in the scene; `Pass3DMeshes` makes it once, at the upload. -/
-def meshOf (s : Cad.Shape) : Mesh :=
+def meshOf (s : Ideil.UI.Cad.Shape) : Mesh :=
   Mesh.ofTable (Bounds.center (boundsOf s.box)) s.verts s.tris s.edges
 where
   /-- The box of `b` in the camera's numbers. -/
