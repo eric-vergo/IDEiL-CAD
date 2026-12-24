@@ -64,7 +64,9 @@ focus, and the views act on the picture while the text has it (`RunCadLayout.rou
 needs, open in the CAD layout. Its picture says how to begin.
 
 **File: Export STEP…** asks for a path and writes the solid shown (`Ideil/UI/RunCadExport.lean`). The
-worker makes the file and leancad reads it back (`CadView.Cad.Step.file`). The answer says "checked"
+worker makes the file and leancad reads it back (`CadView.Cad.SeveralStep.file`). Of a part of several
+bodies the file holds the bodies that the view shows, each as a solid with its name, and the message
+and the dialog say how many of them those are. The answer says "checked"
 only when that comparison left nothing open. Otherwise it says "not checked", with what was left. A
 file that contradicts its solid is not written, and neither is one for a text that has changed
 since. An existing file is replaced only after a question, and only if it is still the one that the

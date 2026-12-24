@@ -74,8 +74,9 @@ the compiler's own, and the budget of the scan. A definition that does not pass 
 picture, no links and no state but "not evaluated". A definition of another module is refused. A
 folder that is not trusted has no worker, so nothing is asked there.
 
-A function, a list of solids, several bodies and a sketch have no part "up to" them, and the command
-says why.
+A feature that is a part of several bodies is shown with all of them, and its state has their names
+with the weakest of their marks. A function, a list of solids and a sketch have no part "up to" them,
+and the command says why.
 
 ## The rows
 

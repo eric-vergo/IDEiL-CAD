@@ -1235,8 +1235,10 @@ PY
     cad-bodies)  # a cube cut into 27 bodies: their colors, one hidden, one alone, all again, turned
       w="$(mktemp -d /tmp/ideil-app-cad-bodies.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
       printf '%s\n' "$w/part" > "$w/trust"
-      rm -f "$out/bodies_"{all,hidden,only,again,turned}.png
+      rm -f "$out/bodies_"{all,hidden,exported,only,again,turned}.png
       if run cad_bodies "$w/part" "IDEIL_ENGINE=off IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" tests/fixtures/cadview/CutCube.lean; then
+        n=$(grep -c "MANIFOLD_SOLID_BREP('" "$w/part/CutCube.step" 2>/dev/null)
+        [ "$n" = 26 ] || { echo "cad-bodies: FAIL (the STEP file has '$n' solids, not 26)"; fail=1; }
         python3 -I - "$out" <<'PY' && rm -rf "$w" || fail=1
 import colorsys, runpy, sys
 """How many hues the picture shows, and how much of it each body covers."""

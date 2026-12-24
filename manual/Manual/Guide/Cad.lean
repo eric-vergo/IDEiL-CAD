@@ -236,6 +236,9 @@ Select a face, or move the pointer to it. These commands then operate on its bod
 {cmd}[CAD: Show or Hide a Body…] opens a list of the bodies. A hidden body is hidden only in this
 view. The file does not change, and the volumes stay the same.
 
+{cmd}[File: Export STEP…] writes the bodies that the view shows into one file. Each is a solid with the
+name of its body. The dialog says how many bodies the file has.
+
 You can also write the colors yourself, as a name or as six hexadecimal digits:
 
 ```

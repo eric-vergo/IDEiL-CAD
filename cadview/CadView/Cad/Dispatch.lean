@@ -1855,7 +1855,7 @@ private partial def runCad (host : Measure.Host) (stx : Syntax) (before : Enviro
       discard <| publish session prior false
     return
   if bodies?.isSome then
-    reportBodies session env whole decl s forms budget depth ms
+    reportBodies session env whole decl s v.forms budget depth ms
       (colored.map fun (r, n, _) => (r, n))
     return
   if let some (r, _) := colored[0]? then

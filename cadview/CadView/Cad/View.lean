@@ -268,7 +268,8 @@ def openedAs (env : Environment) (opts : Options) (decl : Name) :
     let some result ← (match loft? <|> bodies? with
         | some r => pure (some r)
         | none => solidKind? info.type)
-      | throwError "{decl} is not a solid, so there is no shape to show for it alone"
+      | throwError "{decl} is not one solid or one part of several bodies, so there is no \
+          shape to show for it alone"
     let built ← isBuilt info.type
     let n ← temporaryName env (env.mainModule ++ `_cadShown)
     let holds := if loft?.isSome then loftTypeOf result built

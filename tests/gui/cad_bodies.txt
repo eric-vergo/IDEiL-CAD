@@ -1,5 +1,5 @@
 # A cube cut into 27 bodies, in a trusted folder: each body in its color, the body under the pointer
-# hidden, shown alone, all shown again, and a color written into the file and taken back.
+# hidden, the others exported as one STEP file, one shown alone, all shown again, and the part turned.
 resize 1300 800 pt
 wait 800
 expect tab = CutCube.lean
@@ -20,6 +20,16 @@ key Enter
 expect overlay = none
 wait 300
 shot bodies_hidden.png
+key C-S-p
+expect overlay ~ pick
+type File: Export STEP
+key Enter
+expect overlay ~ Export STEP
+key Enter
+expect 300000 overlay ~ 26 of 27 bodies
+shot bodies_exported.png
+key Esc
+expect overlay = none
 mouse click @tile:editor by 0 0 left
 key C-S-p
 expect overlay ~ pick
@@ -42,3 +52,4 @@ mouse drag @tile:editor by 90 60 middle
 mouse release @tile:editor by 90 60 middle
 wait 300
 shot bodies_turned.png
+quit
