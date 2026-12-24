@@ -72,11 +72,11 @@ def afterTypo : Res Solid := do return (← typo) ∪ two
 
 theorem hole : (1 : Nat) = 2 := by sorry
 
-def viaSorry : Solid := if (1 : Nat) = 2 then two else hole ▸ two
+def viaSorry : Solid := (⟨two, hole⟩ : { _s : Solid // (1 : Nat) = 2 }).1
 
 axiom mine : (1 : Nat) = 2
 
-def viaAxiom : Solid := mine ▸ two
+def viaAxiom : Solid := (⟨two, mine⟩ : { _s : Solid // (1 : Nat) = 2 }).1
 
 @[cad_proves base] theorem isOk : ∃ s, base = .ok s := ⟨_, rfl⟩
 

@@ -285,7 +285,7 @@ def features : Ideil.Core.Cad.Features :=
     commands := #[{ span := span 0 10, kind := .feature, name := "a", features := #[0] }]
     features := #[{ decl := `a, name := "a", kind := .solid, doc := "α", span := span 0 10
                     nameSpan? := some (span 4 5), uses := #[0], grade := .partly
-                    calls := #[{ operation := "union", callee := `Union.union, span := span 9 10
+                    calls := #[{ operation := "union", callee := "Union.union", span := span 9 10
                                  args := #[{ name := "a", kind := .solid, feature? := some 0
                                              span? := some (span 9 10), text := "1" }] }]
                     theorems := #[{ decl := "t", name := "t", line? := some 0 }] }] }

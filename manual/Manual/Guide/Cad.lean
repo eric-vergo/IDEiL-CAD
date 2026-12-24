@@ -208,6 +208,23 @@ If two pieces of text made a face, the editor marks the two pieces. After an edi
 the selected parts again. When it is not certain of a part, it removes that part from the selection
 and says so.
 
+# One Step of a Part
+%%%
+tag := "cad-steps"
+%%%
+
+A part is a file with one definition for each step. The view can show the part as it is after any of
+these steps. The text does not change, and the view keeps its direction.
+
+* {cmd}[CAD: Show the Part up to This Feature] shows the step that the cursor is in. In the view it
+  shows the step that made the selected face.
+* {cmd}[CAD: Show the Whole Part] shows the solid of the `#cad` command again.
+* {cmd}[CAD: Select This Feature in the View] selects the faces that the step made.
+
+The view shows this step also after an edit, until you select another solid or delete the step. A
+function has no shape, and the status bar says so. A step that uses `sorry` or an axiom has no
+picture, for the same reason that `#cad` gives.
+
 # Rings
 %%%
 tag := "cad-rings"
