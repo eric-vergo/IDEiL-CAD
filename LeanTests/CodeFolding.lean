@@ -16,7 +16,8 @@ What a tab hides (`Ideil.UI.Folding`) against models that are slow and plain:
 * **rows**: `CommandRows.scan` covers each line once, and `CommandRows.rescan` after a random edit
   gives what `scan` gives;
 * **edits**: the same random events in a tab with folds, in a tab shown as rows and in a plain tab.
-  The text, the caret, the selection and the undo history are the same after each event.
+  The text, the caret, the selection and the undo history are the same after each event. In the tab
+  shown as rows, a selection has no closed row in part.
 
 `IDEIL_CODE_FOLDING_BENCH=1 ideil-gui-test` prints the time of a keystroke and of a frame in a file
 of some thousand lines: plain, as rows, and with one row open.
@@ -120,6 +121,7 @@ def pieces : Array String := #["", "", "import Mathlib", "open LeanKernel", "nam
   "  norm_cast]", "theorem t : 1 = 1 := by", "  rfl", "#cad base", "#eval \"/- no\"", "private",
   "noncomputable def hole2 :=", "  let s := \"open", "string\"", "instance : Inhabited Nat := ⟨0⟩",
   "example : True := trivial", "set_option maxHeartbeats 1 in", "  -- sorry", "  exact sorry_1",
+  "open Nat in theorem hid : 1 = 2 := by sorry", "open Nat in",
   "mutual", "end", "structure P where", "  x : Nat", "variable (n : Nat)", "/-", "x -/ def a := 1"]
 
 /-- A random text of up to `n` lines. -/
@@ -270,6 +272,12 @@ def walkEvent (r : Rng) : Rng × Event := Id.run do
     | 16 => cmdOf .duplicateLine
     | _ => cmdOf .toggleComment)
 
+/-- True if the selection of `s` has a closed row in part. -/
+def cutsRow (s : State) : Bool := s.selection?.any fun (x, y) =>
+  s.asRows && s.cur.fold.rows.any fun r =>
+    let (a, b) : Pos × Pos := (⟨r.first, 0⟩, ⟨r.last, (s.buf.getLine r.last).length⟩)
+    !r.isOpen && a < y && x < b && (a < x || y < b)
+
 /-- The same events in a plain tab and in one that hides lines (`rows`: shown as rows, else with
 folds). Between two events, the second one folds and unfolds at random, and both carets go to one
 place. The text, the caret and the history must stay the same. -/
@@ -313,14 +321,31 @@ def walk (check : Check) (rows : Bool) (seed : UInt64) (runs steps : Nat) : IO U
         t.ensureVisible
       s := put s
       plain := put plain
+      if rows then
+        -- movements with Shift, over closed rows too; then the ends of the whole rows in both
+        let (r1, k) := r.below 5
+        let (r2, i) := r1.below 6
+        r := r2
+        if wide ≤ 1 then
+          for j in [0:k] do
+            let key : Key := #[.down, .up, .left, .right, .down, .pageUp][(i + j * j) % 6]!
+            s := (evs s [.key key { shift := true }]).1
+        if cutsRow s then
+          bad := bad.push s!"run {run}, step {i}: {repr s.selection?} has a closed row in part"
+          break
+        plain := plain.modifyDoc fun d => { d with buf := d.buf.setCursor s.buf.cur
+                                                   anchor := s.anchor }
       let (r6, e) := walkEvent r
       r := r6
       now := now + 2000
       s := (evs s [.tick now, e]).1
       plain := (evs plain [.tick now, e]).1
-      let same := s.buf.lines == plain.buf.lines && s.buf.cur == plain.buf.cur &&
+      -- (a caret that stands for a closed row is at the head of the row)
+      let same := s.buf.lines == plain.buf.lines &&
+        (s.caretHidden || s.buf.cur == plain.buf.cur) &&
         s.undo.past.length == plain.undo.past.length &&
-        s.undo.future.length == plain.undo.future.length && s.anchor == plain.anchor
+        s.undo.future.length == plain.undo.future.length &&
+        (s.anchor == plain.anchor || (rows && !cutsRow s))
       if !same then
         bad := bad.push s!"run {run}, step {i}, {repr e} at {repr p}: caret {repr s.buf.cur} and \
           {repr plain.buf.cur}\n{s.buf.lines}\n{plain.buf.lines}"

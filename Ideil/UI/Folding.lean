@@ -76,7 +76,8 @@ structure RowFact where
   header : RowHeader
   /-- The `EditorDoc.editGen` of the text that `header.state` is about. When the text has another
   one, the state word is shown as `out of date`. The value `none` is for a state that does not
-  depend on the text. -/
+  depend on the text. A state with the tone `RowTone.proved` always depends on it: without a
+  generation, it goes away at the next edit. -/
   gen? : Option Nat := none
 deriving Repr, BEq, Inhabited
 
@@ -108,6 +109,19 @@ def key (r : FoldRow) : String :=
 
 end FoldRow
 
+/-- The last press that opened or closed a row by its header, for the second press of a double click
+(`State.headerPress?`). -/
+structure RowPress where
+  /-- The index of the row. -/
+  row : Nat
+  /-- True if the row was open before the press. -/
+  wasOpen : Bool
+  /-- The cell of the press. -/
+  cell : Nat × Nat
+  /-- The first row on screen before the press, and the part of it above the screen. -/
+  scroll : Nat × Nat
+deriving Repr, BEq, Inhabited
+
 /-- What a tab hides (see the module docstring). -/
 structure Folding where
   /-- The closed folds: the head and the last hidden line of each, sorted by head. A fold can be
@@ -131,6 +145,8 @@ structure Folding where
   /-- The caret position that stands for a closed row. A caret in a hidden line that is not at this
   position opens what hides the line (`State.revealCaret`). -/
   parked? : Option Pos := none
+  /-- The last press on a header, until the text changes. -/
+  pressed? : Option RowPress := none
   /-- The display map of the hidden lines (`Folding.remap`). -/
   map : FoldMap := {}
 deriving Inhabited
@@ -209,6 +225,30 @@ def rowIdx? (f : Folding) (l : Nat) : Option Nat := Id.run do
   if lo == 0 then return none
   return if f.rows[lo - 1]!.holds l then some (lo - 1) else none
 
+/-- The ends `a` (the anchor) and `c` (the caret) of a selection in the text `lines`, so that it has
+whole rows of what is closed. An end in a closed row goes to the start or to the end of the row,
+away from the other end. With both ends in one closed row, the selection is that row. -/
+def wholeRows (f : Folding) (lines : Array String) (a c : Pos) : Pos × Pos :=
+  if !f.rowsOn || a == c then (a, c) else
+  let out (p : Pos) (start : Bool) : Pos :=
+    if !f.map.hides p.line then p else
+    match (f.rowIdx? p.line).bind (f.rows[·]?) with
+    | none => p
+    | some r => if start then ⟨r.first, 0⟩ else ⟨r.last, (lines.getD r.last "").length⟩
+  let forward := a < c
+  (out a forward, out c !forward)
+
+/-- The indices of the rows that the selection from `x` to `y` (in order) has a part of, as the
+first and the one after the last. A row that the selection only touches at an end is not one of
+them. -/
+def rowsIn (f : Folding) (lines : Array String) (x y : Pos) : Nat × Nat := Id.run do
+  let some i := f.rowIdx? x.line | return (0, 0)
+  let some j := f.rowIdx? y.line | return (0, 0)
+  let atEnd := f.rows[i]?.any fun r =>
+    x.line == r.last && x.col ≥ (lines.getD x.line "").length
+  let atStart := f.rows[j]?.any fun r => y.line == r.first && y.col == 0
+  return (if atEnd && i < j then i + 1 else i, if atStart && i < j then j else j + 1)
+
 /-- The folds `folds` after an edit that `d` describes (`old` lines before it, `new` after). A
 fold after the edit moves with its lines. A fold opens when one of its hidden lines changed, when a
 line came between them, or when the number of lines at its head changed. -/
@@ -264,10 +304,21 @@ def moveRows (rows : Array FoldRow) (lines : Array String) (d : LineDiff) (old :
         !mid.any (fun q => q.key == r.key && !q.isOpen) then shut := shut.push r.key
   return (out, shut)
 
+/-- `f` without the states that no edit may leave standing: a fact that says `RowTone.proved` and
+names no text that it is about (`RowFact.gen?`). -/
+def dropUndated (f : Folding) : Folding :=
+  let undated (x : RowFact) : Bool := x.header.tone == .proved && x.gen?.isNone
+  if !f.facts.any undated then f else
+  { f with facts := f.facts.map fun x =>
+      if undated x then { x with header := { x.header with state := "", tone := .plain } }
+      else x }
+
 /-- `f` after the text changed from `old` to `new`. It costs nothing for a tab that folds
 nothing. -/
 def afterText (f : Folding) (old new : Array String) : Folding :=
-  if f.isPlain || sameLines old new then f else
+  if f.isPlain && f.facts.isEmpty || sameLines old new then f else
+  let f := { f.dropUndated with pressed? := none }
+  if f.isPlain then f else
   let d := LineDiff.of old new
   let (rows, shut) := if f.rows.isEmpty then (#[], #[]) else
     moveRows f.rows new d old.size f.shut

@@ -137,6 +137,11 @@ def headerOps (s : State) (v : RowView) (w h : Nat) : Array ChromeOp := Id.run d
     right := right - min right ww
     out := out.push (.text right (textY 12) "sorry" 12 (toneColor s .warn))
     right := right - min right 10
+  if !v.check.isEmpty then
+    let ww := m.widthPt 12 400 v.check
+    right := right - min right ww
+    out := out.push (.text right (textY 12) v.check 12 (toneColor s .muted))
+    right := right - min right 10
   for (n, cp, sev) in [(v.warnings, Codicon.warning, Severity.warning),
       (v.errors, Codicon.error, Severity.error)] do
     if n > 0 then
@@ -170,7 +175,12 @@ def groupOps (st : State) (l : Layout) (p : PxLayout) : Array ChromeOp := Id.run
     let h := (y1 - y0).toNat
     let at_ (op : ChromeOp) : ChromeOp := .shift 0 (y0 * 100) op
     let head := c.pts st.cur.fold.headerRows - 2 * gap + (if v.row.isOpen then gap else 0)
-    if v.selected && !v.row.isOpen then
+    -- a card of the selection is filled, that of the caret has a tint: a key changes the first
+    if v.inSelection then
+      let filled := if v.row.isOpen then min h (c.pts (st.cur.fold.headerRows - min
+        st.cur.fold.headerRows v.cut) - gap) else h
+      out := out.push (at_ (.rect c.x 0 c.w filled (pickColor st) radius 96))
+    else if v.selected && !v.row.isOpen then
       out := out.push (at_ (.rect c.x 0 c.w h (pickColor st) radius 28))
     out := out.push (at_ (.stroke c.x 0 c.w h (if v.selected then pickColor st else line) 1 radius))
     if v.from_ == 0 && v.cut ≥ st.cur.fold.headerRows then continue
@@ -178,7 +188,7 @@ def groupOps (st : State) (l : Layout) (p : PxLayout) : Array ChromeOp := Id.run
       out := out.push (.shift ((c.x : Int) * 100) (y0 * 100) op)
     let mut k := 0
     for note in v.notes do
-      let y := c.pts (st.cur.fold.headerRows + k) - gap
+      let y := c.pts (st.cur.fold.headerRows + k) - 3 * gap
       let x := if st.uiMetrics.icons then 48 else 8
       out := out.push (.shift ((c.x : Int) * 100) (y0 * 100) (.text x
         y (st.uiMetrics.ellipsize 12 400 note (c.w - min c.w 60)) 12

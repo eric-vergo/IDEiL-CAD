@@ -303,6 +303,19 @@ def diagsOnLine (s : State) (l : Nat) : Array Diag :=
   let rank : Severity → Nat := fun | .error => 0 | .warning => 1 | .info => 2
   ds.qsort fun a b => rank a.severity < rank b.severity
 
+/-- The diagnostics whose mark is at line `l`, most severe first: those that touch the line, and at
+the head of a closed fold the errors and warnings of the hidden lines too. -/
+def marksOnLine (s : State) (l : Nat) : Array Diag :=
+  let own := s.diagsOnLine l
+  match s.cur.fold.map.bandAt? (l + 1) with
+  | none => own
+  | some b =>
+    if b.shown || b.first != l + 1 || b.size > 0 then own else
+    let hidden := s.shownDiags s.cur <| s.diagnostics.filter fun d =>
+      d.severity != .info && b.first ≤ d.start.line && d.start.line ≤ b.last
+    let of (x : Severity) (ds : Array Diag) := ds.filter (·.severity == x)
+    of .error own ++ of .error hidden ++ of .warning own ++ of .warning hidden ++ of .info own
+
 /--
 Keeps stale diagnostics aligned until the engine is current. An edit moved the cursor from `o` to
 `n` and changed the line count by `delta`. At most one line is removed for each edit, because

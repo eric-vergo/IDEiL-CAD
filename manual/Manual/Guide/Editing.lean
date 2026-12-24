@@ -254,6 +254,11 @@ deeper lines below it, a block comment, a namespace or section, or a heading in 
   `sorry` in a row shows on its header. The command also goes back to the plain text. Both are the
   same document with one undo history.
 
+  A selection has a closed row as a whole, with its doc comment and its attributes, and the header
+  of each selected row is marked. Typing, Delete and Cut then change exactly the marked rows. If
+  some of them are not on screen, the message line says how many. With only the cursor at a closed
+  row, typing and Delete change nothing. An undo opens the row that it changes.
+
 # Unicode Input
 %%%
 tag := "abbreviations"

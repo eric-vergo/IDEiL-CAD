@@ -17,7 +17,8 @@ The content comes from three places:
 * the text: the name, the keyword, and the word `sorry`;
 * the facts that others gave (`RowFact`): the icon, the values, the state;
 * the diagnostics of the lines of the row. They show on the header whether the row is open or
-  closed, so nothing hidden is without a sign.
+  closed, so nothing hidden is without a sign;
+* the check of the file (`State.rowCheck`): a row that Lean has not checked says so.
 -/
 
 namespace Ideil.UI
@@ -36,8 +37,11 @@ structure RowView where
   cut : Nat
   /-- True if its last screen row is not on screen. -/
   goesOn : Bool
-  /-- True if the caret is in the row. -/
+  /-- True if the caret is in the row, or the selection has a part of it. -/
   selected : Bool
+  /-- True if the selection has a part of the row: typing or Delete would change it. The painters
+  mark such a row more strongly than that of the caret. -/
+  inSelection : Bool := false
   /-- What the header shows, complete: a part without a fact has the text's own words. -/
   header : RowHeader
   /-- The lines under the header, one for each screen row. -/
@@ -48,6 +52,8 @@ structure RowView where
   warnings : Nat
   /-- True if the row has the word `sorry`, or a warning says so. -/
   hasSorry : Bool
+  /-- What the check of the file does not say yet of the row (`State.rowCheck`). -/
+  check : String := ""
 deriving Inhabited
 
 namespace RowView
@@ -81,6 +87,23 @@ end RowView
 
 namespace State
 
+/-- The words for a row whose last line is `last` when Lean has not checked it as it is now:
+`checking` from the line that the engine is at, `Lean stopped`, or `not checked`. They are empty when
+the check of this text is done with the row, also when the tab is not the followed one now. They
+never say that something is right. -/
+def rowCheck (s : State) : Nat → String :=
+  let all (t : String) : Nat → String := fun _ => t
+  match (s.verdictOf s.cur).engine, s.tabCheck? s.active with
+  | none, _ | some (.none, _), _ | _, none => all "not checked"
+  | _, some c => match c with
+    | .checking _ => match s.cur.progressLine with
+      | some p => fun last => if last < p then "" else "checking"
+      | none => all "checking"
+    | .stopped => all "Lean stopped"
+    | .readOnly _ | .restricted | .outdated => all "not checked"
+    | .unconfirmed _ | .noProject _ => all "not confirmed"
+    | _ => all ""
+
 /-- The rows of the CAD layout on a screen of `h` rows, from the top. Empty for a tab shown as plain
 text. -/
 def rowsShown (s : State) (h : Nat) : Array RowView := Id.run do
@@ -99,6 +122,10 @@ def rowsShown (s : State) (h : Nat) : Array RowView := Id.run do
         else if sorry_ then (e, w, true)
         else (e, w + 1, x)
   let sel? := s.selectedRow?
+  let (from_, to) := match s.selection? with
+    | some (x, y) => f.rowsIn s.buf.lines x y
+    | none => (0, 0)
+  let check := s.rowCheck
   let mut out : Array RowView := #[]
   for h : r in [0:v.rows.size] do
     let (line, part) := v.rows[r]
@@ -112,8 +139,10 @@ def rowsShown (s : State) (h : Nat) : Array RowView := Id.run do
       let cut := match part with
         | .header k => k
         | _ => 1
+      let inSelection := from_ ≤ i && i < to
       out := out.push
-        { idx := i, row, from_ := r, to := r + 1, cut, goesOn := false, selected := sel? == some i,
+        { idx := i, row, from_ := r, to := r + 1, cut, goesOn := false, inSelection
+          selected := inSelection || sel? == some i, check := check row.last
           header := RowView.headerOf row x? s.cur.editGen, notes := f.notesOf row x?, errors,
           warnings, hasSorry := bySorry || row.found.hasSorry }
   -- the last one goes on when the row below the screen is its own
