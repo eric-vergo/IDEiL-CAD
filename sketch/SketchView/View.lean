@@ -43,6 +43,10 @@ structure EntityData where
   state : String
   /-- Its statement. -/
   range? : Option (Nat × Nat)
+  /-- True for an entity that can be an edge of a profile and is marked as construction. -/
+  construction : Bool
+  /-- The statement that marks it. -/
+  marked? : Option (Nat × Nat)
 deriving ToJson, FromJson, Inhabited, Repr
 
 /-- A constraint of a sketch as a view shows it. -/
@@ -92,6 +96,10 @@ structure Data where
   /-- The line before which a new entity is written, the line before which a new constraint is, and
   the column of their indentation, from zero. -/
   insert? : Option (Nat × Nat × Nat)
+  /-- The outlines of the sketch, when its edges are closed outlines and nothing else: for each one
+  its edges in order, as the place among the entities and whether the outline goes along the entity
+  from its start to its stop. A place in an odd number of outlines is in a region of the profile. -/
+  outlines : Array (Array (Nat × Bool))
 deriving ToJson, FromJson, Inhabited, Repr
 
 /-- The word of a state. -/
@@ -107,6 +115,15 @@ def pointsOf : Entity → Array Nat
   | .circle _ c => #[c]
   | .arc _ c a b _ => #[c, a, b]
 
+/-- The outlines of the sketch `s` as a feature takes them (`Sketch.drawn`), none when it takes
+none. -/
+def outlinesOf (s : Sketch) : Array (Array (Nat × Bool)) :=
+  match s.drawn with
+  | .ok (sol, _) => match sol.outlines with
+    | .ok l => (l.map fun o => (o.entities.zip o.forwards).toArray).toArray
+    | .error _ => #[]
+  | .error _ => #[]
+
 /-- The data of the sketch `s` written by the block `block?`. -/
 def dataOf (s : Sketch) (block? : Option Block) : Except String Data := do
   let st := s.status
@@ -119,10 +136,12 @@ def dataOf (s : Sketch) (block? : Option Block) : Except String Data := do
   let pulled := broken.flatMap fun k => ((s.constraints[k]?).map (·.names)).getD []
   let entities := s.entities.toArray.mapIdx fun i e =>
     let at? := statement (·.entities) i
+    let mark? := s.construction.idxOf? i
     { kind := headOfEntity e, name := s.nameOf i, var := (at?.map (·.var)).getD "",
       points := pointsOf e, ccw := match e with | .arc _ _ _ _ ccw => ccw | _ => true,
       state := stateWord (if pulled.contains i then .conflict else st.entities.getD i .free)
-      range? := at?.map (span ·.range) }
+      range? := at?.map (span ·.range), construction := mark?.isSome,
+      marked? := (mark?.bind (statement (·.construction))).map (span ·.range) }
   let constraints := s.constraints.toArray.mapIdx fun k c =>
     let at? := statement (·.constraints) k
     { text := c.describe s, entities := c.names.toArray,
@@ -137,7 +156,8 @@ def dataOf (s : Sketch) (block? : Option Block) : Except String Data := do
     (st.refusal?.map (·.message)).getD ""
   return { entities, constraints, places, values := drawing.values.map Float.toBits,
            freedom := st.freedom, refusal, exact := drawing.exact,
-           insert? := if at?.isSome then block?.bind (·.insert?) else none }
+           insert? := if at?.isSome then block?.bind (·.insert?) else none,
+           outlines := outlinesOf s }
 
 /-- The record of the definition `decl`, or why it is not evaluated. -/
 def recordOf (env : Environment) (decl : Name) : Except String Record :=

@@ -189,7 +189,7 @@ def revolve (s : Sketch) (axis : Axis) (degrees : Rat := 360) (plane : FaceFrame
     | none => Solid.revolvedPath o.start o.legs (o.names s)
   let whole := whole.withRemarks remarks
   if degrees == 360 || degrees == -360 then return ← whole.onFrame b.frame
-  -- the angle about the axis of the frame, and the plane of the sketch at its lower end or its upper
+  -- the turn about the axis of the frame goes from the plane of the sketch on, or back to it
   let back := (degrees < 0) != b.turned
   let a := Angle.ofDegrees (if degrees < 0 then -degrees else degrees)
   let part := (whole.sectorBy a).withSides
@@ -199,8 +199,8 @@ def revolve (s : Sketch) (axis : Axis) (degrees : Rat := 360) (plane : FaceFrame
   let f := b.frame
   part.onFrame { f with i := f.i.smul a.cos - f.j.smul a.sin, j := f.i.smul a.sin + f.j.smul a.cos }
 
-/-- What bodies are split by for the chains `l` of a solved sketch: the regions of its outlines, or its
-one open chain. `make` gives it for one chain. An open chain with anything beside it is refused. -/
+/-- What bodies are split by for the chains `l` of a solved sketch: the regions of its outlines, or
+its one open chain. `make` gives it for one chain. An open chain with anything beside it is refused. -/
 def Solution.cutter (sol : Solution) (l : List Chain) (remarks : List String)
     (make : Chain → Cutter) : Except Refusal Cutter := do
   match l with
@@ -226,8 +226,8 @@ def extrudeCutter (s : Sketch) (plane : FaceFrame := .xy) : Res Cutter :=
   toRes (do sol.cutter (← sol.chains) remarks fun o =>
     .extruded o.start o.legs plane.o plane.i plane.j (o.names s))
 
-/-- What a sketch in the plane `plane` cuts when it is turned all the way round about the axis `axis`
-of the sketch. The inside of closed outlines is what they enclose. The inside of an open chain is to
+/-- What a sketch in the plane `plane` cuts when it is turned all the way round about the axis
+`axis` of the sketch. The inside of closed outlines is what they enclose. The inside of an open chain is to
 the left of it, as its first edge is drawn, and the chain is carried on straight at its ends, up to
 the axis on that side (`LeanKernel.Cutter.revolved`). -/
 def revolveCutter (s : Sketch) (axis : Axis) (plane : FaceFrame := .xy) : Res Cutter :=

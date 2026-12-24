@@ -93,6 +93,8 @@ structure Chain where
   closed : Bool
   /-- The entity of each leg. -/
   entities : List Nat
+  /-- For each leg, whether it goes along its entity from the entity's start to its stop. -/
+  forwards : List Bool
 deriving Inhabited
 
 /-- A refusal of a profile. -/
@@ -124,7 +126,7 @@ def chainsOf : Nat → List Edge → List Chain
   | fuel + 1, first :: rest =>
     if first.whole then
       { start := first.start, legs := [first.leg true], closed := true,
-        entities := [first.entity] } :: chainsOf fuel rest
+        entities := [first.entity], forwards := [true] } :: chainsOf fuel rest
     else
       let (on, rest) := walk first.start (rest.length + 1) first.stop rest [(first, true)]
       let last := (on.getLast?.map fun (e, fwd) => if fwd then e.stop else e.start).getD first.stop
@@ -135,7 +137,7 @@ def chainsOf : Nat → List Edge → List Chain
         first.start
       let all := back.reverse.map (fun (e, fwd) => (e, !fwd)) ++ on
       { start, legs := all.map fun (e, fwd) => e.leg fwd, closed,
-        entities := all.map (·.1.entity) } :: chainsOf fuel rest
+        entities := all.map (·.1.entity), forwards := all.map (·.2) } :: chainsOf fuel rest
 
 /-- A place where three or more edges meet, as the edges there. -/
 def crowded (edges : List Edge) : Option (List Nat) :=
@@ -200,8 +202,8 @@ def Piece.meets (p q : Piece) : List P2 × Bool :=
     let one := (same p.a q.a && ccw == ccw') || (same p.a q.b && ccw != ccw')
     found (circleCircle c (norm2 (sub p.a c)) d (norm2 (sub q.a d))) one
 
-/-- The pieces of a chain: from its start along each of its legs. The sketcher's chains have straight
-legs and arcs only; a conic leg, which it never makes, is taken as its chord. -/
+/-- The pieces of a chain: from its start along each of its legs. The sketcher's chains have
+straight legs and arcs only; a conic leg, which it never makes, is taken as its chord. -/
 def Chain.pieces (o : Chain) : List Piece :=
   (o.legs.foldl (fun (at_, acc) leg =>
     match leg with
@@ -281,8 +283,9 @@ def Piece.crossings (q : Piece) (p : P2) : Nat :=
     let right := decide (side > 0 ∨ side = 0 ∧ (a.2 - c.2).sign < 0)
     let left := decide ((p.1 - c.1).sign < 0)
     -- each part with whether it is on the right half, and whether its ends are above `p`
-    let stops := (if right then (if north then [topAbove] else []) ++ (if south then [lowAbove] else [])
-      else (if south then [lowAbove] else []) ++ (if north then [topAbove] else [])) ++ [above b]
+    let top := if north then [topAbove] else []
+    let low := if south then [lowAbove] else []
+    let stops := (if right then top ++ low else low ++ top) ++ [above b]
     (stops.foldl (fun (from_, onRight, n) to =>
       let hit := from_ != to && (if onRight then left || inside else left && !inside)
       (to, !onRight, if hit then n + 1 else n)) (above a, right, 0)).2.2
@@ -374,7 +377,8 @@ def Chain.polygon? (o : Chain) : Option (List P2) :=
 
 /-- What `make` gives for the outline of each region, less what it gives for the holes. -/
 def solidOf (l : List Region) (make : Chain → Res Solid) : Res Solid := do
-  return Solid.unions (← l.mapM fun r => do return Solid.cuts (← make r.outer) (← r.holes.mapM make))
+  return Solid.unions (← l.mapM fun r => do
+    return Solid.cuts (← make r.outer) (← r.holes.mapM make))
 
 /-- The regions of a solved sketch as a solid between the heights `lo` and `hi`, given in either
 order: over each outline `LeanKernel.Solid.extruded` for a polygon and

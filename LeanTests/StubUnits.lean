@@ -91,10 +91,10 @@ import LeanTests.LeanOutline
 import LeanTests.Library
 import LeanTests.LibraryPointer
 import LeanTests.LineEndings
-import LeanTests.LoftMode
 import LeanTests.ListSliders
 import LeanTests.LiveResize
 import LeanTests.LocalHardening
+import LeanTests.LoftMode
 import LeanTests.LongLine
 import LeanTests.LookupPermit
 import LeanTests.MacAppKeys
@@ -109,8 +109,6 @@ import LeanTests.MathTypingRegressions
 import LeanTests.MathlibDocs
 import LeanTests.MenuTerminalRegressions
 import LeanTests.MenusMouse
-import LeanTests.Rings
-import LeanTests.RingsMouse
 import LeanTests.MessageCaret
 import LeanTests.MessageCut
 import LeanTests.NativeKeys
@@ -151,6 +149,8 @@ import LeanTests.RepoHardening
 import LeanTests.ResidentBuilds
 import LeanTests.ResizeMonotonic
 import LeanTests.ResizeScroll
+import LeanTests.Rings
+import LeanTests.RingsMouse
 import LeanTests.SafeSave
 import LeanTests.SameFileRegressions
 import LeanTests.Scaffold
@@ -171,6 +171,7 @@ import LeanTests.SiteGenerator
 import LeanTests.SketchAcceptance
 import LeanTests.SketchChecks
 import LeanTests.SketchDrag
+import LeanTests.SketchFeatures
 import LeanTests.SketchFile
 import LeanTests.SketchMode
 import LeanTests.SketchRefusals
@@ -597,6 +598,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.SketchFile.run ck  -- `#sketch` in a file, the worker's answers, the time of a move
   LeanTests.SketchMode.run ck  -- sketch mode: gestures, drags, the frame
   LeanTests.LoftMode.run ck  -- the kind of a loft: the ring, the menu, the text, the undo
+  LeanTests.SketchFeatures.run ck  -- sketches as features: planes, turns, holes, cuts
   LeanTests.SketchSolids.run ck  -- sketches to solids to exact volumes
 
 end LeanTests.StubUnits

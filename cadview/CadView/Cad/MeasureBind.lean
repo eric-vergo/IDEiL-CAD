@@ -177,8 +177,8 @@ private def noteQ (note : LeanKernel.Note) : Expr :=
   let surf := mkConst ``Surf
   let many := mkApp (mkConst ``List [0]) string
   mkApp5 (mkConst ``LeanKernel.Note.mk) m (names tags)
-    (listQ (prodQ surf many) (fun (s, l) => pairQ surf many (surfQ s) (names l)) sides) (boolQ named)
-    (names remarks)
+    (listQ (prodQ surf many) (fun (s, l) => pairQ surf many (surfQ s) (names l)) sides)
+    (boolQ named) (names remarks)
 
 private def solidQ : Solid → Expr
   | .prim ss box =>
