@@ -89,6 +89,8 @@ tag := "api-Ideil.UI.RunCad-defs"
 
 {apiDecl Ideil.UI.RunCad.shownWords}
 
+{apiDecl Ideil.UI.RunCad.changeDroppedText}
+
 {apiDecl Ideil.UI.RunCad.staleLead}
 
 {apiDecl Ideil.UI.RunCad.staleFailedLead}

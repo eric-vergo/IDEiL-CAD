@@ -149,6 +149,7 @@ import Manual.Api.Ideil.UI.RunDisk
 import Manual.Api.Ideil.UI.RunDocs
 import Manual.Api.Ideil.UI.RunEdit
 import Manual.Api.Ideil.UI.RunEol
+import Manual.Api.Ideil.UI.RunFeature
 import Manual.Api.Ideil.UI.RunGit
 import Manual.Api.Ideil.UI.RunHelp
 import Manual.Api.Ideil.UI.RunImage
@@ -463,6 +464,8 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.RunDocs"}[`Ideil.UI.RunDocs`] — Find the Mathlib docs
 * {ref "api-Ideil.UI.RunEdit"}[`Ideil.UI.RunEdit`] — Command handlers for edits
 * {ref "api-Ideil.UI.RunEol"}[`Ideil.UI.RunEol`] — End-of-line conversion
+* {ref "api-Ideil.UI.RunFeature"}[`Ideil.UI.RunFeature`] — The features of a part, changed in the
+  document
 * {ref "api-Ideil.UI.RunGit"}[`Ideil.UI.RunGit`] — Git marks and commands: the reducer
 * {ref "api-Ideil.UI.RunHelp"}[`Ideil.UI.RunHelp`] — The Help menu: the manual, the key reference,
   About
@@ -915,6 +918,8 @@ modules, with the title of each module's docstring:
 {include 1 Manual.Api.Ideil.UI.RunEdit}
 
 {include 1 Manual.Api.Ideil.UI.RunEol}
+
+{include 1 Manual.Api.Ideil.UI.RunFeature}
 
 {include 1 Manual.Api.Ideil.UI.RunGit}
 
