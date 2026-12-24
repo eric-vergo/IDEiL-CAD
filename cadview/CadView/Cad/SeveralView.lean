@@ -53,7 +53,7 @@ structure Kept where
   /-- The recipe of a body that is no exact solid (`LeanKernel.Body.shown`). -/
   shown? : Option Loft.Built := none
 
-/-- A text of the recipe `b` that no other recipe has, `none` for one with a loft or a large solid. -/
+/-- A text that tells the recipe `b` from others, `none` for one with a loft or a large solid. -/
 def shapeText? : Loft.Built → Option String
   | .solid s => (Measure.recipe? true (.ok s)).map fun bytes => s!"solid {hash bytes}"
   | .approx t f name => some (reprStr (t, f, name))

@@ -482,8 +482,10 @@ def bolt : Res Loft.Built := feature do return (← head) ∪ (← Approx.thread
   the axis.
 
 You can join these shapes to solids and cut them out of solids. The result is approximate, also
-where the solid was exact. To keep the solid exact, put the shape beside it as a body of its own:
-`((← plate).bodies "plate").beside "wire" (← wire)`.
+where the solid was exact. You can also put the shape beside a solid, as a body of its own:
+`((← plate).bodies "plate").beside "wire" (← wire)`. Then the solid does not change, and you can
+still export it exactly. Its volume has the word "approximate" in the message for this part. Write
+`#cad plate` to see the exact volume.
 
 The volume of such a shape has the word "approximate". leancad shows it only when two different
 computations of it agree. leancad gives no bound on it and no area.

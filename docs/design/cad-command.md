@@ -928,9 +928,11 @@ has the reasons why there are no bounds (`Measure.approximateText`), so no code 
 with the words of a refusal (`Measure.builtRefused`), so no text of the user's file can pass for a volume.
 
 A face of the scene has the names that leancad gives it (`Loft.Built.faces`): "bolt.crest", "pipe.start". In a part of several bodies
-such a shape is a body with a recipe of its own (`LeanKernel.Body.shown`). It has its own line with the word, its volume is not added to those
-of the others, and the STEP file of the part does not hold it: it is written alone. leancad refuses to round, shell, draft or
-split such a shape, with a sentence.
+such a shape is a body with a recipe of its own (`LeanKernel.Body.shown`). It has its own line with the word, and its
+volume is not added to those of the others. The scan is of the whole term and finds the floating point in it, so the
+values of the exact bodies in the same part have the word "approximate" too. Their recipes and boundaries stay exact:
+`#cad` of such a body alone says "exact". The STEP file of the part does not hold a shape in floating point: it is
+written alone. leancad refuses to round, shell, draft or split such a shape, with a sentence.
 
 What the bounds are about is a part of them (`VolumeBounds.about`), and the label follows from it
 (`boundsLabel`). For a loft by itself leancad says what the bounds rest on (`Loft.standing`), and CadView keeps no list

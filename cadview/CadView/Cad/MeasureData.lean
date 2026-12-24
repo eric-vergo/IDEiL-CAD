@@ -864,8 +864,8 @@ def boundable? (result : Bool) (v : Res Solid) : Option ByteArray := do
   guard (canBound v)
   recipe? result v
 
-/-- The request bytes for the body `x` of a part, `none` when its recipe is too large, and for a body
-that is no exact solid (`LeanKernel.Body.shown`). -/
+/-- The request bytes for the body `x` of a part, `none` when its recipe is too large, and for a
+body that is no exact solid (`LeanKernel.Body.shown`). -/
 def bodyRecipe? (x : Body) : Option ByteArray :=
   if x.shown.isSome then none else recipe? true (.ok x.solid)
 
@@ -1081,11 +1081,11 @@ def loftBounds (v : Res Loft) : BoundsAnswer := match v with
   | .ok t => .ok { t.bounds with about := .loft }
   | .error why => .error (loftRefused ++ why.why)
 
-/-- The words with which leancad refuses the recipe of a loft with solids: with the name of the
-feature that it was refused in, if it is of one. -/
+/-- The words with which leancad refuses the recipe of a loft or another such shape with solids:
+with the name of the feature that it was refused in, if it is of one. -/
 def builtRefused (why : Refusal) : String := match why.feature with
   | some f => s!"leancad refused the feature {f}: {why.why}"
-  | none => loftRefused ++ why.why
+  | none => s!"leancad refused this shape: {why.why}"
 
 /-- The words with which the answer about a recipe in floating point begins (`approximateText`). It
 has no bounds, so it takes the place of a reason why there are none. Every reason that holds words
@@ -1121,7 +1121,8 @@ def builtBounds (v : Loft.Built) : BoundsAnswer :=
   | .ok a => .ok { a with about := .loft, mark := v.mark }
   | .error why => .error why.why
 
-/-- What `#cad` says in the line of a body with the recipe `v`: the first line of `approximateText`. -/
+/-- What `#cad` says in the line of a body with the recipe `v`: the first line of
+`approximateText`. -/
 def approximateLine (v : Loft.Built) : String := ((approximateText v).splitOn "\n").headD ""
 
 private def loftMark : ByteArray := "CADL".toUTF8

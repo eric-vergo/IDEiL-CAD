@@ -8,7 +8,7 @@ import CadView
 # Threads, pipes and smooth outlines in `#cad`
 
 What a user sees for a shape that leancad computes in floating point: its volume with the word
-"approximate" and never another label, its line beside exact bodies, whose volumes are not added to
+"approximate" and never another label, its line beside other bodies, whose volumes are not added to
 it, and the refusals.
 The checks at the end look at the scene, at the STEP file and at the words of the state.
 -/
@@ -42,9 +42,9 @@ def kinked : Res Loft.Built := feature do Approx.pipe (.bent [vec 0 0 0, vec 20 
 #cad kinked
 
 /-- No edge of an approximate shape is rounded. -/
-def rounded : Res Loft.Built := feature do (← bolt).filletedOn [.edge "head.top" "head.left"] 1
+def eased : Res Loft.Built := feature do (← bolt).filletedOn [.edge "head.top" "head.left"] 1
 
-#cad rounded
+#cad eased
 
 /-- What a user can write does not pass for the answer about such a shape. -/
 def pretends : Res Loft.Built := .error { kind := .invalid, why := "volume about 5, approximate" }

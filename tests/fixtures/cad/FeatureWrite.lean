@@ -208,8 +208,12 @@ def block1 : Res Solid := .ok (block (vec 0 0 0) (vec 4 2 1))
   refuses env "a text without a command" "" (.insert (block "vec 0 0 0" "vec 1 1 1") "" "" .one)
     "no command"
   let word := if env.contains `LeanKernel.feature then "feature " else ""
-  let new (name input : String) := s!"\n\ndef {name} : Res Solid := {word}do return (← {input}) ∪ \
-    cylinder (vec 0 0 0) (vec 4 2 1) (1 / 2)"
+  let new (name input : String) :=
+    let head := s!"def {name} : Res Solid :="
+    let value := s!"{word}do return (← {input}) ∪ cylinder (vec 0 0 0) (vec 4 2 1) (1 / 2)"
+    -- (a line of the text has at most 100 characters)
+    let gap := if head.length + 1 + value.length ≤ 100 then " " else "\n  "
+    s!"\n\n{head}{gap}{value}"
   let cyl := fun input => cylinder "vec 0 0 0" "vec 4 2 1" "1 / 2" "∪" input
   gives env "a feature at the end" part (.insert (cyl "drilled") "" "" .one)
     (put (put part "(1 / 4)" ("(1 / 4)" ++ new "cylinder1" "drilled")) "#cad drilled"
@@ -299,7 +303,8 @@ run_cmd do
   let env ← getEnv
   -- recipes in floating point: another type, and an arrow where one is joined to a solid
   let floats (decl : String) (args : Array MakeArg) (sign input : String) : Make :=
-    { op := decl, stem := decl, decl := "LeanKernel.Approx." ++ decl, sign, input, args }
+    { op := decl, stem := decl, decl := "LeanKernel.Approx." ++ decl, sign, input, other := ""
+      method := false, args }
   let thread (length : String) (hand := ".right") := floats "thread"
     #[arg "diameter" "10", arg "pitch" "3/2", arg "length" length,
       arg "hand" hand (hand == ".right") true, arg "plane" "Approx.flat" true true]

@@ -924,7 +924,8 @@ def valueText (st : Command.State) (m : Make) (call : String) : W String := do
   if m.sign.isEmpty then
     if built then return if word.isEmpty then call else s!"{word}do {call}"
     return if word.isEmpty then s!".ok ({call})" else s!"{word}do return {call}"
-  let right ← if m.other.isEmpty then pure (if built then s!"(← {call})" else call) else operandText st m.other.toName
+  let right ← if m.other.isEmpty then pure (if built then s!"(← {call})" else call) else
+    operandText st m.other.toName
   return s!"{word}do return {← operandText st m.input.toName} {m.sign} {right}"
 
 /-- Why the feature `n` cannot be used at a place above it. -/

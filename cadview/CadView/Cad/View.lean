@@ -176,9 +176,9 @@ def loftBytesOf (r : Res Loft) (divisions : Nat) : Except String ByteArray := do
   if divisions == 0 then throw "invalid requested scene deviation"
   loftEncoded (loftScene t divisions)
 
-/-- The scene of a loft with solids, from leancad's triangles (`LeanKernel.Loft.Built.faces`), and the
-creases as edges. The faces of the triangles with the same names, all curved or all flat, are one
-face with these names (`names`); so without names there is one face with the curved parts of the
+/-- The scene of a loft with solids, from leancad's triangles (`LeanKernel.Loft.Built.faces`), and
+the creases as edges. The faces of the triangles with the same names, all curved or all flat, are
+one face with these names (`names`); so without names there is one face with the curved parts of the
 surface and one with the flat ones. The scene states no bound on the drawing. -/
 def builtScene (m : Net.Mesh) (names : Array (List String) := #[]) : Scene := Id.run do
   let mut vertices : Array Float := Array.emptyWithCapacity (6 * m.points.size)

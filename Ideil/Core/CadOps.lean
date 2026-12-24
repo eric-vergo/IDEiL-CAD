@@ -427,7 +427,7 @@ def table : Array Op := #[
     decl := "LeanKernel.Approx.thread", shape := .makes, stem := "thread"
     fields := #[
       { id := "diameter", label := "Diameter", kind := .number, default? := num "10"
-        check := .positive, note := "The outer diameter: 10 for M10" },
+        check := .positive, note := "The outer diameter" },
       { id := "pitch", label := "Pitch", kind := .number, default? := num "3/2"
         check := .positive, note := "The way along the axis in one turn" },
       { id := "length", label := "Length", kind := .number, default? := num "20"
