@@ -442,6 +442,15 @@ def failures (env : Environment) : IO (Array String) := do
     click 1.5 1
     check "a circle has its centre and its radius" (count (← text) "← circle" == 1 &&
       count (← text) "radius" == 1)
+  -- a mark of construction goes with what it is about, and stays with another entity
+  within env (file (triangle ++ ["  construction ab", "  construction bc"])) do
+    check "construction is read from the text"
+      ((← pane).sketch.data?.any fun d => d.entities.map (·.construction) ==
+        #[false, false, false, true, true, false])
+    click 1 3
+    key .delete
+    check "a mark of construction goes with its segment"
+      (count (← text) "construction bc" == 0 && count (← text) "construction ab" == 1)
   -- every constraint, on what it takes
   let shapes := ["  let a ← point \"A\"", "  let b ← point \"B\"", "  let c ← point \"C\"",
     "  let _ ← segment \"AB\" a b", "  let _ ← line \"BC\" b c", "  let k ← circle \"K\" a",
@@ -551,8 +560,51 @@ def sample : Cad.SketchData :=
     constraints := #[{ text := "radius K 5", entities := #[3], state := .conflict }]
     values := ⟨#[0, 0, 4, 3, 5]⟩, freedom := 1, refusal := "in conflict" }
 
+/-- A square of side 10 with a round hole of radius 3 in its middle, and a circle of construction. -/
+def holed : Cad.SketchData :=
+  let at_ (x : String) : Cad.SketchEntity := { name := x, state := .fixed }
+  let edge (a b : Nat) : Cad.SketchEntity := { kind := .segment, points := #[a, b], state := .fixed }
+  { decl := `s
+    entities := #[at_ "A", at_ "B", at_ "C", at_ "D", at_ "O", edge 0 1, edge 2 1, edge 2 3,
+      edge 3 0, { kind := .circle, points := #[4], state := .fixed },
+      { kind := .circle, points := #[4], state := .conflict, construction := true }]
+    values := ⟨#[0, 0, 10, 0, 10, 10, 0, 10, 5, 5, 3, 4]⟩, exact := true
+    outlines := #[#[(5, true), (6, false), (7, true), (8, true)], #[(9, true)]] }
+
+/-- The checks of the fill of a profile and of the dashes of construction. -/
+def filled (check : Check) : IO Unit := do
+  let s := shown holed
+  let ops := PxSketch.ops s (layout s)
+  let rules := ops.filterMap fun | .rule x y w h .. => some (x, y, w, h) | _ => none
+  let some g := RunCad.geom? (layout s) s.cur.cad | check "sketch mode: a view" false ""
+  let place := fun (x y : Float) =>
+    let (a, b) := Cad.screenOf s.cur.cad.camera g (x, y)
+    (Cad.roundInt (a * 100), Cad.roundInt (b * 100))
+  let covered := fun (x y : Float) =>
+    let (a, b) := place x y
+    rules.any fun (x, y, w, h) => x ≤ a && a < x + w && y ≤ b && b < y + h
+  check "sketch mode: the region of the profile is filled, and its hole is not"
+    (covered 1 1 && covered 9 9 && covered 5 1 && covered 1.5 5 && !covered 5 5 &&
+      !covered 5 7.5 && !covered 7.5 5 && !covered (-0.5) 5 && !covered 10.5 5)
+    s!"{rules.size} lines"
+  let unit := ((place 1 0).1 - (place 0 0).1).toNat.toFloat
+  let area := rules.foldl (fun n (_, _, w, h) => n + w.toFloat * h.toFloat) 0 / (unit * unit)
+  check "sketch mode: the fill has the area of the region" ((area - 71.726).abs < 1) s!"{area}"
+  let strokes := fun (state : Cad.SketchState) => (ops.filterMap fun
+    | .line a b c d color .. => if color == state.color then
+        some (((c.toFloat - a.toFloat) ^ 2 + (d.toFloat - b.toFloat) ^ 2).sqrt) else none
+    | _ => none).foldl (· + ·) 0
+  let whole := 6.283185 * 4 * unit / 100
+  check "sketch mode: construction is drawn in dashes"
+    (strokes .conflict > 0.45 * whole && strokes .conflict < 0.75 * whole)
+    s!"{strokes .conflict} of {whole}"
+  let plain := shown { holed with outlines := #[] }
+  check "sketch mode: a sketch without outlines has no fill"
+    ((PxSketch.ops plain (layout plain)).all fun | .rule .. => false | _ => true) ""
+
 /-- The frame of a sketch: its colours, its list and its words. -/
 def run (check : Check) : IO Unit := do
+  filled check
   -- every selection of up to three kinds has room in a ring beside what works on all
   let kinds := Cad.EntityKind.all.toList
   let some_ := kinds.map ([·]) ++ kinds.flatMap (fun a => kinds.map ([a, ·]))

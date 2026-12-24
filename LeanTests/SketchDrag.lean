@@ -128,7 +128,7 @@ private def fallback (test : Check) : IO Unit := do
   let large := (x.push 1e13).push 0
   test "sketch fallback: reject an out-of-range coordinate even in a usable fit"
     ((Numeric.solve far large).toOption.any Fit.usable && fails far large) ""
-  test "sketch fallback: reject descending heights" ((Numeric.extrude s x 1 0).toOption.isNone) ""
+  test "sketch fallback: reject two equal heights" ((Numeric.extrude s x 1 1).toOption.isNone) ""
   let root := LeanKernel.root
   let lo := root 2 + root 3 + root 5 + root 7
   let hi := root 11 + root 13 + root 17 + root 19

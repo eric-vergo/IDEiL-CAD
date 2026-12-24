@@ -321,11 +321,10 @@ def turns (check : Check) : IO Unit := do
     let p ← point "P"
     let q ← point "Q"
     let _ ← line "axis" p q
-    let _ ← disc "ring" 9 0 1
+    let _ ← disc "ring" 19 0 (root 17)
     fix p 0 0
-    fix q (root 2) (1 + root 3)
-  refused check "an axis whose length has no short form" (steep.revolve (.line "axis"))
-    "whose length is not written exactly"
+    fix q (root 2 + root 3 + root 5) (root 7 + root 11 + root 13)
+  refused check "an axis with too many square roots" (steep.revolve (.line "axis")) "exactly"
 
 /-- The checks of the planes: a corner of the sketch at `(40, 20)` and the height 5. -/
 def planes (check : Check) : IO Unit := do

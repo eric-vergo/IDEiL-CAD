@@ -1,0 +1,40 @@
+# A plate with two holes from one sketch (tests/gui/app-flows.sh flow cad-sketched): samples/SketchedPlate.lean in a trusted
+# folder and its CAD views. Each step puts the caret on a definition, opens its CAD view to the side and takes a
+# picture, after the view has said what it shows.
+resize 1300 800 pt
+wait 800
+expect tab = SketchedPlate.lean
+mouse press @title.sidebar
+mouse release @title.sidebar
+expect sidebar = false
+key C-g
+type 49:3
+key Enter
+menu View CAD: Open CAD View to the Side
+expect kind = cad
+expect 240000 cadtext ~ the sketch is solved
+expect 60000 cad ~ stale=false
+wait 2500
+shot cad_sketched_plate_plan.png
+mouse click @tab:2:SketchedPlate.lean
+expect tab = SketchedPlate.lean
+key C-g
+type 54:3
+key Enter
+menu View CAD: Open CAD View to the Side
+expect kind = cad
+expect 240000 cadtext ~ drawn by the GPU's 3D pass
+expect 60000 cad ~ stale=false
+wait 2500
+shot cad_sketched_plate.png
+mouse click @tab:2:SketchedPlate.lean
+expect tab = SketchedPlate.lean
+key C-g
+type 71:3
+key Enter
+menu View CAD: Open CAD View to the Side
+expect kind = cad
+expect 240000 cadtext ~ drawn by the GPU's 3D pass
+expect 60000 cad ~ stale=false
+wait 2500
+shot cad_sketched_part.png

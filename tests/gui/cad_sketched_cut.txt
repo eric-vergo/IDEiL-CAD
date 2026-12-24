@@ -1,0 +1,51 @@
+# A cube cut by an open sketch (tests/gui/app-flows.sh flow cad-sketched): samples/SketchedCut.lean in a trusted
+# folder and its CAD views. Each step puts the caret on a definition, opens its CAD view to the side and takes a
+# picture, after the view has said what it shows.
+resize 1300 800 pt
+wait 800
+expect tab = SketchedCut.lean
+mouse press @title.sidebar
+mouse release @title.sidebar
+expect sidebar = false
+key C-g
+type 38:3
+key Enter
+menu View CAD: Open CAD View to the Side
+expect kind = cad
+expect 240000 cadtext ~ the sketch is solved
+expect 60000 cad ~ stale=false
+wait 2500
+shot cad_sketched_cut_plan.png
+mouse click @tab:2:SketchedCut.lean
+expect tab = SketchedCut.lean
+key C-g
+type 57:3
+key Enter
+menu View CAD: Open CAD View to the Side
+expect kind = cad
+expect 240000 cadtext ~ drawn by the GPU's 3D pass
+expect 60000 cad ~ stale=false
+wait 2500
+shot cad_sketched_shell.png
+mouse click @tab:2:SketchedCut.lean
+expect tab = SketchedCut.lean
+key C-g
+type 62:3
+key Enter
+menu View CAD: Open CAD View to the Side
+expect kind = cad
+expect 240000 cadtext ~ drawn by the GPU's 3D pass
+expect 60000 cad ~ stale=false
+wait 2500
+shot cad_sketched_core.png
+mouse click @tab:2:SketchedCut.lean
+expect tab = SketchedCut.lean
+key C-g
+type 69:3
+key Enter
+menu View CAD: Open CAD View to the Side
+expect kind = cad
+expect 240000 cadtext ~ drawn by the GPU's 3D pass
+expect 60000 cad ~ stale=false
+wait 2500
+shot cad_sketched_corners.png
