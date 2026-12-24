@@ -802,6 +802,11 @@ def update (s : State) (e : Event) : State × Array Cmd :=
   let (s', cmds) := let (s'', c) := s'.findKick; (s'', cmds ++ c)
   -- Markdown previews follow their source (300 ms) and the width
   let s' := s'.refreshPreviews
+  -- the CAD layout keeps its columns in order; the session of a folder can ask for it
+  let (s', cmds) := if e matches .app (.sessionLoaded ..) then (s', cmds) else
+    let (s'', c) := s'.wantedCadLayout; (s'', cmds ++ c)
+  let (s', cmds) := let (s'', c) := s'.arrangeCad; (s'', cmds ++ c)
+  let (s', cmds) := let (s'', c) := s'.infoOnText; (s'', cmds ++ c)
   -- CAD views take their document's text (300 ms after an edit) under their next version
   let s' := s'.refreshCadViews
   -- the selection of a CAD view follows its scene, its links and the cursor in its source

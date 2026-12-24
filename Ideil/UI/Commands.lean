@@ -499,6 +499,19 @@ inductive Command where
   /-- The overflow button (`...`) of the panel header. It opens the menu of the tabs that do not fit
   (`PxPanel.more?`). It is an internal step of the button, and is never in the palette. -/
   | panelTabsMore
+  -- The CAD layout (`Ideil.UI.RunCadLayout`)
+  /-- View: CAD Layout. It switches the window between its ordinary layout and the CAD layout. -/
+  | cadLayout
+  /-- CAD: Lean Text. In the CAD layout, it gives the text of the part more room, or takes it back.
+  -/
+  | cadLeanText
+  /-- File: New Part… It asks for a name, writes a new part there and opens it in the CAD layout. -/
+  | cadNewPart
+  /-- File: Export STEP… It writes the solid of the CAD view to a STEP file. -/
+  | cadExportStep
+  /-- The overflow button of the ribbon. It opens the menu of the commands that do not fit. It is an
+  internal step of the button, and is never in the palette. -/
+  | cadRibbonMore
 deriving Repr, BEq, Inhabited
 
 namespace Command
@@ -577,7 +590,8 @@ def all : Array Command := #[
   blueprintCodeSite,
   blueprintScaffold, blueprintMigrateComparator,
   workspaceSymbols,
-  toggleStatusBar, webOpenBrowser, panelTabsMore]
+  toggleStatusBar, webOpenBrowser, panelTabsMore,
+  cadLayout, cadLeanText, cadNewPart, cadExportStep, cadRibbonMore]
 
 /-- True if the command acts on the parts selected in a CAD view. -/
 def isCadSelect : Command → Bool
@@ -592,6 +606,11 @@ def isCadRing : Command → Bool
 /-- True if the command is one of sketch mode. -/
 def isCadSketch : Command → Bool
   | cadSketchMode | cadSketchTool _ | cadConstrain _ | cadSketchDelete | cadSketchDimension => true
+  | _ => false
+
+/-- True if the command is one of the CAD layout. -/
+def isCadLayout : Command → Bool
+  | cadLayout | cadLeanText | cadNewPart | cadExportStep | cadRibbonMore => true
   | _ => false
 
 /-- True if the command is one that only the GUI shell can do (the palette hides these commands in
@@ -610,7 +629,7 @@ def guiOnly : Command → Bool
   | cadViewSide | cadFront | cadTop | cadRight | cadIso | cadFit | cadRefresh => true
   | cadBack | cadLeft | cadBottom => true
   | cadLoft _ => true
-  | c => c.isCadSelect || c.isCadRing || c.isCadSketch
+  | c => c.isCadSelect || c.isCadRing || c.isCadSketch || c.isCadLayout
 
 /-- True if the palette never lists the command: an internal step of a prompt, or a command of the
 CAD view that is not complete yet (`Cad.Ready`). -/
@@ -623,6 +642,7 @@ def hidden : Command → Bool
   | trustGrant => true  -- the trust prompt's button
   | libraryAccept => true  -- the Library dialog's button
   | panelTabsMore => true  -- the panel's overflow button
+  | cadRibbonMore => true  -- the ribbon's overflow button
   | c => (c.isCadSelect && !Cad.Ready.select) || (c.isCadRing && !Cad.Ready.ring) ||
       (c.isCadSketch && !Cad.Ready.sketch)
 
@@ -756,6 +776,11 @@ def title : Command → String
   | cadConstrain k => s!"Sketch: Constrain {k.word}"
   | cadSketchDelete => "Sketch: Delete Selection"
   | cadSketchDimension => "Sketch: Change Number"
+  | cadLayout => "View: CAD Layout"
+  | cadLeanText => "CAD: Lean Text"
+  | cadNewPart => "File: New Part…"
+  | cadExportStep => "File: Export STEP…"
+  | cadRibbonMore => "CAD: More Commands of the Ribbon"
   | splitEditor => "View: Split Editor Right"
   | joinEditors => "View: Join Editors"
   | focusGroup1 => "View: Focus First Editor Group"

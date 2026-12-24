@@ -74,6 +74,9 @@ inductive Split where
   | right (pt : Nat)
   /-- Two groups with saved proportions `(left, right)`. -/
   | ratio (left right : Nat)
+  /-- Two groups, with the left group this many points wide at any width of the window. The right
+  group takes the rest. This is the CAD layout. -/
+  | left (pt : Nat)
 deriving Repr, BEq, Inhabited
 
 /-- What the point layout is laid out from: the window in points, and where the cards start and end
@@ -175,6 +178,10 @@ def proportionsOf (sp : Split) (room : Nat) : Option (Nat × Nat) :=
   | .even => some (1, 1)
   | .right pt => let r := max 1 (min pt room); some (max 1 (room - min room r), r)
   | .ratio l r => if l + r == 0 then some (1, 1) else some (l, r)
+  | .left pt =>
+    -- in a room for both minimums, each group has at least its own
+    let l := max 1 (min pt (room - min room Part.editorMinW))
+    some (l, max 1 (room - min room l))
 
 /-- The editor groups laid out in `room` points. They are proportional, so the saved ratio stays at
 any size. Each group is at least 220, and goes past the room below that. -/
@@ -243,6 +250,7 @@ def cells (p : LayoutPrefs) (i : Input) (pn : Panes) (cw ch : Nat) (cmd ban : Bo
     findRows (Layout.gutterColsFor lineCount) (Layout.gutterColsFor lineCount2) statusH
   let l := l.belowTop cols cmd ban
   { l with sidePt := pn.side, infoPt := pn.info, splitPt := if split.isSome then pn.right else 0,
-           editorPt := pn.editor, editorHPt := pn.editorH, panelPt := pn.panel }
+           editorPt := pn.editor, editorHPt := pn.editorH, panelPt := pn.panel,
+           ribbonPt := p.ribbonPt }
 
 end Ideil.UI.Layout.Points

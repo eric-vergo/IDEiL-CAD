@@ -39,6 +39,8 @@ inductive Surface
   | help
   /-- The title bar (the command bar row). -/
   | title
+  /-- The ribbon of the CAD layout. -/
+  | ribbon
   /-- The context menu and its submenus. -/
   | menu
   /-- The quick pick. -/

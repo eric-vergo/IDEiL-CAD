@@ -118,6 +118,12 @@ structure Session where
   outlinePt : Option Nat := none
   /-- The size of the GUI window in points (`window = <w> <h>`). Each value is at least 100. -/
   window : Option (Nat × Nat) := none
+  /-- True if the CAD layout was on (`cadLayout = on`). The sizes and the groups of the file are those
+  of the ordinary window all the same. -/
+  cadLayout : Bool := false
+  /-- The width of the text column of the CAD layout in points (`cadTextPt = <n>`), when it is not the
+  default. -/
+  cadTextPt : Option Nat := none
 deriving Repr, BEq, Inhabited
 
 namespace Session
@@ -182,6 +188,8 @@ def toLines (s : Session) : Array String :=
   (s.splitRatio.map fun (l, r) => #[s!"splitRatio = {l} {r}"]).getD #[] ++
   (s.outlinePt.map fun n => #[s!"outlinePt = {n}"]).getD #[] ++
   (s.window.map fun (w, h) => #[s!"window = {w} {h}"]).getD #[] ++
+  (if s.cadLayout then #["cadLayout = on"] else #[]) ++
+  (s.cadTextPt.map fun n => #[s!"cadTextPt = {n}"]).getD #[] ++
   s.tabs.map tabLine
 
 /-- The text of the file. -/
@@ -266,6 +274,11 @@ def ofLines (ls : Array String) : Option Session :=
       -- layout to the side bar's room)
       | "outlinePt" =>
         ((nat.filter (· > 0)).map (fun n => { s with outlinePt := some (min n 4000) }) |>.getD s,
+          pts, c)
+      | "cadLayout" => ({ s with cadLayout := (parseBool? v).getD s.cadLayout }, pts, c)
+      -- at most 4000, as `outlinePt`; the layout keeps the least width of a column
+      | "cadTextPt" =>
+        ((nat.filter (· > 0)).map (fun n => { s with cadTextPt := some (min n 4000) }) |>.getD s,
           pts, c)
       | "splitRatio" =>
         match (v.splitOn " ").filter (!·.isEmpty) |>.map String.toNat? with

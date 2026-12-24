@@ -108,6 +108,7 @@ def layersOf (s : State) (l : Layout) (p : PxLayout) (strips : Thunk (Array PxTa
   if let some (vm, hs) := help then out := out.push (PxHelp.layer vm s hs)
   if let some t := PxTitle.layer s l then out := out.push t
   if let some t := PxTrust.layer s l then out := out.push t
+  if let some t := PxRibbon.layer l then out := out.push t
   -- an open menu, then an open quick pick, take every point (outside their boxes the cell under the
   -- point unless their own cells are there)
   if !menu.isEmpty then
@@ -158,6 +159,7 @@ def actionsOf (s : State) (l : Layout) (strips : Thunk (Array PxTabs.Strip))
     { surface := .panel, action? := fun x y =>  -- the panel header's overflow button
         l.px.bind fun p => (PxPanel.more? s p l).bind fun (b, _) =>
           if b.contains x y then some (.cmd .panelTabsMore) else none },
+    { surface := .ribbon, action? := fun x y => (PxRibbon.actionAt? s l x y).map .cmd },
     { surface := .side, action? := fun x y =>
         (PxSide.actionAt? s x y (gitPt ()) l).map fun
           | .cmd c => .cmd c | .pressPt a b => .pressPt a b | .pressCell c r => .pressCell c r }]

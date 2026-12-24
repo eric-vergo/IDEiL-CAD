@@ -157,7 +157,7 @@ def targets (s : State) (l : Layout := layout s) : Array (String × PxRect) := I
   out := out ++ PxScroll.targets s l
   out := out ++ PxPick.targets s l
   out := out ++ PxTitle.targets s l
-  out := out ++ PxTrust.targets s l
+  out := out ++ PxTrust.targets s l ++ PxRibbon.targets s l
   out := out ++ PxFind.targets s l
   out := out ++ PxWeb.targets s l  -- the web tab's toolbar
   out := out ++ PxHover.targets s l ++ PxHelp.targets s l ++ PxThemeEd.targets s l
@@ -265,9 +265,11 @@ where
     kept workers and their memory, `EngineWorkers.hoverText`,
     on more than one line);
   * the check state of a tab (`tabCheckTip`);
+  * an entry of the ribbon (`PxRibbon.tip?`);
   * a toast whose lines do not hold its whole message (`PxDialog.toastFull?`). -/
   tipOf (s : State) (n : String) : Option String :=
     if n == "status:engine" then engineTip s
+    else if n.startsWith "ribbon." then PxRibbon.tip? s n
     else if n.startsWith "tab.check:2:" then
       (n.drop 12).toString.toNat?.bind (tabCheckTip s.inactiveLook)
     else if n.startsWith "tab.check:" then (n.drop 10).toString.toNat?.bind (tabCheckTip s)

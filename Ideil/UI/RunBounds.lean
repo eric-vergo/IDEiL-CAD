@@ -4,6 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (O
 -/
 import Ideil.UI.RunMenu
 import Ideil.UI.RunPick
+import Ideil.UI.State.CadLayout
 import Ideil.UI.Debounce
 
 /-!
@@ -33,8 +34,10 @@ def defaultSidebarWidth : Nat := 28
 /-- The infoview width a double click on its border restores (columns). -/
 def defaultInfoWidth : Nat := 40
 
-/-- The config that the state will save. -/
+/-- The config that the state will save. The panes are those of the ordinary window, also while the
+CAD layout is on. -/
 def uiConfig (s : State) : UIConfig :=
+  let s := s.ordinary
   let (sp, pts) := s.savedPanes
   { s.configSaved with
     sidebarWidth := sp.sidebarWidth, infoWidth := sp.infoWidth,
