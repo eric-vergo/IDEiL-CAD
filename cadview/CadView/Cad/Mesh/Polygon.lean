@@ -3,6 +3,8 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import CadView.Cad.Mesh.Chart
+import Std.Data.HashMap
+import Std.Data.HashSet
 
 /-!
 # Polygons in the plane of parameters
@@ -26,15 +28,24 @@ are clipped as a flat triangle only when no other ear is left, and only when the
 between the others: the face then keeps that corner, which an edge of the neighbouring face may
 share.
 
-Where two surfaces touch, a loop passes twice through one place, with two points of the table there.
-When neither a proper nor a flat ear is left, an ear is clipped whose boundary only convex corners
-touch.
+Where more than two surfaces meet, a loop may pass twice through one place, or a hole may touch the
+outer polygon there, each time with the same point of the table. Such a hole is joined at that
+place, with no bridge. A polygon that goes round a positive area on each side of such a place is
+cut in two there (`partsOf`). An ear at such a place keeps to the part of the inside between the two
+sides of the polygon at its corner. What is left of a part that is all clipped but for one side,
+there and back between two corners with one index, is dropped. Where two surfaces touch, a loop
+passes twice through one place with two points of the table there. When neither a proper nor a flat
+ear is left, an ear is clipped whose boundary only convex corners touch.
 
 ## Main definitions
 
 * `CadView.Cad.Mesh.area2`, `CadView.Cad.Mesh.inside`, `CadView.Cad.Mesh.crosses`.
+* `CadView.Cad.Mesh.joinAt`: an outer polygon and a hole that shares a corner with it as one
+  polygon.
 * `CadView.Cad.Mesh.bridge`: an outer polygon and its holes as one polygon.
+* `CadView.Cad.Mesh.partsOf`: the parts of a polygon that have only a point in common.
 * `CadView.Cad.Mesh.earClip`: the triangles of a polygon.
+* `CadView.Cad.Mesh.simpleLoops`: a loop cut where it comes to one point twice.
 
 ## Tags
 
@@ -131,6 +142,19 @@ def bridgeOne (pts : Array P2) (outer hole : Array Nat) (holes : Array (Array Na
       return some (outer.extract 0 (j + 1) ++ hs ++ #[hole[mi]!] ++ outer.extract j outer.size)
   return none
 
+/-- The polygon `outer` with the hole `hole` joined to it at a corner that both have, or `none`
+when they have none. Where `outer` comes to that corner more than once, the hole is joined where
+`outer` opens toward it. -/
+def joinAt (pts : Array P2) (outer hole : Array Nat) : Option (Array Nat) := Id.run do
+  let (n, h) := (outer.size, hole.size)
+  for i in [0:h] do
+    for j in [0:n] do
+      if hole[i]! == outer[j]! && opensTo pts[outer[(j + n - 1) % n]!]! pts[outer[j]!]!
+          pts[outer[(j + 1) % n]!]! pts[hole[(i + 1) % h]!]! then
+        let hs := (Array.range h).map fun t => hole[(i + 1 + t) % h]!
+        return some (outer.extract 0 (j + 1) ++ hs ++ outer.extract (j + 1) n)
+  return none
+
 /-- The polygon `outer` with every hole of `holes` joined to it, the rightmost holes first, or
 `none` when a hole cannot be joined. `eps` is the area below which three points count as on one
 line. -/
@@ -140,21 +164,55 @@ def bridge (pts : Array P2) (outer : Array Nat) (holes : Array (Array Nat)) (eps
   let sorted := holes.qsort fun a b => right a > right b
   let mut poly := outer
   for h in sorted do
-    match bridgeOne pts poly h sorted eps with
+    match joinAt pts poly h <|> bridgeOne pts poly h sorted eps with
     | some p => poly := p
     | none => return none
   return some poly
 
-/-- The triangles of the polygon `poly` (counter-clockwise, its holes already joined), as
-triples of indices into `pts`, by clipping ears (see the module docstring), or `none` when no
-ear is left before the polygon is used up. `eps` is the area below which a triangle is flat. -/
-def earClip (pts : Array P2) (poly : Array Nat) (eps : Float) :
+/-- The parts of the polygon `poly` that have only a point in common: where it comes to one corner
+twice and goes round a positive area each time in between, it is two polygons. A bridge, or a hole
+joined at a corner, leaves a part of negative area there and stays. -/
+def partsOf (pts : Array P2) (poly : Array Nat) : Array (Array Nat) := Id.run do
+  let mut todo := #[poly]
+  let mut out := #[]
+  for _ in [0:2 * poly.size + 1] do
+    let some p := todo.back? | break
+    todo := todo.pop
+    -- The places of each corner, each with twice the area gone round from the first corner to it.
+    let mut places : Std.HashMap Nat (List (Nat × Float)) := {}
+    let mut gone := 0.0
+    let whole := area2 pts p
+    let mut cut : Option (Nat × Nat) := none
+    for j in [0:p.size] do
+      let k := p[j]!
+      let there := places.getD k []
+      let turned := gone
+      if let some (i, _) := there.find? fun (_, before) =>
+          turned - before > 0 && whole - (turned - before) > 0 then
+        cut := some (i, j)
+        break
+      places := places.insert k ((j, gone) :: there)
+      let (a, b) := (pts[k]!, pts[p[(j + 1) % p.size]!]!)
+      gone := gone + (a.u * b.v - b.u * a.v)
+    match cut with
+    | some (i, j) => todo := todo ++ #[p.extract 0 i ++ p.extract j p.size, p.extract i j]
+    | none => out := out.push p
+  return out ++ todo
+
+/-- The triangles of the polygon `poly`, which is one of its own parts (`partsOf`), as `earClip`
+gives them. -/
+def clipPart (pts : Array P2) (poly : Array Nat) (eps : Float) :
     Option (Array (Nat × Nat × Nat)) := Id.run do
   let n := poly.size
   if n < 3 then return some #[]
   let mut next := (Array.range n).map fun i => (i + 1) % n
   let mut prev := (Array.range n).map fun i => (i + n - 1) % n
   let mut alive := n
+  -- The points that the polygon comes to more than once.
+  let mut seen : Std.HashSet Nat := {}
+  let mut again : Std.HashSet Nat := {}
+  for i in poly do
+    if seen.contains i then again := again.insert i else seen := seen.insert i
   let mut out : Array (Nat × Nat × Nat) := #[]
   let mut cur := 0
   let mut fuel := 4 * n * n + 16
@@ -165,14 +223,23 @@ def earClip (pts : Array P2) (poly : Array Nat) (eps : Float) :
     let mut found : Option Nat := none
     let mut flat : Option Nat := none
     let mut touched : Option Nat := none
+    let mut back : Option Nat := none
     let mut b := cur
     for _ in [0:alive] do
       let a := prev[b]!
       let c := next[b]!
       let (ia, ib, ic) := (poly[a]!, poly[b]!, poly[c]!)
+      if ia == ic then
+        back := some b
+        break
       let (pa, pb, pc) := (pts[ia]!, pts[ib]!, pts[ic]!)
       let ar := cross3 pa pb pc
-      if ar > eps then
+      -- At a point that the polygon comes to more than once, the ear's new side has to run in the
+      -- part of the inside that is between the polygon's sides there.
+      let (d, e) := (poly[prev[a]!]!, poly[next[c]!]!)
+      let own := (d == ic || !again.contains ia || opensTo pts[d]! pa pb pc) &&
+        (e == ia || !again.contains ic || opensTo pb pc pts[e]! pa)
+      if ar > eps && own then
         -- No other point of the polygon may lie in the ear.
         let mut clear := true
         let mut free := true
@@ -191,10 +258,18 @@ def earClip (pts : Array P2) (poly : Array Nat) (eps : Float) :
           found := some b
           break
         if free && touched.isNone then touched := some b
-      else if ar.abs ≤ eps && flat.isNone && ia != ic &&
+      else if ar.abs ≤ eps && flat.isNone &&
           (pb.u - pa.u) * (pc.u - pb.u) + (pb.v - pa.v) * (pc.v - pb.v) > 0 then
         flat := some b
       b := next[b]!
+    if let some e := back then
+      let a := prev[e]!
+      let c := next[next[e]!]!
+      next := next.set! a c
+      prev := prev.set! c a
+      alive := alive - 2
+      cur := c
+      continue
     match found <|> flat <|> touched with
     | none => return none
     | some e =>
@@ -209,8 +284,29 @@ def earClip (pts : Array P2) (poly : Array Nat) (eps : Float) :
     let a := cur
     let b := next[a]!
     let c := next[b]!
-    out := out.push (poly[a]!, poly[b]!, poly[c]!)
-  else return none
+    let (ia, ib, ic) := (poly[a]!, poly[b]!, poly[c]!)
+    unless ia == ib || ib == ic || ic == ia do out := out.push (ia, ib, ic)
+  else if alive > 3 then return none
   return some out
+
+/-- The triangles of the polygon `poly` (counter-clockwise, its holes already joined), as
+triples of indices into `pts`, by clipping ears (see the module docstring), or `none` when no
+ear is left before the polygon is used up. `eps` is the area below which a triangle is flat. -/
+def earClip (pts : Array P2) (poly : Array Nat) (eps : Float) :
+    Option (Array (Nat × Nat × Nat)) :=
+  (partsOf pts poly).foldlM (init := #[]) fun acc p => (clipPart pts p eps).map (acc ++ ·)
+
+/-- The loop `ids` of points cut into loops that come to no point twice. Between two of its visits
+to one point it goes round a loop of its own. -/
+def simpleLoops (ids : Array Nat) : Array (Array Nat) := Id.run do
+  let mut out := #[]
+  let mut path : Array Nat := #[]
+  for i in ids do
+    if let some k := path.findIdx? (· == i) then
+      out := out.push (path.extract k path.size)
+      path := path.extract 0 k
+    path := path.push i
+  -- There and back between two points is nothing.
+  return (out.push path).filter (·.size > 2)
 
 end CadView.Cad.Mesh

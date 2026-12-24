@@ -42,7 +42,8 @@ in `docs/design/cad-mesh.md`.
 * **Crossings**: rings cut by planes, cylinders, a cone and a ball, and quadrics that cross, are
   closed, within the bound both ways and of the volume that the kernel encloses for the recipe; the
   bound of a chord covers points of its arc and falls with its length. Two rings that meet have
-  a traced edge, no triangles and no bound.
+  traced edges: the triangles close up, and no bound is stated. So it is for the corner and the core
+  of a cube that turned tools cut, whose volumes lie in the bounds from the recipe.
 * **Rows of holes**: plates with three, four and sixteen holes in line close up.
 * **Edges**: the arcs of half a thin cylinder at a large deviation turn by at most 45° from chord
   to chord, the condition the derivation of the bound needs.
@@ -426,6 +427,18 @@ def closedChecks (check : Check) (what : String) (m : Mesh) (δ : Float)
   else
     check s!"cad mesh: the triangles of {what} close up, each segment once each way"
       (unpaired m == 0) s!"{unpaired m} directed segments unmatched of {3 * triCount m}"
+  check s!"cad mesh: every triangle of {what} faces out" (inward m == 0)
+    s!"{inward m} of {triCount m} face in"
+
+/-- The checks for a solid some of whose edges leancad follows in floating point, named `what`: no
+bound is stated, every face has triangles, and they close up and face out. -/
+def followedChecks (check : Check) (what : String) (m : Mesh) : IO Unit := do
+  check s!"cad mesh: {what} states no bound" m.bound?.isNone s!"{m.bound?}"
+  let missing := m.faces.filter (·.sheet.toOption.isNone)
+  check s!"cad mesh: every face of {what} has triangles" missing.isEmpty
+    s!"{missing.map fun f => (f.kind, match f.sheet with | .error e => e | .ok _ => "")}"
+  check s!"cad mesh: the triangles of {what} close up, each segment once each way"
+    (unpaired m == 0) s!"{unpaired m} directed segments unmatched of {3 * triCount m}"
   check s!"cad mesh: every triangle of {what} faces out" (inward m == 0)
     s!"{inward m} of {triCount m} face in"
 
@@ -1136,7 +1149,7 @@ private def crossingChecks (check : Check) : IO Unit := do
     (torus \ frustum (vec 3 0 (-2)) (vec 3 0 2) 1 (1 / 4))
   chordChecks check "a ball with a bore that touches it"
     (Solid.ball o 2 \ cylinder (vec 1 0 (-3)) (vec 1 0 3) 1)
-  -- Two rings meet in a traced curve: no triangles, no bound, and the message says so.
+  -- Two rings meet in a traced curve: triangles on every face, no bound, and the message says so.
   match meshOf (torus \ ring (vec 3 0 0) z 1 (1 / 4)) 0.1 with
   | .error e => check "cad mesh: a ring less a ring has a boundary" false e
   | .ok (b, m) =>
@@ -1144,6 +1157,54 @@ private def crossingChecks (check : Check) : IO Unit := do
     check "cad mesh: a ring less a ring has no bound and says that its edges are traced"
       (m.bound?.isNone && sc.deviation == 0 && sc.message.contains "a traced curve" &&
         sc.edges.all (!·.steady)) sc.message
+    followedChecks check "a ring less a ring" m
+
+/-- The six regions that the outline from the height 9 on the axis along `legs`, closed far
+outside, is turned into about the axes `x`, `y` and `z`, each on both sides. -/
+private def tools (legs : List Solid.Leg) : Res (List Solid) := do
+  let r ← Solid.revolvePath (0, 9) (legs ++ [.to (40, 30), .to (0, 30)])
+  let turned := fun (i j k : P3) => r.placed (vec 0 0 0) i j k
+  return [← turned (vec 0 1 0) (vec 0 0 1) (vec 1 0 0),
+    ← turned (vec 0 0 1) (vec 0 1 0) (vec (-1) 0 0),
+    ← turned (vec 0 0 1) (vec 1 0 0) (vec 0 1 0), ← turned (vec 1 0 0) (vec 0 0 1) (vec 0 (-1) 0),
+    r, ← turned (vec 0 1 0) (vec 1 0 0) (vec 0 0 (-1))]
+
+/-- Pieces of a cube that such tools cut from its sides. The arcs of the outlines have their centres
+off the axis, so they turn into tori, which cross each other in curves that leancad follows in
+floating point: every face has triangles, they close up, their volume lies in the bounds that the
+recipe alone gives, and the scene states no bound. In the last piece the faces are pinched where two
+of the tori and a plane meet. -/
+private def cubeChecks (check : Check) : IO Unit := do
+  let cube := block (vec (-27) (-27) (-27)) (vec 27 27 27)
+  let bump : List Solid.Leg := [.to (10, 9), .arc (10, -4) false (15, 8), .to (40, 8)]
+  let groove : List Solid.Leg := [.to (10, 9), .arc (15, 9) false (20, 9), .to (40, 9)]
+  for (what, legs, piece, faces) in [
+      ("a corner of a cube cut by tori", bump, "corner", 9),
+      ("the core of a cube cut by tori", bump, "core", 12),
+      ("the centre of a side of a cube cut by tori", groove, "centre", 11)] do
+    let .ok [x, x', y, y', z, z'] := tools legs
+      | check s!"cad mesh: the tools that cut {what} are built" false "no six tools"
+    let s := match piece with
+      | "corner" => cube ∩ x ∩ y ∩ z
+      | "centre" => cuts (cube ∩ x) [y, y', z, z']
+      | _ => cuts cube [x, x', y, y', z, z']
+    match meshOf s 0.05 with
+    | .error e => check s!"cad mesh: {what} has a boundary" false e
+    | .ok (b, m) =>
+      let sc := m.partScene b
+      check s!"cad mesh: {what} has all its faces" (m.faces.size == faces) s!"{m.faces.size}"
+      followedChecks check what m
+      check s!"cad mesh: the scene of {what} states no bound and says why"
+        (sc.deviation == 0 && sc.message.contains "No bound on this drawing is stated" &&
+          sc.message.contains "a traced curve") sc.message
+      match s.volumeWithin { share := 1 / 100, cells := 20000 } with
+      | .error e => check s!"cad mesh: {what} has bounds on its volume" false (toString e)
+      | .ok a =>
+        let v := volume m
+        -- The drawing is a little off the solid: at most the requested deviation times its area.
+        let more := 0.05 * 6 * 20 * 20
+        check s!"cad mesh: the volume of the drawing of {what} is that of the solid"
+          (v ≥ Rat.float a.lo - more && v ≤ Rat.float a.hi + more) s!"{v}"
 
 /-- Plates with holes in a row: the bridges that join the holes leave one point several times. -/
 private def rowChecks (check : Check) : IO Unit := do
@@ -1169,6 +1230,7 @@ private def rowChecks (check : Check) : IO Unit := do
 def run (check : Check) : IO Unit := do
   recipeChecks check
   crossingChecks check
+  cubeChecks check
   rowChecks check
   let δ := 0.02
   let o := vec 0 0 0
