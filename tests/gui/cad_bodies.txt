@@ -26,7 +26,9 @@ type File: Export STEP
 key Enter
 expect overlay ~ Export STEP
 key Enter
-expect 300000 overlay ~ 26 of 27 bodies
+expect message ~ 26 of 27 bodies
+expect 100000 message ~ CutCube.step:
+wait 300
 shot bodies_exported.png
 key Esc
 expect overlay = none

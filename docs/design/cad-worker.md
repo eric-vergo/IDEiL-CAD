@@ -5,9 +5,9 @@ the same program as the document's main worker, on the shared runtime, so the ke
 with the app (`LeanKernel`, with `CadView`: `docs/design/bundled-libraries.md`) runs natively in it,
 and it elaborates the same text. It answers eleven requests: the list of the document's solids, the
 scene of one solid, leancad's picture of one solid, which source text made each face of a scene, a
-sketch, the numbers of a sketch while a point is dragged, the kinds that a loft can have, the features
-of the part, the state of one feature (`docs/design/cad-features.md`), the edits of the text that change
-the features, and the STEP file of one solid.
+sketch, the numbers of a sketch while a point is dragged, the kinds that a loft can have, the
+features of the part, the state of one feature (`docs/design/cad-features.md`), the edits of the
+text that change the features, and the STEP file of one solid.
 leancad's computations cannot be stopped, so the worker never bounds them itself; its supervisor, on
 the side of the GUI, ends the whole process when an answer would be stale or late, and starts a new one for the next request. The main
 worker is never touched.
@@ -15,10 +15,10 @@ worker is never touched.
 The code:
 
 - `Ideil/Engine/CadAnswer.lean`: the worker's answers; `Ideil/Engine/LinksAnswer.lean`,
-  `Ideil/Engine/SketchAnswer.lean`, `Ideil/Engine/LoftAnswer.lean` and `Ideil/Engine/WriteAnswer.lean`:
-  those about the source text, about a sketch, about the kinds of a loft and about changes of features;
-  `Ideil/Engine/FeatureAnswer.lean`: those about the features; `Ideil/Engine/StepAnswer.lean`: the
-  STEP file;
+  `Ideil/Engine/SketchAnswer.lean`, `Ideil/Engine/LoftAnswer.lean` and
+  `Ideil/Engine/WriteAnswer.lean`: those about the source text, about a sketch, about the kinds of a
+  loft and about changes of features; `Ideil/Engine/FeatureAnswer.lean`: those about the features;
+  `Ideil/Engine/StepAnswer.lean`: the STEP file;
 - `Ideil/Engine/Worker.lean` (`Args.cad`, `--cad`), `Ideil/Engine/Protocol.lean` (`Req.cadSolids`,
   `Req.cadScene`, `Req.cadPicture`, `Req.cadLinks`, `Req.cadSketch`, `Req.cadDrag`, `Req.cadLoft`,
   `Req.cadFeatures`, `Req.cadState`, `Req.cadEdit`, `Req.cadStep` and their answers),
@@ -57,21 +57,21 @@ search path, plugins and options as the main worker gets them. Two things differ
 
 What the worker evaluates comes from the packages `cadview` and `sketch`, in the user's environment:
 the entry points of `CadView.Cad.View` (`solids`), of `CadView.Cad.SeveralView` (`scene`,
-`picture`), of `CadView.Cad.Source` (`links`), of `CadView.Cad.LoftKind` (`view`), of `CadView.Cad.Feature` (`list`, `state`), of
-`CadView.Cad.Write` (`write`), of `CadView.Cad.SeveralStep` (`file`, a STEP file with what leancad's
-check of it gave) and of `SketchView.View`. The engine executable loads
-the CAD libraries for the file's import of `CadView`. Their entry points use arguments and results of
-types of Lean's core library. The worker evaluates an entry point only when it is declared in the
-module that its name begins with, one of `CadAnswer.entryModules`, with exactly the type that the
-answer states (`entryRefusal`); a file
+`picture`), of `CadView.Cad.Source` (`links`), of `CadView.Cad.LoftKind` (`view`), of
+`CadView.Cad.Feature` (`list`, `state`), of `CadView.Cad.Write` (`write`), of
+`CadView.Cad.SeveralStep` (`file`, a STEP file with what leancad's check of it gave) and of
+`SketchView.View`. The engine executable loads the CAD libraries for the file's import of `CadView`.
+Their entry points use arguments and results of types of Lean's core library. The worker evaluates
+an entry point only when it is declared in the module that its name begins with, one of
+`CadAnswer.entryModules`, with exactly the type that the answer states (`entryRefusal`); a file
 that defines a constant of that name elsewhere, or of another type, gets an error. A scene or a
 picture is made of the definition of a `#cad` record of the document, declared with the type
 that its record names, the type at which it is evaluated, or of another definition of the document
-that is one solid, opened with every check of `#cad` (`View.openedAs`). Neither is made of a definition
-that `#cad` refuses to evaluate: for such a solid the request fails with the words of `#cad`'s error ("#cad does not
-evaluate this solid: pickedSize uses sorry. …"), so a false proof neither draws a solid of a case
-that does not exist nor ends the worker (`View.shapeOf`). The evaluation is an
-`implemented_by` (`evalEntry`, run as `evalEntryUnsafe`), so the proofs check holds
+that is one solid, opened with every check of `#cad` (`View.openedAs`). Neither is made of a
+definition that `#cad` refuses to evaluate: for such a solid the request fails with the words of
+`#cad`'s error ("#cad does not evaluate this solid: pickedSize uses sorry. …"), so a false proof
+neither draws a solid of a case that does not exist nor ends the worker (`View.shapeOf`). The
+evaluation is an `implemented_by` (`evalEntry`, run as `evalEntryUnsafe`), so the proofs check holds
 `Ideil/Engine/CadAnswer.lean` pinned whole by its digest and both declarations on its list of
 allowed replacements (`docs/design/proofs-package.md`): a change of that file moves those pins.
 

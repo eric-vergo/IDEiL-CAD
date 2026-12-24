@@ -66,10 +66,10 @@ def ofBodies (name : String) (l : List (String × Brep)) : Res (String × Reread
   LeanKernel.Step.checked name do return (← l.mapM fun (n, b) => named n b).flatten
 
 /-- The STEP file of the solid or the part `decl` (`CadView.Cad.View.shapeOf`). Of a part it holds
-the bodies named in `only`, or all of them when it is empty. `name` is the name of the product in the file. The result
-is the text; the accuracy of the check, as the power of ten that it is the reciprocal of; what the
-check did not show, empty when it showed that the file is one of the bodies; and whether it showed
-at least that the edges fit. -/
+the bodies named in `only`, or all of them when it is empty. `name` is the name of the product in
+the file. The result is the text; the accuracy of the check, as the power of ten that it is the
+reciprocal of; what the check did not show, empty when it showed that the file is one of the bodies;
+and whether it showed at least that the edges fit. -/
 def file (env : Environment) (opts : Options) (decl : Name) (name : String) (only : Array String) :
     BaseIO (Except String (String × Int × List String × Bool)) := do
   let (env, r) ← match ← View.shapeOf env opts decl with

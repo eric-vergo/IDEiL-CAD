@@ -169,8 +169,9 @@ private def bodiesOf (env : Environment) (opts : Options) (r : Record) :
   if opts == {} then last.set (some { env, decl := r.decl, value })
   return value
 
-/-- The scene of the solid or of the part `decl` (`CadView.Cad.View.shapeOf`, `sceneOf`), or why there is none. `have_` are the keys of the bodies whose geometry the view has,
-and `whole` asks for all bodies at once; a single solid has no use for either. -/
+/-- The scene of the solid or of the part `decl` (`CadView.Cad.View.shapeOf`, `sceneOf`), or why
+there is none. `have_` are the keys of the bodies whose geometry the view has, and `whole` asks for
+all bodies at once; a single solid has no use for either. -/
 def scene (env : Environment) (opts : Options) (decl : Name) (divisions : Nat)
     (have_ : Array (UInt64 × UInt64)) (whole : Bool) : BaseIO (Except String ByteArray) := do
   let (within, r) ← match ← View.shapeOf env opts decl with

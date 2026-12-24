@@ -279,7 +279,7 @@ def openedAs (env : Environment) (opts : Options) (decl : Name) :
     let v ← vet n e budget
     return { env := ← getEnv, clear := v.scan.complete && v.scan.hits.isEmpty
              record := { decl := n, start := 0, stop := 0, result, loft := loft?.isSome, built
-                        bodies := bodies?.isSome
+                         bodies := bodies?.isSome
                          refused? := v.refused? n budget } }
   let ctx : Core.Context :=
     { fileName := "<cad>", fileMap := default, options := opts, maxRecDepth := 10000

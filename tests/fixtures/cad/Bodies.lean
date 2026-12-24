@@ -80,9 +80,9 @@ def part : Solid := block (vec 0 0 0) (vec 1 1 1)
 #cad (Body.of "x" part).solid
 
 /-- The bodies of `told`, taken apart. -/
-def opened : Bodies := ⟨told.list.map fun | ⟨n, s, b, _, _, _⟩ => if b.get.isOk then .of n s else .of "" s⟩
+def takenApart : Bodies := ⟨told.list.map fun | ⟨n, s, b, _, _, _⟩ => if b.get.isOk then .of n s else .of "" s⟩
 
-#cad opened
+#cad takenApart
 
 /-- The bodies of `told`, with a field read by its place. -/
 def byPlace : Bodies := ⟨told.list.map fun x => if x.3.get.isOk then x else .of "" x.solid⟩

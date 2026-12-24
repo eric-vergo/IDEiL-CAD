@@ -60,8 +60,8 @@ def countText (e : Cad.Export) : String :=
   if e.bodies == 0 then "" else if e.only.isEmpty then s!"all {e.bodies} bodies"
   else s!"{e.only.size} of {e.bodies} bodies"
 
-/-- What the dialog says of the result `r` of the export `e?`. "Checked" is said only of a file whose
-comparison with the solid left nothing open. -/
+/-- What the dialog says of the result `r` of the export `e?`. "Checked" is said only of a file
+whose comparison with the solid left nothing open. -/
 def resultLines (path : System.FilePath) (r : Cad.StepEnd) (e? : Option Cad.Export := none) :
     Array String :=
   let count := (e?.map countText).getD ""
@@ -73,7 +73,8 @@ def resultLines (path : System.FilePath) (r : Cad.StepEnd) (e? : Option Cad.Expo
     #[s!"{path} ({sizeText bytes})"] ++ which ++ #[""] ++
     (if left.isEmpty then
       #[s!"Checked: leancad read the file back and compared it with the numbers \
-        that it holds for {if count.isEmpty then "this solid" else "these solids"}. They agree within 1.E{-places} mm."]
+        that it holds for {if count.isEmpty then "this solid" else "these solids"}. They agree \
+        within 1.E{-places} mm."]
     else
       #["Not checked." ++ (if fitted then s!" The edges fit within 1.E{-places} mm, but the \
           surfaces were not compared with the solid. Left open:" else
