@@ -30,9 +30,12 @@ replaces formulas with their rendered images.
   horizontal scroll gets to each part of it. The map holds a window of `2 * renderLimit`
   codepoints from `base`, the multiple of `renderLimit` at or before the scroll (`identityAll`).
   Thus a frame still costs what that window costs, for any length of the line.
+* `Band`, `FoldMap`: the lines that are not drawn as plain lines. A band can hide its lines (a
+  closed fold), and it can have rows above and below them (the header and the form of a row of the
+  CAD layout).
 * `ViewRows`: the screen rows of the editor from `scrollLine` on. A line that holds display math
-  gets `extraRows` rows below it (one for each display span that ends on it). Without math, each
-  row is its own line (`rowAt r = (scrollLine + r, 0)`).
+  gets `extraRows` rows below it (one for each display span that ends on it). Without math and
+  bands, each row is its own line (`rowAt r = (scrollLine + r, .text)`).
 * `spanRevealed`: the rule that shows the source of a span. The caret is in it, or the
   selection, a diagnostic or the current find match touches it, or the horizontal scroll cuts it.
 
@@ -238,38 +241,250 @@ def onMark (m : LineMap) (dispCol : Nat) : Bool :=
 
 end LineMap
 
-/-- The screen rows of the editor from `top` (`scrollLine`): `rows[r] = (line, subRow)`.
-`subRow = 0` is the line itself, and `k > 0` is its `k`-th display block row. -/
+/-! ## Folded lines, header rows and blocks -/
+
+/-- The part of a line's group of rows that a screen row shows (`ViewRows`). -/
+inductive RowPart where
+  /-- The text of the line. -/
+  | text
+  /-- Row `k` (from 1) of the display math that ends on the line. -/
+  | math (k : Nat)
+  /-- Row `k` (from 0) of the header above the band that starts on the line (`Band.above`). -/
+  | header (k : Nat)
+  /-- Row `k` (from 0) of the block below the band of the line (`Band.below`). -/
+  | block (k : Nat)
+deriving Repr, BEq, DecidableEq, Inhabited
+
+/-- A range of lines that is not drawn as plain lines: it can have rows above it (`above`), rows
+below it (`below`), and its lines can be hidden (`shown = false`).
+
+* A closed fold is a band of the lines after its head, hidden, with no rows of its own.
+* A row of the CAD layout is a band with a header above it. Its lines are hidden when it is
+  closed, and it has rows below it when it holds a form. -/
+structure Band where
+  /-- The first line of the band. -/
+  first : Nat
+  /-- The last line of the band. -/
+  last : Nat
+  /-- The rows above the first line (the header). -/
+  above : Nat := 0
+  /-- True if the lines of the band are drawn. -/
+  shown : Bool := true
+  /-- The rows below the last line (the inline block). -/
+  below : Nat := 0
+  /-- The rows of the document before the band, without the rows of display math. `FoldMap.ofBands`
+  sets it. -/
+  start : Nat := 0
+deriving Repr, BEq, Inhabited
+
+namespace Band
+
+/-- The number of lines of the band. -/
+def lines (b : Band) : Nat := b.last + 1 - b.first
+
+/-- The rows that the band takes, without the rows of display math. -/
+def size (b : Band) : Nat := b.above + (if b.shown then b.lines else 0) + b.below
+
+/-- The row after the last row of the band. -/
+def stop (b : Band) : Nat := b.start + b.size
+
+/-- True if line `l` is in the band. -/
+def holds (b : Band) (l : Nat) : Bool := b.first ≤ l && l ≤ b.last
+
+end Band
+
+/-- The bands of a document, sorted by line and disjoint (`FoldMap.ofBands`). A line in no band is
+drawn as one row. The rows are counted without those of display math, which only the lines on
+screen know.
+
+Each row belongs to one drawn line or to one hidden band, its **owner**: the line itself, or the
+first line of the band. A scroll position names an owner and a row of its group
+(`EditorDoc.scrollLine`, `EditorDoc.scrollRow`), so it stays right when the rows above it change.
+With no bands, each function here is the identity on lines. Each lookup is a binary search over the
+bands, whatever the length of the document. -/
+structure FoldMap where
+  /-- The bands. -/
+  bands : Array Band := #[]
+deriving Repr, BEq, Inhabited
+
+namespace FoldMap
+
+/-- The map of the bands `bs`, sorted by line. A band that overlaps an earlier one, or that ends
+before it starts, is dropped. -/
+def ofBands (bs : Array Band) : FoldMap := Id.run do
+  let mut out : Array Band := Array.mkEmpty bs.size
+  let mut row := 0
+  let mut line := 0
+  for b in bs do
+    if b.first < line || b.last < b.first then continue
+    let b := { b with start := row + (b.first - line) }
+    out := out.push b
+    row := b.stop
+    line := b.last + 1
+  return { bands := out }
+
+/-- True if no line is folded and no row is added. -/
+def isEmpty (m : FoldMap) : Bool := m.bands.isEmpty
+
+/-- How many bands of `m` satisfy `p`, which holds for a first part of them only. -/
+def countWhile (m : FoldMap) (p : Band → Bool) : Nat := Id.run do
+  let mut lo := 0
+  let mut hi := m.bands.size
+  while lo < hi do
+    let mid := (lo + hi) / 2
+    if p m.bands[mid]! then lo := mid + 1 else hi := mid
+  return lo
+
+/-- The last band that starts at or before line `l`. -/
+def before? (m : FoldMap) (l : Nat) : Option Band :=
+  if m.isEmpty then none else
+  match m.countWhile (·.first ≤ l) with
+  | 0 => none
+  | k + 1 => m.bands[k]?
+
+/-- The band that holds line `l`. -/
+def bandAt? (m : FoldMap) (l : Nat) : Option Band := (m.before? l).filter (·.holds l)
+
+/-- True if line `l` is not drawn. -/
+def hides (m : FoldMap) (l : Nat) : Bool := (m.bandAt? l).any (!·.shown)
+
+/-- The owner of line `l`: the line itself when it is drawn. Else it is the first line of its band
+when the band has rows, and the line before the band when it has none (the head of a closed
+fold). -/
+def owner (m : FoldMap) (l : Nat) : Nat :=
+  match m.bandAt? l with
+  | some b => if b.shown then l else if b.size > 0 then b.first else b.first - 1
+  | none => l
+
+/-- The rows of the group of owner `l`, without those of display math. -/
+def groupSize (m : FoldMap) (l : Nat) : Nat :=
+  match m.bandAt? l with
+  | some b =>
+    if !b.shown then b.size
+    else (if l == b.first then b.above else 0) + 1 + (if l == b.last then b.below else 0)
+  | none => 1
+
+/-- The rows before the group of owner `l`. -/
+def groupRow (m : FoldMap) (l : Nat) : Nat :=
+  match m.before? l with
+  | none => l
+  | some b =>
+    if l > b.last then b.stop + (l - b.last - 1)
+    else if !b.shown || l == b.first then b.start
+    else b.start + b.above + (l - b.first)
+
+/-- The offset of the text of line `l` in its group (0 for a hidden line). -/
+def textOffset (m : FoldMap) (l : Nat) : Nat :=
+  match m.bandAt? l with
+  | some b => if b.shown && l == b.first then b.above else 0
+  | none => 0
+
+/-- The row of the text of line `l`. For a hidden line, it is the first row of its owner. -/
+def lineRow (m : FoldMap) (l : Nat) : Nat :=
+  let o := m.owner l
+  m.groupRow o + (if o == l then m.textOffset l else 0)
+
+/-- The owner of row `r` and the offset of the row in its group. -/
+def atRow (m : FoldMap) (r : Nat) : Nat × Nat :=
+  if m.isEmpty then (r, 0) else
+  match m.countWhile (·.start ≤ r) with
+  | 0 => (r, 0)
+  | k + 1 =>
+    let b := m.bands[k]!
+    if r ≥ b.stop then (b.last + 1 + (r - b.stop), 0) else
+    let o := r - b.start
+    if !b.shown || o < b.above then (b.first, o) else
+    let j := o - b.above
+    if j < b.lines then (b.first + j, if j == 0 then b.above else 0)
+    else (b.last, (if b.lines == 1 then b.above else 0) + 1 + (j - b.lines))
+
+/-- The rows of a document of `n` lines. -/
+def total (m : FoldMap) (n : Nat) : Nat :=
+  match m.bands.back? with
+  | none => n
+  | some b => b.stop + (n - b.last - 1)
+
+/-- The owner after owner `l`. -/
+def next (m : FoldMap) (l : Nat) : Nat := Id.run do
+  if m.isEmpty then return l + 1
+  let mut l := match m.bandAt? l with
+    | some b => if b.shown then l + 1 else b.last + 1
+    | none => l + 1
+  -- closed folds without rows have no owner of their own
+  for _ in [0:m.bands.size] do
+    match m.bandAt? l with
+    | some b => if !b.shown && b.size == 0 then l := b.last + 1 else break
+    | none => break
+  return l
+
+/-- The last line of the last owner, for `n` lines (`n > 0`): the deepest owner of a scroll. -/
+def lastOwner (m : FoldMap) (n : Nat) : Nat := m.owner (n - min n 1)
+
+end FoldMap
+
+/-- The screen rows of the editor from `top` (`scrollLine`): `rows[r] = (line, part)`. The part is
+the text of the line, a row of display math below it, or a row of the header or of the block of a
+band (`Band`). -/
 structure ViewRows where
-  /-- The first line shown (`scrollLine`). -/
+  /-- The first owner shown (`scrollLine`). -/
   top : Nat := 0
-  /-- The `(line, subRow)` of each screen row. -/
-  rows : Array (Nat × Nat) := #[]
+  /-- The line and the part of each screen row. -/
+  rows : Array (Nat × RowPart) := #[]
 deriving Inhabited
 
 namespace ViewRows
 
-/-- The rows for a screen of `h` rows from line `top` of `lineCount` lines, with `extra l` block
-rows below line `l`. -/
-def build (top h lineCount : Nat) (extra : Nat → Nat := fun _ => 0) : ViewRows := Id.run do
-  let mut rows : Array (Nat × Nat) := Array.mkEmpty h
+/-- The rows for a screen of `h` rows from line `top` of `lineCount` lines, with `extra l` rows of
+display math below line `l`. With bands (`map`), the first `skip` rows of the group of `top` are
+above the screen, and hidden lines take no row. -/
+def build (top h lineCount : Nat) (extra : Nat → Nat := fun _ => 0) (map : FoldMap := {})
+    (skip : Nat := 0) : ViewRows := Id.run do
+  let mut rows : Array (Nat × RowPart) := Array.mkEmpty h
+  if map.isEmpty then
+    let mut l := top
+    while rows.size < h && l < lineCount do
+      rows := rows.push (l, .text)
+      for k in [1:extra l + 1] do
+        if rows.size < h then rows := rows.push (l, .math k)
+      l := l + 1
+    return { top, rows }
+  let top := map.owner top
   let mut l := top
+  let mut skip := skip
   while rows.size < h && l < lineCount do
-    rows := rows.push (l, 0)
-    for k in [1:extra l + 1] do
-      if rows.size < h then rows := rows.push (l, k)
-    l := l + 1
-  return { top, rows }
+    let band? := map.bandAt? l
+    let shown := band?.all (·.shown)
+    let above := match band? with | some b => if l == b.first then b.above else 0 | none => 0
+    let below := match band? with
+      | some b => if !shown || l == b.last then b.below else 0
+      | none => 0
+    for k in [skip:above] do
+      if rows.size < h then rows := rows.push (l, .header k)
+    skip := skip - min skip above
+    if shown then
+      if skip == 0 then
+        rows := rows.push (l, .text)
+        for k in [1:extra l + 1] do
+          if rows.size < h then rows := rows.push (l, .math k)
+      skip := skip - min skip 1
+    for k in [skip:below] do
+      if rows.size < h then rows := rows.push (l, .block k)
+    skip := 0
+    l := map.next l
+  return { top, rows := if rows.size > h then rows.extract 0 h else rows }
 
-/-- The line and sub-row on screen row `r`. -/
-def rowAt (v : ViewRows) (r : Nat) : Option (Nat × Nat) := v.rows[r]?
+/-- The line and the part on screen row `r`. -/
+def rowAt (v : ViewRows) (r : Nat) : Option (Nat × RowPart) := v.rows[r]?
 
-/-- The screen row of line `line` (its own row), when it is on screen. -/
+/-- The screen row of the text of line `line`, when it is on screen. -/
 def rowOf? (v : ViewRows) (line : Nat) : Option Nat :=
-  if line < v.top then none else v.rows.findIdx? (· == (line, 0))
+  if line < v.top then none else v.rows.findIdx? (· == (line, .text))
 
 /-- The rows that hold content. -/
 def total (v : ViewRows) : Nat := v.rows.size
+
+/-- One more than the last line that a row shows (`v.top` when there is none). -/
+def stopLine (v : ViewRows) : Nat := match v.rows.back? with | some (l, _) => l + 1 | none => v.top
 
 end ViewRows
 

@@ -84,12 +84,19 @@ def cadSpans (s : State) (src : System.FilePath) : Array (Pos × Pos) :=
   | none => #[]
 
 /-- Scrolls the document of the view `src` in the group beside so that the first marked range is on
-screen, when that document is the tab shown there. The text cursor stays. -/
+screen, when that document is the tab shown there. The text cursor stays. In a tab shown as rows,
+the row of the range is selected. -/
 def cadShowSource (s : State) (src : System.FilePath) : State :=
   match s.otherCur?, (s.cadSpans src)[0]? with
   | some d, some (a, _) =>
     if d.kind != .text || d.doc.path != src then s else
     let t := s.swapped
+    -- a tab shown as rows selects the row; a closed one stays closed
+    if t.asRows then
+      match t.cur.fold.rowIdx? a.line with
+      | some i => (t.selectRow i).scrollToCaretRow.swapped
+      | none => s
+    else
     if t.scrollLine ≤ a.line && a.line < t.scrollLine + t.editorRows then s else
     (t.setScrollLine (a.line - min a.line rowsAbove)).swapped
   | _, _ => s

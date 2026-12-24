@@ -184,6 +184,30 @@ library, the embedded engine ({env}`IDEIL_ENGINE`=`embedded`) does not check a f
 to that copy. It says so. This is also true when you add such an import, or when you go to such a
 file in a different tab. The supervised engine, the default, checks it.
 
+# The CAD Layout
+%%%
+tag := "cad-layout"
+%%%
+
+{cmd}[View: CAD Layout] shows the part at the left and its picture at the right, with a ribbon of
+tools above. The same command gives the ordinary window back. {cmd}[File: New Part…] makes a new
+file in this layout.
+
+The file is the list of features. Each definition, `#cad` command and theorem is a row, in the order
+of the text:
+
+* A row of a feature has its name, its operation, its numbers and its state. The states are from the
+  CAD worker: built, rounded, approximate, refused with the reason, not evaluated, or out of date.
+* *Built* says that leancad made the solid. It does not say that anything about it is proved.
+* A row of a `#cad` command has the volume and its label.
+* A row of a theorem has the tick of the editor's margin when IDEiL's check accepted it, and beside
+  it the state of the part that it is about.
+
+A click on a row opens its Lean text, and its faces become bright in the picture. Another click
+closes the row. You can edit the text in the open row. A click on a face in the picture selects the
+row of its feature, and the row stays closed. {cmd}[View: Lean Text / Rows] shows the whole file as
+text.
+
 # From a Face to the Text, and Back
 %%%
 tag := "cad-select"
@@ -207,6 +231,23 @@ bright. {cmd}[CAD: Select What the Source Here Makes] selects them.
 If two pieces of text made a face, the editor marks the two pieces. After an edit, the view finds
 the selected parts again. When it is not certain of a part, it removes that part from the selection
 and says so.
+
+# One Step of a Part
+%%%
+tag := "cad-steps"
+%%%
+
+A part is a file with one definition for each step. The view can show the part as it is after any of
+these steps. The text does not change, and the view keeps its direction.
+
+* {cmd}[CAD: Show the Part up to This Feature] shows the step that the cursor is in. In the view it
+  shows the step that made the selected face.
+* {cmd}[CAD: Show the Whole Part] shows the solid of the `#cad` command again.
+* {cmd}[CAD: Select This Feature in the View] selects the faces that the step made.
+
+The view shows this step also after an edit, until you select another solid or delete the step. A
+function has no shape, and the status bar says so. A step that uses `sorry` or an axiom has no
+picture, for the same reason that `#cad` gives.
 
 # Rings
 %%%

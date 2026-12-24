@@ -9,7 +9,8 @@ import Ideil.Term.Screen
 # The drawn icons of the rings
 
 The commands of a CAD view that have no Codicon get an icon drawn here: the standard views, the
-display modes, the tools of a sketch. An icon is path data on a grid of 16 units: areas to fill,
+display modes, the tools of a sketch, the solids and features of a part, the panes of the CAD
+layout. An icon is path data on a grid of 16 units: areas to fill,
 with an opacity each, lines to stroke, and dashed lines.
 
 The back end draws masks of filled paths (`Ideil.Core.PathFill`), so a line becomes its outline
@@ -133,7 +134,83 @@ def table : Array (String × Icon) := #[
   ("constrain-on-circle", { fills := #[(dot "11.9" "4.1", 100)],
                             lines := "M2.5 8a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0Z" }),
   ("constrain-touches", { lines := "M1.5 8a3.25 3.25 0 1 0 6.5 0a3.25 3.25 0 1 0 -6.5 0Z" ++
-                                   "M8 8a3.25 3.25 0 1 0 6.5 0a3.25 3.25 0 1 0 -6.5 0Z" })]
+                                   "M8 8a3.25 3.25 0 1 0 6.5 0a3.25 3.25 0 1 0 -6.5 0Z" }),
+  -- solids
+  ("solid-block", {
+    fills := #[(topFace, 45)],
+    lines := cube ++ inner }),
+  ("solid-cylinder", {
+    fills := #[("M3 4a5 2 0 1 0 10 0a5 2 0 1 0 -10 0Z", 45)],
+    lines := "M3 4a5 2 0 1 0 10 0a5 2 0 1 0 -10 0ZM3 4V12a5 2 0 0 0 10 0V4" }),
+  ("solid-cone", {
+    lines := "M3 12L8 1.75L13 12M3 12a5 2 0 0 0 10 0",
+    dashes := "M3 12a5 2 0 0 1 10 0" }),
+  ("solid-ball", {
+    lines := "M2 8a6 6 0 1 0 12 0a6 6 0 1 0 -12 0ZM2 8a6 2.2 0 0 0 12 0",
+    dashes := "M2 8a6 2.2 0 0 1 12 0" }),
+  ("solid-ring", {
+    lines := "M1.5 8a6.5 4.75 0 1 0 13 0a6.5 4.75 0 1 0 -13 0Z" ++
+      "M4.75 7.25a3.25 1.75 0 0 0 6.5 0M5.75 8.25a2.25 1.25 0 0 1 4.5 0" }),
+  -- a sketch made solid
+  ("feature-extrude", {
+    fills := #[("M2 11.25L8 8.25L14 11.25L8 14.25Z", 45)],
+    lines := "M2 11.25L8 8.25L14 11.25L8 14.25ZM8 11V1.75M5.25 4.5L8 1.75L10.75 4.5" }),
+  ("feature-revolve", {
+    lines := "M4 5.5a6 4 0 1 0 8 0M12.6 7.9L12 5.5L14.4 4.9",
+    dashes := "M8 1.5V14.5" }),
+  -- features of a solid
+  ("feature-split", {
+    fills := #[("M1.75 4.5H5.5V13H1.75Z", 45)],
+    lines := "M1.75 4.5H5.5V13H1.75ZM10.5 3H14.25V11.5H10.5Z",
+    dashes := "M8 1.5V14.5" }),
+  ("feature-hole", {
+    fills := #[("M5.25 6.5a2.75 1.4 0 1 0 5.5 0a2.75 1.4 0 1 0 -5.5 0Z", 100)],
+    lines := "M8 2.75L14.5 6.5L8 10.25L1.5 6.5ZM1.5 6.5V9.75L8 13.5L14.5 9.75V6.5M8 10.25V13.5" }),
+  ("feature-round", {
+    lines := "M2.5 14V9.5A7 7 0 0 1 9.5 2.5H14",
+    dashes := "M2.5 6.5V2.5H6.5" }),
+  ("feature-chamfer", {
+    lines := "M2.5 14V8.5L8.5 2.5H14",
+    dashes := "M2.5 6V2.5H6" }),
+  ("feature-shell", {
+    fills := #[("M2 3H5V10.75H11V3H14V13.5H2Z", 45)],
+    lines := "M2 3H5V10.75H11V3H14V13.5H2Z" }),
+  ("feature-draft", {
+    lines := "M1.5 13.5H14.5M3 13.5L6 3H12.5V13.5",
+    dashes := "M3 11V2.75" }),
+  -- two bodies made one
+  ("solid-union", {
+    fills := #[("M2 2H10V6H14V14H6V10H2Z", 45)],
+    lines := "M2 2H10V6H14V14H6V10H2Z" }),
+  ("solid-difference", {
+    fills := #[("M2 2H10V6H6V10H2Z", 45)],
+    lines := "M2 2H10V6H6V10H2Z",
+    dashes := "M6 12V14H14V6H12" }),
+  ("solid-intersection", {
+    fills := #[("M6 6H10V10H6Z", 100)],
+    lines := "M2 2H10V10H2ZM6 6H14V14H6Z" }),
+  -- copies of a feature or a body
+  ("pattern-copies", {
+    fills := #[("M2 2H6.5V6.5H2Z", 60)],
+    lines := "M2 2H6.5V6.5H2ZM9.5 2H14V6.5H9.5ZM2 9.5H6.5V14H2ZM9.5 9.5H14V14H9.5Z" }),
+  ("pattern-mirror", {
+    fills := #[("M6 3.5V12.5H1.5Z", 60)],
+    lines := "M6 3.5V12.5H1.5ZM10 3.5V12.5H14.5Z",
+    dashes := "M8 1.5V14.5" }),
+  -- the part as a file, and the panes of the CAD layout
+  ("part-new", {
+    lines := "M6.5 1.5L11.5 4.25V7.5M8.25 11.4L6.5 12.4L1.5 9.65V4.25L6.5 1.5" ++
+      "M1.5 4.25L6.5 7L11.5 4.25M6.5 7V12.4M12 9.5V14.5M9.5 12H14.5" }),
+  ("part-export", {
+    lines := "M5 6.5H2.5V14H13.5V6.5H11M8 10.5V1.75M5.25 4.5L8 1.75L10.75 4.5" }),
+  ("pane-infoview", {
+    fills := #[("M14.25 2.75V13.25H10V2.75Z", 60)],
+    lines := "M1.75 2.75H14.25V13.25H1.75ZM10 2.75V13.25" }),
+  ("pane-lean-text", {
+    lines := "M2 3H8.5M4.5 6.35H14M4.5 9.7H11.5M2 13H7" }),
+  ("pane-cad-layout", {
+    fills := #[("M1.75 2.75H14.25V5.75H1.75Z", 60)],
+    lines := "M1.75 2.75H14.25V13.25H1.75ZM1.75 5.75H14.25M6.25 5.75V13.25" })]
 
 /-- The drawn icon `name`. -/
 def icon? (name : String) : Option Icon := (table.find? (·.1 == name)).map (·.2)

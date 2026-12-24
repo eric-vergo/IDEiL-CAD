@@ -2,10 +2,13 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
+import Ideil.Core.CadWrite
 import Ideil.Core.CodeWords
 import Ideil.Lang.Lex
 import Ideil.Term.Input
+import Ideil.Core.SaveCheck
 import Ideil.UI.CadColor
+import Ideil.UI.CadFeatures
 import Ideil.UI.CadLoad
 import Ideil.UI.CadLoftKind
 import Ideil.UI.CadPick
@@ -120,12 +123,73 @@ inductive Ask where
   | sketch (version : Nat) (decl : Lean.Name)
   /-- The numeric answer while a point of the sketch is dragged: `serial` counts the moves. -/
   | drag (version : Nat) (decl : Lean.Name) (serial point : Nat) (x y : UInt64)
+  /-- The commands and the features of the document. -/
+  | features (version : Nat)
+  /-- What leancad gives for the feature `decl`. -/
+  | state (version : Nat) (decl : Lean.Name)
+  /-- The edits that change the features of the document; `serial` counts the changes asked. -/
+  | edit (version serial : Nat) (edit : Ideil.Core.Cad.FeatureEdit)
+  /-- The STEP file of `decl`, written to `path` when `found` is what is there. -/
+  | step (version : Nat) (decl : Lean.Name) (path : System.FilePath)
+      (found : Ideil.Core.Recorded)
+  deriving Repr, BEq, Inhabited
+
+/-- What became of a STEP file that the view asked for (`Ask.step`). -/
+inductive StepEnd where
+  /-- The file has `bytes` bytes. leancad's check of it went to `10 ^ -places` of a millimetre and
+  left `left` open; `fitted`: it showed at least that the edges fit. -/
+  | written (bytes : Nat) (places : Int) (left : Array String) (fitted : Bool)
+  /-- Nothing was written: the file `found` is at the path. -/
+  | taken (found : Ideil.Core.Found)
+  /-- Nothing was written, for the reason `why`. -/
+  | refused (why : String)
+  deriving Repr, BEq, Inhabited
+
+/-- A STEP file that the view is to write. -/
+structure Export where
+  /-- The version of the text whose solid it is. -/
+  version : Nat
+  /-- The definition of the solid. -/
+  decl : Lean.Name
+  /-- Where the file goes. -/
+  path : System.FilePath
+  /-- What may be there: nothing, or the file that the user said to replace. -/
+  found : Ideil.Core.Recorded := .absent
   deriving Repr, BEq, Inhabited
 
 /-- The version a request is about. -/
 def Ask.version : Ask → Nat
   | .list v | .scene v .. | .picture v .. | .links v .. | .loft v _ | .sketch v _
-  | .drag v .. => v
+  | .drag v .. | .features v | .state v _ | .edit v .. | .step v .. => v
+
+/-- What becomes of the edits that the worker computes. -/
+inductive EditUse where
+  /-- They are written into the document, as one undo step. -/
+  | write
+  /-- They stay with the view, for a preview; the document does not change. -/
+  | keep
+  deriving Repr, BEq, Inhabited
+
+/-- A change of the features that was asked and is not made yet. -/
+structure Writing where
+  /-- Its number among those of the view. -/
+  serial : Nat
+  /-- What is asked. -/
+  edit : Ideil.Core.Cad.FeatureEdit
+  /-- The document's tab and edit generation at which it was asked: the only text that it is made
+  in. -/
+  gen : Nat × Nat
+  /-- What becomes of the edits. -/
+  use : EditUse := .write
+  deriving Repr, BEq, Inhabited
+
+/-- How the last change of the features that was asked ended. -/
+structure Written where
+  /-- `Writing.serial`. -/
+  serial : Nat
+  /-- The edits, or why there are none. -/
+  result : Except String Ideil.Core.Cad.FeatureEdits
+  deriving Inhabited
 
 /-- The layers of a CAD view that take the pointer, in their order. -/
 inductive Layer where
@@ -365,6 +429,12 @@ structure Pane where
   wantLinks : Bool := Ready.links
   /-- The kinds that the loft shown can have, of the text of its version. -/
   loft : Option LoftData := none
+  /-- The features of the document, and the one up to which the part is shown. -/
+  parts : Parts := {}
+  /-- Ask for the features. -/
+  wantFeatures : Bool := Ready.features
+  /-- The STEP file that waits to be written (`Ask.step`). -/
+  exporting : Option Export := none
   /-- The scenes to ask for. -/
   load : Load := {}
   /-- The layer that took a press and gets every event until the release. -/
@@ -373,6 +443,12 @@ structure Pane where
   ownerButton : Ideil.Term.MouseButton := .none
   /-- Sketch mode. -/
   sketch : SketchPane := {}
+  /-- The change of the features that waits for the worker's edits (`State.writeFeature`). -/
+  writing? : Option Writing := none
+  /-- The end of the last such change. -/
+  written? : Option Written := none
+  /-- The number of the changes asked so far. -/
+  writings : Nat := 0
   deriving Inhabited
 
 namespace Pane
@@ -461,19 +537,38 @@ def asksLoft (p : Pane) : Bool := (p.text.splitOn "Loft").length > 1
 view read. -/
 def shownLoft? (p : Pane) : Option LoftData := p.loft.filter (some ·.decl == p.pick)
 
-/-- The next request of the view, or `none` when it has what it needs or a request failed. The
-order is: the newest move of a dragged sketch point, the list for the view's version, the sketch
-picked, the scenes of the solid picked from coarse to settled (`Load.next?`), its links, the kinds
-that it can have when it is a loft, and then its picture along the camera's direction, unless the 3D
-pass is to draw the scene shown (`gpuWanted`). Nothing is asked in a folder that is not trusted. -/
-def next? (p : Pane) : Option Ask := do
+/-- The next request about the features of the document at the view's version: the list, which costs
+no geometry, or with `state` the state of a feature (`Parts.nextState?`). -/
+def nextFeature? (p : Pane) (state : Bool) : Option Ask := do
+  if !p.wantFeatures || p.listed != some p.version then none
+  let a ← if state then (p.parts.nextState? p.version).map (Ask.state p.version)
+    else if (p.parts.of? p.version).isNone then some (.features p.version) else none
+  if (p.failure? a).isSome then none else some a
+
+/-- What is known of the feature `decl` now: `outOfDate` also while the text was edited since. -/
+def featureState (p : Pane) (decl : Lean.Name) : Ideil.Core.Cad.Built :=
+  match p.parts.stateOf p.version decl with
+  | .notChecked => .notChecked
+  | b => if p.dueAt.isSome then .outOfDate else b
+
+/-- The next request for what the view draws, or `none` when it has what it needs or a request
+failed. The order is: a change of the features of the text that the view has, the newest move of a
+dragged sketch point, the STEP file to write, the list for the view's version, the sketch picked,
+the scenes of the solid picked from coarse to settled (`Load.next?`), its links,
+the kinds that it can have when it is a loft, and then its picture along the camera's direction,
+unless the 3D pass is to draw the scene shown (`gpuWanted`). Nothing is asked in a folder that is
+not trusted. -/
+def nextShown? (p : Pane) : Option Ask := do
   if p.restricted.isSome || p.version == 0 then none
   let open_ (a : Ask) : Bool := (p.failure? a).isNone
+  if let some w := p.writing? then
+    if p.srcGen == some w.gen then return .edit p.version w.serial w.edit
   if let (some (point, n), some data) := (p.sketch.drag?, p.sketch.data?) then
     if n > p.sketch.dragged && data.version == p.version then
       let a := Ask.drag p.version data.decl n point p.sketch.dragAt.1.toBits
         p.sketch.dragAt.2.toBits
       if open_ a then return a
+  if let some e := p.exporting then return .step e.version e.decl e.path e.found
   if p.listed != some p.version then
     let a := Ask.list p.version
     if !open_ a then none
@@ -487,6 +582,7 @@ def next? (p : Pane) : Option Ask := do
   -- after a coarse scene that failed, a finer one is not asked for
   let steps := p.load.steps.takeWhile fun n => open_ (.scene p.version d n)
   if let some n := { p.load with steps }.next? have_ then return .scene p.version d n
+  if let some a := p.nextFeature? false then return a
   let sc := p.shownScene?.filter (·.version == p.version)
   let hash := (sc.map (·.scene.sceneHash)).getD ""
   if p.wantLinks && !hash.isEmpty && !(p.links.any (·.sceneHash == hash)) then
@@ -508,6 +604,13 @@ def next? (p : Pane) : Option Ask := do
   let a := Ask.picture p.version d p.way size hash points
   if !open_ a then none
   return a
+
+/-- The next request of the view: for what it draws (`nextShown?`), then for the features and the
+states of those that are wanted. -/
+def next? (p : Pane) : Option Ask :=
+  p.nextShown? <|> do
+    if p.restricted.isSome || p.version == 0 then none
+    p.nextFeature? false <|> p.nextFeature? true
 
 /-- `p` asking for everything again about its text, under its next version. What it shows until the
 answers come is out of date (`outOfDate`). -/
@@ -535,7 +638,10 @@ def waitingText? (p : Pane) : Option String :=
   | some (.list _) => some (p.loading.getD "reading the document's solids…")
   | some (.scene ..) => some "computing the edges…"
   | some (.sketch ..) => some "solving the sketch…"
-  | some (.links ..) | some (.loft ..) | some (.drag ..) => none
+  | some (.edit ..) => some "changing the part…"
+  | some (.step ..) => some "writing the STEP file and checking it…"
+  | some (.links ..) | some (.loft ..) | some (.drag ..) | some (.features _)
+  | some (.state ..) => none
   | some (.picture _ _ _ size ..) =>
     if size > previewSize then some "preview while computing the full picture…"
     else some "computing the picture…"

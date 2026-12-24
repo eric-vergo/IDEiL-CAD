@@ -4,6 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.UI.RunCadCamera
 import Ideil.UI.RunCadSelect
+import Ideil.UI.RunForm
 import Ideil.UI.RunRing
 import Ideil.UI.RunSketch
 
@@ -46,12 +47,12 @@ structure Cad.LayerHandler where
   key : State → Key → Option (State × Array Cmd)
 
 /-- The layers of a CAD view, in their order. The ring runs its command with `run`
-(`Command.run`). -/
+(`Command.run`). The open form of an operation takes its clicks in the picture. -/
 def cadLayers (run : Command → State → State × Array Cmd) : Array Cad.LayerHandler :=
   #[{ layer := .ring, mouse := State.ringMouse run, key := State.ringKey run },
-    { layer := .sketch, mouse := State.sketchLayer, key := State.sketchKey },
-    { layer := .camera, mouse := State.cadCameraMouse, key := State.cadCameraKey },
-    { layer := .select, mouse := State.cadSelectMouse, key := State.cadSelectKey }]
+    { layer := .sketch, mouse := State.formSketch, key := State.sketchKey },
+    { layer := .camera, mouse := State.formCamera, key := State.cadCameraKey },
+    { layer := .select, mouse := State.formSelect, key := State.cadSelectKey }]
 
 namespace State
 

@@ -65,6 +65,12 @@ tag := "api-Ideil.UI.State.Doc-defs"
 
 {apiDecl Ideil.UI.EditorDoc.withText}
 
+{apiDecl Ideil.UI.EditorDoc.topRow}
+
+{apiDecl Ideil.UI.EditorDoc.atTopRow}
+
+{apiDecl Ideil.UI.EditorDoc.lastTopRow}
+
 {apiDecl Ideil.UI.EditorDoc.withPath}
 
 {apiDecl Ideil.UI.EditorDoc.checked}

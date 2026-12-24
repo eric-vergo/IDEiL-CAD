@@ -15,8 +15,8 @@ A CAD worker is an engine worker started with `--cad` (`Ideil.Engine.Worker.Args
 elaborates its document as every worker does, with `#cad` set to record its solids without
 evaluating them (`workerOptions`), and it answers the CAD requests `Req.cadSolids`, `Req.cadScene`
 and `Req.cadPicture` of the protocol from the environment of that elaboration. The other CAD
-requests are answered in the same way by `Ideil.Engine.LinksAnswer` and `Ideil.Engine.SketchAnswer`,
-which use the checks of this module.
+requests are answered in the same way by `Ideil.Engine.LinksAnswer`, `Ideil.Engine.SketchAnswer`,
+`Ideil.Engine.LoftAnswer` and `Ideil.Engine.FeatureAnswer`, which use the checks of this module.
 
 * It answers only for the version that the request names, and only when its engine states that
   version as finished (`EngineStatus.finished`) before and after it reads the environment and the
@@ -26,7 +26,11 @@ which use the checks of this module.
   name in the document's environment, and only when each is declared in the module of its name, one
   of `entryModules`, with the type that the caller states (`evalEntry`): IDEiL links neither leancad
   nor `cadview`, and the file's own import of `CadView` brings them. A scene or a picture is made
-  only of a solid that a `#cad` command of the document recorded.
+  only of a solid that a `#cad` command of the document recorded, or of a definition of the
+  document that is a solid; both only when `#cad` would evaluate it.
+* It evaluates a solid in the environment after the command that declares it (`envOf`). The
+  engine keeps the commands before an edit, so what was computed for a solid serves again after an
+  edit below it.
 * The offsets of a record count the bytes of the text that Lean reads, the document with its line
   endings made LF. The worker turns them into lines and columns of that text (`positions`), which
   are those of the document, and gives no range for an offset that does not fall on a character.
@@ -63,7 +67,8 @@ def viewModule : Name := `CadView.Cad.View
 
 /-- The modules whose definitions may be entry points. -/
 def entryModules : Array Name := #[viewModule, `CadView.Cad.Source,
-  `CadView.Cad.LoftKind, `SketchView.View]
+  `CadView.Cad.LoftKind, `CadView.Cad.Feature, `CadView.Cad.Write, `CadView.Cad.Step,
+  `SketchView.View]
 
 /-- The types of the entry points' arguments and results. -/
 def tc (n : Name) : Expr := .const n []
@@ -100,7 +105,7 @@ the viewing and up directions, pixel count and scene bytes. -/
 def pictureType : Expr :=
   arrowT (tc ``Lean.Environment) <| arrowT (tc ``Lean.Options) <| arrowT (tc ``Lean.Name) <|
     arrowT (arrayT (tc ``Float)) <| arrowT (tc ``Nat) <| arrowT (tc ``ByteArray) <|
-      exceptT (prodT (tc ``ByteArray) (prodT (arrayT (tc ``Float)) (tc ``String)))
+      baseIOT <| exceptT (prodT (tc ``ByteArray) (prodT (arrayT (tc ``Float)) (tc ``String)))
 
 /-- Why the constant `n` of `env` is not an entry point of type `ty`, or `none` when it is one: it
 must be declared in the module that its name begins with, one of `entryModules`, with exactly the
@@ -151,6 +156,11 @@ def elabAt (eng : Engine) (doc : Doc) (version : Nat) :
 def envAt (eng : Engine) (doc : Doc) (version : Nat) :
     IO (Except String (Environment × String)) :=
   return (← elabAt eng doc version).map fun (r, text) => (r.finalEnv, text)
+
+/-- The environment after the command of `r` that declares `decl`, which holds all that `decl` can
+use; the last one when no command declares it. -/
+def envOf (r : Ideil.Kernel.ElabResult) (decl : Name) : Environment :=
+  ((r.commands.find? (·.env.contains decl)).map (·.env)).getD r.finalEnv
 
 /-- The positions in `lf` of the byte offsets `offs`: line and column (codepoints), both from 0.
 An offset past the end of `lf`, or inside a character, has none. One pass over the text. -/
@@ -246,9 +256,10 @@ def sceneBytes (env : Environment) (decl : Name) (divisions : Nat) :
 /-- The answer to `Req.cadScene version decl dir divisions`. -/
 def sceneAt (cache : Scenes) (eng : Engine) (doc : Doc) (version : Nat) (decl : Name)
     (dir : System.FilePath) (divisions : Nat) : IO Resp := do
-  match ← envAt eng doc version with
+  match ← elabAt eng doc version with
   | .error e => return .error e
-  | .ok (env, _) =>
+  | .ok (r, _) =>
+    let env := envOf r decl
     match ← sceneBytes env decl divisions with
     | .error e => return .error e
     | .ok b =>
@@ -282,18 +293,19 @@ def pictureAt (cache : Scenes) (eng : Engine) (doc : Doc) (version : Nat) (decl 
   if way.size != 6 then return .error "a picture needs a direction and an up vector"
   if size == 0 || size > maxPictureSize then
     return .error s!"a picture is 1 to {maxPictureSize} pixels each way"
-  match ← envAt eng doc version with
+  match ← elabAt eng doc version with
   | .error e => return .error e
-  | .ok (env, _) =>
+  | .ok (r, _) =>
+    let env := envOf r decl
     let scene ← match ← pictureScene cache env version decl sceneHash with
       | .error e => return .error e
       | .ok b => pure b
     match evalEntry (Environment → Options → Name → Array Float → Nat → ByteArray →
-        Except String (ByteArray × Array Float × String)) env
+        BaseIO (Except String (ByteArray × Array Float × String))) env
           `CadView.Cad.View.picture pictureType with
     | .error e => return .error e
     | .ok f =>
-      match f env {} decl (way.map Float.ofBits) size scene with
+      match ← f env {} decl (way.map Float.ofBits) size scene with
       | .error e => return .error e
       | .ok (b, frame, marks) =>
         return .cadFile

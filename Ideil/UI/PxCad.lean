@@ -3,6 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.UI.PxCadSelect
+import Ideil.UI.PxForm
 import Ideil.UI.PxRing
 import Ideil.UI.PxSketch
 import Ideil.UI.View
@@ -55,19 +56,36 @@ def groupOps (s : State) (l : Layout) : Array ChromeOp :=
   | some g => overlay s.cur.cad g s.theme.editor.fg ++ PxCadSelect.ops s l ++ PxSketch.ops s l
   | none => #[]
 
+/-- How to begin a part (`RunCad.beginLines`), in the middle of the picture of the CAD layout: the
+first line in the ink of the text, the others dimmer. -/
+def beginOps (s : State) (l : Layout) : Array ChromeOp := Id.run do
+  if !s.cadLayout.on || !RunCad.drawsPixels s l then return #[]
+  let lines := RunCad.beginLines s.cur.cad
+  let some r := RunCad.picturePt? l (RunCad.deviceRows s.cur.cad) | return #[]
+  if lines.isEmpty || r.h < 24 * lines.size then return #[]
+  let y := r.y + (r.h - 24 * lines.size) / 2
+  let mut out := #[ChromeOp.clip r.x r.y r.w r.h]
+  for h : i in [0:lines.size] do
+    let w := s.uiMetrics.widthPt 13 400 lines[i]
+    out := out.push (.text (r.x + (r.w - min r.w w) / 2) (y + 24 * i) lines[i] 13
+      s.theme.editor.fg 400 (if i == 0 then 255 else 170))
+  return out.push .unclip
+
 /-- What the CAD views of both editor groups draw in pixels, and the open ring over them. -/
 def ops (s : State) (l : Layout := layout s) : Array ChromeOp :=
-  groupOps s l ++
-    (if l.splitBorder.isEmpty then #[] else let s2 := s.inactiveLook; groupOps s2 (layout s2)) ++
+  let group (s : State) (l : Layout) := groupOps s l ++ beginOps s l
+  group s l ++
+    (if l.splitBorder.isEmpty then #[] else let s2 := s.inactiveLook; group s2 (layout s2)) ++
     (if s.ring.isSome then PxRing.ops s l else #[])
 
 /-- The masks of the icons over the CAD views of both editor groups, for the shell: one
-`FormulaDraw` without ops, nothing without a sketch. -/
+`FormulaDraw` without ops, nothing without a sketch or a form. -/
 def formulaMasks (s : State) (l : Layout := layout s) : Array FormulaDraw :=
   let group (s : State) (l : Layout) : Array MaskSpec :=
     if !RunCad.drawsPixels s l then #[] else PxSketch.masks s l
   let ms := group s l ++
-    (if l.splitBorder.isEmpty then #[] else let s2 := s.inactiveLook; group s2 (layout s2))
+    (if l.splitBorder.isEmpty then #[] else let s2 := s.inactiveLook; group s2 (layout s2)) ++
+    PxForm.masks s
   if ms.isEmpty then #[] else #[{ x := 0, y := 0, w := 0, h := 0, masks := ms }]
 
 /-- A CAD view that the GUI's 3D pass is to draw in a frame. -/

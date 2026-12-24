@@ -31,6 +31,8 @@ tag := "api-Ideil.Engine.Protocol-types"
 
 {apiDecl Ideil.Engine.Protocol.Req}
 
+{apiDecl Ideil.Engine.Protocol.CadStepCheck}
+
 {apiDecl Ideil.Engine.Protocol.CadSolid}
 
 {apiDecl Ideil.Engine.Protocol.CadLinkPart}
@@ -53,6 +55,10 @@ tag := "api-Ideil.Engine.Protocol-types"
 
 {apiDecl Ideil.Engine.Protocol.CadLoftData}
 
+{apiDecl Ideil.Engine.Protocol.CadEdit}
+
+{apiDecl Ideil.Engine.Protocol.CadEdits}
+
 {apiDecl Ideil.Engine.Protocol.CadFile}
 
 {apiDecl Ideil.Engine.Protocol.WireTokens}
@@ -69,6 +75,8 @@ tag := "api-Ideil.Engine.Protocol-types"
 %%%
 tag := "api-Ideil.Engine.Protocol-defs"
 %%%
+
+{apiDecl Ideil.Engine.Protocol.maxStepLeft}
 
 {apiDecl Ideil.Engine.Protocol.maxLinkParts}
 

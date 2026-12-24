@@ -123,7 +123,8 @@ def writeSource (s : State) (src : System.FilePath) (g : Cad.Gesture) :
     State × Array Cmd :=
   let (s, c) := s.onTabs src fun s =>
     let s := s.modifyDoc fun d => { d with undo := d.undo.breakGroup }
-    let (s, c) := s.editRanges g (some s.buf.cur)
+    -- (in rows, the rows stay as they are, and the caret stays in its row)
+    let (s, c) := if s.asRows then s.writeRanges g else s.editRanges g (some s.buf.cur)
     (s.modifyDoc fun d => { d with undo := d.undo.breakGroup }, c)
   let gen? := (s.allDocs.find? (holds src)).map fun d => (d.uid, d.editGen)
   (s.modifyCad src fun p => { p with dueAt := some s.nowMs, dueGen := gen? }, c.push .redraw)

@@ -59,6 +59,8 @@ def infoLine (s : State) : Nat := (s.cur.info.pinned.map (·.line)).getD s.buf.c
 the fields of the title and the drawn formulas. The messages are as IDEiL shows them (`shownDiags`).
 This is what `render`, `rowToggles` and the pane keys see. -/
 def infoState (s : State) : Infoview.InfoviewState :=
+  -- the text beside the picture of the CAD layout is the focused group's tab of `swapped`
+  let s := if s.infoBeside then s.swapped else s
   let st := s.cur.info
   let l := s.infoLine
   -- a read-only tab has no engine to answer, so its title follows the cursor
@@ -86,7 +88,9 @@ def goalsAllowed (s : State) : Bool := !s.cur.info.paused
 are not stored, because `infoState` derives them from the state. -/
 def setInfo (s : State) (st : Infoview.InfoviewState) : State :=
   -- the formulas' drawing is the frame's (`infoState`), never kept: it holds the state it came from
-  s.modifyDoc fun d => { d with info := { st with focused := false, look? := none } }
+  let set (s : State) : State :=
+    s.modifyDoc fun d => { d with info := { st with focused := false, look? := none } }
+  if s.infoBeside then (set s.swapped).swapped else set s
 
 /-- The infoview fields at document level of an engine update (already checked to be for the active
 document). Automatic show: the first non-empty goals of a document show the hidden pane one time,
@@ -113,6 +117,8 @@ def applyInfoUpdate (s : State) (u : EngineUpdate) : State :=
       s.modifyDoc fun d => { d with info := { d.info with autoShown := true } }
     -- only when the editor keeps `Layout.autoInfoMinEditor` columns, and never when it would
     -- hide a shown split; a widened infoview that no longer fits shows narrower (`autoInfoWidth`)
+    -- in the CAD layout only its button shows it
+    else if s.cadLayout.on then s
     else match (if g.goals.isEmpty then none else Layout.autoInfoWidth s.prefs s.cols) with
     | none => s
     | some w =>

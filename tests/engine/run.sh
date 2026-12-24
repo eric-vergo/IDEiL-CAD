@@ -98,6 +98,8 @@ if [ -z "${ENGINE_LANE:-}" ] && [ $update = 0 ] && [ $serial = 0 ]; then  # the 
   lanes+=(cadscan)  # the rules of the scan of #cad, the key of its memo, the numbers it refuses, the functions of leancad that its list needs, by data alone
   lanes+=(cadworker)  # the CAD worker and its supervisor
   lanes+=(cadlinks)  # from a face to the source text that made it
+  lanes+=(cadfeatures)  # the features of a part, the state of each and the part up to one
+  lanes+=(cadedits)  # changes of the features of a part
   lanes+=(cadretire)  # CAD process identity and withdrawal of trust
   lanes+=(helpers)  # a worker whose document starts a process with the default streams
   lanes+=(lakerule)  # Lake only under the project's toolchain; the environment of servers and workers
@@ -1884,7 +1886,7 @@ else
     >"$out/cad-sketched.out" 2>&1
   expect_line "cad: the sketcher's slot is exact, not proved" \
     "^volume 600 \+ 50·π = 757\.079633, exact, not proved" "$out/cad-sketched.out"
-  for test in MeasureBinding MeasurePipe ClosedForms LoftChecks LoftKinds; do
+  for test in MeasureBinding MeasurePipe ClosedForms LoftChecks LoftKinds FeatureWrite; do
     case "$test" in
       MeasurePipe) args=(--run "$test.lean" "$cad_dist/bin/cad-measure") ;;
       ClosedForms) args=(--run "$test.lean" "$out"/cad-*.diags) ;;
@@ -1912,6 +1914,7 @@ else
   expect_line "cad: each kind of loft has the word of the theorem that is about it, or none" "^CAD lofts of each kind have their word$" "$out/cad-LoftChecks.out"
   expect_line "cad: a loft with a number from floating point says that it can hold rounded numbers" "^CAD lofts from floating point have their note$" "$out/cad-LoftChecks.out"
   expect_line "cad: each choice for a loft changes one argument of the call and is then in force" "^CAD loft kinds passed$" "$out/cad-LoftKinds.out"
+  expect_line "cad: each change of a feature gives the expected text, and random changes go back byte for byte" "^CAD features passed: " "$out/cad-FeatureWrite.out"
   (cd "$cd_" && LEAN_PATH="$plain_path" "$plain_lean" --json Lofts.lean) >"$out/cad-Lofts.json" 2>&1
   expect_line "cad: a loft has bounds on its volume" \
     '"data":"volume 81680\.7[0-9]* ± 0\.0[0-9]*, guaranteed for the places joined as computed' "$out/cad-Lofts.json"
@@ -2136,6 +2139,28 @@ if lane cadlinks; then  # which source text made each face, asked of the CAD wor
   rm -rf "$cl"
 fi
 
+if lane cadfeatures; then  # the features of a part, asked of the CAD worker (LeanTests/CadFeatures.lean)
+  cf="$(cd "$(mktemp -d /tmp/ideil-cadfeatures.XXXXXX)" && pwd -P)"
+  mkdir -p "$cf/docs"
+  if env -u IDEIL_WORKER_RUNTIME IDEIL_HOME="$cf/home" "$tbin" --cad-features "$cf/docs" >"$out/cadfeatures.out" 2>&1; then
+    pass=$((pass+1))
+  else
+    fail=$((fail+1)); echo "FAIL cadfeatures: the features of a part"; sed 's/^/    /' "$out/cadfeatures.out" | head -40
+  fi
+  rm -rf "$cf"
+fi
+
+if lane cadedits; then  # changes of the features of a part, asked of the CAD worker (LeanTests/CadEdits.lean)
+  ce="$(cd "$(mktemp -d /tmp/ideil-cadedits.XXXXXX)" && pwd -P)"
+  mkdir -p "$ce/docs"
+  if env -u IDEIL_WORKER_RUNTIME IDEIL_HOME="$ce/home" "$tbin" --cad-edits "$ce/docs" >"$out/cadedits.out" 2>&1; then
+    pass=$((pass+1))
+  else
+    fail=$((fail+1)); echo "FAIL cadedits: the changes of the features of a part"; sed 's/^/    /' "$out/cadedits.out" | head -40
+  fi
+  rm -rf "$ce"
+fi
+
 # ENGINE_LANE=cadgeometry limits this lane to ordinary geometry, edits and workspace trust.
 if lane cadworker || lane cadgeometry; then  # the CAD worker and its supervisor (Ideil.Project.CadWorker, Ideil.Engine.CadAnswer)
 # The engine program's test build drives a document's CAD session as the GUI does (--cad-session, the steps in
@@ -2143,7 +2168,8 @@ if lane cadworker || lane cadgeometry; then  # the CAD worker and its supervisor
 # opens, in a folder of its own outside this repository:
 #   PlateWithHoles  the list of solids with the source range of each, the scene decoded (16 edges, the plate's box),
 #                   the picture read as a PNG with its frame; the same range and scene for the file with CRLF line
-#                   endings; a constant that no #cad recorded is not evaluated; an answer is current until an edit;
+#                   endings; a definition of the file that no #cad names has a scene, and one of a
+#                   library is not evaluated; an answer is current until an edit;
 #   Erased          three solids that rest on sorry (a case that does not exist, a read far past the end of an array,
 #                   a case that does not exist in the body of a partial definition that a macro makes): listed, no
 #                   scene and no picture of any, #cad's words instead, the worker runs on;
@@ -2180,7 +2206,7 @@ cadrun() {
     >"$out/cadw-$n.out" 2>"$out/cadw-$n.err"
 }
 plate="$cw/docs/PlateWithHoles.lean"
-cadrun plate "$plate" list scene:0 scene:0:100000000 picture:0:1,-2,1:64 current edit:"$plate" current scene:@plate starts
+cadrun plate "$plate" list scene:0 scene:0:100000000 picture:0:1,-2,1:64 current edit:"$plate" current scene:@plate scene:@LeanKernel.Solid.unions starts
 expect_line "cadworker: the list names the plate's solid at its range in the document" \
   "^solid 0 .*\._cad_1 28:6-28:11 result=false$" "$out/cadw-plate.out"
 expect_line "cadworker: the plate's scene decodes with its 16 edges, eight meshed faces and a bound" \
@@ -2334,8 +2360,10 @@ expect_line "cadworker: a short camera is refused" \
   "^error: a picture needs a direction and an up vector" "$out/cadw-axes.out"
 expect_line "cadworker: an answer is current while the document is at its version" "^current=true$" "$out/cadw-plate.out"
 expect_line "cadworker: an answer is not current after an edit" "^current=false$" "$out/cadw-plate.out"
-expect_line "cadworker: a constant that no #cad recorded is not evaluated" \
-  "^error: plate is not a solid of a #cad command of this file$" "$out/cadw-plate.out"
+expect_line "cadworker: a constant that is not of the file is not evaluated" \
+  "^error: .*LeanKernel\.Solid\.unions.*not a definition of this file" "$out/cadw-plate.out"
+expect_line "cadworker: a definition of the file that no #cad names has a scene" \
+  "^scene v=1 edges=16 faces=8 " "$out/cadw-plate.out"
 expect_line "cadworker: the worker started once, on the first request" "^starts=1 " "$out/cadw-plate.out"
 cadrun crlf "$cw/docs/PlateCRLF.lean" list scene:0
 expect_line "cadworker: a document with CRLF line endings has the same range (offsets of Lean's LF text)" \

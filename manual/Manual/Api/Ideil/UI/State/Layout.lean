@@ -102,6 +102,10 @@ tag := "api-Ideil.UI.State.Layout-defs"
 
 {apiDecl Ideil.UI.State.dirty}
 
+{apiDecl Ideil.UI.State.revealCaret}
+
+{apiDecl Ideil.UI.State.scrollToCaretRow}
+
 {apiDecl Ideil.UI.State.ensureVisible}
 
 {apiDecl Ideil.UI.State.pixelScroll}
@@ -111,6 +115,8 @@ tag := "api-Ideil.UI.State.Layout-defs"
 {apiDecl Ideil.UI.State.scrollPos}
 
 {apiDecl Ideil.UI.State.scrollByPt}
+
+{apiDecl Ideil.UI.State.scrollToRow}
 
 {apiDecl Ideil.UI.State.textRowsAfter}
 

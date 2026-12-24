@@ -469,7 +469,7 @@ def bufPosAt (s : State) (col row : Nat) : Option Pos :=
   if l.hit col row != some .text && !s.onRowAfterText col row then none else
   -- math preview: rows and columns through the display map (a block row is no text position)
   match (s.viewRows (l.text.h + 1)).rowAt (row - l.text.y) with
-  | some (line, 0) =>
+  | some (line, .text) =>
     let c := (s.lineMap line).toBuffer (col - l.text.x) 0
     if c ≥ (s.buf.getLine line).length then none else some ⟨line, c⟩
   | _ => none

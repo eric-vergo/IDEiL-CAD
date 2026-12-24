@@ -35,3 +35,5 @@ tag := "api-Ideil.UI.CadReady-defs"
 {apiDecl Ideil.UI.Cad.Ready.sketch}
 
 {apiDecl Ideil.UI.Cad.Ready.links}
+
+{apiDecl Ideil.UI.Cad.Ready.features}

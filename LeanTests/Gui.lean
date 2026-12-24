@@ -784,7 +784,8 @@ def program : LeanTests.Support.Program where
     ⟨"IDEIL_LONG_LINE_BENCH=1",
       "the table of long lines (also IDEIL_LONG_LINE_TYPE=1, IDEIL_LONG_LINE_PROFILE=KIND)"⟩,
     ⟨"IDEIL_UNDO_BENCH=1", "the table of undo steps"⟩,
-    ⟨"IDEIL_LARGE_FILE_CHROME_BENCH=1", "the phases of a large file of declarations"⟩
+    ⟨"IDEIL_LARGE_FILE_CHROME_BENCH=1", "the phases of a large file of declarations"⟩,
+    ⟨"IDEIL_CODE_FOLDING_BENCH=1", "the keys and frames of a folded file"⟩
   ]
 
 -- one `do` block of every module's run: deeper than the default limit
@@ -814,6 +815,10 @@ def main (args : List String) : IO UInt32 := LeanTests.Support.withScratch do
   -- the phase table of the large file of declarations only (`LeanTests/LargeFileChrome.lean`)
   if (← IO.getEnv "IDEIL_LARGE_FILE_CHROME_BENCH") == some "1" then
     LargeFileChrome.bench
+    return 0
+  -- the time of a keystroke in a folded file only (`LeanTests/CodeFolding.lean`)
+  if (← IO.getEnv "IDEIL_CODE_FOLDING_BENCH") == some "1" then
+    LeanTests.CodeFolding.bench
     return 0
   -- what each test module's `run` gets
   let ck : LeanTests.Support.Check := fun n ok d => check r n ok d

@@ -286,10 +286,16 @@ def replaceEnds (d : EditorDoc) (x : Document.Layout) : EndChange :=
   ⟨0, d.layout.separators.size, x.separators, x.finalNewline, x.crlf⟩
 
 /-- Apply a text command and its boundary edits in the same order. Without explicit cuts,
-a line-count change is a join or split at the caret. -/
+a line-count change is a join or split at the caret.
+
+A command at a caret that stands for a closed row changes nothing: the row opens, so that the user
+sees the text first (`openParked`). `hidden` is for an edit that has its own places and does not
+need the caret (`editRanges`). -/
 def edit (s : State) (f : Buffer → Buffer) (kind : EditKind := .other)
-    (changes : Option (List EndChange) := none) : State × Array Cmd := Id.run do
+    (changes : Option (List EndChange) := none) (hidden : Bool := false) :
+    State × Array Cmd := Id.run do
   if s.readOnly then return s.say readOnlyMessage
+  if !hidden && s.caretHidden && s.selection?.isNone then return (s.openParked, #[])
   let b := f s.buf
   let old := s.cur.layout
   let o := s.buf.cur
@@ -353,7 +359,33 @@ def editRanges (s : State) (edits : Array UITextEdit) (cursor : Option Pos) : St
   s.edit (fun b =>
     let b := sorted.foldl (fun b e =>
       (b.deleteRange e.start e.stop).insertText (Document.toLf e.newText)) b
-    b.setCursor (b.clamp (cursor.getD b.cur))) .other (some cuts)
+    b.setCursor (b.clamp (cursor.getD b.cur))) .other (some cuts) (hidden := true)
+
+/-- `editRanges` for an edit that another part of the app writes, such as a form: one undo step. The
+rows of the tab stay as they are, and a new row is closed. The caret goes to `cursor`, or stays at
+its place in the text. In a closed row it stands for the row, which does not open. -/
+def writeRanges (s : State) (edits : Array UITextEdit) (cursor : Option Pos := none) :
+    State × Array Cmd :=
+  let old := s.cur.fold
+  let shown := (old.rows.filter (·.isOpen)).map (·.key)
+  let cur := cursor.getD <| edits.foldl (init := s.buf.cur) fun p e =>
+    if e.stop ≤ s.buf.cur then
+      let ls := (Document.toLf e.newText).splitOn "\n"
+      let n := e.start.line + (ls.length - 1)
+      let line := p.line + n - e.stop.line
+      if e.stop.line != s.buf.cur.line then ⟨line, p.col⟩ else
+      let last := (ls.getLastD "").length + (if ls.length == 1 then e.start.col else 0)
+      ⟨line, p.col + last - e.stop.col⟩
+    else p
+  let (s, cs) := s.editRanges edits (some cur)
+  if !s.asRows then (s, cs) else
+  let s := s.modifyFold fun f =>
+    let rows := f.rows.map fun r =>
+      if r.isOpen && !shown.contains r.key then { r with isOpen := false } else r
+    ({ f with rows } : Folding).remap
+  match s.selectedRow? with
+  | some i => (if s.caretHidden then s.selectRow i else s, cs)
+  | none => (s, cs)
 
 /-- Backspace or Delete. It deletes the selection when there is one. -/
 def editDelete (s : State) (f : Buffer → Buffer) : State × Array Cmd :=
@@ -363,7 +395,9 @@ def editDelete (s : State) (f : Buffer → Buffer) : State × Array Cmd :=
 
 /-- A plain movement. It removes the selection and closes the undo group. -/
 def move (s : State) (f : Buffer → Buffer) : State × Array Cmd :=
-  (s.modifyDoc fun d => { d with buf := f d.buf, anchor := none, undo := d.undo.breakGroup }, #[])
+  let s' := s.modifyDoc fun d =>
+    { d with buf := f d.buf, anchor := none, undo := d.undo.breakGroup }
+  (s'.landed s.buf.cur, #[])
 
 /-- Up (`down = false`) or down one line, as the state (with the goal) and the moved buffer.
 
@@ -372,12 +406,17 @@ formula. The column is the cells from the line start through the display map, an
 `EditorDoc.goalDisp` carries it across consecutive moves. Otherwise, this is `Buffer.moveUp` or
 `moveDown`, with their goal column in the buffer. -/
 def vertMove (s : State) (down : Bool) : State × (Buffer → Buffer) :=
-  if !s.mathActive then (s, if down then (·.moveDown) else (·.moveUp)) else
   let p := s.buf.cur
+  -- the line on screen beside this one, when some are hidden
+  let beside? := if s.folded then some (s.lineBeside p.line down) else none
+  if !s.mathActive then
+    (s, match beside? with
+      | some t => if down then (·.moveDown (t - p.line)) else (·.moveUp (p.line - t))
+      | none => if down then (·.moveDown) else (·.moveUp)) else
   let goal := match s.cur.goalDisp with
     | some (q, g) => if q == p then g else (s.lineMapAt p.line 0).toDisplay p.col
     | none => (s.lineMapAt p.line 0).toDisplay p.col
-  let t := if down then min (p.line + 1) (s.buf.lineCount - 1) else p.line - 1
+  let t := beside?.getD (if down then min (p.line + 1) (s.buf.lineCount - 1) else p.line - 1)
   let len := (s.buf.getLine t).length
   let m := s.lineMapAt t 0
   let c := min (m.toBuffer goal 0) len
@@ -395,6 +434,7 @@ def vertMove (s : State) (down : Bool) : State × (Buffer → Buffer) :=
 /-- The lines that Page Up and Page Down move with the math preview on. This is as many lines as
 fill `page` rows, with display blocks counted (at least one). Otherwise, the value is `page`. -/
 def pageLines (s : State) (down : Bool) (page : Nat) : Nat := Id.run do
+  if s.folded then return s.foldedPage down page
   if !s.mathActive then return page
   let mut rows := 0
   let mut n := 0
@@ -412,8 +452,9 @@ def pageLines (s : State) (down : Bool) (page : Nat) : Nat := Id.run do
 /-- A movement that extends the selection (`extend`), or removes it. -/
 def moveSel (s : State) (extend : Bool) (f : Buffer → Buffer) : State × Array Cmd :=
   if !extend then s.move f else
-  (s.modifyDoc fun d => { d with anchor := some (d.anchor.getD d.buf.cur), buf := f d.buf,
-                                 undo := d.undo.breakGroup }, #[])
+  let s' := s.modifyDoc fun d => { d with anchor := some (d.anchor.getD d.buf.cur), buf := f d.buf,
+                                          undo := d.undo.breakGroup }
+  (s'.landed s.buf.cur (extend := true), #[])
 
 /-- Ctrl-C (`cut = false`) or Ctrl-X: puts the selection on the clipboard (the platform clipboard
 and the internal one). -/
@@ -428,11 +469,12 @@ def copySel (s : State) (cut : Bool) : State × Array Cmd :=
       (s', #[Cmd.setClipboard t] ++ cs)
     else (s, #[.setClipboard t])
 
-/-- Ctrl-A. -/
+/-- Ctrl-A. It opens nothing: hidden text is a part of the selection. -/
 def selectAll (s : State) : State :=
   s.modifyDoc fun d =>
     let (a, b) := d.buf.selectAll
-    { d with anchor := some a, buf := b, undo := d.undo.breakGroup }
+    { d with anchor := some a, buf := b, undo := d.undo.breakGroup,
+             fold := { d.fold with parked? := some b.cur } }
 
 /-! ## Tabs -/
 
@@ -544,9 +586,15 @@ Ctrl-W. -/
 def closePrompt (name : String) (key : String := "Ctrl-W") : String :=
   s!"Unsaved changes in {name}. {key} again closes, Esc cancels"
 
-/-- Closes tab `i` without a question. An empty untitled document replaces the last tab. -/
+/-- What closing the picture of the CAD layout says. -/
+def pictureStaysText : String :=
+  "The picture is part of the CAD layout (View: CAD Layout switches back to the ordinary window)"
+
+/-- Closes tab `i` without a question. An empty untitled document replaces the last tab. The picture
+of the CAD layout stays. -/
 def closeTabNow (s : State) (i : Nat) : State × Array Cmd :=
   if i ≥ s.docs.size then (s, #[]) else
+  if s.cadLayout.on && s.docs[i]?.any (·.kind.isCad) then s.say pictureStaysText else
   -- the theme designer closed while an imported theme is shown: the import is cancelled
   let imp? := s.docs[i]?.bind fun d =>
     if d.kind == .themeEditor then d.themeEd.importing?.filter (·.spec == s.themeSpec) else none
@@ -595,10 +643,11 @@ private def restoreGroup (s : State) (redo : Bool) : State × Array Cmd := Id.ru
   let some st := stack.head? | return s.say "Missing history entry"
   let some (x, back) := s.cur.layout.editEnds b.lines st.ends
     | return s.say "History rejected: invalid line boundaries"
-  return (s.modifyDoc fun d =>
+  let after := s.modifyDoc fun d =>
     let t := changedLayout d b x (LineDiff.of d.buf.lines b.lines) (!st.ends.isEmpty)
-    { t with undo := u.pair back (!redo), anchor := none, declFresh := freshAfter d b },
-   #[.docChanged])
+    { t with undo := u.pair back (!redo), anchor := none, declFresh := freshAfter d b }
+  -- with the caret on a closed row, a step back in a closed row opens nothing
+  return (if s.asRows && s.caretHidden then after.landed after.buf.cur else after, #[.docChanged])
 
 /-- Undo the latest paired text and physical boundary group. -/
 def doUndo (s : State) : State × Array Cmd := restoreGroup s false
@@ -687,8 +736,7 @@ def scrollPaneBy (s : State) (p : Focus) (f : Nat → Nat → Nat) : State :=
       build := { s.build with scroll := if v ≥ mx && s.build.sel.isNone then none else some v,
                               scrollSub := 0 } }
   | .editor =>
-    let mx := s.buf.lineCount - 1
-    s.setScrollLine (f s.scrollLine mx)
+    s.scrollToRow (f s.cur.topRow s.cur.lastTopRow)
 
 /-- The build output moves by `d` points (+ is down) with pixel chrome, as the Output view of VS
 Code scrolls by pixels.
@@ -772,6 +820,12 @@ Tab and Backspace work in 2-column stops inside the whitespace at the start of a
 between the first non-blank column and column 0. -/
 def plainKey (s : State) (k : Key) : State × Array Cmd :=
   let page := max s.editorRows 1
+  -- the caret on a closed row: Right and Enter open it, and no key moves in its hidden line
+  if s.asRows && s.caretHidden && s.selection?.isNone && s.rowKeys.contains k then
+    match s.selectedRow?, k with
+    | some i, .right | some i, .enter => (s.openRow i, #[])
+    | _, _ => (s, #[])
+  else
   match k with
   | .char c => s.editText (·.insertChar c) .typing
   | .enter => s.editText Ideil.Edit.Indent.insertNewline .other
@@ -899,26 +953,39 @@ def placeCursorOn (s : State) (line col : Nat) (frac : Nat) : State :=
   let c := (s.lineMap line).toBuffer (col - t.x) frac
   { s.setBuf (s.buf.setCursor ⟨line, c⟩) with focus := .editor }
 
+/-- Puts the cursor on line `line`, or for a hidden line on the line on screen that is nearest above
+row `k` of the text area, else nearest below it. The cursor stays when no line is on screen. -/
+def placeCursorNear (s : State) (line k col frac : Nat) : State :=
+  if !s.cur.fold.map.hides line then s.placeCursorOn line col frac else
+  let rows := (s.viewRows ((layout s).text.h + 2)).rows
+  let isText (x : Nat × RowPart) : Bool := x.2 == .text
+  match (rows.extract 0 k).findRev? isText <|> rows.find? isText with
+  | some (l, _) => s.placeCursorOn l col frac
+  | none => { s with focus := .editor }
+
 /-- Puts the cursor on the buffer cell under screen cell (col, row) of the text area. -/
 def placeCursor (s : State) (col row : Nat) (frac : Nat := 0) : State :=
   let t := (layout s).text
   -- math preview: a press on a display block's row puts the caret on its formula (revealing it)
   -- (the row after the text area too: an editor scrolled by part of a row shows it)
   match (s.viewRows (t.h + 2)).rowAt (row - t.y) with
-  | some (line, k) =>
-    if k > 0 then
+  | some (line, .math k) =>
       match s.displaySpan? line k with
       | some sp => { s.setBuf (s.buf.setCursor ⟨sp.line, sp.srcStart⟩) with focus := .editor }
       | none => { s.setBuf (s.buf.setCursor ⟨line, 0⟩) with focus := .editor }
-    else s.placeCursorOn line col frac
-  | none => s.placeCursorOn (min (s.scrollLine + (row - t.y)) (s.buf.lineCount - 1)) col frac
+  | some (line, .text) => s.placeCursorOn line col frac
+  -- a header or a form is no text: the caret goes to the nearest line on screen
+  | some (line, _) => s.placeCursorNear line (row - t.y) col frac
+  | none =>
+    if s.folded then s.placeCursorNear (s.buf.lineCount - 1) (row - t.y) col frac else
+    s.placeCursorOn (min (s.scrollLine + (row - t.y)) (s.buf.lineCount - 1)) col frac
 
 /-- True if the screen cell (`col`, `row`) of the text area is on the `Show more` marker of a line
 that the editor cuts (`LineMap.onMark`). -/
 def onLongLineMark (s : State) (col row : Nat) : Bool :=
   let t := (layout s).text
   match (s.viewRows (t.h + 2)).rowAt (row - min row t.y) with
-  | some (line, 0) => col ≥ t.x && (s.lineMap line).onMark (col - t.x)
+  | some (line, .text) => col ≥ t.x && (s.lineMap line).onMark (col - t.x)
   | _ => false
 
 /-- A press on the `Show more` marker. The render limit goes off for this editor
@@ -1007,11 +1074,11 @@ def dragAutoScroll (s : State) : State :=
     let a := s.anchor.getD s.buf.cur
     let col := max col t.x
     if row < t.y then
-      if s.scrollLine == 0 then s else
-      ((s.setScrollLine (s.scrollLine - 1)).placeCursor col t.y).setAnchor (some a)
+      if s.cur.topRow == 0 then s else
+      ((s.scrollToRow (s.cur.topRow - 1)).placeCursor col t.y).setAnchor (some a)
     else if row ≥ t.y + t.h then
-      if s.scrollLine + t.h ≥ s.buf.lineCount then s else
-      ((s.setScrollLine (s.scrollLine + 1)).placeCursor col (t.y + t.h - 1)).setAnchor (some a)
+      if s.cur.topRow + t.h ≥ s.cur.fold.map.total s.buf.lineCount then s else
+      ((s.scrollToRow (s.cur.topRow + 1)).placeCursor col (t.y + t.h - 1)).setAnchor (some a)
     else s
   | _, _ => s
 

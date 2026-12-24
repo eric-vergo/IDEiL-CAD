@@ -3,6 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Lean.Data.Json
+import Ideil.Engine.FeatureJson
 import Ideil.Engine.Types
 
 /-!
@@ -37,10 +38,12 @@ handler that its caller gives to `Worker.serve` (`EngineMain`), because the extr
 Project layer. `Ideil.Project.AutoBlueprint` sends it to a worker that it starts for that request
 only.
 
-`Req.cadSolids`, `Req.cadScene`, `Req.cadPicture`, `Req.cadLinks`, `Req.cadSketch`, `Req.cadDrag`
-and `Req.cadLoft` are not `Engine` fields either. Only a CAD worker (`ideil-engine --serve --cad`,
-`Ideil.Engine.CadAnswer`, `LinksAnswer`, `SketchAnswer`, `LoftAnswer`) answers them; the supervisor
-of the CAD worker (`Ideil.Project.CadWorker`) sends them through `Supervised.Handle`.
+`Req.cadSolids`, `Req.cadScene`, `Req.cadPicture`, `Req.cadLinks`, `Req.cadSketch`, `Req.cadDrag`,
+`Req.cadLoft`, `Req.cadFeatures`, `Req.cadState`, `Req.cadEdit` and `Req.cadStep` are not `Engine`
+fields either. Only a CAD worker (`ideil-engine --serve --cad`, `Ideil.Engine.CadAnswer`,
+`LinksAnswer`, `SketchAnswer`, `LoftAnswer`, `FeatureAnswer`, `WriteAnswer`, `StepAnswer`) answers
+them; the supervisor of the CAD worker (`Ideil.Project.CadWorker`) sends them through
+`Supervised.Handle`.
 
 `status` and `diagnostics` are not requested. The worker pushes them (`Notify.status`,
 `Notify.diagnostics`), and the parent keeps copies of them in refs. Thus, they do not block.
@@ -51,7 +54,8 @@ mutation. Thus, an old `busy = false` never writes over the `busy = true` that t
 `update`.
 
 The JSON of `Req`, `Resp` and `Notify` is the derived `ToJson` and `FromJson`. Thus, a new name for
-a constructor or a parameter changes the wire format.
+a constructor or a parameter changes the wire format. The types about
+the features of a part are of the core; `Ideil.Engine.FeatureJson` writes and reads them.
 -/
 
 namespace Ideil.Engine.Protocol
@@ -149,6 +153,36 @@ inductive Req where
   document at `version` can have. The answer is `Resp.cadLoft`, or `Resp.error` as for `cadSolids`,
   or with why its kind cannot be changed. -/
   | cadLoft (version : Nat) (decl : Lean.Name)
+  /-- Not an `Engine` field: the commands and the features of the CAD worker's document at `version`
+  (`Ideil.Core.Cad.Features`). Nothing is evaluated for it. The answer is `Resp.cadFeatures`, or
+  `Resp.error` as for `cadSolids`. -/
+  | cadFeatures (version : Nat)
+  /-- Not an `Engine` field: what leancad gives for the feature `decl` of the CAD worker's document
+  at `version`. It is evaluated only when `#cad` would evaluate it. The answer is `Resp.cadState`,
+  or `Resp.error` as for `cadSolids`. -/
+  | cadState (version : Nat) (decl : Lean.Name)
+  /-- Not an `Engine` field: the edits of the CAD worker's document at `version` that do `edit`. The
+  answer is `Resp.cadEdits`, or `Resp.error` as for `cadSolids`, or with why it is not done. -/
+  | cadEdit (version : Nat) (edit : Core.Cad.FeatureEdit)
+  /-- Not an `Engine` field: the STEP file of the solid `decl` of the CAD worker's document at
+  `version`, written into `dir`, with `name` as the name of the product. The answer is
+  `Resp.cadFile` (a file `<sha256>.step`, with `CadFile.step?`), or `Resp.error` as for `cadSolids`,
+  or with why the solid has no such file. -/
+  | cadStep (version : Nat) (decl : Lean.Name) (dir : System.FilePath) (name : String)
+  deriving BEq, Repr, Inhabited, ToJson, FromJson
+
+/-- The most entries of `CadStepCheck.left`. -/
+def maxStepLeft : Nat := 64
+
+/-- What leancad's check of a STEP file against its solid gave (`Req.cadStep`). A file that
+contradicts its solid is not written. -/
+structure CadStepCheck where
+  /-- The accuracy of the check: 10 to the power `-places`, in the unit of the file. -/
+  places : Int
+  /-- What the check did not show. Only when it is empty is the file checked against the solid. -/
+  left : Array String := #[]
+  /-- True when the check showed that the edges fit, and did not compare the surfaces. -/
+  fitted : Bool := false
   deriving BEq, Repr, Inhabited, ToJson, FromJson
 
 /-- One solid of the CAD worker's document: one `#cad` command (`Req.cadSolids`). -/
@@ -339,6 +373,31 @@ structure CadLoftData where
   choices : Array CadLoftChoice := #[]
   deriving BEq, Repr, Inhabited, ToJson, FromJson
 
+/-- One replacement in the text of the CAD worker's document. -/
+structure CadEdit where
+  /-- The range that is replaced. -/
+  range : Range
+  /-- The text of that range, with its line endings made LF. The reader compares it with the
+  document, so that an edit never replaces another text. -/
+  oldText : String
+  /-- The new text. -/
+  newText : String
+  deriving BEq, Repr, Inhabited, ToJson, FromJson
+
+/-- The edits that change the features of the CAD worker's document (`Req.cadEdit`). -/
+structure CadEdits where
+  /-- The document version. -/
+  version : Nat
+  /-- The edits, in the order of the text; no two overlap. -/
+  edits : Array CadEdit
+  /-- The whole name of the feature to select afterwards; empty for none. -/
+  select : String
+  /-- What was done. -/
+  title : String
+  /-- What the user should know. -/
+  note : String
+  deriving BEq, Repr, Inhabited, ToJson, FromJson
+
 /-- The most choices in a `CadLoftData`. -/
 def maxLoftChoices : Nat := 64
 
@@ -358,6 +417,8 @@ structure CadFile where
   sceneHash : String := ""
   /-- One ASCII digit per edge point in scene order. A one means visible. -/
   marks : String := ""
+  /-- The check of a STEP file, `none` for a scene or a picture. -/
+  step? : Option CadStepCheck := none
   deriving BEq, Repr, Inhabited, ToJson, FromJson
 
 /-- Semantic tokens flattened to `[line, col, len, kindIdx]*` (a `Token` object per entry is
@@ -459,6 +520,12 @@ inductive Resp where
   | cadDrag (serial : Nat) (values : Array UInt64) (note : String)
   /-- The answer to `Req.cadLoft`. -/
   | cadLoft (l : CadLoftData)
+  /-- The answer to `Req.cadFeatures`. -/
+  | cadFeatures (f : Ideil.Core.Cad.Features)
+  /-- The answer to `Req.cadState`: the state of `decl` in the document at `version`. -/
+  | cadState (version : Nat) (decl : Lean.Name) (state : Ideil.Core.Cad.Built)
+  /-- The answer to `Req.cadEdit`. -/
+  | cadEdits (e : CadEdits)
   deriving BEq, Repr, Inhabited, ToJson, FromJson
 
 /-- A push from the worker that the parent did not ask for. `seq` is the number of mutations that

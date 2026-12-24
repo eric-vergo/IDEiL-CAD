@@ -1,0 +1,284 @@
+/-
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+-/
+import Ideil.Core.CadOps
+import Ideil.UI.Form.Basic
+import Ideil.UI.Ribbon
+import Ideil.UI.RunCadFeatures
+
+/-!
+# The rows of the CAD layout and its picture
+
+In the CAD layout the text is shown as rows (`State.setRowMode`), and the rows are the tree of the
+part. `State.treeFollow` runs after each event. It keeps these in step:
+
+* **the mode**: a Lean text is shown as rows, and as plain text while *Lean Text* is on;
+* **the headers**: what the CAD worker says of each feature (`Ideil.Core.Cad.Features`,
+  `Ideil.Core.Cad.Built`) is given to its row as a fact (`RowFact`);
+* **the states asked for**: those of the features whose rows are on the screen;
+* **the selection**: a row that the user selects selects the faces that its feature made, and a face
+  selected in the picture selects the row of the feature that made it. That row stays closed when it
+  is closed.
+
+A state word says what the worker found and never that something is proved. The tick of a theorem is
+the one of the gutter (`Ideil.UI.RowView.ticked`), and is not made here. Beside it stands the mark
+of the solid that the theorem is linked to (`markOfPart`).
+
+## Main definitions
+
+* `Ideil.UI.RunCadTree.header`: what the row of a feature shows.
+* `Ideil.UI.State.treeFollow`.
+
+## References
+
+* `docs/design/cad-features.md`: how the features are read and shown.
+-/
+
+namespace Ideil.UI
+
+open Ideil.Core
+open Ideil.Core.Cad (Arg Built Call Feature Features ShapeMark)
+
+namespace RunCadTree
+
+/-- `t` without the brackets round it: `(vec 1 2 3)`, but not `(a) (b)`. -/
+def bare (t : String) : String :=
+  let inside := ((t.drop 1).dropEnd 1).toString
+  let (_, whole) := inside.foldl (init := ((0 : Int), true)) fun (depth, ok) c =>
+    let depth := if c == '(' then depth + 1 else if c == ')' then depth - 1 else depth
+    (depth, ok && depth ≥ 0)
+  if t.startsWith "(" && t.endsWith ")" && whole then inside else t
+
+/-- The numbers of the call `c` in words, by the labels of the operation `o`: `radius 1/4`. -/
+def numbers (o : Cad.Op) (c : Call) : Array String :=
+  c.args.filterMap fun a => do
+    if a.kind != .number || a.text.isEmpty then none
+    let x ← o.args.find? (·.param == a.name)
+    let f ← o.fields.find? (·.id == x.field)
+    return s!"{f.label.toLower} {bare a.text}"
+
+/-- The size of a block between two corners that are written as numbers: `4 × 2 × 1/2`. -/
+def size? (o : Cad.Op) (c : Call) : Option String := do
+  if o.id != "block" then none
+  let corner (name : String) : Option (Array Rat) := do
+    let a ← c.args.find? (·.name == name)
+    match (((bare a.text).split Char.isWhitespace).toList.map (·.toString)).filter (· != "") with
+    | "vec" :: words => if words.length == 3 then words.toArray.mapM Form.number? else none
+    | _ => none
+  let lo ← corner "lo"
+  let hi ← corner "hi"
+  return " × ".intercalate ((hi.zip lo).map fun (h, l) => Form.writeNumber (h - l)).toList
+
+/-- The operation that the row of `f` is named for: that of the call that makes the feature. For two
+solids with a sign between them of which one is a call of its own, it is the call, with the title of
+the sign before it. -/
+def operation? (f : Feature) : Option (Cad.Op × Call × String) := do
+  let c ← f.calls[0]?
+  let o ← Cad.Ops.ofDecl? c.callee
+  if o.shape matches .joins _ then
+    let parts := f.calls.filter fun x => x.parent? == some 0 && x.operation != "same"
+    if h : parts.size = 1 then
+      if let some o' := Cad.Ops.ofDecl? parts[0].callee then
+        unless o'.shape matches .joins _ do return (o', parts[0], o.title.toLower ++ ": ")
+  return (o, c, "")
+
+/-- The icon and the words after the name in the row of `f`. -/
+def looks (f : Feature) : String × String :=
+  match operation? f with
+  | some (o, c, before) =>
+    let what := match size? o c with
+      | some t => s!"{o.title.toLower} {t}"
+      | none => o.title.toLower
+    if f.kind == .function then ("symbol-method", s!"function: {before}{o.title.toLower}") else
+    (o.icon, before ++ ", ".intercalate (what :: (numbers o c).toList))
+  | none =>
+    match f.kind with
+    | .sketch => ("symbol-ruler", "sketch")
+    | .loft => ("loft-smooth", "loft")
+    | .bodies => ("feature-split", "bodies")
+    | .function => ("symbol-method", "function")
+    | .group => ("symbol-array", "solids")
+    | .solid =>
+      let call := f.operation
+      ("symbol-misc", if call.isEmpty || call == "call" || call == "same" then "code" else call)
+
+/-- The state word, its tone and the lines under the header for the state `b`, where `nameOf` gives
+the name of a feature. -/
+def stateOf (nameOf : Lean.Name → String) : Built → String × RowTone × Array String
+  | .notChecked => ("", .muted, #[])
+  | .built .exact bodies => ("built", .plain, bodyNotes bodies)
+  | .built .rounded bodies => ("built, rounded", .plain, bodyNotes bodies)
+  | .built .approximate bodies => ("approximate", .warn, bodyNotes bodies)
+  | .refused why operation origin? =>
+    let at_ := match origin? with
+      | some d => s!"{nameOf d} was refused first: "
+      | none => if operation.isEmpty then "" else s!"{operation}: "
+    ("refused", .bad, #[s!"{at_}{why}"])
+  | .broken => ("error", .bad, #[])
+  | .notEvaluated why => ("not evaluated", .warn, #[why])
+  | .outOfDate => ("out of date", .warn, #[])
+where
+  /-- The names of several bodies as one line. -/
+  bodyNotes (bodies : Array String) : Array String :=
+    if bodies.isEmpty then #[] else #[s!"bodies: {", ".intercalate bodies.toList}"]
+
+/-- What the row of the feature `f` in the state `b` shows. -/
+def header (nameOf : Lean.Name → String) (f : Feature) (b : Built) : RowHeader :=
+  let (icon, detail) := looks f
+  let (state, tone, notes) := stateOf nameOf b
+  if f.suppressed && !(b matches .refused .. | .broken) then
+    { icon, detail, state := "suppressed", tone := .muted, struck := true }
+  else { icon, detail, state, tone, notes, struck := f.suppressed }
+
+/-- The word in the row of a theorem for the part `f` in the state `b` that it is linked to. The
+theorem is about the recipe of the part, so the mark of the solid stands beside the theorem. -/
+def markOfPart (f : Feature) (b : Built) : String × RowTone :=
+  match b with
+  | .built .exact _ => (s!"{f.name}: exact", .plain)
+  | .built .rounded _ => (s!"{f.name}: rounded", .plain)
+  | .built .approximate _ => (s!"{f.name}: approximate", .warn)
+  | .notChecked | .outOfDate => ("", .muted)
+  | _ => (s!"{f.name}: no solid", .warn)
+
+/-- The facts of the rows for the features `fs`, whose states `built` gives, of the text of
+generation `gen`. A theorem linked to a feature is one step to the right and has the mark of the
+feature beside it; of several features the last one leads, since it is made from the others. -/
+def facts (fs : Features) (built : Lean.Name → Built) (gen : Nat) : Array RowFact := Id.run do
+  let nameOf (d : Lean.Name) : String :=
+    ((fs.features.find? (·.decl == d)).map (·.name)).getD d.toString
+  let mut out := fs.features.map fun f =>
+    { key := f.name, header := header nameOf f (built f.decl), gen? := some gen }
+  let mut seen : Array String := #[]
+  for f in fs.features.reverse do
+    let (state, tone) := markOfPart f (built f.decl)
+    for t in f.theorems do
+      if t.line?.isNone || seen.contains t.name then continue
+      seen := seen.push t.name
+      out := out.push
+        { key := t.name, header := { indent := 1, state, tone }, gen? := some gen }
+  return out
+
+end RunCadTree
+
+namespace State
+
+open RunCadTree
+
+/-- `f` on the state whose focused group shows the text of the CAD layout. -/
+def onTree (s : State) (f : State → State) : State :=
+  if s.cur.kind == .text then f s
+  else if s.otherCur?.any (·.kind == .text) then (f s.swapped).swapped else s
+
+/-- The rows, with the only one of a text that has no command yet open, so that the user can write
+the first command there. The caret stays at `p`. -/
+private def openOnlyRow (p : Core.Pos) (s : State) : State :=
+  if s.cur.fold.rows.size > 1 || !s.asRows then s else
+  let s := s.openRow 0
+  s.setBuf (s.buf.setCursor p)
+
+/-- The text shown as rows, or as plain text while *Lean Text* is on. -/
+private def treeMode (s : State) : State :=
+  let rows := !s.cadLayout.leanText
+  match Ribbon.text? s with
+  | some d => Id.run do
+    if d.lang != .lean || d.fold.rowsOn == rows then return s
+    let s := s.onTree fun t => (t.setRowMode rows).openOnlyRow d.buf.cur
+    let some k := s.cadLayout.kept? | return s
+    let some now := Ribbon.text? s | return s
+    if !rows || k.carets.any (·.1 == d.uid) then return s
+    let kept := { k with carets := k.carets.push (d.uid, d.buf.cur, now.buf.cur) }
+    return { s with cadLayout := { s.cadLayout with kept? := some kept } }
+  | none => s
+
+/-- The features of the text shown given to its rows, when something came since. While the view has
+an older text, the rows keep what they show, and `RowView.headerOf` says that it is out of date. -/
+private def treeFacts (s : State) : State := Id.run do
+  let some d := Ribbon.text? s | return s
+  if !d.fold.rowsOn then return s
+  let some p := s.cadPane? d.doc.path | return s
+  let some (uid, gen) := p.srcGen | return s
+  if uid != d.uid then return s
+  let now := some (uid, gen, p.version, p.parts.stamp)
+  if s.cadLayout.tree.facts? == now then return s
+  let some fs := p.parts.of? p.version | return s
+  let s := s.setRowFacts d.doc.path (facts fs (p.parts.stateOf p.version) gen)
+  let tree := { s.cadLayout.tree with facts? := now }
+  return { s with cadLayout := { s.cadLayout with tree } }
+
+/-- The feature of row `r`: the first whose definition starts in it. -/
+private def featureOfRow? (fs : Features) (r : FoldRow) : Option Feature :=
+  fs.features.find? fun f => r.holds f.span.start.line || r.holds f.span.stop.line
+
+/-- Asks for the states of the features whose rows, or the rows of whose theorems, are on the
+screen, the first one first. -/
+private def treeStates (s : State) : State := Id.run do
+  let some d := Ribbon.text? s | return s
+  if !d.fold.rowsOn then return s
+  let some fs := s.cadFeaturesNow? d.doc.path | return s
+  let t := if s.cur.kind == .text then s else s.swapped
+  let mut rows : Array Nat := #[]
+  for (line, _) in (t.viewRows t.editorRows).rows do
+    if let some i := d.fold.rowIdx? line then
+      if rows.back? != some i then rows := rows.push i
+  let decls := rows.flatMap fun i => match d.fold.rows[i]? with
+    | none => #[]
+    | some r => match featureOfRow? fs r with
+      | some f => #[f.decl]
+      | none =>
+        (fs.features.filter (·.theorems.any (·.line?.any r.holds))).map (·.decl)
+  return s.cadWantStates d.doc.path decls
+
+/-- The row selected and the parts selected in the picture brought together: the one that the user
+changed leads. What cannot be answered yet, because the worker still reads the text, waits. -/
+private def treeSelection (s : State) : State := Id.run do
+  let some d := Ribbon.text? s | return s
+  let src := d.doc.path
+  let some p := s.cadPane? src | return s
+  let onText := s.cur.kind == .text
+  let t := if onText then s else s.swapped
+  let some i := t.selectedRow? | return s
+  let some r := d.fold.rows[i]? | return s
+  let was := s.cadLayout.tree
+  let sel := p.sel
+  let keep (s : State) (x : CadLayout.Tree) : State :=
+    { s with cadLayout := { s.cadLayout with tree := { x with facts? := was.facts? } } }
+  let now : CadLayout.Tree :=
+    { row := (d.uid, r.key), parts := sel.shown, scene := sel.scene, byRow := was.byRow, onText }
+  -- a press in the picture: its row, which stays closed
+  if sel.scene == was.scene && sel.shown != was.parts then
+    if sel.shown.isEmpty then return keep s { now with byRow := false }
+    let row? := do
+      let fs ← s.cadFeaturesNow? src
+      let f ← fs.features[← s.cadFeatureOfSelection? src]?
+      d.fold.rowIdx? f.span.stop.line
+    -- (a face whose source the links do not know yet)
+    if row?.isNone && p.shownLinks?.isNone then return s
+    let s := match row? with
+      | some j => if j == i then s else s.onTree fun t => (t.selectRow j).scrollToCaretRow
+      | none => s
+    let key := (row?.bind (d.fold.rows[·]?)).getD r
+    return keep s { now with row := (d.uid, key.key), byRow := false }
+  -- a row that was selected, or a new solid under a row that selected its faces
+  let again := was.byRow && sel.scene != was.scene
+  let back := onText && !was.onText && sel.shown.isEmpty
+  if now.row != was.row || again || back then
+    let some fs := s.cadFeaturesNow? src | return s
+    if p.shownLinks?.isNone then return s
+    let s := match featureOfRow? fs r with
+      | none => s.cadUnselect src
+      | some f => match s.cadSelectFeature src f.decl with
+        | .ok s => s
+        | .error _ => s.cadUnselect src
+    let sel := ((s.cadPane? src).map (·.sel)).getD {}
+    return keep s { now with parts := sel.shown, scene := sel.scene, byRow := true }
+  return if now == { was with facts? := none } then s else keep s now
+
+/-- The rows of the CAD layout in step with its picture, after an event (see the module
+docstring). -/
+def treeFollow (s : State) : State :=
+  if !s.cadLayout.on then s else s.treeMode.treeFacts.treeStates.treeSelection
+
+end State
+
+end Ideil.UI

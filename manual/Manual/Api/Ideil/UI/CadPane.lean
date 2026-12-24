@@ -32,6 +32,16 @@ tag := "api-Ideil.UI.CadPane-types"
 
 {apiDecl Ideil.UI.Cad.Ask}
 
+{apiDecl Ideil.UI.Cad.StepEnd}
+
+{apiDecl Ideil.UI.Cad.Export}
+
+{apiDecl Ideil.UI.Cad.EditUse}
+
+{apiDecl Ideil.UI.Cad.Writing}
+
+{apiDecl Ideil.UI.Cad.Written}
+
 {apiDecl Ideil.UI.Cad.Layer}
 
 {apiDecl Ideil.UI.Cad.Basis}
@@ -110,6 +120,12 @@ tag := "api-Ideil.UI.CadPane-defs"
 {apiDecl Ideil.UI.Cad.Pane.asksLoft}
 
 {apiDecl Ideil.UI.Cad.Pane.shownLoft?}
+
+{apiDecl Ideil.UI.Cad.Pane.nextFeature?}
+
+{apiDecl Ideil.UI.Cad.Pane.featureState}
+
+{apiDecl Ideil.UI.Cad.Pane.nextShown?}
 
 {apiDecl Ideil.UI.Cad.Pane.next?}
 

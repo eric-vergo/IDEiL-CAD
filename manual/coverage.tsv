@@ -34,6 +34,12 @@ command	quickOpen	quick-open
 command	outline	outline
 command	help	help-menu
 command	toggleComment	line-commands
+command	fold	folding
+command	unfold	folding
+command	toggleFold	folding
+command	foldAll	folding
+command	unfoldAll	folding
+command	toggleRows	folding
 command	duplicateLine	line-commands
 command	copyLineUp	line-commands
 command	indentLines	line-commands
@@ -122,6 +128,11 @@ command	cadIso	cad-view
 command	cadBack	cad-view
 command	cadLeft	cad-view
 command	cadBottom	cad-view
+command	cadLayout	cad-layout
+command	cadLeanText	cad-layout
+command	cadNewPart	cad-layout
+command	cadExportStep	cad-view
+command	cadRibbonMore	cad-view
 command	cadLoftKind	cad-lofts
 command	cadLoftSmooth	cad-lofts
 command	cadLoftStraight	cad-lofts
@@ -137,6 +148,9 @@ command	cadLoftUpperSquare	cad-lofts
 command	cadFit	cad-view
 command	cadRefresh	cad-view
 command	cadRevealSource	cad-select
+command	cadShowUpTo	cad-steps
+command	cadShowWhole	cad-steps
+command	cadSelectFeature	cad-steps
 command	cadRevealInView	cad-select
 command	cadClearSelection	cad-select
 command	cadSelectNext	cad-select
@@ -788,6 +802,7 @@ behaviour	A sketch checker theorem	marks
 behaviour	A numeric sketch preview	marks
 behaviour	`#sketch s` in a file	cad-sketch
 behaviour	Sketch mode of the CAD view	cad-sketch
+behaviour	The form of a CAD operation	cad-view
 behaviour	Rings over a CAD view	cad-rings
 behaviour	A file imports a library that comes with the app	arch-project
 behaviour	A project with its own copy of a library that comes with the app	arch-project
@@ -814,6 +829,7 @@ behaviour	`#cad` takes a loft	cad-lofts
 behaviour	`#cad` takes a closed term that is no solid	workspace-sets
 behaviour	A solid that leancad does not finish	marks-editor
 behaviour	The CAD view	cad-view
+behaviour	The rows of a part in the CAD layout	cad-layout
 behaviour	A CAD picture's frame agrees with its pixels	cad-view
 behaviour	The built-in engine refuses a file whose imports reach a project's own copy	cad-view
 behaviour	Where a solid has no bounds from `volumeWithin`	cad-late

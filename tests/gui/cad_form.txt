@@ -1,0 +1,85 @@
+# The form of a CAD operation over the CAD view (tests/gui/app-flows.sh flow cad-form): the form of a cylinder is typed
+# in, a wrong radius is refused with a sentence, the choice of the result opens its list and brings the field of the
+# feature, a click on the plate fills it, a middle drag turns the plate under the open form, Esc cancels; the form of a
+# difference takes a feature from the picture. With the document as rows the form is a block below the selected row;
+# it takes a click in the picture there too, and the room goes away with it. The document is never written.
+resize 1500 900 pt
+wait 800
+expect tab = PlateWithHoles.lean
+menu View CAD: Open CAD View to the Side
+expect kind = cad
+expect 240000 cad ~ stale=false
+expect 120000 cadtext ~ edges
+operation cylinder
+wait 600
+expect targets ~ form.ok
+expect cadtext !~ Selected
+shot cad_form_open.png
+key Tab
+key S-Tab
+mouse click @form.field:r
+key C-a
+type 0
+wait 300
+shot cad_form_wrong.png
+key C-a
+type 3/8
+wait 300
+mouse click @form.choice:result
+expect targets ~ form.option:result.cut
+shot cad_form_list.png
+mouse click @form.option:result.cut
+wait 300
+expect targets ~ form.pick:input
+mouse press @tile:editor by 170 -35
+mouse release @tile:editor by 170 -35
+wait 500
+expect targets ~ form.drop:input.0
+expect screen !~ external:
+shot cad_form_picked.png
+mouse press @tile:editor by 170 40 middle
+mouse drag @tile:editor by 230 -20 middle
+mouse release @tile:editor by 230 -20 middle
+wait 1500
+expect targets ~ form.ok
+shot cad_form_turned.png
+key Esc
+wait 300
+expect targets !~ form.ok
+operation difference
+wait 300
+expect targets ~ form.pick:other
+mouse press @tile:editor by 170 -35
+mouse release @tile:editor by 170 -35
+wait 300
+expect targets ~ form.drop:input.0
+expect screen !~ external:
+key Esc
+wait 300
+expect targets !~ form.ok
+mouse click @tile:editor2 by 300 300
+expect kind = text
+menu View Lean Text / Rows
+expect targets ~ row:plate
+mouse click @row:plate
+operation cylinder
+wait 400
+expect targets ~ form.ok
+shot cad_form_row.png
+mouse click @form.choice:result
+expect targets ~ form.option:result.cut
+mouse click @form.option:result.cut
+wait 300
+mouse press @tile:editor2 by 170 -35
+mouse release @tile:editor2 by 170 -35
+wait 400
+expect kind = cad
+expect targets ~ form.drop:input.0
+expect screen !~ external:
+shot cad_form_row_picked.png
+key Esc
+wait 300
+expect targets !~ form.ok
+shot cad_form_row_gone.png
+expect dirty = false
+quit

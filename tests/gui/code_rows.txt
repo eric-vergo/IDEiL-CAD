@@ -1,0 +1,38 @@
+# A Lean file as rows, and folded code (samples/PlateWithHoles.lean, copied): every row is closed at first,
+# a click on a header opens it, the code is edited in place, undo goes back, and the Lean text is the same document.
+resize 1200 900 pt
+wait 300
+expect tab = PlateWithHoles.lean
+menu View Lean Text / Rows
+expect screen ~ plate_holds_centre
+expect screen !~ decide +kernel
+shot rows_closed.png
+mouse click @row:plate
+expect line = def plate : Solid :=
+expect screen ~ cylinder (vec 1 1 (-1))
+expect screen !~ decide +kernel
+shot rows_one_open.png
+key End
+key Enter
+type -- a new line
+expect dirty = true
+expect screen ~ -- a new line
+mouse click @row:plate_holds_centre
+expect screen ~ decide +kernel
+shot rows_two_open.png
+mouse click @row:plate
+expect screen !~ cylinder (vec 1 1 (-1))
+key C-z
+key C-z
+key C-z
+expect dirty = false
+menu View Lean Text / Rows
+expect screen ~ import CadView
+expect screen ~ cylinder (vec 1 1 (-1))
+menu View Fold All
+shot folds_closed.png
+menu View Unfold All
+move @tile:editor by -451 -100
+wait 300
+shot folds_hover.png
+quit

@@ -119,6 +119,14 @@ def table : Array Binding := #[
   { key := .ctrl 't', cmd := .outline, label := "Ctrl-T", mac := some false },
   { key := .ctrl 'o', mods := sh, cmd := .outline, label := "Ctrl-Shift-O", gui := true },
   { key := .ctrl '/', cmd := .toggleComment, label := "Ctrl-/", scope := .editor },
+  { key := .char '[', mods := ca, cmd := .fold, label := "Ctrl-Alt-[", scope := .editor,
+    gui := true, mac := some true },
+  { key := .ctrl ']', mods := ca, cmd := .unfold, label := "Ctrl-Alt-]", scope := .editor,
+    gui := true, mac := some true },
+  { key := .char '[', mods := cs, cmd := .fold, label := "Ctrl-Shift-[", scope := .editor,
+    gui := true, mac := some false },
+  { key := .ctrl ']', mods := cs, cmd := .unfold, label := "Ctrl-Shift-]", scope := .editor,
+    gui := true, mac := some false },
   -- VS Code for Mac: Cmd-D adds the next match to the selection (IDEiL has no multiple
   -- cursors: no key there); Option-Shift-Down / Up copy the lines down / up
   { key := .ctrl 'd', cmd := .duplicateLine, label := "Ctrl-D", scope := .editor, mac :=
@@ -275,6 +283,10 @@ def chords : Array Binding := #[
   { key := .ctrl 'u', cmd := .toggleComment, label := "Ctrl-K Ctrl-U", scope := .editor, mac :=
     some false },
   { key := .ctrl 'f', cmd := .findInFiles, label := "Ctrl-K Ctrl-F", mac := some false },
+  { key := .ctrl 'l', cmd := .toggleFold, label := "Ctrl-K Ctrl-L", scope := .editor },
+  { key := .char '0', mods := ct, cmd := .foldAll, label := "Ctrl-K Ctrl-0", scope := .editor,
+    gui := true },
+  { key := .ctrl 'j', cmd := .unfoldAll, label := "Ctrl-K Ctrl-J", scope := .editor, gui := true },
   { key := .char 'v', cmd := .mdPreviewSide, label := "Ctrl-K V" },
   { key := .char '1', cmd := .focusGroup1, label := "Ctrl-K 1" },
   { key := .char '2', cmd := .focusGroup2, label := "Ctrl-K 2" },

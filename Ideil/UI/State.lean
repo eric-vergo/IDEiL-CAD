@@ -13,6 +13,7 @@ import Ideil.UI.State.Groups
 import Ideil.UI.State.TabCheck
 import Ideil.UI.State.TabStrip
 import Ideil.UI.State.Layout
+import Ideil.UI.State.Fold
 import Ideil.UI.State.Engine
 import Ideil.UI.State.Frame
 import Ideil.UI.State.Problems

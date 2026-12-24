@@ -260,17 +260,25 @@ calculates a solid only when its supervisor asks for it.
   which edge points are visible. A replacement worker can regenerate a scene and check the
   hash before classifying its points.
 
-Four more requests are about the source text of a solid:
+Five more requests are about the source text of a solid:
 {name}`Ideil.Engine.Protocol.Req.cadLinks` (which source text made each face of a scene),
 {name}`Ideil.Engine.Protocol.Req.cadSketch` (a sketch of the document),
-{name}`Ideil.Engine.Protocol.Req.cadDrag` (the numbers of a sketch while a point moves) and
+{name}`Ideil.Engine.Protocol.Req.cadDrag` (the numbers of a sketch while a point moves),
 {name}`Ideil.Engine.Protocol.Req.cadLoft` (the kinds that a loft can have, with the new text for
-each). {api}`Ideil.Engine.LinksAnswer`, {api}`Ideil.Engine.SketchAnswer` and
-{api}`Ideil.Engine.LoftAnswer` hold the answers.
+each) and {name}`Ideil.Engine.Protocol.Req.cadEdit` (the edits of the text that make, change,
+rename, delete or switch off a feature). {api}`Ideil.Engine.LinksAnswer`,
+{api}`Ideil.Engine.SketchAnswer`, {api}`Ideil.Engine.LoftAnswer` and
+{api}`Ideil.Engine.WriteAnswer` hold the answers.
+
+Two requests are about the steps of a part. {name}`Ideil.Engine.Protocol.Req.cadFeatures` lists the
+definitions that make a solid, and evaluates nothing.
+{name}`Ideil.Engine.Protocol.Req.cadState` asks whether leancad builds one of them.
+{api}`Ideil.Engine.FeatureAnswer` holds the answers. See {file}`docs/design/cad-features.md`.
 
 The worker gives an answer only for a version that its engine states as finished. It evaluates only
 the entry points of the cadview package that have the types that it expects, and only for a solid
-that a `#cad` of the document recorded. It writes a scene or a picture into the folder that the
+that a `#cad` of the document recorded, or for a definition of the document that passes each check
+of `#cad`. It writes a scene or a picture into the folder that the
 request names. The name of the file is the SHA-256 of its bytes.
 
 The worker cannot stop a calculation of leancad. Thus it does not limit its own work. Its supervisor
@@ -481,6 +489,19 @@ open ring, the sketch, the camera, the selection. The first layer that takes a p
 until the release. A part of the view that is not complete has the value `false` in
 {api}`Ideil.UI.CadReady`, and the palette does not show its commands.
 
+## A New Operation on Features
+%%%
+tag := "arch-cad-change-operation"
+%%%
+
+An operation is one entry in the table of {api}`Ideil.Core.CadOps`
+({name}`Ideil.Core.Cad.Ops.table`): its name, its icon, its group in the ribbon, the fields of its
+form with their checks, and the function of leancad that its text calls. The entry needs no code
+beside it. {name}`Ideil.Core.Cad.Op.make` turns the values of the form into names and texts
+({name}`Ideil.Core.Cad.Make`), and the writer in `cadview` (`CadView.Cad.Write`) turns these into
+edits. {name}`Ideil.UI.State.writeFeature` asks for them and
+{name}`Ideil.UI.State.featureEdits` puts them into the document.
+
 ## A New Request to the CAD Worker
 %%%
 tag := "arch-cad-change-request"
@@ -524,7 +545,7 @@ tag := "arch-cad-tests"
   of `#cad`, and `cadvalues` a smaller part. `cadhosts` compares the app, stock Lean and the private
   compiler. `cadscan` checks the rules of the scan by data alone, and each gate runs it. `cadworker`
   and `cadgeometry` check scenes, pictures, edits and trust. `cadlinks` checks the way from a face
-  to its source.
+  to its source, and `cadedits` the changes of features.
 * {file}`LeanTests/CadMesh.lean` compares triangles with solids whose measures are known.
   {file}`LeanTests/CadScene.lean` checks the format, and the fuzz targets try random files.
 * {file}`LeanTests/CadBridge.lean` compares the types that the engine writes out for the bridge to
@@ -554,11 +575,27 @@ that explains it. These are the modules of IDEiL:
   The permission of each command, and the start of the library in a worker.
 
 : {api}`Ideil.Engine.CadAnswer`, {api}`Ideil.Engine.LinksAnswer`,
-  {api}`Ideil.Engine.SketchAnswer`, {api}`Ideil.Engine.LoftAnswer`
+  {api}`Ideil.Engine.SketchAnswer`, {api}`Ideil.Engine.LoftAnswer`,
+  {api}`Ideil.Engine.FeatureAnswer`, {api}`Ideil.Engine.FeatureJson`,
+  {api}`Ideil.Engine.WriteAnswer`,
+  {api}`Ideil.Engine.StepAnswer`
 
   The answers of a CAD worker: the list of the solids of a document, and the scene and the picture
-  of one solid. The answers about the source text of a scene, about a sketch
-  and about the kinds of a loft.
+  of one solid. The answers about the source text of a scene, about a sketch,
+  about the kinds of a loft and about the features of a part. The edits that change the features,
+  and the STEP file of a solid.
+
+: {api}`Ideil.Core.CadFeature`, {api}`Ideil.Project.CadFeatures`, {api}`Ideil.UI.CadFeatures`,
+  {api}`Ideil.UI.RunCadFeatures`, {api}`Ideil.UI.RunCadTree`
+
+  The features of a part. The types that the worker and the view share. The check of an answer
+  against the text. The faces of a feature. The commands that show the part up to a feature. The
+  rows of the CAD layout, with the state of each feature, and the one selection of rows and picture.
+
+: {api}`Ideil.Core.CadOps`, {api}`Ideil.Core.CadWrite`, {api}`Ideil.UI.RunFeature`
+
+  The table of the operations that make features. The changes that can be asked for, and the checks
+  of the edits that come back. The way of a change from a command to one undo step of the document.
 
 : {api}`Ideil.Project.CadWorker`, {api}`Ideil.Project.CadScene`
 
@@ -580,6 +617,18 @@ that explains it. These are the modules of IDEiL:
   source text that made each face. The colors of the parts. The order of coarse and settled scenes.
   The marked faces over a picture of the CPU. The names of the parts in words.
 
+: {api}`Ideil.UI.Form.Basic`, {api}`Ideil.UI.Form.TextField`, {api}`Ideil.UI.Form.Geo`
+
+  The form of an operation as a value: its fields, their values and checks, the text of one field,
+  and the places of its parts. {file}`docs/design/form.md` has the rules.
+
+: {api}`Ideil.UI.FormHost`, {api}`Ideil.UI.FormPlace`, {api}`Ideil.UI.PxForm`,
+  {api}`Ideil.UI.RunForm`, {api}`Ideil.UI.FormOp`, {api}`Ideil.UI.FormAnswer`
+
+  The open form in the window: below a row of the document or over the picture, its painting, its
+  keys and picks, the form of an entry of the table of operations, and the place where its answer
+  arrives. A form writes nothing to the document.
+
 : {api}`Ideil.UI.CadLayer`, {api}`Ideil.UI.CadInput`, {api}`Ideil.UI.RunCadCamera`,
   {api}`Ideil.UI.RunCadSelect`, {api}`Ideil.UI.Ring`, {api}`Ideil.UI.RingSets`,
   {api}`Ideil.UI.RingIcons`, {api}`Ideil.UI.RunRing`
@@ -587,6 +636,13 @@ that explains it. These are the modules of IDEiL:
   The place of the pointer in a CAD view. The order of the layers that get it: a ring, a sketch, the
   camera, the selection. The layer that takes a press gets each event until the release. The camera,
   the selection and the rings as layers. The commands on each ring and their icons.
+
+: {api}`Ideil.UI.CadLayoutState`, {api}`Ideil.UI.State.CadLayout`, {api}`Ideil.UI.RunCadLayout`,
+  {api}`Ideil.UI.Ribbon`, {api}`Ideil.UI.PxRibbon`, {api}`Ideil.UI.RunCadExport`
+
+  The CAD layout: the text at the left, its picture at the right, and one row of commands above. The
+  ordinary window, which comes back when the layout is switched off. The table of the row, and its
+  drawing. A new part, and the export of a STEP file with the result of its check.
 
 : {api}`Ideil.UI.CadSketch`, {api}`Ideil.UI.CadSketchKind`, {api}`Ideil.UI.RunSketch`,
   {api}`Ideil.UI.SketchEdit`, {api}`Ideil.UI.SketchShape`, {api}`Ideil.UI.SketchBar`,

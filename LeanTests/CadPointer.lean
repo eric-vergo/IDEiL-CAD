@@ -196,7 +196,7 @@ def select (check : Check) (s : State) (m : Model) : IO Unit := do
   let some sc := (pane s).shownScene? | check "cad pointer: the scene is shown" false ""
   let sh := sc.scene
   let top := (planeTo sh ⟨0, 0, 1⟩).map Cad.Part.face
-  let wall (sh : Cad.Shape) (x : Nat) := (bore sh x).map Cad.Part.face
+  let wall (sh : Ideil.UI.Cad.Shape) (x : Nat) := (bore sh x).map Cad.Part.face
   let (onTop, inHole, beside) :=
       (seenAt s ⟨2, 1, 0.5⟩, seenAt s ⟨1, 1, 0.5⟩, seenAt s ⟨2, 2.6, 0.5⟩)
   let rim := seenAt s ⟨1.25, 1, 0.5⟩

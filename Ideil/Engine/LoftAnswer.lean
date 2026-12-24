@@ -49,11 +49,12 @@ def loftAt (eng : Engine) (doc : Doc) (version : Nat) (decl : Name) : IO Resp :=
   match ← elabAt eng doc version with
   | .error e => return .error e
   | .ok (r, _) =>
+    let env := envOf r decl
     match evalEntry (Environment → Options → Array (Option Elab.InfoTree) → Name →
-        BaseIO (Except String Found)) r.finalEnv `CadView.Cad.LoftKind.view loftType with
+        BaseIO (Except String Found)) env `CadView.Cad.LoftKind.view loftType with
     | .error e => return .error e
     | .ok f =>
-      match ← f r.finalEnv {} (r.commands.map (·.tree?)) decl with
+      match ← f env {} (r.commands.map (·.tree?)) decl with
       | .error e => return .error e
       | .ok (call, a, b, oldText, choices) =>
         if choices.size > maxLoftChoices then return .error "the loft has too many choices"

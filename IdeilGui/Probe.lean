@@ -2,6 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
+import Ideil.UI.RunCadTree
 import Ideil.UI.State.Groups
 import Ideil.UI.State.Layout
 import Ideil.UI.State.Access
@@ -342,6 +343,36 @@ def value (s : State) (scr : Screen) (key : String) : String :=
       if info.source.isNone || ls.size == 0 then "none"
       else " / ".intercalate (ls.standing ++ ls.source).toList
     | _ => "none"
+  -- the CAD layout: the widths of its columns in points, and the entries of its ribbon
+  | ["cadlayout"] =>
+    if !s.cadLayout.on then "off" else
+    let l := layout s
+    let (shown, rest) := PxRibbon.row s l
+    s!"on text={s.cadLayout.widthPt} leantext={b2s s.cadLayout.leanText} \
+      ribbon={(l.px.map (·.ribbon.w)).getD 0} \
+      infoview={b2s (!l.infoview.isEmpty)} shown={shown.size} more={rest.size}"
+  | ["cadrows"] =>  -- the rows of the text column on screen, the selected one marked
+    let t := if s.cur.kind == .text then s else s.swapped
+    " / ".intercalate ((t.rowsShown t.editorRows).map fun v =>
+      let marks := (if v.ticked then " ✓✓" else "") ++ (if v.row.isOpen then " (open)" else "")
+      s!"{if v.selected then "*" else ""}{v.header.name}{marks}: {v.header.detail} | \
+        {v.header.state}").toList
+  | ["cadparts"] =>  -- what the view knows of the features, and the requests that failed
+    match s.allDocs.find? (·.kind.isCad) with
+    | none => "none"
+    | some d =>
+      let p := d.cad
+      let states := p.parts.states.map fun k => s!"{k.decl}={k.built.word}"
+      let failed := p.failed.map fun (_, why) => why
+      s!"v{p.version} features={(p.parts.of? p.version).map (·.features.size)} {states} \
+        failed: {failed} next: {repr p.next?} asked: {p.asking}"
+  | ["cadlit"] =>  -- the feature whose faces are selected in the picture
+    match s.allDocs.find? (·.kind.isCad) with
+    | none => "none"
+    | some d =>
+      let src := d.kind.cadSrc?.getD ""
+      let f? := do (← s.cadFeaturesNow? src).features[← s.cadFeatureOfSelection? src]?
+      s!"{(f?.map (·.name)).getD "none"} faces={d.cad.sel.picked.size}"
   | ["infoview"] => b2s s.prefs.infoview
   | ["prefs"] => reprStr s.prefs
   | ["pinned"] => b2s s.infoState.pinned.isSome

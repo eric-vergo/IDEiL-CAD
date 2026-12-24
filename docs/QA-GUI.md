@@ -531,6 +531,8 @@ move @<target> [by <dx> <dy>] pointer motion (hover; also what the pointer-shape
 menu <Menu> <Item>           a menu-bar item by its titles (`IdeilGui.Menu.menus`), e.g.
                              `menu View Command Palette…`: the event the macOS menu bar sends for a
                              mouse choice (`AppMsg.command`); unknown or native items are a parse error
+operation <id>               the form of an operation of the CAD table (`Cad.Ops.table`), e.g.
+                             `operation cylinder`, for the document of the active tab
 ndof <name>                  offer tests/fixtures/ndof/<name>.txt to the next controller poll
                              (up to 32 letters or hyphens in the name, 65 inputs in the batch)
 resize <cols> <rows>         resize the window to that many cells (at the current cell size); the

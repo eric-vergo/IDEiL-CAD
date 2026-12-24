@@ -102,6 +102,12 @@ def face (c : Command) : String × String :=
   | .cadLoftKind => ("list-unordered", "All Kinds of Loft")
   | .undo => ("discard", "Undo")
   | .redo => ("redo", "Redo")
+  | .toggleInfoview => ("pane-infoview", "Infoview")
+  | .cadLayout => ("pane-cad-layout", "CAD Layout")
+  | .cadLeanText => ("pane-lean-text", "Lean Text")
+  | .cadNewPart => ("part-new", "New Part")
+  | .cadExportStep => ("part-export", "Export STEP")
+  | .cadRibbonMore => ("ellipsis", "More")
   | c => ("circle-large", ((c.title.splitOn ": ").getLastD c.title))
 
 /-- The place of a ring with the command `c`. -/

@@ -2,6 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
+import Ideil.UI.FormHost
 import Ideil.UI.Scrollbar
 import Ideil.UI.View.StatusBar
 import Ideil.UI.View.Editor
@@ -241,6 +242,7 @@ shown, the find widget does not have the focus, and the active tab shows text wi
 composition shown in the line (`Composition.beforeShown`). -/
 def State.editorTakesText (s : State) : Bool :=
   s.mode != .help && s.overlay.isNone && s.focus == .editor && !(s.find?.any (·.focused)) &&
+    !s.formHasKeys &&
     s.cur.kind.hasTextCaret
 
 /-- The cells of `render` (`s` already has `cols`/`rows`). -/
