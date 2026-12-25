@@ -167,7 +167,7 @@ private def boxQ : Option Box → Expr
     mkApp2 (mkConst ``Option.some [0]) (mkConst ``Box) q
 
 private def noteQ (note : LeanKernel.Note) : Expr :=
-  let ⟨mark, tags, sides, named, remarks⟩ := note
+  let ⟨mark, tags, sides, named, remarks, whole⟩ := note
   let m := match mark with
     | .exact => mkConst ``Exactness.exact
     | .rounded => mkConst ``Exactness.rounded
@@ -176,9 +176,9 @@ private def noteQ (note : LeanKernel.Note) : Expr :=
   let names := listQ string mkStrLit
   let surf := mkConst ``Surf
   let many := mkApp (mkConst ``List [0]) string
-  mkApp5 (mkConst ``LeanKernel.Note.mk) m (names tags)
+  mkApp6 (mkConst ``LeanKernel.Note.mk) m (names tags)
     (listQ (prodQ surf many) (fun (s, l) => pairQ surf many (surfQ s) (names l)) sides)
-    (boolQ named) (names remarks)
+    (boolQ named) (names remarks) (boolQ whole)
 
 private def solidQ : Solid → Expr
   | .prim ss box =>

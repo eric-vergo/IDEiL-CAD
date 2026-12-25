@@ -431,7 +431,7 @@ private def formClick (s : State) (a : Cad.At) (what : Form.PickKind) : State :=
       match (writtenName p (p.pick.getD .anonymous)).bind (pickedOf sc · what part) with
       | .ok q =>
         -- (a name of a face can have more in front of its side than the feature: `split1.up.s2`)
-        let named := if what != .feature then none else
+        let named := if !(what matches .feature) then none else
           (p.parts.list?).bind fun fs => featureWithin? fs q.label
         s.formPicked a.src (named.elim q (Form.named what ·))
       | .error why => s.formNote why
