@@ -355,7 +355,6 @@ selection. Coordinates refer to the input buffer even if adjacent lines are iden
 it changes nothing (`atCaret`), and it does not replace selected rows. -/
 def editText (s : State) (f : Buffer → Buffer) (kind : EditKind := .other)
     (inserted : Separators := .uniform .lf 0) : State × Array Cmd := s.atCaret fun s =>
-  if s.picksRows && !s.readOnly then s.say s.headerText else
   let (a, c) := s.selection?.getD (s.buf.cur, s.buf.cur)
   let x := s.cur.layout
   let cuts := if a.line == c.line && inserted.size == 0 then [] else
@@ -433,12 +432,12 @@ def deleteSelected (s : State) (a c : Pos) : State × Array Cmd :=
   | none => (s.stand, cs)
 
 /-- Backspace or Delete, or a deletion `f` of another command. It deletes the selection when there
-is one. From a header it changes nothing (`atCaret`). -/
+is one, also the rows selected from a header. Else it changes nothing from a header (`atCaret`). -/
 def editDelete (s : State) (f : Buffer → Buffer) (kind : EditKind := .deleting) :
-    State × Array Cmd := s.atCaret fun s =>
+    State × Array Cmd :=
   match s.selection? with
   | some (a, c) => s.deleteSelected a c
-  | none => s.edit f kind
+  | none => s.atCaret (·.edit f kind)
 
 /-- `s` after a movement from the header of a row in `before`: the keyboard is with the header of
 the row where the caret came, or of the row beside when it came to another line of its own row. -/

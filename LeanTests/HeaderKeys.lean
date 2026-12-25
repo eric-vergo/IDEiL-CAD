@@ -228,7 +228,8 @@ def random (check : Check) (seed : UInt64) (runs steps : Nat) : IO Unit := do
             bad := bad.push s!"run {run}: a click is not at the header: {said}"; break
           if twice == 0 then s := (keys s [.enter]).1
         continue
-      let picks := before.picksRows && (ev matches .key .delete _ | .key .backspace _)
+      let picks := before.picksRows && (ev matches .key .delete _ | .key .backspace _ |
+        .app (.command .deleteWordLeft) | .app (.command .deleteWordRight))
       s := (evs s [ev]).1
       if undoing.isSome || !before.onHeader || picks then
         -- the plain tab has the same caret and selection

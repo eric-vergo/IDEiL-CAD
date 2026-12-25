@@ -140,6 +140,16 @@ def failures (env : Environment) : IO (Array String) := do
     modify fun w => { w with st := w.st.setAllRows false }
     clickRow "rim"
     check "a click opens its row at once" ((← selected) == ("rim", true))
+    -- the keys in the picture are for the selected row, whose faces are selected
+    rest
+    modify fun w => { w with st := w.st.swapped }
+    send (.key (.fn 2))
+    check "F2 in the picture is about the selected row" ((← get).st.cur.kind.isCad &&
+      match (← get).st.overlay with
+      | some (.quickPick q) => q.query == "rim"
+      | _ => false)
+    modify fun w => { w with st := { w.st with overlay := none } }
+    onText
     clickRow "rim"
     check "and another click closes it" ((← selected) == ("rim", false))
     -- a dimension, by a double click on the row
@@ -181,18 +191,6 @@ def failures (env : Environment) : IO (Array String) := do
     check "the form of another row is in that row" (s.blockRow?.any fun i =>
       (s.cur.fold.rows[i]?.map (·.key)) == some "base")
     press "form.cancel"
-    -- the keys in the picture are for the selected row, whose faces are selected
-    clickRow "knob"
-    rest
-    modify fun w => { w with st := w.st.swapped }
-    send (.key (.fn 2))
-    check "F2 in the picture is about the selected row" ((← get).st.cur.kind.isCad &&
-      match (← get).st.overlay with
-      | some (.quickPick q) => q.query == "knob"
-      | _ => false)
-    modify fun w => { w with st := { w.st with overlay := none } }
-    onText
-    clickRow "knob"
     clickRow "base"
     modify fun w => { w with st := { w.st with pickAccepted? := some "plate" } }
     command .cadFeatureRename

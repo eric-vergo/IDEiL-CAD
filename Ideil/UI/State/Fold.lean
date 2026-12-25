@@ -220,10 +220,10 @@ def headerText (s : State) : String :=
   s!"{what} is selected, not its code: Enter goes into the code"
 
 /-- `f` on `s`, for a command that changes the text at the caret. While the keyboard is with a
-header it changes nothing and says so (`headerText`). With a selection, the command works on the
-selection, whose rows are marked. -/
+header, or rows are selected from there, it changes nothing and says so (`headerText`). With a
+selection that began in the code, the command works on the selection, whose rows are marked. -/
 def atCaret (s : State) (f : State → State × Array Cmd) : State × Array Cmd :=
-  if !s.readOnly && s.atHeader then s.say s.headerText else f s
+  if !s.readOnly && s.onHeader then s.say s.headerText else f s
 
 /-- The words about closed rows that the selection has and that are not all on screen, or `""`.
 What a key would change must be visible: the rows on screen have a mark, and these words count the
