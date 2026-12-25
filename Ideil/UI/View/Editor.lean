@@ -809,14 +809,14 @@ def drawCad (scr : Screen) (s : State) (l : Layout) : Screen := Id.run do
     scr := scr.putStr (pr.y + pr.h / 2) (x0 + (w - min w t.length) / 2) t { th.dim with bg } w
   if a.h ≥ RunCad.topRows p + RunCad.infoRows p then
     let y := a.y + a.h - RunCad.infoRows p
-    let warn := p.outOfDate || p.restricted.isSome ||
-      !(RunCad.missingText (s.cadDrawn p)).isEmpty
+    let warn := p.outOfDate || p.restricted.isSome
     let lines := match s.trialShown? p with
       | some r => RunCadPreview.infoLines p r w
       | none => RunCad.infoLines p w
     for ((t, k), i) in lines.zipIdx do
       let st := if k == 1 then
           (if warn then { (th.diag .warning) with bg } else { th.editor with bg })
+        else if k == 4 then { (th.diag .warning) with bg }
         else { th.dim with bg }
       scr := scr.putStr (y + i) x0 t st w
   return scr

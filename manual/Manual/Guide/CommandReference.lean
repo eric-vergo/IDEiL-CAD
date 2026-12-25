@@ -1527,10 +1527,65 @@ tag := "commands-other"
   * App
   * Terminal
   * See
+* * {cmd}[Sketch: Draw Arc through Three Points]
+  * —
+  * —
+  * app only
+  * —
+* * {cmd}[Sketch: Draw Rectangle]
+  * —
+  * —
+  * app only
+  * —
+* * {cmd}[Sketch: Take Edge of the Part]
+  * —
+  * —
+  * app only
+  * —
+* * {cmd}[Sketch: Mark or Unmark as Construction]
+  * —
+  * —
+  * app only
+  * —
+* * {cmd}[Sketch: Change Plane…]
+  * —
+  * —
+  * app only
+  * —
+* * {cmd}[Sketch: Finish Sketch]
+  * —
+  * —
+  * app only
+  * —
 * * {cmd}[Help: Verify This Build]
   * {menu}[Help ▸ Verify This Build]
   * —
   * —
+  * —
+* * {cmd}[Part: Sketch…]
+  * {menu}[Part ▸ Sketch…]
+  * —
+  * app only
+  * —
+* * {cmd}[Part: Thread…]
+  * {menu}[Part ▸ Thread…]
+  * —
+  * app only
+  * —
+* * {cmd}[Part: Pipe…]
+  * {menu}[Part ▸ Pipe…]
+  * —
+  * app only
+  * —
+* * {cmd}[Part: Smooth outline…]
+  * {menu}[Part ▸ Smooth outline…]
+  * —
+  * app only
+  * —
+* * {cmd}[Part: Smooth outline turned…]
+  * {menu}[Part ▸ Smooth outline turned…]
+  * —
+  * app only
   * —
 * * {cmd}[Part: Extrude…]
   * {menu}[Part ▸ Extrude…]
@@ -1800,6 +1855,7 @@ menu of the terminal has the same menus and entries, without the app-only entrie
   * {menu}[Cone…]: {cmd}[Part: Cone…]
   * {menu}[Ball…]: {cmd}[Part: Ball…]
   * {menu}[Ring…]: {cmd}[Part: Ring…]
+  * {menu}[Sketch…]: {cmd}[Part: Sketch…]
   * {menu}[Extrude…]: {cmd}[Part: Extrude…]
   * {menu}[Revolve…]: {cmd}[Part: Revolve…]
   * {menu}[Join…]: {cmd}[Part: Join…]
@@ -1824,6 +1880,10 @@ menu of the terminal has the same menus and entries, without the app-only entrie
   * {menu}[Bodies in a Circle…]: {cmd}[Part: Bodies in a Circle…]
   * {menu}[Copy Bodies in Rows…]: {cmd}[Part: Copy Bodies in Rows…]
   * {menu}[Copy Bodies in a Circle…]: {cmd}[Part: Copy Bodies in a Circle…]
+  * {menu}[Thread…]: {cmd}[Part: Thread…]
+  * {menu}[Pipe…]: {cmd}[Part: Pipe…]
+  * {menu}[Smooth outline…]: {cmd}[Part: Smooth outline…]
+  * {menu}[Smooth outline turned…]: {cmd}[Part: Smooth outline turned…]
   * {menu}[Edit Feature…]: {cmd}[Part: Edit Feature…]
   * {menu}[Rename Feature…]: {cmd}[Part: Rename Feature…]
   * {menu}[Suppress or Unsuppress Feature]: {cmd}[Part: Suppress or Unsuppress Feature]

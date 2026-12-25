@@ -150,12 +150,13 @@ def failures (env : Environment) : IO (Array String) := do
     let s := (← get).st
     check "the form is as wide as its card" ((s.formPlace?).any fun p =>
       (PxTargets.targets s).any fun (n, r) => n == "row:base" && p.w + 12 == r.w)
-    let some (id, _) := (← form).values.find? fun (_, v) => (v matches .vector _)
-      | throw (IO.userError "no point in the form")
-    fill id (.vector #["50", "20", "10"])
+    fill "hi" (.vector #["50", "20", "10"])
     ok
     check "OK changes the one dimension" (has (← text) "50" && (← text) != texts.back! &&
       (← selected) == ("base", false))
+    let p ← pane
+    check "a part that has grown is whole in the picture" ((p.shownScene?).any fun sc =>
+      sc.version == p.version && sc.scene.box.hi.x == 50 && p.camera.shows sc.scene.box)
     texts := texts.push (← text)
     -- a new name, by the key of the closed row
     send (.key (.fn 2))

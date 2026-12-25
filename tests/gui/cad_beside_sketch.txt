@@ -12,13 +12,13 @@ expect kind = cad
 expect 240000 cadtext ~ 3 degrees of freedom left
 expect 240000 engine ~ idle
 expect beside ~ degrees of freedom
-mouse press @tile:editor by -92 -206
+mouse press @sketch.at:C
 wait 100
-mouse drag @tile:editor by -62 -176
+mouse drag @sketch.origin by 128 -266
 wait 200
-mouse drag @tile:editor by -35 -149
+mouse drag @sketch.origin by 148 -246
 expect 20000 cadtext ~ Approximate while a point is dragged
-mouse release @tile:editor by -35 -149
+mouse release @sketch.origin by 148 -246
 expect 60000 cadtext !~ while a point is dragged
 expect 60000 cad ~ stale=false
 expect screen ~ place c 1.5

@@ -48,7 +48,11 @@ tag := "api-Ideil.UI.RunSketch-defs"
 
 {apiDecl Ideil.UI.State.sketchDragBack}
 
+{apiDecl Ideil.UI.State.sketchKeep}
+
 {apiDecl Ideil.UI.State.sketchFollow}
+
+{apiDecl Ideil.UI.State.sketchTake}
 
 {apiDecl Ideil.UI.State.sketchMouse}
 
@@ -63,6 +67,12 @@ tag := "api-Ideil.UI.RunSketch-defs"
 {apiDecl Ideil.UI.State.sketchShown}
 
 {apiDecl Ideil.UI.State.sketchMode}
+
+{apiDecl Ideil.UI.State.sketchTool}
+
+{apiDecl Ideil.UI.State.sketchMark}
+
+{apiDecl Ideil.UI.State.sketchFinish}
 
 {apiDecl Ideil.UI.RunSketch.handle}
 

@@ -250,7 +250,7 @@ how to begin a part. The first solids stand as buttons between the two lines
 (`Ideil.UI.PxBegin`). Empty in every other case. -/
 def beginLines (p : Cad.Pane) : Array String :=
   if p.restricted.isSome || p.srcGone || p.dueAt.isSome || p.listed != some p.version ||
-      !p.solids.isEmpty then #[] else
+      !p.solids.isEmpty || p.picksSketch then #[] else
   #["This part has no solid yet. Begin with one of these:",
     "The ribbon has them too, and Lean Text shows the file."]
 
@@ -339,10 +339,12 @@ def plainly (p : Cad.Pane) : Bool :=
 
 /-- What the view says when a face of the solid shown has no triangles, so that the picture has a
 hole where the solid has none. It is empty when every face is drawn, and for a scene of edges alone,
-of which the status speaks. -/
+of which the status speaks. The faces of a hidden body are not counted. -/
 def missingText (p : Cad.Pane) : String :=
-  let faces := (p.meshScene?.map (·.scene.faces)).getD #[]
-  let names := (faces.filter (·.triCount == 0)).map fun f =>
+  let shape := (p.meshScene?.map (·.scene)).getD {}
+  let missing := shape.faces.filter fun f =>
+    f.triCount == 0 && (shape.bodies[f.body]?).all (·.visible)
+  let names := missing.map fun f =>
     if f.tags.isEmpty then f.kindText else f.nameText
   match names.toList with
   | [] => ""
@@ -360,7 +362,7 @@ def layoutTexts (p : Cad.Pane) : Array (String × Nat) :=
   let quiet := (failedWords p).isEmpty && p.shownScene?.all (·.scene.deviation > 0)
   let worker := if quiet then none else workerText? p
   let missing := missingText p
-  #[(shortLabel p, 0)] ++ (if missing.isEmpty then #[] else #[(missing, 1)]) ++
+  #[(shortLabel p, 0)] ++ (if missing.isEmpty then #[] else #[(missing, 4)]) ++
     (if plainly p then #[] else #[(statusText p, 1)]) ++
     (worker.map (·, 2)).toArray
 
@@ -380,7 +382,7 @@ def wrapLines (p : Cad.Pane) (texts : Array (String × Nat)) (w : Nat) : Array (
   for (t, k) in texts do
     let ls := QuickPickState.wrapWords w t
     let ls := ls.map fun l => if l.length ≤ w then l else (l.take w).copy
-    let rowsEach := if k == 3 then extra else if p.inLayout && k != 1 then 1 else rowsEach
+    let rowsEach := if k == 3 then extra else if p.inLayout && k != 1 && k != 4 then 1 else rowsEach
     let shown := ls.extract 0 rowsEach
     let shown := if ls.size ≤ rowsEach then shown else
       shown.modify (rowsEach - 1) fun l => (l.take (w - 1)).copy ++ "…"
@@ -392,12 +394,12 @@ def wrapLines (p : Cad.Pane) (texts : Array (String × Nat)) (w : Nat) : Array (
     else out.extract 0 (infoRows p)
 
 /-- What the info rows of a view `w` columns wide hold, each line with its kind (0: the view's
-label, 1: status or controller, 2: the worker's words). Each text wraps to `w` columns in at
-most `rowsEach` rows, plus `deviceRows` for the controller. Longer texts end in `…`. The
-label comes first, so the worker's words can never stand in its place. -/
+label, 1: status or controller, 2: the worker's words, 4: the faces that the picture lacks). Each
+text wraps to `w` columns in at most `rowsEach` rows, plus `deviceRows` for the controller. Longer
+texts end in `…`. The label comes first, so the worker's words can never stand in its place. -/
 def infoLines (p : Cad.Pane) (w : Nat) : Array (String × Nat) :=
   let texts := (if p.inLayout then layoutTexts p else
-      #[(labelText p, 0)] ++ (if (missingText p).isEmpty then #[] else #[(missingText p, 1)]) ++
+      #[(labelText p, 0)] ++ (if (missingText p).isEmpty then #[] else #[(missingText p, 4)]) ++
         #[(statusText p, 1)] ++ ((workerText? p).map (·, 2)).toArray) ++
     (if deviceRows p == 0 then #[] else #[(p.controller.text, 3)])
   wrapLines p texts w
@@ -551,7 +553,7 @@ def refreshCadGroup (s : State) : State := Id.run do
         { p with version := p.version + 1, text := tabText sd, readAt := sd.doc.readAt,
                  -- (trust is asked again for a text from another place)
                  restricted := if p.readAt == sd.doc.readAt then p.restricted else none,
-                 srcGen := some gen, dueAt := none, dueGen := none, failed := #[] }
+                 srcGen := some gen, dueAt := none, dueGen := none, failed := #[] }.ofAbove
       else { p with dueAt := some due, dueGen := some gen }
     s := { s with docs := s.docs.set! i { d with cad := p } }
   return s
@@ -576,11 +578,12 @@ def cadListedMsg (s : State) (src : System.FilePath) (sid n version : Nat)
     RunCad.picked { p with solids, listed := some version }
 
 /-- A scene of the document at `version` (`AppMsg.cadSceneRead`). The first scene of the solid
-shown fits the camera to its box. -/
+shown fits the camera to its box. In the CAD layout a later one does too when it has grown out of
+the picture, unless the user has moved the camera. -/
 def cadSceneMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl : Lean.Name)
     (msg : Cad.SceneMsg) : State × Array Cmd :=
   s.cadAnswer src sid n fun p =>
-    if version != p.version || p.pick != some decl then p else
+    if version != p.version || p.sceneOf? != some decl then p else
     let sc := msg.scene.hiding p.hidden
     let id := p.scenes + 1
     -- a finer scene of the same text has the same parts at the same places, once all bodies are
@@ -594,7 +597,16 @@ def cadSceneMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl 
     let p := { p with
       scene := some { id, version, decl, scene := sc, divisions := msg.divisions }, scenes := id,
       load, links, sel := p.sel.follow sc links finer }
-    let p := if !p.fitted && p.pick == some decl then
+    -- a part of the CAD layout that a change made too large, while the camera is not the user's
+    let outgrown := p.inLayout && !p.manualFrame && sc.coming == 0 && !p.camera.shows sc.box
+    let p := if p.picksSketch then
+        -- (a sketch without a size is seen with the part behind it)
+        let first := p.sketch.behind?.isNone && !p.manualFrame
+        let p := { p with sketch := { p.sketch with behind? := some p.sketch.above } }
+        match p.sketch.data? with
+        | some d => if first then { p with camera := p.cameraAt d, fitted := true } else p
+        | none => p
+      else if !p.fitted || outgrown then
         { p with camera := p.camera.fit sc.box, fitted := true, manualFrame := false } else p
     p.refreshOverlay
 
@@ -634,7 +646,9 @@ def cadSketchedMsg (s : State) (src : System.FilePath) (sid n : Nat) (d : Cad.Sk
     State × Array Cmd :=
   s.cadAnswer src sid n fun p =>
     if d.version != p.version || p.pick != some d.decl || !p.picksSketch then p else
-    { p with sketch := { p.sketch with data? := some d } }
+    -- (a sketch whose plane is another one is seen square again)
+    let moved := p.sketch.data?.any fun o => o.decl == d.decl && o.frame != d.frame
+    { p with sketch := { p.sketch with data? := some d }, fitted := p.fitted && !moved }
 
 /-- The numbers after a move of the dragged sketch point (`AppMsg.cadDragged`): taken when they are
 of the sketch shown, newer than the last ones, and as many as it has. -/

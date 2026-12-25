@@ -97,7 +97,8 @@ entities or 4096 constraints or choices.
 ## The planner
 
 The planner is greedy over loci. A point is placed when two loci through it are known: a line (a
-placed point and a known direction), a line at a distance from a known line, a circle (a placed
+placed point and a known direction), a line at a distance from a known line or, for an end of a line
+of known direction, from a placed point, a circle (a placed
 centre and a known radius or distance), or a Thales circle (two placed points seen at a right
 angle). Directions are found by a fixpoint over horizontal, vertical, parallel, perpendicular and
 angle constraints, keyed symbolically (`DirKey`: a base and an angle in degrees), so two loci
@@ -284,7 +285,11 @@ offers no edit.
 Each command leaves a record in the environment, as `#cad` does. IDEiL's CAD worker sets
 `sketch.evaluate` to false, so the command only records, and evaluates a sketch when a view asks
 (`Ideil.Engine.SketchAnswer`), through `SketchView.View`: `sketches` lists the records, `data` gives one
-sketch with its states, its numbers, its outlines and the ranges of its statements as JSON, and `drag` gives the
+sketch with its states, its numbers, its plane, its outlines, its open chains and the ranges of its
+statements as JSON, with the choices that keep the drawing where the constraints leave several
+positions (`SketchView.keep`): the view writes them after a dimension typed in it, and never after
+text that the user wrote. `defined` gives the same for a definition of type `Sketch` that no command shows,
+`state` says in a word whether it is fully defined, free or in conflict, and `drag` gives the
 function of a move. The numbers of `data` are the exact solution's when there is one
 (`Numeric.drawing`), and else a fit, which the answer marks as not exact. The view fills the places in
 an odd number of outlines, and draws construction in dashes. During a drag the worker keeps
@@ -325,8 +330,22 @@ A sketch lies in a plane, given as leancad's frame of a flat face (`LeanKernel.F
 and three exact unit vectors, right-handed). The point `(x, y)` of the sketch is at `o + x i + y j`,
 and `k = i × j` is the normal. `.xy`, `.xz` and `.yz` have the first axis to the right and the second
 up, so the normal of `.xz` is against y. `.offset f d` moves a plane along its normal, `.turned f n`
-turns the drawing by quarter turns, and `s.faceFrame (.face "slab.top")` is the plane of a face. Extrude,
-revolve and the cutting surfaces take the plane in the same way, as `(plane := …)`.
+turns the drawing by quarter turns, and `s.faceFrame (.face "slab.top")` is the plane of a face.
+
+The sketch itself says where it lies: `sketch (plane := .offset .xz 3) do …`. A plane
+(`Sketch.Plane`) is one of the three, a frame, `.face part pick` for a flat face of a solid found by
+name, or one of these moved (`.offset p d`) and turned (`.turned p n`). It is found when it is needed,
+so a sketch on a face follows the part: its origin is the point of the face's plane that is nearest to
+the origin of space, its first axis is level (along x on a face that looks up or down), and the normal
+goes out of the solid. Extrude, revolve and the cutting surfaces take the plane of the sketch, unless
+`(plane := …)` gives them another one.
+
+In a sketch on a face, `edgeOf "e" (.edge "slab.top" "slab.left")` takes a straight edge of the part:
+two fixed points and a construction line, `e.start`, `e.stop` and `e.line`. `circleOf "c" pick` takes a
+circle that is seen as one from the front, `c.centre` and `c.round`. Their numbers are those of the
+part each time the sketch is evaluated. A pick that finds no edge or several, an edge that is not
+straight, and a circle that lies askew are refused with the reason. Where the part is not exact,
+the sketch and what is made of it carry the part's mark.
 
 - `s.extrude lo hi` is between two heights over the plane, in either order and on either side.
 - `s.revolve axis degrees` turns about `.x` or `.y` of the sketch or about `.line "name"`, a segment or

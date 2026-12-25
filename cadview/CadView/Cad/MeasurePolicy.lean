@@ -60,7 +60,8 @@ def Failure.words : Failure → String
   | .checking => "Lean still checks that the recipe is the value of the term. When that has ended, \
       this message changes by itself."
   | .split => "leancad finds the boundary of a body to tell whether a split goes through it. \
-      Lean's kernel does not work that out, so it is not confirmed that these recipes are the bodies of \
+      Lean's kernel does not work that out, so it is not confirmed that these recipes are the \
+      bodies of \
       this part."
   | .reply => "The CAD command did not receive a complete, comparable report for these inputs."
 

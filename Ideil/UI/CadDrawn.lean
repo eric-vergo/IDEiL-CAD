@@ -53,7 +53,7 @@ the kinds of `RunCad.infoLines`. -/
 def infoLines (p : Cad.Pane) (r : Cad.Tried) (w : Nat) : Array (String × Nat) :=
   let missing := RunCad.missingText (drawn p r)
   RunCad.wrapLines p (#[(if p.inLayout then shortLabel else labelText, 0)] ++
-    (if missing.isEmpty then #[] else #[(missing, 1)]) ++ #[(statusText r, 1)] ++
+    (if missing.isEmpty then #[] else #[(missing, 4)]) ++ #[(statusText r, 1)] ++
     if RunCad.deviceRows p == 0 then #[] else #[(p.controller.text, 3)]) w
 
 end RunCadPreview

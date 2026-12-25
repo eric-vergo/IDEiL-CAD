@@ -91,6 +91,8 @@ tag := "api-Ideil.UI.RunCad-defs"
 
 {apiDecl Ideil.UI.RunCad.changeDroppedText}
 
+{apiDecl Ideil.UI.RunCad.lostLead}
+
 {apiDecl Ideil.UI.RunCad.staleLead}
 
 {apiDecl Ideil.UI.RunCad.staleFailedLead}
@@ -116,6 +118,8 @@ tag := "api-Ideil.UI.RunCad-defs"
 {apiDecl Ideil.UI.RunCad.layoutTexts}
 
 {apiDecl Ideil.UI.RunCad.noteTip}
+
+{apiDecl Ideil.UI.RunCad.wrapLines}
 
 {apiDecl Ideil.UI.RunCad.infoLines}
 

@@ -215,12 +215,13 @@ def SketchData.locked? (d : SketchData) : Option String :=
   some "This sketch is not a sketch do block of this file with one statement on each line, so it \
     can be looked at here and not changed"
 
-private def change (r : (Nat × Nat) × (Nat × Nat)) (newText : String) : UITextEdit :=
+/-- The change that writes `t` at the range `r`. -/
+def change (r : (Nat × Nat) × (Nat × Nat)) (newText : String) : UITextEdit :=
   { start := ⟨r.1.1, r.1.2⟩, stop := ⟨r.2.1, r.2.2⟩, newText }
 
 /-- New lines before the line `line`, each with the indentation `col`. Past the last line they go
 to its end. -/
-private def newLines (lines : Array String) (line col : Nat) (texts : Array String) :
+def newLines (lines : Array String) (line col : Nat) (texts : Array String) :
     Gesture :=
   if texts.isEmpty then #[] else
   let pad := String.ofList (List.replicate col ' ')
@@ -233,8 +234,15 @@ private def newLines (lines : Array String) (line col : Nat) (texts : Array Stri
     #[{ start := p, stop := p, newText := texts.foldl (fun s t => s ++ "\n" ++ pad ++ t) "" }]
 
 /-- The words of the document, which no new name may be. -/
-private def wordsOf (lines : Array String) : List String :=
+def wordsOf (lines : Array String) : List String :=
   lines.toList.flatMap codeWords
+
+/-- The field that the entity `e` is of the value of `edgeOf` or `circleOf`, which adds it. -/
+def SketchEntity.takenField (e : SketchEntity) : String :=
+  match e.kind with
+  | .point => (e.name.splitOn ".").getLastD ""
+  | .circle => "round"
+  | _ => "line"
 
 /-- The variable of the entity `i`, with the change that names it when its statement is
 `let _ ← …`. -/
@@ -248,20 +256,27 @@ private def nameOf (d : SketchData) (lines : Array String) (words : List String)
   let rest := (((lines.getD l "").toList.drop c).dropWhile (· == ' '))
   unless rest.take 5 == "let _".toList && !(rest[5]?.any continuesName) do throw nameless
   let at_ := c + (((lines.getD l "").toList.drop c).takeWhile (· == ' ')).length + 4
-  let v := fresh words e.kind.base
-  return (v, #[change ((l, at_), (l, at_ + 1)) v])
+  let v := fresh words (if e.taken then "e" else e.kind.base)
+  let own := if e.taken then s!"{v}.{e.takenField}" else v
+  return (own, #[change ((l, at_), (l, at_ + 1)) v])
 
 /-- The variables of `is`, each different entity named once. -/
-private def namesOf (d : SketchData) (lines : Array String) (is : Array Nat) :
+def namesOf (d : SketchData) (lines : Array String) (is : Array Nat) :
     Except String (Array String × Gesture × List String) := do
   let mut words := wordsOf lines
   let mut known : Array (Nat × String) := #[]
   let mut edits : Gesture := #[]
   for i in is do
     if known.any (·.1 == i) then continue
+    -- the ends and the line of an edge of the part come from one statement, which has one name
+    if let some e := d.entities[i]?.filter fun e => e.taken && e.var.isEmpty then
+      if let some (_, v) := known.find? fun (j, _) =>
+          d.entities[j]?.any fun o => o.taken && o.range? == e.range? then
+        known := known.push (i, s!"{(v.splitOn ".").headD ""}.{e.takenField}")
+        continue
     let (v, e) ← nameOf d lines words i
     known := known.push (i, v)
-    words := v :: words
+    words := (v.splitOn ".").headD "" :: words
     edits := edits ++ e
   return (is.map fun i => ((known.find? (·.1 == i)).map (·.2)).getD "", edits, words)
 
@@ -438,6 +453,17 @@ def SketchData.constraining (d : SketchData) (lines : Array String) (k : Constra
   let line := s!"{k.head} {" ".intercalate names.toList}{numbers}"
   return edits ++ newLines lines lastLine col #[line]
 
+/-- The choices that keep the sketch as it is drawn, as statements after the others. -/
+def SketchData.keeping (d : SketchData) (lines : Array String) : Except String Gesture := do
+  if let some why := d.locked? then throw why
+  let some (_, lastLine, col) := d.insert? | throw "The sketch cannot be changed"
+  let points := d.keep.foldl (init := #[]) fun acc (_, ps) =>
+    ps.foldl (init := acc) fun acc i => if acc.contains i then acc else acc.push i
+  let (names, edits, _) ← namesOf d lines points
+  let word (i : Nat) : String := names.getD ((points.idxOf? i).getD points.size) "_"
+  return edits ++ newLines lines lastLine col (d.keep.map fun (w, ps) =>
+    s!"{w} {" ".intercalate (ps.map word).toList}")
+
 /-- The number of the constraint `c` changed to `number`. -/
 def SketchData.dimensioned (d : SketchData) (c : Nat) (number : String) :
     Except String Gesture := do
@@ -447,13 +473,30 @@ def SketchData.dimensioned (d : SketchData) (c : Nat) (number : String) :
   unless dimensionOk number do throw "This is not a number that a sketch can take"
   return #[change r (argument number)]
 
-/-- The entities that go when `picked` do: each one that stands on a point that goes too. -/
+/-- The entities that go when `picked` do: each one that stands on a point that goes too, and all
+that one statement takes from the part. -/
 def SketchData.goes (d : SketchData) (picked : Array Nat) : Array Nat :=
+  -- one statement takes an edge of the part with its ends
+  let ranges := (picked.filterMap (d.entities[·]?)).filter (·.taken) |>.map (·.range?)
+  let picked := (Array.range d.entities.size).filter fun i =>
+    picked.contains i || (d.entities[i]!.taken && ranges.contains d.entities[i]!.range?)
   (Array.range d.entities.size).filter fun i =>
     picked.contains i || (d.entities[i]!.points.any picked.contains)
 
+/-- What to say when the edges `gone` leave an open chain of the sketch, and nothing when no chain
+turns. A cut by an open chain has its inside to the left of the chain, as the first of its edges in
+the text is drawn; so when that one goes, the next one can turn the two sides. -/
+def SketchData.sidesNote (d : SketchData) (gone : Array Nat) : String :=
+  let turned := d.opens.any fun chain =>
+    let left := chain.filter (!gone.contains ·.1)
+    match left[0]? with
+    | none => false
+    | some e => !(left.foldl (init := e) fun m e => if e.1 < m.1 then e else m).2
+  if turned then ". The open chain runs the other way now: the inside and the outside of a cut by \
+    it change places" else ""
+
 /-- The whole lines of the statement `r`. Outside a statement there must be only white space. -/
-private def wholeLines (lines : Array String) (r : (Nat × Nat) × (Nat × Nat)) :
+def wholeLines (lines : Array String) (r : (Nat × Nat) × (Nat × Nat)) :
     Except String (Nat × Nat) := do
   let ((l0, c0), (l1, c1)) := r
   let before := (lines.getD l0 "").toList.take c0
@@ -517,6 +560,6 @@ def SketchData.deletion (d : SketchData) (lines : Array String) (picked cs : Arr
   let said := count gone.size "entity" "entities"
   let said := if cs.isEmpty then said else
     said ++ " and " ++ count cs.size "constraint" "constraints"
-  return (edits, s!"Deleted {said}")
+  return (edits, s!"Deleted {said}{d.sidesNote gone}")
 
 end Ideil.UI.Cad

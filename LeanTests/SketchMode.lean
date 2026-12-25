@@ -109,7 +109,8 @@ def answer : T Unit := discard serveOne
 def at_ (x y : Float) : T (Nat × Nat) := do
   let p ← pane
   let some g := RunCad.geom? (layout (← get).st) p | throw (IO.userError "no geometry")
-  let (a, b) := Cad.screenOf p.camera g (x, y)
+  let frame := ((p.sketch.data?.map (·.frame)).getD {})
+  let (a, b) := Cad.screenOf frame p.camera g (x, y)
   return ((Cad.roundInt a).toNat, (Cad.roundInt b).toNat)
 
 /-- A mouse event at a place of the sketch. -/
@@ -141,8 +142,8 @@ def bar : T (Array ((Nat × Nat) × SketchBar.Button)) := do
   let p ← pane
   let some r := RunCad.picturePt? (layout (← get).st) p | return #[]
   let some d := p.sketch.data? | return #[]
-  return (SketchBar.places r (SketchBar.buttons d p.sketch)).map fun (x, b) =>
-    ((x + SketchBar.size / 2, r.y + Cad.barTop + SketchBar.size / 2), b)
+  return (SketchBar.places r (SketchBar.buttons d p.sketch)).map fun (x, y, b) =>
+    ((x + SketchBar.size / 2, y + SketchBar.size / 2), b)
 
 /-- A click on the button of the command `c` in the row of tools. -/
 def tap (c : UI.Command) : T Unit := do
@@ -258,6 +259,26 @@ def failures (env : Environment) : IO (Array String) := do
     command .cadSketchDimension
     check "two numbers about one segment: the view asks which" ((← pane).sketch.note != "")
     command .undo
+  -- an edge taken from a part gets its name when something is said about it
+  let statement := some ((0, 2), (0, 30))
+  let edge : Cad.SketchData := { decl := `s, entities := #[
+    { kind := .point, name := "e1.start", taken := true, range? := statement },
+    { kind := .point, name := "e1.stop", taken := true, range? := statement },
+    { kind := .segment, name := "e1", taken := true, range? := statement }] }
+  unless (Cad.namesOf edge #["  let _ ← edgeOf \"e1\" pick"] #[1, 2]).toOption.any fun (vs, g, _) =>
+      vs == #["e2.stop", "e2.line"] && g.map (·.newText) == #["e2"] do
+    out.modify (·.push "the end and the line of an edge taken have one name")
+  -- a length leaves two places for a corner: the one drawn is written too, and no other
+  within env (file (triangle.map fun l =>
+      (l.replace "place b 4 0" "place b (-4) 0").replace "place c" "fix c")) do
+    click (-2) 0
+    modify fun w => { w with st := { w.st with pickAccepted? := some "5" } }
+    command (.cadConstrain .distance)
+    rest
+    check "a length keeps the corner on its side"
+      (count (← text) "distance a b 5" == 1 && count (← text) "west b a" == 1 &&
+        (← pane).sketch.data?.any (fun d => d.at? 1 |>.any fun (x, _) => (x + 5).abs < 0.001))
+    check "and the message says so" (count (← pane).sketch.note "the one drawn" == 1)
   -- the row of tools: what fits the selection, and what the buttons do
   within env (file triangle) do
     let constraints := return (← bar).filterMap fun (_, b) => match b.command with
@@ -265,7 +286,7 @@ def failures (env : Environment) : IO (Array String) := do
       | _ => none
     let able (c : UI.Command) := return (← bar).any fun (_, b) => b.command == c && b.able
     check "the row has the tools, and no constraint before a selection"
-      ((← bar).size == 8 && (← constraints).isEmpty && !(← able .cadSketchDelete))
+      ((← bar).size == 14 && (← constraints).isEmpty && !(← able .cadSketchDelete))
     let t := (← get).st
     check "the icons of the row are drawn, and their masks are asked for"
       (let ops := PxSketch.ops t (layout t)
@@ -319,6 +340,103 @@ def failures (env : Environment) : IO (Array String) := do
     click r r
     check "a segment ends with its second click" (count (← text) "← segment" == 4 &&
       (← pane).sketch.draft.isEmpty)
+  -- a line, an arc and a line in one chain, which stays open; Finish
+  let origin := ["  let o ← point \"O\"", "  fix o 0 0"]
+  within env (file origin) do
+    let r := (← pane).camera.half * 0.4
+    tap (.cadSketchTool .run)
+    click (-r) (-r)
+    click (-r) 0
+    tap (.cadSketchTool .arc3)
+    check "another tool writes the run and goes on from its end"
+      (count (← text) "← segment" == 1 && (← pane).sketch.chain?.isSome)
+    rest
+    click r 0
+    click 0 r
+    check "an arc from the end of the run through three points: two clicks more"
+      (count (← text) "← arc" == 1 && count (← text) "← point" == 5)
+    rest
+    tap (.cadSketchTool .run)
+    click r (-r)
+    key .esc
+    check "Escape writes what is drawn of a run" (count (← text) "← segment" == 2)
+    rest
+    check "the three are one open chain, which is said and is no error"
+      ((← pane).sketch.data?.any (fun d => d.opens.size == 1 && d.outlines.isEmpty &&
+        d.crossed.isEmpty) && (← pane).sketchText?.any fun t => count t "1 open chain" == 1)
+    key .esc
+    key .esc
+    check "Escape has given up the chain and the tool"
+      ((← pane).sketch.tool == .select && (← pane).sketch.chain?.isNone)
+    let undo : T Unit := do
+      modify fun w => { w with st := (w.st.switchTab 0).1 }
+      command .undo
+      modify fun w => { w with st := (w.st.switchTab 1).1 }
+    -- the first edge gives the sides of a cut, and the arc after it is drawn against it
+    click (-r) (r * (-0.5))
+    tap .cadSketchDelete
+    check "the first edge of an open chain goes: the message says that the sides change places"
+      (count (← text) "← segment" == 1 && count (← pane).sketch.note "change places" == 1)
+    undo
+    rest
+    check "one undo brings the first edge back" (count (← text) "← segment" == 2)
+    click r (r * (-0.5))
+    tap .cadSketchDelete
+    check "the last one goes: nothing is said of the sides" (count (← text) "← segment" == 1 &&
+      count (← pane).sketch.note "change places" == 0)
+    undo
+    rest
+    let before ← text
+    tap .cadSketchFinish
+    check "Finish leaves the sketch and writes nothing"
+      (!(← pane).picksSketch && (← text) == before)
+  -- a run that is not written yet is not lost by Finish
+  within env (file origin) do
+    let r := (← pane).camera.half * 0.4
+    tap (.cadSketchTool .run)
+    click (-r) (-r)
+    click (-r) 0
+    tap .cadSketchFinish
+    check "Finish writes a run that is being drawn" (count (← text) "← segment" == 1)
+  -- a rectangle with two circles in it
+  within env (file origin) do
+    let r := (← pane).camera.half * 0.6
+    tap (.cadSketchTool .rectangle)
+    click (-r) (-r)
+    click r r
+    let t ← text
+    check "a rectangle: four sides with their directions" (count t "← segment" == 4 &&
+      count t "horizontal" == 2 && count t "vertical" == 2 && count t "← point" == 5)
+    rest
+    tap (.cadSketchTool (.draw .circle))
+    for x in [-r * 0.5, r * 0.5] do
+      click x (r * 0.4)
+      click (x + r * 0.2) (r * 0.4)
+      rest
+    check "a rectangle and two circles are three outlines"
+      ((← pane).sketch.data?.any fun d => d.outlines.size == 3 && d.opens.isEmpty)
+  -- construction by a button
+  within env (file triangle) do
+    let before ← text
+    click 2 0
+    tap .cadSketchMark
+    check "the button marks a segment as construction" (count (← text) "construction ab" == 1)
+    rest
+    check "what is left is an open chain" ((← pane).sketch.data?.any (·.opens.size == 1))
+    tap .cadSketchMark
+    check "and clears the mark" ((← text) == before)
+    rest
+    click 1 1
+    check "a press on nothing clears the selection" (← pane).sketch.picked.isEmpty
+  -- a sketch in another plane
+  within env ((file triangle).replace ":= sketch do" ":= sketch (plane := .offset .xz 2) do") do
+    check "a sketch in XZ is seen square to its plane, from the side of the normal"
+      ((← pane).sketch.data?.any fun d => d.frame == (Cad.BasePlane.frame .xz).offset 2)
+    mouse .press 1 3
+    mouse .drag 1.5 3.25
+    answer
+    mouse .release 1.5 3.25
+    check "a drag goes to the place under the pointer" (count (← text) "place c 1.5" == 1)
   -- the rings carry the same commands for the selection
   within env (file triangle) do
     click 2 0
@@ -529,8 +647,8 @@ def f (k : Bool) : Sketch := sketch do
     check "a sketch from a function is shown" ((← pane).sketch.data?.any (·.entities.size == 1))
     command (.cadSketchTool (.draw .point))
     click 0.5 0.5
-    check "the row's buttons are dim, but for the one that selects"
-      (((← bar).filter (·.2.able)).size == 1)
+    check "the row's buttons are dim, but for the one that selects and the one that leaves"
+      (((← bar).filter (·.2.able)).map (·.2.command) == #[.cadSketchTool .select, .cadSketchFinish])
     check "it is not changed, and the view says why" ((← text) == before &&
       (← pane).sketch.note != "")
   out.get
@@ -579,7 +697,7 @@ def filled (check : Check) : IO Unit := do
   let rules := ops.filterMap fun | .rule x y w h .. => some (x, y, w, h) | _ => none
   let some g := RunCad.geom? (layout s) s.cur.cad | check "sketch mode: a view" false ""
   let place := fun (x y : Float) =>
-    let (a, b) := Cad.screenOf s.cur.cad.camera g (x, y)
+    let (a, b) := Cad.screenOf {} s.cur.cad.camera g (x, y)
     (Cad.roundInt (a * 100), Cad.roundInt (b * 100))
   let covered := fun (x y : Float) =>
     let (a, b) := place x y
