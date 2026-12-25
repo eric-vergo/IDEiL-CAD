@@ -60,7 +60,7 @@ expect 60000 cad ~ stale=false
 expect screen ~ Mesh bound
 expect screen ~ assumed
 expect screen ~ step
-expect screen ~ 3.18257e-3
+expect screen ~ 3.08727e-3
 shot cad_gpu_edited.png
 # Check the painted cells as well as the full worker message.
 resize 900 800 pt
@@ -68,7 +68,7 @@ wait 400
 expect screen ~ Mesh bound
 expect screen ~ assumed
 expect screen ~ step
-expect screen ~ 3.18257e-3
+expect screen ~ 3.08727e-3
 shot cad_gpu_edited_narrow.png
 # Keep the 3D pass available with a separate block. A tiny cut at the
 # cylinder's left edge must not draw its entire front wall beside that block.

@@ -58,6 +58,7 @@ def edited (file : System.FilePath) : IO Shell := do
   let sh := { sh with st := sh.st.setBuf (sh.st.buf.setCursor ⟨0, 0⟩) }
   -- (typed text goes into the code of a row that is open)
   let sh ← command sh .unfoldAll
+  let sh ← event sh (.key .enter {})
   event sh (.key (.char 'x') {})
 
 /-- The text beside or in the focused column. -/
