@@ -49,9 +49,9 @@ theorem casket_spheres : ∃ s, casket = .ok s ∧ s.no = none ∧
 
 #cad casket
 
-/-- The box, cut open for a picture. The theorem is about `casket`. -/
-def opened : Res Solid := feature do return (← casket) \ block (vec 2 (-1) (-1)) (vec 5 5 4)
+/-- The box, cut in half for a picture. The theorem is about `casket`. -/
+def halved : Res Solid := feature do return (← casket) \ block (vec 2 (-1) (-1)) (vec 5 5 4)
 
-#cad opened
+#cad halved
 
 end Gallery.Hollow

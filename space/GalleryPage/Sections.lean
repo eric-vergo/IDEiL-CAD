@@ -62,11 +62,7 @@ def sections : Array Section := #[
       { name := "gallery-washer"
         alt := "A washer in the CAD view"
         caption := "A washer."
-        parts := #[``Rings.washer] },
-      { name := "gallery-horn"
-        alt := "A revolved circle that touches its axis, in the CAD view"
-        caption := "A circle that touches its axis, revolved. This is not a solid torus."
-        parts := #[``Rings.horn] }]
+        parts := #[``Rings.washer] }]
     parts := #[``Rings.oring, ``Rings.tilted, ``Rings.drawn, ``Rings.washer, ``Rings.horn,
       ``Rings.crate]
     theorems := #[
@@ -81,8 +77,8 @@ def sections : Array Section := #[
         beyond := "The washer has edges and flat faces. A homeomorphism does not keep edges, so \
           the theorem does not mention them." },
       { name := ``Rings.horn_not_torus
-        words := "The kernel accepts the circle that touches its axis. The solid is not a solid \
-          torus, and its surface is not a torus."
+        words := "The kernel accepts the revolved circle that touches its axis. The solid is not a \
+          solid torus, and its surface is not a torus."
         beyond := "It does not say what the solid is." },
       { name := ``Rings.oring_not_crate
         words := "The kernel accepts the O-ring and the crate. The two solids are not \
@@ -121,10 +117,10 @@ def sections : Array Section := #[
     text := #["From the outside you cannot see the cavity. The surface has a second piece there."]
     shots := #[
       { name := "gallery-casket"
-        alt := "A box with a cavity, cut open, in the CAD view"
-        caption := "The box, cut open for the picture. This is the part `opened`. The theorem is \
-          about the closed box `casket`."
-        parts := #[``Hollow.casket, ``Hollow.opened] }]
+        alt := "A box with a cavity, cut in half, in the CAD view"
+        caption := "The box, cut in half for the picture. This is the part `halved`. The theorem \
+          is about the closed box `casket`."
+        parts := #[``Hollow.casket, ``Hollow.halved] }]
     parts := #[``Hollow.shell, ``Hollow.float, ``Hollow.casket]
     theorems := #[
       { name := ``Hollow.float_spheres
@@ -164,8 +160,8 @@ def sections : Array Section := #[
   { title := "Pegs and Holes"
     text := #["There are two different questions about a peg and a hole:",
       "* `StandsThrough`: can the peg stand lengthwise through the hole? One end is on each side \
-        of the plate, and the peg and the plate do not overlap.\n\
-        * `SlidesThrough`: is there a position from which the peg slides straight through? The peg \
+        of the plate, and the peg and the plate do not overlap.",
+      "* `SlidesThrough`: is there a position from which the peg slides straight through? The peg \
         moves along the axis of the hole, from one side of the plate to the other side. On the way \
         it does not overlap the plate, and it does not turn, tilt or move to the side.",
       "Two solids *overlap* if they have a common inner point.",
@@ -214,8 +210,8 @@ def sections : Array Section := #[
     shots := #[
       { name := "gallery-chain"
         alt := "Two linked rings in the CAD view"
-        caption := "The two links. This picture shows the union `chain`. The theorem is about \
-          `link` and `nextLink`."
+        caption := "The two links. This picture shows the union `chain`, which the app marks \
+          *approximate*. The theorem is about `link` and `nextLink`."
         parts := #[``ChainLinks.link, ``ChainLinks.nextLink, ``ChainLinks.chain] }]
     parts := #[``ChainLinks.link, ``ChainLinks.nextLink]
     theorems := #[
@@ -227,7 +223,8 @@ def sections : Array Section := #[
           breaks." }] },
   { title := "A Shaft in a Hole, for All Sizes in the Tolerances"
     text := #["The shaft and the hole have the nominal diameter 10. The shaft can have each \
-        diameter from 9.986 to 9.995, and the hole each diameter from 10 to 10.015.",
+        diameter from 9.986 to 9.995, and the hole each diameter from 10 to 10.015. The shaft is \
+        30 long. The plate is 40 by 40, and 12 thick.",
       "The first two theorems are about sets of points and not about a recipe. The diameters are \
         all real numbers in the tolerances. The third theorem is about solids of the kernel."]
     shots := #[
@@ -326,7 +323,7 @@ def sections : Array Section := #[
     shots := #[
       { name := "gallery-cube"
         alt := "A cube cut into 27 bodies, in the CAD view"
-        caption := "The 27 bodies."
+        caption := "The 27 bodies. The app marks the drawing of each body *approximate*."
         parts := #[``Examples.Features.TurningCube.side, ``Examples.Features.TurningCube.inner,
           ``Examples.Features.TurningCube.profile, ``Examples.Features.TurningCube.cube,
           ``Examples.Features.TurningCube.right, ``Examples.Features.TurningCube.left,
@@ -345,11 +342,35 @@ def sections : Array Section := #[
           The sum of their volumes is 54³ = 157464."
         beyond := "It does not say that the layers turn, or \
           that each body is in one piece. The names of the bodies are not in it. A cube that you \
-          make with other numbers or with a sketch is a different part."
-        further := false }] },
+          make with other numbers or with a sketch is a different part." }] },
+  { title := "Cuts of Your Own"
+    text := #["A block is cut by a plane, and then by a cone. The proof is one \
+        line, `by split_chain`. It stays the same when you change the sizes or add a cut. \
+        `Divides` and `Divide` are leancad's words for the statement below."]
+    shots := #[
+      { name := "gallery-owncut"
+        alt := "A block cut into bodies by a plane and a cone, in the CAD view"
+        caption := "The bodies of `core`. The app marks the drawing of each body *approximate*."
+        parts := #[``OwnCut.stock, ``OwnCut.lid, ``OwnCut.core] }]
+    parts := #[``OwnCut.stock, ``OwnCut.lid, ``OwnCut.core, ``LeanKernel.Res.Divides,
+      ``LeanKernel.Bodies.Divide]
+    theorems := #[
+      { name := ``OwnCut.core_divides
+        words := "Where the kernel gives the bodies of the part and the block, the bodies are \
+          together exactly the solid of the block. No two have a common inner point. The sum of \
+          their volumes is the volume of the block."
+        beyond := "It does not say that the kernel accepts the part, how many bodies there are, or \
+          that a body is not empty." },
+      { name := ``General.splitChain
+        words := "Start with one solid and split it as often as you like, by planes, or by \
+          profiles of lines and circular arcs that are revolved or extruded. The bodies are \
+          together exactly the solid of the start. No two have a common inner point. The sum of \
+          their volumes is the volume of the solid."
+        beyond := "There is no other operation between the splits. Some of the bodies can be \
+          empty." }] },
   { title := "The General Theorems About Shapes"
     text := #["The theorems of this group and of the two groups that follow are about all parts of \
-        a kind. A part of your own can use them. *A size of the kernel* is a number that the \
+        a kind. A part of your own can use them. *A number of the kernel* is a number that the \
         kernel can write: a rational number, or an expression with square roots.",
       "`isTorus`, `isConvex` and `convexMissesAxis` are tests. Lean's proof checker runs such a \
         test on the recipe, with `by decide +kernel`. If a test fails, the theorem says nothing \
@@ -367,7 +388,7 @@ def sections : Array Section := #[
           outline to revolve, the solid is the revolved disc. It is a solid torus exactly when the \
           radius is less than the distance of the center from the axis. The same is true for the \
           surface and the torus."
-        beyond := "The numbers of the circle must be well formed. The axis is the z axis." },
+        beyond := "The circle must be drawn with numbers of the kernel. The axis is the z axis." },
       { name := ``General.ball
         words := "If a part passes the test `isConvex`, the kernel accepts it, it is a ball, and \
           its surface is a sphere."
@@ -384,22 +405,25 @@ def sections : Array Section := #[
           `isConvex`. The two solids are not homeomorphic, and their surfaces are not \
           homeomorphic." }] },
   { title := "The General Theorems About Fit and Motion"
+    text := #["The last theorem of this group is about real sizes. In the other theorems, all \
+        sizes are numbers of the kernel, and lengths and radii are larger than zero."]
     theorems := #[
       { name := ``General.barInWindow
         words := "A bar is in the middle of a square window. As drawn, it does not touch the plate \
           exactly when its two sides are less than the width of the window. At each angle, it does \
           not touch the plate exactly when its diagonal is less than this width."
         beyond := "The bar turns about its own axis. The bar and the plate must have at least one \
-          height in common. All sizes are sizes of the kernel." },
+          height in common." },
       { name := ``General.squarePegStraight
-        words := "A square peg has side `a` and length `L`. There is a position from which it \
-          slides straight through a round hole of radius `r` exactly when a² ≤ 2r² or a² + L² ≤ \
-          (2r)²."
+        words := "A square peg has side `a` and length `L`. A flat plate has a round hole of \
+          radius `r`. There is a position from which the peg slides straight through exactly when \
+          a² ≤ 2r² or a² + L² ≤ (2r)²."
         beyond := "The peg does not change its position on the way. See the open question about \
           pegs." },
       { name := ``General.roundPegStraight
-        words := "A round peg has radius `r` and length `L`. There is a position from which it \
-          slides straight through a square hole of width 2b exactly when r ≤ b or 2r + L ≤ 2√2·b."
+        words := "A round peg has radius `r` and length `L`. A flat plate has a square hole of \
+          width 2b. There is a position from which the peg slides straight through exactly when r \
+          ≤ b or 2r + L ≤ 2√2·b."
         beyond := "The peg does not change its position on the way. See the open question about \
           pegs." },
       { name := ``General.chainLink
@@ -420,6 +444,7 @@ def sections : Array Section := #[
         beyond := "This is about sets of points with all real sizes. The shaft and the hole are \
           round and straight and have the same axis." }] },
   { title := "The General Theorems About Volume"
+    text := #["In these theorems, each size is a number of the kernel."]
     theorems := #[
       { name := ``General.napkinRing
         words := "Drill a hole of radius `r` through the center of a ball of radius `R`, with \
@@ -438,11 +463,11 @@ def sections : Array Section := #[
         words := "Revolve an outline of straight lines and circular arcs that the kernel accepts. \
           The volume is the enclosed area times the length of the path of its centroid."
         beyond := "An outline with an arc of a different conic is not covered. The numbers of the \
-          outline must be well formed." },
+          outline must be numbers of the kernel." },
       { name := ``General.revolvedCircleVolume
         words := "Revolve a full circle of radius `r` with its center at the distance `R` from the \
           axis, drawn as one arc back to its start. If the kernel accepts it, the volume is \
           πr² · 2πR."
-        beyond := "The numbers of the circle must be well formed." }] }]
+        beyond := "The circle must be drawn with numbers of the kernel." }] }]
 
 end GalleryPage

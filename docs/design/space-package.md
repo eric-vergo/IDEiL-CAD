@@ -118,8 +118,9 @@ all of leancad's proofs, since any file of them can settle a goal of the page, t
   not what the libraries give.
 
 `bash scripts/space.sh selftest` checks the check, on copies in a temporary folder: a theorem with one
-more hypothesis, a theorem with a weaker conclusion, another definition of the solid of a recipe, and a
-goal that has a theorem. Each has to fail with its name.
+more hypothesis, a theorem with a weaker conclusion, another definition of the solid of a recipe, a goal
+that has a theorem, a part of the second page with another number, and a theorem of that page with a weaker
+conclusion. Each has to fail with its name.
 
 After a change that is meant: read the differences that the gate prints, then run
 `bash scripts/space.sh marks` and `bash scripts/space.sh record`.
@@ -150,8 +151,8 @@ each part is among the definitions of the record, so a changed number is found t
 when a statement is about a part whose source is not under its heading, or when the file that a picture is
 made from (`tests/gui/docs_gallery-*/`) has another source for the part.
 
-A theorem that con-leche and con-ron did not read has `further := false` in its entry. The page then says
-that no further checker read it.
+`bash scripts/space.sh marks` exports the theorems of the two pages in one file. With the cube among them
+each checker needs about 16 GB of memory.
 
 ## What is not proved
 

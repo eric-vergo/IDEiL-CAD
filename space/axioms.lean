@@ -29,9 +29,7 @@ this folder. The manual has two pages from this package: "Workspace is R^3", wit
 * the definitions that `#cad` takes the two relations of its claims to have
   (`CadView.Cad.knownMeanings`) are not those of leancad's proofs, or the modules of Mathlib that it
   takes as they were built (`CadView.Cad.knownMathlib`) are not those behind `SpaceView`;
-* a theorem has no mark in `marks.tsv` from each of the two checkers, or one for another proof. A
-  theorem whose entry says that no further checker read it (`GalleryPage.Entry.further`) needs
-  none, and the page says so.
+* a theorem has no mark in `marks.tsv` from each of the two checkers, or one for another proof.
 
 A record holds each statement as Lean prints it, and the name and a digest of each definition behind
 it: those of leancad's proofs, of its examples and of this package, and the data types of leancad's
@@ -186,7 +184,7 @@ def galleryOf (page : Array GalleryPage.Section) (statement source : Name → St
     Id.run do
   let mut t := chapterHead "The Parts and the Theorems" "gallery-theorems"
   t := t ++ wrapped s!"This list has {(page.map (·.theorems.size)).sum} theorems. Each has the \
-    word *Proved* and the statement as Lean prints it. The source of a part is the source in its
+    word *Proved* and the statement as Lean prints it. The source of a part is the source in its \
     file." ++ "\n"
   for s in page do
     t := t ++ s!"\n# {s.title}\n"
@@ -201,8 +199,7 @@ def galleryOf (page : Array GalleryPage.Section) (statement source : Name → St
     unless s.parts.isEmpty do
       t := t ++ s!"\n```\n{"\n\n".intercalate (s.parts.map source).toList}\n```\n"
     for e in s.theorems do
-      let who := if e.further then " and ".intercalate checkers.toList
-        else "Lean, and read by no further checker"
+      let who := " and ".intercalate checkers.toList
       t := t ++ s!"\n{wrapped s!"*Proved*, accepted by {who}: `{e.name}`. {e.words}"}\n"
       unless e.beyond.isEmpty do t := t ++ s!"\n{wrapped s!"*Limits:* {e.beyond}"}\n"
       t := t ++ s!"\n```\n{statement e.name}\n```\n"
@@ -266,8 +263,7 @@ unsafe def main (args : List String) : IO UInt32 := do
   let .ok parts := env.evalConst (Array GalleryPage.Section) {} `GalleryPage.sections
     | IO.println "axioms: GalleryPage.sections is not to be read"; return 1
   let galleryEntries := parts.flatMap (·.theorems)
-  let marked := holds ++ gallery.filter fun c =>
-    !galleryEntries.any fun e => e.name == c.name && !e.further
+  let marked := holds ++ gallery
   if args == ["digests"] then
     for c in marked do IO.println s!"{c.name}\t{wholeDigest env c.name}"
     return 0

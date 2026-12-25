@@ -29,9 +29,6 @@ structure Entry where
   words : String
   /-- What it does not say. -/
   beyond : String := ""
-  /-- Whether the two further checkers have to accept it. Without this the page says that only Lean
-  checked it. -/
-  further : Bool := true
   deriving Inhabited, Repr
 
 /-- A picture of the page, a shot of the app. -/

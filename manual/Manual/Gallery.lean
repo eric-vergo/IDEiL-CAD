@@ -44,26 +44,27 @@ mark of its own check.
 tag := "gallery-read"
 %%%
 
-*The kernel accepts the part.* The kernel is leancad, which calculates the solids of the CAD view. The
-statements write this as `oring = .ok s` and `s.no = none`: the part gives a recipe `s`, and the
-kernel has no reason against it.
+*The kernel accepts the part.* The kernel is leancad, which calculates the solids of the CAD view.
+The statements write this as `oring = .ok s` and `s.no = none`: the part gives a recipe `s`, and
+the kernel has no reason against it.
 
 *The solid of the part.* `s.regular` is a set of points of Mathlib's Euclidean space, and
 `frontier s.regular` is its surface. {ref "workspace-is-real-space"}[Workspace is R^3] tells you
 which points these are. The set is closed, thus it contains its surface.
 
-*Is a ball, a sphere, a solid torus, a torus.* These words are used here up to homeomorphism, which the
-statements write as `≃ₜ`. There is a one-to-one map of one set onto the other that is continuous, and
-its inverse is also continuous. Thus an egg is a ball, and a mug with one handle is a solid torus. A
-theorem with these words does not tell you the size, the roundness or the position of a part.
+*Is a ball, a sphere, a solid torus, a torus.* These words are used here up to homeomorphism,
+which the statements write as `≃ₜ`. There is a one-to-one map of one set onto the other that is
+continuous, and its inverse is also continuous. Thus an egg is a ball, and a mug with one handle
+is a solid torus. A theorem with these words does not tell you the size, the roundness or the
+position of a part.
 
-*The volume.* `volume` is Mathlib's volume of a set of points. It is not the number that `#cad` shows.
-The app calculates that number, and a theorem here does not tell you that the number is correct.
-`ENNReal.ofReal` only puts a real number into the type of Mathlib's volumes.
+*The volume.* `volume` is Mathlib's volume of a set of points. It is not the number that `#cad`
+shows. The app calculates that number, and a theorem here does not tell you that the number is
+correct. `ENNReal.ofReal` only puts a real number into the type of Mathlib's volumes.
 
-*The recipe as it is written.* A theorem is about the numbers in the source. If you change a number,
-Lean checks the theorem again. If the app marks a part *rounded* or *approximate*, this mark does not
-change the theorem, and the theorem does not remove the mark.
+*The recipe as it is written.* A theorem is about the numbers in the source. If you change a
+number, Lean checks the theorem again. If the app marks a part *rounded* or *approximate*, this
+mark does not change the theorem, and the theorem does not remove the mark.
 
 # What the Marks of This Chapter Tell
 %%%
@@ -74,7 +75,7 @@ In the list below, *Proved* tells you these things:
 
 * Lean accepted the theorem. It uses only the axioms `propext`, `Classical.choice` and `Quot.sound`.
 * con-leche and con-ron, two more checkers of the Lean toolchain, accepted an export of the theorem
-  with all that it uses. Where they did not read a theorem, its entry tells you so.
+  with all that it uses.
 * The gate of the package compared the statement, and the definitions that it uses, with a record in
   the repository (`space/gallery.txt`). The recipe of the part is one of these definitions.
 
@@ -88,10 +89,10 @@ is an approximation, and it is not a part of a theorem.
 tag := "gallery-try"
 %%%
 
-Each group of the list has a file in the folder `space/Gallery/` of the repository. These files use
-leancad's proofs and Mathlib, which are not in the app. Thus you must open the folder `space/` as the
-folder of the app, after its libraries are built. If you copy such a file to a different place, the
-app can show the part, but it cannot find the import of the proofs. Remove that import and the
-theorem to see only the part.
+Each group of the list has a file in the folder `space/Gallery/` of the repository. These files
+use leancad's proofs and Mathlib, which are not in the app. Thus you must open the folder `space/`
+as the folder of the app, after its libraries are built. In a different place Lean does not find
+the import of the proofs. There you can remove this import and the theorem, and the app shows the
+part only.
 
 {include 1 Manual.GalleryTheorems}

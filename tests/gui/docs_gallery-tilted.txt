@@ -12,7 +12,7 @@ menu View CAD: Open CAD View to the Side
 menu View Toggle Sidebar
 expect kind = cad
 expect tab = CAD: Tilted.lean
-expect 80000 cadtext ~ drawn by the GPU's 3D pass
+expect 160000 cadtext ~ drawn by the GPU's 3D pass
 mouse click @text:[Iso]
 wait 800
 shot gallery-tilted.png

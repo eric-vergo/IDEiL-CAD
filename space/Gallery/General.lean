@@ -12,6 +12,7 @@ import Proofs.Classic.DrawnCircle
 import Proofs.Classic.Napkin
 import Proofs.Classic.Pappus
 import Proofs.ConvexTest
+import Proofs.Split.Chain
 import Proofs.TurnedOutline
 
 /-!
@@ -207,5 +208,18 @@ theorem revolvedCircleVolume {a c : Solid.P2} {ccw : Bool} {s : Solid} (a1 : a.1
     (a2 : a.2.Fit) (c1 : c.1.Fit) (c2 : c.2.Fit) (ok : revolvePath a [.arc c ccw a] = .ok s) :
     volume s.regular = ENNReal.ofReal (Real.pi * Spec.radius c a ^ 2 * (2 * Real.pi * c.1.val)) :=
   volume_revolvedCircle a1 a2 c1 c2 ok
+
+/-! ### What the bodies of a part make up -/
+
+/-- One solid, split as often as one likes by cutters that are tame, with no other operation between
+the splits: the bodies are together the solid, no two have an interior point in common, and their
+volumes add up to its volume. A body can be empty. -/
+theorem splitChain (s : Solid) (b : Bodies) (h : b.From s) :
+    ⋃ x ∈ b.list, x.solid.regular = s.regular ∧
+      b.list.Pairwise (fun x y =>
+        Disjoint (interior x.solid.regular) (interior y.solid.regular)) ∧
+      (b.list.map fun x => volume x.solid.regular).sum = volume s.regular :=
+  have d := (Spec.splitChain_holds s b h).1
+  ⟨d.whole, d.apart, d.volume⟩
 
 end Gallery.General
