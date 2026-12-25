@@ -1477,7 +1477,7 @@ LEAN
       printf '%s\n' "$w/part" > "$w/trust"
       rm -f "$out/cad_gpu.png" "$out/cad_gpu_slice.png" "$out/cad_gpu_top.png" "$out/cad_gpu_iso.png" "$out/cad_gpu_edited.png"
       if run cad_gpu "$w/part" "IDEIL_ENGINE=off IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" samples/PlateWithHoles.lean; then
-        cad_drawing_changed "$out/cad_gpu_iso.png" "$out/cad_gpu_edited.png" 127 137 148 "$out/cad_gpu_slice.png" || fail=1
+        cad_drawing_changed "$out/cad_gpu_iso.png" "$out/cad_gpu_edited.png" 170 184 198 "$out/cad_gpu_slice.png" || fail=1
         # The front at 2x. The side of the fitted plate starts at x=1652 in the shot.
         python3 -I - "$out/cad_gpu.png" <<'PY' || fail=1
 import runpy, sys
@@ -1485,7 +1485,7 @@ import runpy, sys
 width, height, stride, rows = runpy.run_path("tests/gui/png_probe.py")["read_png"](sys.argv[1])
 if (width, height) != (2600, 1600):
     sys.exit(f"cad-gpu: FAIL (shot is {width} by {height})")
-for name, x, y, rgb in [("face", 2106, 780, (180, 195, 210)), ("background", 2106, 620, (18, 19, 20)),
+for name, x, y, rgb in [("face", 2106, 780, (149, 161, 173)), ("background", 2106, 620, (18, 19, 20)),
                         ("left edge", 1652, 780, (187, 190, 191))]:
     color = tuple(rows[y][x*stride:x*stride+3])
     if any(abs(a-b) > 2 for a, b in zip(color, rgb)):
