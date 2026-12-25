@@ -243,7 +243,7 @@ def Sketch.isStraight : Sketch → ℕ → Bool :=
 
 constructor Sketch.mk : List Sketch.Entity →
       List Sketch.Constraint →
-        List Sketch.Choice → List (ℕ × LeanKernel.Surd × LeanKernel.Surd) → Sketch
+        List Sketch.Choice → List (ℕ × LeanKernel.Surd × LeanKernel.Surd) → List ℕ → Sketch
 
 def LeanKernel.Flat.Fit : LeanKernel.Flat → Prop :=
   fun (x : LeanKernel.Flat) => ∀ t ∈ x.terms, t.1 ≠ (0 : ℕ)
