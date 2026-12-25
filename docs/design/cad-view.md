@@ -352,7 +352,9 @@ A part is a file in which each feature is a definition. A command or a form chan
 feature deleted, a feature switched off or on (`Ideil.Core.Cad.FeatureEdit`). What an operation is, is
 an entry in the table `Ideil.Core.Cad.Ops.table`, and no operation has code of its own. The entry has
 the fields of the form, how they become the arguments of the call (`Op.make`), and by the same data
-the way back from a call in the text to the values of the form (`Op.read`). An argument that the form
+the way back from a call in the text to the values of the form (`Op.read`). A form takes `X` or `XY`
+for an axis or a plane of the coordinates; a definition of the document with such a name is read as
+`(X)`, in brackets, and written back as it stands. An argument that the form
 does not show, such as the second size of an even chamfer, goes back to its default.
 
 * The CAD worker computes the edits (`Req.cadEdit`, `CadView.Cad.Write.write`), since syntax and types
@@ -376,9 +378,11 @@ does not show, such as the second size of an even chamfer, goes back to its defa
 * A split may come to stand on the bodies of another split, or on one solid in their place. The split
   of one solid is then compared as the split of several that leancad defines it by. Its bodies get
   other names, so the change is refused when a step names one of them, and the step is named.
-* A name is changed wherever Lean resolved it, and in the names of faces and bodies that start with
-  it. If the name stands at a place that Lean did not resolve, the change is refused. A comment or a
-  docstring stays, and the message names its line. Other files are not looked at.
+* A name is changed wherever Lean resolved it, and in the names of faces and bodies: at their start,
+  behind the split that a tool belongs to (`right.knife.wall`), and in the name of a face that a
+  feature makes between others (`round.base:right&base:top`), whose names are put in order again. If
+  the name stands at a place that Lean did not resolve, the change is refused. A comment, a docstring
+  or a text of another kind stays, and the message names its line. Other files are not looked at.
 * The editor checks the answer (`Ideil.Core.Cad.editsRefusal?`: the old text of each edit, their
   order, no two insertions at one place, their number and size) and writes it as one
   undo step, only into the text for which the change was asked. If the text changed in between,

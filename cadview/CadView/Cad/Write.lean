@@ -717,18 +717,63 @@ def mentioned (short : String) : W (Option Nat) := do
       if (bare.splitOn ".").contains short then return some (f.line a)
   return none
 
+/-- The parts of the text `t` between the characters of `ends`, each with the byte at which it
+starts and the character behind it. -/
+def partsBetween (ends t : String) : List (String × Nat × Option Char) :=
+  let rec go : List Char → String → Nat → Nat → List (String × Nat × Option Char)
+    | [], part, start, _ => [(part, start, none)]
+    | c :: rest, part, start, k =>
+      let next := k + c.utf8Size
+      if ends.contains c then (part, start, some c) :: go rest "" next next
+      else go rest (part.push c) start next
+  go t.toList "" 0 0
+
 /-- The bytes at which the feature `short` stands in the text `t`, a name of a face, an edge or a
-body as leancad makes them: `feature.face`, `feature.3.face`, `feature.inside` and
-`other.inside.feature.outside` where bodies are split, and `copies.2.feature.face` where a part is
-copied. The last part is the side and never a feature. -/
-def featuresIn (short t : String) : List Nat :=
-  let before (p : String) : Bool := p == "inside" || p == "outside" ||
+body as leancad makes them:
+
+* `feature.face`, `feature.3.face`, `feature.inside` and `other.inside.feature.outside` where
+  bodies are split, and `copies.2.feature.face` where a part is copied;
+* `split.feature.face` where one tool splits a part twice; `splits` are the features that can stand
+  in front like that;
+* `round.feature:right&feature:top` for a face that a feature makes between others: their names,
+  with colons for the full stops.
+
+The last part of a name is the side and never a feature. -/
+def featuresIn (short t : String) (splits : List String := []) : List Nat :=
+  let before (p : String) : Bool := p == "inside" || p == "outside" || splits.contains p ||
     (!p.isEmpty && p.all fun c => c.isDigit || c == '-')
-  let rec go : Bool → List String → Nat → List Nat
-    | _, [], _ | _, [_], _ => []
-    | here, f :: g :: rest, k =>
-      (if here && f == short then [k] else []) ++ go (before f) (g :: rest) (k + f.utf8ByteSize + 1)
-  go true (t.splitOn ".") 0
+  let rec go : Bool → List (String × Nat × Option Char) → List Nat
+    | _, [] => []
+    | here, (f, k, behind) :: rest =>
+      let inName := behind == some '.' || behind == some ':'
+      (if here && inName && f == short then [k] else []) ++
+        -- (the first part between `:` and `&` starts a name of its own)
+        go (behind == some '&' || (behind == some '.' && startsJoined rest) || before f) rest
+  go true (partsBetween ".:&" t)
+where
+  /-- True when the name of another face stands next. -/
+  startsJoined : List (String × Nat × Option Char) → Bool
+    | (_, _, some ':') :: _ => true
+    | _ => false
+
+/-- The name `t` of a face, an edge or a body when the feature `short` is called `to`. The names of
+faces that are joined with `&` stand in their order. -/
+def renamedIn (short to t : String) (splits : List String := []) : String :=
+  let places := (featuresIn short t splits).toArray.qsort (· < ·)
+  let (new, _) := places.foldl (init := ("", 0)) fun (out, k) p =>
+    (out ++ String.Pos.Raw.extract t ⟨k⟩ ⟨p⟩ ++ to, p + short.utf8ByteSize)
+  let done := places.back?.elim 0 (· + short.utf8ByteSize)
+  let new := new ++ String.Pos.Raw.extract t ⟨done⟩ t.rawEndPos
+  if places.isEmpty || !new.contains '&' then new else
+    ".".intercalate <| (new.splitOn ".").map fun part =>
+      let key (n : String) : String := n.replace ":" "."
+      "&".intercalate ((part.splitOn "&").mergeSort fun a b => key a ≤ key b)
+
+/-- True when the name `t` has names joined with `&` in which others are joined in their turn. Their
+order after another name is not known. -/
+def isNested (t : String) : Bool :=
+  t.contains '&' && (t.splitOn ".").any fun part => (part.splitOn "&").any fun n =>
+    ((n.splitOn ":").filter fun p => !p.all fun c => c.isDigit || c == '-').length > 2
 
 /-- The `#cad` command that `s` is, also behind options for it alone, as in
 `set_option cad.timeout 60000 in #cad base`. Such a command adds nothing to the file. -/
@@ -737,14 +782,23 @@ partial def cadOf? (s : Syntax) : Option Syntax :=
   else if s.isOfKind ``Command.in && s[0].isOfKind ``Command.set_option then cadOf? s[2]
   else none
 
+/-- The names of the features of the file that make several bodies. -/
+def File.splits (f : File) : List String :=
+  f.cmds.toList.flatMap fun c => c.decls.toList.filterMap fun (n, _, _) => do
+    guard (← gives? f.env n).several
+    return lastPart n
+
 /-- The places in the texts of the file where the feature `short` stands in the name of a face, an
 edge or a body: in literals that are arguments of a function of leancad, and in those of `#cad`. The
-second array has the lines of the literals of that form elsewhere. -/
-def faceTexts (short : String) : W (Array Ref × Array Nat) := do
+second array has the lines of the literals of that form elsewhere, and the third each literal of the
+first with the byte at which its text starts. -/
+def faceTexts (short : String) : W (Array Ref × Array Nat × Array (Nat × String)) := do
   let f ← read
   let size := short.utf8ByteSize
   let mut out := #[]
   let mut elsewhere := #[]
+  let mut texts := #[]
+  let splits := f.splits
   for (c, at_) in f.cmds.zipIdx do
     -- the ends of the names of leancad's functions
     let ends := (termsIn c.tree).filterMap fun (_, y, ti) =>
@@ -764,18 +818,21 @@ def faceTexts (short : String) : W (Array Ref × Array Nat) := do
     let read := (termsIn c.tree).map (·.1)
     let declares := c.stx.isOfKind ``Command.declaration || c.stx.isOfKind ``Command.in
     for (a, t, kernel) in go c.stx (cadOf? c.stx).isSome do
-      if (featuresIn short t).isEmpty && ((t.splitOn ".").dropLast.contains short) then
+      let has := (partsBetween ".:&" t).any fun (p, _, c) =>
+        p == short && (c == some '.' || c == some ':')
+      if has && (featuresIn short t splits).isEmpty then
         elsewhere := elsewhere.push (f.line a)
-      for k in featuresIn short t do
+      for k in featuresIn short t splits do
         -- (a literal that is not written as it reads, with an escape or a prefix, is not followed)
         let start := a + 1 + k
         if kernel && slice f.src a (a + 1 + t.utf8ByteSize) == "\"" ++ t then
           out := out.push { at_, start, stop := start + size : Ref }
+          unless texts.any (·.1 == a + 1) do texts := texts.push (a + 1, t)
         else if declares && !read.contains a then
           throw s!"line {f.line a} has the name {short} in a text that Lean did not read, so it is \
             left to the text"
         else elsewhere := elsewhere.push (f.line a)
-  return (out, elsewhere)
+  return (out, elsewhere, texts)
 
 /-- The lines of the comments and docstrings of the file that have the word `short`. -/
 def commentsWith (short : String) : W (Array Nat) := do
@@ -866,7 +923,7 @@ bodies of another split after the change, or one solid in place of them, and all
 other names. Gives a remark on the texts that may name one of them. -/
 def refuseBodies (n : Name) : W String := do
   let f ← read
-  let (names, elsewhere) ← faceTexts (lastPart n)
+  let (names, elsewhere, _) ← faceTexts (lastPart n)
   for r in names do
     let name := (slice f.src r.stop f.src.utf8ByteSize).takeWhile (· != '"') |>.toString
     let side := ((name.splitOn ".")[1]?).getD ""
@@ -1016,10 +1073,15 @@ def argEdits (st : Command.State) (call : Syntax) (decl : Name) (method : Bool)
       if a.dflt then continue
       throw s!"{decl} has no parameter {a.param}"
     let old? := given.find? (·.param == p)
-    -- (a value that comes back as it stands may have lines and comments of its own)
+    -- (a value that comes back as it stands may have lines and comments of its own, and what reads
+    -- like the default may have another meaning here)
     if let some g := old? then
       if [← textOf g.value, ← textOf (unparen g.value)].contains a.text.trimAscii.toString then
-        unless a.dflt && g.named do continue
+        continue
+    let a ← if old?.isNone || a.text.isEmpty then pure a else do
+      let own := (identsOf (← termOf st a.param a.text)).any fun (raw, _, _, _) =>
+        (meanings st raw.toName).any fun (n, _) => (f.env.getModuleIdxFor? n).isNone
+      pure { a with dflt := a.dflt && !own }
     if a.dflt && (old?.isNone || a.text.isEmpty) then
       -- (an empty text is the default whatever it is, so the argument goes)
       let some g := old? | continue
@@ -1772,9 +1834,7 @@ partial def meansTheSame (es : Array Ed) (aim : Aim) (patience : Nat := proofPat
     let to := lastPart m
     rule := { rule with
       name := fun x => if n.isPrefixOf x then inside root (x.replacePrefix n m) else there x
-      text? := fun t => if t == short then some to else
-        let places := (featuresIn short t).toArray.qsort (· < ·)
-        some (applied t (places.map fun k => ⟨k, k + short.utf8ByteSize, to⟩) 0 t.utf8ByteSize) }
+      text? := fun t => some (if t == short then to else renamedIn short to t f.splits) }
   -- (the names that a macro makes have numbers)
   let typed := declared.fold (init := {}) fun out m =>
     if m.hasMacroScopes then out else (out.insert m).insert (rule.name m)
@@ -2093,16 +2153,27 @@ def rename (n : Name) (name : String) : W Answer := do
   for r in refs do unless places.contains r.at_ do places := places.push r.at_
   for i in places do checkName (← scopeAt i f.env) name
   refuseUnread n refs
-  let (faces, elsewhere) ← faceTexts short
+  let (faces, elsewhere, texts) ← faceTexts short
   let twin := f.cmds.any fun c => c.decls.any fun (m, _, _) =>
     m != n && lastPart m == short && (gives? f.env m).isSome
   if twin && !faces.isEmpty then
     throw s!"two features are called {short}, and names of faces start with it, so it is left to \
       the text"
-  let edits := (refs ++ faces).map fun r => (⟨r.start, r.stop, name⟩ : Ed)
+  let mut edits := refs.map fun r => (⟨r.start, r.stop, name⟩ : Ed)
+  let mut nested := #[]
+  for (start, t) in texts do
+    let stop := start + t.utf8ByteSize
+    let mine := (faces.filter fun r => start ≤ r.start && r.stop ≤ stop).map fun r =>
+      (⟨r.start, r.stop, name⟩ : Ed)
+    let new := renamedIn short name t f.splits
+    -- (the names in it can have another order)
+    edits := edits ++ if applied f.src mine start stop == new then mine else #[⟨start, stop, new⟩]
+    if isNested t then nested := nested.push (f.line start)
   let at_ (what : String) (lines : Array Nat) : Array String := if lines.isEmpty then #[] else
     #[s!"{what} at line {listed (lines.map toString)} still has the old name"]
-  let notes := at_ "A text" elsewhere ++ at_ "A comment" (← commentsWith short)
+  let notes := at_ "A text" elsewhere ++ at_ "A comment" (← commentsWith short) ++
+    if nested.isEmpty then #[] else
+      #[s!"The face at line {listed (nested.map toString)} may have to be picked again"]
   let new := n.getPrefix ++ name.toName
   return { edits := ← ordered edits, select := new, note := ". ".intercalate notes.toList
            title := s!"{short} is now {name}", aim? := some (.renamed n new) }

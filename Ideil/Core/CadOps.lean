@@ -373,18 +373,45 @@ def wordsOf (t : String) : Array String :=
 /-- The list of the texts `ts` as a term. -/
 def listTerm (ts : Array String) : String := s!"[{", ".intercalate (ts.map String.quote).toList}]"
 
+/-- The words that a form takes for an axis or a plane of the coordinates, as `X` and `XY`. In a
+document they are names like others, and a definition can have one of them. -/
+def FieldKind.words : FieldKind → List String
+  | .axis => ["X", "Y", "Z"]
+  | .plane => ["XY", "XZ", "YZ"]
+  | _ => []
+
+/-- What stands in the round brackets around the whole of `t`, when they are one pair. -/
+def inBrackets? (t : String) : Option String := Id.run do
+  let t := t.trimAscii.toString
+  unless t.startsWith "(" do return none
+  let mut depth := 0
+  let mut quoted := false
+  let mut escaped := false
+  let mut left := t.length
+  for c in t.toList do
+    left := left - 1
+    if quoted then
+      quoted := escaped || c != '"'
+      escaped := !escaped && c == '\\'
+    else if c == '"' then quoted := true
+    else if c == '(' then depth := depth + 1
+    else if c == ')' then depth := depth - 1
+    if depth == 0 then
+      return if left == 0 then some ((t.drop 1).dropEnd 1).trimAscii.toString else none
+  return none
+
 namespace Value
 
 /-- The term that the value `v` of the field `f` stands for. The axes and planes of the coordinates
-can have their plain names, `X` and `XY`. -/
+can have their plain names (`FieldKind.words`), and a list of texts its words. A text in brackets is
+a term as it stands: `(X)` is the definition `X` of the document. -/
 def term (f : Field) : Value → String
   | .text t =>
     let t := t.trimAscii.toString
-    match f.kind with
-    | .texts => listTerm (wordsOf t)
-    | .axis => if ["X", "Y", "Z"].contains t then "." ++ t.toLower else t
-    | .plane => if ["XY", "XZ", "YZ"].contains t then "." ++ t.toLower else t
-    | _ => t
+    match f.kind, inBrackets? t with
+    | .texts, some t | .axis, some t | .plane, some t | .term, some t => t
+    | .texts, none => listTerm (wordsOf t)
+    | k, _ => if k.words.contains t then "." ++ t.toLower else t
   | .triple x y z => s!"vec {asArgument x} {asArgument y} {asArgument z}"
   | .chosen id =>
     match f.kind with
@@ -849,8 +876,8 @@ def firstPiece (t : List Char) : String × List Char := Id.run do
 def bare (t : String) : String := Id.run do
   let mut t := t.trimAscii.toString
   for _ in [0:8] do
-    unless t.startsWith "(" && (firstPiece t.toList).2.isEmpty do break
-    t := ((t.drop 1).dropEnd 1).trimAscii.toString
+    let some inner := inBrackets? t | break
+    t := inner
   return t
 
 /-- The pieces of the text `t` that stand between blanks, or none when it has more. -/
@@ -880,7 +907,8 @@ def textsOf? (t : String) : Option (Array String) := do
   return words.toArray
 
 /-- The value of the field `f` that the term `t` of the document is, or none when only a field for
-terms can hold it. `isNumber` tells the texts that a field for a number takes. -/
+terms can hold it, as for a definition `X` that a form would take for the axis. `isNumber` tells the
+texts that a field for a number takes. -/
 def valueOf? (f : Field) (isNumber : String → Bool) (t : String) : Option Value :=
   let t := bare t
   match f.kind with
@@ -898,7 +926,7 @@ def valueOf? (f : Field) (isNumber : String → Bool) (t : String) : Option Valu
     let name := bare (if t.startsWith "←" then (t.drop 1).toString else t)
     let plain (c : Char) : Bool := c.isAlphanum || "._'".contains c || c.val > 127
     if !name.isEmpty && name.all plain then some (.names #[name]) else none
-  | _ => some (.text t)
+  | k => if k.words.contains t then none else some (.text t)
 
 /-- The texts of the fields in the text `t` of an argument with the parts `form`. -/
 private def partsOf? (form : Array ArgPart) (t : String) : Option (Array (String × String)) := do
@@ -939,7 +967,8 @@ private def partsOf? (form : Array ArgPart) (t : String) : Option (Array (String
   return out
 
 /-- The values that the form of `o` has for a call with the arguments `texts`, each a parameter and
-its text, and the fields that can hold their value only as the text of a term. `isNumber` tells the
+its text, and the fields that can hold their value only as the text of a term. Where the field of
+the table would take that text for a word of its own, it is in brackets. `isNumber` tells the
 texts that a field for a number takes. This is the way back from `Op.make`, but for the features and
 the sketch that the call is applied to; the reason for a call without a form follows the name of the
 feature in a sentence. -/
@@ -974,7 +1003,12 @@ def read (o : Op) (texts : Array (String × String)) (isNumber : String → Bool
     for (id, t, v?) in vs do
       match v? with
       | some v => values := values.push (id, v)
-      | none => values := values.push (id, .text t); terms := terms.push id
+      | none =>
+        let asWord := (field? id).any fun f => match f.kind with
+          | .texts | .axis | .plane => true
+          | _ => false
+        values := values.push (id, .text (if asWord then s!"({t})" else t))
+        terms := terms.push id
     if let some way := w.when? then wanted := wanted.push way
   -- the choices
   for f in o.fields do
