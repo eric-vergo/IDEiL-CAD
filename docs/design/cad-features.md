@@ -104,7 +104,7 @@ feature's row what the worker said of it: an icon and the operation with its num
 as a word. The word "built" is for an exact solid; a rounded or approximate one says so. No state
 says that a thing is proved: the tick in the row of a theorem is the one of the gutter, under the
 same rules. The label of a `#cad` volume is the state word of its row, which is never cut; the
-number gives way first. While the view has an older text, every state is "out of date". The states
+number, with its bounds in brackets, gives way first. While the view has an older text, every state is "out of date". The states
 are asked for only for the rows on the screen.
 
 ## Row, picture and text
