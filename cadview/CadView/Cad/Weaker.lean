@@ -102,7 +102,12 @@ which a declaration `Compiler.mkUnsafeRecName c` exists that Lean did not make f
 runs the value it was declared with, unless its type is a type of types
 (`CadView.Cad.typeOfTypes`) or fixes its value (`CadView.Cad.fixesValue`). A definition by
 structural or well-founded recursion, whose value is its body and whose compiled code is that body
-through the twin that Lean makes, keeps its label. Lean refuses
+through the twin that Lean makes, keeps its label. The term of the recursor that is its value is
+never compiled, so no `@[csimp]` lemma acts on what only that term names (`CadView.Cad.uncompiled`):
+Mathlib has such lemmas for the recursors of Lean's own types (`List.rec`), which put unsafe code
+without a proof in their place, and a function on lists that Lean compiles from its body does not
+run them. A definition whose body names a recursor does run that code, and `#cad` does not evaluate
+it. Lean refuses
 `implemented_by` and `extern` on an imported constant, so leancad's own functions keep the code
 they were compiled with. A lemma on a function of Lean's own library acts where the code being
 compiled names that function; behind an operator or a literal on rationals the compiler takes in
@@ -588,6 +593,13 @@ were compiled without the lemmas of the user's file. -/
 def Replacement.named (r : Replacement) : Bool :=
   r.byTerm || r.byDefinition
 
+/-- The kind of code (`replacementsOf`) of a constant that only the value of a definition by
+recursion names, a value that Lean does not compile. Lean gives such a definition a term of the
+recursor (`List.brecOn`, `WellFounded.fix`) as its value and compiles the body that the user wrote,
+through the twin that Lean makes from it (`ownTwin`): the code generator reads the twin in the place
+of the definition (`Lean.Compiler.LCNF.getDeclInfo?`). -/
+def uncompiled : Nat := 3
+
 /-- The replacements of the constant `c` that can act on code of the kind `level` that names it:
 `0` for code of leancad or of Lean's own library, which no lemma of the user's file changed; `1`
 for the term, compiled now; `2` for a definition outside leancad and Lean's own library, compiled
@@ -595,9 +607,11 @@ before. Each kind gets the `@[csimp]` lemma in force for `c` when it is declared
 and Lean's own library; for kind `0` only so that its axioms are judged, and not one of Mathlib,
 which has such lemmas for the recursors of Lean's own types: no code of kind `0` runs by it. Kind
 `2` also gets every theorem of that form in `forms`, which may have been in force when the
-definition was compiled. The origins are left empty (`scan` fills them). -/
+definition was compiled. Kind `3` (`uncompiled`) gets none: the compiler puts lemmas to use only in
+what it compiles. The origins are left empty (`scan` fills them). -/
 def replacementsOf (env : Environment) (forms : CsimpForms) (c : Name) (level : Nat) :
     Array Replacement := Id.run do
+  if level == uncompiled then return #[]
   let mut out := #[]
   if let some entry := (Compiler.CSimp.ext.getState env).map.find? c then
     unless trustedConst env entry.thmName || (level == 0 && mathlibConst env entry.thmName) do
@@ -1055,12 +1069,16 @@ def exportedOver (env : Environment) (exports : Std.HashMap String Name) (c : Na
 
 /-- The constants that running `c` can run: those of its value (a definition or an opaque
 constant), given as `value`, the function that its `implemented_by` names, the function that the
-compiler puts in its place through a `@[csimp]` lemma in force (`Compiler.CSimp.ext`), and the body
-of a `partial` definition or any other twin that the compiler runs in the place of `c`
+compiler puts in its place through a `@[csimp]` lemma in force (`Compiler.CSimp.ext`), unless `c` is
+named only by a value that is not compiled (`compiled` is false), and the body of a `partial`
+definition or any other twin that the compiler runs in the place of `c`
 (`Compiler.mkUnsafeRecName c`). Theorems, axioms, inductive types and constructors give none. -/
-def runs (env : Environment) (c : Name) (value : Array Name := valueConsts env c) : Array Name :=
+def runs (env : Environment) (c : Name) (value : Array Name := valueConsts env c)
+    (compiled : Bool := true) : Array Name :=
   let impl := (Compiler.getImplementedBy? env c).toArray
-  let csimp := (((Compiler.CSimp.ext.getState env).map.find? c).map (·.toDeclName)).toArray
+  let csimp := if compiled then
+      (((Compiler.CSimp.ext.getState env).map.find? c).map (·.toDeclName)).toArray
+    else #[]
   let twin := Compiler.mkUnsafeRecName c
   let body := if env.contains twin then #[twin] else #[]
   value ++ impl ++ csimp ++ body
@@ -1550,7 +1568,10 @@ named by code of the same kind, except in code of leancad or of Lean's own libra
 which no lemma of the user's file changed. Unless `c` is a function of `weakerList` (its entry
 says why) or of Lean's own library (which cannot use leancad), the constants that running `c`
 can run (`runs`) are named by the code of `c`: of kind `0` for a constant of leancad, `2` for
-any other. The constants of the value of `c` are `value?` when it is given (`keptValue`, for a
+any other. Where `c` is a definition by recursion that Lean compiles through its own twin
+(`ownTwin`), the twin is of kind `2` and the constants of the value of `c` are of kind `3`
+(`uncompiled`): they are looked at for everything but the lemmas that act on compiled code. What a
+constant of kind `3` names is of kind `3` too. The constants of the value of `c` are `value?` when it is given (`keptValue`, for a
 constant outside leancad and Lean's own library), else all those of the value (`valueConsts`). -/
 def scanStep (env : Environment) (forms : CsimpForms) (c : Name) (level : Nat)
     (value? : Option (Array Name) := none) : Array Replacement × Array (Name × Nat) := Id.run do
@@ -1565,8 +1586,12 @@ def scanStep (env : Environment) (forms : CsimpForms) (c : Name) (level : Nat)
   if listed c then return (rs, next)
   let m? := moduleOf? env c
   if m?.any isLeanLibrary then return (rs, next)
-  let inner := if m?.any isKernel then 0 else 2
-  return (rs, next ++ (runs env c (value ())).map fun k => (k, inner))
+  let compiled := level != uncompiled
+  let inner := if m?.any isKernel then 0 else if compiled then 2 else uncompiled
+  if inner == 2 && ownTwin env c then
+    return (rs, next ++ (value ()).map (fun k => (k, uncompiled)) ++
+      (runs env c #[]).map fun k => (k, inner))
+  return (rs, next ++ (runs env c (value ()) compiled).map fun k => (k, inner))
 
 /-- The place of the function `w` among the reasons of a warning: a function of `weakerList` at
 its place in the list, then the others (lemmas, compiled code that is other code), then floating
