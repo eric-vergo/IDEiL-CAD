@@ -62,7 +62,6 @@ import LeanTests.FarJump
 import LeanTests.FeatureGaps
 import LeanTests.FeatureJson
 import LeanTests.FeatureOps
-import LeanTests.FeatureForms
 import LeanTests.FeatureWrite
 import LeanTests.FileIconsDrawn
 import LeanTests.FindAndSearch

@@ -293,3 +293,5 @@ tag tests/fixtures/cad/HeldCode.expected ^x40$
 tag tests/fixtures/cad/held/* ^le32$
 tag tests/engine/run.sh ^le32$
 tag docs/design/cad-command.md ^le32$
+# leancad's type of a direction, by its name.
+tag LeanTests/FeatureForms.lean ^V3$
