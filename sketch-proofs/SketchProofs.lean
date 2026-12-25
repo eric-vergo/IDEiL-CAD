@@ -10,6 +10,7 @@ import SketchProofs.Unique
 import SketchProofs.Samples
 import SketchProofs.Cutters
 import SketchProofs.SplitSamples
+import SketchProofs.SampleCut
 
 /-!
 # What the sketcher's exact checker proves

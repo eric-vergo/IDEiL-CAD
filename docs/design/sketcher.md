@@ -568,8 +568,8 @@ the compiled library. These are the definitions of `Drawing.lean` and those that
 an exact number denotes). So a statement that is weakened, takes a new parameter or is left out
 fails the gate. After a change that is meant, `bash scripts/sketch-proofs.sh record` writes the
 record again, and its diff shows what the change does to the statements. The functions that the
-statements are about (`Sketch.check`, `Sketch.solve`, `Sketch.proposal`, `Sketch.fits` and
-`Sketch.Exact.cosSin`) are in the record by name only: the theorems are proved of what they compute.
+statements are about (`Sketch.check`, `Sketch.solve`, `Sketch.proposal`, `Sketch.fits`,
+`Sketch.Exact.cosSin`, `Sketch.revolveCutter` and `Sketch.extrudeCutter`) are in the record by name only: the theorems are proved of what they compute.
 Lean's and Mathlib's own definitions are not in it.
 
 ## Numeric fits and dragging

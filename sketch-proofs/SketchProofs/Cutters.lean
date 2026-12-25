@@ -3,7 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Proofs.Split.Chain
-import Sketch.Feature
+import SketchProofs.Statements
 
 /-!
 # Bodies split by sketches
@@ -191,9 +191,8 @@ private theorem tested_cutter {sol : Solution} {l : List Chain} {remarks : List 
 
 /-- What a sketch cuts when it is carried straight through all the bodies meets the condition of the
 theorems about splits. -/
-theorem tame_extrudeCutter {s : Sketch} {plane : FaceFrame} :
-    ∀ t, s.extrudeCutter plane = .ok t → t.Tame := by
-  intro t h
+theorem tame_extrudeCutter : Spec.ExtrudeCutterTame := by
+  intro s plane t h
   obtain ⟨⟨sol, remarks⟩, -, h⟩ := of_bind (of_mapError h)
   obtain ⟨_, -, h⟩ := of_bind h
   obtain ⟨l, -, h⟩ := of_bind (of_mapError h)
@@ -201,9 +200,8 @@ theorem tame_extrudeCutter {s : Sketch} {plane : FaceFrame} :
 
 /-- What a sketch cuts when it is turned about an axis meets the condition of the theorems about
 splits. -/
-theorem tame_revolveCutter {s : Sketch} {axis : Axis} {plane : FaceFrame} :
-    ∀ t, s.revolveCutter axis plane = .ok t → t.Tame := by
-  intro t h
+theorem tame_revolveCutter : Spec.RevolveCutterTame := by
+  intro s axis plane t h
   obtain ⟨⟨sol, remarks⟩, -, h⟩ := of_bind (of_mapError h)
   obtain ⟨_, -, h⟩ := of_bind h
   obtain ⟨b, hb, h⟩ := of_bind h
@@ -214,5 +212,5 @@ theorem tame_revolveCutter {s : Sketch} {axis : Axis} {plane : FaceFrame} :
 
 end Sketch
 
-macro_rules | `(tactic| tame_cutter) => `(tactic| exact Sketch.tame_extrudeCutter)
-macro_rules | `(tactic| tame_cutter) => `(tactic| exact Sketch.tame_revolveCutter)
+macro_rules | `(tactic| tame_cutter) => `(tactic| exact Sketch.tame_extrudeCutter _ _)
+macro_rules | `(tactic| tame_cutter) => `(tactic| exact Sketch.tame_revolveCutter _ _ _)
