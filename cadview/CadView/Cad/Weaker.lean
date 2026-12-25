@@ -1073,9 +1073,9 @@ constant), given as `value`, the function that its `implemented_by` names, the f
 compiler puts in its place through a `@[csimp]` lemma in force (`Compiler.CSimp.ext`), unless `c` is
 named only by a value that is not compiled (`compiled` is false), and the body of a `partial`
 definition or any other twin that the compiler runs in the place of `c`
-(`Compiler.mkUnsafeRecName c`). When `c` is itself such a twin, it is also the constant whose twin it
-is: the code generator calls that one for each call of the twin, so what replaces it runs too. In a
-`mutual` block the twins name only each other. Theorems, axioms, inductive types and constructors
+(`Compiler.mkUnsafeRecName c`). When `c` is itself such a twin, it is also the constant whose twin
+it is: the code generator calls that one for each call of the twin, so what replaces it runs too. In
+a `mutual` block the twins name only each other. Theorems, axioms, inductive types and constructors
 give none. -/
 def runs (env : Environment) (c : Name) (value : Array Name := valueConsts env c)
     (compiled : Bool := true) : Array Name :=
@@ -1577,9 +1577,9 @@ any other. Where `c` is a definition by recursion that Lean compiles through its
 (`uncompiled`): they are looked at for everything but the lemmas that act on compiled code. The same
 holds for the value of a `casesOn` or a sparse `casesOn` (`Lean.isCasesOnLike`, a tag that Lean sets
 and no attribute gives), which names the recursor of its type: the compiler makes a branch of each
-use and no code of the value. What a constant of kind `3` names is of kind `3` too. The constants of the value of `c` are `value?` when
-it is given (`keptValue`, for a constant outside leancad and Lean's own library), else all those of
-the value (`valueConsts`). -/
+use and no code of the value. What a constant of kind `3` names is of kind `3` too. The constants of
+the value of `c` are `value?` when it is given (`keptValue`, for a constant outside leancad and
+Lean's own library), else all those of the value (`valueConsts`). -/
 def scanStep (env : Environment) (forms : CsimpForms) (c : Name) (level : Nat)
     (value? : Option (Array Name) := none) : Array Replacement × Array (Name × Nat) := Id.run do
   let value := fun (_ : Unit) => match value? with

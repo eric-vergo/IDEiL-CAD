@@ -42,14 +42,14 @@ def sections : Array Section := #[
       The result is an O-ring, and its surface is a torus."]
     shots := #[
       { name := "gallery-sketched"
-        alt := "A file with a sketch of a circle and a line, and the O-ring in the CAD view"
+        alt := "A sketch of a circle and a line, and the O-ring in the CAD view"
         caption := "The circle has radius 1. Its center is 3 from the line."
         parts := #[``SketchedRing.plan, ``SketchedRing.oring] }]
     parts := #[``SketchedRing.plan, ``SketchedRing.oring]
     theorems := #[
       { name := ``SketchedRing.oring_torus
-        words := "The kernel accepts the O-ring that the sketch gives. It is a solid torus, and its \
-          surface is a torus."
+        words := "The kernel accepts the O-ring that the sketch gives. It is a solid torus, and \
+          its surface is a torus."
         beyond := "It says nothing about the size or about the roundness, or about another \
           radius: Lean checks the theorem again for each sketch." }] },
   { title := "An O-Ring from Numbers"

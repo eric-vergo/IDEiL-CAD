@@ -243,9 +243,9 @@ end Wrong
 
 /-! ### Definitions by recursion
 
-Mathlib gives the recursors of `List` and the functions made of them compiled code that Lean's kernel
-does not check. A definition by recursion has them in its value and not in its compiled code, so it
-is evaluated. A definition that applies one of them itself runs that code, and is refused. -/
+Mathlib gives the recursors of `List` and the functions made of them compiled code that Lean's
+kernel does not check. A definition by recursion has them in its value and not in its compiled code,
+so it is evaluated. A definition that applies one of them itself runs that code, and is refused. -/
 
 /-- A height, by recursion on a list. -/
 def total : List Surd → Surd

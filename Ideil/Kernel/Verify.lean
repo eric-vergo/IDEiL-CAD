@@ -18,8 +18,9 @@ This module exports the constants that the file itself defines as NDJSON with `L
 exporter closes the set under dependencies, but it never exports the whole import closure (see
 `docs/design/second-checker.md`). The module writes the export into a new private folder and reads
 it back, both in pieces, so the process never holds the text of the export (`exportTo`,
-`censusOf`). An export of more than `exportMax` bytes is given up, and no checker runs. Then it runs `con-leche --verified --jobs=N FILE` on it. `check` never throws. Each outcome
-is a `Verdict`, and `judge` decides it:
+`censusOf`). An export of more than `exportMax` bytes is given up, and no checker runs. Then it runs
+`con-leche --verified --jobs=N FILE` on it. `check` never throws. Each outcome is a `Verdict`, and
+`judge` decides it:
 
 * Exit 0 is an acceptance only if two conditions are true. First, the output of the checker has its
   line `con-leche: accepted N declarations`, and `N` is at least the number of declarations that

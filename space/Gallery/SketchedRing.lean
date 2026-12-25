@@ -9,9 +9,9 @@ import SketchView
 /-!
 # An O-ring from a sketch
 
-A sketch of a circle and of a line outside it, in the same plane. The circle, revolved about the line,
-is an O-ring, and its surface is a torus. The proof is one line: Lean's proof checker solves the
-sketch, works out the recipe of the part and tests it (`by decide +kernel`), and the theorem
+A sketch of a circle and of a line outside it, in the same plane. The circle, revolved about the
+line, is an O-ring, and its surface is a torus. The proof is one line: Lean's proof checker solves
+the sketch, works out the recipe of the part and tests it (`by decide +kernel`), and the theorem
 `LeanKernel.Solid.torus_of_isTorus` does the rest.
 
 Change the radius or the place of the center, in the source or in the sketch, and the theorem is

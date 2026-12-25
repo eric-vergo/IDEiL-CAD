@@ -68,6 +68,8 @@ role manual/Manual/NonLean.lean owner
 role vendor/codicons/codicon.css agent
 # A drawing op named `round` in a recorded op list.
 round LeanTests/PixelChromeBase.lean ui round
+# The data type of the circles and arcs of a sketch, beside its digest.
+round space/gallery.txt ^Sketch\.Round 
 # In-bundle and build-output paths, and examples of paths in the checker's own text.
 dangling docs/THIRD-PARTY.md ^docs/html-multi
 dangling docs/design/mac-bundle.md ^docs/html-multi

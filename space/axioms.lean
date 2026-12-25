@@ -33,10 +33,10 @@ this folder. The manual has two pages from this package: "Workspace is R^3", wit
 
 A record holds each statement as Lean prints it, and the name and a digest of each definition behind
 it: those of leancad's proofs, of its examples and of this package, and the data types of leancad's
-kernel and of the library of sketches. The functions of these two are in it by name only, because the
-theorems are about whatever they compute. A definition of Lean or Mathlib is not in it. A definition with another digest is to
-be read before `record` writes the file again: a statement keeps its words when a definition under
-it changes, and can say less.
+kernel and of the library of sketches. The functions of these two are in it by name only, because
+the theorems are about whatever they compute. A definition of Lean or Mathlib is not in it.
+A definition with another digest is to be read before `record` writes the file again: a statement
+keeps its words when a definition under it changes, and can say less.
 
 `lake env lean --run axioms.lean record` writes the records and the chapters
 `manual/Manual/SpaceTheorems.lean` and `manual/Manual/GalleryTheorems.lean` that the pages of the
@@ -99,7 +99,8 @@ def behind (env : Environment) (start : Name) (proofs : Bool) : Array ConstantIn
   while h : todo.size > 0 do
     let n := todo[todo.size - 1]
     todo := todo.pop
-    if seen.contains n || !(ours ++ #[`LeanKernel, `Sketch, `Proofs, `Examples]).contains (rootOf env n) then
+    let roots := ours ++ #[`LeanKernel, `Sketch, `Proofs, `Examples]
+    if seen.contains n || !roots.contains (rootOf env n) then
       continue
     seen := seen.insert n
     let some c := env.find? n | continue

@@ -24,7 +24,7 @@ source of a part is the source in its file.
 Draw a circle and a line beside it in a sketch. Revolve the circle about the line. The result is
 an O-ring, and its surface is a torus.
 
-:::shot "gallery-sketched" "A file with a sketch of a circle and a line, and the O-ring in the CAD view"
+:::shot "gallery-sketched" "A sketch of a circle and a line, and the O-ring in the CAD view"
 The circle has radius 1. Its center is 3 from the line.
 :::
 
