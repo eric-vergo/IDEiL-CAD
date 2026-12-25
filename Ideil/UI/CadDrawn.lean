@@ -33,6 +33,9 @@ def shortLabel : String := "Approximate preview of what OK would write"
 def statusText (r : Cad.Tried) : String :=
   if r.same then "The solid stays the same. Nothing is written yet." else
   let has (m : Cad.Mark) : Bool := r.marks.any (·.2 == m)
+  if has .inside then
+    "Yellow is the inside, the rest the outside. Swap sides changes the two about. Nothing is \
+      written yet." else
   let what := match has .added, has .cut with
     | true, true => "Green is added and purple is cut away. "
     | true, false => "Green is added. "

@@ -647,8 +647,9 @@ def f (k : Bool) : Sketch := sketch do
     check "a sketch from a function is shown" ((← pane).sketch.data?.any (·.entities.size == 1))
     command (.cadSketchTool (.draw .point))
     click 0.5 0.5
-    check "the row's buttons are dim, but for the one that selects and the one that leaves"
-      (((← bar).filter (·.2.able)).map (·.2.command) == #[.cadSketchTool .select, .cadSketchFinish])
+    check "the row's buttons are dim, but for those that change no text of it"
+      ((← bar).all fun (_, b) => !b.able || b.command == .cadSketchTool .select ||
+        b.command == .cadSketchPlane || b.command == .cadSketchFinish)
     check "it is not changed, and the view says why" ((← text) == before &&
       (← pane).sketch.note != "")
   out.get

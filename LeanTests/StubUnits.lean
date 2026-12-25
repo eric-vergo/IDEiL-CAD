@@ -70,6 +70,7 @@ import LeanTests.FindLarge
 import LeanTests.FindReferences
 import LeanTests.FolderArg
 import LeanTests.FollowAppearance
+import LeanTests.FormPicks
 import LeanTests.FramePace
 import LeanTests.FramePrimitives
 import LeanTests.FrameTrace
@@ -608,6 +609,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.CadPick.run ck  -- the part under the pointer: a cube by hand, edges, the box tree
   LeanTests.CadSelect.run ck  -- a selected part after an edit: followed or given up
   LeanTests.CadPointer.run ck  -- mouse and trackpad in the CAD view; the selection and its source
+  LeanTests.FormPicks.run ck  -- edges and faces by name, and what answers a refusal
   LeanTests.CadForm.run ck  -- the form of an operation: keys, pointer and picks
   LeanTests.CadPreview.run ck  -- the preview of an operation in the picture
   LeanTests.CadInput.run ck  -- the CAD view's camera, layers, colours and worker messages

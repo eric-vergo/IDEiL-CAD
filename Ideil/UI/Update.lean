@@ -290,10 +290,9 @@ def commandKey (s : State) (k : Key) (m : Mods) : State × Array Cmd :=
         #[])
     else
     -- the header of a row, the theme editor tab and its picker, an image tab, a Markdown preview
-    match s.featureRowKey Command.run k m <|> s.headerKey k m <|> s.themeEditorKey k m <|>
-      s.imageSourceKey k m <|> s.imageKey k m <|> s.mdKey k m <|>
-        s.cadLayerKey Command.run k m <|> s.cadKey k m <|>
-        s.featureFaceKey Command.run k m with
+    match s.rowDragKey k <|> s.featureRowKey Command.run k m <|> s.headerKey k m <|>
+        s.themeEditorKey k m <|> s.imageSourceKey k m <|> s.imageKey k m <|> s.mdKey k m <|>
+        s.cadLayerKey Command.run k m <|> s.cadKey k m <|> s.featureFaceKey Command.run k m with
     | some r => r
     | none =>
     match s.welcomeKey Command.run k m with  -- Enter / Esc on the Welcome tab
@@ -625,7 +624,7 @@ def updateCore (s : State) (e : Event) (fuel : Nat := 1) : State × Array Cmd :=
     let s := { s.navMouseClose m with centerJump := false }
     -- scrollbars, the gutter's marks, the tab strip's wheel / middle press / ‹ ›, the
     -- breadcrumbs' file menu, the panel header's buttons and Build rows, the outline's wheel
-    match s.featureRowMouse Command.run m <|> s.barsMouse Command.run m with
+    match s.rowDragMouse m <|> s.featureRowMouse Command.run m <|> s.barsMouse Command.run m with
     | some r => r
     | none =>
     -- the split editor (border, tab drag); a press in the other group focuses it and goes
@@ -766,6 +765,7 @@ def updateCore (s : State) (e : Event) (fuel : Nat := 1) : State × Array Cmd :=
   | .app (.cadLofted p sid n d) => s.cadLoftedMsg p sid n d
   | .app (.cadFeatured p sid n f) => s.cadFeaturedMsg p sid n f
   | .app (.cadStated p sid n v d b) => s.cadStatedMsg p sid n v d b
+  | .app (.cadPicked p sid n v d x) => s.cadPickedMsg p sid n v d x
   | .app (.cadEdits p sid n i es) => s.featureEdits p sid n i es
   | .app (.cadFailed p sid n (.edit _ i _) why r) => s.featureRefused p sid n i why r
   | .app (.cadStepped p sid n path r) => s.cadSteppedMsg p sid n path r

@@ -8,6 +8,8 @@ import SketchProofs.Check
 import SketchProofs.Solved
 import SketchProofs.Unique
 import SketchProofs.Samples
+import SketchProofs.Cutters
+import SketchProofs.SplitSamples
 
 /-!
 # What the sketcher's exact checker proves

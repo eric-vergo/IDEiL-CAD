@@ -65,8 +65,9 @@ over the sketch (`Ideil.UI.SketchBar`), with the constraints that fit what is se
 def commands : Group → Array Command
   | .sketch => operations .sketch ++ #[.cadSketchMode]
   | .solids => operations .solids
-  | .features => #[.cadLoftKind]
-  | .bodies => operations .combine
+  | .features => #["hole", "round", "chamfer", "shell", "draft", "split", "thread", "loft"].map
+      .cadOperation ++ #[.cadLoftKind]
+  | .bodies => operations .combine ++ operations .copies
   | .view => #[.cadFit, .cadIso, .cadFront, .cadTop, .cadRight, .toggleInfoview, .cadLeanText]
   | .file => #[.cadNewPart, .cadExportStep, .cadExportPrint, .undo, .redo]
 
@@ -112,9 +113,11 @@ def needs? (s : State) (c : Command) : Option String :=
   | .cadOperation id => picture fun p =>
     let several := (Core.Cad.Ops.find? id).any (·.shape matches .joins _)
     if several && (p.parts.list?.map fun f => (f.features.filter (·.shows)).size).getD 2 < 2 then
-      some "two solids in the part" else none
+      some "two solids in the part" else
+    if (Core.Cad.Ops.find? id).any (·.shape matches .changes) &&
+        p.parts.list?.any (!·.features.any (·.shows)) then some "a solid in the part" else none
   | .cadFeatureEdit | .cadFeatureRename | .cadFeatureSuppress | .cadFeatureDelete
-  | .cadFeatureReconnect => picture fun p =>
+  | .cadFeatureReconnect | .cadFeatureUp | .cadFeatureDown => picture fun p =>
     if p.parts.list?.any (·.features.isEmpty) then some "a feature in the part" else none
   | .cadFormDrop => if s.form?.isSome then none else some "an open form"
   | .undo => match text? s with

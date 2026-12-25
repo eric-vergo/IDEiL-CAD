@@ -132,7 +132,7 @@ namespace Trial
 def pauseMs : Nat := 250
 
 /-- How long a trial may take before it is given up, in milliseconds. -/
-def limitMs : Nat := 10000
+def limitMs : Nat := 60000
 
 /-- How long OK waits for the trial, in milliseconds. After that the change is written, and what is
 wrong with it stands in its row. -/

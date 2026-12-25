@@ -1,0 +1,17 @@
+# A part whose #cad command has an error, in the hidden app (tests/gui/app-flows.sh flow cad-copies), the engine on: a
+# double click on the row of a pattern opens its form all the same, and the wheel brings its last line into view.
+resize 1440 900 pt
+wait 800
+menu View CAD Layout
+expect 120000 cadparts ~ softened=built
+expect 60000 cad ~ stale=false
+wait 1500
+mouse click @row:holes 2
+wait 1500
+shot cad_grid_error.png
+expect 60000 targets ~ form.field:count2
+mouse wheel @form.field:count 4
+wait 500
+shot cad_grid_scrolled.png
+expect targets ~ form.ok
+quit

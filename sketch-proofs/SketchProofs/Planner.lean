@@ -344,6 +344,22 @@ theorem LineOk.offset {k : Line} {a b : ℕ} (h : LineOk d k a b) {X : ℝ × �
   refine ⟨hr, ?_⟩
   rw [e, f]; linear_combination t * t * hX
 
+/-- An end of a straight entity is on the pair of lines along it at the distance that it has from
+the point `q`. -/
+theorem offset_end (S : s.Satisfies moot d) {l a b p q : ℕ} (h : s.Ends l a b) {D : Dir}
+    (n : D.real d ≠ 0) (k : cross (D.real d) (d.point b - d.point a) = 0) {r : Len} (hr : r.Fit)
+    (hp : a = p ∨ b = p) (hq : cross (d.point b - d.point a) (d.point q - d.point a) *
+      cross (d.point b - d.point a) (d.point q - d.point a) =
+      r.real d * r.real d * dot (d.point b - d.point a) (d.point b - d.point a)) :
+    (Locus.offset ⟨q, D⟩ r).Has d (d.point p) := by
+  obtain ⟨t, -, e⟩ := dir_smul S h n k
+  refine ⟨hr, ?_⟩
+  rw [e]
+  rcases hp with rfl | rfl <;>
+    simp only [cross, dot, Prod.fst_sub, Prod.snd_sub, Prod.smul_fst, Prod.smul_snd,
+      smul_eq_mul] at hq ⊢ <;>
+    linear_combination t * t * hq
+
 /-- The line through a centre at a right angle to a line that touches the circle at `X`. -/
 theorem foot_has (S : s.Satisfies moot d) {l a b : ℕ} (h : s.Ends l a b) {D : Dir}
     (n : D.real d ≠ 0) (k : cross (D.real d) (d.point b - d.point a) = 0) {X : ℝ × ℝ} {c : ℕ}
@@ -487,19 +503,11 @@ theorem fromCon_sound (S : s.Satisfies moot d) (good : ∀ c ∈ s.all, c.Good) 
   | ofLine hb hi hp hx =>
     have E := ctx_ends hb
     have o := h _ _ hi
-    obtain ⟨t, -, ht⟩ := dir_smul S E o.1 (o.2 _ _ E)
     simp only [Constraint.Holds, E.not_point, Bool.false_eq_true, ite_false] at H
     obtain ⟨u', w', E', H⟩ := H
     obtain ⟨rfl, rfl⟩ := E.inj E'
-    replace H := (distLine_eq_iff (S.ends_ne _ _ _ E) g.2).1 H
     rw [hx]
-    refine ⟨g.1, ?_⟩
-    simp only [Len.real]
-    rw [ht]
-    rcases hp with rfl | rfl <;>
-      simp only [cross, dot, Prod.fst_sub, Prod.snd_sub, Prod.smul_fst, Prod.smul_snd,
-        smul_eq_mul] at H ⊢ <;>
-      linear_combination t * t * H
+    exact offset_end S E o.1 (o.2 _ _ E) g.1 hp ((distLine_eq_iff (S.ends_ne _ _ _ E) g.2).1 H)
   | onLine hl hx =>
     obtain ⟨u, w, E, L⟩ := knownLine_ok S h hl
     rw [hx]; exact L.has (S.on_line m E)

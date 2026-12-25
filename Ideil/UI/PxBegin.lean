@@ -23,11 +23,11 @@ open Ideil.Core Ideil.Term
 def gap : Nat := 14
 
 /-- The room for the two lines and the buttons in the picture of the focused tab of `s`; `none` when
-the picture has a solid or shows the preview of one, is not on screen or has no room. -/
+the picture has a solid or shows the preview of one or the planes that a form can take, is not on
+screen or has no room. -/
 private def room? (s : State) (l : Layout) : Option PxRect := do
   if !s.cadLayout.on || !s.cur.kind.isCad || !RunCad.drawsPixels s l then none
   if (RunCad.beginLines s.cur.cad).isEmpty || (s.trialShown? s.cur.cad).isSome then none
-  -- the planes for a new sketch need the picture
   if (PxPlanes.form? s).isSome then none
   let r ← RunCad.picturePt? l s.cur.cad
   if r.h < 48 + 2 * gap + PxRibbon.entryH then none
@@ -55,7 +55,7 @@ private def group (s : State) (l : Layout) : Array (Ribbon.Button × PxRect) := 
   return out
 
 /-- The buttons on the screen, in whichever editor group the picture is. An open form covers the
-picture or is beside it, and the buttons stay. -/
+picture or is beside it, and the buttons stay unless it asks for a plane. -/
 def buttons (s : State) (l : Layout := layout s) : Array (Ribbon.Button × PxRect) :=
   group s l ++ if l.splitBorder.isEmpty then #[] else
     let t := s.inactiveLook

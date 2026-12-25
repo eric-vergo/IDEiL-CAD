@@ -63,7 +63,8 @@ and the named targets.
 * `image`: the zoom of the active image tab, as its toolbar names it (`fit`, `300%`), or `none` on a
   different tab.
 * `cad`: the first CAD view of either group: `v<version> solids=<n> picture=<bool> edges=<n>
-  stale=<bool> restricted=<bool> failed=<n>`, or `none` without one.
+  stale=<bool> restricted=<bool> failed=<n>`, or `none` without one. `bodies` is the number of
+  bodies in its scene, `coming` that of those whose picture is not there yet.
   The `pixels`, `refined` and `ms` fields give the CPU picture side, whether that picture
   supersedes a preview, and the editor clock.
 * `camera`: target, direction, up and half width of the active CAD view.
@@ -329,7 +330,9 @@ def value (s : State) (scr : Screen) (key : String) : String :=
         edges={p.overlay.lines.size} stale={b2s p.outOfDate} \
         restricted={b2s p.restricted.isSome} failed={p.failed.size} \
         pixels={(p.shownPicture?.map (·.size)).getD 0} \
-        refined={b2s (p.shownPicture?.any (·.size > Cad.previewSize))} ms={s.nowMs}"
+        refined={b2s (p.shownPicture?.any (·.size > Cad.previewSize))} \
+        bodies={(p.shownScene?.map (·.scene.bodies.size)).getD 0} \
+        coming={(p.shownScene?.map (·.scene.coming)).getD 0} ms={s.nowMs}"
   -- the document of the first CAD view, in whichever tab it is
   | ["cadsource"] =>
     let d? : Option EditorDoc := do
@@ -381,8 +384,9 @@ def value (s : State) (scr : Screen) (key : String) : String :=
     let t := if s.cur.kind == .text then s else s.swapped
     " / ".intercalate ((t.rowsShown t.editorRows).map fun v =>
       let marks := (if v.ticked then " ✓✓" else "") ++ (if v.row.isOpen then " (open)" else "")
+      let said := v.header.said.foldl (fun t w => s!"{t} | {w}") ""
       s!"{if v.selected then "*" else ""}{v.header.name}{marks}: {v.header.detail} | \
-        {v.header.state}").toList
+        {v.header.state}{said}").toList
   | ["cadsaid"] =>  -- the sentences in the rows of the text column on screen
     let t := if s.cur.kind == .text then s else s.swapped
     " / ".intercalate ((t.rowsShown t.editorRows).filterMap fun v =>

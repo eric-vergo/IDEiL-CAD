@@ -230,10 +230,10 @@ def World.pass (w : World) (ms : Nat) : IO World := do
     IO.sleep 1
   return w
 
-/-- Time passes until `p` holds, at most a minute of the app's time. -/
+/-- Time passes until `p` holds, at most two minutes of the app's time. -/
 def World.until (w : World) (p : State → Bool) : IO World := do
   let mut w := w
-  for _ in [0:1200] do
+  for _ in [0:2400] do
     if p w.sh.st then break
     w ← w.pass 50
     IO.sleep 2
@@ -416,7 +416,7 @@ private def refusals (check : Check) : IO Unit := do
   b.hang.set true
   let w ← (w.act (retype "3/8")).until done
   check "cad preview: after the limit it is given up with a sentence, and OK works"
-    (has (said w.sh.st) "it was not done after 10 s" && okOn w.sh.st) (said w.sh.st)
+    (has (said w.sh.st) "it was not done after 60 s" && okOn w.sh.st) (said w.sh.st)
   let w ← w.pass 100
   check "cad preview: and its worker is ended" ((← b.live).size == 1) ""
   b.hang.set false

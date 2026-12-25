@@ -13,7 +13,7 @@ palette 958d17a4126029d3
 quick-open 90c0d3a24c3c2462
 context-menu 37bcacf04fa88be8
 dialog 3a1a146221f66a0c
-key-reference f03887df859b2444
+key-reference 075e92b72135f64d
 hover fb1245b39591dc10
 completion a2f36cb3720dcf64
 toast bb2bbaedfdceb713

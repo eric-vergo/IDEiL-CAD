@@ -128,6 +128,7 @@ def menus : Array (String × Array MenuDef) := #[
       if ops.isEmpty then #[] else ops.push sep) ++
     #[c "Edit Feature…" .cadFeatureEdit, c "Rename Feature…" .cadFeatureRename,
       c "Suppress or Unsuppress Feature" .cadFeatureSuppress,
+      c "Move Feature Up" .cadFeatureUp, c "Move Feature Down" .cadFeatureDown,
       c "Delete Feature" .cadFeatureDelete, sep,
       c "Show the Part up to This Feature" .cadShowUpTo,
       c "Show the Whole Part" .cadShowWhole]),

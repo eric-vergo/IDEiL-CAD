@@ -46,11 +46,15 @@ tag := "api-Ideil.Core.CadOps-types"
 
 {apiDecl Ideil.Core.Cad.OpShape}
 
+{apiDecl Ideil.Core.Cad.OpWay}
+
 {apiDecl Ideil.Core.Cad.Op}
 
 {apiDecl Ideil.Core.Cad.MakeArg}
 
 {apiDecl Ideil.Core.Cad.Make}
+
+{apiDecl Ideil.Core.Cad.Read}
 
 # Definitions
 %%%
@@ -67,11 +71,37 @@ tag := "api-Ideil.Core.CadOps-defs"
 
 {apiDecl Ideil.Core.Cad.plainNumber?}
 
+{apiDecl Ideil.Core.Cad.isBracketed}
+
+{apiDecl Ideil.Core.Cad.asArgument}
+
+{apiDecl Ideil.Core.Cad.firstPiece}
+
+{apiDecl Ideil.Core.Cad.bare}
+
+{apiDecl Ideil.Core.Cad.piecesOf}
+
+{apiDecl Ideil.Core.Cad.membersOf}
+
+{apiDecl Ideil.Core.Cad.placesOf?}
+
+{apiDecl Ideil.Core.Cad.Read.ofEdge}
+
+{apiDecl Ideil.Core.Cad.Read.text}
+
+{apiDecl Ideil.Core.Cad.Read.ofText?}
+
+{apiDecl Ideil.Core.Cad.Read.direction}
+
+{apiDecl Ideil.Core.Cad.Read.ofDirection?}
+
+{apiDecl Ideil.Core.Cad.partsRead}
+
+{apiDecl Ideil.Core.Cad.directions}
+
 {apiDecl Ideil.Core.Cad.Field.shown}
 
 {apiDecl Ideil.Core.Cad.Field.refusal?}
-
-{apiDecl Ideil.Core.Cad.asArgument}
 
 {apiDecl Ideil.Core.Cad.wordsOf}
 
@@ -89,6 +119,8 @@ tag := "api-Ideil.Core.CadOps-defs"
 
 {apiDecl Ideil.Core.Cad.Ops.pair}
 
+{apiDecl Ideil.Core.Cad.Ops.maxCopies}
+
 {apiDecl Ideil.Core.Cad.Ops.table}
 
 {apiDecl Ideil.Core.Cad.Ops.find?}
@@ -103,11 +135,9 @@ tag := "api-Ideil.Core.CadOps-defs"
 
 {apiDecl Ideil.Core.Cad.Op.make}
 
-{apiDecl Ideil.Core.Cad.Op.firstPiece}
-
-{apiDecl Ideil.Core.Cad.Op.bare}
-
 {apiDecl Ideil.Core.Cad.Op.textsOf?}
+
+{apiDecl Ideil.Core.Cad.Op.namesOf?}
 
 {apiDecl Ideil.Core.Cad.Op.valueOf?}
 

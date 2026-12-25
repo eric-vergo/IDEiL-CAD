@@ -98,7 +98,7 @@ theorem step_fit {b : Budget} {e : Step} {D : Solve.Done} (hv : v.Fit) (he : e.F
     exact (hv.place F.1).place F.2
 
 theorem steps_fit (wf : s.malformed = none) {b : Budget} {l : List Step} {st st' : PlanState}
-    (hl : Chain (Ctx.of s) st l st') : ∀ {v v' : Values} {gs gs' : List Growth}
+    (hl : StepChain (Ctx.of s) st l st') : ∀ {v v' : Values} {gs gs' : List Growth}
     {m m' u u' : List ℕ}, Solve.steps s b l (v, gs, m, u) = .ok (v', gs', m', u') → v.Fit →
     v'.Fit := by
   induction hl with
@@ -233,7 +233,7 @@ theorem step_filled {b : Budget} {st : PlanState} {e : Step} {D : Solve.Done}
     exact E.radius o (ho.imp (hf.radius o) (·.1))
 
 theorem steps_filled (wf : s.malformed = none) {b : Budget} {l : List Step} {st st' : PlanState}
-    (hl : Chain (Ctx.of s) st l st') : ∀ {v v' : Values} {gs gs' : List Growth}
+    (hl : StepChain (Ctx.of s) st l st') : ∀ {v v' : Values} {gs gs' : List Growth}
     {m m' u u' : List ℕ}, Solve.steps s b l (v, gs, m, u) = .ok (v', gs', m', u') →
     Filled s.entities.length st v → Filled s.entities.length st' v' := by
   induction hl with

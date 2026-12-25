@@ -17,7 +17,8 @@ the state, the answer and the composed frame.
 * the caret, the selection, the clipboard and the undo of a text field; the document stays as it is,
   also with the commands of the Edit menu;
 * edges and faces clicked in the picture; one taken out by its ×, by a second click and by
-  Backspace; Clear; a face where an edge is wanted; a solid's name in the list of the view;
+  Backspace; Clear; a face for all its edges; the line of an edge under the pointer; an edge that
+  has no name, and a click before the names are known; a solid's name in the list of the view;
 * a choice, a check box, the buttons of a number, a field that shows only with a choice;
 * a wrong or missing value: the sentence, and an OK that does not answer;
 * the preview: OK waits for it, a refusal stops it, an old answer is dropped;
@@ -95,7 +96,8 @@ private def everything : Form.Spec where
   op := "everything"
   title := "Hole"
   fields := #[
-    { id := "body", label := "Body", kind := .pick .body (most := some 1), init := .picks #[] },
+    { id := "body", label := "Feature", kind := .pick .feature (most := some 1)
+      init := .picks #[] },
     { id := "face", label := "Start face", kind := .pick .plane (most := some 1)
         (offers := #["XY", "XZ", "YZ"].map (Form.named .plane)), init := .picks #[] },
     { id := "faces", label := "Faces", kind := .pick .faces (least := 0), init := .picks #[] },
@@ -112,7 +114,7 @@ private def typing (check : Check) (s0 : State) : IO Unit := do
   let s := opened s0 round
   check "cad form: it is on screen with its title, fields and buttons"
     (["form", "form.field:r", "form.pick:edges", "form.ok", "form.cancel", "form.apply"].all
-      (there s) && says s "Round edges" && says s "Radius" && says s "Click in the picture") ""
+      (there s) && says s "Round edges" && says s "Radius" && says s "Click edges") ""
   check "cad form: its drawn icon stands beside the title, with a mask for the shell"
     (((frame s).chrome.any fun
       | .bitmap k .. | .shift _ _ (.bitmap k ..) => k.startsWith "ring.sketch-circle."
@@ -210,7 +212,6 @@ private def picks (check : Check) (s0 : State) : IO Unit := do
       {repr (PxTargets.find? one "form")}"
   check "cad form: a second click on the same edge takes it out"
     ((picked (edge two ⟨2, 0, 0.5⟩) "edges").size == 1) ""
-  -- the two edges lie between faces without a name: only their places tell them apart
   check "cad form: both edges are marked in the picture" ((pane two).sel.shown.size == 2) ""
   let dropped := on two "form.drop:edges.0"
   check "cad form: the × takes out its own edge"
@@ -221,9 +222,49 @@ private def picks (check : Check) (s0 : State) : IO Unit := do
   let none_ := on two "form.clear:edges"
   check "cad form: Clear takes out all" ((picked none_ "edges").isEmpty &&
     (pane none_).sel.shown.isEmpty && line none_ == "Pick one or more edges in the picture.") ""
+  -- the plate's top has its four edges and the two of the holes
   let face := edge two ⟨2, 1, 0.5⟩
-  check "cad form: a face is not taken where an edge is wanted, and the form says so"
-    ((picked face "edges").size == 2 && says face "This is a face") (line face)
+  check "cad form: a click on a face takes all its edges as one, in the place of those picked"
+    ((picked face "edges").size == 1 && (pane face).sel.shown.size == 6 &&
+      (picked face "edges").all (·.text.startsWith ".around "))
+    s!"{repr ((picked face "edges").map (·.text))} {(pane face).sel.shown.size} {line face}"
+  check "cad form: a second click on the face takes them out"
+    ((picked (edge face ⟨2, 1, 0.5⟩) "edges").isEmpty) ""
+  let apart := edge face ⟨2, 0, 0.5⟩
+  check "cad form: a click on an edge of the face leaves the others that can be named alone"
+    ((picked apart "edges").size == 5 && (pane apart).sel.shown.size == 5)
+    s!"{repr ((picked apart "edges").map (·.text))}"
+  -- a line of the list is lit up alone while the pointer is on it
+  let r := (PxTargets.find? two "form.drop:edges.1").getD {}
+  let over := mice two [(ev .drag .none, (r.x - 40, r.y + 8))]
+  check "cad form: the edge of the line under the pointer is marked alone, then all again"
+    ((pane over).sel.shown.size == 1 &&
+      (pane (mice over [(ev .drag .none, (1400, 850))])).sel.shown.size == 2)
+    s!"{(pane over).sel.shown.size}"
+  -- an edge that no pick means alone
+  let hidden (s : State) (f : Ideil.Core.Cad.EdgeWay → Ideil.Core.Cad.EdgeWay) : State :=
+    s.modifyCad samplePath fun p => { p with picks := p.picks.map fun x =>
+      { x with picks := { x.picks with edges := x.picks.edges.map f } } }
+  let unnamed := edge (opened (hidden s0 fun e =>
+      { e with pick := { why := "2 edges have these names" }
+               group := { text := ".edge \"a\" \"b\" (count := 2)", edges := #[0, 1] } }) round)
+    ⟨2, 0, 0.5⟩
+  check "cad form: an edge without a name is not taken, and the form says why"
+    ((picked unnamed "edges").isEmpty && says unnamed "cannot be picked" &&
+      says unnamed "2 edges have") (line unnamed)
+  let all := on unnamed "form.offer:edges.0"
+  check "cad form: its button takes all that look the same"
+    ((picked all "edges").map (·.text) == #[".edge \"a\" \"b\" (count := 2)"] &&
+      (pane all).sel.shown.size == 2) s!"{repr ((picked all "edges").map (·.text))}"
+  -- a click before the names are there
+  let bare := s0.modifyCad samplePath ({ · with picks := none })
+  let early := edge (opened bare round) ⟨2, 0, 0.5⟩
+  let late := settle (evs (early.modifyCad samplePath fun p =>
+    { p with picks := (pane s0).picks }) [.tick (early.nowMs + 20)]).1
+  check "cad form: a click before the names are known waits for them"
+    ((picked early "edges").isEmpty && says early "Reading the names" &&
+      (picked late "edges").size == 1 && !says late "Reading the names" && (pane early).wantPicks)
+    s!"{early.form?.map (·.note)} {late.form?.map (·.note)} {(picked late "edges").size}"
   let turned := mice two [(ev .press .left, seenAt two ⟨2, 1, 0.5⟩),
     (ev .drag .left, (900, 700)), (ev .release .left, (900, 700))]
   check "cad form: a drag picks nothing" ((picked turned "edges").size == 2) ""
@@ -278,8 +319,13 @@ private def others (check : Check) (s0 : State) : IO Unit := do
   check "cad form: the first number has the keys, the first pick field takes the clicks"
     (e.form?.any fun f => f.focus == .at 3 0 && f.live == some 0) ""
   let body := click e (seenAt e ⟨2, 1, 0.5⟩)
-  check "cad form: one body fills its field, and the next empty field takes the clicks"
+  check "cad form: one feature fills its field, and the next empty field takes the clicks"
     ((picked body "body").map (·.label) == #["plate"] && body.form?.any (·.live == some 1)) ""
+  let alone := opened s0 { everything with fields := #[
+    { id := "body", label := "Body", kind := .pick .body (most := some 1), init := .picks #[] }] }
+  let alone := click alone (seenAt alone ⟨2, 1, 0.5⟩)
+  check "cad form: a part that is one solid has no body to pick, and the form says so"
+    ((picked alone "body").isEmpty && says alone "one solid") (line alone)
   let plane := on body "form.offer:face.0"
   check "cad form: a base plane is picked by its button"
     ((picked plane "face").map (·.label) == #["XY"]) ""
@@ -409,14 +455,17 @@ private def table (check : Check) (s0 : State) : IO Unit := do
     -- fill what the defaults leave open: the things picked
     let f := s.form?.getD default
     let vs := (f.values.zip f.spec.fields).mapIdx fun i ((id, v), d) => match d.kind, v with
-      | .pick what .., .picks #[] => (id, Form.Value.picks #[Form.named what s!"part{i}"])
+      | .pick what least .., .picks #[] =>
+        (id, Form.Value.picks ((Array.range (max least 1)).map fun k =>
+          Form.named what s!"part{i}{k}"))
       | _, _ => (id, v)
     let made := o.make (Form.opValues vs)
     let bad := match f.spec.fields.findIdx? (·.id == "r") with
       | some i => (f.mapText (.at i) (·.selectAll.replace "-1")).changed.troubles.any (!·.missing)
       | none => true
     check s!"cad form: a default of {o.title} for a thing picked is a thing picked"
-      (o.fields.all fun d => d.default?.isNone || match f.spec.fields.find? (·.id == d.id) with
+      (o.fields.all fun d => d.default?.isNone || d.check == .optional ||
+        match f.spec.fields.find? (·.id == d.id) with
         | some { kind := .pick .., init := .picks ps, .. } => !ps.isEmpty
         | some { kind := .pick .., .. } => false
         | x => x.isSome) ""
@@ -437,6 +486,11 @@ def run (check : Check) : IO Unit := LeanTests.CadView.withSceneFolder check do
   -- the form covers the left of the picture: the solid goes to the right of it
   let s := settle (s.modifyCad samplePath fun p =>
     { p with camera := (p.camera.zoomAt 0 0 0.5).pan 0.5 0 })
+  -- the CAD worker has named the edges and faces (the form asks for that)
+  let s := s.modifyCad samplePath fun p => match p.shownScene? with
+    | some sc => { p with picks := some { version := sc.version, decl := sc.decl
+                                          picks := LeanTests.CadView.picksIn sc.scene } }
+    | none => p
   check "cad form: the view of the test shows the plate"
     ((pane s).shownScene?.any (·.scene.faces.size == 8) && s.cur.kind.isCad) ""
   typing check s

@@ -260,6 +260,20 @@ structure QuoteOf where
   diags : Array Diag
 deriving Repr, Inhabited
 
+/-- The row of a feature under the left button. -/
+structure RowDrag where
+  /-- The tab. -/
+  uid : Nat
+  /-- The key of the row. -/
+  key : String
+  /-- The place of the press, in points; in cells for a mouse that gives no points. -/
+  start : Nat × Nat
+  /-- True when the pointer has left the place of the press: the press is a drag, no click. -/
+  moved : Bool := false
+  /-- Where the feature lands when the button goes up: the key of a row, and true for below it. -/
+  over? : Option (String × Bool) := none
+  deriving Repr, BEq, Inhabited
+
 /-- The full state of the editor UI. The pure reducer (`Ideil.UI.update`) transforms it, and the
 views draw it. The shells hold one, and they run the commands that each step returns. -/
 structure State where
@@ -766,6 +780,10 @@ structure State where
   (`State.formAnswered`). -/
   formAnswer? : Option Form.Answer := none
   -- The preview of the form in the picture (`Ideil/UI/RunCadPreview.lean`)
+  /-- The sketch that the picture shows while a line of it is picked as an axis. -/
+  axisPeek? : Option Form.AxisPeek := none
+  /-- The feature in the picture whose edges or faces a form picks. -/
+  inputPeek? : Option Form.InputPeek := none
   /-- What OK would make of the open form, and what of it the picture shows. -/
   trial? : Option Cad.Trial := none
   -- The features of a part (`Ideil/UI/RunFeatureOps.lean`)
@@ -778,6 +796,9 @@ structure State where
   /-- A feature that was written and that the picture is to show, by its whole name, as soon as the
   text of the document is read. -/
   partNew? : Option (System.FilePath × String) := none
+  /-- The row of a feature that the left button holds, to take it to another place
+  (`Ideil/UI/RunRowDrag.lean`). -/
+  rowDrag? : Option RowDrag := none
   -- The CAD layout (`Ideil/UI/RunCadLayout.lean`)
   /-- The CAD layout of the window, and the ordinary window kept while it is on. -/
   cadLayout : CadLayout := {}

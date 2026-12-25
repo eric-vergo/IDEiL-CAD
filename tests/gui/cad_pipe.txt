@@ -1,0 +1,45 @@
+# A pipe along the segments of a sketch and a smooth outline turned about an axis, in the hidden app
+# (tests/gui/app-flows.sh flow cad-loft-form), the engine on: both forms say "approximate" before OK.
+resize 1440 900 pt
+wait 800
+menu View CAD Layout
+expect 120000 cadrows ~ way
+expect 60000 cad ~ stale=false
+wait 1500
+menu Part Pipe…
+expect 60000 targets ~ form.ok
+wait 300
+mouse click @form.field:wall
+key C-a
+type 1
+wait 5000
+shot cad_pipe_form.png
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 60000 cadrows ~ *pipe1
+expect 120000 cadparts ~ pipe1=built
+wait 3000
+shot cad_pipe.png
+menu Part Smooth Outline…
+expect 60000 targets ~ form.ok
+wait 300
+mouse click @form.choice:from
+expect targets ~ form.option:from.typed
+mouse click @form.option:from.typed
+wait 500
+mouse click @form.choice:how
+expect targets ~ form.option:how.whole
+mouse click @form.option:how.whole
+wait 500
+mouse click @form.choice:result
+expect targets ~ form.option:result.new
+mouse click @form.option:result.new
+wait 5000
+shot cad_smooth_form.png
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 60000 cadrows ~ *smooth1
+expect 120000 cadparts ~ smooth1=built
+wait 3000
+shot cad_smooth.png
+quit

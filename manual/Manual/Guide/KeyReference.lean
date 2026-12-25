@@ -470,6 +470,14 @@ tag := "keys-cad"
   * {kbd}[Cmd-/]
   * —
   * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Move Feature Up]
+  * {kbd}[Option-Up]
+  * —
+  * {ref "cad-order"}[The Order of a Part]
+* * {cmd}[Part: Move Feature Down]
+  * {kbd}[Option-Down]
+  * —
+  * {ref "cad-order"}[The Order of a Part]
 * * {cmd}[Part: Delete Feature]
   * {kbd}[Backspace], {kbd}[Delete]
   * —

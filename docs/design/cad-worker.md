@@ -3,11 +3,12 @@
 A document whose solids a viewport shows gets a second engine process, its **CAD worker**. It runs
 the same program as the document's main worker, on the shared runtime, so the kernel that comes
 with the app (`LeanKernel`, with `CadView`: `docs/design/bundled-libraries.md`) runs natively in it,
-and it elaborates the same text. It answers eleven requests: the list of the document's solids, the
+and it elaborates the same text. It answers thirteen requests: the list of the document's solids, the
 scene of one solid, leancad's picture of one solid, which source text made each face of a scene, a
-sketch, the numbers of a sketch while a point is dragged, the kinds that a loft can have, the features
-of the part, the state of one feature (`docs/design/cad-features.md`), the edits of the text that change
-the features, and the STEP file of one solid.
+sketch, the numbers of a sketch while a point is dragged, the kinds that a loft can have, the
+features of the part, the state of one feature (`docs/design/cad-features.md`), the faces and edges
+that the source names, the edits of the text that change the features, the STEP file of one solid,
+and the files of one solid for a 3D printer.
 leancad's computations cannot be stopped, so the worker never bounds them itself; its supervisor, on
 the side of the GUI, ends the whole process when an answer would be stale or late, and starts a new one for the next request. The main
 worker is never touched.
@@ -163,8 +164,8 @@ version.
   `Session.update` ends the worker at once (`SIGKILL` through `Supervised.Handle.kill`). The request
   fails as stale, and the next one starts a new worker. An answer is also refused when the document
   moved on between the answer and its reading.
-- **Late.** A scene or a picture gets at most `Config.lateMs` (30 s), the list of solids 20 s, the
-  elaboration 300 s. Past its bound the request fails and the supervisor ends the worker. The time of
+- **Late.** A scene or a picture gets at most `Config.sceneMs` (120 s), another answer
+  `Config.lateMs` (30 s), the list of solids 20 s, the elaboration 300 s. Past its bound the request fails and the supervisor ends the worker. The time of
   the import does not count for the elaboration: while the worker imports, the session looks once a
   second at its CPU time and its memory (`Progress.look`), and the 300 s count from the last look that
   found one of them moved. So an import from a slow disk is waited for, one that stands still for 300 s

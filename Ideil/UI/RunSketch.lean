@@ -615,7 +615,7 @@ def sketchMark (s : State) (src : System.FilePath) : State × Array Cmd :=
   s.gesture src fun d lines => d.marking lines picked
 
 /-- Leaves the sketch of the view of `src`: a run that is not written yet is written, and the view
-shows the part again as it was seen before. -/
+shows the part again as it was seen before, or from a corner when it was not. -/
 def sketchFinish (s : State) (src : System.FilePath) : State × Array Cmd :=
   let q := ((s.paneOf? src).getD {}).sketch
   let (s, c) := if q.tool == .run && q.draft.size ≥ 2 then

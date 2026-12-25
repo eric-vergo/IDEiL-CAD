@@ -342,6 +342,9 @@ inductive AppMsg where
   /-- What leancad gives for the feature `decl` at `version`. -/
   | cadStated (src : System.FilePath) (sid n version : Nat) (decl : Lean.Name)
       (built : Ideil.Core.Cad.Built)
+  /-- The picks that mean the edges and faces of the solid `decl` at `version`. -/
+  | cadPicked (src : System.FilePath) (sid n version : Nat) (decl : Lean.Name)
+      (picks : Ideil.Core.Cad.PartPicks)
   /-- The kinds that a loft of the document can have, at the version it names. -/
   | cadLofted (src : System.FilePath) (sid n : Nat) (loft : Cad.LoftData)
   /-- A sketch of the document at the version it names. -/

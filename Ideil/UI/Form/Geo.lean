@@ -71,6 +71,8 @@ inductive Target
   | clear (i : Nat)
   /-- A thing offered under a pick field. -/
   | offer (i k : Nat)
+  /-- The button that answers a refusal (`Form.fixNow?`). -/
+  | fix
   /-- The × of the form. -/
   | close
   /-- The Cancel button. -/
@@ -102,6 +104,7 @@ def Target.name (f : Form) : Target → String
   | .drop i k => s!"form.drop:{idOf i}.{k}"
   | .clear i => s!"form.clear:{idOf i}"
   | .offer i k => s!"form.offer:{idOf i}.{k}"
+  | .fix => "form.fix"
   | .close => "form.close"
   | .cancel => "form.cancel"
   | .apply => "form.apply"
@@ -134,6 +137,18 @@ structure Line where
   tone : Tone := .dim
 deriving Repr, BEq, Inhabited
 
+/-- The line of a thing picked in the box of its field. -/
+structure Chip where
+  /-- The place of the field. -/
+  field : Nat
+  /-- The place of the thing in it. -/
+  place : Nat
+  /-- Its box. -/
+  box : PxRect
+  /-- Its words, broken into lines. -/
+  lines : Array String
+deriving Repr, BEq, Inhabited
+
 /-- Everything of a form at one width. -/
 structure Sheet where
   /-- The width. -/
@@ -144,6 +159,8 @@ structure Sheet where
   body : Hits Target
   /-- The lines among the fields. -/
   bodyLines : Array Line
+  /-- The things picked. -/
+  chips : Array Chip := #[]
   /-- The height of the foot. -/
   footH : Nat
   /-- The buttons, from the top of the foot. -/
@@ -174,8 +191,12 @@ def gap : Nat := 9
 def stepW : Nat := 26
 /-- The space between the frame of a text field and its text. -/
 def inset : Nat := 7
-/-- The height of one thing picked. -/
+/-- The height of a thing picked whose words are one line. -/
 def chipH : Nat := 22
+/-- The height of each further line of its words. -/
+def chipLine : Nat := 15
+/-- The most lines of the words of a thing picked. -/
+def chipLines : Nat := 3
 /-- The height of an option in an open list. -/
 def optionH : Nat := 24
 /-- The width that a form has by itself. -/
@@ -212,6 +233,7 @@ def sheet (s : State) (f : Form) (w : Nat) : Sheet := Id.run do
   let troubles := f.troubles
   let mut hits : Hits Target := #[]
   let mut lines : Array Line := #[]
+  let mut chips : Array Chip := #[]
   let mut y := pad
   for i in [0:f.spec.fields.size] do
     let some d := f.spec.fields[i]? | continue
@@ -227,7 +249,8 @@ def sheet (s : State) (f : Form) (w : Nat) : Sheet := Id.run do
       lines := lines ++ ls
       labelEnd := y1
       if let (.pick what .., .picks ps) := (d.kind, e) then
-        let (ls, y2) := stack m #[if ps.isEmpty then "none" else what.count ps.size] pad y1 11 .dim
+        let n := if ps.isEmpty then "none" else what.count (Form.Picked.total ps)
+        let (ls, y2) := stack m #[n] pad y1 11 .dim
         lines := lines ++ ls
         labelEnd := y2
     -- the value
@@ -254,11 +277,17 @@ def sheet (s : State) (f : Form) (w : Nat) : Sheet := Id.run do
       hits := hits.push (.check i, ⟨valueX, y, valueW, rowH⟩)
       y := y + rowH
     | .pick _ _ _ offers, .picks ps =>
-      let h := max rowH (ps.size * chipH + 6)
-      hits := hits.push (.box i, ⟨valueX, y, valueW, h⟩)
-      for k in [0:ps.size] do
-        hits := hits.push
-          (.drop i k, ⟨valueX + valueW - min valueW 24, y + 3 + k * chipH, 20, chipH⟩)
+      let mut cy := y + 3
+      let mut drops : Hits Target := #[]
+      for h : k in [0:ps.size] do
+        let words := (wrap m 12 (valueW - min valueW (inset + 28)) ps[k].label).extract 0 chipLines
+        let ch := chipH + (words.size - 1) * chipLine
+        chips := chips.push
+          { field := i, place := k, box := ⟨valueX, cy, valueW, ch⟩, lines := words }
+        drops := drops.push (.drop i k, ⟨valueX + valueW - min valueW 24, cy, 20, chipH⟩)
+        cy := cy + ch
+      let h := max rowH (cy + 3 - y)
+      hits := hits.push (.box i, ⟨valueX, y, valueW, h⟩) ++ drops
       y := y + h
       let mut x := valueX
       let mut under := false
@@ -307,14 +336,18 @@ def sheet (s : State) (f : Form) (w : Nat) : Sheet := Id.run do
     (if st.bad then .bad else .dim)
   fy := max (y1 + 8) (fy + line)
   let mut foot : Hits Target := #[]
+  if let some x := f.fixNow? then
+    let bw := min inner (m.widthPt 12 400 x.label + 24)
+    foot := foot.push (.fix, ⟨pad, fy, bw, rowH⟩)
+    fy := fy + rowH + 8
   let mut x := right
   for (t, words) in #[(Target.ok, "OK"), (.apply, "Apply"), (.cancel, "Cancel")] do
     if t == .apply && !f.spec.apply then continue
     let bw := max 58 (m.widthPt 13 400 words + 24)
     foot := foot.push (t, ⟨x - min x bw, fy, bw, rowH⟩)
     x := x - min x (bw + 8)
-  return { w, bodyH := y - gap + 4, body := hits, bodyLines := lines, footH := fy + rowH + 10,
-           foot, footLines, code?, codeLines }
+  return { w, bodyH := y - gap + 4, body := hits, bodyLines := lines, chips
+           footH := fy + rowH + 10, foot, footLines, code?, codeLines }
 
 /-- The height that a form wants at the width `w`. -/
 def height (s : State) (f : Form) (w : Nat) : Nat :=
@@ -378,13 +411,22 @@ def hits (f : Form) (sh : Sheet) (p : Form.Place) (bottom : Nat) : Hits Target :
       out := out.push (.option i k, ⟨b.x, b.y + 4 + k * optionH, b.w, optionH⟩)
   return out.filter (!·.2.isEmpty)
 
+/-- The thing picked whose line is at the point (`x`, `y`) of the window: its field and its place.
+-/
+def Sheet.chipAt? (sh : Sheet) (f : Form) (p : Form.Place) (x y : Nat) : Option (Nat × Nat) := do
+  if f.list?.isSome || !(bodyClip sh p).contains x y then none
+  let (x, y) := ((x : Int) - p.x, (y : Int) - bodyTop f sh p)
+  if x < 0 || y < 0 then none
+  let c ← sh.chips.find? (·.box.contains x.toNat y.toNat)
+  return (c.field, c.place)
+
 /-- The weight and size of the text in a text field. -/
 def textSize : Nat := 13
 
 /-- The points before the text of a part of a vector: its name. -/
 def partGap (s : State) (f : Form) (i k : Nat) : Nat :=
   match f.kindAt? i with
-  | some (.vector parts _) => s.uiMetrics.widthPt 11 400 (parts.getD k "") + 5
+  | some (.vector parts ..) => s.uiMetrics.widthPt 11 400 (parts.getD k "") + 5
   | _ => 0
 
 /-- The first point of the text of the text field `r` and its room. -/

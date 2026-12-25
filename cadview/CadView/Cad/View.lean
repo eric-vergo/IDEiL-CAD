@@ -342,9 +342,21 @@ reference belongs to the process and not to an import: an environment that held 
 own would never be freed. -/
 private initialize kept : IO.Ref (Option Kept) ← IO.mkRef none
 
+/-- The recipe and the boundary of the solid `decl` with the record `r` (`shapeOf`), or why there is
+none. They stay for the next request (`kept`): a request for the same definition of the same
+environment gets what it would compute. -/
+def boundaryIn (env : Environment) (opts : Options) (decl : Name) (within : Environment)
+    (r : Record) : BaseIO (Except String (Solid × Brep)) := do
+  if let some k ← kept.get then
+    if opts == {} && k.decl == decl && sameEnv k.env env then return k.value
+  -- (the boundary before is not needed while this one is computed)
+  kept.set none
+  let value := (evalWith within opts r.decl r.result boundaryOf).bind id
+  if opts == {} then kept.set (some { env, decl, value })
+  return value
+
 /-- The scene of the solid `decl` (`shapeOf`, `sceneBytesOf`), or
-why there is none. The boundary stays for the next request (`kept`): a request for the same
-definition of the same environment gets what it would compute. -/
+why there is none. The boundary stays for the next request (`boundaryIn`). -/
 def scene (env : Environment) (opts : Options) (decl : Name) (divisions : Nat) :
     BaseIO (Except String ByteArray) := do
   let (within, r) ← match ← shapeOf env opts decl with
@@ -354,20 +366,10 @@ def scene (env : Environment) (opts : Options) (decl : Name) (divisions : Nat) :
     let out ← if r.built then evalBuilt within opts r.decl r.result (builtBytesOf · divisions)
       else evalLoft within opts r.decl r.result (loftBytesOf · divisions)
     out
-  let value ← match ← kept.get with
-    | some k =>
-      if opts == {} && k.decl == decl && sameEnv k.env env then pure k.value else compute within r
-    | none => compute within r
+  let value ← boundaryIn env opts decl within r
   return do
     let (s, b) ← value
     sceneBytesAt s b divisions
-where
-  compute (within : Environment) (r : Record) : BaseIO (Except String (Solid × Brep)) := do
-    -- (the boundary before is not needed while this one is computed)
-    kept.set none
-    let value := (evalWith within opts r.decl r.result boundaryOf).bind id
-    if opts == {} then kept.set (some { env, decl, value })
-    return value
 
 /-- Draw the solid `decl` (`shapeOf`) with the camera axes, pixel count
 and scene bytes of the worker request. -/

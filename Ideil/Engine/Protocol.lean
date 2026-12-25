@@ -39,8 +39,8 @@ Project layer. `Ideil.Project.AutoBlueprint` sends it to a worker that it starts
 only.
 
 `Req.cadSolids`, `Req.cadScene`, `Req.cadPicture`, `Req.cadLinks`, `Req.cadSketch`, `Req.cadDrag`,
-`Req.cadLoft`, `Req.cadFeatures`, `Req.cadState`, `Req.cadEdit`, `Req.cadStep` and `Req.cadPrint`
-are not `Engine` fields either. Only a CAD worker (`ideil-engine --serve --cad`,
+`Req.cadLoft`, `Req.cadFeatures`, `Req.cadState`, `Req.cadPicks`, `Req.cadEdit`, `Req.cadStep` and
+`Req.cadPrint` are not `Engine` fields either. Only a CAD worker (`ideil-engine --serve --cad`,
 `Ideil.Engine.CadAnswer`, `LinksAnswer`, `SketchAnswer`, `LoftAnswer`, `FeatureAnswer`,
 `WriteAnswer`, `StepAnswer`, `PrintAnswer`) answers them; the supervisor of the CAD worker
 (`Ideil.Project.CadWorker`) sends them through `Supervised.Handle`.
@@ -166,6 +166,10 @@ inductive Req where
   at `version`. It is evaluated only when `#cad` would evaluate it. The answer is `Resp.cadState`,
   or `Resp.error` as for `cadSolids`. -/
   | cadState (version : Nat) (decl : Lean.Name)
+  /-- Not an `Engine` field: the picks that mean the edges and faces of the solid `decl` of the CAD
+  worker's document at `version`, in the order of its scene. The answer is `Resp.cadPicks`, or
+  `Resp.error` as for `cadSolids`. -/
+  | cadPicks (version : Nat) (decl : Lean.Name)
   /-- Not an `Engine` field: the edits of the CAD worker's document at `version` that do `edit`. The
   answer is `Resp.cadEdits`, or `Resp.error` as for `cadSolids`, or with why it is not done. -/
   | cadEdit (version : Nat) (edit : Core.Cad.FeatureEdit)
@@ -576,6 +580,8 @@ inductive Resp where
   | cadFeatures (f : Ideil.Core.Cad.Features)
   /-- The answer to `Req.cadState`: the state of `decl` in the document at `version`. -/
   | cadState (version : Nat) (decl : Lean.Name) (state : Ideil.Core.Cad.Built)
+  /-- The answer to `Req.cadPicks`: the picks of `decl` in the document at `version`. -/
+  | cadPicks (version : Nat) (decl : Lean.Name) (picks : Ideil.Core.Cad.PartPicks)
   /-- The answer to `Req.cadEdit`. -/
   | cadEdits (e : CadEdits)
   deriving BEq, Repr, Inhabited, ToJson, FromJson

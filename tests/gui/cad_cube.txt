@@ -1,0 +1,316 @@
+# A cube of 27 bodies made by clicks and typed values alone in the hidden app (tests/gui/app-flows.sh flow cad-cube),
+# the engine on: a square is sketched and drawn up both ways, a line, an arc and a line are sketched, and that one sketch
+# cuts the cube six times, turned about the axis of the sketch, whose direction each split chooses. Then the size of the
+# cube and the radius of the arc change, and the bodies follow. The points of a sketch are clicked beside its origin.
+resize 1440 900 pt
+wait 800
+menu File New Part…
+expect overlay ~ New part
+key Enter
+expect tab = Part1.lean
+expect 60000 targets ~ begin.cadBlock
+wait 800
+mouse click @ribbon.cadSketch
+expect 60000 targets ~ form.ok
+expect targets ~ plane.XY
+wait 300
+mouse click @plane.XY
+wait 300
+mouse click @form.ok
+expect 150000 targets !~ form.ok
+expect 120000 cadrows ~ *sketch1
+expect 120000 targets ~ sketch.origin
+expect 60000 cad ~ stale=false
+wait 500
+mouse click @sketch.cadDrawRectangle
+mouse click @sketch.origin by -126 126
+mouse click @sketch.origin by 126 -126
+expect 60000 cad ~ stale=false
+mouse click @sketch.cadSketchSelect
+wait 600
+shot cad_cube_square_drawn.png
+mouse click @sketch.at:O
+mouse click @sketch.on:s1 +shift
+expect targets ~ sketch.cadConstrainDistanceTo
+mouse click @sketch.cadConstrainDistanceTo
+expect overlay ~ pick input
+type 15
+key Enter
+expect 60000 cad ~ stale=false
+key Esc
+mouse click @sketch.at:O
+mouse click @sketch.on:s2 +shift
+expect targets ~ sketch.cadConstrainDistanceTo
+mouse click @sketch.cadConstrainDistanceTo
+expect overlay ~ pick input
+type 15
+key Enter
+expect 60000 cad ~ stale=false
+key Esc
+mouse click @sketch.at:O
+mouse click @sketch.on:s3 +shift
+expect targets ~ sketch.cadConstrainDistanceTo
+mouse click @sketch.cadConstrainDistanceTo
+expect overlay ~ pick input
+type 15
+key Enter
+expect 60000 cad ~ stale=false
+key Esc
+mouse click @sketch.at:O
+mouse click @sketch.on:s4 +shift
+expect targets ~ sketch.cadConstrainDistanceTo
+mouse click @sketch.cadConstrainDistanceTo
+expect overlay ~ pick input
+type 15
+key Enter
+expect 60000 cad ~ stale=false
+key Esc
+expect 60000 cadtext ~ the sketch is solved
+wait 600
+shot cad_cube_square.png
+mouse click @sketch.cadSketchFinish
+mouse click @ribbon.cadExtrude
+expect 60000 targets ~ form.ok
+wait 300
+mouse click @form.choice:extent
+expect targets ~ form.option:extent.even
+mouse click @form.option:extent.even
+expect targets ~ form.field:d
+mouse click @form.field:d
+key C-a
+type 30
+expect targets ~ form.field:name
+mouse click @form.field:name
+key C-a
+type cube
+wait 1500
+shot cad_cube_extrude_form.png
+mouse click @form.ok
+expect 150000 targets !~ form.ok
+expect 60000 cadrows ~ *cube: extrude
+expect 60000 cadrows ~ cube: extrude
+wait 1500
+wait 600
+shot cad_cube_block.png
+mouse click @ribbon.cadSketch
+expect 60000 targets ~ form.ok
+expect targets ~ form.offer:plane.1
+wait 300
+mouse click @form.offer:plane.1
+wait 300
+mouse click @form.ok
+expect 150000 targets !~ form.ok
+expect 120000 cadrows ~ *sketch2
+expect 120000 targets ~ sketch.origin
+expect 60000 cad ~ stale=false
+wait 500
+mouse click @sketch.cadDrawRun
+mouse click @sketch.origin by 18 -108
+mouse click @sketch.origin by 45 -108
+mouse click @sketch.cadDrawArc3
+expect 60000 cad ~ stale=false
+mouse click @sketch.origin by 108 -45
+mouse click @sketch.origin by 83 -83
+expect 60000 cad ~ stale=false
+mouse click @sketch.cadDrawRun
+mouse click @sketch.origin by 180 -45
+key Esc
+expect 60000 cad ~ stale=false
+mouse click @sketch.cadSketchSelect
+expect 60000 cadtext ~ 1 open chain
+wait 600
+shot cad_cube_profile_drawn.png
+mouse click @sketch.on:s5
+expect targets ~ sketch.cadConstrainHorizontal
+mouse click @sketch.cadConstrainHorizontal
+expect 60000 cad ~ stale=false
+key Esc
+mouse click @sketch.on:s6
+expect targets ~ sketch.cadConstrainHorizontal
+mouse click @sketch.cadConstrainHorizontal
+expect 60000 cad ~ stale=false
+key Esc
+mouse click @sketch.at:O
+mouse click @sketch.at:p8 +shift
+expect targets ~ sketch.cadConstrainCoincident
+mouse click @sketch.cadConstrainCoincident
+expect 60000 cad ~ stale=false
+key Esc
+mouse click @sketch.at:O
+mouse click @sketch.on:s5 +shift
+expect targets ~ sketch.cadConstrainDistanceTo
+mouse click @sketch.cadConstrainDistanceTo
+expect overlay ~ pick input
+type 12
+key Enter
+expect 60000 cad ~ stale=false
+key Esc
+mouse click @sketch.at:O
+mouse click @sketch.on:s6 +shift
+expect targets ~ sketch.cadConstrainDistanceTo
+mouse click @sketch.cadConstrainDistanceTo
+expect overlay ~ pick input
+type 5
+key Enter
+expect 60000 cad ~ stale=false
+key Esc
+mouse click @sketch.on:a1
+expect targets ~ sketch.cadConstrainRadius
+mouse click @sketch.cadConstrainRadius
+expect overlay ~ pick input
+type 13
+key Enter
+expect 60000 cad ~ stale=false
+key Esc
+mouse click @sketch.on:s5
+expect targets ~ sketch.cadConstrainDistance
+mouse click @sketch.cadConstrainDistance
+expect overlay ~ pick input
+type 3
+key Enter
+expect 60000 cad ~ stale=false
+key Esc
+mouse click @sketch.on:s6
+expect targets ~ sketch.cadConstrainDistance
+mouse click @sketch.cadConstrainDistance
+expect overlay ~ pick input
+type 8
+key Enter
+expect 60000 cad ~ stale=false
+key Esc
+expect 60000 cadtext ~ the sketch is solved
+wait 600
+shot cad_cube_profile.png
+mouse click @sketch.cadSketchFinish
+expect 60000 targets ~ ribbon.cadSplit
+mouse click @ribbon.cadSplit
+expect 60000 targets ~ form.ok
+wait 300
+wait 500
+expect 240000 cadtrial ~ Preview. Nothing is written yet.
+expect cadtrial !~ shown=none
+wait 500
+shot cad_cube_split1_form.png
+mouse click @form.ok
+expect 240000 targets !~ form.ok
+expect 240000 cadrows ~ *split1
+expect 600000 cadrows ~ split1: split
+expect 600000 cad ~ stale=false
+wait 1000
+wait 600
+shot cad_cube_split1.png
+mouse click @ribbon.cadSplit
+expect 60000 targets ~ form.ok
+wait 300
+mouse click @form.choice:plane
+expect targets ~ form.option:plane.down
+mouse click @form.option:plane.down
+wait 500
+expect 240000 cadtrial ~ Preview. Nothing is written yet.
+expect cadtrial !~ shown=none
+wait 500
+shot cad_cube_split2_form.png
+mouse click @form.ok
+expect 240000 targets !~ form.ok
+expect 240000 cadrows ~ *split2
+expect 600000 cadrows ~ split2: split
+expect 600000 cad ~ stale=false
+wait 1000
+wait 600
+shot cad_cube_split2.png
+mouse click @ribbon.cadSplit
+expect 60000 targets ~ form.ok
+wait 300
+mouse click @form.choice:plane
+expect targets ~ form.option:plane.right
+mouse click @form.option:plane.right
+wait 500
+mouse click @form.ok
+expect 240000 targets !~ form.ok
+expect 240000 cadrows ~ *split3
+expect 600000 cadrows ~ split3: split
+expect 600000 cad ~ stale=false
+wait 1000
+wait 600
+shot cad_cube_split3.png
+mouse click @ribbon.cadSplit
+expect 60000 targets ~ form.ok
+wait 300
+mouse click @form.choice:plane
+expect targets ~ form.option:plane.left
+mouse click @form.option:plane.left
+wait 500
+mouse click @form.ok
+expect 240000 targets !~ form.ok
+expect 240000 cadrows ~ *split4
+expect 600000 cadrows ~ split4: split
+expect 600000 cad ~ stale=false
+wait 1000
+mouse click @ribbon.cadSplit
+expect 60000 targets ~ form.ok
+wait 300
+mouse click @form.choice:plane
+expect targets ~ form.option:plane.back
+mouse click @form.option:plane.back
+wait 500
+mouse click @form.ok
+expect 240000 targets !~ form.ok
+expect 240000 cadrows ~ *split5
+expect 600000 cadrows ~ split5: split
+expect 600000 cad ~ stale=false
+wait 1000
+mouse click @ribbon.cadSplit
+expect 60000 targets ~ form.ok
+wait 300
+mouse click @form.choice:plane
+expect targets ~ form.option:plane.front
+mouse click @form.option:plane.front
+wait 500
+mouse click @form.ok
+expect 240000 targets !~ form.ok
+expect 240000 cadrows ~ *split6
+expect 600000 cadrows ~ split6: split
+expect 600000 cad ~ stale=false
+wait 1000
+expect 600000 cad ~ bodies=27 coming=0
+expect 600000 beside !~ has not finished this part
+wait 2000
+shot cad_cube_27.png
+mouse wheel @row:split6 -30
+wait 600
+expect targets ~ row:cube
+mouse click @row:cube 2
+expect 60000 targets ~ form.ok
+expect targets ~ form.field:d
+mouse click @form.field:d
+key C-a
+type 36
+mouse click @form.ok
+expect 150000 targets !~ form.ok
+wait 3000
+expect 900000 cad ~ stale=false
+expect 600000 cad ~ bodies=27 coming=0
+expect 600000 beside !~ has not finished this part
+wait 2000
+shot cad_cube_larger.png
+mouse click @row:sketch2 2
+expect 120000 targets ~ sketch.origin
+expect 60000 cad ~ stale=false
+wait 600
+shot cad_cube_profile_again.png
+mouse click @sketch.on:a1
+expect targets ~ sketch.cadSketchDimension
+mouse click @sketch.cadSketchDimension
+expect overlay ~ pick input
+key C-a
+type 14
+key Enter
+expect 60000 cad ~ stale=false
+mouse click @sketch.cadSketchFinish
+wait 3000
+expect 900000 cad ~ stale=false
+expect 600000 cad ~ bodies=27 coming=0
+expect 600000 beside !~ has not finished this part
+wait 2000
+shot cad_cube_rounder.png
+quit

@@ -421,10 +421,13 @@ structure Written where
   /-- The arguments. -/
   args : Array Syntax := #[]
 
-/-- The constant that `x.field` calls, where the elaborator did not say. -/
-def fieldOf? (field : String) : ReadM (Option Name) := do
+/-- The constant that `x.field` calls, where the elaborator did not say. `x?` is the constant `x`:
+a sketch has fields of its own with the names of those of a solid. -/
+def fieldOf? (field : String) (x? : Option Name := none) : ReadM (Option Name) := do
   let env ← getEnv
-  return [``Solid, bodiesName, ``Loft, ``Loft.Built].findSome? fun ns =>
+  let ofSketch := ((x?.bind env.find?).map (·.type)).any (·.isConstOf sketchName)
+  let all := [``Solid, bodiesName, ``Loft, ``Loft.Built, sketchName]
+  return (if ofSketch then [sketchName] else all).findSome? fun ns =>
     let c := ns ++ field.toName
     if env.contains c then some c else none
 
@@ -467,10 +470,16 @@ partial def written? (stx : Syntax) : ReadM (Option Written) := do
     let found := if split.any (·.2.isEmpty) then found.map ((·.1, [])) else
       (split.find? (!·.2.isEmpty)).orElse fun _ => found
     match found with
-    | some (c, []) => return some { callee := c }
+    | some (c, []) =>
+      -- (`s.shelledOn` of a value `s` of the body, as in `fun s => s.shelledOn …`)
+      if let .str x f := stx.getId.eraseMacroScopes then
+        if !x.isAnonymous && split.isEmpty && c.getString! == f then
+          return some { callee := c, receiver? := some (mkIdentFrom stx x) }
+      return some { callee := c }
     | some (c, fields) =>
       let whole? := (rangeOf? stx).bind fun r => ctx.names[(r.start.byteIdx, r.stop.byteIdx)]?
-      let f? ← if whole?.isSome then pure whole? else fieldOf? (".".intercalate fields)
+      let f? ← if whole?.isSome then pure whole? else
+        fieldOf? (".".intercalate fields) (some c)
       let some f := f? | return none
       let some r := rangeOf? stx | return none
       let short := (".".intercalate fields).utf8ByteSize + 1
@@ -551,11 +560,11 @@ partial def isPlain (stx : Syntax) : ReadM Bool := do
     match ← constAt? stx with
     | some (c, []) =>
       return (← read).features.contains c || (← getEnv).isConstructor c ||
-        c.getRoot == `LeanKernel
+        [`LeanKernel, `Sketch].contains c.getRoot
     | _ => return false
   | ``Parser.Term.app | ``Parser.Term.proj | ``Parser.Term.pipeProj | `«term_<|_» =>
     let some w ← written? stx | return false
-    unless (← getEnv).isConstructor w.callee || w.callee.getRoot == `LeanKernel ||
+    unless (← getEnv).isConstructor w.callee || [`LeanKernel, `Sketch].contains w.callee.getRoot ||
       (← read).features.contains w.callee || wrappers.contains w.callee do return false
     if let some r := w.receiver? then
       unless ← isPlain r do return false
@@ -582,6 +591,12 @@ partial def argOf (parent : Nat) (p : Param) (stx : Syntax) (named : Bool) : Rea
   let mut out : Arg :=
     { name := p.name, kind := p.kind, span? := some (spanOf (← read).map r)
       text := ← textAt r, named, plain := ← isPlain stx }
+  if p.kind == .rule || p.kind == .other then
+    -- a function that is written out: the call that it makes
+    let fn ← peel stx
+    if fn.getKind == ``Parser.Term.fun && fn[1].getKind == ``Parser.Term.basicFun then
+      let i? ← callOf (← peel fn[1][3]) (some parent)
+      return { out with calls := i?.toArray }
   unless p.kind == .solid || p.kind == .list || p.kind == .other do return out
   out := { out with feature? := ← featureAt? stx }
   if out.feature?.isNone then
@@ -620,7 +635,7 @@ partial def callOf (stx : Syntax) (parent? : Option Nat) : ReadM (Option Nat) :=
     unless k.makes do return none
     let isFeature := (← read).features.contains w.callee
     if isFeature && k.params.isEmpty then return none
-    let known := w.callee.getRoot == `LeanKernel
+    let known := !isFeature && [`LeanKernel, `Sketch].contains w.callee.getRoot
     put (if known then w.callee.componentsRev.head!.toString else "call") w.callee do
       let named := w.args.filterMap fun a =>
         if a.getKind == ``Parser.Term.namedArgument then some (a[1].getId.eraseMacroScopes, a[3])
