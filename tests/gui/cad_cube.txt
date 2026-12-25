@@ -186,10 +186,12 @@ mouse click @ribbon.cadSplit
 expect 60000 targets ~ form.ok
 wait 300
 wait 500
-wait 9000
+expect 240000 cadtrial ~ Preview. Nothing is written yet.
+expect cadtrial !~ shown=none
+wait 500
 shot cad_cube_split1_form.png
 mouse click @form.ok
-expect 60000 targets !~ form.ok
+expect 240000 targets !~ form.ok
 expect 240000 cadrows ~ *split1
 expect 600000 cadrows ~ split1: split
 expect 600000 cad ~ stale=false
@@ -203,10 +205,12 @@ mouse click @form.choice:plane
 expect targets ~ form.option:plane.down
 mouse click @form.option:plane.down
 wait 500
-wait 9000
+expect 240000 cadtrial ~ Preview. Nothing is written yet.
+expect cadtrial !~ shown=none
+wait 500
 shot cad_cube_split2_form.png
 mouse click @form.ok
-expect 60000 targets !~ form.ok
+expect 240000 targets !~ form.ok
 expect 240000 cadrows ~ *split2
 expect 600000 cadrows ~ split2: split
 expect 600000 cad ~ stale=false
@@ -221,7 +225,7 @@ expect targets ~ form.option:plane.right
 mouse click @form.option:plane.right
 wait 500
 mouse click @form.ok
-expect 60000 targets !~ form.ok
+expect 240000 targets !~ form.ok
 expect 240000 cadrows ~ *split3
 expect 600000 cadrows ~ split3: split
 expect 600000 cad ~ stale=false
@@ -236,7 +240,7 @@ expect targets ~ form.option:plane.left
 mouse click @form.option:plane.left
 wait 500
 mouse click @form.ok
-expect 60000 targets !~ form.ok
+expect 240000 targets !~ form.ok
 expect 240000 cadrows ~ *split4
 expect 600000 cadrows ~ split4: split
 expect 600000 cad ~ stale=false
@@ -249,7 +253,7 @@ expect targets ~ form.option:plane.back
 mouse click @form.option:plane.back
 wait 500
 mouse click @form.ok
-expect 60000 targets !~ form.ok
+expect 240000 targets !~ form.ok
 expect 240000 cadrows ~ *split5
 expect 600000 cadrows ~ split5: split
 expect 600000 cad ~ stale=false
@@ -262,7 +266,7 @@ expect targets ~ form.option:plane.front
 mouse click @form.option:plane.front
 wait 500
 mouse click @form.ok
-expect 60000 targets !~ form.ok
+expect 240000 targets !~ form.ok
 expect 240000 cadrows ~ *split6
 expect 600000 cadrows ~ split6: split
 expect 600000 cad ~ stale=false

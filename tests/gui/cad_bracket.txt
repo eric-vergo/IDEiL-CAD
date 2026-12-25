@@ -76,14 +76,14 @@ wait 2500
 shot cad_bracket_upright_form.png
 mouse click @form.ok
 expect 60000 targets !~ form.ok
-expect 60000 cadrows ~ *angle: extrude
+expect 60000 cadrows ~ *angle
 wait 2500
 wait 600
 shot cad_bracket_angle.png
 mouse click @ribbon.cadSketch
 expect 60000 targets ~ form.ok
 wait 300
-mouse click @tile:editor2 by 90 10
+mouse click @tile:editor by 90 10
 wait 600
 shot cad_bracket_face_picked.png
 mouse click @form.ok

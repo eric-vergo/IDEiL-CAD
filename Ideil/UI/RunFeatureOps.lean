@@ -149,7 +149,8 @@ def formValues (o : Op) (vs : Array (String × Cad.Value)) : Form.Values :=
       | _ => some (id, Form.ofOpValue v)
     | _, _ => some (id, Form.ofOpValue v)
 
-/-- The most bodies that a form offers by their names; more are picked in the picture. -/
+/-- The most bodies that a form offers by their names; more are picked in the picture, but for the
+one in the middle of a part that is cut from all sides, which no click reaches. -/
 def maxOffers : Nat := 6
 
 /-- `spec` for a document with the features `fs`: the sketches of the file are offered below a field
@@ -158,7 +159,8 @@ are those of the part shown, which are offered when they are few. -/
 def fitted (fs : Features) (bodies : Array String) (o : Op) (spec : Form.Spec) : Form.Spec :=
   let kindOf (id : String) := (o.fields.find? (·.id == id)).map (·.kind)
   let sketches := (fs.features.filter (·.kind == .sketch)).map fun f => Form.named .sketch f.name
-  let offered := if bodies.size > maxOffers then #[] else bodies.map (Form.named .body)
+  let offered := (if bodies.size > maxOffers then bodies.filter (·.endsWith ".core")
+    else bodies).map (Form.named .body)
   let several (vs : Form.Values) : Bool := (vs.picks "input").any fun p =>
     (FormEdit.feature? fs p.label).toOption.any fun i =>
       (fs.features[i]?).any (·.kind == .bodies)

@@ -1272,10 +1272,10 @@ def table : Array Op := #[
   { id := "keep", title := "Keep Bodies", icon := "feature-split", group := .combine
     help := "Keeps the bodies picked, or takes them away"
     decl := "LeanKernel.Bodies.keep", shape := .changes, stem := "bodies"
-    others := #[{ decl := "LeanKernel.Bodies.keep", when_ := #[("what", #["keep"])] },
-      { decl := "LeanKernel.Bodies.without", when_ := #[("what", #["delete"])] }]
+    others := #[{ decl := "LeanKernel.Bodies.keep", when_ := #[("mode", #["keep"])] },
+      { decl := "LeanKernel.Bodies.without", when_ := #[("mode", #["delete"])] }]
     fields := #[inputField,
-      { id := "what", label := "The bodies picked", default? := some (.chosen "keep")
+      { id := "mode", label := "The bodies picked", default? := some (.chosen "keep")
         kind := .choice #[⟨"keep", "Stay, the others go", ""⟩, ⟨"delete", "Go, the others stay", ""⟩] },
       { id := "only", label := "Bodies", kind := .body true
         note := "Click them in the picture" }]

@@ -346,7 +346,7 @@ def sketchFailures (env : Environment) : IO (Array String) := do
     check "a new body beside the others" (has (← text) "(← bottom).withBody (ball ")
     command (.cadOperation "keep")
     fill "only" (picked .body #["top.inside"])
-    fill "what" (.choice "delete")
+    fill "mode" (.choice "delete")
     ok
     check "bodies are taken away" (has (← text) ").without [\"top.inside\"]")
     command (.cadOperation "keep")
