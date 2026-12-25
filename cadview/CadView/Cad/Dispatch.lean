@@ -1496,8 +1496,9 @@ private def bindBodies (session : Measure.Session) (whole : Piece) (first deadli
       | .ok l => return l.toArray.map .ok
       | .error why =>
         if why == .timeout then return parts.map fun _ => .error why
-        if cut then return parts.map fun _ => .error .split
+        -- a check that ran out of its limit says nothing against the recipes
         if why == .budget then return parts.map fun _ => .error why
+        if cut then return parts.map fun _ => .error .split
     let mut out := #[]
     let mut no? : Option Measure.Failure := none
     for (name, recipe?) in parts do

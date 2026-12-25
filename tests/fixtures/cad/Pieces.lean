@@ -85,6 +85,22 @@ def roundedRest : Res Bodies := feature do (← roundedAxis).without ["roundedAx
 
 #cad roundedRest
 
+/-- A corner of a profile at 72.1°, by its rounded cosine and sine. The cutter has no mark that says
+so, and leancad marks the bodies exact. -/
+def corner : Surd × Surd := (20 * (degrees (721 / 10)).1, 20 * (degrees (721 / 10)).2)
+
+def slanted : Res Bodies := feature do
+  (← cube).split (.revolved (0, 9) [.to corner, .to (60, corner.2)])
+
+#eval marks slanted
+#cad slanted
+
+def slantedKept : Res Bodies := feature do
+  (← (← cube).splitEach [("up", .extruded (-60, 0) [.to corner, .to (60, corner.2)])]).keep
+    ["slantedKept.up"]
+
+#cad slantedKept
+
 /-! A rounded mark that the file takes off, before and after the three functions. -/
 
 def plate : Solid := block (vec (-8) (-8) 0) (vec 8 8 1)

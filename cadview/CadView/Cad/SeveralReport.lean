@@ -89,6 +89,18 @@ def Meets.of (l : List Overlap) : Meets := if l.isEmpty then .apart else .told l
 /-- True if the body has a number to show. -/
 def BodyRow.hasNumber (r : BodyRow) : Bool := r.value?.isSome || r.bounds matches .found ..
 
+/-- True if the bounds `a` tell something beside a value: they are not wider than a tenth of the
+volume in their middle. -/
+def telling (a : VolumeBounds) : Bool :=
+  (a.hi - a.lo) * 20 ≤ a.lo + a.hi
+
+/-- The row without bounds that say nothing beside its value (`telling`). A row without a value
+keeps them. -/
+def BodyRow.told (r : BodyRow) : BodyRow :=
+  match r.value?, r.bounds with
+  | some _, .found a _ => if telling a then r else { r with bounds := .off }
+  | _, _ => r
+
 /-- The volume of a body in one line, with the label of each number. As in the message for a single
 solid (`volumeText`), confirmed bounds stand alone where the value is only approximate, and bounds
 that nothing confirms never take the place of a value. With `brief`, bounds that nothing confirms
@@ -167,7 +179,7 @@ def Meets.why : Meets → String
 they are not. -/
 def totalText (rows : Array BodyRow) (meets : Meets) : String :=
   let n := count rows.size "body" "bodies"
-  let t := total rows meets
+  let t := (total rows meets).told
   if t.hasNumber then s!"{n}, volume {t.volume}" else
   let waiting := (rows.filter fun r => r.waiting && !r.hasNumber).size
   let without := (rows.filter fun r => !r.waiting && !r.hasNumber && !r.inFloats).size
@@ -180,6 +192,8 @@ def totalText (rows : Array BodyRow) (meets : Meets) : String :=
 
 /-- What the labels in the message mean, each said once. -/
 def bodiesMeaning (rows : Array BodyRow) (meets : Meets) : String := Id.run do
+  let sum := (total rows meets).told
+  let rows := rows.map (·.told)
   let mut out := ""
   if rows.any fun r => r.value?.any (·.1 == .exact) then
     out := out ++ s!"\nExact, not proved: closed forms from leancad's exact arithmetic, each with \
@@ -189,7 +203,7 @@ def bodiesMeaning (rows : Array BodyRow) (meets : Meets) : String := Id.run do
   if rows.any (·.bounds matches .found _ true) then
     out := out ++ "\nGuaranteed: Lean has checked a proof that the volume of the recipe of that \
       body, as it is written down, lies in the printed interval."
-    if (total rows meets).bounds matches .found .. then
+    if sum.bounds matches .found .. then
       out := out ++ " The first line adds up the intervals of the bodies."
   let mut marks : Array String := #[]
   for r in rows do
@@ -202,9 +216,10 @@ def bodiesMeaning (rows : Array BodyRow) (meets : Meets) : String := Id.run do
   return marks.foldl (· ++ ·) out
 
 /-- The message for a part with the bodies `rows`: the bodies added up, then a line for each in
-order, then what the labels mean. -/
+order, then what the labels mean. Bounds that say nothing beside a value are left out
+(`BodyRow.told`). -/
 def bodiesText (rows : Array BodyRow) (meets : Meets) (compilation := false) : String :=
-  let lines := rows.map fun r => s!"\n  {nameText r.name}: {r.volume (brief := true)}"
+  let lines := rows.map fun r => s!"\n  {nameText r.name}: {r.told.volume (brief := true)}"
   s!"{totalText rows meets}{atBuildText compilation}{lines.foldl (· ++ ·) ""}\
     {bodiesMeaning rows meets}{replayText compilation}"
 

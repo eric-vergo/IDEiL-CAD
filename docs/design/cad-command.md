@@ -1108,7 +1108,8 @@ one that it would have alone, or a weaker one: the scan and the term are those o
 The sum is exact only when each volume is and its closed form is at most 120 characters; its bounds
 are the sum of all bounds and are confirmed only when all are, for a recipe marked as the worst of
 them (`totalValue`, `totalBounds`). Without a volume of each body there is no sum, and the line says
-how many have none.
+how many have none. Bounds wider than a tenth of the volume say nothing beside a value, so the line
+has the value with its label alone (`BodyRow.told`).
 
 Nor is there one where two bodies are not shown to be apart, since a volume that is in both would
 count twice (`Meets`). `LeanKernel.Bodies.overlaps` tells it of the finished recipes, so no feature
@@ -1124,7 +1125,8 @@ splits and copies before them are worked out once. It works out a split where bo
 side of the tool each body is. Where a boundary has to tell, the bodies are not confirmed, and their
 values are approximate. The same holds where the check needs more than `Measure.maxFuel`: one body
 asked about one plane takes about a tenth of that, so a cube cut by three planes in turn, which asks
-seven times, is just past the limit.
+seven times, is just past the limit. The warning then says that Lean could not confirm the numbers
+within its limit and that nothing in the file has to be changed.
 
 leancad looks at boxes, and where they do not tell at the boundary, to see which bodies a tool goes
 through. `Bodies.split` marks what it makes of a body as no more exact than the boundaries that it
