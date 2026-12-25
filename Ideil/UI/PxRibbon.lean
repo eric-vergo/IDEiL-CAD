@@ -34,7 +34,7 @@ def font : Nat := 11
 def iconSize : Nat := 18
 
 /-- The room at each side of a name in its entry. -/
-def pad : Nat := 7
+def pad : Nat := 6
 
 /-- The least width of an entry. -/
 def minW : Nat := 46
