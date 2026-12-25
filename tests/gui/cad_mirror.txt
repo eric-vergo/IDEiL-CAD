@@ -3,7 +3,7 @@
 resize 1440 900 pt
 wait 800
 menu View CAD Layout
-expect 120000 cadrows ~ bracket
+expect 120000 cadparts ~ bracket=built
 expect 60000 cad ~ stale=false
 wait 2500
 mouse click @row:bracket
@@ -23,6 +23,7 @@ type pair
 mouse click @form.ok
 expect 60000 targets !~ form.ok
 expect 60000 cadrows ~ *pair
+expect 120000 cadparts ~ pair=built
 wait 2500
 shot cad_mirror_joined.png
 mouse click @row:pair 2

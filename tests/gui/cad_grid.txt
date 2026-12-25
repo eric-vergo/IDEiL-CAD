@@ -3,7 +3,7 @@
 resize 1440 900 pt
 wait 800
 menu View CAD Layout
-expect 120000 cadrows ~ eased
+expect 120000 cadparts ~ eased=built
 expect 60000 cad ~ stale=false
 wait 3000
 shot cad_grid_before.png

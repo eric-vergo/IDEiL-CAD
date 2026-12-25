@@ -332,7 +332,7 @@ def PickKind.word (k : PickKind) (n : Nat := 1) : String :=
   | .sketch => if one then "sketch" else "sketches"
   | .axis => if one then "axis" else "axes"
   | .plane => if one then "plane" else "planes"
-  | .along => if one then "axis or edge" else "axes or edges"
+  | .along => if one then "axis" else "axes"
   | .place => if one then "place" else "places"
   | .copy => if one then "copy" else "copies"
 

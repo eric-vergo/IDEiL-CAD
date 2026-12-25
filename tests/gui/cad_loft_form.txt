@@ -35,6 +35,7 @@ shot cad_loft_form_square.png
 mouse click @form.ok
 expect 60000 targets !~ form.ok
 expect 60000 cadrows ~ *horn
+expect 120000 cadparts ~ horn=built
 wait 4000
 shot cad_loft_form_horn.png
 mouse click @row:horn 2

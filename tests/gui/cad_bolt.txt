@@ -50,7 +50,8 @@ shot cad_bolt_form.png
 mouse click @form.ok
 expect 60000 targets !~ form.ok
 expect 60000 cadrows ~ *bolt
-wait 5000
+expect 180000 cadparts ~ bolt=built
+wait 3000
 shot cad_bolt.png
 mouse click @row:bolt 2
 expect 60000 targets ~ form.ok

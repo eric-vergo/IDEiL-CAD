@@ -42,6 +42,7 @@ shot cad_reorder_insert_form.png
 mouse click @form.ok
 expect 60000 targets !~ form.ok
 expect 60000 cadrows ~ *post
+expect 120000 cadparts ~ post=built
 wait 2500
 shot cad_reorder_inserted.png
 quit

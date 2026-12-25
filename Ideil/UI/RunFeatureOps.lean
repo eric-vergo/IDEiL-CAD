@@ -470,8 +470,15 @@ def featureRowMouse (run : Command → State → State × Array Cmd) (s : State)
   let (i, clicks) ← s.headerPress? m
   let row ← s.cur.fold.rows[i]?
   let src := s.cur.doc.path
-  let fs ← (← s.cadPane? src).parts.list?
-  let f ← fs.features.find? (·.name == row.key)
+  let pane ← s.cadPane? src
+  let edit (_ : Unit) : State × Array Cmd :=
+    let s := { s.clickRow i clicks (m.col, m.row) with focus := .editor, drag := none }
+    let isOpen := (s.cur.fold.rows[i]?).any (·.isOpen)
+    run .cadFeatureEdit { (if isOpen then s else s.selectRow i) with rowDrag? := none }
+  let some f := pane.parts.list?.bind (·.features.find? (·.name == row.key))
+    -- (a feature so new that the text with it is still being read: its form waits for that)
+    | if clicks == 2 && row.found.kind == .decl && (s.cadFeaturesNow? src).isNone &&
+          (s.formWants? src).isNone then return edit () else none
   match s.formWants? src with
   | some what =>
     if !(what matches .feature | .body) && !(what == .sketch && f.kind == .sketch) then none
@@ -479,15 +486,13 @@ def featureRowMouse (run : Command → State → State × Array Cmd) (s : State)
     return ((s.formPicked src (Form.named what f.name)).modifyForm ({ · with focused := true }),
       #[.redraw])
   | none =>
-    let s := { s.clickRow i clicks (m.col, m.row) with focus := .editor, drag := none }
     match clicks with
     | 1 =>
       -- (held and moved, the row goes to another place: `State.rowDragMouse`)
-      let start := m.pt.getD (m.col, m.row)
-      return ({ s with rowDrag? := some { uid := s.cur.uid, key := row.key, start } }, #[])
-    | 2 =>
-      let isOpen := (s.cur.fold.rows[i]?).any (·.isOpen)
-      return run .cadFeatureEdit ({ (if isOpen then s else s.selectRow i) with rowDrag? := none })
+      let held := { uid := s.cur.uid, key := row.key, start := m.pt.getD (m.col, m.row) }
+      return ({ s.clickRow i 1 (m.col, m.row) with
+          focus := .editor, drag := none, rowDrag? := some held }, #[])
+    | 2 => return edit ()
     | _ => none
 
 /-! ### What follows an event -/
