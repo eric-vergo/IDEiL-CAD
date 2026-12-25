@@ -93,16 +93,16 @@ private def kindOf (d : Core.Cad.Field) : FieldKind × Value :=
   | .axis => pick .axis false (offers .axis #["X", "Y", "Z"])
   | .plane => pick .plane false (offers .plane #["XY", "XZ", "YZ"])
 
-/-- The default `v` of the table as the value of a field of the kind `k`. In a field for things
+/-- The value `v` of the table as the value of a field of the kind `k`. In a field for things
 picked, an axis or a plane of the coordinates (`.z`, `.xy`) is the offer with its name (`Z`,
 `XY`). -/
-private def initOf (k : FieldKind) (v : Core.Cad.Value) : Value :=
+def initOf (k : FieldKind) (v : Core.Cad.Value) : Value :=
   match k, v with
   | .pick what _ _ os, .text t =>
     let word := (t.dropPrefix ".").toString.toUpper
-    .picks ((os.find? (·.label == word)).elim (if t.isEmpty then #[] else #[RunForm.named what t])
+    .picks ((os.find? (·.label == word)).elim (if t.isEmpty then #[] else #[named what t])
       (#[·]))
-  | .pick what .., .names ns => .picks (ns.map (RunForm.named what))
+  | .pick what .., .names ns => .picks (ns.map (named what))
   | _, _ => ofOpValue v
 
 /-- The field of a form for the field `d` of the table. -/

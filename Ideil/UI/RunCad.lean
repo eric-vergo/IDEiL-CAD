@@ -332,20 +332,38 @@ def plainly (p : Cad.Pane) : Bool :=
   p.partText?.isNone && p.waitingText?.isNone && p.parts.upTo?.isNone && p.gpuRefused?.isNone &&
   p.gpuShown?.any (!·.marksCut) && p.shownScene?.any (·.scene.deviation > 0)
 
+/-- What the view says when a face of the solid shown has no triangles, so that the picture has a
+hole where the solid has none. It is empty when every face is drawn, and for a scene of edges alone,
+of which the status speaks. -/
+def missingText (p : Cad.Pane) : String :=
+  let faces := (p.meshScene?.map (·.scene.faces)).getD #[]
+  let names := (faces.filter (·.triCount == 0)).map fun f =>
+    if f.tags.isEmpty then f.kindText else f.nameText
+  match names.toList with
+  | [] => ""
+  | [n] => s!"A face is missing in this picture: {n}. The solid has it."
+  | ns =>
+    let shown := if ns.length > 3 then ns.take 3 ++ ["others"] else ns
+    s!"{ns.length} faces are missing in this picture: {Cad.listText shown}. The solid has them."
+
 /-- What the info rows of the picture of the CAD layout hold, with the kinds of `infoLines`: the
-short label, then the status and the worker's words when they say more than that the solid is
-shown. A part without a solid has none, because the picture says how to begin (`beginLines`). -/
+short label, then the faces that the picture lacks, then the status and the worker's words when they
+say more than that the solid is shown. A part without a solid has none, because the picture says how
+to begin (`beginLines`). -/
 def layoutTexts (p : Cad.Pane) : Array (String × Nat) :=
   if !(beginLines p).isEmpty then #[] else
   let quiet := (failedWords p).isEmpty && p.shownScene?.all (·.scene.deviation > 0)
   let worker := if quiet then none else workerText? p
-  #[(shortLabel p, 0)] ++ (if plainly p then #[] else #[(statusText p, 1)]) ++
+  let missing := missingText p
+  #[(shortLabel p, 0)] ++ (if missing.isEmpty then #[] else #[(missing, 1)]) ++
+    (if plainly p then #[] else #[(statusText p, 1)]) ++
     (worker.map (·, 2)).toArray
 
 /-- The whole text under the picture of the CAD layout, for the tooltip of its label. -/
 def noteTip (p : Cad.Pane) : Option String :=
   if !p.inLayout || !(beginLines p).isEmpty then none else
-  some ("\n".intercalate ([labelText p, statusText p] ++ (workerText? p).toList))
+  some ("\n".intercalate ([labelText p, missingText p, statusText p].filter (!·.isEmpty) ++
+    (workerText? p).toList))
 
 /-- What the info rows of a view `w` columns wide hold, each line with its kind (0: the view's
 label, 1: status or controller, 2: the worker's words). Each text wraps to `w` columns in at
@@ -355,7 +373,8 @@ def infoLines (p : Cad.Pane) (w : Nat) : Array (String × Nat) := Id.run do
   let w := max w 2
   let extra := deviceRows p
   let texts := (if p.inLayout then layoutTexts p else
-      #[(labelText p, 0), (statusText p, 1)] ++ ((workerText? p).map (·, 2)).toArray) ++
+      #[(labelText p, 0)] ++ (if (missingText p).isEmpty then #[] else #[(missingText p, 1)]) ++
+        #[(statusText p, 1)] ++ ((workerText? p).map (·, 2)).toArray) ++
     (if extra == 0 then #[] else #[(p.controller.text, 3)])
   let mut out := #[]
   for (t, k) in texts do
