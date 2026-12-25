@@ -534,11 +534,14 @@ def plan2 : Sketch := ⟨2⟩
   let up (on hi : String) (sign := "") (input := "") : Make :=
     { op := "extrude", stem := "slab", decl := "Sketch.extrude", sign, input, other := ""
       method := false, args := #[arg "lo" "0", arg "hi" hi, arg "deep" "" true true], on }
-  -- the sketch stands below the last feature, so the new one goes below the sketch
+  -- a sketch is a feature too, so the new one goes below the last sketch, or below the one selected
+  gives env "a sketch drawn up at the end" first (.insert (up "plan" "5") "" "" .none)
+    (put first "plan2 : Sketch := ⟨2⟩"
+      s!"plan2 : Sketch := ⟨2⟩\n\ndef slab1 : Res Solid := {word}do plan.extrude 0 5\n") "slab1"
   let one := put first "plan : Sketch := ⟨1⟩ -- a sketch"
     s!"plan : Sketch := ⟨1⟩ -- a sketch\n\ndef slab1 : Res Solid := {word}do plan.extrude 0 5\n"
-  gives env "a sketch drawn up" first (.insert (up "plan" "5") "" "" .none) one "slab1"
-  gives env "a sketch joined to a feature" first (.insert (up "plan" "5" "∪" "base") "" "" .one)
+  gives env "a sketch drawn up" first (.insert (up "plan" "5") "" "plan" .none) one "slab1"
+  gives env "a sketch joined to a feature" first (.insert (up "plan" "5" "∪" "base") "" "plan" .one)
     (put (put first "plan : Sketch := ⟨1⟩ -- a sketch"
       s!"plan : Sketch := ⟨1⟩ -- a sketch\n\ndef slab1 : Res Solid := {word}do return (← base) ∪ \
         (← plan.extrude 0 5)\n") "#cad base" "#cad slab1")
