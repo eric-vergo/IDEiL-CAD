@@ -24,7 +24,7 @@ The walk leaves out what the scan leaves out: the constants that `CadView.Cad.ow
 function, each with its reason there. So a wrapper such as `Body.of`, which puts a boundary beside a
 solid that does not depend on it, does not lead to all that makes a boundary. For that each of these
 constants has to be on the list itself, so that a file that names it gets the weaker label
-(`KernelFunctions.hiding`).
+(`KernelFunctions.unlisted`).
 
 The walk goes by names and types. It does not show that a reason is true, and it does not see a
 function that approximates by rational arithmetic without one of the signs.
@@ -137,7 +137,7 @@ def reported : MetaM (Array (Name × List Name × Name)) := do
 
 /-- The constants that `l` leaves out below a function of leancad and that the scan does not find on
 their own: what they do is then in no list. -/
-def hiding (l : List (Name × List Name)) : MetaM (List Name) :=
+def unlisted (l : List (Name × List Name)) : MetaM (List Name) :=
   l.flatMap (·.2) |>.eraseDups.filterM fun n => do
     return (← scan (← getEnv) (mkConst n)).hits.isEmpty
 
@@ -155,7 +155,7 @@ run_meta do
         (reached from {start})"
   for n in excused do
     unless found.any (·.1 == n) do logError m!"{n}: has a reason and does not need one"
-  for n in ← hiding ownMark do logError m!"{n}: left out by the scan, but in no list"
-  unless (← hiding [(``Body.of, [``Brep.make, ``Solid.turn])]) == [``Solid.turn] do
+  for n in ← unlisted ownMark do logError m!"{n}: left out by the scan, but in no list"
+  unless (← unlisted [(``Body.of, [``Brep.make, ``Solid.turn])]) == [``Solid.turn] do
     logError "a function in no list is left out and not found"
   unless (← Core.getMessageLog).hasErrors do logInfo "CAD kernel function controls passed"
