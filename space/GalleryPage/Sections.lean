@@ -347,7 +347,8 @@ def sections : Array Section := #[
   { title := "Cuts of Your Own"
     text := #["A block is cut by a plane, and then by a cone. The proof is one \
         line, `by split_chain`. The same line can prove other sequences \
-        of cuts. `Divides` and `Divide` are leancad's words for the statement below."]
+        of cuts, when each cut is a part of its own. `Divides` and `Divide` are leancad's words \
+        for the statement below."]
     shots := #[
       { name := "gallery-owncut"
         alt := "A block cut into bodies by a plane and a cone, in the CAD view"

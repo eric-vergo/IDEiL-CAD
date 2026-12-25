@@ -946,8 +946,8 @@ different part.
 # Cuts of Your Own
 
 A block is cut by a plane, and then by a cone. The proof is one line, `by split_chain`. The same
-line can prove other sequences of cuts. `Divides` and `Divide` are leancad's words for the
-statement below.
+line can prove other sequences of cuts, when each cut is a part of its own. `Divides` and
+`Divide` are leancad's words for the statement below.
 
 :::shot "gallery-owncut" "A block cut into bodies by a plane and a cone, in the CAD view"
 The bodies of `core`. The app marks the drawing of each body *approximate*.
