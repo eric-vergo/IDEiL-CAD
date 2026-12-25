@@ -89,15 +89,23 @@ tag := "api-Ideil.UI.Reduce-defs"
 
 {apiDecl Ideil.UI.State.replaceEnds}
 
+{apiDecl Ideil.UI.State.tryEdit}
+
 {apiDecl Ideil.UI.State.edit}
 
 {apiDecl Ideil.UI.State.insertedEnds}
 
 {apiDecl Ideil.UI.State.editText}
 
+{apiDecl Ideil.UI.State.tryRanges}
+
 {apiDecl Ideil.UI.State.editRanges}
 
+{apiDecl Ideil.UI.State.tryWrite}
+
 {apiDecl Ideil.UI.State.writeRanges}
+
+{apiDecl Ideil.UI.State.deleteSelected}
 
 {apiDecl Ideil.UI.State.editDelete}
 
@@ -198,6 +206,8 @@ tag := "api-Ideil.UI.Reduce-defs"
 {apiDecl Ideil.UI.State.placeCursorNear}
 
 {apiDecl Ideil.UI.State.placeCursor}
+
+{apiDecl Ideil.UI.State.selectTo}
 
 {apiDecl Ideil.UI.State.onLongLineMark}
 

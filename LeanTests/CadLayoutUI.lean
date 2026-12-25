@@ -121,8 +121,9 @@ def ribbon (check : Check) : IO Unit := do
   let on := run1 (window 1440 900) .cadLayout
   let names := (PxTargets.targets on).filterMap fun (n, _) =>
     if n.startsWith "ribbon." then some n else none
-  check "ribbon: at 1440 points every entry is shown, without an overflow button"
-    (names.size == (Ribbon.buttons on).size && !names.contains "ribbon.cadRibbonMore") s!"{names}"
+  check "ribbon: at 1440 points every entry is shown, and the menu has only what has no place"
+    (names.size == (Ribbon.buttons on).size + 1 && names.contains "ribbon.cadRibbonMore" &&
+      (PxRibbon.row on).2.map (·.command) == Ribbon.moreCommands) s!"{names}"
   check "ribbon: a press on an entry is its command"
     ((Ribbon.buttons on).all fun b => pressed? on s!"ribbon.{b.command.key}" == some b.command) ""
   check "ribbon: no entry in the ordinary window"
@@ -159,7 +160,8 @@ def ribbon (check : Check) : IO Unit := do
   let narrow := run1 (window 820 700) .cadLayout
   let (shown, rest) := PxRibbon.row narrow
   check "ribbon: at 820 points the last entries go behind the overflow button"
-    (!rest.isEmpty && shown.size + rest.size == (Ribbon.buttons narrow).size + 1 &&
+    (!rest.isEmpty && shown.size + rest.size ==
+        (Ribbon.buttons narrow).size + 1 + Ribbon.moreCommands.size &&
       shown.all fun (_, b) => b.x + b.w ≤ 820) s!"{shown.size} {rest.size}"
   check "ribbon: a press on the overflow button is its command"
     (pressed? narrow "ribbon.cadRibbonMore" == some .cadRibbonMore) ""
@@ -171,6 +173,38 @@ def ribbon (check : Check) : IO Unit := do
     (rows == rest.map fun b => (RingSets.face b.command).2) s!"{rows}"
   check "ribbon: the tooltip has the title of the palette"
     ((PxRibbon.tip? on "ribbon.cadFit").any (·.startsWith (Command.title .cadFit))) ""
+
+/-- The picture beside the text: what is not on it, where it is seen from, and the words below. -/
+def picture (check : Check) : IO Unit := do
+  let s := window 1440 900
+  let on := run1 s .cadLayout
+  let pane (s : State) : Cad.Pane := (Ribbon.picture? s).getD {}
+  let iso := ({} : Cad.Camera).standard .iso
+  check "cad picture: the first picture of a part is seen from a corner"
+    (reprStr (pane on).camera.dir == reprStr iso.dir) (reprStr (pane on).camera.dir)
+  let words (s : State) : String :=
+    let s := if s.cur.kind.isCad then s else s.swapped
+    "\n".intercalate ((List.range s.rows).map (render s s.cols s.rows).rowText)
+  let solid := withSolid on "/w/a.lean"
+  check "cad picture: the ribbon stands for its toolbar and the rows for its list of solids"
+    (!(words solid).contains "[Front]" && !(words solid).contains RunCad.solidsLead &&
+      (words solid).contains "Approximate picture") (words solid)
+  check "cad picture: a part without a solid says how to begin, and nothing about a picture"
+    (let p := { pane on with solids := #[], pick := none, listed := some (pane on).version,
+                             dueAt := none, sel := {} }
+     !(RunCad.beginLines p).isEmpty && (RunCad.infoLines p 80).isEmpty) ""
+  let p := pane solid
+  let old := { p with version := p.version + 1, dueAt := some 1 }
+  check "cad picture: a picture of an older text says so below it"
+    (old.outOfDate && (RunCad.infoLines old 80).any (·.1.startsWith "Out of date"))
+    s!"{RunCad.infoLines old 80}"
+  check "cad picture: the tooltip of the short words has the whole text"
+    ((PxCad.noteTip? solid).any fun t => t.contains (RunCad.statusText p) &&
+      t.contains "Approximate" &&
+      (PxTargets.targets solid).any (·.1 == "cad.note")) ""
+  let off := run1 solid .cadLayout
+  check "cad picture: without the layout a view has its toolbar again"
+    ((off.allDocs.filter (·.kind.isCad)).all (!·.cad.inLayout)) ""
 
 /-- The session of a folder. -/
 def session (check : Check) : IO Unit := do
@@ -241,6 +275,7 @@ def run (check : Check) : IO Unit := do
   switching check
   columns check
   ribbon check
+  picture check
   session check
   files check
 

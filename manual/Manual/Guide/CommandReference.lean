@@ -969,12 +969,12 @@ tag := "commands-cad"
   * app only
   * {ref "cad-view"}[The CAD View]
 * * {cmd}[CAD: Show the Part up to This Feature]
-  * —
-  * —
+  * {menu}[Part ▸ Show the Part up to This Feature]
+  * {kbd}[Cmd-Enter]
   * app only
   * {ref "cad-steps"}[One Step of a Part]
 * * {cmd}[CAD: Show the Whole Part]
-  * —
+  * {menu}[Part ▸ Show the Whole Part]
   * —
   * app only
   * {ref "cad-steps"}[One Step of a Part]
@@ -1157,22 +1157,87 @@ tag := "commands-cad"
   * {menu}[View ▸ CAD Layout]
   * —
   * app only
-  * {ref "cad-view"}[The CAD View]
+  * {ref "cad-layout"}[The CAD Layout]
 * * {cmd}[CAD: Lean Text]
   * {menu}[View ▸ CAD: Lean Text]
   * —
   * app only
-  * {ref "cad-view"}[The CAD View]
+  * {ref "cad-layout"}[The CAD Layout]
 * * {cmd}[File: New Part…]
   * {menu}[File ▸ New Part…]
   * —
   * app only
-  * {ref "cad-view"}[The CAD View]
+  * {ref "cad-layout"}[The CAD Layout]
 * * {cmd}[File: Export STEP…]
   * {menu}[File ▸ Export STEP…]
   * —
   * app only
   * {ref "cad-view"}[The CAD View]
+* * {cmd}[Part: Edit Feature…]
+  * {menu}[Part ▸ Edit Feature…]
+  * {kbd}[Shift-Enter]
+  * app only
+  * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Rename Feature…]
+  * {menu}[Part ▸ Rename Feature…]
+  * {kbd}[F2]
+  * app only
+  * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Suppress or Unsuppress Feature]
+  * {menu}[Part ▸ Suppress or Unsuppress Feature]
+  * {kbd}[Cmd-/]
+  * app only
+  * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Delete Feature]
+  * {menu}[Part ▸ Delete Feature]
+  * {kbd}[Backspace], {kbd}[Delete]
+  * app only
+  * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Delete Feature and Reconnect]
+  * —
+  * —
+  * app only
+  * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Block…]
+  * {menu}[Part ▸ Block…]
+  * —
+  * app only
+  * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Cylinder…]
+  * {menu}[Part ▸ Cylinder…]
+  * —
+  * app only
+  * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Cone…]
+  * {menu}[Part ▸ Cone…]
+  * —
+  * app only
+  * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Ball…]
+  * {menu}[Part ▸ Ball…]
+  * —
+  * app only
+  * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Ring…]
+  * {menu}[Part ▸ Ring…]
+  * —
+  * app only
+  * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Join…]
+  * {menu}[Part ▸ Join…]
+  * —
+  * app only
+  * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Cut…]
+  * {menu}[Part ▸ Cut…]
+  * —
+  * app only
+  * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Common…]
+  * {menu}[Part ▸ Common…]
+  * —
+  * app only
+  * {ref "cad-features"}[Solids by Clicks]
 :::
 
 # Markdown
@@ -1597,6 +1662,23 @@ menu of the terminal has the same menus and entries, without the app-only entrie
   * {menu}[Comparator: Audit]: {cmd}[Comparator: Audit Challenge vs Solution]
   * {menu}[Compare With…]: {cmd}[Compare: Active File with…]
   * {menu}[Scratchpad]: {cmd}[Lean: Scratchpad]
+
+: Part
+
+  * {menu}[Block…]: {cmd}[Part: Block…]
+  * {menu}[Cylinder…]: {cmd}[Part: Cylinder…]
+  * {menu}[Cone…]: {cmd}[Part: Cone…]
+  * {menu}[Ball…]: {cmd}[Part: Ball…]
+  * {menu}[Ring…]: {cmd}[Part: Ring…]
+  * {menu}[Join…]: {cmd}[Part: Join…]
+  * {menu}[Cut…]: {cmd}[Part: Cut…]
+  * {menu}[Common…]: {cmd}[Part: Common…]
+  * {menu}[Edit Feature…]: {cmd}[Part: Edit Feature…]
+  * {menu}[Rename Feature…]: {cmd}[Part: Rename Feature…]
+  * {menu}[Suppress or Unsuppress Feature]: {cmd}[Part: Suppress or Unsuppress Feature]
+  * {menu}[Delete Feature]: {cmd}[Part: Delete Feature]
+  * {menu}[Show the Part up to This Feature]: {cmd}[CAD: Show the Part up to This Feature]
+  * {menu}[Show the Whole Part]: {cmd}[CAD: Show the Whole Part]
 
 : Git
 

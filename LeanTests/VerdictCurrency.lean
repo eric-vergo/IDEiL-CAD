@@ -152,7 +152,7 @@ def staleCases (check : Check) : IO Unit := do
   let r := { r with docs := r.docs.modify 0 fun d => { d with buf := Buffer.ofString "x y\n" } }
   let r := r.setSearch fun st => { st with query := "x", replacement := "z" }
   let hit : SearchHit := { path := a, pos := ⟨0, 0⟩, len := 1, text := "x y" }
-  let (r2, _, _, _) := r.replaceInBufs #[(0, #[hit])] "z"
+  let (r2, _) := r.replaceInBufs #[(0, #[hit])] "z"
   check "verdicts: Replace in Files in a tab that is not shown makes its report out of date"
     (r2.docs[0]!.editGen > g0 && r2.tabCheck? 0 == some .outdated)
     s!"{r2.docs[0]!.editGen} {repr (r2.tabCheck? 0)} {r2.docs[0]!.buf.lines}"

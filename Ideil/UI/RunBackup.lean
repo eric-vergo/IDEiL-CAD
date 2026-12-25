@@ -130,8 +130,10 @@ def restoreBlocked (s : State) (b : Backup) : Bool :=
 /-- Restores one copy into a tab (see the module doc). The value is `true` when the tab now holds
 the text of the copy as a change to save (`EditorDoc.holdsChange`): a copy with the lines, the final
 newline and the end-of-line sequence of the file restores nothing. Never restores into a tab that
-did not load its file (`restoreBlocked`), nor into a tab that holds a change already. A tab that is
-unsaved only because Lean reads its file as a different text holds no change, and takes the copy.
+did not load its file (`restoreBlocked`), nor into a tab that holds a change already. When the text
+of the copy cannot go into the tab, nothing changes and the value is `false`, so the copy is kept. A
+tab that is unsaved only because Lean reads its file as a different text holds no change, and takes
+the copy.
 
 The tab records the place of the text of the copy (`Backup.readAt?`), because workspace trust asks
 about it. When that is not the place of the text before, the undo history is removed: an undo would
@@ -140,6 +142,7 @@ def restoreTab (s : State) (it : RestoreItem) : State × Bool :=
   let b := it.backup
   let p := s.restoreTarget b
   if s.restoreBlocked b || s.allDocs.any fun d => p d && d.holdsChange then (s, false) else
+  let s0 := s
   let s := (s.toGroupWith p).1
   let s := match s.docs.findIdx? p with
     | some i => { s with active := i }
@@ -149,8 +152,10 @@ def restoreTab (s : State) (it : RestoreItem) : State × Bool :=
   let x := Document.decodeLayout b.text ((b.view.map (·.1)).getD s.doc.finalNewline)
   let x := { x with crlf := (b.view.map (·.2)).getD (Document.copyCrlf b.text s.doc.crlf) }
   let nb := Buffer.ofLines x.lines
-  let (s, _) := s.edit (fun _ => nb.setCursor (nb.clamp ⟨b.line, b.col⟩)) .other
-    (some [replaceEnds s.cur x])
+  match s.tryEdit (fun _ => nb.setCursor (nb.clamp ⟨b.line, b.col⟩)) .other
+    (some [replaceEnds s.cur x]) with
+  | .error _ => (s0, false)
+  | .ok (s, _) =>
   if !s.cur.holdsChange then (s, false) else
   -- a file changed on disk since: the notice says so already, the disk check need not again
   let noticed := if b.kind == .file && it.diskMtime != b.mtime then it.diskMtime else none

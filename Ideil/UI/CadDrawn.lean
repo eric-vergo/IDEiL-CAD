@@ -21,10 +21,13 @@ namespace Ideil.UI
 
 namespace RunCadPreview
 
-/-- The row of a CAD view that says what the picture is, while it shows a preview. -/
+/-- What the picture is, while it shows a preview. -/
 def labelText : String :=
   "Preview: what OK would write. Approximate: triangles and edges drawn by the GPU in floating \
   point"
+
+/-- `labelText` for the CAD layout, whose rows are short. The whole text is its tooltip. -/
+def shortLabel : String := "Approximate preview of what OK would write"
 
 /-- The status row of a CAD view while it shows the preview `r`. -/
 def statusText (r : Cad.Tried) : String :=
@@ -36,6 +39,12 @@ def statusText (r : Cad.Tried) : String :=
     | false, true => "Purple is cut away. "
     | false, false => ""
   s!"{what}Nothing is written yet."
+
+/-- What the info rows of the view `p`, `w` columns wide, hold while it shows the preview `r`, with
+the kinds of `RunCad.infoLines`. -/
+def infoLines (p : Cad.Pane) (r : Cad.Tried) (w : Nat) : Array (String × Nat) :=
+  RunCad.wrapLines p (#[(if p.inLayout then shortLabel else labelText, 0), (statusText r, 1)] ++
+    if RunCad.deviceRows p == 0 then #[] else #[(p.controller.text, 3)]) w
 
 end RunCadPreview
 

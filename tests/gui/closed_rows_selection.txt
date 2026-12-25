@@ -1,0 +1,44 @@
+# A selection over closed rows (samples/PlateWithHoles.lean, copied): it has whole rows, their headers are
+# marked, Delete takes what is marked, one undo brings it back and opens the row, and a double click on a
+# header leaves the row as it was.
+resize 1200 900 pt
+wait 300
+expect tab = PlateWithHoles.lean
+menu View Lean Text / Rows
+wait 700
+mouse click @row:plate_holds_centre
+wait 700
+mouse click @row:plate_holds_centre
+expect screen !~ decide +kernel
+wait 400
+shot selection_none.png
+key S-Left
+wait 400
+shot selection_one.png
+key S-Up
+wait 400
+shot selection_two.png
+key S-Right
+key Delete
+expect dirty = true
+wait 400
+shot selection_deleted.png
+key C-z
+expect dirty = false
+expect screen ~ decide +kernel
+expect screen ~ @[cad_proves plate]
+shot selection_undone.png
+wait 700
+mouse click @row:plate_holds_centre
+expect screen !~ decide +kernel
+wait 700
+mouse click @row:plate_holds_centre 2
+wait 400
+expect screen !~ decide +kernel
+key C-a
+wait 400
+shot selection_all.png
+key Esc
+menu View Lean Text / Rows
+expect screen ~ import CadView
+quit

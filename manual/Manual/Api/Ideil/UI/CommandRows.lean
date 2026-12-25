@@ -43,6 +43,8 @@ tag := "api-Ideil.UI.CommandRows-defs"
 
 {apiDecl Ideil.UI.CommandRows.setupWords}
 
+{apiDecl Ideil.UI.CommandRows.scopeWords}
+
 {apiDecl Ideil.UI.CommandRows.classify}
 
 {apiDecl Ideil.UI.CommandRows.saysSorry}

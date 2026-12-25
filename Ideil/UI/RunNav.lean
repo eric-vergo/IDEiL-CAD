@@ -400,7 +400,9 @@ def handleAnswer (s : State) (a : NavAnswer) : State × Array Cmd :=
         if s.message.startsWith "Rename is " then (s, #[]) else s.say "Nothing to rename" else
       let cur := s.buf.cur
       let old := match es[0]? with | some e => s.buf.textRange e.start e.stop | none => ""
-      let (s', cs) := s.editRanges es (some cur)
+      match s.tryRanges es (some cur) with
+      | .error why => s.say s!"Not renamed: {why}"
+      | .ok (s', cs) =>
       let n := es.size
       -- never claims the project: the other files still using the old name are counted
       let base := s!"Renamed {n} occurrence{if n == 1 then "" else "s"} in this file only"
@@ -528,7 +530,7 @@ private def acceptEdit (s : State) (c : CompletionState) (b : Buffer) : State ×
   let ends := s.insertedEnds (text.getD "")
   let cuts := if ends.size == 0 then [] else
     (s.cur.layout.selection s.buf.cur.line s.buf.cur.line ends).toList
-  { s with completion? := none }.edit (fun _ => b) .other (some cuts)
+  { s with completion? := none }.atCaret (·.edit (fun _ => b) .other (some cuts))
 
 /-- Accepts completion row `k` (it first selects the item of the row), as Tab does. -/
 def completionAcceptRow (s : State) (c : CompletionState) (k : Nat) : State × Array Cmd :=

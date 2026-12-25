@@ -576,7 +576,8 @@ that explains it. These are the modules of IDEiL:
 
 : {api}`Ideil.Engine.CadAnswer`, {api}`Ideil.Engine.LinksAnswer`,
   {api}`Ideil.Engine.SketchAnswer`, {api}`Ideil.Engine.LoftAnswer`,
-  {api}`Ideil.Engine.FeatureAnswer`, {api}`Ideil.Engine.WriteAnswer`,
+  {api}`Ideil.Engine.FeatureAnswer`, {api}`Ideil.Engine.FeatureJson`,
+  {api}`Ideil.Engine.WriteAnswer`,
   {api}`Ideil.Engine.StepAnswer`
 
   The answers of a CAD worker: the list of the solids of a document, and the scene and the picture

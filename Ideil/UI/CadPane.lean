@@ -391,6 +391,9 @@ structure Pane where
   listed : Option Nat := none
   /-- The solid shown. -/
   pick : Option Lean.Name := none
+  /-- True while the view is the picture of the CAD layout: the ribbon has its buttons, and the rows
+  of the text have its solids. -/
+  inLayout : Bool := false
   /-- The controller status shown with the label of this tab. -/
   controller : Ndof.Status := .absent
   /-- Wait for this tick in milliseconds before requesting another CPU picture. -/

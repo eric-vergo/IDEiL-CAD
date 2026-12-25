@@ -36,6 +36,7 @@ import LeanTests.CellPagesPixel
 import LeanTests.CheckedWords
 import LeanTests.CheckerSource
 import LeanTests.ChromePolish
+import LeanTests.ClosedRows
 import LeanTests.CodeFolding
 import LeanTests.CodeSiteStatements
 import LeanTests.CodeSiteUi
@@ -55,6 +56,7 @@ import LeanTests.EngineItemSwitch
 import LeanTests.EngineStartMessages
 import LeanTests.FarJump
 import LeanTests.FeatureGaps
+import LeanTests.FeatureJson
 import LeanTests.FeatureOps
 import LeanTests.FeatureWrite
 import LeanTests.FileIconsDrawn
@@ -559,6 +561,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.HiddenBarSignals.run ck  -- a search's end and a stale site, with the bar hidden
   LeanTests.ProcSample.run ck  -- a gone worker sampled without ps; a session's tree ended
   LeanTests.ProcSample.liveness ck  -- the process probe and the removals that rest on it
+  LeanTests.ClosedRows.run ck  -- selections and edits over closed rows, what a header says
   LeanTests.CodeFolding.run ck  -- folded lines and rows against plain models and a plain tab
   EditDiff.run ck  -- the editor against a model of its text (differential)
   TexMacrosTest.run ck  -- a project's TeX macros in the editor's formulas
@@ -610,6 +613,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.FeatureWrite.run ck  -- the features of a part: made, changed, undone; the table
   LeanTests.LoftMode.run ck  -- the kind of a loft: the ring, the menu, the text, the undo
   LeanTests.PartRows.run ck  -- the part up to a feature, the states, the linked selection
+  LeanTests.FeatureJson.run ck  -- the features of a part as JSON, as the CAD worker derives it
   LeanTests.CadTree.run ck  -- the rows of the CAD layout and its picture: one selection, the states
   LeanTests.FeatureOps.run ck  -- a part made by clicks: forms, rows, keys, the undo
   LeanTests.CadLayoutUI.run ck  -- the CAD layout: on and off, its ribbon, New Part, Export STEP

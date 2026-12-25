@@ -184,6 +184,34 @@ library, the embedded engine ({env}`IDEIL_ENGINE`=`embedded`) does not check a f
 to that copy. It says so. This is also true when you add such an import, or when you go to such a
 file in a different tab. The supervised engine, the default, checks it.
 
+# The CAD Layout
+%%%
+tag := "cad-layout"
+%%%
+
+{cmd}[View: CAD Layout] shows the part at the left and its picture at the right, with a ribbon of
+tools above. The same command gives the ordinary window back. {cmd}[File: New Part…] makes a new
+file in this layout.
+
+The first picture of a part is from a corner. {menu}[More] at the end of the ribbon has the views
+and tools that have no button. The line below the picture says that the picture is approximate. Keep
+the pointer on it to see how the picture was made.
+
+The file is the list of features. Each definition, `#cad` command and theorem is a row, in the order
+of the text:
+
+* A row of a feature has its name, its operation, its numbers and its state. The states are from the
+  CAD worker: built, rounded, approximate, refused with the reason, not evaluated, or out of date.
+* *Built* says that leancad made the solid. It does not say that anything about it is proved.
+* A row of a `#cad` command has the volume and its label.
+* A row of a theorem has the tick of the editor's margin when IDEiL's check accepted it, and beside
+  it the state of the part that it is about.
+
+A click on a row opens its Lean text, and its faces become bright in the picture. Another click
+closes the row. You can edit the text in the open row. A click on a face in the picture selects the
+row of its feature, and the row stays closed. {cmd}[View: Lean Text / Rows] shows the whole file as
+text.
+
 # From a Face to the Text, and Back
 %%%
 tag := "cad-select"

@@ -397,12 +397,20 @@ an entry in the table `Ideil.Core.Cad.Ops.table`, and no operation has code of i
   comment behind it on its last line.
 * Before it answers, it elaborates each definition that it wrote or changed, in a copy of the
   environment. What Lean does not accept is refused with Lean's words.
+* Then it compares what the file means (`CadView.Cad.Write.meansTheSame`). The new text is read from
+  the first change on, and the commands that name the changed feature are elaborated again, each in
+  the environment that it has in the file; the others are carried over. Each definition has the type
+  and the value that it had, but for what was asked: the other name, the input in the place of the
+  deleted feature, the changed argument. If not, nothing is written, with the definition named. The
+  proofs that name a renamed feature are tried for some seconds; one that takes longer is named in the
+  message.
 * A name is changed wherever Lean resolved it, and in the names of faces and bodies that start with
-  it. If the name stands at a place that Lean did not resolve, the change is refused. Other files are
-  not looked at.
+  it. If the name stands at a place that Lean did not resolve, the change is refused. A comment or a
+  docstring stays, and the message names its line. Other files are not looked at.
 * The editor checks the answer (`Ideil.Core.Cad.editsRefusal?`: the old text of each edit, their
-  order, their number and size) and writes it as one undo step, only into the text for which the
-  change was asked. If the text changed in between, nothing is written and the view says so.
+  order, no two insertions at one place, their number and size) and writes it as one
+  undo step, only into the text for which the change was asked. If the text changed in between,
+  nothing is written and the view says so.
 * With `EditUse.keep` the edits stay with the view for a preview (`State.tentative?`).
 
 ## The kind of a loft

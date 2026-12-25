@@ -8,6 +8,7 @@ import Ideil.UI.PxForm
 import Ideil.UI.PxRing
 import Ideil.UI.PxCadPreview
 import Ideil.UI.PxSketch
+import Ideil.UI.Ribbon
 import Ideil.UI.View
 
 /-!
@@ -58,6 +59,25 @@ def groupOps (s : State) (l : Layout) : Array ChromeOp :=
   | some g => overlay s.cur.cad g s.theme.editor.fg ++ PxCadSelect.ops s l ++
       PxCadPreview.ops s l g ++ PxSketch.ops s l
   | none => #[]
+
+/-- The rows under the picture of the CAD layout, of both editor groups: `cad.note`. -/
+def noteTargets (s : State) (l : Layout := layout s) : Array (String × PxRect) :=
+  let group (s : State) (l : Layout) : Array (String × PxRect) :=
+    if !s.cur.kind.isCad || !s.cur.cad.inLayout then #[] else
+    match RunCad.picturePt? l s.cur.cad, l.px with
+    | some r, some px =>
+      let h := RunCad.infoRows s.cur.cad * px.geom.cellH / 100
+      #[("cad.note", ⟨r.x, r.y + r.h, r.w, h⟩)]
+    | _, _ => #[]
+  group s l ++
+    (if l.splitBorder.isEmpty then #[] else let s2 := s.inactiveLook; group s2 (layout s2))
+
+/-- The tooltip of `cad.note` (`RunCad.noteTip`), or that of a preview in the picture. -/
+def noteTip? (s : State) : Option String := do
+  let p ← Ribbon.picture? s
+  match s.trialShown? p with
+  | some r => some s!"{RunCadPreview.labelText}\n{RunCadPreview.statusText r}"
+  | none => RunCad.noteTip p
 
 /-- What the CAD views of both editor groups draw in pixels, and the open ring over them. -/
 def ops (s : State) (l : Layout := layout s) : Array ChromeOp :=

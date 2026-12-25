@@ -3,8 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Lean.Data.Json
-import Ideil.Core.CadFeature
-import Ideil.Core.CadWrite
+import Ideil.Engine.FeatureJson
 import Ideil.Engine.Types
 
 /-!
@@ -55,31 +54,13 @@ mutation. Thus, an old `busy = false` never writes over the `busy = true` that t
 `update`.
 
 The JSON of `Req`, `Resp` and `Notify` is the derived `ToJson` and `FromJson`. Thus, a new name for
-a constructor or a parameter changes the wire format.
+a constructor or a parameter changes the wire format. The types about
+the features of a part are of the core; `Ideil.Engine.FeatureJson` writes and reads them.
 -/
 
 namespace Ideil.Engine.Protocol
 
 open Lean
-
-/-! The features of a part (`Ideil.Core.Cad.Features`), as JSON. -/
-
-deriving instance ToJson, FromJson for Ideil.Core.Pos
-deriving instance ToJson, FromJson for Ideil.Core.Cad.Span
-deriving instance ToJson, FromJson for Ideil.Core.Cad.Grade
-deriving instance ToJson, FromJson for Ideil.Core.Cad.FeatureKind
-deriving instance ToJson, FromJson for Ideil.Core.Cad.ArgKind
-deriving instance ToJson, FromJson for Ideil.Core.Cad.Arg
-deriving instance ToJson, FromJson for Ideil.Core.Cad.Call
-deriving instance ToJson, FromJson for Ideil.Core.Cad.LinkedTheorem
-deriving instance ToJson, FromJson for Ideil.Core.Cad.Feature
-deriving instance ToJson, FromJson for Ideil.Core.Cad.CommandKind
-deriving instance ToJson, FromJson for Ideil.Core.Cad.Command
-deriving instance ToJson, FromJson for Ideil.Core.Cad.Features
-deriving instance ToJson, FromJson for Ideil.Core.Cad.ShapeMark
-deriving instance ToJson, FromJson for Ideil.Core.Cad.Built
-deriving instance ToJson, FromJson for Core.Cad.MakeArg, Core.Cad.Make, Core.Cad.Follow,
-  Core.Cad.FeatureEdit
 
 /-- A request from the supervised engine to its worker. There is one constructor for each `Engine`
 field, except `status` and `diagnostics` (pushed as `Notify`) and `restart`. (The supervised engine

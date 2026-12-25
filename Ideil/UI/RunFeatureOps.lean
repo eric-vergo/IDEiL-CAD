@@ -47,7 +47,7 @@ namespace RunFeatureOps
 def previews : Bool := true
 
 /-- The question for a new name. -/
-def renamePrompt : String := "New name of the feature (Enter renames it everywhere, Esc cancels)"
+def newNamePrompt : String := "New name of the feature (Enter renames it everywhere, Esc cancels)"
 
 /-- The features of `fs` that the feature `i` rests on, itself among them. -/
 partial def restsOn (fs : Features) (i : Nat) (seen : Array Nat := #[]) : Array Nat :=
@@ -189,7 +189,7 @@ def editFeature (s : State) : State × Array Cmd :=
 def renameFeature (s : State) : State × Array Cmd :=
   match s.pickAccepted? with
   | none => s.onFeature .cadFeatureRename fun s _ _ f =>
-    ((s.openQuickPick (.input renamePrompt fun _ => some .cadFeatureRename)
+    ((s.openQuickPick (.input newNamePrompt fun _ => some .cadFeatureRename)
       (query := f.name)).withInputRow "[Rename]", #[])
   | some ans =>
     let s := { s with pickAccepted? := none }
@@ -324,9 +324,9 @@ private def partShown (s : State) : State := Id.run do
     return s
   return s.cadShowPart src (some f.decl)
 
-/-- The form `f` of a new feature after a change of the text to the features `fs`: when its name is in
-use now (as after Apply), it gets a free one and goes after the selected row, and the features that
-it has not picked are those of a new form. -/
+/-- The form `f` of a new feature after a change of the text to the features `fs`: when its name is
+in use now (as after Apply), it gets a free one and goes after the selected row, and the features
+that it has not picked are those of a new form. -/
 private def formRenewed (s : State) (f : Form) (fs : Features) (gen? : Option (Nat × Nat)) :
     Form := Id.run do
   let taken := FormEdit.taken fs
