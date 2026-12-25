@@ -902,12 +902,49 @@ private def boundaryWords (b : Brep) : Array String :=
     s!"{reprStr e.curve} {reprStr e.ends} {reprStr e.tips} {uses}"
   (edges ++ b.whole.toArray.map fun (i, out) => face i out).qsort (· < ·)
 
+/-- The two ends of `e` in floating point; none for a closed curve. -/
+private def endsOf (e : Edge) : Option (F3 × F3) :=
+  (e.tips.orElse fun _ => e.ends.map fun (p, q) => (e.curve.point p, e.curve.point q)).map
+    fun (p, q) => (p.float, q.float)
+
+/-- True when each edge of `a` has an edge of `b` of its own between the same surfaces, on the same
+sides and with the same ends, and the whole surfaces are the same. The surfaces are compared
+exactly. The ends lie on them, so a millionth of the size of the solid is enough for them: they only
+tell the edges between two surfaces from each other. -/
+private def sameTraced (a b : Brep) : Bool := Id.run do
+  let faces (x : Brep) : Array String × Array (String × Option (F3 × F3)) :=
+    let surfs := x.surfs.toArray.map reprStr
+    let face (i : Nat) (out : Bool) : String := s!"{surfs.getD i ""} {out}"
+    ((x.whole.toArray.map fun (i, out) => face i out).qsort (· < ·),
+      x.edges.toArray.map fun e =>
+        (s!"{(e.uses.toArray.map fun u => s!"{face u.surf u.out} {u.fwd}").qsort (· < ·)}",
+          endsOf e))
+  let ((wa, ea), (wb, eb)) := (faces a, faces b)
+  if wa != wb then return false
+  let size := ea.foldl (init := 0) fun m (_, x?) => match x? with
+    | some (p, q) => #[p, q].foldl (init := m) fun m p => max m (max p.x.abs (max p.y.abs p.z.abs))
+    | none => m
+  let near (p q : F3) : Bool :=
+    (p.x - q.x).abs + (p.y - q.y).abs + (p.z - q.z).abs ≤ 1e-6 * size
+  let mut left := eb
+  for (s, x?) in ea do
+    let some i := left.findIdx? fun (t, y?) => s == t && match x?, y? with
+        | none, none => true
+        | some (p, q), some (p', q') => near p p' && near q q' || near p q' && near q p'
+        | _, _ => false
+      | return false
+    left := left.eraseIdxIfInBounds i
+  return left.isEmpty
+
 /-- True when `a` and `b` have the same edges between the same surfaces, and the same whole surfaces
-as faces: then they bound the same solid. Two boundaries of one solid that part its faces in another
-way are not found to be the same. -/
+as faces: then they bound the same solid. Curves that are traced in floating point differ in their
+last digits when the solid was made in another way, so they are compared by their surfaces and ends
+(`sameTraced`). Two boundaries of one solid that part its faces in another way are not found to be
+the same. -/
 def sameBoundary (a b : Brep) : Bool :=
   a.edges.length == b.edges.length && a.whole.length == b.whole.length &&
-    boundaryWords a == boundaryWords b
+    (boundaryWords a == boundaryWords b ||
+      (a.exactness == .approximate && b.exactness == .approximate && sameTraced a b))
 
 /-- What leancad gives for the solid of `r`: its mark and its boundary, or its refusal. -/
 def markOf (clear : Bool) (r : Res Solid) : Except (String × String) (ShapeMark × Brep) := do

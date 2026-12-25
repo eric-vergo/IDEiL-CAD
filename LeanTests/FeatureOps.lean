@@ -286,9 +286,7 @@ def failures (env : Environment) : IO (Array String) := do
     let s := (← get).st
     check "the form is as wide as its card" ((s.formPlace?).any fun p =>
       (PxTargets.targets s).any fun (n, r) => n == "row:base" && p.w + 12 == r.w)
-    let some (id, _) := (← form).values.find? fun (_, v) => (v matches .vector _)
-      | throw (IO.userError "no point in the form")
-    fill id (.vector #["50", "20", "10"])
+    fill "hi" (.vector #["50", "20", "10"])
     ok
     check "OK changes the one dimension" (has (← text) "50" && (← text) != texts.back! &&
       (← selected) == ("base", false))

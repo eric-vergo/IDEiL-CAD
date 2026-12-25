@@ -44,7 +44,14 @@ type 10
 mouse click @form.field:name
 key C-a
 type base
+# OK at once, before the values are tried
 mouse click @form.ok
+wait 200
+probe cadtrial
+probe targets
+wait 6000
+probe cadtrial
+shot cad_mishaps_at_once.png
 expect 60000 cadrows ~ base: block 10 × 10 × 10 | built
 # two steps more, then a cut while the first row is selected: it goes to the end, and misses the part
 mouse click @ribbon.cadBall
