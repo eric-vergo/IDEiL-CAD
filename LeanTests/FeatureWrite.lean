@@ -61,6 +61,7 @@ def filled (o : Op) : Array (String × Value) := o.fields.filterMap fun f =>
     | .plane => some (.text ".xz")
     | .sketch => some (.text "plan")
     | .sketches => some (.names #["foot", "mouth"])
+    | .makers => some (.names #["top"])
     | .texts | .copies => some (.text "3, 2-2")
     | _ => none).map (f.id, ·)
 
@@ -396,6 +397,11 @@ def run (check : Check) : IO Unit := do
       ("keep", #[("only", .names #["a.inside"])], "l", "[\"a.inside\"]"),
       ("split", #[("by", .chosen "sketch"), ("swap", .flag true)], "tool",
         "(← plan.extrudeCutter (swap := true))"),
+      ("setback", #[], "features", "[\"top\"]"),
+      ("setback", #[("t", .text "-1/4")], "t", "-1/4"),
+      ("setback", #[("which", .chosen "both")], "madeBy", "[\"top\"]"),
+      ("setback", #[("which", .chosen "both")], "faces", "[.face \"base.top\"]"),
+      ("setback", #[("which", .chosen "picked")], "madeBy", ""),
       ("extrude", #[], "lo", "0"),
       ("extrude", #[("extent", .chosen "even"), ("d", .text "W")], "lo", "-W / 2"),
       ("extrude", #[("extent", .chosen "both"), ("back", .text "a + 1")], "lo", "-(a + 1)"),
@@ -452,6 +458,12 @@ def run (check : Check) : IO Unit := do
   refused "extrude" #[("d", .text "0")] "d"
   refused "hole" #[("at", .chosen "typed"), ("places", .text "5 5, 15")] "places"
   refused "hole" #[("d", .text "-2")] "d"
+  refused "setback" #[("t", .text "0")] "t"
+  refused "setback" #[("makers", .names #[])] "makers"
+  for (n, want) in [("0.1", "Gap: 0.2."), ("1/3", "Gap: 2/3."), ("-1", ""), ("w / 2", "Gap: twice this."),
+      ("", "")] do
+    let got := UI.Form.twiceText "Gap" n
+    check s!"features: twice {n} in words" (got == want) got
   for (field, v) in [("count", Value.text "2.5"), ("count", .text "0"), ("count", .text "201"),
       ("tool", .names #["base"])] do
     refused "pattern" #[(field, v)] field
@@ -467,6 +479,9 @@ def run (check : Check) : IO Unit := do
         (op.refusals (set (set (filled op) "count" (.text "200")) "count2" (.text "9"))).isEmpty) ""
   -- which function is called
   for (id, vs, decl) in [("mirror", #[], "Solid.mirrored"),
+      ("setback", #[], "Solid.setback"),
+      ("setback", #[("which", Value.chosen "picked")], "Solid.setbackOn"),
+      ("setback", #[("which", Value.chosen "both")], "Solid.setbackOn"),
       ("mirror", #[("keeps", Value.chosen "apart")], "Solid.mirroredApart"),
       ("mirror", #[("what", .chosen "bodies"), ("keeps", .chosen "image")], "Bodies.mirrored"),
       ("pattern", #[], "Solid.cutAlong"),

@@ -177,6 +177,7 @@ command	cadChamfer	cad-edges
 command	cadShell	cad-edges
 command	cadDraft	cad-edges
 command	cadSplit	cad-dialogs
+command	cadSetback	cad-setback
 command	cadKeep	cad-dialogs
 command	cadMirror	cad-copies
 command	cadPattern	cad-copies

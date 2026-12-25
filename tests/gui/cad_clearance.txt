@@ -1,0 +1,80 @@
+# The clearance of a turning cube of 57 by clicks and typed values in the hidden app (tests/gui/app-flows.sh flow
+# cad-setback), the engine on: the cube is split from all six directions, a corner, an edge, a centre and the core are kept,
+# and all their cut faces are set back by 0.1. Then the amount becomes 0.15, and one undo takes that back. The cube and
+# the profile of the cut are in the file. `@cad:x,y,z` is a point of the solid.
+resize 1440 900 pt
+wait 800
+expect tab = Turning.lean
+menu View CAD Layout
+expect 120000 cadrows ~ cube:
+expect 120000 cad ~ stale=false
+wait 2000
+mouse click @ribbon.cadSplit
+expect 60000 targets ~ form.ok
+wait 500
+mouse click @form.choice:plane
+expect targets ~ form.option:plane.six
+mouse click @form.option:plane.six
+expect 240000 cadtrial ~ Preview. Nothing is written yet.
+mouse click @form.ok
+expect 240000 targets !~ form.ok
+expect 600000 cadrows ~ split1: split, all six directions
+expect 600000 cad ~ stale=false
+expect 600000 cad ~ bodies=27 coming=0
+expect 600000 beside !~ has not finished this part
+wait 1500
+mouse click @ribbon.cadKeep
+expect 60000 targets ~ form.ok
+wait 1000
+mouse click @cad:28.5,-19,19
+expect 60000 targets ~ form.drop:only.0
+mouse click @cad:28.5,0,19
+expect 60000 targets ~ form.drop:only.1
+mouse click @cad:28.5,0,0
+expect 60000 targets ~ form.drop:only.2
+mouse click @form.offer:only.0
+expect 240000 cadtrial ~ Preview. Nothing is written yet.
+mouse click @form.ok
+expect 240000 targets !~ form.ok
+expect 600000 cad ~ stale=false
+expect 600000 cad ~ bodies=4 coming=0
+expect 600000 beside !~ has not finished this part
+wait 1500
+shot cad_clearance_kept.png
+mouse click @ribbon.cadSetback
+expect 60000 targets ~ form.ok
+expect targets ~ form.drop:makers.0
+expect 240000 cadtrial ~ Preview. Nothing is written yet.
+wait 1000
+shot cad_clearance_form.png
+mouse click @form.ok
+expect 240000 targets !~ form.ok
+expect 60000 cadrows ~ *setback1
+expect 600000 cad ~ stale=false
+expect 600000 cad ~ bodies=4 coming=0
+expect 600000 beside !~ has not finished this part
+wait 2000
+shot cad_clearance_made.png
+# another amount, by a double click on the row
+mouse click @row:setback1 2
+expect 60000 targets ~ form.ok
+expect targets ~ form.drop:makers.0
+wait 500
+mouse click @form.field:t
+key C-a
+type 0.15
+expect 240000 cadtrial ~ Preview. Nothing is written yet.
+wait 1000
+shot cad_clearance_wider.png
+mouse click @form.ok
+expect 240000 targets !~ form.ok
+expect 600000 cad ~ stale=false
+expect 600000 cadrows ~ setback1: set back faces, 0.15
+wait 1500
+menu Edit Undo
+expect 60000 cadrows !~ set back faces, 0.15
+expect 600000 cadrows ~ setback1: set back faces, 0.1
+expect 600000 cad ~ stale=false
+wait 2000
+shot cad_clearance_undone.png
+quit

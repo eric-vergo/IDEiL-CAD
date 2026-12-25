@@ -209,6 +209,7 @@ and the command row says whether the behaviour is tested.
 | `cadShell` | Part: Shell… | none | `FeatureOps: a shell open at a face` | n.a. (GUI only) | `cad_hollow` | none |
 | `cadDraft` | Part: Draft… | none | `FeatureOps: a draft along a face` | n.a. (GUI only) | `cad_hollow` | none |
 | `cadSplit` | Part: Split… | none | `FeatureOps: a split gives bodies` | n.a. (GUI only) | `cad_cube` | none |
+| `cadSetback` | Part: Set Back Faces… | none | `FeatureOps: the cut faces of both splits are set back`; `FeatureOps: a face that is set back` | n.a. (GUI only) | `cad_setback`, `cad_clearance` | none |
 | `cadMirror` | Part: Mirror… | none | `FeatureOps: a mirror in a plane beside YZ` | n.a. (GUI only) | `cad_mirror` | none |
 | `cadPattern` | Part: Pattern… | none | `FeatureOps: a bolt circle with one hole left out` | n.a. (GUI only) | `cad_copies` | none |
 | `cadLoft` | Part: Loft… | none | `FeatureOps: a loft through two sketches` | n.a. (GUI only) | `cad_loft_form` | none |
@@ -472,6 +473,7 @@ and the command row says whether the behaviour is tested.
 | Part > Smooth Outline… | `cadSmooth` | none | `FeatureGaps: menus: every menu-bar entry's id round-trips to its command`; `FeatureOps: feature ops: every operation of the table is in the palette and in the Part menu` | n.a. (GUI only) | none | none |
 | Part > Mirror… | `cadMirror` | none | `FeatureGaps: menus: every menu-bar entry's id round-trips to its command`; `FeatureOps: feature ops: every operation of the table is in the palette and in the Part menu` | n.a. (GUI only) | none | none |
 | Part > Pattern… | `cadPattern` | none | `FeatureGaps: menus: every menu-bar entry's id round-trips to its command`; `FeatureOps: feature ops: every operation of the table is in the palette and in the Part menu` | n.a. (GUI only) | none | none |
+| Part > Set Back Faces… | `cadSetback` | none | `FeatureGaps: menus: every menu-bar entry's id round-trips to its command`; `FeatureOps: feature ops: every operation of the table is in the palette and in the Part menu` | n.a. (GUI only) | none | none |
 | Part > Loft… | `cadLoft` | none | `FeatureGaps: menus: every menu-bar entry's id round-trips to its command`; `FeatureOps: feature ops: every operation of the table is in the palette and in the Part menu` | n.a. (GUI only) | none | none |
 | Part > Join… | `cadUnion` | none | `FeatureGaps: menus: every menu-bar entry's id round-trips to its command`; `FeatureOps: feature ops: every operation of the table is in the palette and in the Part menu` | n.a. (GUI only) | none | none |
 | Part > Cut… | `cadDifference` | none | `FeatureGaps: menus: every menu-bar entry's id round-trips to its command`; `FeatureOps: feature ops: every operation of the table is in the palette and in the Part menu` | n.a. (GUI only) | none | none |

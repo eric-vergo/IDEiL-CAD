@@ -5,7 +5,7 @@
 # The runner also checks screenshots, including the changed drawing in both CAD renderers.
 # No GUI lock (background instances).
 # Usage: bash tests/gui/app-flows.sh [out-dir [flow…]]   flows: web lean gesture gate menupick policy staticmath ownsrc noper nodeview figures stats sitemarks replay fresh
-#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-preview cad-ring cad-bodies cad-print cad-controller cad-sketch cad-sketch-cube cad-sketched cad-loft cad-layout cad-own cad-tree cad-clicks cad-kept cad-mishaps cad-suppress cad-cube cad-six cad-bracket cad-dressed cad-hollow cad-order cad-rims cad-halves cad-torus cad-copies cad-loft-form cad-bolt cad-reorder cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
+#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-preview cad-ring cad-bodies cad-print cad-controller cad-sketch cad-sketch-cube cad-sketched cad-loft cad-layout cad-own cad-tree cad-clicks cad-kept cad-mishaps cad-suppress cad-cube cad-six cad-bracket cad-dressed cad-hollow cad-order cad-rims cad-halves cad-setback cad-torus cad-copies cad-loft-form cad-bolt cad-reorder cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
 #        recover-nohome saveconflict saveappears lineendings lonecr hotexit hotexit-quit hotexit-newline
 #        saved-verdict system-quit bidi books library launch-elan scaffold (default: all); docs (not in the default:
 #        the built manual and books, APP_FLOWS_DOCS and APP_FLOWS_BOOKS); trust-fsmonitor (not in the default: its
@@ -1599,6 +1599,72 @@ LEAN
         fi
         rm -rf "$w"
       fi ;;
+    cad-setback)  # one face of a bracket set back, then all cut faces of four pieces of a turning cube, the engine on
+      w="$(mktemp -d /tmp/ideil-app-cad-setback.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/bracket" "$w/cube"
+      printf '%s\n' "$w/bracket" "$w/cube" > "$w/trust"; ok=1; e="IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home"
+      cat > "$w/Bracket.lean" <<'LEAN'
+import CadView
+
+open LeanKernel Solid
+
+def base : Res Solid := feature do
+  return block (vec 0 0 0) (vec 60 40 10)
+
+def wall : Res Solid := feature do
+  return (← base) ∪ block (vec 0 0 10) (vec 10 40 40)
+
+#cad wall
+LEAN
+      cat > "$w/Turning.lean" <<'LEAN'
+import CadView
+import SketchView
+
+open LeanKernel Solid
+
+def cube : Res Solid := feature do
+  return block (vec (-57 / 2) (-57 / 2) (-57 / 2)) (vec (57 / 2) (57 / 2) (57 / 2))
+
+/-- From the axis out: a cone, an arc on the inner ball, a cone, an arc on the outer ball, a flat. -/
+def profile : Sketch := open Sketch.Build in sketch (plane := .xz) do
+  let o ← point "O"
+  let p0 ← point "p0"
+  let p1 ← point "p1"
+  let p2 ← point "p2"
+  let p3 ← point "p3"
+  let p4 ← point "p4"
+  let p5 ← point "p5"
+  let q1 ← point "q1"
+  let q2 ← point "q2"
+  let _ ← segment "s1" p0 p1
+  let a1 ← arc "a1" o p1 p2 false
+  let _ ← segment "s2" p2 p3
+  let a2 ← arc "a2" o p3 p4 true
+  let s3 ← segment "s3" p4 p5
+  let h1 ← segment "h1" o q1
+  let h2 ← segment "h2" q1 q2
+  let h3 ← segment "h3" o q2
+  let h4 ← segment "h4" o p0
+  construction h1; construction h2; construction h3; construction h4
+  fix o 0 0
+  horizontal h1; vertical h2; vertical h4; horizontal s3
+  distance o q1 (176 / 10)
+  distance q1 q2 (57 / 10)
+  distance o p0 2
+  radius a1 15
+  radius a2 (193 / 10)
+  onLine p2 h3
+  onLine p3 h3
+  distanceTo p1 h4 (42 / 10)
+  distanceTo p4 h1 (95 / 10)
+  distance p4 p5 30
+  north p0 o; north p1 o; north p4 o; east q1 o; north q2 q1
+  east p1 o; east p2 o; east p3 o; east p4 o; east p5 p4
+
+#cad cube
+LEAN
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_setback "$w/bracket" "$e" "$w/Bracket.lean" || ok=0
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-1800} run cad_clearance "$w/cube" "$e" "$w/Turning.lean" || ok=0
+      [ "$ok" = 1 ] && rm -rf "$w" ;;
     cad-torus)  # a circle turned about a line that is picked, the engine on
       w="$(mktemp -d /tmp/ideil-app-cad-torus.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
       printf '%s\n' "$w/part" > "$w/trust"

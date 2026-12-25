@@ -308,7 +308,12 @@ def sheet (s : State) (f : Form) (w : Nat) : Sheet := Id.run do
         under := true
       if under then y := y + 24
     | _, _ => pure ()
-    -- the limit, and what is wrong
+    -- what follows from the value, the limit, and what is wrong
+    let told := d.tells f.values
+    if !told.isEmpty then
+      let (ls, y1) := stack m (wrap m 11 valueW told) valueX (y + 3) 11 .plain
+      lines := lines ++ ls
+      y := y1
     if !d.note.isEmpty then
       let (ls, y1) := stack m (wrap m 11 valueW d.note) valueX (y + 3) 11 .dim
       lines := lines ++ ls
