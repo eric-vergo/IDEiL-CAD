@@ -503,7 +503,11 @@ blueprint site generator. The `leantex` entries in `lake-manifest.json` and
     by several tools in one feature too, solids added to such a part, and bodies kept or left out,
   - recipes of revolved and extruded profiles over few surfaces, which makes later steps faster,
   - faces set back from their places, holes drilled into a face, copies in patterns and mirrored,
-  - pipes, threads and smooth outlines as approximate features, each with that mark.
+  - pipes, threads and smooth outlines as approximate features, each with that mark,
+  - bodies of a part that are not shown to be apart named in pairs (`Bodies.overlaps`), a new body
+    that may overlap others, and holes in the bodies that the call names,
+  - rounds beside balls, arcs and between two cones, and the mark of a rounded number carried from
+    a cutter to all bodies of a split.
   The revision also holds new statements and proofs in its `proofs/` package, changes to its
   bench cases, a test script for running leancad's checks locally, `gate.sh`, and its list of
   expected test failures, `known-failures.txt`; IDEiL neither builds nor ships them. The changes are

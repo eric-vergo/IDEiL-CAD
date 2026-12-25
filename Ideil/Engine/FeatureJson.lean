@@ -184,11 +184,11 @@ instance : ToJson Effect := ⟨fun
   | .untold => "untold"
   | .nothing => "nothing"
   | .sameAs of => withData "sameAs" [("of", toJson of)]
-  | .overlap pairs seems => withData "overlap" [("pairs", toJson pairs), ("seems", toJson seems)]⟩
+  | .overlap pairs => withData "overlap" [("pairs", toJson pairs)]⟩
 instance : FromJson Effect := ⟨fun j => do
   if let .str _ := j then return ← wordOf? [.untold, .nothing] j
   if let some d := (j.getObjVal? "overlap").toOption then
-    return .overlap (← d.getObjValAs? _ "pairs") (← d.getObjValAs? _ "seems")
+    return .overlap (← d.getObjValAs? _ "pairs")
   return .sameAs (← (← j.getObjVal? "sameAs").getObjValAs? _ "of")⟩
 
 instance : ToJson Drawn := ⟨fun

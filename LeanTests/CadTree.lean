@@ -203,10 +203,6 @@ def run (check : Check) : IO Unit := do
   check "cad tree: bodies that overlap are a warning where no later feature makes room"
     ((row 1).said.contains told && (row 1).tone == .warn && (row 1).state == "built" &&
       (row 0).said.isEmpty && (row 0).notes.contains told && (row 0).tone == .plain) s!"{repr rows}"
-  let seems : Built := .built .approximate #["a", "b"] (.overlap #[("a", "b")] true)
-  let rows := RunCadTree.facts { features := #[f] } (fun _ => seems) 1
-  check "cad tree: with recipes that are not exact, bodies only seem to overlap"
-    (rows.any (·.header.said.contains "a and b seem to overlap.")) s!"{repr rows}"
   -- what a row says of a solid, and the way back into its form
   let of (callee : String) (args : List (String × String)) : Feature :=
     let args := args.map fun (name, text) => { name, text, kind := .number : Cad.Arg }

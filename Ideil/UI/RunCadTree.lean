@@ -181,7 +181,7 @@ def idle? (fs : Features) (f : Feature) (b : Built) : Option String := do
   let .built _ _ effect := b | none
   let (sign, i) ← signed? f
   match effect with
-  | .untold | .overlap .. => none
+  | .untold | .overlap _ => none
   | .nothing => some nothingText
   | .sameAs of => if of.contains (← fs.features[i]?).decl then idleText? sign else none
 
@@ -189,12 +189,11 @@ def idle? (fs : Features) (f : Feature) (b : Built) : Option String := do
 (`Cad.Effect.overlap`), and whether it is a warning: it is one until a later feature is made from
 this one, which can make room. -/
 def overlaps? (fs : Features) (i : Nat) (b : Built) : Option (String × Bool) := do
-  let .built _ _ (.overlap pairs seems) := b | none
+  let .built _ _ (.overlap pairs) := b | none
   let shown := pairs.extract 0 2
   let more := if pairs.size ≤ shown.size then "" else " and others"
   let told := "; ".intercalate (shown.map fun (a, b) => s!"{a} and {b}").toList
-  let word := if seems then "seem to overlap" else "overlap"
-  return (s!"{told}{more} {word}.", !fs.features.any (·.uses.contains i))
+  return (s!"{told}{more} overlap.", !fs.features.any (·.uses.contains i))
 
 /-- The state word, its tone and the lines under the header for the state `b`, where `nameOf` gives
 the name of a feature. With `awaited` the worker is still to say the state for the present text. -/
