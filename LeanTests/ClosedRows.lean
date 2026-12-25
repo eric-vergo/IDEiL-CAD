@@ -112,10 +112,17 @@ def selections (check : Check) (c : State) : IO Unit := do
   let d := (evs c [sh .left, del]).1
   check "closed rows: after a row is deleted no other row opens"
     (d.cur.fold.rows.all (!·.isOpen) && d.caretHidden) ""
-  let o := (cmd (evs (c.selectRow 4) [sh .left]).1 .outdentLines).1
+  let o := (cmd (evs (c.selectRow 4) [sh .right]).1 .outdentLines).1
   check "closed rows: a command over a selected row that changes nothing opens nothing"
-    (o.buf.lines == lines && o.caretHidden && (broken? o).isNone && o.selectedRow? == some 4)
-    s!"{broken? o}"
+    (o.buf.lines == lines && o.caretHidden && (broken? o).isNone && marked o == #["#cad three"])
+    s!"{broken? o} {marked o} {o.buf.lines}"
+  -- an edit from elsewhere in a tab with folds: a fold does not hide the caret then
+  let g := (PixelHitPath.scene 1200 900 #["/w/a.lean"] (text := src)).setFolds #[(10, 11)]
+  let g := (cmd g .selectAll).1
+  let g := (g.editRanges #[{ start := ⟨2, 0⟩, stop := ⟨2, 0⟩, newText := "x" }]
+    (some ⟨11, 3⟩)).1
+  check "folds: an edit that puts the caret into a closed fold opens the fold"
+    (!g.caretHidden && (broken? g).isNone) s!"{broken? g}"
   -- copy takes whole rows too
   let (_, cs) := cmd (evs c [sh .left]).1 .copy
   check "closed rows: Copy takes the whole row"
