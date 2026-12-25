@@ -29,7 +29,8 @@ Each lies in the plane of its sketch, unless it is given another one.
 * `Sketch.extrudeThrough` carries them through a whole part, both ways, to cut it.
 * `Sketch.extrudeCutter` and `Sketch.revolveCutter` make of its outlines, or of one open chain, what
   bodies are split by (`LeanKernel.Cutter`). `Sketch.Plane.cutter` does so with a plane.
-* `LeanKernel.Solid.drilledBy` drills holes at the points of a sketch.
+* `LeanKernel.Solid.drilledBy` and `LeanKernel.Bodies.drilledBy` drill holes at the points of a
+  sketch.
 
 A sketch with freedom left is taken with the places as they are written (`Sketch.settle`), and the
 solid has a remark that says so (`LeanKernel.Note.remarks`).
@@ -47,7 +48,7 @@ marked so (`LeanKernel.Solid.withMark`).
 * `Sketch.extrudeCutter`, `Sketch.revolveCutter`, `Sketch.Plane.cutter`: the surfaces that split
   bodies.
 * `Sketch.revolveCutters`: the same surface from all six sides.
-* `LeanKernel.Solid.drilledBy`: holes.
+* `LeanKernel.Solid.drilledBy`, `LeanKernel.Bodies.drilledBy`: holes.
 -/
 
 namespace Sketch
@@ -382,3 +383,18 @@ protected def LeanKernel.Solid.drilledBy (s : LeanKernel.Solid) (plan : Sketch)
     LeanKernel.refuse .invalid "the sketch has no place for it: draw a point, or a circle round it"
   let made ← s.drilled site.frame places h flip
   return (made.withRemarks remarks).withMark (plan.markOn site)
+
+/-- `b.drilledBy plan h` is the part `b` with the hole `h` at each place of the sketch `plan`, as
+`Solid.drilledBy` drills them, in each body that a hole meets: of those that `only` names, or of all
+where it names none. A body that no hole meets stays as it is. -/
+protected def LeanKernel.Bodies.drilledBy (b : LeanKernel.Bodies) (plan : Sketch)
+    (h : LeanKernel.Hole) (flip : Bool := false) (only : List String := [])
+    (name : String := by exact LeanKernel.featureName decl_name%) :
+    LeanKernel.Res LeanKernel.Bodies := LeanKernel.Res.asked "drilledBy" "a hole" do
+  let (sol, remarks) ← plan.drawn
+  let site ← plan.plane.found
+  let places := sol.places
+  if places.isEmpty then
+    LeanKernel.refuse .invalid "the sketch has no place for it: draw a point, or a circle round it"
+  let tools ← h.tools site.frame places flip
+  b.cutByEach (tools.map fun t => (t.withRemarks remarks).withMark (plan.markOn site)) only name
