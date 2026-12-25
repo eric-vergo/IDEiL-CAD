@@ -576,7 +576,7 @@ Two further conditions apply to the label. Both reports must pass the first one.
      `do let b ← Brep.make valley; valley.filletedOnce b corner 1`, receives the
      approximate label even if the report has a closed form;
    - what takes the boundary out of a body of a part of several (`Body.boundary`, `Body.measures`,
-     the functions that take a body apart), and `Bodies.split` and `Solid.split`, which decide by it
+     the functions that take a body apart), and `Bodies.split`, `Solid.split` and their `splitEach`, which decide by it
      whether a tool goes through a body (`bodiesList`).
 
    Making a body counts nothing: `Body.of` puts the boundary of a solid beside the solid, to be
@@ -914,6 +914,26 @@ their own, the bounds always in the process of the file. No recipe of it goes to
 its label is "computed bounds, not confirmed". That computation has no limit of memory and goes on after the
 time limit.
 
+### Threads, pipes and smooth outlines
+
+`LeanKernel.Approx.thread`, `Approx.pipe`, `Approx.extruded` and `Approx.revolved` give a `Loft.Built` too, in a `Res`. leancad
+computes these shapes in floating point and has no interval for them. So a recipe that holds one
+(`Loft.Built.approximations`) has no bounds and no exact value, and its only label is "approximate":
+
+    volume about 1302.8, approximate
+
+leancad computes the volume in two ways, and tells it only when the two agree within a stated part of it
+(`Loft.Built.approximateVolume`); else the message says why there is none, as a warning. The text goes through the channel that
+has the reasons why there are no bounds (`Measure.approximateText`), so no code that reads bounds can take it for one. A refusal always begins
+with the words of a refusal (`Measure.builtRefused`), so no text of the user's file can pass for a volume.
+
+A face of the scene has the names that leancad gives it (`Loft.Built.faces`): "bolt.crest", "pipe.start". In a part of several bodies
+such a shape is a body with a recipe of its own (`LeanKernel.Body.shown`). It has its own line with the word, and its
+volume is not added to those of the others. The scan is of the whole term and finds the floating point in it, so the
+values of the exact bodies in the same part have the word "approximate" too. Their recipes and boundaries stay exact:
+`#cad` of such a body alone says "exact". The STEP file of the part does not hold a shape in floating point: it is
+written alone. leancad refuses to round, shell, draft or split such a shape, with a sentence.
+
 What the bounds are about is a part of them (`VolumeBounds.about`), and the label follows from it
 (`boundsLabel`). For a loft by itself leancad says what the bounds rest on (`Loft.standing`), and CadView keeps no list
 of the kinds: "guaranteed" and "guaranteed for the corners as rounded" where the theorem `Loft.stated_spec` is about
@@ -1058,7 +1078,7 @@ them (`totalValue`, `totalBounds`). Without a volume of each body there is no su
 how many have none.
 
 leancad looks at the boundary to see which bodies a tool goes through, so Lean's kernel does not
-confirm that `Bodies.split` gives these recipes, and what comes from it is approximate.
+confirm that `Bodies.split` or `Bodies.splitEach` gives these recipes, and what comes from it is approximate.
 `LeanKernel.Bodies.splitAs`, which is told the bodies, reads no boundary: its bodies keep the label
 that their recipes have.
 
@@ -1520,6 +1540,8 @@ matter of the lane `cad`.
     two roots out of order; a radius written in the same way that is of the form, exact, not proved;
     the check on sines, cosines, roots and what sums, products and quotients of them give, all of the
     form; and one surface of each kind, whose numbers must all be among those looked at;
+  - `Approximate.lean`: threads, pipes and smooth outlines: the word "approximate" in every line, the names of their faces, beside an exact
+    body, and the refusals.
   - `Bodies.lean`: a part of several bodies: the sum and each body with its label, an exact body
     beside an approximate one, a box given by hand in one body, a missing proof, colors, refusals; one
     `#cad` for each entry of `bodiesList`; a body taken apart, a field of one read by its place, and a

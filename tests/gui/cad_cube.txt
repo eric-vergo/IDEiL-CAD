@@ -26,15 +26,14 @@ mouse click @sketch.cadDrawRectangle
 mouse click @sketch.origin by -126 126
 mouse click @sketch.origin by 126 -126
 expect 60000 cad ~ stale=false
-key Esc
-key Esc
+mouse click @sketch.cadSketchSelect
 wait 600
 shot cad_cube_square_drawn.png
 mouse click @sketch.at:O
 mouse click @sketch.on:s1 +shift
 expect targets ~ sketch.cadConstrainDistanceTo
 mouse click @sketch.cadConstrainDistanceTo
-expect overlay ~ :
+expect overlay ~ pick input
 type 15
 key Enter
 expect 60000 cad ~ stale=false
@@ -43,7 +42,7 @@ mouse click @sketch.at:O
 mouse click @sketch.on:s2 +shift
 expect targets ~ sketch.cadConstrainDistanceTo
 mouse click @sketch.cadConstrainDistanceTo
-expect overlay ~ :
+expect overlay ~ pick input
 type 15
 key Enter
 expect 60000 cad ~ stale=false
@@ -52,7 +51,7 @@ mouse click @sketch.at:O
 mouse click @sketch.on:s3 +shift
 expect targets ~ sketch.cadConstrainDistanceTo
 mouse click @sketch.cadConstrainDistanceTo
-expect overlay ~ :
+expect overlay ~ pick input
 type 15
 key Enter
 expect 60000 cad ~ stale=false
@@ -61,7 +60,7 @@ mouse click @sketch.at:O
 mouse click @sketch.on:s4 +shift
 expect targets ~ sketch.cadConstrainDistanceTo
 mouse click @sketch.cadConstrainDistanceTo
-expect overlay ~ :
+expect overlay ~ pick input
 type 15
 key Enter
 expect 60000 cad ~ stale=false
@@ -76,9 +75,11 @@ wait 300
 mouse click @form.choice:extent
 expect targets ~ form.option:extent.even
 mouse click @form.option:extent.even
+expect targets ~ form.field:d
 mouse click @form.field:d
 key C-a
 type 30
+expect targets ~ form.field:name
 mouse click @form.field:name
 key C-a
 type cube
@@ -93,9 +94,9 @@ wait 600
 shot cad_cube_block.png
 mouse click @ribbon.cadSketch
 expect 60000 targets ~ form.ok
-expect targets ~ plane.XZ
+expect targets ~ form.offer:plane.1
 wait 300
-mouse click @plane.XZ
+mouse click @form.offer:plane.1
 wait 300
 mouse click @form.ok
 expect 60000 targets !~ form.ok
@@ -115,41 +116,40 @@ mouse click @sketch.cadDrawRun
 mouse click @sketch.origin by 180 -45
 key Esc
 expect 60000 cad ~ stale=false
-key Esc
-key Esc
+mouse click @sketch.cadSketchSelect
 expect 60000 cadtext ~ 1 open chain
 wait 600
 shot cad_cube_profile_drawn.png
-mouse click @sketch.on:s1
+mouse click @sketch.on:s5
 expect targets ~ sketch.cadConstrainHorizontal
 mouse click @sketch.cadConstrainHorizontal
 expect 60000 cad ~ stale=false
 key Esc
-mouse click @sketch.on:s2
+mouse click @sketch.on:s6
 expect targets ~ sketch.cadConstrainHorizontal
 mouse click @sketch.cadConstrainHorizontal
 expect 60000 cad ~ stale=false
 key Esc
 mouse click @sketch.at:O
-mouse click @sketch.at:p4 +shift
+mouse click @sketch.at:p8 +shift
 expect targets ~ sketch.cadConstrainCoincident
 mouse click @sketch.cadConstrainCoincident
 expect 60000 cad ~ stale=false
 key Esc
 mouse click @sketch.at:O
-mouse click @sketch.on:s1 +shift
+mouse click @sketch.on:s5 +shift
 expect targets ~ sketch.cadConstrainDistanceTo
 mouse click @sketch.cadConstrainDistanceTo
-expect overlay ~ :
+expect overlay ~ pick input
 type 12
 key Enter
 expect 60000 cad ~ stale=false
 key Esc
 mouse click @sketch.at:O
-mouse click @sketch.on:s2 +shift
+mouse click @sketch.on:s6 +shift
 expect targets ~ sketch.cadConstrainDistanceTo
 mouse click @sketch.cadConstrainDistanceTo
-expect overlay ~ :
+expect overlay ~ pick input
 type 5
 key Enter
 expect 60000 cad ~ stale=false
@@ -157,23 +157,23 @@ key Esc
 mouse click @sketch.on:a1
 expect targets ~ sketch.cadConstrainRadius
 mouse click @sketch.cadConstrainRadius
-expect overlay ~ :
+expect overlay ~ pick input
 type 13
 key Enter
 expect 60000 cad ~ stale=false
 key Esc
-mouse click @sketch.on:s1
+mouse click @sketch.on:s5
 expect targets ~ sketch.cadConstrainDistance
 mouse click @sketch.cadConstrainDistance
-expect overlay ~ :
+expect overlay ~ pick input
 type 3
 key Enter
 expect 60000 cad ~ stale=false
 key Esc
-mouse click @sketch.on:s2
+mouse click @sketch.on:s6
 expect targets ~ sketch.cadConstrainDistance
 mouse click @sketch.cadConstrainDistance
-expect overlay ~ :
+expect overlay ~ pick input
 type 8
 key Enter
 expect 60000 cad ~ stale=false
@@ -186,10 +186,12 @@ mouse click @ribbon.cadSplit
 expect 60000 targets ~ form.ok
 wait 300
 wait 500
-wait 9000
+expect 240000 cadtrial ~ Preview. Nothing is written yet.
+expect cadtrial !~ shown=none
+wait 500
 shot cad_cube_split1_form.png
 mouse click @form.ok
-expect 60000 targets !~ form.ok
+expect 240000 targets !~ form.ok
 expect 240000 cadrows ~ *split1
 expect 600000 cadrows ~ split1: split
 expect 600000 cad ~ stale=false
@@ -203,10 +205,12 @@ mouse click @form.choice:plane
 expect targets ~ form.option:plane.down
 mouse click @form.option:plane.down
 wait 500
-wait 9000
+expect 240000 cadtrial ~ Preview. Nothing is written yet.
+expect cadtrial !~ shown=none
+wait 500
 shot cad_cube_split2_form.png
 mouse click @form.ok
-expect 60000 targets !~ form.ok
+expect 240000 targets !~ form.ok
 expect 240000 cadrows ~ *split2
 expect 600000 cadrows ~ split2: split
 expect 600000 cad ~ stale=false
@@ -221,7 +225,7 @@ expect targets ~ form.option:plane.right
 mouse click @form.option:plane.right
 wait 500
 mouse click @form.ok
-expect 60000 targets !~ form.ok
+expect 240000 targets !~ form.ok
 expect 240000 cadrows ~ *split3
 expect 600000 cadrows ~ split3: split
 expect 600000 cad ~ stale=false
@@ -236,7 +240,7 @@ expect targets ~ form.option:plane.left
 mouse click @form.option:plane.left
 wait 500
 mouse click @form.ok
-expect 60000 targets !~ form.ok
+expect 240000 targets !~ form.ok
 expect 240000 cadrows ~ *split4
 expect 600000 cadrows ~ split4: split
 expect 600000 cad ~ stale=false
@@ -249,7 +253,7 @@ expect targets ~ form.option:plane.back
 mouse click @form.option:plane.back
 wait 500
 mouse click @form.ok
-expect 60000 targets !~ form.ok
+expect 240000 targets !~ form.ok
 expect 240000 cadrows ~ *split5
 expect 600000 cadrows ~ split5: split
 expect 600000 cad ~ stale=false
@@ -262,7 +266,7 @@ expect targets ~ form.option:plane.front
 mouse click @form.option:plane.front
 wait 500
 mouse click @form.ok
-expect 60000 targets !~ form.ok
+expect 240000 targets !~ form.ok
 expect 240000 cadrows ~ *split6
 expect 600000 cadrows ~ split6: split
 expect 600000 cad ~ stale=false
@@ -272,6 +276,7 @@ wait 2000
 shot cad_cube_27.png
 mouse click @row:cube 2
 expect 60000 targets ~ form.ok
+expect targets ~ form.field:d
 mouse click @form.field:d
 key C-a
 type 36
@@ -290,7 +295,7 @@ shot cad_cube_profile_again.png
 mouse click @sketch.on:a1
 expect targets ~ sketch.cadSketchDimension
 mouse click @sketch.cadSketchDimension
-expect overlay ~ :
+expect overlay ~ pick input
 key C-a
 type 14
 key Enter

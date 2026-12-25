@@ -318,6 +318,106 @@ run_cmd do
     (cylinder "vec 1 1 (-1)" "vec 1 1 2" "1 / 5" "\\" "base")) "comment"
 
 run_cmd do
+  let env ← getEnv
+  -- recipes in floating point: another type, and an arrow where one is joined to a solid
+  let floats (decl : String) (args : Array MakeArg) (sign input : String) : Make :=
+    { op := decl, stem := decl, decl := "LeanKernel.Approx." ++ decl, sign, input, other := ""
+      method := false, args }
+  let thread (length hand : String) := floats "thread"
+    #[arg "diameter" "10", arg "pitch" "3/2", arg "length" length,
+      arg "hand" hand (hand == ".right") true, arg "plane" "Approx.flat" true true]
+  let t := "open LeanKernel Solid
+
+def base : Res Solid := feature do return block (vec 0 0 0) (vec 4 2 1)
+
+#cad base
+"
+  let alone := put t "\n#cad base" "
+def thread1 : Res Loft.Built := feature do Approx.thread 10 (3/2) 20
+
+#cad base"
+  gives env "a thread of its own" t (.insert (thread "20" ".right" "" "") "" "" .none) alone
+    "thread1"
+  let joined := put t "\n#cad base" "
+def thread1 : Res Loft.Built :=
+  feature do return (← base) ∪ (← Approx.thread 10 (3/2) 20 (hand := .left))
+
+#cad base"
+  gives env "a thread joined to a solid" t (.insert (thread "20" ".left" "∪" "base") "" "" .none)
+    joined "thread1"
+  gives env "another length" joined (.change "thread1" (thread "25" ".left" "∪" "base"))
+    (put joined "(3/2) 20" "(3/2) 25")
+  gives env "another name of a thread" alone (.rename "thread1" "m10") (put alone "thread1" "m10")
+  gives env "a thread and a solid" alone (.insert (pair "\\" "base" "thread1") "" "" .none)
+    (put alone "20\n"
+      "20\n\ndef both1 : Res Loft.Built := feature do return (← base) \\ (← thread1)\n")
+  refuses env "a round of a thread" joined (.insert (op "filletedOn" #[arg "edges"
+      "[.edge \"base.top\" \"base.left\"]", arg "r" "1/4"] "" "thread1" (method := true))
+      "" "" .none)
+    "cannot be changed"
+  refuses env "a thread on a solid switched off" joined (.suppress "thread1" true) "approximate"
+
+run_cmd do
+  let env ← getEnv
+  -- another place
+  let t := "open LeanKernel Solid
+
+/-- The body. -/
+def base : Res Solid := .ok (block (vec 0 0 0) (vec 9 9 1))
+
+-- a pin,
+-- on two lines
+def pin : Res Solid := .ok (ball (vec 0 0 0) 1) -- behind it
+
+def lid : Res Solid := do return (← base) ∪ cylinder (vec 1 1 0) (vec 1 1 4) 1
+
+/-- With the pin. -/
+def whole : Res Solid := do return (← lid) ∪ (← pin)
+#cad whole
+"
+  let pin := "-- a pin,
+-- on two lines
+def pin : Res Solid := .ok (ball (vec 0 0 0) 1) -- behind it
+
+"
+  let lid := "def lid : Res Solid := do return (← base) ∪ cylinder (vec 1 1 0) (vec 1 1 4) 1
+
+"
+  gives env "a feature goes up, above the comment of another" t (.move "pin" "base" false)
+    (put (put t pin "") "/-- The body. -/" (pin ++ "/-- The body. -/")) "pin"
+  gives env "a feature goes down, with its comments" t (.move "pin" "lid" true)
+    (put (put t pin "") lid (lid ++ pin)) "pin"
+  gives env "to the place just above" t (.move "lid" "pin" false)
+    (put (put t lid "") pin (lid ++ pin)) "lid"
+  gives env "to the place that it has" t (.move "pin" "base" true) t "pin"
+  gives env "beside itself" t (.move "pin" "pin" false) t "pin"
+  refuses env "above what it uses" t (.move "lid" "base" false)
+    "lid uses base (line 4), which would come after it"
+  refuses env "below what uses it" t (.move "base" "lid" true)
+    "lid (line 10) would come before base, and uses it"
+  refuses env "the last one up" t (.move "whole" "pin" false)
+    "whole uses pin (line 8), lid (line 10)"
+  refuses env "a place that is no definition" t (.move "pin" "other" true) "not a definition"
+  let tight := put t "#cad whole" "def more := 1 #cad whole"
+  refuses env "a definition that begins behind another on its line"
+    (put t (lid ++ "/-- With")
+      (lid.trimAsciiEnd.toString ++ " def tail : Res Solid := lid\n\n/-- With"))
+    (.move "tail" "whole" true) "left to the text"
+  gives env "a line with something behind the definition" tight (.move "pin" "lid" true)
+    (put (put tight pin "") lid (lid ++ pin)) "pin"
+  -- a scope that gives a name another meaning
+  let scoped := "open LeanKernel Solid
+
+section
+local notation \"R\" => (2 : Surd)
+def disc : Res Solid := .ok (ball (vec 0 0 0) R)
+end
+
+def slab : Res Solid := .ok (block (vec 0 0 0) (vec 9 9 1))
+"
+  refuses env "out of the section whose words it uses" scoped (.move "disc" "slab" true) "Lean"
+
+run_cmd do
   let env ← wordsEnv
   -- the words of features
   let t := "open LeanKernel Solid
@@ -736,7 +836,7 @@ def randomEdit (names : Array String) (n : Nat) : StateT StdGen CommandElabM Fea
     if (← pick 2) == 0 then
       return block s!"vec {← num} {← num} {← num}" s!"vec {← size} {← size} {← size}" sign input
     return cylinder s!"vec {← num} 0 0" s!"vec {← num} 0 {← size}" "1 / 2" sign input
-  match ← pick 6 with
+  match ← pick 7 with
   | 0 | 1 =>
     let after ← any
     return .insert (← make after) "" (if (← pick 2) == 0 then after else "")
@@ -744,6 +844,7 @@ def randomEdit (names : Array String) (n : Nat) : StateT StdGen CommandElabM Fea
   | 2 => return .change (← any) (← make (← any))
   | 3 => return .rename (← any) s!"n{n}"
   | 4 => return .delete (← any) ((← pick 3) != 0)
+  | 5 => return .move (← any) (← any) ((← pick 2) == 0)
   | _ => return .suppress (← any) ((← pick 2) == 0)
 
 run_cmd do

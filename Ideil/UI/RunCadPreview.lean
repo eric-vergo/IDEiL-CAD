@@ -211,8 +211,12 @@ private def splitMarks? (s : State) (sc : Cad.Shape) : Option (Array (Cad.Part Ã
     | .change name m => if m.op == "split" then some name else none
     | _ => none
   let last := ((name.splitOn ".").getLast?).getD name
+  -- (`last.up.right` lies in two of the cuts of a feature that cuts several times, `last.core` in none)
   let mine (b : Cad.BodyPart) : Bool :=
-    b.name == s!"{last}.inside" || b.name.endsWith s!".{last}.inside"
+    let parts := b.name.splitOn "."
+    match (parts.drop (parts.idxOf last)).drop 1 with
+    | side :: _ => side != "outside" && side != "core"
+    | [] => false
   let marks := (Array.range sc.faces.size).filterMap fun i => do
     let b â† sc.bodyOf? (.face i)
     if (sc.bodies[b]?).any mine then some (Cad.Part.face i, Cad.Mark.inside) else none

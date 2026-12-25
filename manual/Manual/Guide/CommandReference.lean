@@ -1213,6 +1213,16 @@ tag := "commands-cad"
   * {kbd}[Cmd-/]
   * app only
   * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Move Feature Up]
+  * {menu}[Part ▸ Move Feature Up]
+  * {kbd}[Option-Up]
+  * app only
+  * {ref "cad-order"}[The Order of a Part]
+* * {cmd}[Part: Move Feature Down]
+  * {menu}[Part ▸ Move Feature Down]
+  * {kbd}[Option-Down]
+  * app only
+  * {ref "cad-order"}[The Order of a Part]
 * * {cmd}[Part: Delete Feature]
   * {menu}[Part ▸ Delete Feature]
   * {kbd}[Backspace], {kbd}[Delete]
@@ -1248,6 +1258,36 @@ tag := "commands-cad"
   * —
   * app only
   * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Extrude…]
+  * {menu}[Part ▸ Extrude…]
+  * —
+  * app only
+  * {ref "cad-dialogs"}[Solids and Cuts from a Sketch]
+* * {cmd}[Part: Revolve…]
+  * {menu}[Part ▸ Revolve…]
+  * —
+  * app only
+  * {ref "cad-dialogs"}[Solids and Cuts from a Sketch]
+* * {cmd}[Part: Hole…]
+  * {menu}[Part ▸ Hole…]
+  * —
+  * app only
+  * {ref "cad-dialogs"}[Solids and Cuts from a Sketch]
+* * {cmd}[Part: Split…]
+  * {menu}[Part ▸ Split…]
+  * —
+  * app only
+  * {ref "cad-dialogs"}[Solids and Cuts from a Sketch]
+* * {cmd}[Part: Mirror…]
+  * {menu}[Part ▸ Mirror…]
+  * —
+  * app only
+  * {ref "cad-copies"}[Mirrors and Patterns]
+* * {cmd}[Part: Pattern…]
+  * {menu}[Part ▸ Pattern…]
+  * —
+  * app only
+  * {ref "cad-copies"}[Mirrors and Patterns]
 * * {cmd}[Part: Join…]
   * {menu}[Part ▸ Join…]
   * —
@@ -1263,6 +1303,31 @@ tag := "commands-cad"
   * —
   * app only
   * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Keep Bodies…]
+  * {menu}[Part ▸ Keep Bodies…]
+  * —
+  * app only
+  * {ref "cad-dialogs"}[Solids and Cuts from a Sketch]
+* * {cmd}[Part: Loft…]
+  * {menu}[Part ▸ Loft…]
+  * —
+  * app only
+  * {ref "cad-loft-form"}[A Loft by Clicks]
+* * {cmd}[Part: Thread…]
+  * {menu}[Part ▸ Thread…]
+  * —
+  * app only
+  * {ref "cad-approximate-forms"}[Their Forms]
+* * {cmd}[Part: Pipe…]
+  * {menu}[Part ▸ Pipe…]
+  * —
+  * app only
+  * {ref "cad-approximate-forms"}[Their Forms]
+* * {cmd}[Part: Smooth Outline…]
+  * {menu}[Part ▸ Smooth Outline…]
+  * —
+  * app only
+  * {ref "cad-approximate-forms"}[Their Forms]
 :::
 
 # Markdown
@@ -1527,23 +1592,43 @@ tag := "commands-other"
   * App
   * Terminal
   * See
+* * {cmd}[Sketch: Draw Arc through Three Points]
+  * —
+  * —
+  * app only
+  * —
+* * {cmd}[Sketch: Draw Rectangle]
+  * —
+  * —
+  * app only
+  * —
+* * {cmd}[Sketch: Take Edge of the Part]
+  * —
+  * —
+  * app only
+  * —
+* * {cmd}[Sketch: Mark or Unmark as Construction]
+  * —
+  * —
+  * app only
+  * —
+* * {cmd}[Sketch: Change Plane…]
+  * —
+  * —
+  * app only
+  * —
+* * {cmd}[Sketch: Finish Sketch]
+  * —
+  * —
+  * app only
+  * —
 * * {cmd}[Help: Verify This Build]
   * {menu}[Help ▸ Verify This Build]
   * —
   * —
   * —
-* * {cmd}[Part: Extrude…]
-  * {menu}[Part ▸ Extrude…]
-  * —
-  * app only
-  * —
-* * {cmd}[Part: Revolve…]
-  * {menu}[Part ▸ Revolve…]
-  * —
-  * app only
-  * —
-* * {cmd}[Part: Hole…]
-  * {menu}[Part ▸ Hole…]
+* * {cmd}[Part: Sketch…]
+  * {menu}[Part ▸ Sketch…]
   * —
   * app only
   * —
@@ -1564,76 +1649,6 @@ tag := "commands-other"
   * —
 * * {cmd}[Part: Draft…]
   * {menu}[Part ▸ Draft…]
-  * —
-  * app only
-  * —
-* * {cmd}[Part: Split…]
-  * {menu}[Part ▸ Split…]
-  * —
-  * app only
-  * —
-* * {cmd}[Part: Mirror…]
-  * {menu}[Part ▸ Mirror…]
-  * —
-  * app only
-  * —
-* * {cmd}[Part: Mirror as Bodies…]
-  * {menu}[Part ▸ Mirror as Bodies…]
-  * —
-  * app only
-  * —
-* * {cmd}[Part: Mirror Bodies…]
-  * {menu}[Part ▸ Mirror Bodies…]
-  * —
-  * app only
-  * —
-* * {cmd}[Part: Hole Pattern in Rows…]
-  * {menu}[Part ▸ Hole Pattern in Rows…]
-  * —
-  * app only
-  * —
-* * {cmd}[Part: Hole Pattern in a Circle…]
-  * {menu}[Part ▸ Hole Pattern in a Circle…]
-  * —
-  * app only
-  * —
-* * {cmd}[Part: Pieces in Rows…]
-  * {menu}[Part ▸ Pieces in Rows…]
-  * —
-  * app only
-  * —
-* * {cmd}[Part: Pieces in a Circle…]
-  * {menu}[Part ▸ Pieces in a Circle…]
-  * —
-  * app only
-  * —
-* * {cmd}[Part: Part in Rows…]
-  * {menu}[Part ▸ Part in Rows…]
-  * —
-  * app only
-  * —
-* * {cmd}[Part: Part in a Circle…]
-  * {menu}[Part ▸ Part in a Circle…]
-  * —
-  * app only
-  * —
-* * {cmd}[Part: Bodies in Rows…]
-  * {menu}[Part ▸ Bodies in Rows…]
-  * —
-  * app only
-  * —
-* * {cmd}[Part: Bodies in a Circle…]
-  * {menu}[Part ▸ Bodies in a Circle…]
-  * —
-  * app only
-  * —
-* * {cmd}[Part: Copy Bodies in Rows…]
-  * {menu}[Part ▸ Copy Bodies in Rows…]
-  * —
-  * app only
-  * —
-* * {cmd}[Part: Copy Bodies in a Circle…]
-  * {menu}[Part ▸ Copy Bodies in a Circle…]
   * —
   * app only
   * —
@@ -1800,11 +1815,13 @@ menu of the terminal has the same menus and entries, without the app-only entrie
   * {menu}[Cone…]: {cmd}[Part: Cone…]
   * {menu}[Ball…]: {cmd}[Part: Ball…]
   * {menu}[Ring…]: {cmd}[Part: Ring…]
+  * {menu}[Sketch…]: {cmd}[Part: Sketch…]
   * {menu}[Extrude…]: {cmd}[Part: Extrude…]
   * {menu}[Revolve…]: {cmd}[Part: Revolve…]
   * {menu}[Join…]: {cmd}[Part: Join…]
   * {menu}[Cut…]: {cmd}[Part: Cut…]
   * {menu}[Common…]: {cmd}[Part: Common…]
+  * {menu}[Keep Bodies…]: {cmd}[Part: Keep Bodies…]
   * {menu}[Hole…]: {cmd}[Part: Hole…]
   * {menu}[Round…]: {cmd}[Part: Round…]
   * {menu}[Chamfer…]: {cmd}[Part: Chamfer…]
@@ -1812,21 +1829,16 @@ menu of the terminal has the same menus and entries, without the app-only entrie
   * {menu}[Draft…]: {cmd}[Part: Draft…]
   * {menu}[Split…]: {cmd}[Part: Split…]
   * {menu}[Mirror…]: {cmd}[Part: Mirror…]
-  * {menu}[Mirror as Bodies…]: {cmd}[Part: Mirror as Bodies…]
-  * {menu}[Mirror Bodies…]: {cmd}[Part: Mirror Bodies…]
-  * {menu}[Hole Pattern in Rows…]: {cmd}[Part: Hole Pattern in Rows…]
-  * {menu}[Hole Pattern in a Circle…]: {cmd}[Part: Hole Pattern in a Circle…]
-  * {menu}[Pieces in Rows…]: {cmd}[Part: Pieces in Rows…]
-  * {menu}[Pieces in a Circle…]: {cmd}[Part: Pieces in a Circle…]
-  * {menu}[Part in Rows…]: {cmd}[Part: Part in Rows…]
-  * {menu}[Part in a Circle…]: {cmd}[Part: Part in a Circle…]
-  * {menu}[Bodies in Rows…]: {cmd}[Part: Bodies in Rows…]
-  * {menu}[Bodies in a Circle…]: {cmd}[Part: Bodies in a Circle…]
-  * {menu}[Copy Bodies in Rows…]: {cmd}[Part: Copy Bodies in Rows…]
-  * {menu}[Copy Bodies in a Circle…]: {cmd}[Part: Copy Bodies in a Circle…]
+  * {menu}[Pattern…]: {cmd}[Part: Pattern…]
+  * {menu}[Loft…]: {cmd}[Part: Loft…]
+  * {menu}[Thread…]: {cmd}[Part: Thread…]
+  * {menu}[Pipe…]: {cmd}[Part: Pipe…]
+  * {menu}[Smooth Outline…]: {cmd}[Part: Smooth Outline…]
   * {menu}[Edit Feature…]: {cmd}[Part: Edit Feature…]
   * {menu}[Rename Feature…]: {cmd}[Part: Rename Feature…]
   * {menu}[Suppress or Unsuppress Feature]: {cmd}[Part: Suppress or Unsuppress Feature]
+  * {menu}[Move Feature Up]: {cmd}[Part: Move Feature Up]
+  * {menu}[Move Feature Down]: {cmd}[Part: Move Feature Down]
   * {menu}[Delete Feature]: {cmd}[Part: Delete Feature]
   * {menu}[Show the Part up to This Feature]: {cmd}[CAD: Show the Part up to This Feature]
   * {menu}[Show the Whole Part]: {cmd}[CAD: Show the Whole Part]

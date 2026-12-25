@@ -43,7 +43,8 @@ private def faceWord (f : Cad.FacePart) : String := f.names[0]?.getD f.kindText
 
 /-- The part `part` of the scene `sc` of the definition `decl` as a thing of the kind `kind`, or why
 it is none. -/
-def pickedOf (sc : Cad.SceneFacts) (decl : String) (kind : Form.PickKind) (part : Cad.Part) :
+partial def pickedOf (sc : Cad.SceneFacts) (decl : String) (kind : Form.PickKind)
+    (part : Cad.Part) :
     Except String Form.Picked := do
   let ref? := sc.refOf part
   let word := match part with | .face _ => "a face" | .edge _ => "an edge"
@@ -64,6 +65,27 @@ def pickedOf (sc : Cad.SceneFacts) (decl : String) (kind : Form.PickKind) (part 
     let place := match sc.shape.faceRef? #[] i with | some r => r.tagPlace | none => (0, 1)
     let label := if place.2 > 1 then s!"{faceWord f} ({place.1 + 1} of {place.2})" else faceWord f
     return { kind, names := #[f.names], place, label, decl, ref? }
+  | .along, .edge _ | .place, .edge _ =>
+    let p ← pickedOf sc decl .edges part
+    if p.place.2 > 1 then
+      throw s!"The part has {p.place.2} edges between these faces, so the source cannot tell \
+        this one."
+    if p.names.size != 2 || p.names.any (·.isEmpty) then
+      throw "A face at this edge has no name, so the source cannot tell the edge."
+    return { p with kind, read := if kind == .along then "edgeAxis" else "edgeFrame" }
+  | .along, .face i | .place, .face i =>
+    let p ← pickedOf sc decl .faces part
+    let f := sc.shape.faces.getD i {}
+    let flat := f.surface == "plane"
+    if kind == .place && !flat then
+      throw s!"This face is not flat: it is a {f.kindText}. Click its round edge, or a flat face."
+    if f.surface == "sphere" then throw "A ball has no axis of its own."
+    if p.names.any (·.isEmpty) then
+      throw "This face has no name, so the source cannot tell it."
+    if p.place.2 > 1 then
+      throw s!"The part has {p.place.2} faces called {faceWord f}, so the source cannot tell \
+        this one."
+    return { p with kind, read := if flat then "faceFrame" else "faceAxis" }
   | .feature, .face i =>
     -- a face of a feature is named `feature.face`
     let name := (((sc.shape.faces.getD i {}).names[0]?).map fun t =>

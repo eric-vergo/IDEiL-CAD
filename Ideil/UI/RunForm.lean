@@ -74,6 +74,14 @@ def writtenName (p : Cad.Pane) (decl : Lean.Name) : Except String String := do
   let place := (line?.map fun l => s!"The one of line {l + 1}").getD "This one"
   throw s!"{place} has no name in the document. Give it one with def, and show that."
 
+/-- The number of the copy that the feature called `feature` made, in the name `t` of a face or a
+body: `2-1` in `holes.2-1.wall`. -/
+def copyIn? (feature t : String) : Option String := do
+  let parts := t.splitOn "."
+  let (_, n) ← (parts.zip (parts.drop 1)).find? fun (a, n) => a == feature &&
+    (n.splitOn "-").all fun k => !k.isEmpty && k.all Char.isDigit
+  return n
+
 end RunForm
 
 namespace State
@@ -169,7 +177,8 @@ def openForm (s : State) (spec : Form.Spec) (src : System.FilePath)
     let .ok decl := writtenName p (p.pick.getD .anonymous) | return #[]
     for d in spec.fields do
       let .pick what _ most _ := d.kind | continue
-      if (preset.get? d.id).isSome || !(what matches .edges | .faces | .plane) then continue
+      if (preset.get? d.id).isSome then continue
+      if !(what matches .edges | .faces | .plane | .place) then continue
       let ps := p.sel.shown.filterMap fun q => (pickedOf sc decl what q).toOption
       if !ps.isEmpty && most.all (ps.size ≤ ·) then return #[(d.id, .picks ps)]
     return #[]
@@ -342,19 +351,48 @@ def readingNames : String := "Reading the names of the edges and faces. What you
 private def isNamed (what : Form.PickKind) : Bool :=
   what matches .edges | .faces | .heading
 
+/-- A click at the place `a` of the picture for the copies that a pattern leaves out: the copy that
+is under the pointer in the preview. -/
+private def formCopy (s : State) (a : Cad.At) : State := Id.run do
+  let some f := s.form? | return s
+  let p := s.cur.cad
+  -- the preview, or the part itself while it has the pattern already
+  let sc? := match s.trialShown? p with
+    | some r => some r.scene
+    | none => if f.target?.isSome then p.shownScene? else none
+  let some sc := sc?
+    | return s.formNote "The copies can be clicked when the preview is there."
+  let name := match f.target? with
+    | some t => ((t.splitOn ".").getLast?).getD t
+    | none => f.values.text "name"
+  let shape := sc.scene
+  let namesAt (part : Cad.Part) : Array String :=
+    let faces := match part with
+      | .face i => #[i]
+      | .edge e => (shape.edgeParts.getD e {}).faces
+    faces.flatMap (fun i => (shape.faces.getD i {}).tags) ++
+      ((shape.bodyOf? part).bind (shape.bodies[·]?)).toArray.map (·.name)
+  let hits := shape.hits p.camera a.u a.v (RunCadCamera.edgeReach * a.pt)
+  let found := hits.findSome? fun h => (namesAt h.part).findSome? (copyIn? name)
+  match found with
+  | some n => return s.formPicked a.src { Form.named .copy n with decl := "" }
+  | none => return s.formNote "This is no copy of the pattern. Click the wall or the rim of one."
+
 /-- A click at the place `a` of the picture for a field that takes the kind `what`: an edge must be
 in front, and a field for faces takes the face beside an edge that is under the pointer too. A click
 on a face gives all its edges to a field for edges. -/
 private def formClick (s : State) (a : Cad.At) (what : Form.PickKind) : State :=
+  if what == .copy then s.formCopy a else
   let p := s.cur.cad
   -- a base plane is taken where no face is in front
-  let base? := if what != .plane then none else Cad.planeAt? (p.camera.ray a.u a.v) p.planeReach
+  let planes := what matches .plane | .place
+  let base? := if !planes then none else Cad.planeAt? (p.camera.ray a.u a.v) p.planeReach
   let onBase (b : Cad.BasePlane) : State :=
-    s.formPicked a.src { Form.named .plane b.title with decl := "" }
+    s.formPicked a.src { Form.named what b.title with decl := "" }
   match p.facts? with
   | none => match base? with
     | some b => onBase b
-    | none => if what == .plane then s.formNote "Click a plane, or a flat face of the part." else s
+    | none => if planes then s.formNote "Click a plane, or a flat face of the part." else s
   | some sc =>
     if let (some b, true) := (base?, (s.cadHits a).isEmpty) then onBase b else
     if p.outOfDate then
@@ -368,7 +406,10 @@ private def formClick (s : State) (a : Cad.At) (what : Form.PickKind) : State :=
       | none, none => s.modifyForm fun f =>
           { f with held := f.held.push (sc.id, hits), note := readingNames }
     else
-    match (hits.find? (· matches .face _)).orElse fun _ => hits[0]? with
+    let part? := match what with
+      | .along | .place => hits[0]?
+      | _ => (hits.find? (· matches .face _)).orElse fun _ => hits[0]?
+    match part? with
     | none => s
     | some part =>
       match (writtenName p (p.pick.getD .anonymous)).bind (pickedOf sc · what part) with
@@ -387,20 +428,11 @@ def formSelect (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cmd
       some (s.formClick a what, #[])
   | _, _, _ => s.cadSelectMouse a m
 
-/-- The mouse of a sketch under a form: a click takes a line as an axis, or the sketch itself. -/
-def formSketch (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cmd) :=
-  match s.formWants? a.src, m.kind, m.button with
-  | some .plane, kind, button =>
-    -- the planes take the pointer where the selection does not: over a sketch and in an empty part
-    if !s.cur.cad.picksSketch && s.cur.cad.shownScene?.isSome then s.sketchLayer a m else
-    match kind, button with
-    | .press, .left => some (s.formClick a .plane, #[])
-    | .drag, .none =>
-      let pointer? := some (a.x.toUInt64.toNat, a.y.toUInt64.toNat)
-      some (s.modifyCad a.src fun p => { p with sel := { p.sel with pointer? } }, #[])
-    | _, .left => some (s, #[])
-    | _, _ => none
-  | some what, .press, .left =>
+/-- A click in a sketch for a field that takes the kind `what`: a line as an axis, or the sketch. -/
+private def formSketchPick (s : State) (a : Cad.At) (m : Mouse) (what : Form.PickKind) :
+    Option (State × Array Cmd) :=
+  match m.kind, m.button with
+  | .press, .left =>
     let p := s.cur.cad
     let line? := do
       if !p.picksSketch then none
@@ -423,7 +455,23 @@ def formSketch (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cmd
           names := #[#[n, e.name]], decl := n }, #[])
       | none, _ => some (s.formNote "Nothing is there. Pick a line of the sketch.", #[])
     | _, _ => s.sketchLayer a m
-  | _, _, _ => s.sketchLayer a m
+  | _, _ => s.sketchLayer a m
+
+/-- The mouse of a sketch under a form: a click takes a line as an axis, or the sketch itself. -/
+def formSketch (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cmd) :=
+  match s.formWants? a.src, m.kind, m.button with
+  | some what, kind, button =>
+    if !(what matches .plane | .place) then s.formSketchPick a m what else
+    -- the planes take the pointer where the selection does not: over a sketch and in an empty part
+    if !s.cur.cad.picksSketch && s.cur.cad.shownScene?.isSome then s.sketchLayer a m else
+    match kind, button with
+    | .press, .left => some (s.formClick a what, #[])
+    | .drag, .none =>
+      let pointer? := some (a.x.toUInt64.toNat, a.y.toUInt64.toNat)
+      some (s.modifyCad a.src fun p => { p with sel := { p.sel with pointer? } }, #[])
+    | _, .left => some (s, #[])
+    | _, _ => none
+  | none, _, _ => s.sketchLayer a m
 
 /-- The mouse of the camera under a form: a click of the middle button is OK. -/
 def formCamera (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cmd) :=

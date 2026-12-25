@@ -5,7 +5,7 @@
 # The runner also checks screenshots, including the changed drawing in both CAD renderers.
 # No GUI lock (background instances).
 # Usage: bash tests/gui/app-flows.sh [out-dir [flow…]]   flows: web lean gesture gate menupick policy staticmath ownsrc noper nodeview figures stats sitemarks replay fresh
-#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-preview cad-ring cad-bodies cad-controller cad-sketch cad-sketched cad-loft cad-layout cad-tree cad-clicks cad-sketch-cube cad-cube cad-bracket cad-dressed cad-hollow cad-order cad-rims cad-halves cad-torus cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
+#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-preview cad-ring cad-bodies cad-controller cad-sketch cad-sketched cad-loft cad-layout cad-tree cad-clicks cad-sketch-cube cad-cube cad-print cad-bracket cad-dressed cad-hollow cad-order cad-rims cad-halves cad-torus cad-copies cad-loft-form cad-bolt cad-reorder cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
 #        recover-nohome saveconflict saveappears lineendings lonecr hotexit hotexit-quit hotexit-newline
 #        saved-verdict system-quit bidi books library launch-elan scaffold (default: all); docs (not in the default:
 #        the built manual and books, APP_FLOWS_DOCS and APP_FLOWS_BOOKS); trust-fsmonitor (not in the default: its
@@ -1427,6 +1427,11 @@ LEAN
       printf '%s\n' "$w/part" > "$w/trust"
       if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-3000} run cad_cube "$w/part" \
           "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/part"; then rm -rf "$w"; fi ;;
+    cad-print)  # a cube cut from six sides in one split, four of its bodies kept, the engine on
+      w="$(mktemp -d /tmp/ideil-app-cad-print.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
+      printf '%s\n' "$w/part" > "$w/trust"
+      if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-1800} run cad_print "$w/part" \
+          "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/part"; then rm -rf "$w"; fi ;;
     cad-bracket)  # a plate, an upright and holes from sketches, the engine on
       w="$(mktemp -d /tmp/ideil-app-cad-bracket.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
       printf '%s\n' "$w/part" > "$w/trust"
@@ -1486,6 +1491,47 @@ LEAN
       printf '%s\n' "$w/part" > "$w/trust"
       if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-900} run cad_torus "$w/part" \
           "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/part"; then rm -rf "$w"; fi ;;
+    cad-copies)  # a bolt circle, a mirrored bracket and a grid of holes by the forms, the engine on
+      w="$(mktemp -d /tmp/ideil-app-cad-copies.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/flange" "$w/bracket" "$w/grid"
+      printf '%s\n' "$w/flange" "$w/bracket" "$w/grid" > "$w/trust"; ok=1; e="IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home"
+      printf '%s\n' 'import CadView' 'open LeanKernel Solid' '' \
+        'def bracket : Res Solid := feature do' '  return block (vec 0 0 0) (vec 30 20 4) ∪ block (vec 0 0 0) (vec 4 20 24)' '' \
+        '#cad bracket' > "$w/Bracket.lean"
+      printf '%s\n' 'import CadView' 'open LeanKernel Solid' '' \
+        'def plate : Res Solid := feature do return block (vec 0 0 0) (vec 60 40 6)' '' \
+        'def drill : Res Solid := feature do return cylinder (vec 8 8 (-1)) (vec 8 8 7) 3' '' \
+        'def holes : Res Solid := feature do' '  (← plate).cutAlong (← drill) (vec 1 0 0) 14 3 (distance2 := 12) (count2 := 2)' '' \
+        'def eased : Res Solid := feature do' '  (← holes).filletedOn [.edge "holes.2.wall" "plate.top"] 1' '' \
+        '#cad eased' > "$w/Grid.lean"
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-900} run cad_copies "$w/flange" "$e" "$w/flange" || ok=0
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_mirror "$w/bracket" "$e" "$w/Bracket.lean" || ok=0
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_grid "$w/grid" "$e" "$w/Grid.lean" || ok=0
+      [ $ok = 1 ] && rm -rf "$w" ;;
+    cad-loft-form)  # a loft through two sketches by the form, the engine on
+      w="$(mktemp -d /tmp/ideil-app-cad-loft-form.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
+      printf '%s\n' "$w/part" > "$w/trust"
+      printf '%s\n' 'import CadView' 'import SketchView' 'open LeanKernel Solid' '' \
+        'def foot : Sketch := open Sketch.Build in sketch do' '  let c ← point "C"' '  let k ← circle "ring" c' \
+        '  fix c 0 0' '  radius k 20' '' \
+        'def mouth : Sketch := open Sketch.Build in sketch (plane := .offset .xy 40) do' '  let c ← point "C"' \
+        '  let k ← circle "ring" c' '  fix c 0 0' '  radius k 8' '' '#sketch mouth' > "$w/Horn.lean"
+      if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-900} run cad_loft_form "$w/part" \
+          "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/Horn.lean"; then rm -rf "$w"; fi ;;
+    cad-bolt)  # a head and a thread on its face by clicks, the engine on
+      w="$(mktemp -d /tmp/ideil-app-cad-bolt.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
+      printf '%s\n' "$w/part" > "$w/trust"
+      if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-900} run cad_bolt "$w/part" \
+          "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/part"; then rm -rf "$w"; fi ;;
+    cad-reorder)  # features moved and inserted in the middle of a part, the engine on
+      w="$(mktemp -d /tmp/ideil-app-cad-reorder.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
+      printf '%s\n' "$w/part" > "$w/trust"
+      printf '%s\n' 'import CadView' 'open LeanKernel Solid' '' '/-- The plate. -/' \
+        'def plate : Res Solid := feature do return block (vec 0 0 0) (vec 40 30 6)' '' \
+        'def bored : Res Solid := feature do' '  return (← plate) \ cylinder (vec 10 15 (-1)) (vec 10 15 7) 5' '' \
+        '-- stands on the plate' 'def pin : Res Solid := feature do return cylinder (vec 30 15 0) (vec 30 15 20) 4' '' \
+        'def rim : Res Solid := feature do return (← bored) ∪ (← pin)' '' '#cad rim' > "$w/Order.lean"
+      if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_reorder "$w/part" \
+          "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/Order.lean"; then rm -rf "$w"; fi ;;
     cad-beside)  # a file beside its CAD view and beside its sketch, with the engine on: its results come without a click
       w="$(mktemp -d /tmp/ideil-app-cad-beside.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part" "$w/sketch" "$w/bodies"
       printf '%s\n' "$w/part" "$w/sketch" "$w/bodies" > "$w/trust"; ok=1

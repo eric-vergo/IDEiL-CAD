@@ -172,9 +172,18 @@ command	cadChamfer	cad-edges
 command	cadShell	cad-edges
 command	cadDraft	cad-edges
 command	cadSplit	cad-dialogs
+command	cadKeep	cad-dialogs
+command	cadMirror	cad-copies
+command	cadPattern	cad-copies
+command	cadLoft	cad-loft-form
+command	cadThread	cad-approximate-forms
+command	cadPipe	cad-approximate-forms
+command	cadSmooth	cad-approximate-forms
 command	cadFeatureEdit	cad-features
 command	cadFeatureRename	cad-features
 command	cadFeatureSuppress	cad-features
+command	cadFeatureUp	cad-order
+command	cadFeatureDown	cad-order
 command	cadFeatureDelete	cad-features
 command	cadFeatureReconnect	cad-features
 command	cadRevealInView	cad-select
@@ -829,6 +838,7 @@ behaviour	A numeric sketch preview	marks
 behaviour	`#sketch s` in a file	cad-sketch
 behaviour	Sketch mode of the CAD view	cad-sketch
 behaviour	The form of a CAD operation	cad-features
+behaviour	A feature dragged by the header of its row in the CAD layout	cad-order
 behaviour	The preview of a CAD operation	cad-features
 behaviour	Rings over a CAD view	cad-rings
 behaviour	A file imports a library that comes with the app	arch-project
@@ -839,6 +849,7 @@ behaviour	`#cad t` in a file that imports `CadView`	cad-numbers
 behaviour	A solid that leancad refuses has its error at the smallest refused part	cad-numbers
 behaviour	An engine asks Lake before each import that leads to the CAD library	lake-build
 behaviour	Approximate values of `#cad` have a warning	cad-approximate
+behaviour	Threads, pipes along a path and solids with a smooth outline	cad-approximate
 behaviour	A document's CAD worker	engine-workers
 behaviour	The supervisor of a CAD worker	engine-workers
 behaviour	Workspace trust and the CAD worker	workspace-trust

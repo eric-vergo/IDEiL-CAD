@@ -99,8 +99,7 @@ def read (fs : Features) (f : Feature) : Except String Reading := do
     -- (the plane whole, which `Form.ofSketchPlane?` takes apart)
     return { op := o, values := #[("plane", .text text)] }
   | .group => throw "holds several solids"
-  | .loft => throw "is a loft"
-  | .solid | .bodies => pure ()
+  | .solid | .bodies | .loft => pure ()
   let some c := f.calls[0]? | throw "is not made by one operation"
   let no := "takes more than one operation"
   let inputOf (c : Call) : Except String (String × Cad.Value) := do
@@ -218,6 +217,21 @@ def edit (fs : Features) (o : Op) (target? : Option String) (vs : Form.Values) :
   let sketch? ← match pickOf "sketch" with
     | some p => resolve p.label
     | none => pure none
+  -- the features whose edges or faces a place in space is read from, those that an argument names,
+  -- as the tool of a pattern, and the sketches of a loft
+  let own := match target? with
+    | some t => (feature? fs t).toOption
+    | none => none
+  let reads : Array (String × Nat) := make.args.flatMap fun a =>
+    (Cad.partsRead a.text).filterMap fun n => ((feature? fs n).toOption).map ((n, ·))
+  let drawn := match vs.get? "sketches" with
+    | some (.picks ps) => ps.filterMap fun p =>
+      ((feature? fs p.label).toOption).map ((p.label, ·))
+    | _ => #[]
+  let named := make.args.filterMap fun a => ((feature? fs a.text).toOption).map ((a.text, ·))
+  let read := reads ++ named ++ drawn
+  if let some (n, _) := read.find? fun (_, j) => own.any (j ≥ ·) then
+    throw s!"{target?.getD ""} stands above {n}, so it cannot use it"
   let whole (i? : Option Nat) : String :=
     ((i?.bind (fs.features[·]?)).map (·.decl.toString)).getD ""
   let make := { make with input := whole input?, other := whole other?, on := whole on? }
@@ -235,6 +249,7 @@ def edit (fs : Features) (o : Op) (target? : Option String) (vs : Form.Values) :
     let after? ← resolve (vs.text afterId)
     let onto? := plane?.bind fun p => (feature? fs p.decl).toOption
     let at_ := [after?, input?, other?, sketch?, onto?].filterMap id |>.foldl max 0
+    let at_ := read.foldl (init := at_) fun k (_, j) => max k j
     let last := at_ + 1 ≥ fs.features.size || (vs.text afterId).isEmpty
     return .insert make (vs.text nameId).trimAscii.toString (if last then "" else whole (some at_))
       .all

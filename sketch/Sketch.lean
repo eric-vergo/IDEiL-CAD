@@ -14,6 +14,7 @@ import Sketch.Place
 import Sketch.Status
 import Sketch.Profile
 import Sketch.Feature
+import Sketch.Smooth
 
 /-!
 # The sketcher
@@ -32,4 +33,5 @@ in leancad's exact numbers, then turned into solids by leancad. The design is in
 * `Sketch.Status`: what is fixed, free or in conflict.
 * `Sketch.Profile`: the outlines of a solved sketch, with their holes, and the open chains.
 * `Sketch.Feature`: a sketch in a plane of space, extruded or revolved.
+* `Sketch.Smooth`: lofts, pipes and smooth outlines from sketches.
 -/

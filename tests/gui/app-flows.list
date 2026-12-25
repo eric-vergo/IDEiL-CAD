@@ -41,6 +41,7 @@ cad-tree
 cad-clicks
 cad-sketch-cube
 cad-cube
+cad-print
 cad-bracket
 cad-dressed
 cad-hollow
@@ -48,6 +49,10 @@ cad-order
 cad-rims
 cad-halves
 cad-torus
+cad-copies
+cad-loft-form
+cad-bolt
+cad-reorder
 cad-beside
 search
 outline

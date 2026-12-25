@@ -67,7 +67,7 @@ changes. A change that a form asks for is told in the form. -/
 def saidAtRow (s : State) (src : System.FilePath) (edit : Cad.FeatureEdit) (why : String) : State :=
   let decl? := match edit with
     | .insert .. | .change .. => none
-    | .rename d _ | .delete d _ | .suppress d _ => some d
+    | .rename d _ | .delete d _ | .suppress d _ | .move d _ _ => some d
   match decl?, s.paneOf? src with
   | some d, some p =>
     let said? := some (src, p.version, d, s!"Nothing was changed: {why}")

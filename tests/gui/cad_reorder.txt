@@ -1,0 +1,48 @@
+# A feature inserted in the middle of a part and moved in the hidden app (tests/gui/app-flows.sh flow cad-reorder), the
+# engine on: dragged by its row, moved by the keys, and refused above what it uses.
+resize 1440 900 pt
+wait 800
+menu View CAD Layout
+expect 120000 cadrows ~ rim: join | built
+expect 60000 cad ~ stale=false
+wait 1500
+shot cad_reorder_before.png
+mouse press @row:pin
+mouse drag @row:plate
+wait 500
+shot cad_reorder_dragged.png
+mouse release @row:plate
+expect 60000 cadrows ~ *pin: cylinder, radius 4, height 20 | built / plate
+expect 60000 cad ~ stale=false
+wait 1500
+shot cad_reorder_moved.png
+key A-Down
+expect 60000 cadrows ~ plate: block 40 × 30 × 6 | built / *pin
+expect 60000 cad ~ stale=false
+wait 1000
+mouse press @row:bored
+mouse drag @row:plate
+mouse release @row:plate
+expect 60000 cadrows ~ would come after it
+wait 800
+shot cad_reorder_refused.png
+mouse click @row:plate
+mouse click @row:plate
+mouse click @ribbon.cadBlock
+expect 60000 targets ~ form.ok
+wait 300
+mouse click @form.field:hi.2
+key C-a
+type 15
+mouse click @form.field:name
+key C-a
+type post
+wait 2500
+shot cad_reorder_insert_form.png
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 60000 cadrows ~ *post
+expect 120000 cadparts ~ post=built
+wait 2500
+shot cad_reorder_inserted.png
+quit

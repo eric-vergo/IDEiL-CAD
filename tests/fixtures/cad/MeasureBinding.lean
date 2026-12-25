@@ -180,7 +180,8 @@ run_cmd Elab.Command.liftCoreM do
 run_cmd Elab.Command.liftCoreM do
   onThread <| limits (← proposal ``sample false)
   for n in [``sample, ``changed, ``otherBox, ``slotSolid, ``enumBlock, ``clipped, ``badPart,
-      ``namedBlock, ``otherNames, ``otherMark, ``otherRemark, ``otherNamed, ``nestedMarks,
+      ``namedBlock, ``otherNames, ``otherMark, ``otherRemark, ``otherNamed,
+      ``nestedMarks,
       ``awkward, ``right, ``eqBlock, ``beqBlock, ``indexBlock, ``elseBlock, ``listBlock] do
     check n (← proposal n false)
   for n in [``success, ``failureResult] do check n (← proposal n true) (result := true)

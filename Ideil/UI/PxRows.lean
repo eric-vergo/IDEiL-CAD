@@ -227,6 +227,22 @@ def groupOps (st : State) (l : Layout) (p : PxLayout) : Array ChromeOp := Id.run
         (toneColor st (if v.header.tone == .bad then .bad else .plain))))
       k := k + 1
   if out.isEmpty then return out
+  -- where the row that is dragged lands: a thick line between two cards, with a knob at its start
+  if let some { key, over? := some (to, below), uid, .. } := st.rowDrag? then
+    if uid == st.cur.uid then
+      for v in st.rowsShown c.rows do
+        let y0 : Int := (c.top : Int) + c.pts v.from_ - c.pts v.cut
+        if v.row.key == key then
+          -- (the card that moves is dim)
+          let h := ((c.top : Int) + c.pts v.to - y0 - 2 * gap).toNat
+          out := out.push (.shift 0 ((y0 + gap) * 100) (.rect c.x 0 c.w h th.editor.bg radius 130))
+      for v in st.rowsShown c.rows do
+        if v.row.key != to then continue
+        let y : Int := (c.top : Int) + (if below then (c.pts v.to : Int) else
+          (c.pts v.from_ : Int) - c.pts v.cut)
+        let color := th.fgOr .focusBorder th.accent.fg
+        out := out ++ #[.shift 0 ((y - 2) * 100) (.rect c.x 0 c.w 4 color 2),
+          .shift 0 ((y - 6) * 100) (.rect (c.x - min c.x 4) 0 12 12 color 6)]
   return #[.clip c.clip.x c.clip.y c.clip.w c.clip.h] ++ out ++ #[.unclip]
 
 /-- The painter of the rows, for each group of the editor. -/

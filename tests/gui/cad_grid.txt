@@ -1,0 +1,29 @@
+# A grid of holes whose count grows in the hidden app (tests/gui/app-flows.sh flow cad-copies), the engine on: the rounded
+# mouth of one hole, a later feature, stays at that hole.
+resize 1440 900 pt
+wait 800
+menu View CAD Layout
+expect 120000 cadparts ~ eased=built
+expect 60000 cad ~ stale=false
+wait 3000
+shot cad_grid_before.png
+mouse click @row:holes 2
+expect 60000 targets ~ form.ok
+wait 300
+mouse click @form.field:count
+key C-a
+type 4
+mouse click @form.field:count2
+key C-a
+type 3
+wait 3500
+shot cad_grid_form.png
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 60000 cadrows ~ *holes
+expect 120000 cad ~ stale=false
+wait 4000
+shot cad_grid_after.png
+expect 60000 cadrows ~ eased: fillet
+expect cadrows !~ refused
+quit

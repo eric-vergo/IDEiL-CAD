@@ -28,8 +28,10 @@ and at most `Sketch.Place.maxTries` uses are tried. No floating-point number tak
 values are given only when `Sketch.check` accepts them for the sketch.
 
 A place also says which side is meant. Where a step finds several positions for a point and the
-choices do not pick one, the position nearest to the place of the point is taken: two edges of a
-rectangle, each at a distance from the origin, stay on the sides where they were drawn.
+choices do not pick one, the one is taken that lies from the points it is found from as it was drawn
+from their places (`Sketch.Place.meant`). So two edges of a rectangle, each at a distance from the
+origin, stay on the sides where they were drawn, and a line that gets another length keeps its
+direction, also in a drawing of another size.
 
 ## Main definitions
 
@@ -193,8 +195,19 @@ def telling (s : Sketch) (v : Values) (p : Nat) (refs : List Nat) (x : P2) (othe
     if left.isEmpty || !holds c x || left.all (holds c) then (out, left)
     else (out ++ [c], left.filter (holds c))).1
 
+/-- Where a point drawn at `x` is meant to be, when its position is found from the placed points
+`refs`: as far from the middle of them as it was drawn from the middle of their places. A point
+without a place counts as drawn where it is. -/
+def meant (s : Sketch) (v : Values) (refs : List Nat) (x : P2) : P2 :=
+  let moves := refs.eraseDups.filterMap fun r => do
+    let y ← v.point? r
+    return sub y (((s.places.find? (·.1 == r)).map (·.2)).getD y)
+  if moves.isEmpty then x else
+  add x (scale (1 / Surd.ofRat moves.length) (moves.foldl add (0, 0)))
+
 /-- The choices that pick, among the positions which the step `e` finds for its point after `f`, the
-one nearest to the place of that point. None for another step, or without a place. -/
+one nearest to where the place of that point means it (`meant`). None for another step, or without a
+place. -/
 def sides (s : Sketch) (b : Budget) (f : Found) : Step → List Choice
   | .meet p l m uses ds alts =>
     let v := f.values
@@ -207,6 +220,7 @@ def sides (s : Sketch) (b : Budget) (f : Found) : Step → List Choice
       | .error _ => none
     match found, s.places.find? (·.1 == p) with
     | some (cands, refs), some (_, x) =>
+      let x := meant s v refs x
       let chosen := ds.filterMap fun j => s.choices[j]?
       let ok := cands.filter fun c => chosen.all fun ch => ((ch.sign (v.place p c)).getD 0) > 0
       match ok with
@@ -234,8 +248,8 @@ def withSides (b : Budget) : Nat → Sketch → Sketch
 end Place
 
 /-- The sketch with the choices that its places make: where the constraints leave a point several
-positions and the choices written do not pick one, the choices that hold only for the position
-nearest to its place. Every other sketch stays as it is. The constraints are those of `s`, so what
+positions and the choices written do not pick one, the choices that hold only for the position that
+its place means (`Sketch.Place.meant`). Every other sketch stays as it is. The constraints are those of `s`, so what
 solves the new sketch solves `s`. -/
 def sided (s : Sketch) (b : Budget := {}) : Sketch :=
   match s.solve b with
@@ -245,7 +259,7 @@ def sided (s : Sketch) (b : Budget := {}) : Sketch :=
 open Place in
 /-- The solution of a sketch that its places name. A sketch that the constraints and choices fix has
 the solution of `Sketch.solve`, whatever its places are. Where they leave a point several positions,
-its place picks the nearest (`Sketch.sided`). In a sketch with freedom left each point
+its place picks one (`Sketch.sided`). In a sketch with freedom left each point
 goes to its place as far as the constraints leave it free, in the order the places are written. The
 values are exact, and `Sketch.check` accepts them. They are one solution of many.
 

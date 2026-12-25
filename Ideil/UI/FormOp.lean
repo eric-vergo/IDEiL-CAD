@@ -81,9 +81,26 @@ line; `none` when a form has no pick for it. -/
 def pickedOfText? (d : Core.Cad.Field) (sketch t : String) : Option Value :=
   let t := Core.Cad.bare t
   let one (p : Picked) : Option Value := some (.picks #[p])
+  let read (kind : PickKind) (r : Core.Cad.Read) : Picked :=
+    { kind, names := r.names.map (#[·]), label := " – ".intercalate r.names.toList
+      decl := r.part, read := r.word }
   match d.kind with
   | .sketch => one (named .sketch t)
-  | .axis | .line =>
+  | .axis | .direction =>
+    let name? := (Core.Cad.directions.find? fun (x, v) => t == x || t == v).map (·.1)
+    let name? := name?.orElse fun _ => if [".x", ".y", ".z"].contains t then
+      some (t.drop 1).toString.toUpper else none
+    match name? with
+    | some x => one { named .along x with decl := "" }
+    | none => (Core.Cad.Read.ofText? t).bind (one <| read .along ·)
+  | .frame =>
+    match (Core.Cad.Read.ofText? t) with
+    | some r => one (read .place r)
+    | none => if [".xy", ".xz", ".yz"].contains t then
+        one { named .place (t.drop 1).toString.toUpper with decl := "" } else none
+  | .copies => some (.picks ((Core.Cad.wordsOf t).map fun n =>
+      { named .copy n with decl := "" }))
+  | .line =>
     if [".x", ".y", ".z"].contains t then
       one { named .axis (t.drop 1).toString.toUpper with decl := "" }
     else match Core.Cad.piecesOf t with
@@ -103,8 +120,18 @@ def pickedOfText? (d : Core.Cad.Field) (sketch t : String) : Option Value :=
   | .plane => (ofSketchPlane? t).bind fun vs => (vs.find? (·.1 == "plane")).map (·.2)
   | _ => none
 
-/-- The value `v` as a value of the table. -/
-def opValue : Value → Core.Cad.Value
+/-- The place in space that `p` stands for, as the source writes it. An edge or a face that was just
+clicked is one of the part `input`, when the operation changes one: the picture can show a later
+one. -/
+def placeText (input : String) (p : Picked) : String :=
+  if p.read.isEmpty then p.label else
+  let part := if p.ref?.isSome && !input.isEmpty then input else p.decl
+  Core.Cad.Read.text { part, word := p.read, names := p.names.map (·[0]?.getD "") }
+
+/-- The value `v` as a value of the table, `input` being the part that the operation changes, or
+empty. -/
+def opValue (v : Value) (input : String := "") : Core.Cad.Value :=
+  match v with
   | .text t => .text t.trimAscii.toString
   | .vector ts => .triple (ts.getD 0 "") (ts.getD 1 "") (ts.getD 2 "")
   | .choice id => .chosen id
@@ -115,13 +142,21 @@ def opValue : Value → Core.Cad.Value
     | some .edges | some .faces => .text (selectorText ps)
     | some .plane => .text (if ps.all (·.decl.isEmpty) then
         ((ps[0]?.map fun p => s!".{p.label.toLower}")).getD "" else selectorText ps)
-    | some .sketch => .text ((ps[0]?.map (·.label)).getD "")
+    | some .sketch => if ps.size > 1 then .names (ps.map (·.label)) else
+        .text ((ps[0]?.map (·.label)).getD "")
+    | some .along | some .place => .text ((ps[0]?.map (placeText input)).getD "")
+    | some .copy => .text (", ".intercalate (ps.map (·.label)).toList)
     | some .heading => .text ""
     | some .axis => .text (((ps[0]?).map axisText).getD "")
 
+/-- The part that the values `vs` say is changed; empty for a new part. -/
+def inputName (vs : Values) : String :=
+  if vs.choice "result" == "new" then "" else ((vs.picks "input")[0]?.map (·.label)).getD ""
+
 /-- The values `vs` as values of the table. -/
 def opValues (vs : Values) : Array (String × Core.Cad.Value) :=
-  vs.map fun (id, v) => (id, opValue v)
+  let input := inputName vs
+  vs.map fun (id, v) => (id, opValue v input)
 
 /-- A value of the table as a value of a form. The names of features come back as things picked. -/
 def ofOpValue : Core.Cad.Value → Value
@@ -165,8 +200,12 @@ private def kindOf (d : Core.Cad.Field) : FieldKind × Value :=
   | .faces => pick .faces true
   | .face => pick .faces false
   | .sketch => pick .sketch false
-  | .axis => pick .axis false (offers .axis #["X", "Y", "Z"])
+  | .axis => pick .along false (offers .along #["X", "Y", "Z"])
   | .line => pick .axis false (offers .axis #["X", "Y"])
+  | .direction => pick .along false (offers .along #["X", "Y", "Z"])
+  | .frame => pick .place false (offers .place #["XY", "XZ", "YZ"])
+  | .copies => pick .copy true
+  | .sketches => (.pick .sketch 2, .picks #[])
   | .plane => pick .plane false (offers .plane #["XY", "XZ", "YZ"])
 
 /-- The value `v` of the table as the value of a field of the kind `k`. In a field for things
@@ -196,10 +235,11 @@ def ofOpField (d : Core.Cad.Field) : Field :=
       ((ops.find? (·.1 == d.id)).bind fun (_, v) => d.refusal? v ops).map (sentence d.label)
     shown := fun vs => d.shown (opValues vs) }
 
-/-- The form of the operation `o`. -/
-def ofOp (o : Cad.Op) (previews : Bool := false) : Spec :=
-  { op := o.id, title := o.title, icon := o.icon
-    fields := o.fields.map ofOpField, previews }
+/-- The form of the operation `o`, of the feature `name` when it is one that is there already. -/
+def ofOp (o : Cad.Op) (previews : Bool := false) (name : String := "") : Spec :=
+  let title := if name.isEmpty then o.title else s!"{o.title} {name}"
+  { op := o.id, title := if o.approximate then s!"{title} ({approximateWord})" else title
+    icon := o.icon, fields := o.fields.map ofOpField, previews, approximate := o.approximate }
 
 end Form
 

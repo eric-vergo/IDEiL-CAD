@@ -1,0 +1,55 @@
+# A bracket mirrored at one of its flat faces in the hidden app (tests/gui/app-flows.sh flow cad-copies), the engine on:
+# joined; refused as two bodies that overlap, and taken at another plane; only the image.
+resize 1440 900 pt
+wait 800
+menu View CAD Layout
+expect 120000 cadparts ~ bracket=built
+expect 60000 cad ~ stale=false
+wait 2500
+mouse click @row:bracket
+mouse click @row:bracket
+mouse click @ribbon.cadMirror
+expect 60000 targets ~ form.ok
+wait 300
+mouse click @form.pick:plane
+wait 400
+shot cad_mirror_planes.png
+mouse click @tile:editor2 by 60 40
+wait 2500
+shot cad_mirror_form.png
+mouse click @form.field:name
+key C-a
+type pair
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 60000 cadrows ~ *pair
+expect 120000 cadparts ~ pair=built
+wait 2500
+shot cad_mirror_joined.png
+mouse click @row:pair 2
+expect 60000 targets ~ form.ok
+mouse click @form.choice:keeps
+expect targets ~ form.option:keeps.apart
+mouse click @form.option:keeps.apart
+wait 6000
+shot cad_mirror_refused.png
+mouse click @form.drop:plane.0
+wait 300
+mouse click @form.offer:plane.2
+wait 4000
+shot cad_mirror_apart_form.png
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+wait 2500
+shot cad_mirror_apart.png
+mouse click @row:pair 2
+expect 60000 targets ~ form.ok
+mouse click @form.choice:keeps
+expect targets ~ form.option:keeps.image
+mouse click @form.option:keeps.image
+wait 500
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+wait 2500
+shot cad_mirror_image.png
+quit

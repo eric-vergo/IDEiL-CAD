@@ -25,15 +25,16 @@ mouse click @sketch.cadDrawRectangle
 mouse click @sketch.origin by 0 0
 mouse click @sketch.origin by 180 -90
 expect 60000 cad ~ stale=false
-key Esc
-key Esc
+mouse click @sketch.cadSketchSelect
 mouse click @sketch.cadSketchFinish
 mouse click @ribbon.cadExtrude
 expect 60000 targets ~ form.ok
 wait 300
+expect targets ~ form.field:d
 mouse click @form.field:d
 key C-a
 type 2
+expect targets ~ form.field:name
 mouse click @form.field:name
 key C-a
 type plate
@@ -44,9 +45,9 @@ expect 60000 targets !~ form.ok
 expect 60000 cadrows ~ *plate: extrude
 mouse click @ribbon.cadSketch
 expect 60000 targets ~ form.ok
-expect targets ~ plane.XZ
+expect targets ~ form.offer:plane.1
 wait 300
-mouse click @plane.XZ
+mouse click @form.offer:plane.1
 wait 300
 mouse click @form.ok
 expect 60000 targets !~ form.ok
@@ -58,30 +59,31 @@ mouse click @sketch.cadDrawRectangle
 mouse click @sketch.origin by 0 -9
 mouse click @sketch.origin by 27 -108
 expect 60000 cad ~ stale=false
-key Esc
-key Esc
+mouse click @sketch.cadSketchSelect
 mouse click @sketch.cadSketchFinish
 mouse click @ribbon.cadExtrude
 expect 60000 targets ~ form.ok
 wait 300
+expect targets ~ form.field:d
 mouse click @form.field:d
 key C-a
 type -10
+expect targets ~ form.field:name
 mouse click @form.field:name
 key C-a
-type angle
+type corner
 wait 2500
 shot cad_bracket_upright_form.png
 mouse click @form.ok
 expect 60000 targets !~ form.ok
-expect 60000 cadrows ~ *angle: extrude
+expect 60000 cadrows ~ *corner
 wait 2500
 wait 600
 shot cad_bracket_angle.png
 mouse click @ribbon.cadSketch
 expect 60000 targets ~ form.ok
 wait 300
-mouse click @tile:editor2 by 90 10
+mouse click @tile:editor by 90 10
 wait 600
 shot cad_bracket_face_picked.png
 mouse click @form.ok
@@ -93,14 +95,13 @@ wait 1500
 wait 600
 shot cad_bracket_face_sketch.png
 mouse click @sketch.cadDrawCircle
-mouse click @sketch.origin by 72 -45
-mouse click @sketch.origin by 81 -45
+mouse click @sketch.origin by 224 -140
+mouse click @sketch.origin by 252 -140
 expect 60000 cad ~ stale=false
-mouse click @sketch.origin by 144 -45
-mouse click @sketch.origin by 153 -45
+mouse click @sketch.origin by 448 -140
+mouse click @sketch.origin by 476 -140
 expect 60000 cad ~ stale=false
-key Esc
-key Esc
+mouse click @sketch.cadSketchSelect
 wait 600
 shot cad_bracket_places.png
 mouse click @sketch.cadSketchFinish

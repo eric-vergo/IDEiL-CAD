@@ -1,0 +1,55 @@
+# A loft through two sketches in the hidden app (tests/gui/app-flows.sh flow cad-loft-form), the engine on: the form begins
+# with the two sketches, its choices show in the preview, a straight skin with a square end is refused in the form.
+resize 1440 900 pt
+wait 800
+menu View CAD Layout
+expect 120000 cadrows ~ mouth
+expect 60000 cad ~ stale=false
+wait 1500
+mouse click @ribbon.cadLoft
+expect 60000 targets ~ form.ok
+expect targets !~ sketch.cadDrawRun
+wait 300
+mouse click @form.choice:result
+expect targets ~ form.option:result.new
+mouse click @form.option:result.new
+wait 4000
+shot cad_loft_form_first.png
+mouse click @form.choice:above
+expect targets ~ form.option:above.square
+mouse click @form.option:above.square
+wait 500
+mouse click @form.choice:skin
+expect targets ~ form.option:skin.straight
+mouse click @form.option:skin.straight
+wait 800
+shot cad_loft_form_refused.png
+mouse click @form.choice:skin
+expect targets ~ form.option:skin.smooth
+mouse click @form.option:skin.smooth
+wait 500
+mouse click @form.field:name
+key C-a
+type horn
+wait 3500
+shot cad_loft_form_square.png
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 60000 cadrows ~ *horn
+expect 120000 cadparts ~ horn=built
+wait 4000
+shot cad_loft_form_horn.png
+expect targets !~ sketch.cadDrawRun
+mouse click @row:horn 2
+expect 60000 targets ~ form.ok
+wait 2500
+shot cad_loft_form_again.png
+mouse click @form.choice:above
+expect targets ~ form.option:above.lean
+mouse click @form.option:above.lean
+wait 500
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+wait 4000
+shot cad_loft_form_lean.png
+quit

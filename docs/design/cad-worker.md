@@ -161,8 +161,8 @@ version.
   `Session.update` ends the worker at once (`SIGKILL` through `Supervised.Handle.kill`). The request
   fails as stale, and the next one starts a new worker. An answer is also refused when the document
   moved on between the answer and its reading.
-- **Late.** A scene or a picture gets at most `Config.lateMs` (30 s), the list of solids 20 s, the
-  elaboration 300 s. Past its bound the request fails and the supervisor ends the worker. The time of
+- **Late.** A scene or a picture gets at most `Config.sceneMs` (120 s), another answer
+  `Config.lateMs` (30 s), the list of solids 20 s, the elaboration 300 s. Past its bound the request fails and the supervisor ends the worker. The time of
   the import does not count for the elaboration: while the worker imports, the session looks once a
   second at its CPU time and its memory (`Progress.look`), and the 300 s count from the last look that
   found one of them moved. So an import from a slow disk is waited for, one that stands still for 300 s

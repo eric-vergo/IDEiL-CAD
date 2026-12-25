@@ -410,10 +410,13 @@ structure Written where
   /-- The arguments. -/
   args : Array Syntax := #[]
 
-/-- The constant that `x.field` calls, where the elaborator did not say. -/
-def fieldOf? (field : String) : ReadM (Option Name) := do
+/-- The constant that `x.field` calls, where the elaborator did not say. `x?` is the constant `x`:
+a sketch has fields of its own with the names of those of a solid. -/
+def fieldOf? (field : String) (x? : Option Name := none) : ReadM (Option Name) := do
   let env ← getEnv
-  return [``Solid, bodiesName, ``Loft, ``Loft.Built, `Sketch].findSome? fun ns =>
+  let ofSketch := ((x?.bind env.find?).map (·.type)).any (·.isConstOf sketchName)
+  let all := [``Solid, bodiesName, ``Loft, ``Loft.Built, sketchName]
+  return (if ofSketch then [sketchName] else all).findSome? fun ns =>
     let c := ns ++ field.toName
     if env.contains c then some c else none
 
@@ -464,7 +467,8 @@ partial def written? (stx : Syntax) : ReadM (Option Written) := do
       return some { callee := c }
     | some (c, fields) =>
       let whole? := (rangeOf? stx).bind fun r => ctx.names[(r.start.byteIdx, r.stop.byteIdx)]?
-      let f? ← if whole?.isSome then pure whole? else fieldOf? (".".intercalate fields)
+      let f? ← if whole?.isSome then pure whole? else
+        fieldOf? (".".intercalate fields) (some c)
       let some f := f? | return none
       let some r := rangeOf? stx | return none
       let short := (".".intercalate fields).utf8ByteSize + 1
@@ -910,6 +914,10 @@ def bodiesMarkOf (clear : Bool) (r : Res Bodies) :
   let part ← r.mapError fun e => (e.why, e.operation.getD "")
   let mut mark := ShapeMark.exact
   for x in part.list do
+    if let some b := x.shown then
+      discard <| (b.mesh (1 / 16)).mapError fun e => (e.why, e.operation.getD "")
+      mark := .approximate
+      continue
     match ← markOf clear (.ok x.solid) with
     | .exact => pure ()
     | .rounded => if mark == .exact then mark := .rounded
@@ -945,8 +953,10 @@ where
       let found : Except String (Except (String × String) (ShapeMark × Array String)) :=
         if r.bodies then evalBodies o.env opts r.decl r.result (bodiesMarkOf o.clear) else
         if r.built then
-          evalBuilt o.env opts r.decl fun b => (View.builtBytesOf b 8).mapError (·, "")
-            |>.map fun _ => (.approximate, #[])
+          evalBuilt o.env opts r.decl r.result fun b => do
+            if let some why := b.no then throw (why.why, why.operation.getD "")
+            discard <| (View.builtBytesOf b 8).mapError (·, "")
+            return (.approximate, #[])
         else if r.loft then
           evalLoft o.env opts r.decl r.result fun t =>
             t.mapError (fun e => (e.why, e.operation.getD "")) |>.map fun _ => (.approximate, #[])

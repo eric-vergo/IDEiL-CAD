@@ -247,10 +247,10 @@ def noneText (l : Nat) (others : Bool) : String :=
 
 /-- What the picture of the CAD layout says in place of a solid when the text beside it shows none:
 how to begin a part. The first solids stand as buttons between the two lines
-(`Ideil.UI.PxBegin`). Empty in every other case. -/
+(`Ideil.UI.PxBegin`). Empty in every other case, also while the picture shows a sketch. -/
 def beginLines (p : Cad.Pane) : Array String :=
   if p.restricted.isSome || p.srcGone || p.dueAt.isSome || p.listed != some p.version ||
-      !p.solids.isEmpty then #[] else
+      !p.solids.isEmpty || p.picksSketch then #[] else
   #["This part has no solid yet. Begin with one of these:",
     "The ribbon has them too, and Lean Text shows the file."]
 
@@ -424,7 +424,7 @@ def solidOfLine (p : Cad.Pane) (l : Nat) : Option Lean.Name :=
 /-- `p` with the solid to show of its list: the one of the `#cad` command it was opened from
 (`solidOfLine`), and none when that command gave none (`Cad.Pane.noneAt`). When the view was opened
 from no command (a comment can speak of `#cad`), or its text no longer has one on that line: the
-one shown, else the first. -/
+one shown, else the first solid, else the first sketch. -/
 def picked (p : Cad.Pane) : Cad.Pane :=
   let byLine := p.pickLine.bind (solidOfLine p)
   let noneAt := if byLine.isSome || p.listed.isNone then none else p.pickLine.filter fun l =>
@@ -434,7 +434,8 @@ def picked (p : Cad.Pane) : Cad.Pane :=
   let p := { p with parts := { p.parts with upTo? } }
   let pick := if noneAt.isSome then none else
     byLine <|> upTo? <|>
-      (p.pick.filter fun d => p.solids.any (·.decl == d)) <|> (p.solids[0]?.map (·.decl))
+      (p.pick.filter fun d => p.solids.any (·.decl == d)) <|>
+        (((p.solids.find? (!·.sketch)) <|> p.solids[0]?).map (·.decl))
   ({ p with pick, noneAt, fitted := p.fitted && pick == p.pick } : Cad.Pane).refreshOverlay
 
 end RunCad

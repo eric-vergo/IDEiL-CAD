@@ -67,8 +67,9 @@ def triple? (c : Call) (name : String) : Option (Array Rat) := do
   | _ => none
 
 /-- The numbers that tell a solid of the table at a glance, the most important ones first: the sides
-of a block, the two radii of a cone, and a height along a coordinate axis. For another operation, or
-when a number is computed, it is `none`. -/
+of a block, the two radii of a cone, a height along a coordinate axis, how far a sketch is drawn up,
+and where a sketch that splits points to. For another operation, or when a number of a solid is
+computed, it is `none`. -/
 def size? (o : Cad.Op) (c : Call) : Option String := do
   let text (name : String) : Option String := do
     let a ← c.args.find? (·.name == name)
@@ -88,6 +89,29 @@ def size? (o : Cad.Op) (c : Call) : Option String := do
   | "cone" => return s!" {← text "r"} → {← text "s"}{height}"
   | "ball" => return s!", radius {← text "r"}"
   | "ring" => return s!", radius {← text "R"}, tube {← text "r"}"
+  | "extrude" =>
+    let texts := c.args.map fun a => (a.name, a.text)
+    let (vs, _) ← (o.read texts (fun t => (Form.numberProblem? t).isNone) c.callee).toOption
+    let value (id : String) : Option String := vs.findSome? fun
+      | (i, .text t) | (i, .chosen t) => if i == id then some t else none
+      | _ => none
+    match ← value "extent" with
+    | "one" => return s!", distance {← value "d"}"
+    | "even" => return s!", distance {← value "d"}, half on each side"
+    | "both" => return s!", distance {← value "d"} and {← value "back"} back"
+    | "heights" => return s!", from {← value "lo"} to {← value "hi"}"
+    | _ => return ", through all"
+  | "split" =>
+    let texts := c.args.map fun a => (a.name, a.text)
+    let (vs, _) ← (o.read texts (fun t => (Form.numberProblem? t).isNone) c.callee).toOption
+    let way (id : String) : Option String := do
+      let (_, .chosen v) ← vs.find? (·.1 == id) | none
+      let f ← o.fields.find? (·.id == id)
+      let .choice os := f.kind | none
+      let w ← os.find? (·.id == v)
+      if v == "drawn" then none else
+        some (if v == "six" then ", all six directions" else s!", to {w.title}")
+    way "plane" <|> way "stand"
   | _ => none
 
 /-- The operation that the row of `f` is named for: that of the call that makes the feature. For two

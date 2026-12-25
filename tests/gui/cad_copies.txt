@@ -1,0 +1,107 @@
+# Copies by clicks alone in the hidden app (tests/gui/app-flows.sh flow cad-copies), the engine on: a flange with a bolt
+# circle about its round face, one hole left out by a click on it in the preview, the count changed by a double click.
+resize 1440 900 pt
+wait 800
+menu File New Part…
+expect overlay ~ New part
+key Enter
+expect tab = Part1.lean
+expect 60000 targets ~ begin.cadBlock
+wait 800
+mouse click @begin.cadCylinder
+expect 60000 targets ~ form.ok
+mouse click @form.field:r
+key C-a
+type 40
+mouse click @form.field:name
+key C-a
+type disc
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 60000 cadrows ~ *disc: cylinder
+mouse click @ribbon.cadCylinder
+expect 60000 targets ~ form.ok
+wait 300
+mouse click @form.choice:result
+expect targets ~ form.option:result.new
+mouse click @form.option:result.new
+wait 500
+mouse click @form.field:p.0
+key C-a
+type 30
+mouse click @form.field:p.2
+key C-a
+type -1
+mouse click @form.field:q.0
+key C-a
+type 30
+mouse click @form.field:q.2
+key C-a
+type 11
+mouse click @form.field:r
+key C-a
+type 4
+mouse click @form.field:name
+key C-a
+type drill
+wait 2500
+shot cad_copies_drill_form.png
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 60000 cadrows ~ *drill: cylinder
+expect 60000 cadparts ~ drill=built
+menu Part Show the Whole Part
+expect 60000 cadparts ~ disc=built
+wait 2500
+mouse click @row:disc
+wait 500
+mouse click @row:disc
+wait 500
+mouse click @ribbon.cadPattern
+expect 60000 targets ~ form.ok
+wait 300
+mouse click @form.choice:layout
+expect targets ~ form.option:layout.round
+mouse click @form.option:layout.round
+wait 500
+mouse click @form.pick:axis
+wait 300
+# (the round face of the disc)
+mouse click @tile:editor2 by 0 101
+mouse click @form.field:count
+key C-a
+type 8
+wait 4000
+shot cad_copies_pattern_form.png
+mouse click @form.pick:without
+wait 300
+# (the wall of a hole; the view is the active column since the click before)
+mouse click @tile:editor by -148 -52
+wait 2500
+shot cad_copies_left_out.png
+mouse click @form.field:name
+key C-a
+type bolts
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 60000 cadrows ~ *bolts
+expect 120000 cadparts ~ bolts=built
+wait 2500
+shot cad_copies_flange.png
+mouse click @row:bolts 2
+expect 60000 targets ~ form.ok
+mouse click @form.field:count
+key C-a
+type 12
+wait 2500
+shot cad_copies_twelve_form.png
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+wait 2500
+shot cad_copies_twelve.png
+expect 120000 cadparts ~ bolts=built
+key C-z
+expect 60000 cad ~ stale=false
+wait 2500
+shot cad_copies_undone.png
+quit

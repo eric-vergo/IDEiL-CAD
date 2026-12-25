@@ -261,7 +261,9 @@ instance : ToJson FeatureEdit := ⟨fun
   | .delete feature reconnect =>
     withData "delete" [("feature", toJson feature), ("reconnect", toJson reconnect)]
   | .suppress feature off =>
-    withData "suppress" [("feature", toJson feature), ("off", toJson off)]⟩
+    withData "suppress" [("feature", toJson feature), ("off", toJson off)]
+  | .move feature by_ below =>
+    withData "move" [("feature", toJson feature), ("by_", toJson by_), ("below", toJson below)]⟩
 instance : FromJson FeatureEdit := ⟨fun j => do
   if let some d := (j.getObjVal? "insert").toOption then
     return .insert (← d.getObjValAs? _ "make") (← d.getObjValAs? _ "name")
@@ -274,6 +276,9 @@ instance : FromJson FeatureEdit := ⟨fun j => do
     return .delete (← d.getObjValAs? _ "feature") (← d.getObjValAs? _ "reconnect")
   if let some d := (j.getObjVal? "suppress").toOption then
     return .suppress (← d.getObjValAs? _ "feature") (← d.getObjValAs? _ "off")
+  if let some d := (j.getObjVal? "move").toOption then
+    return .move (← d.getObjValAs? _ "feature") (← d.getObjValAs? _ "by_")
+      (← d.getObjValAs? _ "below")
   throw "no change of a feature"⟩
 
 instance : ToJson PickText := ⟨fun ⟨text, why⟩ =>

@@ -53,6 +53,10 @@ inductive FeatureEdit where
   | delete (feature : String) (reconnect : Bool)
   /-- Switches the feature off, so that it gives its input, or on again. -/
   | suppress (feature : String) (off : Bool)
+  /-- The definition goes to another place, with its comments: directly below the definition `by_`,
+  or directly above it. Nothing changes its meaning; when something would then stand above what it
+  uses, that is a refusal. -/
+  | move (feature by_ : String) (below : Bool)
   deriving Repr, BEq, Inhabited
 
 /-- One replacement: the range `start` to `stop` of the text, half open, becomes `newText`. -/

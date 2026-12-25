@@ -176,34 +176,52 @@ def loftBytesOf (r : Res Loft) (divisions : Nat) : Except String ByteArray := do
   if divisions == 0 then throw "invalid requested scene deviation"
   loftEncoded (loftScene t divisions)
 
-/-- The scene of a loft with solids, from leancad's triangles (`LeanKernel.Loft.Built.mesh`): one
-face with the curved parts of the surface and one with the flat ones, and the creases as edges. The
-scene states no bound on the drawing. -/
-def builtScene (m : Net.Mesh) : Scene := Id.run do
+/-- The scene of a loft with solids, from leancad's triangles (`LeanKernel.Loft.Built.faces`), and
+the creases as edges. The faces of the triangles with the same names, all curved or all flat, are
+one face with these names (`names`); so without names there is one face with the curved parts of the
+surface and one with the flat ones. The scene states no bound on the drawing. -/
+def builtScene (m : Net.Mesh) (names : Array (List String) := #[]) : Scene := Id.run do
   let mut vertices : Array Float := Array.emptyWithCapacity (6 * m.points.size)
   for (p, n) in m.points.zip m.normals do
     vertices := vertices ++ #[p.x, p.y, p.z, n.x, n.y, n.z]
-  let part (from_ upTo : Nat) : Array UInt32 := Id.run do
-    let mut out := Array.emptyWithCapacity (3 * (upTo - from_))
-    for (a, b, c) in m.triangles[from_:upTo] do
-      out := ((out.push a.toUInt32).push b.toUInt32).push c.toUInt32
-    return out
-  let parts := #[("loft", part 0 m.skin), ("plane", part m.skin m.triangles.size)]
-  let faces := (parts.filter (!·.2.isEmpty)).mapIdx fun i (surface, triangles) =>
-    { id := i.toUInt32, surface, triangles : Scene.Face }
+  -- each group: whether it is curved, its names, and its triangles
+  let mut groups : Array (Bool × List String × Array UInt32) := #[]
+  for h : i in [0:m.faces.size] do
+    let from_ := m.faces[i].2
+    let upTo := (m.faces[i + 1]?.map (·.2)).getD m.triangles.size
+    if from_ == upTo then continue
+    let curved := from_ < m.skin
+    let own := names.getD i []
+    let at_ ← match groups.findIdx? fun (c, l, _) => c == curved && l == own with
+      | some k => pure k
+      | none =>
+        groups := groups.push (curved, own, #[])
+        pure (groups.size - 1)
+    groups := groups.modify at_ fun (c, l, out) => (c, l, Id.run do
+      let mut out := out
+      for (a, b, c) in m.triangles[from_:upTo] do
+        out := ((out.push a.toUInt32).push b.toUInt32).push c.toUInt32
+      return out)
+  let faces := groups.mapIdx fun i (curved, own, triangles) =>
+    { id := i.toUInt32, tags := own.toArray, triangles
+      surface := if curved then "loft" else "plane" : Scene.Face }
   let edges := m.lines.mapIdx fun i line =>
     { id := i.toUInt32
       points := line.foldl (fun a p => ((a.push p.x).push p.y).push p.z) .empty : Scene.Edge }
   let s : Scene := { vertices := ⟨vertices⟩, faces, edges, message :=
-    "No bound on this drawing is stated; every part is labeled approximate. The curved parts of \
-      the surface are one face here, and the flat parts another." }
+    "No bound on this drawing is stated; every part is labeled approximate. Parts of the surface \
+      with the same name are one face here." }
   return { s with box := s.tightBox }
 
-/-- The encoded scene of the loft with solids `b` (`builtScene`), or the reason for refusal. -/
-def builtBytesOf (b : Loft.Built) (divisions : Nat) : Except String ByteArray := do
+/-- The scene of the loft with solids `b` (`builtScene`), or the reason for refusal. -/
+def builtSceneOf (b : Loft.Built) (divisions : Nat) : Except String Scene := do
   if divisions == 0 then throw "invalid requested scene deviation"
-  let m ← (b.mesh (1 / (2 * divisions.toFloat))).mapError (Measure.loftRefused ++ ·.why)
-  loftEncoded (builtScene m)
+  let (m, names) ← (b.faces (1 / (2 * divisions.toFloat))).mapError Measure.builtRefused
+  return builtScene m names
+
+/-- The encoded scene of the loft with solids `b` (`builtSceneOf`), or the reason for refusal. -/
+def builtBytesOf (b : Loft.Built) (divisions : Nat) : Except String ByteArray := do
+  loftEncoded (← builtSceneOf b divisions)
 
 /-- Make the picture of `r`, with its frame and one mark per point of the supplied
 scene. An empty byte array requests a picture without a scene. -/
@@ -345,7 +363,7 @@ def scene (env : Environment) (opts : Options) (decl : Name) (divisions : Nat) :
     | .error e => return .error e
     | .ok x => pure x
   if r.loft then return do
-    let out ← if r.built then evalBuilt within opts r.decl (builtBytesOf · divisions)
+    let out ← if r.built then evalBuilt within opts r.decl r.result (builtBytesOf · divisions)
       else evalLoft within opts r.decl r.result (loftBytesOf · divisions)
     out
   let value ← boundaryIn env opts decl within r
