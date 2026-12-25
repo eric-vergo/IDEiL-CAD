@@ -21,6 +21,11 @@ gesture.
   has not begun is replaced by the next one, so moves are skipped and not queued. Each change takes
   back the one before it (`Cad.SketchHold`), so the whole drag is one undo step, and Esc leaves the
   text of the press. An edit from elsewhere ends the drag and leaves the text as it then is.
+* **A constraint** is selected by its row in the list or by its number in the picture, and then
+  Delete takes away that constraint alone. A double click on the number changes it, and one on the
+  row goes to its statement.
+* **An angle** is typed as a person sees it, without a sign (`Cad.SketchData.angleMeant`). One that
+  has no exact cosine and sine is refused in the field, and the sketch stays as it was.
 * **Esc** gives up the drag, then the points placed, then the tool, then the selection, and then
   does nothing. It does not close the tab.
 
@@ -399,6 +404,79 @@ private def sketchLetGo (s : State) (src : System.FilePath) : State × Array Cmd
       { p with sketch := { p.sketch with hold? := some { h with released := true } } }
     if q.drag?.any (·.2 ≤ q.dragged) then s.sketchFollow src else (s, #[.redraw])
 
+/-- Asks for a number with the prompt `prompt`, `now` written in it. The command `c` runs again with
+the answer (`State.pickAccepted?`). -/
+private def askNumber (s : State) (prompt now row : String) (c : Command) : State × Array Cmd :=
+  ((s.openQuickPick (.input prompt fun _ => some c) (query := now)).withInputRow row, #[])
+
+/-- Adds the constraint `k` to the entities selected in the view of `src`. -/
+def sketchConstrain (s : State) (src : System.FilePath) (k : Cad.ConstraintKind) :
+    State × Array Cmd :=
+  let accepted := s.pickAccepted?
+  let s := { s with pickAccepted? := none }
+  let p := (s.paneOf? src).getD {}
+  let digits := Cad.digitsFor (2 * p.camera.half / 400)
+  let picked := p.sketch.picked
+  let row := "[Constrain]"
+  let write (number : String) : State × Array Cmd :=
+    if let (.angle, some why) := (k, Cad.angleRefused? number) then
+      s.askNumber why number.trimAscii.toString row (.cadConstrain k)
+    else
+    s.gesture src (fun d lines => return (← d.constraining lines k picked number digits, ""))
+      ({ · with settling := true })
+  if !k.asks then write "" else
+  match accepted with
+  | some number => write number
+  | none =>
+    match s.sketchFresh? src with
+    | .error why => s.noteCad src why
+    | .ok (d, _) =>
+      if (k.order? d.entities picked).isNone then s.noteCad src s!"{k.word}: select {k.needs}" else
+      let now := ((d.measure? k picked).bind (Cad.written · digits)).getD ""
+      let now := if now.startsWith "(" then ((now.drop 1).dropEnd 1).copy else now
+      s.askNumber s!"{k.word}, a number as Lean reads it (5, 1/3, √2 + 1)" now row
+        (.cadConstrain k)
+
+/-- Changes the number of the constraint selected in the view, or of the one about the entities
+selected. Entities without one get their obvious dimension (`Cad.SketchData.obvious`), and the field
+for its number opens. -/
+def sketchDimension (s : State) (src : System.FilePath) : State × Array Cmd :=
+  let accepted := s.pickAccepted?
+  let s := { s with pickAccepted? := none }
+  let q := ((s.paneOf? src).getD {}).sketch
+  match s.sketchFresh? src with
+  | .error why => s.noteCad src why
+  | .ok (d, lines) =>
+    match d.numbered? q with
+    | none =>
+      if q.rule?.isSome then s.noteCad src "This constraint has no number" else
+      if (d.numbersOf q.picked).size > 1 then
+        s.noteCad src "Several numbers are about this. Click the one to change, in the picture or \
+          in the list"
+      else
+      match (do if let some why := d.locked? then throw why else d.obvious q.picked) with
+      | .error why => s.noteCad src why
+      | .ok (k, is) =>
+        (s.modifyCad src fun p => { p with sketch := { p.sketch with picked := is, note := "" } })
+          |>.sketchConstrain src k
+    | some k =>
+      let angle := (d.constraints[k]?).any d.isAngle
+      let ask (prompt now : String) : State × Array Cmd :=
+        s.askNumber prompt now "[Change]" .cadSketchDimension
+      match accepted with
+      | some number =>
+        if let (true, some why) := (angle, Cad.angleRefused? number) then
+          ask why number.trimAscii.toString
+        else
+        s.gesture src (fun d lines => return (← d.dimensioned lines k number, ""))
+          ({ · with settling := true })
+      | none =>
+        let now := ((d.constraints[k]?).bind (·.number? lines)).getD ""
+        let now := if !angle then now else
+          let t := Cad.bare now
+          if t.startsWith "-" then ((t.drop 1).trimAscii).toString else t
+        ask s!"New number of: {(d.constraints[k]!).text}" now
+
 /-- The mouse of sketch mode under the row of tools. `none` means that the event is not for it. -/
 def sketchMouse (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cmd) := do
   let p := s.cur.cad
@@ -408,6 +486,10 @@ def sketchMouse (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cm
   let g ← RunCad.geom? l p
   let r ← RunCad.picturePt? l p
   let row? := d.rowUnder? (r.x, r.y, r.w, r.h) a.x a.y
+  -- a constraint is under the pointer by its row, or by its number where no point is nearer
+  let rule? := row? <|> do
+    guard (p.sketch.tool == .select && (d.under? p.camera g (a.x, a.y) (pointsOnly := true)).isNone)
+    d.numberUnder? p.camera g (p.text.splitOn "\n").toArray (a.x, a.y)
   let at_ := (a.x, a.y)
   let place? := Cad.onPlane? d.frame p.camera a.u a.v
   let set (s : State) (f : Cad.SketchPane → Cad.SketchPane) : State × Array Cmd :=
@@ -418,11 +500,14 @@ def sketchMouse (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cm
   | .press =>
     if m.button != .left then none
     if onPart then return s.sketchTake a
-    if let some k := row? then
-      -- a row leads to its statement
+    if let some k := rule? then
       let c ← d.constraints[k]?
-      let (s, _) := set s fun k => { k with picked := c.entities }
+      -- a click selects the constraint, and the view keeps the keys
+      if m.clicks < 2 then
+        return set s fun q => { q with rule? := some k, picked := #[], hold? := none, note := "" }
+      -- a second one changes its number, or leads from its row to its statement
       if p.outOfDate then return s.noteCad a.src readingText
+      if row?.isNone then return s.sketchDimension a.src
       let ((line, col), _) ← c.range?
       return s.pushNav.jumpToLoc ⟨a.src, ⟨line, col⟩⟩
     let draw (kind : Cad.EntityKind) (run : Bool) : State × Array Cmd :=
@@ -443,7 +528,7 @@ def sketchMouse (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cm
     | .take => return s.sketchTake a
     | .select =>
       let some i := d.under? p.camera g at_
-        | return set s fun k => { k with picked := #[], note := "" }
+        | return set s fun k => { k with picked := #[], rule? := none, note := "" }
       let more := m.mods.shift || m.mods.cmd
       let picked := if !more then #[i] else
         if p.sketch.picked.contains i then p.sketch.picked.filter (· != i)
@@ -454,18 +539,20 @@ def sketchMouse (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cm
         | .ok (data, lines) =>
           some { point := i, from_ := at_, lines, data, tabs := s.tabsOf a.src }
         | .error _ => none
-      return set s fun k => { k with picked, hold?, drag? := none, dragged := 0, note := "" }
+      return set s fun k =>
+        { k with picked, rule? := none, hold?, drag? := none, dragged := 0, note := "" }
   | .drag =>
     if m.button == .none then
       -- the pointer moves with no button held; a press whose release went elsewhere ends here
       if p.sketch.hold?.any (!·.released) then return s.sketchLetGo a.src
       if onPart then none
-      let pointed := match row? with
+      let pointed := match rule? with
         | some k => ((d.constraints[k]?).map (·.entities)).getD #[]
         | none => (d.under? p.camera g at_).toArray
       let drawing := p.sketch.tool != .select
-      if pointed == p.sketch.pointed && !drawing then return (s, #[])
-      return set s fun k => { k with pointed, pointer? := if drawing then place? else none }
+      if pointed == p.sketch.pointed && rule? == p.sketch.ruleAt? && !drawing then return (s, #[])
+      return set s fun k =>
+        { k with pointed, ruleAt? := rule?, pointer? := if drawing then place? else none }
     if m.button != .left || p.owner != some .sketch then none
     let some h := p.sketch.hold? | return (s, #[])
     if h.released then return (s, #[])
@@ -485,11 +572,13 @@ def sketchMouse (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cm
     return s.sketchLetGo a.src
   | _ => none
 
-/-- Deletes what is selected in the view of `src`. -/
+/-- Deletes what is selected in the view of `src`: the constraint selected and nothing else, or the
+entities selected with what depends on them. -/
 def sketchDelete (s : State) (src : System.FilePath) : State × Array Cmd :=
-  let picked := ((s.paneOf? src).map (·.sketch.picked)).getD #[]
-  s.gesture src (fun d lines => d.deletion lines picked #[]) fun k =>
-    { k with picked := #[], pointed := #[] }
+  let q := ((s.paneOf? src).getD {}).sketch
+  let (picked, cs) := if let some k := q.rule? then (#[], #[k]) else (q.picked, #[])
+  s.gesture src (fun d lines => d.deletion lines picked cs) fun k =>
+    { k with picked := #[], pointed := #[], rule? := none, ruleAt? := none }
 
 /-- The keys of sketch mode. `none` means that the key is not for it. -/
 def sketchKey (s : State) (k : Key) : Option (State × Array Cmd) := do
@@ -509,62 +598,14 @@ def sketchKey (s : State) (k : Key) : Option (State × Array Cmd) := do
       return set fun k => { k with draft := #[], chain? := none, note := "" }
     if q.tool != .select then return set fun k => { k with tool := .select, note := "" }
     -- with nothing left to give up, the view stays open
-    return set fun k => { k with picked := #[], note := "" }
+    return set fun k => { k with picked := #[], rule? := none, note := "" }
   | .enter =>
     if q.tool != .run || q.draft.size < 2 then none
     return s.finishDraft src .segment q.draft false
   | .delete | .backspace =>
-    if q.picked.isEmpty then none
+    if q.picked.isEmpty && q.rule?.isNone then none
     return s.sketchDelete src
   | _ => none
-
-/-- Asks for a number with the prompt `prompt`, `now` written in it. The command `c` runs again with
-the answer (`State.pickAccepted?`). -/
-private def askNumber (s : State) (prompt now row : String) (c : Command) : State × Array Cmd :=
-  ((s.openQuickPick (.input prompt fun _ => some c) (query := now)).withInputRow row, #[])
-
-/-- Adds the constraint `k` to the entities selected in the view of `src`. -/
-def sketchConstrain (s : State) (src : System.FilePath) (k : Cad.ConstraintKind) :
-    State × Array Cmd :=
-  let accepted := s.pickAccepted?
-  let s := { s with pickAccepted? := none }
-  let p := (s.paneOf? src).getD {}
-  let digits := Cad.digitsFor (2 * p.camera.half / 400)
-  let picked := p.sketch.picked
-  let write (number : String) : State × Array Cmd :=
-    s.gesture src (fun d lines => return (← d.constraining lines k picked number digits, ""))
-      ({ · with settling := true })
-  if !k.asks then write "" else
-  match accepted with
-  | some number => write number
-  | none =>
-    match s.sketchFresh? src with
-    | .error why => s.noteCad src why
-    | .ok (d, _) =>
-      if (k.order? d.entities picked).isNone then s.noteCad src s!"{k.word}: select {k.needs}" else
-      let now := ((d.measure? k picked).bind (Cad.written · digits)).getD ""
-      let now := if now.startsWith "(" then ((now.drop 1).dropEnd 1).copy else now
-      s.askNumber s!"{k.word}, a number as Lean reads it (5, 1/3, √2 + 1)" now "[Constrain]"
-        (.cadConstrain k)
-
-/-- Changes the number of the constraint that is about the entities selected in the view. -/
-def sketchDimension (s : State) (src : System.FilePath) : State × Array Cmd :=
-  let accepted := s.pickAccepted?
-  let s := { s with pickAccepted? := none }
-  let picked := ((s.paneOf? src).map (·.sketch.picked)).getD #[]
-  match s.sketchFresh? src with
-  | .error why => s.noteCad src why
-  | .ok (d, lines) =>
-    match d.numbered? picked with
-    | none =>
-      s.noteCad src "Select the entities of a constraint with a number, or its row in the list"
-    | some k =>
-      match accepted with
-      | some number => s.gesture src (fun d _ => return (← d.dimensioned k number, ""))
-          ({ · with settling := true })
-      | none =>
-        let now := ((d.constraints[k]?).bind (·.number? lines)).getD ""
-        s.askNumber s!"New number of: {(d.constraints[k]!).text}" now "[Change]" .cadSketchDimension
 
 /-- An update of the view of `src` when it was given a sketch: the first one of the sketch picked is
 seen square to its plane, in the middle of the view. -/

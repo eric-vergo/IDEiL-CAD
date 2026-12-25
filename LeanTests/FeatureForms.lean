@@ -56,13 +56,26 @@ def top : Res Bodies := feature do (← base).split (← drilled)
 
 "
 
-/-- The file `text` after Lean has read it, without the evaluation of a `#cad`. -/
-def process (env : Environment) (text : String) : IO Command.State := do
-  let first := { Command.mkState env {} (({} : Options).setBool `cad.evaluate false) with
-    infoState.enabled := true }
+/-- `text` from the byte `start` on, read by Lean in the state `first`, without the evaluation of a
+`#cad`. -/
+private def readFrom (first : Command.State) (start : Nat) (text : String) : IO Command.State := do
   let input := Parser.mkInputContext text "part.lean"
-  let (_, start, _) ← Parser.parseHeader input
-  return (← IO.processCommands input start first).commandState
+  let pos : Parser.ModuleParserState ← if start == 0 then
+      return (← IO.processCommands input (← Parser.parseHeader input).2.1 first).commandState
+    else pure { pos := ⟨start⟩ }
+  let st := (← IO.processCommands input pos first).commandState
+  return { st with infoState.trees := first.infoState.trees ++ st.infoState.trees }
+
+/-- The file `text` after Lean has read it. `known` is `before` when Lean has read it, which is not
+read again. -/
+def process (known : Command.State) (text : String) : IO Command.State :=
+  if text.startsWith before then readFrom known before.utf8ByteSize text
+  else throw (IO.userError s!"not a file with the features above: {text}")
+
+/-- `before` after Lean has read it. -/
+def known (env : Environment) : IO Command.State :=
+  readFrom { Command.mkState env {} (({} : Options).setBool `cad.evaluate false) with
+    infoState.enabled := true } 0 before
 
 /-- True when Lean accepts the file. -/
 def accepted (st : Command.State) : Bool := !st.messages.hasErrors
@@ -144,41 +157,48 @@ def optionals (env : Environment) (c : Name) : Array (String × Array String) :=
 
 /-- The definitions of the feature `t` by the operation `o` with its choices, each with its call at
 the end of the text. -/
-def bodies (env : Environment) (o : Ideil.Core.Cad.Op) : IO (Array String) := do
-  let st ← process env before
+def bodies (known : Command.State) (o : Ideil.Core.Cad.Op) : IO (Array String) := do
   let mut out := #[]
+  let mut made : Array Make := #[]
   for vs in variants o do
     for input in ["base", "top"] do
       let named := set vs "input" (.names #[input])
-      for vs in [named, set named "bodies" (.names #["top.inside"])] do
+      -- (also with no bodies picked, so that there is room for the argument that names them)
+      for vs in [named, set named "bodies" (.names #["top.inside"]),
+          set named "only" (.names #[])] do
         let .ok (m : Make) := o.make vs | continue
-        let .ok text ← written st before (.insert m "t" "" .none) | continue
+        -- (forms that differ only in a field that the call has no use for)
+        if made.contains m then continue
+        made := made.push m
+        let .ok text ← written known before (.insert m "t" "" .none) | continue
+        -- (a new part is shown at once; the call has to be the last of the text)
+        let text := (text.splitOn "\n#cad").headD text
         if !out.contains text then out := out.push text
   return out
 
 /-- The failures of the arguments added by hand, and the numbers of the calls tried and of those
 that have a form. -/
-def added (env : Environment) : IO (Array String × Array (String × String)) := do
+def added (known : Command.State) : IO (Array String × Array (String × String)) := do
   let mut bad := #[]
   let mut shown := #[]
   for o in Cad.Ops.table do
     if o.id == "sketch" then continue
     let mut seen : Array String := #[]
-    for text in ← bodies env o do
-      let st ← process env text
+    for text in ← bodies known o do
+      let st ← process known text
       if !accepted st then continue
       let some info := st.env.find? `t | continue
       let some value := info.value? (allowOpaque := true) | continue
       for c in value.getUsedConstants do
         if ![`LeanKernel, `Sketch].contains c.getRoot then continue
-        for (p, values) in optionals env c do
+        for (p, values) in optionals known.env c do
           for v in values do
             for piece in [s!" ({p} := {v})", s!" {v}"] do
               -- (each argument once for each function of an operation)
               let key := s!"{c} {piece} {has text "top)"}"
               if seen.contains key then continue
               let text := text.trimAsciiEnd.toString ++ piece ++ "\n"
-              let st ← process env text
+              let st ← process known text
               if !accepted st then continue
               seen := seen.push key
               match ← byForm st text p with
@@ -220,7 +240,7 @@ def cases : List (String × Except String (String × String)) :=
       (.ofDegrees 3)", on ["top.inside"]),
     ("(← top).setback [\"top\"] (1 / 10) (only := [\"top.inside\"])", only ["top.inside"]),
     ("(← top).setback [\"top\"] (1 / 10) [\"top.inside\"]", only ["top.inside"]),
-    ("(← top).setback some_ (1 / 10)", .ok ("makers", "some_")),
+    ("(← top).setback some_ (1 / 10)", .error "features are given by code"),
     ("(← base).setback [\"base\"] (1 / 10)", .ok ("which", "made")),
     ("(← base).setbackOn [.face \"base.top\"] 1", .ok ("which", "picked")),
     ("(← base).setbackOn [.face \"base.top\"] 1 (madeBy := [\"base\"])",
@@ -243,13 +263,13 @@ def valueText : Form.Value → String
   | _ => ""
 
 /-- The failures of the features written by hand. -/
-def byHand (env : Environment) : IO (Array String) := do
+def byHand (known : Command.State) : IO (Array String) := do
   let mut bad := #[]
   for (code, want) in cases do
     let several := has code "(← top)" || has code ".split"
     let kind := if several then "Bodies" else "Solid"
     let text := s!"{before}def t : Res {kind} := feature do {code}\n"
-    let st ← process env text
+    let st ← process known text
     if !accepted st then
       bad := bad.push s!"Lean does not accept {code}: \
         {← st.messages.toList.mapM (·.toString)}"
@@ -278,9 +298,9 @@ def byHand (env : Environment) : IO (Array String) := do
   return bad
 
 run_cmd do
-  let env ← getEnv
-  let (bad, shown) ← added env
-  let bad := bad ++ (← byHand env)
+  let known ← known (← getEnv)
+  let (bad, shown) ← added known
+  let bad := bad ++ (← byHand known)
   -- (that the search has met what it is for)
   let missed := [("LeanKernel.Bodies.split", "only"), ("LeanKernel.Bodies.splitEach", "only"),
     ("LeanKernel.Bodies.mirrored", "only"), ("LeanKernel.Bodies.mirrored", "keep")].filter

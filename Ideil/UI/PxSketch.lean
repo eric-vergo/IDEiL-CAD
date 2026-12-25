@@ -100,22 +100,6 @@ def dashed (c : Array (Float × Float)) : Array (Array (Float × Float)) := Id.r
       if gone ≥ 10 then gone := 0
   return if dash.isEmpty then out else out.push dash
 
-/-- Where the number of the constraint `c` stands, in the sketch's plane: between its points, or at
-the end of the curves it is about. -/
-def numberAt? (d : Cad.SketchData) (c : Cad.SketchConstraint) : Option (Float × Float) := do
-  let ps := c.entities.filterMap fun i =>
-    let curve := d.curve i
-    if curve.isEmpty then none else
-    if (d.entities[i]?).any fun e => e.kind == .circle || e.kind == .arc then curve[curve.size / 3]?
-    else
-      let n := curve.size.toFloat
-      let (x, y) := curve.foldl (fun (x, y) p => (x + p.1, y + p.2)) ((0, 0) : Float × Float)
-      some (x / n, y / n)
-  guard !ps.isEmpty
-  let n := ps.size.toFloat
-  let (x, y) := ps.foldl (fun (x, y) p => (x + p.1, y + p.2)) ((0, 0) : Float × Float)
-  return (x / n, y / n)
-
 /-- The axes of the sketch's plane through its origin, with the names that they have in the source:
 `x` and `y`. -/
 def frameOps (s : State) (g : Cad.Pane.Geom) (c : Cad.Camera) (d : Cad.SketchData) :
@@ -148,9 +132,11 @@ def ops (s : State) (l : Layout) : Array ChromeOp := Id.run do
   -- a drag keeps the sketch current; another edit makes it old
   let alpha := if p.outOfDate && p.sketch.drag?.isNone then 90 else 255
   let fg := s.theme.editor.fg
+  -- the entities of the constraint selected are pointed at, not selected
+  let ruled := ((p.sketch.rule?.bind (d.constraints[·]?)).map (·.entities)).getD #[]
   let marked (i : Nat) : Option Color :=
     if p.sketch.picked.contains i then some Cad.Mark.selected.color else
-    if p.sketch.pointed.contains i then some Cad.Mark.pointed.color else none
+    if p.sketch.pointed.contains i || ruled.contains i then some Cad.Mark.pointed.color else none
   let curves := (Array.range d.entities.size).map fun i =>
     (d.curve i (c.half * 4) unit).map screenOf
   let mut bands := #[]
@@ -171,13 +157,13 @@ def ops (s : State) (l : Layout) : Array ChromeOp := Id.run do
   -- the numbers
   let source := (p.text.splitOn "\n").toArray
   let mut texts := #[]
-  for k in d.constraints do
-    let some t := k.number? source | continue
-    let some at_ := numberAt? d k | continue
-    let (x, y) := screenOf at_
-    if x > g.sx && y > g.sy && x + 60 < g.sx + g.side && y + 18 < g.sy + g.side then
-      texts := texts.push (.text (Cad.roundInt (x + 6)).toNat (Cad.roundInt (y + 2)).toNat
-        (Screen.safeText t) 12 k.state.color 600 alpha)
+  for (k, t, x, y) in d.numbers c g source do
+    let (x, y) := ((Cad.roundInt x).toNat, (Cad.roundInt y).toNat)
+    let lit? := if p.sketch.rule? == some k then some Cad.Mark.selected.color else
+      if p.sketch.ruleAt? == some k then some Cad.Mark.pointed.color else none
+    if let some m := lit? then
+      texts := texts.push (.rect (x - min x 3) y (8 * t.length + 6) 17 m 3 90)
+    texts := texts.push (.text x y (Screen.safeText t) 12 (d.constraints[k]!).state.color 600 alpha)
   -- what a tool is drawing
   let mut draft := #[]
   -- (a chain goes on from its last end)
@@ -213,7 +199,10 @@ def ops (s : State) (l : Layout) : Array ChromeOp := Id.run do
       let t := if row + 1 == n && more > 0 then s!"… and {more + 1} more" else t
       let t := if t.length ≤ 34 then t else (t.take 33).copy ++ "…"
       let lit := (d.constraints[k]!).entities
-      if !lit.isEmpty && (lit == p.sketch.pointed || lit == p.sketch.picked) then
+      if p.sketch.rule? == some k then
+        list := list.push (.rect x y w Cad.rowHeight Cad.Mark.selected.color 3 110)
+      else if p.sketch.ruleAt? == some k || (p.sketch.ruleAt?.isNone && !lit.isEmpty &&
+          (lit == p.sketch.pointed || lit == p.sketch.picked)) then
         list := list.push (.rect x y w Cad.rowHeight Cad.Mark.pointed.color 3 60)
       list := (list.push (.rect (x + 4) (y + 6) 7 7 state.color 3 alpha)).push
         (.text (x + 16) (y + 2) (Screen.safeText t) 12 fg 400 alpha)
@@ -234,7 +223,8 @@ def masks (s : State) (l : Layout) : Array MaskSpec :=
   | _, _ => #[]
 
 /-- The named targets of the sketch in the active tab: `sketch.<key>` for a button of the row of
-tools, `sketch.origin` for the origin of the plane, `sketch.at:<name>` for each point with a name,
+tools, `sketch.row:<k>` and `sketch.number:<k>` for the row and the number of the constraint `k`,
+`sketch.origin` for the origin of the plane, `sketch.at:<name>` for each point with a name,
 and `sketch.on:<name>` for a place in the middle of each other entity with one, two points across.
 -/
 def targets (s : State) (l : Layout) : Array (String × PxRect) := Id.run do
@@ -252,6 +242,14 @@ def targets (s : State) (l : Layout) : Array (String × PxRect) := Id.run do
     let c := d.curve i (p.camera.half * 4)
     let (a, b) := (← c[(c.size - 1) / 2]?, ← c[c.size / 2]?)
     return (s!"sketch.on:{e.name}", ((a.1 + b.1) / 2, (a.2 + b.2) / 2))
+  -- the constraints: their rows in the list and their numbers in the picture, counted from one
+  if let some (x, y, w, n) := Cad.rowsAt (r.x, r.y, r.w, r.h) d.listed.size then
+    for (k, row) in d.listed.zipIdx do
+      if row < n then
+        out := out.push (s!"sketch.row:{k + 1}", ⟨x, y + row * Cad.rowHeight, w, Cad.rowHeight⟩)
+  for (k, t, x, y) in d.numbers p.camera g (p.text.splitOn "\n").toArray do
+    out := out.push (s!"sketch.number:{k + 1}",
+      ⟨(Cad.roundInt x).toNat, (Cad.roundInt y).toNat, 8 * t.length, 16⟩)
   for (n, q) in #[("sketch.origin", ((0.0, 0.0) : Float × Float))] ++ named do
     let (x, y) := Cad.screenOf d.frame p.camera g q
     if x > g.sx + 1 && y > g.sy + 1 && x < g.sx + g.side && y < g.sy + g.side then

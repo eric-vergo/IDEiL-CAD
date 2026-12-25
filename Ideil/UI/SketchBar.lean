@@ -50,12 +50,16 @@ def tools : Array Cad.SketchTool :=
 /-- The buttons for the sketch `d` shown in the pane `p`. -/
 def buttons (d : Cad.SketchData) (p : Cad.SketchPane) : Array Button :=
   let free := d.locked?.isNone
+  let any := !p.picked.isEmpty || p.rule?.isSome
+  -- a number to change, or a dimension to make
+  let sized := (d.numbered? p).isSome || (p.rule?.isNone && (d.numbersOf p.picked).isEmpty &&
+    (d.obvious p.picked).toOption.isSome)
   (tools.map fun t =>
     { command := .cadSketchTool t, on := p.tool == t, able := free || t == .select }) ++
-  #[{ command := .cadSketchDimension, able := free && (d.numbered? p.picked).isSome, gap := true },
+  #[{ command := .cadSketchDimension, able := free && sized, gap := true },
     { command := .cadSketchMark, able := free && p.picked.any fun i =>
         (d.entities[i]?).any fun e => e.kind != .point && e.kind != .line && !e.taken },
-    { command := .cadSketchDelete, able := free && !p.picked.isEmpty },
+    { command := .cadSketchDelete, able := free && any },
     { command := .cadSketchPlane, able := d.plane?.isSome || free, gap := true },
     { command := .cadSketchFinish }] ++
   if !free then #[] else

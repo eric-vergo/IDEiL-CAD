@@ -65,13 +65,22 @@ over the sketch (`Ideil.UI.SketchBar`), with the constraints that fit what is se
 def commands : Group → Array Command
   | .sketch => operations .sketch ++ #[.cadSketchMode]
   | .solids => operations .solids
-  | .features => #["hole", "round", "chamfer", "shell", "draft", "split", "setback"].map .cadOperation ++
+  | .features =>
+    #["hole", "round", "chamfer", "shell", "draft", "split", "setback"].map .cadOperation ++
       operations .surface ++ #[.cadLoftKind]
   | .bodies => operations .combine ++ operations .copies
   | .view => #[.cadFit, .cadIso, .cadFront, .cadTop, .cadRight, .toggleInfoview, .cadLeanText]
   | .file => #[.cadNewPart, .cadExportStep, .cadExportPrint, .undo, .redo]
 
 end Group
+
+/-- The name under the icon of `c` in the band: that of the rings, or a shorter one where that is so
+wide that an ordinary window would lose other entries for it. The overflow menu and the tooltip have
+the whole name. -/
+def label (c : Command) : String :=
+  if c == .cadExportPrint then "3D Print"
+  else if c == .cadOperation "setback" then "Set Back"
+  else (RingSets.face c).2
 
 /-- When the entry of `c` goes into the overflow menu, in a band without room for all: the higher
 the number, the earlier. The features whose shapes are approximate go first, then the views, most of

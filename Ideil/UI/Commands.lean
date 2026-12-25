@@ -283,6 +283,8 @@ inductive Command where
   | cadFit
   /-- CAD: Refresh View (asks the CAD worker again). -/
   | cadRefresh
+  /-- CAD: Stop Drawing. What is drawn stays, and Refresh View goes on. -/
+  | cadStop
   /-- Turn SpaceMouse input on or off for all CAD views. -/
   | toggleSpaceMouse
   -- The parts of a CAD view (`RunCadSelect`).
@@ -621,7 +623,7 @@ def all : Array Command := #[
   cadLoftKind, cadLoft .smooth, cadLoft .straight, cadLoft .leastTwist, cadLoft .byDirection,
   cadLoft .byHand, cadLoft .inOrder, cadLoft .starting, cadLoft .lowerFree, cadLoft .lowerSquare,
   cadLoft .upperFree, cadLoft .upperSquare, cadFit,
-  cadRefresh, toggleSpaceMouse,
+  cadRefresh, cadStop, toggleSpaceMouse,
   cadShowUpTo, cadShowWhole, cadSelectFeature,
   cadRevealSource, cadRevealInView, cadClearSelection, cadSelectNext, cadFitSelection,
   cadTurnLeft, cadTurnRight, cadZoomIn, cadZoomOut,
@@ -709,7 +711,7 @@ def guiOnly : Command → Bool
   | panelTabsMore => true  -- the pixel panel's overflow button
   | manageMenu => true  -- the activity bar's gear
   -- the CAD view draws its picture and edges in the GUI window
-  | cadViewSide | cadFront | cadTop | cadRight | cadIso | cadFit | cadRefresh => true
+  | cadViewSide | cadFront | cadTop | cadRight | cadIso | cadFit | cadRefresh | cadStop => true
   | cadBack | cadLeft | cadBottom => true
   | cadLoft _ => true
   | cadHideBody | cadOnlyBody | cadAllBodies | cadBodies | cadBodyColor => true
@@ -853,6 +855,7 @@ def title : Command → String
   | cadLoft k => s!"Loft: {k.word}"
   | cadFit => "CAD: Fit View"
   | cadRefresh => "CAD: Refresh View"
+  | cadStop => "CAD: Stop Drawing"
   | toggleSpaceMouse => "CAD: Toggle SpaceMouse"
   | cadShowUpTo => "CAD: Show the Part up to This Feature"
   | cadShowWhole => "CAD: Show the Whole Part"

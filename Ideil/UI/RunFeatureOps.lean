@@ -337,6 +337,17 @@ private def importSketches (s : State) (src : System.FilePath) (fs : Features) (
       "The part takes sketches now (import SketchView); its text is being read"
     (s, c ++ c')
 
+/-- True when the picture that `p` has is of the feature `decl` as the text has it now: the feature
+itself, or what a command with its name shows, as `#cad split1`. -/
+private def showsFeature (p : Cad.Pane) (decl : Lean.Name) : Bool := Id.run do
+  let (some shown, some sc, some fs) := (p.sceneOf?, p.shownScene?, p.parts.of? p.version)
+    | return false
+  if sc.version != p.version then return false
+  if shown == decl then return true
+  let .ok name := RunForm.writtenName p shown | return false
+  let .ok i := FormEdit.feature? fs name | return false
+  return (fs.features[i]?).any (·.decl == decl)
+
 /-- The names of the bodies of the feature `decl?` of `src`, as leancad built it or as the view
 shows it; none while they are not known. -/
 private def bodyNames (s : State) (src : System.FilePath) (decl? : Option Lean.Name) :
@@ -344,8 +355,7 @@ private def bodyNames (s : State) (src : System.FilePath) (decl? : Option Lean.N
   let (some decl, some p) := (decl?, s.cadPane? src) | return #[]
   if let .built _ bodies _ := p.parts.stateOf p.version decl then
     if !bodies.isEmpty then return bodies
-  if p.sceneOf? == some decl && p.shownScene?.any (·.version == p.version) then
-    return (s.cadBodyRows src).map (·.name)
+  if showsFeature p decl then return (s.cadBodyRows src).map (·.name)
   return #[]
 
 /-- The first feature that `f` uses: the one that it changes. -/
@@ -740,8 +750,8 @@ private def formRefresh (s : State) : State × Array Cmd := Id.run do
                scroll := f.scroll, gen := f.gen + 1, reveal := false } }, #[.redraw])
 
 /-- `s` with the bodies and the splits offered in the open form that are those of the feature chosen
-in it: of the part that a split parts, not of what the split makes of it. No bodies are offered while
-they are not known. -/
+in it: of the part that a split parts, not of what the split makes of it. No bodies are offered
+while they are not known. -/
 private def formOffers (s : State) : State := Id.run do
   let some f := s.form? | return s
   let asks (d : Form.Field) : Bool := d.id == "makers" || d.kind matches .pick .body _ _ _

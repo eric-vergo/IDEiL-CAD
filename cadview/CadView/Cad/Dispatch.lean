@@ -1496,8 +1496,9 @@ private def bindBodies (session : Measure.Session) (whole : Piece) (first deadli
       | .ok l => return l.toArray.map .ok
       | .error why =>
         if why == .timeout then return parts.map fun _ => .error why
-        if cut then return parts.map fun _ => .error .split
+        -- a check that ran out of its limit says nothing against the recipes
         if why == .budget then return parts.map fun _ => .error why
+        if cut then return parts.map fun _ => .error .split
     let mut out := #[]
     let mut no? : Option Measure.Failure := none
     for (name, recipe?) in parts do
@@ -1576,11 +1577,14 @@ private def bodyRow (whole : Piece) (depth : Nat) (s : Scan) (angles : Angles) (
       unless ws.isEmpty do notes := { notes with reasons := #[reasonsText ws] }
     return ({ name, value? := some (l, m.volume), bounds }, notes)
 
--- What the message says: the rows, and each note once with the bodies that it is about.
-private def sayBodies (whole : Piece) (rows : Array BodyRow) (notes : Array BodyNotes) :
-    TermElabM Unit := do
+-- What the message says: the rows, which bodies overlap, and each note once with the bodies that it
+-- is about.
+private def sayBodies (whole : Piece) (rows : Array BodyRow) (meets : Meets)
+    (notes : Array BodyNotes) : TermElabM Unit := do
   let t := whole.stx
-  logInfoAt t (bodiesText rows (cad.compilation.get (← getOptions)))
+  logInfoAt t (bodiesText rows meets (cad.compilation.get (← getOptions)))
+  if let some w := meets.warning? then logWarningAt t w
+  if let some w := meets.open? then logInfoAt t w
   let named := rows.zip notes
   let all (f : BodyNotes → Array String) : Array (String × Array String) :=
     gathered <| named.flatMap fun (r, n) => (f n).map (·, r.name)
@@ -1619,7 +1623,7 @@ private def reportBodies (session : Measure.Session) (env : Environment) (whole 
   let opts ← getOptions
   let work : CoreM (Task (Except String (Res Bodies))) := pure <|
     Task.spawn (prio := .dedicated) fun _ => evalBodies env opts decl whole.result id
-  let task ← Measure.partsTask session (memoKey env whole.expr s first) work
+  let task ← Measure.partsTask session (memoKey env whole.expr s first) s.byHand.isEmpty work
   let patience ← if ms == 0 then pure 0 else waits valuePatience
   let some answer ← awaitFor task patience (some session)
     | if (← session.status) == .stale then return
@@ -1633,7 +1637,7 @@ private def reportBodies (session : Measure.Session) (env : Environment) (whole 
         (if comes then .information else .warning)
       discard <| publish session prior false
       return
-  let parts ← match answer with
+  let part ← match answer with
     | .error err =>
       logErrorAt t m!"#cad could not evaluate this part: {err}"
       discard <| publish session prior false
@@ -1645,7 +1649,8 @@ private def reportBodies (session : Measure.Session) (env : Environment) (whole 
       logErrorAt t m!"{place}: {why.why}"
       discard <| publish session prior false
       return
-    | .ok (.ok parts) => pure parts
+    | .ok (.ok part) => pure part
+  let parts := part.bodies
   let names := parts.map (·.1)
   for (r, n) in named do
     unless names.contains n do
@@ -1745,6 +1750,8 @@ private def reportBodies (session : Measure.Session) (env : Environment) (whole 
     match recipe?.bind (Measure.solidOf? true) with
     | some solid => { n with remarks := solid.remarks.toArray }
     | none => n
+  let meets? ← awaitFor part.overlaps (← left) (some session)
+  if meets?.isNone then pending := part.overlaps.map (sync := true) (fun _ => ()) :: pending
   Core.checkInterrupted
   if (← session.status) == .stale then return
   let links := linksTo env whole.expr
@@ -1752,14 +1759,15 @@ private def reportBodies (session : Measure.Session) (env : Environment) (whole 
     unless links.isEmpty do logInfoAt t (← linksText links)
   let comes ← Measure.leaveSome session pending (soon := rows.all (·.waiting))
   let rows' := if comes then rows else rows.map ({ · with waiting := false })
-  sayBodies whole rows' notes
+  let meets := (meets?.map fun (l, mark) => Meets.of l mark).getD (if comes then .running else .late)
+  sayBodies whole rows' meets notes
   sayLinks
   if ← publish session prior verified then
     -- the host does not confirm this command any more: every number has its weaker label
     let weak := rows'.map fun r => { r with
       value? := r.value?.map fun (_, v) => (.approximate, v), bounds := r.bounds.weak }
     let why : BodyNotes := { warnings := #[Measure.Failure.origin.words] }
-    sayBodies whole weak (notes.map fun n =>
+    sayBodies whole weak meets (notes.map fun n =>
       { n with warnings := n.warnings ++ why.warnings })
     sayLinks
     discard <| publish session prior false

@@ -180,7 +180,11 @@ def builtOf : Ideil.Core.Cad.Built → Ideil.Core.Cad.Built
   | .refused why op origin? =>
     .refused (Ideil.Term.Screen.safeText why) (Ideil.Term.Screen.safeText op) origin?
   | .notEvaluated why => .notEvaluated (Ideil.Term.Screen.safeText why)
-  | .built mark bodies effect => .built mark (bodies.map Ideil.Term.Screen.safeText) effect
+  | .built mark bodies effect =>
+    let safe := Ideil.Term.Screen.safeText
+    .built mark (bodies.map safe) <| match effect with
+      | .overlap pairs seems => .overlap (pairs.map fun (a, b) => (safe a, safe b)) seems
+      | e => e
   | .sketched st n why => .sketched st n (Ideil.Term.Screen.safeText why)
   | b => b
 
@@ -353,11 +357,24 @@ def answer (live : CadLive) (a : Cad.Ask) (n : Nat) (serial : Nat := 0) : IO Eve
       if v' != v then fail staleText else return .app (.cadListed src sid n v (ss.map solidOf))
     | .error e => fail e
   | .scene v d divisions =>
+    let what := s!"{d} {divisions}"
+    -- (no new body: the view asks again, unless none came for too long)
+    let waits (left? : Option Nat) : IO Event := do
+      if (← s.drew v what left?) ≤ s.cfg.bodyWaitMs then return .app (.cadSceneWaits src sid n v d)
+      s.endWorker "no further body"
+      fail Cad.Pane.lateDrawing
+    let fail (why : String) : IO Event := do
+      s.drawing.set none
+      fail (if why == Ideil.Project.CadWorker.lateText "scene" s.cfg.sceneMs then
+        Cad.Pane.lateDrawing else why)
+    let begun? := (← s.drawing.get).filter fun o => o.version == v && o.what == what
+    let before? := begun?.bind (·.left?)
+    discard <| s.drew v what none
     let have_ := match (← live.last.get).filter (·.1 == d) with
       | some (_, sc) => sc.held divisions
       | none => #[]
     match ← s.fetch (.scene d divisions have_ (whole := false)) with
-    | .error e => fail e
+    | .error e => if e == CadView.Scene.workingText then waits none else fail e
     | .ok ans =>
       try
         if ans.version != v || !(← s.isCurrent ans) then fail staleText else
@@ -365,6 +382,10 @@ def answer (live : CadLive) (a : Cad.Ask) (n : Nat) (serial : Nat := 0) : IO Eve
         match ans.scene.bind (joined before · ans.sha256) with
         | .ok (scene, all?) =>
           live.last.set (all?.map (d, ·))
+          let coming := scene.coming
+          if coming > 0 && (coming == scene.bodies.size || before?.any (coming ≥ ·)) then
+            waits (some coming) else
+          if coming == 0 then s.drawing.set none else discard <| s.drew v what (some coming)
           return .app (.cadSceneRead src sid n v d { scene, divisions })
         | .error e => fail e
       finally s.release ans
@@ -523,6 +544,16 @@ def sync (sh : Shell) : IO Shell := do
     let loading ← if p.asking.isNone then pure none else loadingNow l.session
     if loading != p.loading then
       sh := { sh with st := sh.st.modifyCad src ({ · with loading }), needFrame := true }
+    -- how long the view waits for a scene or for its next body: the words change once a second
+    let drawing := p.next? matches some (.scene ..)
+    let waitFrom? := if drawing then some (p.waitFrom?.getD sh.st.nowMs) else none
+    let waitSecs := (waitFrom?.map fun t => (sh.st.nowMs - t) / 1000).getD 0
+    if waitFrom? != p.waitFrom? || waitSecs != p.waitSecs then
+      let st := sh.st.modifyCad src ({ · with waitFrom?, waitSecs })
+      sh := { sh with st, needFrame := true }
+    -- a drawing that the user stopped
+    if p.halted?.isSome && (← l.session.drawing.get).isSome then
+      l.session.endWorker "the drawing was stopped"
     -- files for a printer that nobody waits for any more
     if p.printing.isNone then
       if p.asking.isSome && l.printAsk == p.asking then

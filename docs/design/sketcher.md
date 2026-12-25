@@ -372,6 +372,19 @@ Each wall has the name of its entity (`slab.AB` in the feature `slab`; a dot in 
 `_`), an extrusion has the ends `top` and `bottom`, and a turn of less than 360° has `start`, the face
 in the plane of the sketch, and `end`.
 
+Where a sketch has several regions, each outline has a name before that of the face, `slab.b1.top`,
+and a hole that and the word, `slab.k1.hole.k2`. The name is the name of the outline's first edge, in the order in which the
+sketch has them (`Sketch.Chain.tag`), and no number, so a pick stays on its outline when a dimension
+moves one outline into another, when the outlines change their order and when one of them is deleted.
+A pick is refused when its outline is gone or has become a hole, and when the outline begins with
+another edge than before: its first edge was deleted or has another name, or it was drawn from
+another corner. It is also refused when the sketch comes to have several regions or has only one
+left, since one region has no such name. Two outlines with an edge of one name, and an outline whose
+first edge has no name, are told apart by nothing: no edge over them can be picked.
+One region keeps the names without its outline, with holes or without. So there is one change that
+such names do not show: when the outer outline is deleted and its only hole is then the outline of the
+part, a pick of an edge at the wall of the hole finds the edge at that wall, now of the solid.
+
 A sketch with freedom left is taken as `settle` gives it, with the places as they are written. The
 recipe then has a remark that says so (`LeanKernel.Note.remarks`), which `#cad` shows beside its
 values, also for a part made from that solid. A sketch in conflict is refused.

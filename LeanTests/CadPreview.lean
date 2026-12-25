@@ -96,6 +96,41 @@ structure Session1 where
   /-- The session. -/
   session : IO.Ref (Option CadWorker.Session)
 
+/-- A part of several bodies, which a stand-in worker draws one after the other: a row of `total`
+small blocks for a text with a hole, whose radius is their width. -/
+structure Cells where
+  /-- How many bodies the part has. -/
+  total : Nat := 27
+  /-- How many of them are drawn by now, the first ones. -/
+  ready : IO.Ref Nat
+  /-- True while the bodies of the part are not known yet. -/
+  unknown : IO.Ref Bool
+
+/-- The scene of the cells for the width `r`, for a view that has the bodies with the keys `have_`:
+the bodies from number `ready` on are to come. -/
+def Cells.sceneOf (total ready : Nat) (r : String) (have_ : Array (UInt64 × UInt64)) :
+    Except String CadView.Scene := do
+  let width := (Form.number? r).getD 1
+  let mut bodies := #[]
+  let mut parts := #[]
+  for i in [0:total] do
+    let body : CadView.Scene.Body := { name := s!"cell{i + 1}", key := (i.toUInt64 + 1, hash r) }
+    if have_.contains body.key then
+      bodies := bodies.push { body with state := .kept }
+      parts := parts.push {}
+    else if i ≥ ready then
+      bodies := bodies.push { body with state := .pending }
+      parts := parts.push {}
+    else
+      let at_ : Rat := i
+      let b ← (LeanKernel.Brep.make (block (vec at_ 0 0) (vec (at_ + width) 1 1))).mapError (·.why)
+      let sc := CadView.Cad.Mesh.sceneOf b 0.01
+      bodies := bodies.push { body with
+        divisions := 1, deviation := sc.deviation, vertices := sc.vertexCount
+        faces := sc.faces.size, edges := sc.edges.size }
+      parts := parts.push sc
+  return .join bodies parts
+
 /-- The stand-ins of a test. -/
 structure Bench where
   /-- Every session opened, in order. -/
@@ -106,6 +141,10 @@ structure Bench where
   slow : IO.Ref Bool
   /-- While true, the next change ends the worker of the document. -/
   crash : IO.Ref Bool
+  /-- The part of several bodies that a text with a hole stands for, if it does. -/
+  cells? : Option Cells := none
+  /-- The limits of the sessions. -/
+  cfg : CadWorker.Config := {}
 
 /-- What the stand-in writer answers to `e` about `text`. The radii 77 and 88 stand for values that
 the writer refuses. -/
@@ -137,7 +176,7 @@ def Bench.opener (b : Bench) (trusted : Bool := true) : App.CadOpener :=
     let gate (_ : Option Ideil.Core.TextOrigin) : IO (Ideil.Rt.Permit .engine) :=
       if trusted then LeanTests.Support.permit .engine else
         throw (IO.userError "Restricted Mode: this folder is not trusted")
-    let s ← CadWorker.Session.openFor src v text readAt? gate {}
+    let s ← CadWorker.Session.openFor src v text readAt? gate b.cfg
     let me : Session1 := {
       id := s.id, opened := text, texts := ← IO.mkRef #[text], scenes := ← IO.mkRef #[]
       starts := ← IO.mkRef 0, session := ← IO.mkRef none }
@@ -154,8 +193,15 @@ def Bench.opener (b : Bench) (trusted : Bool := true) : App.CadOpener :=
       let call (req : Req) (ms : Nat) : IO (Except String Resp) := do
         let (_, t) ← w.given.get
         match req with
-        | .cadScene v _ _ n .. =>
+        | .cadScene v _ _ n have_ _ =>
           me.scenes.modify (·.push (v, n))
+          if let (some c, some r) := (b.cells?, radiusOf t) then
+            if ← c.unknown.get then return .ok (.error CadView.Scene.workingText)
+            match Cells.sceneOf c.total (← c.ready.get) r have_ with
+            | .error e => return .ok (.error e)
+            | .ok sc =>
+              w.scene?.set (some (CadView.Scene.encode sc))
+              return ← h.call req ms
           if (radiusOf t).isSome then
             while (← b.hang.get) && !(← ended.get) do IO.sleep 2
             if ← ended.get then return ← gone
@@ -286,6 +332,11 @@ def shows (w : World) (t : String) : Bool :=
   LeanTests.CadView.shows scr t || scr.chrome.any fun
     | .text _ _ u .. => has u t
     | _ => false
+
+/-- An app with the document `text` and its CAD view, whose workers are those of `b`. -/
+def Bench.open (b : Bench) (text : String) : IO World := do
+  let s := settle (cmd (start text) .cadViewSide).1
+  return { sh := { st := s, cadOpen? := some b.opener }, gui := ← newStub }
 
 /-- The app with the plate and its view, settled, and its bench. -/
 def world (trusted : Bool := true) : IO (Bench × World) := do

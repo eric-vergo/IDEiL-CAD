@@ -15,6 +15,9 @@ view from a corner, from the front and from the top, a step of a turn to each si
 the zoom out and in. While a sketch is shown, its plane faces the viewer, and only the zoom is
 there.
 
+While a scene is being made, a sign above the bar says how many bodies are drawn, with a Stop button
+(`Ideil.UI.Cad.Pane.drawingText?`).
+
 A button runs its command, as the ribbon does. A picture without room for a sign or the bar goes
 without it.
 
@@ -22,6 +25,7 @@ without it.
 
 * `Ideil.UI.PxCorner.axes`: the ends of the three axes.
 * `Ideil.UI.PxCorner.buttons`: the buttons with their boxes.
+* `Ideil.UI.PxCorner.stopSign`: the sign of a drawing under way.
 * `Ideil.UI.PxCorner.ops`: the painter.
 
 ## References
@@ -85,6 +89,9 @@ def entries (sketch : Bool) : Array (Command × String) :=
     #[(.cadIso, "Corner"), (.cadFront, "Front"), (.cadTop, "Top"), (.cadTurnLeft, "◂"),
       (.cadTurnRight, "▸")]) ++ #[(.cadZoomOut, "−"), (.cadZoomIn, "+")]
 
+/-- The word on the button that ends a drawing. -/
+def stopText : String := "Stop"
+
 /-- The bar and its buttons in the picture of the active tab of `s`. -/
 private def group (s : State) (l : Layout) : Option (PxRect × Array (Command × String × PxRect)) :=
   do
@@ -101,15 +108,48 @@ private def group (s : State) (l : Layout) : Option (PxRect × Array (Command ×
     at_ := at_ + w
   return (⟨x, y, w, barHeight⟩, out)
 
+/-- The sign of the drawing under way in the active tab of `s`: its box, its words and the box of
+its Stop button. It is there before the first picture too, and not under the preview of an
+operation, whose form says how far it is. -/
+def stopSign (s : State) (l : Layout) : Option (PxRect × String × PxRect) := do
+  let p := s.cur.cad
+  if !s.cur.kind.isCad || !p.inLayout || !RunCad.drawsPixels s l || p.restricted.isSome then none
+  if s.trial?.any (·.shown?.isSome) then none
+  let t ← p.drawingText?
+  let r ← RunCad.picturePt? l p
+  if r.w < leastRoom.1 || r.h < leastRoom.2 then none
+  let b := s.uiMetrics.widthPt textSize 400 stopText + 14
+  let w := s.uiMetrics.widthPt textSize 400 t + 14 + b
+  let x := r.x + r.w - 10 - w
+  let y := r.y + r.h - 16 - 2 * barHeight
+  return (⟨x, y, w, barHeight⟩, t, ⟨x + w - b - 2, y + 2, b, barHeight - 4⟩)
+
 /-- The buttons on the screen with their boxes, in whichever editor group the picture is. -/
 def buttons (s : State) (l : Layout := layout s) : Array (Command × String × PxRect) :=
-  let of (s : State) (l : Layout) := ((group s l).map (·.2)).getD #[]
+  let of (s : State) (l : Layout) := ((group s l).map (·.2)).getD #[] ++
+    match stopSign s l with
+    | some (_, _, b) => #[(.cadStop, stopText, b)]
+    | none => #[]
   of s l ++ if l.splitBorder.isEmpty then #[] else
     let t := s.inactiveLook
     of t (layout t)
 
+/-- The painter for the sign of a drawing under way. -/
+private def stopOps (s : State) (l : Layout) : Array ChromeOp := Id.run do
+  let some (box, t, b) := stopSign s l | return #[]
+  let th := s.theme
+  let fg := th.fgOr .hover th.editor.fg
+  let y := box.y + (box.h - min box.h (s.uiMetrics.lineBox textSize)) / 2
+  let mut out := #[ChromeOp.rect box.x box.y box.w box.h
+      (ThemePalette.solidBg th (th.bgOr .hover th.editor.bg)) 7,
+    .stroke box.x box.y box.w box.h (th.fgOr .hoverBorder th.dim.fg) 1 7,
+    .text (box.x + 8) y t textSize fg]
+  let over := s.overlay.isNone && s.hoverPt.any fun (x, y) => b.contains x y
+  out := out.push (.rect b.x b.y b.w b.h th.editor.fg 5 (if over then 60 else 28))
+  return out.push (.text (b.x + 7) y stopText textSize fg)
+
 /-- The painter for the picture of the active tab of `s`. -/
-def ops (s : State) (l : Layout) : Array ChromeOp := Id.run do
+def ops (s : State) (l : Layout) : Array ChromeOp := stopOps s l ++ Id.run do
   let some r := room? s l | return #[]
   let some (bar, bs) := group s l | return #[]
   let th := s.theme
@@ -138,6 +178,7 @@ def targets (s : State) (l : Layout := layout s) : Array (String × PxRect) :=
 
 /-- The tooltip of the target `n`: the title of its command. -/
 def tip? (n : String) : Option String :=
-  ((entries false).find? fun (c, _) => n == s!"corner.{c.key}").map (·.1.title)
+  ((entries false).push (.cadStop, stopText)).find? (fun (c, _) => n == s!"corner.{c.key}") |>.map
+    (·.1.title)
 
 end Ideil.UI.PxCorner

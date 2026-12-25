@@ -187,6 +187,7 @@ and the command row says whether the behaviour is tested.
 | `cadLoftUpperSquare` | Loft: Upper End: Square | none | `LoftMode: a choice of the menu changes the text: ` | n.a. (GUI only) | none | none |
 | `cadFit` | CAD: Fit View | none | `CadView: cad view: Fit View frames the box: half its width across, times the margin` | n.a. (GUI only) | none | none |
 | `cadRefresh` | CAD: Refresh View | none | `CadView: cad view: Refresh View forgets the failures and asks the worker again` | n.a. (GUI only) | none | none |
+| `cadStop` | CAD: Stop Drawing | none | `CadProgress: cad progress: after Stop the bodies stay, and the status says what is missing and what helps` | n.a. (GUI only) | `cad_progress` | none |
 | `cadRevealSource` | CAD: Reveal Source of Selection | none | `CadPointer: cad pointer: Reveal Source puts the text cursor there` | n.a. (GUI only) | `cad_pick` | none |
 | `cadShowUpTo` | CAD: Show the Part up to This Feature | `engine: cadfeatures: the features of a part` | `PartRows: the part up to the first feature: a block` | n.a. (GUI only) | none | none |
 | `cadShowWhole` | CAD: Show the Whole Part | none | `PartRows: the whole part again` | n.a. (GUI only) | none | none |

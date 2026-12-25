@@ -15,10 +15,13 @@ for a loft they are those of `CadView.Cad.View`. For a part of several bodies:
 * **Only what is new.** The request names the bodies that the view has, by the keys of their recipes
   (`keyOf`). The scene leaves out their geometry (`CadView.Scene.BodyState.kept`), and nothing is
   computed for them but the evaluation of the part, so an edit that changes one body draws one body.
-* **Body by body.** The bodies are drawn side by side. After `patience` milliseconds the scene is
-  sent with those that are drawn, at least one, and the others are said to be on their way
-  (`BodyState.pending`); the view shows these and asks again. The bodies and their boundaries stay
-  in the process for the next request.
+* **Body by body.** The bodies are drawn side by side. `patience` milliseconds after the first one
+  the scene is sent with those that are drawn, and the others are said to be on their way
+  (`BodyState.pending`); the view shows these and asks again.
+* **An answer in a second.** A request that need not have all bodies is answered after `pollMs`
+  milliseconds also when no body is ready, or none is known yet (`Scene.workingText`). The
+  evaluation and the drawings go on in the process, and the next request finds them. So the view can
+  ask for something else in between, and a body that takes long costs no other body anything.
 * **Each by itself.** A body is drawn at the resolution of its own box, so its geometry does not
   depend on the other bodies. One that leancad cannot draw is named with the reason, and the others
   are drawn.
@@ -83,6 +86,14 @@ def keep (x : Body) : Kept :=
 milliseconds. -/
 def patience : Nat := 300
 
+/-- The most time that a request waits for a new body, in milliseconds, when it need not have all.
+-/
+def pollMs : Nat := 1000
+
+/-- The drawings of the bodies of a part that a later request can still use: the resolution, and for
+each body its drawing, if there is one. -/
+abbrev Drawings := Option (Nat × Array (Option (Task (Except String Scene))))
+
 /-- The scene of the body `x` alone at the resolution `divisions`, or why there is none. -/
 def bodyScene (x : Kept) (divisions : Nat) : Except String Scene := do
   if let some b := x.shown? then return ← View.builtSceneOf b divisions
@@ -104,9 +115,12 @@ def nameOk (name : String) : Bool :=
 
 /-- The scene of the bodies `all` at the resolution `divisions`, with the colors `colors` that the
 command gives. The geometry of a body whose key is among `have_` is left out. With `whole` no body
-is left for a later scene; else one that is not drawn `patience` milliseconds after the start is. -/
+is left for a later scene; else one that is not drawn in time is (`patience`, `pollMs`). `under`
+holds the drawings of the bodies `all` that an earlier request began, and those of this one after
+it. -/
 def sceneOf (all : Array Kept) (colors : Array (String × UInt32)) (divisions : Nat)
-    (have_ : Array (UInt64 × UInt64)) (whole : Bool) : BaseIO (Except String Scene) := do
+    (have_ : Array (UInt64 × UInt64)) (whole : Bool) (under : IO.Ref Drawings) :
+    BaseIO (Except String Scene) := do
   if let some x := all.find? (!nameOk ·.name) then
     return .error s!"a name of a body has {x.name.utf8ByteSize} bytes or holds a character that is \
       not shown"
@@ -114,8 +128,15 @@ def sceneOf (all : Array Kept) (colors : Array (String × UInt32)) (divisions : 
   let mut bodies := Array.emptyWithCapacity all.size
   let mut parts : Array Scene := #[]
   let wanted (x : Kept) : Bool := x.key == Scene.noKey || !known.contains x.key
-  let drawings := all.map fun x =>
-    if wanted x then some (Task.spawn fun _ => bodyScene x divisions) else none
+  let begun := match ← under.get with
+    | some (d, ts) => if d == divisions then ts else #[]
+    | none => #[]
+  let drawings := all.mapIdx fun i x =>
+    if !wanted x then none else
+    match begun[i]?.join with
+    | some t => some t
+    | none => some (Task.spawn fun _ => bodyScene x divisions)
+  under.set (some (divisions, drawings))
   unless whole do waitFor (drawings.filterMap id)
   for h : i in [0:all.size] do
     let x := all[i]
@@ -143,14 +164,16 @@ def sceneOf (all : Array Kept) (colors : Array (String × UInt32)) (divisions : 
   return .ok <| Scene.join bodies parts
     "Each body is drawn by itself, and every part is labeled approximate."
 where
-  /-- Waits until all of `ts` have finished, or one of them and `patience` milliseconds are over. -/
+  /-- Waits until all of `ts` have finished, until one of them has and `patience` milliseconds are
+  over, or until `pollMs` are. -/
   waitFor (ts : Array (Task (Except String Scene))) : BaseIO Unit := do
     let began ← IO.monoMsNow
-    -- (a day at most; the worker's own time limit is far below)
-    for _ in [0:43200000] do
+    -- (each round takes 2 ms or more)
+    for _ in [0:pollMs] do
       let done ← ts.filterM fun t => IO.hasFinished t
       if done.size == ts.size then return
-      if !done.isEmpty && (← IO.monoMsNow) - began > patience then return
+      let ms := (← IO.monoMsNow) - began
+      if ms ≥ pollMs || !done.isEmpty && ms > patience then return
       IO.sleep 2
 
 /-- The bodies that the last request evaluated, with all that they came from. -/
@@ -159,41 +182,69 @@ private structure Last where
   env : Environment
   /-- The definition. -/
   decl : Name
+  /-- What the definition gives. -/
+  part : Task (Except String (Res Bodies))
   /-- Its bodies, or why there are none. -/
-  value : Except String (Array Kept)
+  value : Task (Except String (Array Kept))
+  /-- The drawings under way. -/
+  under : IO.Ref Drawings
 
 /-- The bodies of the last request, for the next one about the same part. As for the boundary of a
 single solid, the reference belongs to the process. -/
 private initialize last : IO.Ref (Option Last) ← IO.mkRef none
 
-/-- The bodies of the part of the record `r`, from the last request or evaluated now. -/
-def bodiesOf (env : Environment) (opts : Options) (r : Record) :
-    BaseIO (Except String (Array Kept)) := do
+/-- The evaluation of the part of the record `r`, from the last request or begun now. -/
+private def begun (env : Environment) (opts : Options) (r : Record) : BaseIO Last := do
   if let some k ← last.get then
-    if opts == {} && k.decl == r.decl && sameEnv k.env env then return k.value
+    if opts == {} && k.decl == r.decl && sameEnv k.env env then return k
   -- (the bodies before are not needed while these are computed)
   last.set none
-  let value := (evalBodies env opts r.decl r.result fun
+  let part := Task.spawn (prio := .dedicated) fun _ => evalBodies env opts r.decl r.result id
+  let value := part.map (prio := .dedicated) fun p => do
+    match ← p with
     | .error why => .error (match why.feature with
         | some f => s!"in the feature {f}: {why}"
         | none => toString why)
-    | .ok b => .ok (b.list.toArray.map keep)).bind id
-  if opts == {} then last.set (some { env, decl := r.decl, value })
-  return value
+    | .ok b => .ok (b.list.toArray.map keep)
+  let k : Last := { env, decl := r.decl, part, value, under := ← IO.mkRef none }
+  if opts == {} then last.set (some k)
+  return k
+
+/-- The bodies of the part of the record `r`, from the last request or evaluated now. -/
+def bodiesOf (env : Environment) (opts : Options) (r : Record) :
+    BaseIO (Except String (Array Kept)) := do
+  IO.wait (← begun env opts r).value
+
+/-- What the definition of the record `r` gives, when the last request for a scene or a picture was
+about it and has evaluated it. The boundaries that the bodies have by now are in it. -/
+def evaluated? (env : Environment) (opts : Options) (r : Record) :
+    BaseIO (Option (Except String (Res Bodies))) := do
+  let some k ← last.get | return none
+  unless opts == {} && k.decl == r.decl && sameEnv k.env env do return none
+  if ← IO.hasFinished k.part then return some k.part.get else return none
 
 /-- The scene of the solid or of the part `decl` (`CadView.Cad.View.shapeOf`, `sceneOf`), or why
 there is none. `have_` are the keys of the bodies whose geometry the view has, and `whole` asks for
-all bodies at once; a single solid has no use for either. -/
+all bodies at once; a single solid has no use for either. Without `whole` the answer for a part of
+several bodies comes in about a second (`pollMs`), and it is `Scene.workingText` while its bodies
+are not known. -/
 def scene (env : Environment) (opts : Options) (decl : Name) (divisions : Nat)
     (have_ : Array (UInt64 × UInt64)) (whole : Bool) : BaseIO (Except String ByteArray) := do
   let (within, r) ← match ← View.shapeOf env opts decl with
     | .error e => return .error e
     | .ok x => pure x
   if !r.bodies then return ← View.scene env opts decl divisions
-  let all ← match ← bodiesOf within opts r with
+  let k ← begun within opts r
+  unless whole do
+    let began ← IO.monoMsNow
+    for _ in [0:pollMs] do
+      if (← IO.hasFinished k.value) || (← IO.monoMsNow) - began ≥ pollMs then break
+      IO.sleep 2
+    unless ← IO.hasFinished k.value do return .error Scene.workingText
+  let all ← match ← IO.wait k.value with
     | .error e => return .error e
     | .ok all => pure all
-  let s ← sceneOf all r.colors divisions have_ whole
+  let s ← sceneOf all r.colors divisions have_ whole k.under
   return do
     let s ← s
     (Scene.encodeChecked s).mapError fun e => s!"the scene of this part is not written: {e.text}"

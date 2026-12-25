@@ -1153,8 +1153,10 @@ def table : Array Op := #[
     args := #[plain "axis", { param := "degrees", field := "degrees", named := true }] },
   { id := "hole", title := "Hole", icon := "feature-hole", group := .detail
     help := "Round holes at the points of a sketch, or at places on a flat face"
-    decl := "LeanKernel.Solid.drilledBy", shape := .changes, stem := "hole"
-    others := #[⟨"LeanKernel.Solid.drilledOn", #[("at", #["typed"])], ""⟩]
+    decl := "LeanKernel.Solid.drilledBy", several := "LeanKernel.Bodies.drilledBy"
+    shape := .changes, stem := "hole"
+    others := #[⟨"LeanKernel.Solid.drilledOn", #[("at", #["typed"])],
+      "LeanKernel.Bodies.drilledOn"⟩]
     fields := #[inputField,
       { id := "at", label := "Places", default? := some (.chosen "sketch")
         kind := .choice #[⟨"sketch", "The points of a sketch", ""⟩,
@@ -1182,7 +1184,9 @@ def table : Array Op := #[
         check := .positive, when? := some ("head", #["sink"])
         note := "In degrees, from side to side. 60, 90 and 120 are exact" },
       { id := "flip", label := "To the other side of the sketch", kind := .check
-        default? := some (.flag false), when? := some ("at", #["sketch"]) }, bodiesField]
+        default? := some (.flag false), when? := some ("at", #["sketch"]) },
+      { bodiesField with
+        note := "For a part of several bodies: those that change. None picked: all" }]
     args := #[{ param := "plan", field := "sketch", when? := some ("at", #["sketch"]) },
       { param := "face", field := "face", when? := some ("at", #["typed"]) },
       { param := "places", field := "places", when? := some ("at", #["typed"]) }] ++ holeArgs ++
@@ -1300,7 +1304,8 @@ def table : Array Op := #[
   { id := "setback", title := "Set Back Faces", icon := "feature-setback", group := .detail
     help := "Moves faces into the part, such as the cut faces of a split: a gap between its bodies"
     decl := "LeanKernel.Solid.setback", several := "LeanKernel.Bodies.setback", shape := .changes
-    others := #[{ decl := "LeanKernel.Solid.setbackOn", when_ := #[("which", #["picked", "both"])] }]
+    others := #[{ decl := "LeanKernel.Solid.setbackOn"
+                  when_ := #[("which", #["picked", "both"])] }]
     stem := "setback"
     fields := #[inputField,
       { id := "which", label := "Faces", default? := some (.chosen "made")
@@ -1621,6 +1626,8 @@ def read (o : Op) (texts : Array (String × String)) (isNumber : String → Bool
         -- (a term in the place of a choice does not say which other values there are)
         if choices.contains id then
           throw s!"has no form: {((field? id).elim id (·.label)).toLower} is code of its own"
+        if (field? id).any (·.kind matches .makers) then
+          throw "has no form: its features are given by code"
         let asWord := (field? id).any (·.kind.hasWords)
         values := values.push (id, .text (if asWord then s!"({t})" else t))
         terms := terms.push id

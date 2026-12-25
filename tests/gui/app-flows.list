@@ -32,6 +32,7 @@ cad-form
 cad-preview
 cad-ring
 cad-bodies
+cad-progress
 cad-print
 cad-controller
 cad-sketch
@@ -47,6 +48,7 @@ cad-suppress
 cad-sketch-cube
 cad-cube
 cad-six
+cad-overlap
 cad-bracket
 cad-dressed
 cad-hollow

@@ -840,8 +840,8 @@ def File.splits (f : File) : List String :=
     guard (← gives? f.env n).several
     return lastPart n
 
-/-- True when the function `c` takes whole names of features or of bodies: a new body has the name of
-its feature. -/
+/-- True when the function `c` takes whole names of features or of bodies: a new body has the name
+of its feature. -/
 def takesNames (c : Name) : Bool :=
   (`LeanKernel.Bodies).isPrefixOf c ||
     [`LeanKernel.Solid.setback, `LeanKernel.Solid.setbackOn].contains c
@@ -1275,9 +1275,11 @@ def floatsText (n : Name) : String :=
   s!"{lastPart n} is approximate: it is computed in floating point, and its edges and faces cannot \
     be changed. Change those of the solids in it before they are put together"
 
-/-- `m` with the function for the kind of its input: `Bodies.split` for a part of several bodies. -/
+/-- `m` with the function for the kind of its input: `Bodies.split` for a part of several bodies. Of
+bodies that are picked, each is changed as a solid. -/
 def Make.settled (env : Environment) (m : Make) : Make :=
-  if m.method && !m.several.isEmpty && (gives? env m.input.toName).any (·.several) then
+  if m.method && !m.several.isEmpty && m.bodies.isEmpty &&
+      (gives? env m.input.toName).any (·.several) then
     { m with decl := m.several } else m
 
 /-- Refuses a request that does not hang together, an operation on another kind of part than its

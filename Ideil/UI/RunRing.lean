@@ -79,13 +79,19 @@ def ringPress (s : State) (which : Ring.Which) (x y : Int) (t : Nat) : Ring.Open
     ({ which, title, slots, press := (x, y), pressMs := t }, "")
 
 /-- `s` with the entities under the pointer selected in the sketch shown, unless one of them is
-already or a tool is in use: a ring is about what it was pressed on. -/
+already or a tool is in use: a ring is about what it was pressed on. A constraint whose row or
+number is under the pointer is selected itself. -/
 def ringSelect (s : State) : State :=
   s.modifyDoc fun d =>
     let k := d.cad.sketch
+    if let (some r, .select) := (k.ruleAt?, k.tool) then
+      let k := { k with rule? := some r, picked := #[], note := "" }
+      { d with cad := { d.cad with sketch := k } }
+    else
     if k.data?.isNone || k.tool != .select || k.pointed.isEmpty ||
         k.pointed.any k.picked.contains then d else
-    { d with cad := { d.cad with sketch := { k with picked := k.pointed, note := "" } } }
+    { d with cad := { d.cad with sketch :=
+      { k with picked := k.pointed, rule? := none, note := "" } } }
 
 /-- The state with the gesture `o`; the status shows the full name of a marked command whose name
 is cut in the hub, and why a marked command can do nothing. -/

@@ -23,7 +23,10 @@ one inside the other or apart.
 
 Outlines can lie in one another (`Sketch.regions`): an outline in no other one, or in an even number
 of others, bounds a region, and the outlines directly in it are its holes. Several regions are
-allowed.
+allowed. The solid over them has the name of the outline in the name of each face, `plate.b1.top`,
+and an outline is called by its first edge (`Sketch.Chain.tag`): another outline never takes that
+name over when outlines move, change their order or go. The solid over one region has no such name
+in it, `plate.top`, with holes or without.
 
 A profile whose coordinates are written with more independent square roots than the solver's budget
 allows an exact check to read is refused as too large before any of this is computed; leancad's
@@ -36,6 +39,7 @@ operations themselves are not bounded by the budget.
 * `Sketch.regions`: closed chains as regions with holes.
 * `Sketch.Solution.outline`: the profile of a sketch with one outline and no more.
 * `Sketch.Chain.passesLeft`: whether a chain reaches past the `y` axis.
+* `Sketch.Chain.tag`: the name of an outline in the names of the faces over it.
 * `Sketch.Solution.extrude`: the solid over the regions.
 -/
 
@@ -375,10 +379,34 @@ def Chain.polygon? (o : Chain) : Option (List P2) :=
     some (o.start :: o.legs.dropLast.map Leg.stop)
   else none
 
-/-- What `make` gives for the outline of each region, less what it gives for the holes. -/
-def solidOf (l : List Region) (make : Chain → Res Solid) : Res Solid := do
+/-- The name of the outline `o` in the names of its faces, where the outlines `all` make several
+regions: that of its first edge, in the order in which the sketch has them. So it comes from the
+sketch and neither from the place of the outline nor from the number of the others. A name of digits
+alone gets `line` before it, since a number there is that of a copy. When the first edge has no name
+or another outline has an edge of that name, the name ends in the mark by which leancad picks no
+face (`LeanKernel.Solid.shared`). -/
+def Chain.tag (s : Sketch) (all : List Chain) (o : Chain) : String :=
+  let told := fun (o : Chain) =>
+    (o.names s).map fun n => if n.all Char.isDigit then "line" ++ n else n
+  let name := (told o).headD ""
+  let nameless := o.entities.head?.all fun i => ((s.entity? i).map Entity.name).getD "" |>.isEmpty
+  if nameless || all.any fun o' => o'.entities != o.entities && (told o').contains name then
+    name ++ Solid.shared
+  else name
+
+/-- What `make` gives for the outline of each region, less what it gives for the holes, and of that
+the part `part`. When there are several regions, the faces over each outline have its name
+(`Chain.tag`) before their own, `b1.top`, and those of a hole that and the word: `b1.hole.b2`. So
+an edge over an outline is never taken for one of the hole that the outline has become. -/
+def solidOf (s : Sketch) (l : List Region) (make : Chain → Res Solid)
+    (part : Solid → Solid := id) : Res Solid := do
+  if let [r] := l then
+    return part (Solid.cuts (← make r.outer) (← r.holes.mapM make))
+  let all := l.flatMap fun r => r.outer :: r.holes
   return Solid.unions (← l.mapM fun r => do
-    return Solid.cuts (← make r.outer) (← r.holes.mapM make))
+    let outer := (part (← make r.outer)).tagged (r.outer.tag s all)
+    return Solid.cuts outer (← r.holes.mapM fun o =>
+      return ((← make o).tagged "hole").tagged (o.tag s all)))
 
 /-- The regions of a solved sketch as a solid between the heights `lo` and `hi`, given in either
 order: over each outline `LeanKernel.Solid.extruded` for a polygon and
@@ -393,7 +421,7 @@ def Solution.extrude (sol : Solution) (lo hi : Surd) : Except Refusal Solid := d
   if (hi - lo).isZero then
     throw (Chain.refuse s!"an extrusion of no height: from {lo} to {hi}")
   let (lo, hi) := if (hi - lo).sign < 0 then (hi, lo) else (lo, hi)
-  let made := solidOf (regions (← sol.outlines)) fun o =>
+  let made := solidOf sol.sketch (regions (← sol.outlines)) fun o =>
     let names := o.names sol.sketch
     .ok <| match o.polygon? with
       | some pts => Solid.extruded pts lo hi names
