@@ -163,8 +163,10 @@ def shape (m : Make) : String :=
 
 /-- The definitions of the feature `t` by the operation `o` with its choices, each with its call at
 the end of the text. The writer has Lean check each one, which takes nearly all of the time here, so
-there is one of each `shape`. -/
+there is one of each `shape`, and the file is taken apart once. -/
 def bodies (known : Command.State) (o : Ideil.Core.Cad.Op) : IO (Array String) := do
+  let .ok f ← Write.fileOf known.env {} known.infoState.trees.toArray
+    | throw (IO.userError "the features above are not read")
   let mut out := #[]
   let mut made : Array String := #[]
   for vs in variants o do
@@ -176,7 +178,9 @@ def bodies (known : Command.State) (o : Ideil.Core.Cad.Op) : IO (Array String) :
         let .ok (m : Make) := o.make vs | continue
         if made.contains (shape m) then continue
         made := made.push (shape m)
-        let .ok text ← written known before (.insert m "t" "" .none) | continue
+        let .ok (m : Write.Make) := fromJson? (toJson m) | continue
+        let .ok a ← ((Write.insert m "t" "" .none).run f).run | continue
+        let text := Write.applied before a.edits 0 before.utf8ByteSize
         -- (a new part is shown at once; the call has to be the last of the text)
         let text := (text.splitOn "\n#cad").headD text
         if !out.contains text then out := out.push text
