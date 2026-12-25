@@ -117,6 +117,8 @@ tag := "api-Ideil.UI.State.Access-defs"
 
 {apiDecl Ideil.UI.State.selection?}
 
+{apiDecl Ideil.UI.State.wholeSelection}
+
 {apiDecl Ideil.UI.State.gutterWidth}
 
 {apiDecl Ideil.UI.State.textLeft}

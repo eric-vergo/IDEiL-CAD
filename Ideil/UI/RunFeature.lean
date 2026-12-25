@@ -137,13 +137,16 @@ def featureEdits (s : State) (src : System.FilePath) (sid n serial : Nat) (es : 
     unless es.version == p.version && p.srcGen == some w.gen && w.gen == (tab.uid, tab.editGen) do
       return stop RunCad.changeDroppedText
     if let some why := Cad.editsRefusal? tab.buf.lines es.edits then return stop why
-    let s := s.featureEnd src serial (.ok es)
-    if w.use == .keep then return (s, #[.redraw])
+    if w.use == .keep then return (s.featureEnd src serial (.ok es), #[.redraw])
     let said := if es.note.isEmpty then es.title else s!"{es.title}. {es.note}"
+    let s := s.featureEnd src serial (.ok es)
     if es.edits.isEmpty then return s.say said
     let first := (w.edit matches .insert ..) && tab.fold.rows.size == 1
-    let (s, c) := s.writeSource src <| es.edits.map fun e =>
+    let r := s.tryWriteSource src <| es.edits.map fun e =>
       { start := e.start, stop := e.stop, newText := e.newText }
+    let (s, c) ← match r with
+      | .ok r => pure r
+      | .error why => return stop why
     -- the picture follows a new feature, and the one that it ended at under its new name
     let shown := ((s.paneOf? src).bind (·.parts.upTo?)).map toString
     let follows := match w.edit with

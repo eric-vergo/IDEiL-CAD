@@ -131,7 +131,7 @@ def at_ (kind : MouseKind) (p : Nat × Nat) (button : MouseButton := .left) : Mo
 
 /-- The checks of the dispatcher over the open view `s`. -/
 def layers (check : Check) (s : State) : IO Unit := do
-  let some r := RunCad.picturePt? (layout s) (RunCad.deviceRows s.cur.cad)
+  let some r := RunCad.picturePt? (layout s) s.cur.cad
     | check "cad input: the view has a picture" false ""
   let mid := (r.x + r.w / 2, r.y + r.h / 2)
   let out := (0, 0)

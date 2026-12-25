@@ -244,12 +244,13 @@ private def drawEditorLine (scr : Screen) (s : State) (l : Layout) (fr : EditorF
   -- the code-action mark on the cursor line wins over an info marker (`I`, e.g.
   -- `Try this:`); errors and warnings keep the cell
   let bulb := s.lightbulbLine? == some line
-  let strong := diags.any (·.severity != .info)
+  let marks := s.marksOnLine line
+  let strong := marks.any (·.severity != .info)
   -- with pixel chrome the severity and the lightbulb are codicons drawn by
   -- `PxGutter` over the blank cell
   let pxMarks := s.pxGeom.isSome && l.gutter == (layout s).gutter
-  if h : 0 < diags.size ∧ (strong || !bulb) then
-    let d := diags[0]
+  if h : 0 < marks.size ∧ (strong || !bulb) then
+    let d := marks[0]
     scr := scr.set y (gx + numW + 1)
       { ch := if pxMarks then ' ' else severityMarker d.severity, style :=
         { fg := (th.diag d.severity).fg, bold := true } }
@@ -264,7 +265,8 @@ private def drawEditorLine (scr : Screen) (s : State) (l : Layout) (fr : EditorF
   else if let some g := s.cur.gitHunks.bind (Git.gutterMark · line s.buf.lineCount) then
     -- the git change mark, after the diagnostic and the progress bar
     scr := scr.set y (gx + numW + 1) { ch := g.glyph, style := g.style th }
-  let w := l.text.w
+  -- in the card of a row a line ends inside the border (`State.textCols`)
+  let w := if s.asRows && s.pxGeom.isSome then l.text.w - 3 else l.text.w
   let lineText := s.buf.getLine line
   let right := l.text.x + w
   -- math preview: the line through its display map (the identity without math)
@@ -272,10 +274,8 @@ private def drawEditorLine (scr : Screen) (s : State) (l : Layout) (fr : EditorF
   -- layer 2: the cursor line's background (default in the terminal theme: nothing changes)
   let onCur := line == cur.line && th.currentLineBg != .default
   let base : Style := if onCur then { th.editor with bg := th.currentLineBg } else th.editor
-  -- the cursor line ends between the borders of the card of a row, three cells before the right end
-  let lineW := if s.asRows && s.pxGeom.isSome then w - 3 else w
   if onCur then
-    scr := scr.fill y l.text.x lineW { ch := ' ', style := base }
+    scr := scr.fill y l.text.x w { ch := ' ', style := base }
   -- layers 3-4: lexer spans with the semantic overlay (frame data from `prepareFrame`)
   let spans : Array Ideil.Lang.Lex.Span := (s.cur.hl.spansFor? line).getD #[]
   let mut si := 0
@@ -346,7 +346,7 @@ private def drawEditorLine (scr : Screen) (s : State) (l : Layout) (fr : EditorF
         let cut := n < cells
         let place := if cut then 9 else if prevB && !nextB then 5 else if !prevB && nextB then 9
           else 1
-        let clipW := if cut && w > 1 && m.cells > w then l.text.w - 1 else l.text.w
+        let clipW := if cut && w > 1 && m.cells > w then w - 1 else w
         let clip := some (l.text.x, l.text.y, clipW, l.text.h)
         scr := { scr with formulas := scr.formulas.push (s.texDraw z x y n 1 place clip) }
       | none => scr := drawMathCells scr y x n sp.tex base
@@ -494,15 +494,15 @@ private def drawEditorLine (scr : Screen) (s : State) (l : Layout) (fr : EditorF
   -- In the unfocused group of a split it is drawn for a theme without a line background only, as
   -- VS Code draws it there. A background left at `.default` is resolved to the colour the backend
   -- draws there first: a decoration at `.default` would be painted in the decoration line's colour
-  if s.isGui && line == cur.line && s.selection?.isNone && lineW > 0 &&
+  if s.isGui && line == cur.line && s.selection?.isNone && w > 0 &&
       (!s.drawingOther || th.currentLineBg == .default) then
     let edge := th.fgOr .currentLineBorder (ThemePalette.solidBg th base.bg)
-    scr := { scr with decos := scr.decos ++ #[.hline y l.text.x lineW .top edge,
-      .hline y l.text.x lineW .bottom edge, .vline l.text.x y 1 .left edge,
-      .vline (l.text.x + lineW - 1) y 1 .right edge] }
+    scr := { scr with decos := scr.decos ++ #[.hline y l.text.x w .top edge,
+      .hline y l.text.x w .bottom edge, .vline l.text.x y 1 .left edge,
+      .vline (l.text.x + w - 1) y 1 .right edge] }
   -- the error lens after the text and after the mark of a closed fold (never on a `»` row)
   let lensX := if (s.foldMark? line).isSome then x + 4 else x
-  scr := drawLens scr s line y lensX (right - (w - lineW)) base.bg (w > 1 && m.cells > w) w
+  scr := drawLens scr s line y lensX right base.bg (w > 1 && m.cells > w) w
   if w > 1 && m.cells > w then
     scr := scr.set y (right - 1) { ch := '»', style := mark }
   if w > 1 && s.scrollCol > 0 && len > 0 then
@@ -779,7 +779,8 @@ def drawMarkdown (scr : Screen) (s : State) (l : Layout) (src : System.FilePath)
 solids of the document (the one shown in brackets), then the picture's rows, which the GUI covers
 with the picture and the edges (`images`, `PxCad.ops`) and which say so in the terminal, then three
 rows: the view's label (the word "approximate"), its status, and the CAD worker's words after
-`CAD worker:`, each on a row of its own. -/
+`CAD worker:`, each on a row of its own. The picture of the CAD layout has no toolbar and no row of
+solids, and its rows are shorter (`RunCad.layoutTexts`). -/
 def drawCad (scr : Screen) (s : State) (l : Layout) : Screen := Id.run do
   let th := s.theme
   let a := RunCad.area l
@@ -790,10 +791,10 @@ def drawCad (scr : Screen) (s : State) (l : Layout) : Screen := Id.run do
   let x0 := l.text.x
   let w := l.text.w
   let bg := th.editor.bg
-  for (bx, label, _) in RunCad.buttons do
+  for (bx, label, _) in (if p.inLayout then #[] else RunCad.buttons) do
     if bx + label.length ≤ w then
       scr := scr.putStr a.y (x0 + bx) label { th.accent with bg, bold := true }
-  if a.h ≥ 2 then
+  if a.h ≥ 2 && !p.inLayout then
     scr := scr.putStr (a.y + 1) x0 RunCad.solidsLead { th.dim with bg } w
     for (x, t, i) in RunCad.solidLabels p do
       if x + t.length ≤ w then
@@ -801,13 +802,12 @@ def drawCad (scr : Screen) (s : State) (l : Layout) : Screen := Id.run do
             { th.accent with bg, bold := true }
           else { th.editor with bg }
         scr := scr.putStr (a.y + 1) (x0 + x) t st
-  let extra := RunCad.deviceRows p
-  let pr := RunCad.pictureRect l extra
+  let pr := RunCad.pictureRect l p
   if pr.h > 0 && l.px.isNone then
     let t := "[the picture and the edges are drawn in the GUI window]"
     scr := scr.putStr (pr.y + pr.h / 2) (x0 + (w - min w t.length) / 2) t { th.dim with bg } w
-  if a.h ≥ RunCad.topRows + RunCad.infoRows + extra then
-    let y := a.y + a.h - RunCad.infoRows - extra
+  if a.h ≥ RunCad.topRows p + RunCad.infoRows p then
+    let y := a.y + a.h - RunCad.infoRows p
     let warn := p.outOfDate || p.restricted.isSome
     for ((t, k), i) in (RunCad.infoLines p w).zipIdx do
       let st := if k == 1 then
@@ -827,7 +827,11 @@ private def drawRowHeader (scr : Screen) (s : State) (l : Layout) (r line k : Na
   let x := l.gutter.x
   let w := l.text.x + l.text.w - x
   let th := s.theme
-  let base := if v.selected then { th.editor with bg := th.selection.bg } else th.editor
+  -- a row of the selection has its background, and the row of the caret a weaker one
+  let base := if v.inSelection then { th.editor with bg := th.selection.bg, reverse :=
+      th.selection.reverse }
+    else if v.selected then { th.editor with bg := th.bgOr .inactiveSelectionBg th.selection.bg }
+    else th.editor
   let mut scr := scr.fill y x w { ch := ' ', style := base }
   let dim := { base with fg := th.dim.fg }
   let head := s.cur.fold.headerRows
@@ -845,6 +849,7 @@ private def drawRowHeader (scr : Screen) (s : State) (l : Layout) (r line k : Na
     (if v.warnings > 0 then #[(s!"W{v.warnings}", { base with fg := (th.diag .warning).fg })]
       else #[]) ++
     (if v.hasSorry then #[("sorry", { base with fg := (th.diag .warning).fg })] else #[]) ++
+    (if v.check.isEmpty then #[] else #[(v.check, dim)]) ++
     (if v.ticked then #[("✓✓", { base with fg := (Chrome.markStyle th .proved).fg })] else #[]) ++
     (if hd.state.isEmpty then #[] else #[(hd.state, tone)])
   let mut right := x + w - min w 1

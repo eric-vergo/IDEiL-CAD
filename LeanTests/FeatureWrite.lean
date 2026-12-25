@@ -232,6 +232,7 @@ def run (check : Check) : IO Unit := do
   bad "outside a line" #[⟨⟨1, 1⟩, ⟨1, 9⟩, "", "b"⟩]
   bad "backwards" #[⟨⟨0, 5⟩, ⟨0, 4⟩, "", "b"⟩]
   bad "one over another" #[⟨⟨0, 0⟩, ⟨0, 3⟩, "def", "a"⟩, ⟨⟨0, 2⟩, ⟨0, 3⟩, "f", "b"⟩]
+  bad "two insertions at one place" #[⟨⟨1, 1⟩, ⟨1, 1⟩, "", "a"⟩, ⟨⟨1, 1⟩, ⟨1, 1⟩, "", "b"⟩]
   check "features: the text after the edits"
     (applyEdits lines #[⟨⟨0, 4⟩, ⟨0, 5⟩, "é", "b\nc"⟩, ⟨⟨1, 0⟩, ⟨1, 1⟩, "x", ""⟩] ==
       "def b\nc := 1\n") ""

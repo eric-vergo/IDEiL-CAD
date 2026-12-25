@@ -223,10 +223,26 @@ def writeRecoveryLater (p : System.FilePath) (d : EditorDoc) (head : Backup := {
 
 /-- The copies of earlier sessions that the user was told about or loaded (`openMessage`, File ▸
 Restore from Recovery Copy): a save of their file removes them (`dropRecoveryOf`). A copy that the
-command did not load, because the tab would lose unsaved changes (`State.restoreLoses`), is not one
-of them. No other copy of another instance is removed by a save, so a copy that an instance which
-ended left of a file that this one saves stays for the next start, which offers it. -/
+command read and the tab did not take, for example because it would lose unsaved changes
+(`State.restoreLoses`), is not one of them (`noteTakenCopy`). No other copy of another instance is
+removed by a save, so a copy that an instance which ended left of a file that this one saves stays
+for the next start, which offers it. -/
 initialize toldCopies : IO.Ref (Array System.FilePath) ← IO.mkRef #[]
+
+/-- The copy that Restore from Recovery Copy read last, with the file it is of. It becomes one of
+`toldCopies` when the tab has its text (`noteTakenCopy`). -/
+initialize readCopyOf : IO.Ref (Option (System.FilePath × System.FilePath)) ← IO.mkRef none
+
+/-- After the event `e` with the text of a recovery copy: when the tab has that text now
+(`State.holdsCopy`), a save of the file can remove the copy (`toldCopies`). When the tab did not
+take it, for whatever reason, the copy stays. -/
+def noteTakenCopy (st : State) (e : Event) : IO Unit := do
+  let .app (.recoveryImage p b) := e | return
+  let some (file, copy) ← readCopyOf.get | return
+  if file != p then return
+  readCopyOf.set none
+  if st.holdsCopy p b then
+    toldCopies.modify fun cs => if cs.contains copy then cs else cs.push copy
 
 /-- After `p` was saved, its recovery copy is removed: this instance's copy of it, and each copy
 of an earlier session of that file that the user was told about or loaded (`toldCopies`). The

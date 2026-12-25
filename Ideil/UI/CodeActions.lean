@@ -225,7 +225,9 @@ def applyCodeAction (s : State) (i : Nat) : State × Array Cmd :=
       if ca.edits.isEmpty then s.say CodeActions.noneMessage else
       let s := s.modifyDoc fun d => { d with undo := d.undo.breakGroup }
       let stop := CodeActions.endOfFirstEdit? ca.edits
-      let (s, cs) := s.editRanges ca.edits stop
+      match s.tryRanges ca.edits stop with
+      | .error why => s.say s!"Not applied: {ca.title}: {why}"
+      | .ok (s, cs) =>
       let s := s.modifyDoc fun d => { d with undo := d.undo.breakGroup, codeActions := none }
       (s.withMessage s!"Applied: {ca.title}", cs)
 

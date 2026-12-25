@@ -37,7 +37,8 @@ structure Bodies where
 structure Cutter where
   solidFor : Option Box → Res Solid
 instance : Coe Solid Cutter := ⟨fun s => ⟨fun _ => .ok s⟩⟩
-def Bodies.on (b : Bodies) (_t : String) (_change : Solid → Res Solid) : Res Bodies := .ok b
+def Bodies.on (b : Bodies) (t : String) (change : Solid → Res Solid) : Res Bodies :=
+  if t.isEmpty then (change (.ball (vec 0 0 0) 1)).map fun _ => b else .ok b
 def Bodies.split (b : Bodies) (tool : Cutter) (only : List String := []) : Res Bodies :=
   if only.isEmpty then .ok ⟨b.list ++ (tool.solidFor none).toOption.toList.map ((\"\", ·))⟩ else .ok b
 namespace Solid
@@ -208,8 +209,11 @@ def block1 : Res Solid := .ok (block (vec 0 0 0) (vec 4 2 1))
   refuses env "a text without a command" "" (.insert (block "vec 0 0 0" "vec 1 1 1") "" "" .one)
     "no command"
   let word := if env.contains `LeanKernel.feature then "feature " else ""
-  let new (name input : String) := s!"\n\ndef {name} : Res Solid := {word}do return (← {input}) ∪ \
-    cylinder (vec 0 0 0) (vec 4 2 1) (1 / 2)"
+  let new (name input : String) :=
+    let value := s!"{word}do return (← {input}) ∪ cylinder (vec 0 0 0) (vec 4 2 1) (1 / 2)"
+    let head := s!"def {name} : Res Solid :="
+    let gap := if head.length + 1 + value.length ≤ 100 then " " else "\n  "
+    s!"\n\n{head}{gap}{value}"
   let cyl := fun input => cylinder "vec 0 0 0" "vec 4 2 1" "1 / 2" "∪" input
   gives env "a feature at the end" part (.insert (cyl "drilled") "" "" .one)
     (put (put part "(1 / 4)" ("(1 / 4)" ++ new "cylinder1" "drilled")) "#cad drilled"
@@ -363,7 +367,7 @@ def eased2 : Res Bodies := feature do
     (put two " (only := [\"halves.inside\"])" "")
   let on : Make :=
     { split with op := "on", decl := "LeanKernel.Bodies.on", input := "core2"
-                 args := #[arg "_t" "\"a\"", arg "_change" "fun s => .ok (·)"] }
+                 args := #[arg "t" "\"a\"", arg "change" "fun s => .ok (·)"] }
   refuses env "a dot of a function" two (.change "eased2" on) "of its own"
   refuses env "a solid joined to several bodies" two (.insert
     (cylinder "vec 0 0 0" "vec 1 0 0" "1" "∪" "halves") "" "" .none) "has several bodies"
@@ -377,6 +381,93 @@ def eased2 : Res Bodies := feature do
   unless featuresIn "core" "top.outside.core.inside" == [12] && featuresIn "top" "cube.top" == [] &&
       featuresIn "hole" "hole.3.wall" == [0] && featuresIn "base" "base" == [] do
     throwError "features in the names of faces and bodies"
+
+/-! ### What the rest of the file means -/
+
+/-- The edits `es` of `src`, said to do `aim`, are refused with a sentence that has `part` in it. -/
+def differs (env : Environment) (what src : String) (es : Array Ed) (aim : Aim) (part : String) :
+    CommandElabM Unit := do
+  let st ← process env src
+  let f ← IO.ofExcept (← fileOf st.env {} st.infoState.trees.toArray)
+  match ← ((meansTheSame es aim).run f).run with
+  | .ok _ => throwError "{what}: not refused"
+  | .error why => unless (why.splitOn part).length > 1 do throwError "{what}: {why}\nfor\n{part}"
+
+run_cmd do
+  let env ← wordsEnv
+  let base := "def base : Res Solid := .ok (block (vec 0 0 0) (vec 4 2 1))\n"
+  -- a name that Lean records as a local one
+  let mutual_ (outer : String) := "open LeanKernel Solid\n" ++ outer ++ "namespace N\nmutual\n" ++ base ++
+    "def drilled : Res Solid := do return (← base) \\ ball (vec 0 0 0) 1\nend\nend N\n"
+  refuses env "a use inside a mutual block, with another meaning"
+    (mutual_ "def base : Res Solid := .ok (ball (vec 0 0 0) 1)\n") (.rename "N.base" "plate")
+    "drilled would mean something else"
+  refuses env "a use inside a mutual block, with none" (mutual_ "") (.rename "N.base" "plate")
+    "Unknown identifier"
+  -- names that Lean makes of the name, or reads twice
+  refuses env "a field with the name of its value" ("open LeanKernel Solid\n" ++ base ++
+    "structure Pair where\n  base : Res Solid\ndef p : Pair := { base }\n") (.rename "base" "plate")
+    "would not accept p (line 5)"
+  refuses env "a definition inside the feature" ("open LeanKernel Solid\ndef base : Res Solid := go\n\
+    where go := .ok (ball (vec 0 0 0) 1)\ndef z := base.go\n") (.rename "base" "plate") "z (line 4)"
+  -- the input has the name of a bound variable
+  let bound (x : String) := "open LeanKernel Solid\ndef two : Res Bodies := .ok ⟨[]⟩\n\
+    def base : Solid := block (vec 0 0 0) (vec 4 2 1)\ndef m : Solid := base \\ ball (vec 0 0 0) 1\n\
+    def e : Res Bodies := feature do (← two).on \"two.inside\" fun " ++ x ++ " => .ok (" ++ x ++
+    " ∪ m)\n"
+  refuses env "a deleted feature under a variable with the name of its input" (bound "base")
+    (.delete "m" true) "e would mean something else"
+  gives env "a deleted feature under a variable" (bound "s") (.delete "m" true)
+    (put (put (bound "s") "def m : Solid := base \\ ball (vec 0 0 0) 1\n" "") "∪ m" "∪ base")
+  -- an argument that goes back to its default
+  let slab (call : String) := "open LeanKernel Solid\nnamespace LeanKernel.Solid\n\
+    def bar (_lo : Surd := 0) (_hi : Surd := 1) : Solid := ball (vec 0 0 0) 1\n\
+    end LeanKernel.Solid\ndef s : Res Solid := .ok (" ++ call ++ ")\n"
+  let toDefault := op "bar" #[arg "_lo" "0" true true, arg "_hi" "3"]
+  gives env "a default in front of another argument" (slab "bar (_lo := 5) 3") (.change "s" toDefault)
+    (slab "bar (_lo := 0) 3")
+  gives env "a default behind the others" (slab "bar 3 (_hi := 5)")
+    (.change "s" (op "bar" #[arg "_lo" "3", arg "_hi" "1" true true])) (slab "bar 3")
+  let text := slab "bar (_lo := 5) 3"
+  let k := ((text.splitOn " (_lo := 5)").headD "").utf8ByteSize
+  let aim := Aim.changed `s toDefault #[(`_lo, true)] false #[]
+  differs env "an argument that moves to another parameter" text #[⟨k, k + 11, ""⟩] aim
+    "s would mean something else"
+  -- a value that means a local name
+  refuses env "a value with the name of a local value" "open LeanKernel Solid\ndef r : Surd := 9
+def s : Res Solid := do\n  let r : Surd := 2\n  return ball (vec 0 0 0) (r + 1)\n"
+    (.change "s" (op "ball" #[arg "c" "vec 0 0 0", arg "r" "r"])) "r is a value of its own"
+  -- edits that do other things than they say
+  let two := "open LeanKernel Solid\n" ++ base ++ "def x : Surd := 1\ndef y : Surd := x\n#cad base\n"
+  let at_ (t : String) : Nat := ((two.splitOn t).headD "").utf8ByteSize
+  let off := Aim.changed `base (block "vec 0 0 0" "vec 4 2 1") #[] false #[]
+  for (what, e, part) in [("another value", (⟨at_ "1\ndef y", at_ "\ndef y", "2"⟩ : Ed), "x would mean"),
+      ("another type", ⟨at_ "Surd := x", at_ " := x", "P3"⟩, "y (line 4)"),
+      ("one more", ⟨at_ "def y", at_ "def y", "def w := 1\n"⟩, "a definition w more"),
+      ("one less", ⟨at_ "def y", at_ "#cad", ""⟩, "y would not be in the file"),
+      ("an argument that was not asked for", ⟨at_ "4 2 1", at_ " 2 1", "5"⟩, "base would mean")] do
+    differs env what two #[e] off part
+  -- a file that begins with a definition
+  let whole := "import CadView\ndef base : LeanKernel.Res LeanKernel.Solid :=\n  \
+    .ok (.ball (LeanKernel.vec 0 0 0) 1)\n#cad base\n\ndef same := base\n"
+  gives env "a name in the first command" whole (.rename "base" "plate") (put whole "base" "plate")
+  -- what still has the old name is said
+  match ← act env ("open LeanKernel Solid\n" ++ base ++ "-- of base, not of database\n\
+      /-- See `base`. -/\ndef z := base\n") (.rename "base" "plate") with
+  | .error why => throwError why
+  | .ok (_, a) => unless a.note == "A comment at line 3, 4 still has the old name" do throwError a.note
+  -- a proof that takes too long is left out, and that is said
+  let slow := "open LeanKernel Solid\n" ++ base ++
+    "theorem t : base = base := by\n  run_tac IO.sleep 1500\n  rfl\n"
+  let st ← process env slow
+  let f ← IO.ofExcept (← fileOf st.env {} st.infoState.trees.toArray)
+  match ← ((do
+      let a ← rename `base "plate"
+      let some aim := a.aim? | throw "no aim"
+      meansTheSame a.edits aim (patience := 100) : W String).run f).run with
+  | .error why => throwError why
+  | .ok note => unless (note.splitOn "proof of t (line 3) was not tried").length > 1 do
+    throwError "the note: {note}"
 
 /-! ### Random changes -/
 
