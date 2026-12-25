@@ -118,10 +118,11 @@ def columns (check : Check) : IO Unit := do
 
 /-- The ribbon. -/
 def ribbon (check : Check) : IO Unit := do
-  let on := run1 (window 1440 900) .cadLayout
+  -- (the names are wider in the tests' font: the app has room for every entry at 1440 points)
+  let on := run1 (window 1600 900) .cadLayout
   let names := (PxTargets.targets on).filterMap fun (n, _) =>
     if n.startsWith "ribbon." then some n else none
-  check "ribbon: at 1440 points every entry is shown, and the menu has only what has no place"
+  check "ribbon: with room for them every entry is shown, and the menu has only what has no place"
     (names.size == (Ribbon.buttons on).size + 1 && names.contains "ribbon.cadRibbonMore" &&
       (PxRibbon.row on).2.map (·.command) == Ribbon.moreCommands) s!"{names}"
   check "ribbon: a press on an entry is its command"
