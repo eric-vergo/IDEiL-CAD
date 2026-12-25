@@ -29,7 +29,8 @@ Each lies in the plane of its sketch, unless it is given another one.
 * `Sketch.extrudeThrough` carries them through a whole part, both ways, to cut it.
 * `Sketch.extrudeCutter` and `Sketch.revolveCutter` make of its outlines, or of one open chain, what
   bodies are split by (`LeanKernel.Cutter`). `Sketch.Plane.cutter` does so with a plane.
-* `LeanKernel.Solid.drilledBy` drills holes at the points of a sketch.
+* `LeanKernel.Solid.drilledBy` and `LeanKernel.Bodies.drilledBy` drill holes at the points of a
+  sketch.
 
 A sketch with freedom left is taken with the places as they are written (`Sketch.settle`), and the
 solid has a remark that says so (`LeanKernel.Note.remarks`).
@@ -47,7 +48,7 @@ marked so (`LeanKernel.Solid.withMark`).
 * `Sketch.extrudeCutter`, `Sketch.revolveCutter`, `Sketch.Plane.cutter`: the surfaces that split
   bodies.
 * `Sketch.revolveCutters`: the same surface from all six sides.
-* `LeanKernel.Solid.drilledBy`: holes.
+* `LeanKernel.Solid.drilledBy`, `LeanKernel.Bodies.drilledBy`: holes.
 -/
 
 namespace Sketch
@@ -247,15 +248,15 @@ def revolve (s : Sketch) (axis : Axis) (degrees : Sweep := .full) (plane : Plane
   let (sol, remarks) ← s.drawn
   let site ← plane.found
   let b ← toRes (do sol.beside (← sol.outlines) axis site.frame)
-  let whole ← solidOf (regions b.chains) fun o =>
-    match o.polygon? with
+  let l := regions b.chains
+  let make := fun (o : Chain) => match o.polygon? with
     | some pts => .ok (Solid.revolved pts (o.names s))
     | none => Solid.revolvedPath o.start o.legs (o.names s)
-  let whole := (whole.withRemarks remarks).withMark (s.markOn site)
-  let .part a back := degrees | return ← whole.onFrame b.frame
+  let marked := fun (v : Solid) => (v.withRemarks remarks).withMark (s.markOn site)
+  let .part a back := degrees | return ← (marked (← solidOf s l make)).onFrame b.frame
   -- the turn about the axis of the frame goes from the plane of the sketch on, or back to it
   let back := back != b.turned
-  let part := (whole.sectorBy a).withSides
+  let part ← solidOf s l make fun v => ((marked v).sectorBy a).withSides
     [(.plane (vec 0 (-1) 0) 0, [if back then "end" else "start"]),
       (.plane (vec (-a.sin) a.cos 0) 0, [if back then "start" else "end"])]
   if !back then return ← part.onFrame b.frame
@@ -286,7 +287,7 @@ def Solution.cutter (sol : Solution) (l : List Chain) (remarks : List String) (s
         what is not part of it as construction")
     let l := regions l
     return { solidFor := fun b => do
-      return (← solidOf l fun o => (make o).solidFor b).withRemarks remarks }
+      return (← solidOf sol.sketch l fun o => (make o).solidFor b).withRemarks remarks }
 
 /-- What a sketch in the plane `plane` cuts when it is carried straight through all the bodies, both
 ways along the normal. The inside of closed outlines is what they enclose. The inside of an open
@@ -382,3 +383,18 @@ protected def LeanKernel.Solid.drilledBy (s : LeanKernel.Solid) (plan : Sketch)
     LeanKernel.refuse .invalid "the sketch has no place for it: draw a point, or a circle round it"
   let made ← s.drilled site.frame places h flip
   return (made.withRemarks remarks).withMark (plan.markOn site)
+
+/-- `b.drilledBy plan h` is the part `b` with the hole `h` at each place of the sketch `plan`, as
+`Solid.drilledBy` drills them, in each body that a hole meets: of those that `only` names, or of all
+where it names none. A body that no hole meets stays as it is. -/
+protected def LeanKernel.Bodies.drilledBy (b : LeanKernel.Bodies) (plan : Sketch)
+    (h : LeanKernel.Hole) (flip : Bool := false) (only : List String := [])
+    (name : String := by exact LeanKernel.featureName decl_name%) :
+    LeanKernel.Res LeanKernel.Bodies := LeanKernel.Res.asked "drilledBy" "a hole" do
+  let (sol, remarks) ← plan.drawn
+  let site ← plan.plane.found
+  let places := sol.places
+  if places.isEmpty then
+    LeanKernel.refuse .invalid "the sketch has no place for it: draw a point, or a circle round it"
+  let tools ← h.tools site.frame places flip
+  b.cutByEach (tools.map fun t => (t.withRemarks remarks).withMark (plan.markOn site)) only name

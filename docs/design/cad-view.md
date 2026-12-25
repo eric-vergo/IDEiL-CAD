@@ -268,10 +268,18 @@ shown makes a new mesh. A mark on a face comes before the color of its body. Bod
   hidden, selected, and what is to be said about one that is not drawn.
 - **Words.** The name of a part ends with its body (`partName`), and a selection keeps the name of
   the body, so a part is found again only in a body of the same name.
-- **Body by body.** While bodies are coming, the status says how many are drawn, and the view asks
-  for the same scene again. A request names the bodies that the view has (`Scene.held`), so an edit
+- **Body by body.** While bodies are coming, the status and a sign in the picture say how many are
+  drawn and for how long none came (`Pane.drawingText?`), and the view asks for the same scene again
+  (`docs/design/cad-worker.md`, "Body by body"). A finer scene is shown once it has all bodies; until
+  then the coarse one stays. A request names the bodies that the view has (`Scene.held`), so an edit
   of one body sends and decodes only that body. The mesh for the 3D pass is made anew from the
   merged scene.
+- **Stop.** "CAD: Stop Drawing", the button in the sign, and `[Stop]` in the toolbar end the worker.
+  Stop and the bound of the worker leave the same state (`Pane.halted?`): the bodies that are drawn
+  stay, nothing more is computed for the picture, and the status says how many bodies are missing,
+  which, and what helps. The features stay in the list, and edits work. "CAD: Refresh View" asks for
+  the missing bodies alone: the others are those that the view has, by the keys of their recipes. An
+  edit begins anew.
 
 ## The picture
 
@@ -439,6 +447,17 @@ row and the rings take their icons and names from `RingSets.face` and the constr
 `SketchData.fitting`. Over a selection the default third ring is the ring of the right button. The
 camera takes the wheel, the trackpad and its keys over a sketch as over a solid (`Pane.viewBox?`).
 Escape with nothing left to give up does nothing in a sketch; elsewhere it closes the tab.
+
+A constraint is selected by its row in the list or by its number in the picture (`SketchPane.rule?`),
+and then no entity is: Delete takes away that constraint alone. The selection goes by places, so when
+the sketch is read again only what still holds the same name and text stays selected
+(`SketchPane.reading`). The command for a number changes the one selected, or makes the obvious
+dimension of the entities selected (`SketchData.obvious`).
+
+An angle is shown and typed as a person sees it, without a sign. `SketchData.angleSeen?` measures it
+between two segments at their common end, or as the smaller angle of two lines, and `angleMeant` writes
+it with the sign for which the second line stays on its side of the first. An angle without an exact
+cosine and sine (`angleRefused?`) is refused in the field, before anything is written.
 
 The parts of a scene come with it (`Shape.faces`, `Shape.edgeParts`): the names, which are the user's
 text and are made visible-safe, the kind of each surface, and the faces of each edge.
@@ -715,6 +734,8 @@ text it would elaborate (`EngineBridge.guardEmbeddedCad`).
 
 The lane `cadlinks` of `tests/engine/run.sh` (`LeanTests/CadLinks.lean`) asks a worker for the links of
 small documents: a line of sight stands for a click, and the text that the links give is compared.
+- `LeanTests/CadProgress.lean` (stub suite): 27 bodies that come one after the other: the words, Stop,
+  Refresh View, the bound, an edit, and OK in the middle of a preview.
 - `LeanTests/CadPreview.lean` (stub suite): the preview of an operation: typing, a newer value, an older
   answer, refusals, a worker that ends or takes too long, a folder without trust, an edit meanwhile,
   Escape and OK, the workers that run, and what is marked as added and cut away. The flow `cad-preview`

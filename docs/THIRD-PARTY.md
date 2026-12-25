@@ -443,7 +443,7 @@ blueprint site generator. The `leantex` entries in `lake-manifest.json` and
 - `cadview/CadView/Cad/Cast.lean` adapts the pixel sampling, shading and palette
   of `LeanKernel/Draw.lean` under the same Apache 2.0 license. It uses explicit camera
   axes, exposes the depth and surface and omits volume accumulation.
-- Modifications: the pinned revision, `9523a81`, is upstream's `3c0eb98` with these changes:
+- Modifications: the pinned revision, `06c1694`, is upstream's `3c0eb98` with these changes:
   - five compiler warnings removed (two unused bindings named with a leading underscore, an unused
     binding and an unused pattern variable removed, and one reducibility warning turned off for a
     definition that instance search never uses), with no change of behaviour;
@@ -503,7 +503,11 @@ blueprint site generator. The `leantex` entries in `lake-manifest.json` and
     by several tools in one feature too, solids added to such a part, and bodies kept or left out,
   - recipes of revolved and extruded profiles over few surfaces, which makes later steps faster,
   - faces set back from their places, holes drilled into a face, copies in patterns and mirrored,
-  - pipes, threads and smooth outlines as approximate features, each with that mark.
+  - pipes, threads and smooth outlines as approximate features, each with that mark,
+  - bodies of a part that are not shown to be apart named in pairs (`Bodies.overlaps`), a new body
+    that may overlap others, and holes in the bodies that the call names,
+  - rounds beside balls, arcs and between two cones, and the mark of a rounded number carried from
+    a cutter to all bodies of a split.
   The revision also holds new statements and proofs in its `proofs/` package, changes to its
   bench cases, a test script for running leancad's checks locally, `gate.sh`, and its list of
   expected test failures, `known-failures.txt`; IDEiL neither builds nor ships them. The changes are

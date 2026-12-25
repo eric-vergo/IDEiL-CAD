@@ -110,8 +110,8 @@ def make (kind : Kind) (title : String) (items : Array Item) (δ : Float) (joine
     let f ← fileOf kind title body l δ
     if kind == .stl && l.size > 1 then
       return #[{ f with words := f.words.push s!"An STL file has no names and no bodies: a slicer \
-        shows the {l.size} bodies as one object, and prints those that touch as one piece. A 3MF \
-        file, or one file for each body, keeps them apart." }]
+        shows the {l.size} bodies as one object, and prints those that touch or overlap as one \
+        piece. A 3MF file, or one file for each body, keeps them apart." }]
     return #[f]
   l.mapM fun (i, x) => fileOf kind (if i.name.isEmpty then title else i.name) i.name #[(i, x)] δ
 

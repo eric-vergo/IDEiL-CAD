@@ -3,6 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import CadView.Cad.Print
+import CadView.Cad.SeveralStep
 import Ideil.UI.PxTargets
 import LeanTests.CadLayoutUI
 import LeanTests.CadPointer
@@ -15,6 +16,7 @@ Run from `LeanTests/StubUnits.lean` (alone: `IDEIL_TEST_UNITS=LeanTests.CadPrint
 * `surfaces`: a surface with a gap, a triangle the wrong way round, two bodies that touch along an
   edge, and two that pass through each other are refused, each with its place; the volume, the
   pieces, the hollows and the thinnest wall of closed ones are those of the closed form.
+* `overlapping`: of two bodies that overlap, a file holds each in full.
 * `parts`: ordinary solids with holes, rounds and splits become closed surfaces with the volume of
   leancad within what the accuracy allows, and the words state no accuracy that is not known.
 * `finer`: a refused accuracy is followed by finer ones only, as the time allows; the words say
@@ -134,6 +136,39 @@ def parts (check : Check) : IO Unit := do
     (why (make .stl "p" (items.push bad) 0.05 true) == "the body “lid”: it has a gap") ""
   check "print: an accuracy finer than the numbers of the file is refused"
     (!(why (← ofResult (.ok (LeanKernel.Solid.ball (.mk 0 0 0) 900)) 0.0001)).isEmpty) ""
+
+open LeanKernel in
+/-- Two bodies that overlap, a cube and a ball in its corner: each is in a file in full, with its
+own volume, for a printer and in STEP. -/
+def overlapping (check : Check) : IO Unit := do
+  let two := Solid.withBody (.block (vec 0 0 0) (vec 4 4 4)) (.ball (vec 4 4 4) 1) "ball"
+  let some part := two.toOption
+    | check "print: a new body can overlap another" false (repr two).pretty
+  check "print: a new body can overlap another, and that is told"
+    (part.overlaps == [⟨"ball.base", "ball", true⟩]) s!"{repr part.overlaps}"
+  let items := (← Printable.items part 0.02).toOption.getD #[]
+  let volumes := items.filterMap (·.printed.toOption.map (·.facts.volume))
+  check "print: bodies that overlap keep their volumes, 64 and 4/3 π"
+    (volumes.size == 2 && (volumes[0]! - 64).abs < 1e-4 && (volumes[1]! - 4.18879).abs < 0.3)
+    s!"{volumes}"
+  let whole := (make .threeMf "p" items 0.02 true).toOption.bind (·[0]?)
+  let triangles := (items.filterMap (·.printed.toOption)).foldl (· + ·.shell.tris.size) 0
+  check "print: one 3MF file holds all triangles of both"
+    (whole.any fun f => f.body.isEmpty && f.triangles == triangles) ""
+  check "print: and there is one file for each body"
+    (((make .stl "p" items 0.02 false).toOption.map (·.map (·.body))) ==
+      some #["ball.base", "ball"])
+    ""
+  match part.list.mapM fun x => return (x.name, ← x.boundary.get) with
+  | .error e => check "step: the bodies that overlap have boundaries" false (toString e)
+  | .ok l =>
+    match CadView.Cad.SeveralStep.ofBodies "p" l with
+    | .error e => check "step: bodies that overlap are written" false (toString e)
+    | .ok (text, v) =>
+      let solids := (text.splitOn "MANIFOLD_SOLID_BREP('").length - 1
+      check "step: the file holds two solids, each with its name, and the check finds the bodies"
+        (solids == 2 && v.left.isEmpty && (text.splitOn "'ball.base'").length > 1)
+        s!"{solids} {v.left}"
 
 /-! ## Finer accuracies -/
 
@@ -352,6 +387,7 @@ def saved (check : Check) : IO Unit := do
 def run (check : Check) : IO Unit := do
   surfaces check
   parts check
+  overlapping check
   finer check
   bytes check
   form check

@@ -161,6 +161,11 @@ The buttons above the picture have a key and a command each:
 {cmd}[CAD: Fit View] and {cmd}[CAD: Fit Selection] set the scale. {cmd}[CAD: Refresh View] asks
 again for a picture that failed.
 
+*A part of many bodies.* The bodies appear one after the other, and a sign in the picture says how
+many are there. {menu}[Stop] in the sign ({cmd}[CAD: Stop Drawing]) ends the work: the bodies that
+are drawn stay, and the row below says what is missing. {cmd}[CAD: Refresh View] goes on with the
+rest. The operation *Keep Bodies* leaves fewer bodies to draw.
+
 *The picture is always approximate.* The rows below the picture say how the view draws the solid:
 
 * Usually the graphics processor (GPU) draws triangles near the solid. If a face has no triangles,
@@ -333,7 +338,8 @@ purple also where the part hides it. For a change of an earlier feature the pict
 the part. The file, its undo and its marks do not change. If leancad refuses the values, the form
 gives the reason and {menu}[OK] is off. If there is no preview, for example because it took too
 long, the form says so and {menu}[OK] works. {menu}[OK] waits for the preview for three seconds at
-most; then it writes, and the row says what is wrong.
+most; then it writes, and the row says what is wrong. The bodies of a split appear one after the
+other. {menu}[OK] does not wait for them, and the drawing goes on in the picture of the part.
 
 *Steps that do nothing.* If a cut misses the part, or a solid that is joined lies inside it, the
 form says so, and {menu}[OK] writes it all the same. The row then says `removes nothing` or
@@ -447,8 +453,14 @@ bodies, the picture comes first. The volumes come later, and the row of `#cad` s
 Later steps use the bodies that stay.
 
 *Bodies.* If a part has more than one body, the forms have the field {menu}[Bodies]. Click the
-bodies that the operation changes, in the picture or in the list. If you pick none, a split and a
-cut change all bodies, also those that come later when you change a size.
+bodies that the operation changes, in the picture or in the list. If you pick none, a split, a cut
+and a hole change all bodies that they meet, also those that come later when you change a size.
+
+*Bodies that overlap.* A new body can overlap another one, for example until a later step makes room
+for it. The row and `#cad` then give a warning with the names of the two. The volumes of the bodies
+are not added up while bodies overlap, or while it is not known if they do. Each body keeps its own
+volume, and a STEP or 3MF file has each body in full. Copies, mirrors and joined parts cannot
+overlap another body.
 
 # Edges and Faces by a Click
 %%%
@@ -660,9 +672,17 @@ ring of the right button has the same commands.
   selected. Construction is drawn in dashes and is no edge of the outline.
 * *Constrain* the selection. The row below the picture names the constraints that agree with it, and
   each has a command. For a length, a radius or an angle, type a number such as `5`, `1/3` or
-  `√2 + 1`. {cmd}[Sketch: Change Number] changes it.
+  `√2 + 1`. Type an angle as you see it, without a sign. An angle that is not a multiple of 3°,
+  halved up to four times, has no exact direction. The view refuses it and names two lengths that
+  give an angle near it.
+* *Dimension* what you select with {cmd}[Sketch: Change Number] or the button *Dimension*. A line
+  gets its length, a circle or an arc its radius, two points their distance, and two lines their
+  angle, or their distance when they are parallel. If the selection has a number, you change it. A
+  double click on a number in the picture also changes it.
 * *Delete* with {kbd}[Delete] or {cmd}[Sketch: Delete Selection]. This also deletes the statements
-  that use a deleted part, and the view says how many.
+  that use a deleted part, and the view says how many. One undo brings all of them back.
+* *Delete a constraint*: click its row in the list or its number in the picture, then press
+  {kbd}[Delete]. Only the constraint goes. A double click on the row shows its line in the file.
 
 What is closed is shaded. A chain that is open is no error: the row below the picture says how many
 there are, and an open chain can cut a part.

@@ -1,0 +1,38 @@
+# The preview of a part whose 27 bodies take their time (tests/gui/app-flows.sh flow cad-progress), the engine on: the
+# bodies come one after the other, OK does not wait for them, and the drawing goes on as the picture of the part.
+resize 1500 900 pt
+wait 800
+expect tab = SlowCube.lean
+menu View CAD: Open CAD View to the Side
+expect kind = cad
+expect 900000 cadtext ~ drawn by the GPU's 3D pass
+expect 900000 cadtext !~ drawing the bodies
+expect 60000 cad ~ stale=false
+mouse click @text:[Iso]
+mouse click @text:block
+expect kind = text
+menu Part Edit Feature…
+expect 60000 targets ~ form.ok
+mouse click @form.field:hi.0
+key C-a
+type 30
+expect 600000 cadtrial ~ of 27 bodies so far
+expect screen ~ of 27 bodies, each in its color
+expect cadsource ~ dirty=false undo=0
+probe cadtrial
+wait 300
+shot progress_preview.png
+mouse click @form.ok
+expect 20000 targets !~ form.ok
+expect cadsource ~ dirty=true undo=1
+probe cadtext
+expect 60000 cadtext ~ of 27
+probe cadtext
+wait 300
+shot progress_after_ok.png
+expect 900000 cadtext ~ drawn by the GPU's 3D pass
+expect 900000 cadtext !~ drawing the bodies
+expect cad ~ stale=false
+probe cadtext
+shot progress_ok.png
+quit

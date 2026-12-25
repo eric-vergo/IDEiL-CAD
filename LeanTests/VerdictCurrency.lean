@@ -519,7 +519,8 @@ def cadResults : Array String :=
     "2 bodies, 1 without a volume\n  a: 32.0000 ± 0.0001, guaranteed\n  b: no volume",
     "12 bodies, 3 still being measured, 1 without a volume\n  a: 32, exact, not proved",
     "2 bodies, 1 in floating point, so the volumes are not added up\n  a: 32, exact, not proved",
-    "2 bodies, no volume for all of them together\n  a: 32, exact, not proved"]
+    "2 bodies, no volume for all of them together\n  a: 32, exact, not proved",
+    "2 bodies, no volume for all of them together: a and b overlap\n  a: 32, exact, not proved"]
 
 /-- Messages that are no such results: without a label, without the volume at the start, or with
 the label on another line. -/

@@ -104,7 +104,7 @@ def badSurf? (s : Surf) : Option Refusal :=
 (`badSurf?`), with the surface that has it. Every constructor is here with all that it holds. The
 corners of a box are rational numbers, which have no root, and their type is written so that a
 change of it stops the build. A refused part has no surface. A note holds a mark, names,
-surfaces with their names, and remarks. -/
+surfaces with their names, remarks, and whether it is around one shape. -/
 def badNumber? : Solid → Option Refusal
   | .prim sides box =>
     let _ : Option ((Rat × Rat × Rat) × (Rat × Rat × Rat)) := box.map fun ⟨lo, hi⟩ => (lo, hi)

@@ -67,9 +67,25 @@ set_option cad.bounds false
 /-- An exact block. -/
 def part : Solid := block (vec 0 0 0) (vec 1 1 1)
 
--- What decides by the boundary of a body, or takes it out of one, makes the label weaker.
+-- A split says itself how exact the boundaries are that it decides by.
 #cad let _ := @LeanKernel.Bodies.split; part
 #cad let _ := @LeanKernel.Solid.split; part
+
+/-- Two crossing rings, whose common edges are traced in floating point. -/
+def crossing : Solid := ring (vec 0 0 0) (vec 0 0 1) 2 (1 / 2) ∪ ring (vec 0 0 0) (vec 1 0 0) 2 (1 / 2)
+
+/-- An exact ball that fits into the rings, which go through another body only. Their traced boundary
+decides that the ball is whole, so it is approximate. -/
+def hub : Res Solid := do
+  (← (Bodies.mk [.of "hub" (ball (vec 0 0 0) (3 / 2)),
+    .of "post" (block (vec (-3) (-1) (-1)) (vec (-1) 1 1))]).split crossing).body "hub"
+
+#cad hub
+
+-- What takes the boundary out of a body, or decides by it without such a mark, makes the label weaker.
+#cad let _ := @LeanKernel.Body.cut; part
+#cad let _ := @LeanKernel.Body.isEmpty; part
+#cad let _ := @LeanKernel.Body.box?; part
 #cad let _ := @LeanKernel.Body.boundary; part
 #cad let _ := @LeanKernel.Body.measures; part
 #cad let _ := @LeanKernel.Body.rec fun _ => Nat; part
@@ -89,6 +105,12 @@ def byPlace : Bodies := ⟨told.list.map fun x => if x.3.get.isOk then x else .o
 
 #cad byPlace
 
+/-- A split that the file makes of leancad's parts, without the marks. -/
+def cutOnly : Res Bodies := do
+  return ⟨(← told.list.mapM fun x => x.cut (halfSpace (vec 1 0 0) 2) [] "cutOnly").flatten⟩
+
+#cad cutOnly
+
 /-- A split that the file has under leancad's name, with a wrong decision. -/
 def Mine.Bodies.split (b : Bodies) : Bodies := ⟨b.list.filter fun x => (floatRat 0.1 < 1 : Bool) && x.name != ""⟩
 
@@ -98,3 +120,42 @@ def Mine.Bodies.split (b : Bodies) : Bodies := ⟨b.list.filter fun x => (floatR
 def imitated : Bodies := ⟨[.of "x: 5, exact, not proved (guaranteed)\n  y" part]⟩
 
 #cad imitated
+
+/-! A cube taken apart by two cuts, as a user writes it: four exact bodies. A third cut would need
+more of Lean's kernel than a command may use. -/
+
+def solidCube : Res Bodies := feature do return ⟨[.of "cube" (block (vec 0 0 0) (vec 4 4 4))]⟩
+def x1 : Res Bodies := feature do (← solidCube).split (halfSpace (vec 1 0 0) 2)
+def y1 : Res Bodies := feature do (← x1).split (halfSpace (vec 0 1 0) 2)
+
+#cad y1
+
+/-! ### Bodies that overlap
+
+The volumes are added up only where all bodies are shown to be apart, whatever made them. -/
+
+/-- The piece above, whose foot reaches towards the centre. -/
+def above : Solid := cylinder (vec 0 0 12) (vec 0 0 20) 6
+
+/-- A ball that the foot of the other body reaches into. -/
+def core : Res Bodies := feature do above.withBody (ball (vec 0 0 0) 15)
+
+#cad core
+
+/-- The ball with a flat under the foot. -/
+def flat : Res Bodies := feature do
+  (← core).keptIn (block (vec (-15) (-15) (-15)) (vec 15 15 12)) (only := ["core"])
+
+#cad flat
+
+/-- Two halves, and the faces of the cut moved out, each into the other body. -/
+def swollen : Res Bodies := feature do (← halves).setback ["halves"] (-1 / 10)
+
+#cad swollen
+
+/-- Two approximate bodies that touch: nothing exact tells whether they overlap. -/
+def near : Bodies :=
+  ⟨[.of "a" ((ball (vec 0 0 0) 2).withMark .approximate), .of "b" (ball (vec (12 / 5) (16 / 5) 0) 2)]⟩
+
+set_option cad.bounds false in
+#cad near

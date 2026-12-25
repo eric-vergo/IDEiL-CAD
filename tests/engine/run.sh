@@ -1472,6 +1472,8 @@ if lane cad || lane cadvalues; then  # the #cad command of the library cadview (
 #   sketched/     a solid that the sketcher makes, in the private lean with the sketcher's modules;
 #   Approximate.lean  threads, pipes and smooth outlines: approximate in every line, and the refusals
 #   Bodies.lean   a part of several bodies: the sum, a line for each body, their labels, colors and refusals
+#   Pieces.lean   a cube split from several sides in one feature, and pieces kept: exact, and with one rounded number not
+#   Patterns.lean copies of tools and bodies: exact where every angle is, and weaker for a place taken without its mark
 #   ClosedForms.lean  reads closed forms back and compares what they stand for with the value: a family
 #                 made in the program, the values of round parts, and each one in the messages of this
 #                 run with its decimal;
@@ -1565,6 +1567,8 @@ if lane cad; then
 cad_fixture Weaker "cad: each function of the weakening list, and floating point, make the label approximate; none is left out"
 fi
 cad_fixture Bodies "cad: a part of several bodies: the sum under the weakest label, each body under the label that it has alone, colors and refusals"
+cad_fixture Patterns "cad: parts with copies: exact where every angle is, rounded where the kernel marks one so, approximate where a file takes the places without their marks"
+cad_fixture Pieces "cad: a cube split from two sides in one feature and the pieces kept are exact; with a rounded number, axis or tool nowhere"
 # The private compiler waits for the volumes of shapes in floating point; in the engines they come by
 # themselves in a later run of the command.
 (cd "$cd_" && LEAN_PATH="$plain_path" "$plain_lean" --json Approximate.lean) >"$out/cad-Approximate.raw" 2>&1
@@ -2058,7 +2062,7 @@ else
 fi
 fi  # census
 
-if lane cadscan; then  # the rules of the scan of #cad, the key of its memo, the numbers it refuses (tests/fixtures/cad/ScanRules.lean, MoreRules.lean, Recursors.lean, MemoKeys.lean, NumberForms.lean), the functions of leancad that its list needs (KernelFunctions.lean)
+if lane cadscan; then  # the rules of the scan of #cad, the key of its memo, the numbers it refuses (tests/fixtures/cad/ScanRules.lean, MoreRules.lean, Recursors.lean, MemoKeys.lean, NumberForms.lean), the functions of leancad that its list needs (KernelFunctions.lean), those beside which it trusts a mark (AllowedList.lean)
 # Each file asks the functions of CadView.Cad about small terms, one rule at a time, in copies of the
 # environment that it throws away: no #cad command runs and no term is evaluated. The suite's own `lean`
 # reads it with the app's two libraries and nothing else on the path; it must end with its last message
@@ -2098,6 +2102,12 @@ else
   scan_rule NumberForms "CAD number controls passed" "failed" '("0·√2", .flat ⟨[(2, 0)]⟩)' '("0·√2", raw)'
   # the walk over leancad's functions; the wrong copy leaves out the reason of one of them
   scan_rule KernelFunctions "CAD kernel function controls passed" "LeanKernel.Solid.turn" '[``Solid.turn]' '[]'
+  # a walk that goes on through what the scan leaves out comes from a wrapper to all that makes a boundary
+  scan_rule KernelFunctions "CAD kernel function controls passed" "LeanKernel.Brep.measure" '!leftOut n k && ' ""
+  # the functions beside which a mark is trusted; the wrong copy takes one on the list that takes marks off
+  scan_rule AllowedList "CAD allowed list controls passed" "LeanKernel.Solid.bare" 'allowed.toList' 'allowed.toList ++ [``Solid.bare]'
+  # the same for a frame from a face, among the functions below which the scan leaves something out
+  scan_rule AllowedList "CAD allowed list controls passed" "LeanKernel.Solid.faceFrame" ':= ownMark' ':= ownMark ++ [(``Solid.faceFrame, [])]'
   rm -rf "$dt_"
 fi
 fi  # cadscan

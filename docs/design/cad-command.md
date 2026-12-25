@@ -24,6 +24,8 @@ The code is in `cadview/CadView/Cad/`:
 - `Weaker.lean`: the functions whose use makes the label weaker than leancad's word (`weakerList`),
   the boxes and the surfaces given by hand (`handBoxUses`, `surfaceKinds`) and the scan of a term
   (`scan`);
+- `Allowed.lean`: the functions beside which a term keeps the trust in leancad's marks of splits and
+  copies (`allowed`);
 - `Recheck.lean`: Lean's kernel checks again the declarations that a term relies on (`recheck`);
 - `ClosedForm.lean`: the closed form of an exact value, as text (`closedForm`), with the theorem that
   the tree of the formula stands for the value (the test `ClosedForms.lean` holds the text to the
@@ -589,14 +591,28 @@ Two further conditions apply to the label. Both reports must pass the first one.
      `do let b ← Brep.make valley; valley.filletedOnce b corner 1`, receives the
      approximate label even if the report has a closed form;
    - what takes the boundary out of a body of a part of several (`Body.boundary`, `Body.measures`,
-     the functions that take a body apart), and `Bodies.split`, `Solid.split` and their `splitEach`, which decide by it
-     whether a tool goes through a body (`bodiesList`).
+     the functions that take a body apart), and with it what decides by that boundary without a
+     mark (`bodiesList`).
 
    Making a body counts nothing: `Body.of` puts the boundary of a solid beside the solid, to be
    worked out when it is asked for, and the solid does not depend on it. `ownMark` names this
    function and the constants that the scan leaves out below it. Another function belongs there only
    when it lowers the mark of each solid that it gives by the exactness of the boundary by which it
-   decided; then leancad's own mark says what the entry said.
+   decided; then leancad's own mark says what the entry said. So `Bodies.split`, and the
+   operations with copies, stand in `ownMark` with their reasons.
+
+   That mark is a note in the recipe, and a file can lose it: `(← holes).bare`, a function that takes
+   the recipe apart and builds it again, or a block with the size of the marked part. Lean's kernel
+   still confirms such a recipe, since the rounded number is a rational like any other. So these
+   entries count only in a term whose own code names nothing but the functions of `allowed`
+   (`Allowed.lean`): the term, and every definition outside leancad and Lean's library that it
+   reaches. The list has the shapes made of numbers, the operations that keep every note, splits,
+   copies, and what a `feature` needs. Copies round an axis are allowed where the call has a numeral
+   for the number of copies and no angle, and leancad says that each turn is exact: 2, 3, 4, 6, 8 and
+   12 copies are, 7 are not. Anything else in the file, also a harmless function that nobody has
+   judged, gives the label that the term would have without `ownMark`. `AllowedList.lean` among the
+   fixtures holds each function of the list that takes a solid or a body to a test that the mark
+   stays.
 
    `uncoveredReaders` lists the functions of leancad that return a solid, are covered by no entry,
    and either work in floating point at any depth or take a boundary, a face, an edge, a coedge or
@@ -1078,8 +1094,8 @@ out.
 `#cad` takes a part of several bodies: a term of type `LeanKernel.Bodies` or `LeanKernel.Res
 LeanKernel.Bodies`. The first line adds the bodies up, and each body has a line of its own:
 
-    27 bodies, volume about 216, approximate
-      cube.a.inside: volume about 8, approximate
+    4 bodies, volume 64, exact, not proved
+      cube.x1.inside.y1.inside: 16, exact, not proved
       …
 
 The message has each name on one line. A name that is empty, or that has a colon, a comma, a quote or
@@ -1092,10 +1108,33 @@ one that it would have alone, or a weaker one: the scan and the term are those o
 The sum is exact only when each volume is and its closed form is at most 120 characters; its bounds
 are the sum of all bounds and are confirmed only when all are, for a recipe marked as the worst of
 them (`totalValue`, `totalBounds`). Without a volume of each body there is no sum, and the line says
-how many have none.
+how many have none. Bounds wider than a tenth of the volume say nothing beside a value, so the line
+has the value with its label alone (`BodyRow.told`).
 
-leancad looks at the boundary to see which bodies a tool goes through, so Lean's kernel does not
-confirm that `Bodies.split` or `Bodies.splitEach` gives these recipes, and what comes from it is approximate.
+Nor is there one where two bodies are not shown to be apart, since a volume that is in both would
+count twice (`Meets`). `LeanKernel.Bodies.overlaps` tells it of the finished recipes, so no feature
+that adds material can be left out: one of the two lies in a solid that the other was cut by, as
+after a split (`Spec.partsApart_holds`), or boxes, cells or an exact boundary show that they have no
+volume in common. Where the part has a box that is given by hand (`Scan.byHand`), only the first
+counts. Bodies that are shown to overlap get a warning with their names, others a line that says
+that it is not known. It is worked out in a task of its own that the memo keeps with the bodies
+(`PartBodies.overlaps`). The lines, marks and files of the single bodies stay as they are.
+
+Lean's kernel looks at the names and recipes of all bodies at once (`Measure.bindBodies`), so the
+splits and copies before them are worked out once. It works out a split where boxes tell on which
+side of the tool each body is. Where a boundary has to tell, the bodies are not confirmed, and their
+values are approximate. The same holds where the check needs more than `Measure.maxFuel`: one body
+asked about one plane takes about a tenth of that, so a cube cut by three planes in turn, which asks
+seven times, is just past the limit. The warning then says that Lean could not confirm the numbers
+within its limit and that nothing in the file has to be changed.
+
+leancad looks at boxes, and where they do not tell at the boundary, to see which bodies a tool goes
+through. `Bodies.split` marks what it makes of a body as no more exact than the boundaries that it
+read, so a split of a cube by planes is exact, and one that a traced boundary decided is approximate.
+Where boxes tell that a body is wholly on one side of a tool, the body is no more exact than the tool,
+unless the tool is only rounded and far away. `Bodies.splitEach` splits by each of its tools with
+`split`, and `Bodies.keep` and `Bodies.without` choose whole bodies by their names, so the same marks
+hold for them. All of this counts only beside the functions of `allowed` (above).
 `LeanKernel.Bodies.splitAs`, which is told the bodies, reads no boundary: its bodies keep the label
 that their recipes have.
 
@@ -1565,8 +1604,17 @@ matter of the lane `cad`.
     body, and the refusals.
   - `Bodies.lean`: a part of several bodies: the sum and each body with its label, an exact body
     beside an approximate one, a box given by hand in one body, a missing proof, colors, refusals; one
-    `#cad` for each entry of `bodiesList`; a body taken apart, a field of one read by its place, and a
-    function of the file that has the name of leancad's `split`, all approximate;
+    `#cad` for each entry of `bodiesList`; an exact body that a traced boundary found untouched by the
+    tool, a split made of leancad's parts without the marks, a body taken apart, a field of one read
+    by its place, and a function of the file that has the name of leancad's `split`, all approximate;
+  - `Patterns.lean`: copies round an axis at angles with square roots, exact; at others, rounded or
+    approximate; places of copies taken without their mark, or with a mark that the file wrote,
+    and what a file makes of the numbers of rounded copies, approximate;
+  - `Pieces.lean`: a cube split from two sides in one feature, and some of its bodies kept, exact; with
+    a rounded number, a rounded axis, a mark taken off, or a rounded tool that only touches a body,
+    nowhere exact; 27 bodies of a profile whose pieces hold each other, by the marks of their recipes;
+  - `AllowedList.lean`: each function of `allowed` that takes a solid or a body keeps its mark; parts
+    that keep the trust and parts that lose it; no frame or axis read from a boundary is trusted;
   - `Weaker.lean`: one `#cad` for each other entry of the weakening list, each giving the
     approximate
     label and a warning that names the function (an entry taken off the list changes the expected

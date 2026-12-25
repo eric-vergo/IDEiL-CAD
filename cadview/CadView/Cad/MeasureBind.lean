@@ -17,6 +17,7 @@ correctness of the measurement. No project instance, tactic or evaluation is use
 
 * `CadView.Cad.Measure.Budget.within`: one budget for a command, including its parts.
 * `CadView.Cad.Measure.bindRequest`: check a proposal and all its angle rows.
+* `CadView.Cad.Measure.bindBodies`: check the recipes of all bodies of a part at once.
 
 ## Tags
 
@@ -225,8 +226,8 @@ inductive Failure where
   | memory
   /-- Lean's check of the recipe goes on, and its answer comes later (`Checking`). -/
   | checking
-  /-- The bodies of the part come from a split, which looks at boundaries to tell which bodies it
-  goes through. Lean's kernel is not asked to work out a boundary. -/
+  /-- The bodies of the part come from a split, and Lean's kernel did not work out which bodies it
+  goes through. It does where boxes tell that, but not where a boundary has to. -/
   | split
   deriving BEq
 
@@ -470,6 +471,39 @@ def bindRequest (b : Budget) (build : ByteArray) (depth : Nat) (result : Bool) (
     checkEq b (mkConst ``Rat) angles[i]! (ratQ r.angles[i]!) (.angle i)
   discard <| fuel b
   return ⟨bytes, r, e⟩
+
+/-! ### Bodies -/
+
+/-- The names and the recipes of the bodies of a part, in order. -/
+def recipesOf (r : Res Bodies) : Res (List (String × Solid)) :=
+  r.map (·.list.map fun x => (x.name, x.solid))
+
+/-- As `bindRequest`, for all bodies of the part `e` (a term of the type `Res Bodies`) at once: ask
+Lean's kernel whether their names and recipes are those of `parts`. Each part has its name, the term
+of its recipe (`bodyAt`) and the bytes of its request. The bodies of a split are worked out once,
+not again for each of them. No two names may be the same, since the name tells which body a term
+means. -/
+def bindBodies (b : Budget) (build : ByteArray) (depth : Nat) (e : Expr)
+    (parts : List (String × Expr × ByteArray)) : ExceptT Failure CoreM (List BoundRequest) := do
+  if ← b.cut.isSet then
+    Core.checkInterrupted
+    throwThe Failure .timeout
+  discard <| fuel b
+  unless (parts.map (·.1)).eraseDups.length == parts.length do throwThe Failure .data
+  let string := mkConst ``String
+  let solid := mkConst ``Solid
+  let read ← parts.mapM fun (name, term, bytes) => do
+    let some r := request? bytes | throwThe Failure .data
+    unless r.build == build && depth == r.depth && r.result && r.angles.isEmpty do
+      throwThe Failure .data
+    let .ok s := r.value | throwThe Failure .data
+    return (pairQ string solid (mkStrLit name) (solidQ s), (⟨bytes, r, term⟩ : BoundRequest))
+  let why := mkConst ``Refusal
+  let list := mkApp (mkConst ``List [0]) (prodQ string solid)
+  checkEq b (mkApp2 (mkConst ``Except [0, 0]) why list) (mkApp (mkConst ``recipesOf) e)
+    (mkApp3 (mkConst ``Except.ok [0, 0]) why list (listQ (prodQ string solid) (·.1) read)) .recipe
+  discard <| fuel b
+  return read.map (·.2)
 
 /-! ### Lofts -/
 

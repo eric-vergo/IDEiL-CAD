@@ -5,7 +5,7 @@
 # The runner also checks screenshots, including the changed drawing in both CAD renderers.
 # No GUI lock (background instances).
 # Usage: bash tests/gui/app-flows.sh [out-dir [flow…]]   flows: web lean gesture gate menupick policy staticmath ownsrc noper nodeview figures stats sitemarks replay fresh
-#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-preview cad-ring cad-bodies cad-print cad-controller cad-sketch cad-sketch-cube cad-sketched cad-loft cad-layout cad-own cad-tree cad-clicks cad-kept cad-mishaps cad-suppress cad-cube cad-six cad-bracket cad-dressed cad-hollow cad-order cad-rims cad-halves cad-setback cad-torus cad-copies cad-repeat cad-loft-form cad-bolt cad-reorder cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
+#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-preview cad-ring cad-bodies cad-progress cad-print cad-controller cad-sketch cad-sketch-cube cad-sketched cad-loft cad-layout cad-own cad-tree cad-clicks cad-kept cad-mishaps cad-suppress cad-cube cad-six cad-overlap cad-bracket cad-dressed cad-hollow cad-order cad-rims cad-halves cad-setback cad-torus cad-copies cad-repeat cad-loft-form cad-bolt cad-reorder cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
 #        recover-nohome saveconflict saveappears lineendings lonecr hotexit hotexit-quit hotexit-newline
 #        saved-verdict system-quit bidi books library launch-elan scaffold (default: all); docs (not in the default:
 #        the built manual and books, APP_FLOWS_DOCS and APP_FLOWS_BOOKS); trust-fsmonitor (not in the default: its
@@ -1269,6 +1269,14 @@ if len(all_) < 6 or all_ == hidden or len(only) > 2 or not only or len(again) !=
     sys.exit(f"bodies: {all_} {hidden} {only} {again}")
 PY
       fi ;;
+    cad-progress)  # 27 bodies that take their time: how many are drawn, Stop, and Refresh View for the rest
+      w="$(mktemp -d /tmp/ideil-app-cad-progress.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
+      printf '%s\n' "$w/part" > "$w/trust"
+      rm -f "$out/progress_"{first,some,stopped,all,preview,after_ok,ok}.png
+      e="IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home"; ok=1
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-3000} run cad_progress "$w/part" "$e" tests/fixtures/cadview/SlowCube.lean || ok=0
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-3000} run cad_progress_ok "$w/part" "$e" tests/fixtures/cadview/SlowCube.lean || ok=0
+      [ $ok = 1 ] && rm -rf "$w" ;;
     cad-controller)  # the same cap and button reports, with Metal and with a CPU picture
       for path in gpu cpu; do
         w="$(mktemp -d /tmp/ideil-app-controller.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
@@ -1528,6 +1536,26 @@ LEAN
       printf '%s\n' "$w/part" > "$w/trust"
       if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-3000} run cad_cube "$w/part" \
           "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/part"; then rm -rf "$w"; fi ;;
+    cad-overlap)  # a new body that overlaps another one until a later feature makes room, the engine on
+      w="$(mktemp -d /tmp/ideil-app-cad-overlap.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
+      printf '%s\n' "$w/part" > "$w/trust"
+      cat > "$w/part/Core.lean" <<'LEAN'
+import CadView
+
+open LeanKernel Solid
+
+def block1 : Res Solid := feature do return block (vec (-20) (-20) (-20)) (vec 20 20 20)
+
+def foot : Res Solid := feature do return cylinder (vec 0 0 12) (vec 0 0 30) 6
+
+def split1 : Res Bodies := feature do (← block1).split (← foot)
+
+def bodies1 : Res Bodies := feature do (← split1).keep ["split1.inside"]
+
+#cad bodies1
+LEAN
+      if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-900} run cad_overlap "$w/part" \
+          "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/part/Core.lean"; then rm -rf "$w"; fi ;;
     cad-six)  # a cube cut from six sides in one split, four of its bodies kept, the engine on
       w="$(mktemp -d /tmp/ideil-app-cad-six.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
       printf '%s\n' "$w/part" > "$w/trust"

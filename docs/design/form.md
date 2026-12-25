@@ -98,18 +98,26 @@ what is picked is drawn as lines.
 
 * built: the state line says so. The first OK waits for the preview, for `Cad.Trial.okWaitMs` at
   most, and a second one does not. A change that is written unchecked is judged at its row;
+* drawing: some of the bodies of the part are shown, and the others come, one after the other. The state
+  line says how many there are. OK works and does not wait. What differs from the document's part is
+  marked once all bodies are there;
 * idle: the values can be written, but the solid stays the same, or nothing is left of it. The state
   line says which (`RunCadPreview.idleText?`): that the tool misses the part only when the
   boundaries say so, else that the preview shows no change, and an OK that waited stays without effect once, so
   that the sentence is read. The next one writes;
 * refused by the kernel, by Lean or by the writer: the reason is shown and OK is off;
 * given up, with a sentence, and OK works: the trial took longer than 60 seconds
-  (`Cad.Trial.limitMs`), a worker ended, trust refuses the folder, the GPU's 3D pass does not draw the
+  (`Cad.Trial.limitMs`; for a part of several bodies, whose worker answers every second, the time
+  without a further body counts, `docs/design/cad-worker.md`), a worker ended, trust refuses the folder, the GPU's 3D pass does not draw the
   scene, the view is not open, or the part was refused before the change too.
 
 There is one worker for previews in the app. It starts with the form, so that it has read the imports
 when the first values come, and it ends with the form and after a trial that was given up for its
-time. A document's own worker is never ended for a preview.
+time. After OK for a part of several bodies the worker goes on, with the bodies that it has: once the text of the
+document's view begins with the text of the preview, it gets the whole text and takes the place of the
+view's worker, which ends (`App.CadPreview.handOn`). Its answers then are those about the document,
+under the version of the view, with the trust of the folder asked again. Else a document's own worker
+is never ended for a preview.
 
 ## Keys, pointer and picks
 

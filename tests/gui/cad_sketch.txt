@@ -96,4 +96,47 @@ key C-g
 type 29:3
 key Enter
 expect line ~ equalLength ab bc
+# one constraint by its row in the list: Delete takes it alone, and the points stay
+mouse press @tile:editor2 by 0 0
+mouse release @tile:editor2 by 0 0
+expect kind = cad
+expect 60000 cad ~ stale=false
+mouse click @sketch.row:3
+expect cadtext ~ selected: Delete takes it away alone
+wait 200
+shot cad_sketch_rule.png
+key Delete
+expect cadtext ~ Deleted the constraint
+expect 60000 cadtext ~ 3 degrees of freedom left
+expect 60000 cad ~ stale=false
+expect targets ~ sketch.at:C
+# two lines and Dimension: 72.1 is refused in the field with the way out, 72 is taken
+mouse click @sketch.on:AB
+mouse press @sketch.on:CA left +shift
+mouse release @sketch.on:CA left +shift
+mouse click @sketch.cadSketchDimension
+expect overlay ~ pick input
+key C-a
+type 72.1
+key Enter
+expect overlay ~ two lengths: 5.2 along the first line, 16.1 square to it
+wait 200
+shot cad_sketch_angle.png
+key Esc
+expect overlay = none
+expect cadtext ~ 3 degrees of freedom left
+mouse click @sketch.cadSketchDimension
+expect overlay ~ pick input
+key C-a
+type 72
+key Enter
+expect 60000 cadtext ~ 2 degrees of freedom left
+expect 60000 cad ~ stale=false
+# the same constraint by its number in the picture
+mouse click @sketch.number:3
+expect cadtext ~ Dimension changes its number
+wait 200
+shot cad_sketch_number.png
+key Delete
+expect 60000 cadtext ~ 3 degrees of freedom left
 quit

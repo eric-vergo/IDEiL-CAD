@@ -201,7 +201,9 @@ Three facts are important when you change this code:
 * *The word "exact" needs a silent scan.* leancad puts a mark on its boundary, and
   {file}`cadview/CadView/Cad/Exactness.lean` reads it. But some functions round a number before
   leancad sees it. The scan of step 2 finds these functions by name, so the lists in
-  {file}`cadview/CadView/Cad/Weaker.lean` must be correct.
+  {file}`cadview/CadView/Cad/Weaker.lean` must be correct. Copies and splits mark their results
+  themselves. A file can take such a mark away, so the scan believes the mark only when the code of
+  the file uses nothing but the functions listed in {file}`cadview/CadView/Cad/Allowed.lean`.
 
 `#cad` never says "proved" of a number. It says "Proved:" only for the claim that a set of Mathlib
 is the solid shown. {file}`cadview/CadView/Cad/Shown.lean` states this claim itself, and Lean checks
@@ -441,7 +443,9 @@ steps:
    `readersList` in {file}`cadview/CadView/Cad/Weaker.lean`. If it rounds and the recipe does not
    say so, add it to `unmarkedList`. `ownMark` in the same file is for a function that reads a
    boundary and lowers the mark of each solid that it gives by the exactness of that boundary; its
-   docstring has the rule. The scan sees a function with a floating-point type by itself.
+   docstring has the rule. Add such an operation to `allowed` in
+   {file}`cadview/CadView/Cad/Allowed.lean` too, if every mark of its solids stays in its result.
+   The scan sees a function with a floating-point type by itself.
    The lane `cadscan` of the engine suite fails with the name of a function that uses one of
    leancad's own rounding functions, or that gets a boundary, and that is in no list. Add the
    function to a list, or give a reason in `tests/fixtures/cad/KernelFunctions.lean`. *The lane does
