@@ -107,11 +107,11 @@ tag := "api-Ideil.UI.RunCad-defs"
 
 {apiDecl Ideil.UI.RunCad.workerText?}
 
-{apiDecl Ideil.UI.RunCad.lacksFace}
-
 {apiDecl Ideil.UI.RunCad.shortLabel}
 
 {apiDecl Ideil.UI.RunCad.plainly}
+
+{apiDecl Ideil.UI.RunCad.missingText}
 
 {apiDecl Ideil.UI.RunCad.layoutTexts}
 
