@@ -1182,17 +1182,17 @@ tag := "commands-cad"
   * {menu}[View ▸ CAD Layout]
   * —
   * app only
-  * {ref "cad-view"}[The CAD View]
+  * {ref "cad-layout"}[The CAD Layout]
 * * {cmd}[CAD: Lean Text]
   * {menu}[View ▸ CAD: Lean Text]
   * —
   * app only
-  * {ref "cad-view"}[The CAD View]
+  * {ref "cad-layout"}[The CAD Layout]
 * * {cmd}[File: New Part…]
   * {menu}[File ▸ New Part…]
   * —
   * app only
-  * {ref "cad-view"}[The CAD View]
+  * {ref "cad-layout"}[The CAD Layout]
 * * {cmd}[File: Export STEP…]
   * {menu}[File ▸ Export STEP…]
   * —
