@@ -219,10 +219,6 @@ def Solution.beside (sol : Solution) (l : List Chain) (axis : Axis) (plane : Fac
 sketch and its plane take from a part. -/
 def markOn (s : Sketch) (site : Site) : Exactness := s.exactness.min site.exactness
 
-/-- What `c` makes, marked as no more exact than `m`. -/
-def _root_.LeanKernel.Cutter.withMark (c : Cutter) (m : Exactness) : Cutter :=
-  { c with solidFor := fun b => return (← c.solidFor b).withMark m }
-
 /-- The regions of a sketch in the plane `plane`, carried along its normal from the height `lo` to
 the height `hi`. The heights are given in either order, and one below zero is on the other side of
 the plane. The face over each edge of the sketch has the name of the edge. The end that the normal
