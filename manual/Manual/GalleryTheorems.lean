@@ -16,13 +16,53 @@ tag := "gallery-theorems"
 htmlSplit := .never
 %%%
 
-This list has 54 theorems. Each has the word *Proved* and the statement as Lean prints it. The
+This list has 55 theorems. Each has the word *Proved* and the statement as Lean prints it. The
 source of a part is the source in its file.
 
-# An O-Ring
+# An O-Ring from a Sketch
 
-Draw a circle, and a line in the same plane that is outside the circle. Revolve the circle about
-the line. The result is an O-ring.
+Draw a circle and a line beside it in a sketch. Revolve the circle about the line. The result is
+an O-ring, and its surface is a torus.
+
+:::shot "gallery-sketched" "A file with a sketch of a circle and a line, and the O-ring in the CAD view"
+The circle has radius 1. Its center is 3 from the line.
+:::
+
+```
+/-- A circle of radius 1, its center 3 to the right of a line. -/
+def plan : Sketch := sketch do
+  let o ← point "O"
+  let top ← point "top"
+  let c ← point "C"
+  let _ ← line "axis" o top
+  let ring ← circle "ring" c
+  fix o 0 0
+  fix top 0 1
+  fix c 3 0
+  radius ring 1
+
+/-- The O-ring: the circle of the sketch, revolved about the line. -/
+def oring : Res Solid := feature do plan.revolve (.line "axis") (plane := .xz)
+```
+
+*Proved*, accepted by con-leche and con-ron: `Gallery.SketchedRing.oring_torus`. The kernel
+accepts the O-ring that the sketch gives. It is a solid torus, and its surface is a torus.
+
+*Limits:* It says nothing about the size or about the roundness, or about another radius: Lean
+checks the theorem again for each sketch.
+
+```
+∃ (s : LeanKernel.Solid),
+  Gallery.SketchedRing.oring = Except.ok s ∧
+    s.no = Option.none ∧
+      Nonempty (↑s.regular ≃ₜ ↑(Metric.closedBall (0 : ℂ) (1 : ℝ)) × Circle) ∧
+        Nonempty (↑(frontier s.regular) ≃ₜ Circle × Circle)
+```
+
+# An O-Ring from Numbers
+
+This is the same O-ring. The circle is written as numbers, without a sketch. leancad's proofs also
+give its volume.
 
 :::shot "gallery-oring" "A file with an O-ring, and the O-ring in the CAD view"
 The circle has radius 1. Its center is 3 from the axis.

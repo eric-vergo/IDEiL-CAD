@@ -35,6 +35,10 @@ subDir = "proofs"
 name = "cadview"
 path = "../cadview"
 
+[[require]]
+name = "sketch"
+path = "../sketch"
+
 # A set of Mathlib in `#cad`.
 [[lean_lib]]
 name = "SpaceView"
@@ -59,7 +63,8 @@ name = "SetCases"
 [[lean_lib]]
 name = "Gallery"
 globs = [
-  "Gallery.Carry", "Gallery.ORing", "Gallery.OwnCut", "Gallery.Rings", "Gallery.Balls",
+  "Gallery.Carry", "Gallery.SketchedRing", "Gallery.ORing", "Gallery.OwnCut", "Gallery.Rings",
+  "Gallery.Balls",
   "Gallery.Hollow", "Gallery.TurningBar", "Gallery.Pegs", "Gallery.ChainLinks", "Gallery.Shaft",
   "Gallery.NapkinRings", "Gallery.Archimedes", "Gallery.CrossedRods", "Gallery.Revolved",
   "Gallery.General"]

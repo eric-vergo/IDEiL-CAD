@@ -108,8 +108,8 @@ all of leancad's proofs, since any file of them can settle a goal of the page, t
 
 - a theorem of leancad's proofs says less than it did: `Holds.lean` does not build;
 - a definition behind a statement is another one: the record `space/definitions.txt` has the name and a
-  digest of each, as far as leancad's kernel and Mathlib. The functions of the kernel are in it by name
-  only, because the theorems are about whatever they compute;
+  digest of each, as far as leancad's kernel and Mathlib. The functions of the kernel and of the library of
+  sketches (`sketch/`) are in it by name only, because the theorems are about whatever they compute;
 - a theorem of `Holds` is not on the page, or a goal on the page has a theorem for it or against it;
 - a goal of leancad's proofs that nothing settles is not on the page;
 - a theorem has no mark of con-leche or con-ron for the proof that it has now (`space/marks.tsv`);
@@ -136,6 +136,7 @@ Each file of `space/Gallery/` has parts written with `feature`, a `#cad` for eac
 runs on the recipe (`Solid.isTorus`, `Solid.isConvex`). In the other files it carries a theorem about
 one step over to the feature (`LeanKernel.feature_carries_regular`, and `Gallery.features_carry` for two
 parts). `Gallery/General.lean` states the general theorems in full, as `Holds.lean` does.
+`Gallery/SketchedRing.lean` makes its part from a sketch, so the package requires `sketch/` too.
 
 `Gallery/TurningCube.lean` has neither the part nor the proof: it imports leancad's example and cites the
 theorem, whose proof needs about 14 GB of memory. It is a library of its own (`GalleryCube`), which

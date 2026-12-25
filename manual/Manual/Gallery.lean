@@ -17,15 +17,30 @@ tag := "gallery"
 A part in the CAD view is a program in Lean, so Lean can prove theorems about it. This chapter shows
 parts with their theorems: what shape a part has, how parts fit and move, and what volume they have.
 
-Here is a full example. It is the file `space/Gallery/ORing.lean` of the repository, without the
-theorem about the volume:
+Here is a full example: a circle and a line in a sketch, and the circle revolved about the line. The
+theorem says that the surface of the part is a torus. It is the file
+`space/Gallery/SketchedRing.lean` of the repository:
 
 ```
 import CadView
-import Proofs.Classic.DrawnCircle
-open LeanKernel Solid Metric
+import Proofs.TorusTest
+import SketchView
+open LeanKernel Solid Sketch.Build Metric
 
-def oring : Res Solid := feature do revolvePath (4, 0) [.arc (3, 0) true (4, 0)]
+def plan : Sketch := sketch do
+  let o ← point "O"
+  let top ← point "top"
+  let c ← point "C"
+  let _ ← line "axis" o top
+  let ring ← circle "ring" c
+  fix o 0 0
+  fix top 0 1
+  fix c 3 0
+  radius ring 1
+
+#sketch plan
+
+def oring : Res Solid := feature do plan.revolve (.line "axis") (plane := .xz)
 
 @[cad_proves oring]
 theorem oring_torus : ∃ s, oring = .ok s ∧ s.no = none ∧
@@ -79,9 +94,8 @@ In the list below, *Proved* tells you these things:
   the repository (`space/gallery.txt`). The recipe of the part is one of these definitions.
 
 These marks are not the tick of the app. After each save, the app gives the theorems of the file to
-con-leche, and shows a tick when con-leche accepts them. For the O-ring, and for other files of this
-chapter, the export of the theorems is larger than the app can read. The status bar then shows this
-error, and there is no tick.
+con-leche, and shows a tick when con-leche accepts them. An export of a file of this chapter has
+hundreds of megabytes. Thus this check is slow, and the status bar shows what it waits for.
 
 The marks do not tell you that a statement says what you expect. For that, read the statement.
 

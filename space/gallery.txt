@@ -702,6 +702,13 @@ Gallery.Shaft.solids_run :
                 ∀ x ∈ (Gallery.Shaft.shaftOf d z).regular,
                   ∀ y ∈ (Gallery.Shaft.plateOf D).regular, 25e-4 ≤ Dist.dist x y
 
+Gallery.SketchedRing.oring_torus :
+  ∃ (s : LeanKernel.Solid),
+    Gallery.SketchedRing.oring = Except.ok s ∧
+      s.no = Option.none ∧
+        Nonempty (↑s.regular ≃ₜ ↑(Metric.closedBall (0 : ℂ) (1 : ℝ)) × Circle) ∧
+          Nonempty (↑(frontier s.regular) ≃ₜ Circle × Circle)
+
 Gallery.TurningBar.bar_sticks :
   ∃ (s : LeanKernel.Solid) (t : LeanKernel.Solid),
     Gallery.TurningBar.bar = Except.ok s ∧
@@ -809,11 +816,15 @@ Gallery.Rings.tilted 9421795318212551440
 Gallery.Rings.washer 12906642345423463389
 Gallery.Shaft.plateOf 5194506807560424981
 Gallery.Shaft.shaftOf 8989186428614940413
+Gallery.SketchedRing.oring 526087020940843070
+Gallery.SketchedRing.plan 8330748975640888476
 Gallery.TurningBar.bar 5674692441459629076
 Gallery.TurningBar.narrow 9315009941331086747
 Gallery.TurningBar.wide 3803791010740445585
 LeanKernel.Along 12164989713219948811
 LeanKernel.Along.mk 5837194855154083869
+LeanKernel.Angle 12164989713219948811
+LeanKernel.Angle.mk 3170936592291308607
 LeanKernel.Arc 12164989713219948811
 LeanKernel.Arc.mk 17570044918013565168
 LeanKernel.Arith 16092711009781318072
@@ -883,6 +894,7 @@ LeanKernel.Exactness 12164989713219948811
 LeanKernel.Exactness.approximate 8498778793117133523
 LeanKernel.Exactness.exact 8498778793117133523
 LeanKernel.Exactness.rounded 8498778793117133523
+LeanKernel.FaceFrame.xz (leancad's kernel)
 LeanKernel.Flat 12164989713219948811
 LeanKernel.Flat.Fit 2909064885585557245
 LeanKernel.Flat.mk 13819600603028881501
@@ -1075,3 +1087,55 @@ LeanKernel.vec (leancad's kernel)
 Shapes.axial 15370738032171057354
 Shapes.disc 780394933123393109
 Shapes.revolved 8888656579248696379
+Sketch 12164989713219948811
+Sketch.Axis 12164989713219948811
+Sketch.Axis.line 17932307315851975389
+Sketch.Axis.x 13946670881082679084
+Sketch.Axis.y 13946670881082679084
+Sketch.Build (the library of sketches)
+Sketch.Build.circle (the library of sketches)
+Sketch.Build.fix (the library of sketches)
+Sketch.Build.line (the library of sketches)
+Sketch.Build.point (the library of sketches)
+Sketch.Build.radius (the library of sketches)
+Sketch.Build.sketch (the library of sketches)
+Sketch.Choice 12164989713219948811
+Sketch.Choice.ahead 17439502191761189485
+Sketch.Choice.behind 17439502191761189485
+Sketch.Choice.east 9569187582271952870
+Sketch.Choice.left 17439502191761189485
+Sketch.Choice.north 9569187582271952870
+Sketch.Choice.right 17439502191761189485
+Sketch.Choice.south 9569187582271952870
+Sketch.Choice.west 9569187582271952870
+Sketch.Constraint 12164989713219948811
+Sketch.Constraint.angle 14267771625678379998
+Sketch.Constraint.coincident 9446239271702515682
+Sketch.Constraint.distance 16200945081797675948
+Sketch.Constraint.equal 9446239271702515682
+Sketch.Constraint.fixed 3039331947502029262
+Sketch.Constraint.horizontal 10978886357549372470
+Sketch.Constraint.onObject 9446239271702515682
+Sketch.Constraint.parallel 9446239271702515682
+Sketch.Constraint.perpendicular 9446239271702515682
+Sketch.Constraint.radius 2174881439093459036
+Sketch.Constraint.tangent 1788961335628902064
+Sketch.Constraint.vertical 10978886357549372470
+Sketch.Entity 12164989713219948811
+Sketch.Entity.arc 8701234970644042228
+Sketch.Entity.circle 16918184185890556579
+Sketch.Entity.line 8644942237030466902
+Sketch.Entity.point 15065025791077579091
+Sketch.Entity.segment 8644942237030466902
+Sketch.Pt 12164989713219948811
+Sketch.Pt.mk 8126117292526852796
+Sketch.Round 12164989713219948811
+Sketch.Round.mk 423884841610925939
+Sketch.Straight 12164989713219948811
+Sketch.Straight.mk 7663136628343009371
+Sketch.Sweep 12164989713219948811
+Sketch.Sweep.full 2830311062174080678
+Sketch.Sweep.none 16722641488333231595
+Sketch.Sweep.part 7663802047098729785
+Sketch.mk 9704890211881835342
+Sketch.revolve (the library of sketches)

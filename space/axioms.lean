@@ -33,8 +33,8 @@ this folder. The manual has two pages from this package: "Workspace is R^3", wit
 
 A record holds each statement as Lean prints it, and the name and a digest of each definition behind
 it: those of leancad's proofs, of its examples and of this package, and the data types of leancad's
-kernel. The functions of the kernel are in it by name only, because the theorems are about whatever
-they compute. A definition of Lean or Mathlib is not in it. A definition with another digest is to
+kernel and of the library of sketches. The functions of these two are in it by name only, because the
+theorems are about whatever they compute. A definition of Lean or Mathlib is not in it. A definition with another digest is to
 be read before `record` writes the file again: a statement keeps its words when a definition under
 it changes, and can say less.
 
@@ -83,9 +83,15 @@ def uses (c : ConstantInfo) (proofs : Bool) : Array Name :=
   | .inductInfo i => used ++ i.ctors.toArray
   | _ => used
 
-/-- The constants of leancad, of its examples and of this package that `start` uses, itself or
-through others, and `start`, in the order of their names. Without `proofs` a proof counts for
-nothing, and the functions of the kernel end the search: they are found and not entered. -/
+/-- True for a function of leancad's kernel or of the library of sketches: it computes a part, and a
+page names it and does not say what it does. -/
+def computes (env : Environment) (c : ConstantInfo) : Bool :=
+  c.isDefinition && #[`LeanKernel, `Sketch].contains (rootOf env c.name)
+
+/-- The constants of leancad, of its examples, of the library of sketches and of this package that
+`start` uses, itself or through others, and `start`, in the order of their names. Without `proofs`
+a proof counts for nothing, and the functions of the kernel and of the library of sketches end the
+search: they are found and not entered. -/
 def behind (env : Environment) (start : Name) (proofs : Bool) : Array ConstantInfo := Id.run do
   let mut seen : NameSet := {}
   let mut todo := #[start]
@@ -93,13 +99,13 @@ def behind (env : Environment) (start : Name) (proofs : Bool) : Array ConstantIn
   while h : todo.size > 0 do
     let n := todo[todo.size - 1]
     todo := todo.pop
-    if seen.contains n || !(ours ++ #[`LeanKernel, `Proofs, `Examples]).contains (rootOf env n) then
+    if seen.contains n || !(ours ++ #[`LeanKernel, `Sketch, `Proofs, `Examples]).contains (rootOf env n) then
       continue
     seen := seen.insert n
     let some c := env.find? n | continue
     if c.isTheorem && !proofs && n != start then continue
     found := found.push c
-    if !proofs && rootOf env n == `LeanKernel && c.isDefinition then continue
+    if !proofs && computes env c then continue
     todo := todo ++ uses c proofs
   return found.qsort fun a b => a.name.lt b.name
 
@@ -109,7 +115,8 @@ def digest (c : ConstantInfo) (proofs : Bool) : UInt64 :=
   let value? := if c.isTheorem && !proofs then none else c.value? (allowOpaque := true)
   mixHash (hash c.levelParams) (mixHash (hash c.type) (hash value?))
 
-/-- A digest of the constant with everything of leancad and this package behind it, proofs too. -/
+/-- A digest of the constant with everything of leancad, the library of sketches and this package
+behind it, proofs too. -/
 def wholeDigest (env : Environment) (c : Name) : UInt64 :=
   (behind env c true).foldl (init := 7) fun h c =>
     mixHash h (mixHash (hash c.name) (digest c true))
@@ -231,8 +238,9 @@ def definitionsOf (env : Environment) (starts : Array Name) : String := Id.run d
   for d in (all.toList.map (·.2)).toArray.qsort (·.name.toString < ·.name.toString) do
     let n := d.name
     if n.isInternalDetail && !isPrivateName n then continue
-    t := t ++ (if rootOf env n == `LeanKernel && d.isDefinition then s!"{n} (leancad's kernel)\n"
-      else s!"{n} {digest d false}\n")
+    t := t ++ (if !computes env d then s!"{n} {digest d false}\n"
+      else if rootOf env n == `Sketch then s!"{n} (the library of sketches)\n"
+      else s!"{n} (leancad's kernel)\n")
   return t
 
 /-- Reads the compiled libraries and checks them, or writes the records (`record`) or prints the

@@ -81,6 +81,7 @@ Gallery.Rings.washer_torus	9922407719289008736	con-leche	accepts
 Gallery.Shaft.shaft_not_more	11014864700393019933	con-leche	accepts
 Gallery.Shaft.shaft_runs	3680675048251965458	con-leche	accepts
 Gallery.Shaft.solids_run	962388765314498136	con-leche	accepts
+Gallery.SketchedRing.oring_torus	7541847914031035634	con-leche	accepts
 Gallery.TurningBar.bar_sticks	1009584804665568803	con-leche	accepts
 Gallery.TurningBar.bar_turns	14810844671277183504	con-leche	accepts
 Gallery.TurningCube.bottom_bodies	9727478773662347782	con-leche	accepts
@@ -166,6 +167,7 @@ Gallery.Rings.washer_torus	9922407719289008736	con-ron	accepts
 Gallery.Shaft.shaft_not_more	11014864700393019933	con-ron	accepts
 Gallery.Shaft.shaft_runs	3680675048251965458	con-ron	accepts
 Gallery.Shaft.solids_run	962388765314498136	con-ron	accepts
+Gallery.SketchedRing.oring_torus	7541847914031035634	con-ron	accepts
 Gallery.TurningBar.bar_sticks	1009584804665568803	con-ron	accepts
 Gallery.TurningBar.bar_turns	14810844671277183504	con-ron	accepts
 Gallery.TurningCube.bottom_bodies	9727478773662347782	con-ron	accepts
