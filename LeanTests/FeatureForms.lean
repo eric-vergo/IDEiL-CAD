@@ -220,7 +220,7 @@ def cases : List (String × Except String (String × String)) :=
       (.ofDegrees 3)", on ["top.inside"]),
     ("(← top).setback [\"top\"] (1 / 10) (only := [\"top.inside\"])", only ["top.inside"]),
     ("(← top).setback [\"top\"] (1 / 10) [\"top.inside\"]", only ["top.inside"]),
-    ("(← top).setback some_ (1 / 10)", .ok ("makers", "some_")),
+    ("(← top).setback some_ (1 / 10)", .error "features are given by code"),
     ("(← base).setback [\"base\"] (1 / 10)", .ok ("which", "made")),
     ("(← base).setbackOn [.face \"base.top\"] 1", .ok ("which", "picked")),
     ("(← base).setbackOn [.face \"base.top\"] 1 (madeBy := [\"base\"])",

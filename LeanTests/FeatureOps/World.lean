@@ -746,7 +746,7 @@ def dressFailures (env : Environment) : IO (Array String) := do
     command .undo
     rest
     -- a face set back
-    begin "setback" "wall"
+    below "setback" "wall"
     check "a part without a split takes picked faces" ((← field "which") == "picked")
     liveAt "faces"
     clickSolid 60 20 5
