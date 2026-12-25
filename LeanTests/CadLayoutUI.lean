@@ -162,6 +162,16 @@ def ribbon (check : Check) : IO Unit := do
   check "ribbon: undo acts on the text while the picture has the focus"
     (undone.cur.kind.isCad && (undone.otherCur?.map (·.buf.lines[0]!)) ==
       some (on.buf.lines[0]!) && typed.buf.lines[0]! != on.buf.lines[0]!) ""
+  -- the ordinary window
+  let ordinary := (PxRibbon.row (run1 (window 1440 900) .cadLayout)).1.map (·.1.command)
+  let away := (Ribbon.buttons on).map (·.command) |>.filter fun c =>
+    Ribbon.rank c < 2 && !ordinary.contains c
+  check "ribbon: at 1440 points every ordinary operation is in the band, Mirror and Pattern too"
+    (away.isEmpty && ordinary.contains (.cadOperation "mirror") &&
+      ordinary.contains (.cadOperation "pattern")) s!"in the menu: {repr away}"
+  check "ribbon: a short name in the band has the whole one in the tooltip"
+    ((Ribbon.buttons on).all fun b => Ribbon.label b.command == (RingSets.face b.command).2 ||
+      ((Ribbon.tip b).splitOn (RingSets.face b.command).2).length > 1) ""
   -- a narrow window
   let narrow := run1 (window 820 700) .cadLayout
   let (shown, rest) := PxRibbon.row narrow
