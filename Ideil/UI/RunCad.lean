@@ -222,6 +222,10 @@ def shownWords (t : String) : String :=
 def changeDroppedText : String :=
   "The text changed before the part did, so nothing is written: try once more"
 
+/-- What the words for a change begin with when the CAD worker gave no answer to it: they are no
+refusal of the change. -/
+def lostLead : String := "The CAD worker gave no answer: "
+
 /-- What the status of a view starts with while what it shows is of an older text of the document
 than its tab holds, or of the project before it changed. -/
 def staleLead : String :=
@@ -368,17 +372,12 @@ def noteTip (p : Cad.Pane) : Option String :=
   some ("\n".intercalate ([labelText p, missingText p, statusText p].filter (!·.isEmpty) ++
     (workerText? p).toList))
 
-/-- What the info rows of a view `w` columns wide hold, each line with its kind (0: the view's
-label, 1: status or controller, 2: the worker's words, 4: the faces that the picture lacks). Each
-text wraps to `w` columns in at most `rowsEach` rows, plus `deviceRows` for the controller. Longer
-texts end in `…`. The label comes first, so the worker's words can never stand in its place. -/
-def infoLines (p : Cad.Pane) (w : Nat) : Array (String × Nat) := Id.run do
+/-- The texts `texts`, each with its kind, wrapped to `w` columns in at most `rowsEach` rows, those
+of the kind 3 in the rows of the controller. A longer text ends in `…`. -/
+def wrapLines (p : Cad.Pane) (texts : Array (String × Nat)) (w : Nat) : Array (String × Nat) :=
+    Id.run do
   let w := max w 2
   let extra := deviceRows p
-  let texts := (if p.inLayout then layoutTexts p else
-      #[(labelText p, 0)] ++ (if (missingText p).isEmpty then #[] else #[(missingText p, 4)]) ++
-        #[(statusText p, 1)] ++ ((workerText? p).map (·, 2)).toArray) ++
-    (if extra == 0 then #[] else #[(p.controller.text, 3)])
   let mut out := #[]
   for (t, k) in texts do
     let ls := QuickPickState.wrapWords w t
@@ -393,6 +392,17 @@ def infoLines (p : Cad.Pane) (w : Nat) : Array (String × Nat) := Id.run do
       let own := out.size - min out.size extra
       out.extract 0 (min own (infoRows p - extra)) ++ out.extract own
     else out.extract 0 (infoRows p)
+
+/-- What the info rows of a view `w` columns wide hold, each line with its kind (0: the view's
+label, 1: status or controller, 2: the worker's words, 4: the faces that the picture lacks). Each
+text wraps to `w` columns in at most `rowsEach` rows, plus `deviceRows` for the controller. Longer
+texts end in `…`. The label comes first, so the worker's words can never stand in its place. -/
+def infoLines (p : Cad.Pane) (w : Nat) : Array (String × Nat) :=
+  let texts := (if p.inLayout then layoutTexts p else
+      #[(labelText p, 0)] ++ (if (missingText p).isEmpty then #[] else #[(missingText p, 4)]) ++
+        #[(statusText p, 1)] ++ ((workerText? p).map (·, 2)).toArray) ++
+    (if deviceRows p == 0 then #[] else #[(p.controller.text, 3)])
+  wrapLines p texts w
 
 /-- The solid of the `#cad` command on the line `l` of `p`'s text: the solid whose term starts on
 that line, else the first whose term starts after it with no other `#cad` command between, nor on

@@ -5,7 +5,7 @@
 # The runner also checks screenshots, including the changed drawing in both CAD renderers.
 # No GUI lock (background instances).
 # Usage: bash tests/gui/app-flows.sh [out-dir [flow…]]   flows: web lean gesture gate menupick policy staticmath ownsrc noper nodeview figures stats sitemarks replay fresh
-#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-ring cad-bodies cad-controller cad-sketch cad-sketched cad-loft cad-layout cad-tree cad-clicks cad-suppress cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
+#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-preview cad-ring cad-bodies cad-controller cad-sketch cad-sketched cad-loft cad-layout cad-tree cad-clicks cad-suppress cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
 #        recover-nohome saveconflict saveappears lineendings lonecr hotexit hotexit-quit hotexit-newline
 #        saved-verdict system-quit bidi books library launch-elan scaffold (default: all); docs (not in the default:
 #        the built manual and books, APP_FLOWS_DOCS and APP_FLOWS_BOOKS); trust-fsmonitor (not in the default: its
@@ -1374,6 +1374,42 @@ theorem two : 1 + 1 = 2 := by decide
 LEAN
       if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_tree "$w/part" \
           "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/Bracket.lean"; then rm -rf "$w"; fi ;;
+    cad-preview)  # the preview of an operation in the picture, with the engine on: a cut, a new radius, a join, Esc
+      w="$(mktemp -d /tmp/ideil-app-cad-preview.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part" "$w/edit" "$w/new" "$w/cube"
+      printf '%s\n' "$w/part" "$w/edit" "$w/new" "$w/cube" > "$w/trust"; ok=1
+      cat > "$w/Bracket.lean" <<'LEAN'
+import CadView
+
+open LeanKernel Solid
+
+/-- The plate. -/
+def base : Res Solid := .ok (block (vec 0 0 0) (vec 4 2 (1/2)))
+
+def wall : Res Solid := .ok (block (vec 0 0 0) (vec (1/2) 2 2))
+
+def bracket : Res Solid := do return (← base) ∪ (← wall)
+
+#cad bracket
+
+theorem two : 1 + 1 = 2 := by decide
+LEAN
+      cat > "$w/Rounded.lean" <<'LEAN'
+import CadView
+
+open LeanKernel Solid
+
+def plate : Res Solid := .ok (block (vec 0 0 0) (vec 4 2 (1/2)))
+
+def soft : Res Solid := do (← plate).filleted (fun p => p.x == 4) (1/8)
+
+#cad soft
+LEAN
+      e="IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home"
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_preview "$w/part" "$e" "$w/Bracket.lean" || ok=0
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_preview_edit "$w/edit" "$e" "$w/Rounded.lean" || ok=0
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_preview_layout "$w/new" "$e" "$w/new" || ok=0
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_preview_bodies "$w/cube" "$e" tests/fixtures/cadview/CutCube.lean || ok=0
+      [ $ok = 1 ] && rm -rf "$w" ;;
     cad-clicks)  # a part made by clicks alone, the engine on: five features, their commands, and all of it undone
       w="$(mktemp -d /tmp/ideil-app-cad-clicks.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
       printf '%s\n' "$w/part" > "$w/trust"; ok=1

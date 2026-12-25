@@ -81,11 +81,14 @@ def Shape.drawnFace? (s : Shape) (i : Nat) : Option (Nat × Nat) := do
   | none => return (f.firstTri, f.triCount)
   | some b => if b.visible then some (f.firstTri - b.firstTri + b.drawTri, f.triCount) else none
 
-/-- The first segment of the edge `i` in the mesh of the 3D pass and how many it has. -/
+/-- The first segment of the edge `i` in the mesh of the 3D pass and how many it has. An edge of no
+body comes after those of all bodies. -/
 def Shape.drawnEdge? (s : Shape) (i : Nat) : Option (Nat × Nat) := do
   let e ← s.edgeParts[i]?
   match s.bodies[e.body]? with
-  | none => return (e.firstSeg, e.segCount)
+  | none =>
+    let hidden := s.bodies.foldl (fun n b => if b.visible then n else n + b.segCount) 0
+    return (e.firstSeg - hidden, e.segCount)
   | some b => if b.visible then some (e.firstSeg - b.firstSeg + b.drawSeg, e.segCount) else none
 
 /-- A body as a list or a tree shows it. -/

@@ -29,6 +29,7 @@ cad-gpu
 cad-pick
 cad-pick-cpu
 cad-form
+cad-preview
 cad-ring
 cad-bodies
 cad-controller
