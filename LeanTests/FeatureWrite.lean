@@ -213,8 +213,10 @@ def failures (env : Environment) : IO (Array String) := do
   if known.size < 9 then out.modify (·.push "the operations on solids are not there")
   for op in known do
     inView env part do
-      let typed := (filled op).map fun (k, v) =>
-        (k, if k == "from" then .chosen "typed" else v)
+      -- (the part is one solid, so it has no bodies to pick)
+      let bodies := (op.fields.filter (·.kind matches .body _)).map (·.id)
+      let typed := (filled op).filterMap fun (k, v) => if bodies.contains k then none else
+        some (k, if k == "from" then .chosen "typed" else v)
       ask (.insert (← make op.id typed) "" "" .none)
       rest
       let t ← text

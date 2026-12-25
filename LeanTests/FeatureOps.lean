@@ -236,7 +236,7 @@ def sketchFailures (env : Environment) : IO (Array String) := do
   let out ← IO.mkRef #[]
   let check (name : String) (ok : Bool) : T Unit := do
     unless ok do out.modify (·.push s!"{name}: {(← get).st.message}; row {← selected}; form \
-      {(← get).st.form?.map fun f => (f.spec.title, f.note, f.values)}\n{← text}")
+      {(← get).st.form?.map fun f => (f.spec.title, f.note, f.troubles.map (·.say))}\n{← text}")
   let change (row : String) (vs : Array (String × Form.Value)) : T Unit := do
     press s!"row:{row}" 2
     for (id, v) in vs do fill id v
@@ -270,12 +270,10 @@ def sketchFailures (env : Environment) : IO (Array String) := do
     check "another extent is another function" (has (← text)
       "(← base) \\ (← round.extrude (-8 / 2) (8 / 2))" ||
       has (← text) "(← base) \\ (← round.extrude (-(8) / 2) (8 / 2))")
-    check "and its form has the one distance again" (← do
-      press "row:extrude1" 2
-      let d ← field "d"
-      let e ← field "extent"
-      press "form.cancel"
-      return d == "8" && e == "even")
+    press "row:extrude1" 2
+    check "and its form has the one distance again" ((← field "d") == "8" &&
+      (← field "extent") == "even")
+    press "form.cancel"
     onText
     command .undo
     check "one undo" ((← text) == through)
@@ -368,7 +366,7 @@ def copyFailures (env : Environment) : IO (Array String) := do
   let out ← IO.mkRef #[]
   let check (name : String) (ok : Bool) : T Unit := do
     unless ok do out.modify (·.push s!"{name}: {(← get).st.message}; row {← selected}; form \
-      {(← get).st.form?.map fun f => (f.spec.title, f.note, f.values)}\n{← text}")
+      {(← get).st.form?.map fun f => (f.spec.title, f.note, f.troubles.map (·.say))}\n{← text}")
   let picked (k : Form.PickKind) (names : Array String) : Form.Value :=
     .picks (names.map (Form.named k))
   let undone (what before : String) : T Unit := do
@@ -380,7 +378,7 @@ def copyFailures (env : Environment) : IO (Array String) := do
     let before ← text
     press "form.ok"
     check s!"refused in the form: {what}" ((← get).st.form?.isSome && (← text) == before &&
-      (← form).values.size > 0 && has (reprStr ((← form).spec.refusals (← form).values)) word)
+      (← form).troubles.any fun t => has t.say word)
   within (links := true) env flange do
     modify fun w => { w with st := (w.st.switchTab 0).1 }
     command .cadLayout
@@ -496,7 +494,7 @@ def copyFailures (env : Environment) : IO (Array String) := do
     ok
     let inserted ← text
     check "a new feature stands below the selected row"
-      ((inserted.splitOn "def ball1")[0]!.splitOn "def drill" |>.length) == 1
+      (((inserted.splitOn "def ball1")[0]!.splitOn "def drill").length == 1)
     command .cadFeatureUp
     rest
     check "Move Up puts it above the row before" ((← text) != inserted &&
