@@ -1,0 +1,27 @@
+# A split of one of two bodies, in the hidden app (tests/gui/app-flows.sh flow cad-halves), the engine on: its form offers the
+# bodies of the part that is split, and another place of the cut leaves the rest of the call as it was.
+resize 1440 900 pt
+wait 800
+expect tab = Again.lean
+menu View CAD Layout
+expect 120000 cadrows ~ again:
+expect 120000 cad ~ stale=false
+wait 2500
+mouse click @row:again 2
+expect 60000 targets ~ form.ok
+expect targets ~ form.drop:only.0
+expect 60000 targets ~ form.offer:only.0
+wait 1000
+shot cad_again_form.png
+mouse click @form.field:point.0
+key C-a
+type 25
+wait 3000
+shot cad_again_changed.png
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 60000 cad ~ stale=false
+key C-s
+wait 1500
+shot cad_again_written.png
+quit

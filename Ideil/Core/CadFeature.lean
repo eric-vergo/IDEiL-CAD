@@ -110,7 +110,8 @@ inductive ArgKind where
 
 /-- One argument of a call. -/
 structure Arg where
-  /-- The name of the parameter in the declaration of the operation. -/
+  /-- The name of the parameter in the declaration of the operation. One that fits no parameter is
+  called `argument` with its name or its number (`Arg.fits`). -/
   name : String
   /-- Its kind. -/
   kind : ArgKind := .other
@@ -131,6 +132,9 @@ structure Arg where
   such member of a list. -/
   calls : Array Nat := #[]
   deriving Repr, BEq, Inhabited
+
+/-- True unless the call has the argument in no parameter that its function is known to have. -/
+def Arg.fits (a : Arg) : Bool := !a.name.startsWith "argument "
 
 /-- One call of an operation in the text of a feature. -/
 structure Call where
