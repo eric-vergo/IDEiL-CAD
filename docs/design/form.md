@@ -71,7 +71,7 @@ what is picked is drawn as lines.
 
 * built: the state line says so. The first OK waits for the preview, and a second one does not;
 * refused by the kernel, by Lean or by the writer: the reason is shown and OK is off;
-* given up, with a sentence, and OK works: the trial took longer than 10 seconds
+* given up, with a sentence, and OK works: the trial took longer than 60 seconds
   (`Cad.Trial.limitMs`), a worker ended, trust refuses the folder, the GPU's 3D pass does not draw the
   scene, the view is not open, nothing is left of the solid, or the part was refused before the change too.
 

@@ -71,19 +71,19 @@ type -10
 expect targets ~ form.field:name
 mouse click @form.field:name
 key C-a
-type angle
+type corner
 wait 2500
 shot cad_bracket_upright_form.png
 mouse click @form.ok
 expect 60000 targets !~ form.ok
-expect 60000 cadrows ~ *angle: extrude
+expect 60000 cadrows ~ *corner
 wait 2500
 wait 600
 shot cad_bracket_angle.png
 mouse click @ribbon.cadSketch
 expect 60000 targets ~ form.ok
 wait 300
-mouse click @tile:editor2 by 90 10
+mouse click @tile:editor by 90 10
 wait 600
 shot cad_bracket_face_picked.png
 mouse click @form.ok
@@ -95,11 +95,11 @@ wait 1500
 wait 600
 shot cad_bracket_face_sketch.png
 mouse click @sketch.cadDrawCircle
-mouse click @sketch.origin by 72 -45
-mouse click @sketch.origin by 81 -45
+mouse click @sketch.origin by 224 -140
+mouse click @sketch.origin by 252 -140
 expect 60000 cad ~ stale=false
-mouse click @sketch.origin by 144 -45
-mouse click @sketch.origin by 153 -45
+mouse click @sketch.origin by 448 -140
+mouse click @sketch.origin by 476 -140
 expect 60000 cad ~ stale=false
 mouse click @sketch.cadSketchSelect
 wait 600

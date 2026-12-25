@@ -125,7 +125,7 @@ namespace Trial
 def pauseMs : Nat := 250
 
 /-- How long a trial may take before it is given up, in milliseconds. -/
-def limitMs : Nat := 10000
+def limitMs : Nat := 60000
 
 /-- `limitMs` while the worker still reads the imports and the text of the document. -/
 def startMs : Nat := 90000

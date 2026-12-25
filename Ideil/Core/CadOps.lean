@@ -236,6 +236,8 @@ structure OpWay where
   decl : String
   /-- It is called while each of these choice fields has one of the values beside it. -/
   when_ : Array (String × Array String)
+  /-- The function that a part of several bodies has in the place of `decl`. -/
+  several : String := ""
   deriving Repr, BEq, Inhabited
 
 /-- An operation. -/
@@ -684,12 +686,25 @@ private def swapField (ways : Array String) : Field :=
 /-- The plane that the sketch of a cut stands on in the place of its own, by where its second axis
 points to. The one profile of a turning cube cuts all six of its layers so. -/
 private def wayField : Field :=
-  { id := "plane", label := "Sketch's Y axis to", default? := some (.chosen "drawn")
+  { id := "stand", label := "Sketch's Y axis to", default? := some (.chosen "drawn")
     kind := .choice #[⟨"drawn", "As drawn", "as drawn"⟩, ⟨"up", "+Z", ".xz"⟩,
       ⟨"down", "−Z", ".turned .xz 2"⟩, ⟨"right", "+X", ".turned .xz 3"⟩,
       ⟨"left", "−X", ".turned .xz 1"⟩, ⟨"back", "+Y", ".xy"⟩, ⟨"front", "−Y", ".turned .xy 2"⟩]
     note := "Uses the sketch in another direction without a copy of it"
-    when? := some ("by", #["turned", "sketch"]) }
+    when? := some ("by", #["sketch"]) }
+
+/-- The same choices with all six directions in one feature. -/
+private def turnWays : Field :=
+  { wayField with
+    id := "plane"
+    kind := match wayField.kind with
+      | .choice os => .choice (os.push ⟨"six", "All six directions", "six"⟩)
+      | k => k
+    note := "Uses the sketch in another direction, or in all six at once, without a copy of it"
+    when? := some ("by", #["turned"]) }
+
+/-- The choices of `turnWays` that cut once. -/
+private def oneWay : Array String := #["drawn", "up", "down", "right", "left", "back", "front"]
 
 /-- The ways to write a hole: through or to a depth, each with a plain, a straight wider or a slanted
 mouth. -/
@@ -720,8 +735,8 @@ private def patternWays : Array OpWay :=
     ("apart", "Solid.apartAlong", "Solid.apartAround"),
     ("bodies", "Bodies.copiedAlong", "Bodies.copiedAround")]
   ways.flatMap fun (what, along, around) =>
-    #[⟨"LeanKernel." ++ along, #[("what", #[what]), ("layout", alongLayouts)]⟩,
-      ⟨"LeanKernel." ++ around, #[("what", #[what]), ("layout", aroundLayouts)]⟩]
+    #[⟨"LeanKernel." ++ along, #[("what", #[what]), ("layout", alongLayouts)], ""⟩,
+      ⟨"LeanKernel." ++ around, #[("what", #[what]), ("layout", aroundLayouts)], ""⟩]
 
 /-- The fields of a pattern. -/
 private def patternFields : Array Field :=
@@ -798,9 +813,9 @@ private def mirror : Op :=
     help := "The mirror image of a part or of bodies, beside the original or in its place"
     decl := "LeanKernel.Solid.mirrored", shape := .changes, stem := "mirror"
     others := #[
-      ⟨"LeanKernel.Solid.mirrored", #[("what", #["part"]), ("keeps", #["joined", "image"])]⟩,
-      ⟨"LeanKernel.Solid.mirroredApart", #[("what", #["part"]), ("keeps", #["apart"])]⟩,
-      ⟨"LeanKernel.Bodies.mirrored", #[("what", #["bodies"]), ("keeps", #["apart", "image"])]⟩]
+      ⟨"LeanKernel.Solid.mirrored", #[("what", #["part"]), ("keeps", #["joined", "image"])], ""⟩,
+      ⟨"LeanKernel.Solid.mirroredApart", #[("what", #["part"]), ("keeps", #["apart"])], ""⟩,
+      ⟨"LeanKernel.Bodies.mirrored", #[("what", #["bodies"]), ("keeps", #["apart", "image"])], ""⟩]
     fields := #[inputField,
       { id := "what", label := "Mirror", default? := some (.chosen "part")
         kind := .choice #[⟨"part", "The whole part", ""⟩, ⟨"bodies", "Bodies of the part", ""⟩] },
@@ -861,8 +876,8 @@ private def rounded : Array Op := #[
   { id := "pipe", title := "Pipe", icon := "loft-smooth", group := .surface
     help := "A round pipe or a wire along a path; the result is approximate"
     decl := "Sketch.pipe", shape := .makes, stem := "pipe", approximate := true, on := "sketch"
-    others := #[⟨"Sketch.pipe", #[("from", #["sketch"])]⟩,
-      ⟨"LeanKernel.Approx.pipe", #[("from", #["typed"])]⟩]
+    others := #[⟨"Sketch.pipe", #[("from", #["sketch"])], ""⟩,
+      ⟨"LeanKernel.Approx.pipe", #[("from", #["typed"])], ""⟩]
     fields := #[
       { id := "from", label := "Path", default? := some (.chosen "sketch")
         kind := .choice #[⟨"sketch", "The lines and arcs of a sketch", ""⟩,
@@ -889,10 +904,10 @@ private def rounded : Array Op := #[
     decl := "Sketch.smoothExtrude", shape := .makes, stem := "smooth", approximate := true
     on := "sketch"
     others := #[
-      ⟨"Sketch.smoothExtrude", #[("from", #["sketch"]), ("how", #["up"])]⟩,
-      ⟨"Sketch.smoothRevolve", #[("from", #["sketch"]), ("how", #["whole", "angle"])]⟩,
-      ⟨"LeanKernel.Approx.extruded", #[("from", #["typed"]), ("how", #["up"])]⟩,
-      ⟨"LeanKernel.Approx.revolved", #[("from", #["typed"]), ("how", #["whole", "angle"])]⟩]
+      ⟨"Sketch.smoothExtrude", #[("from", #["sketch"]), ("how", #["up"])], ""⟩,
+      ⟨"Sketch.smoothRevolve", #[("from", #["sketch"]), ("how", #["whole", "angle"])], ""⟩,
+      ⟨"LeanKernel.Approx.extruded", #[("from", #["typed"]), ("how", #["up"])], ""⟩,
+      ⟨"LeanKernel.Approx.revolved", #[("from", #["typed"]), ("how", #["whole", "angle"])], ""⟩]
     fields := #[
       { id := "from", label := "Points", default? := some (.chosen "sketch")
         kind := .choice #[⟨"sketch", "The corners or points of a sketch", ""⟩,
@@ -940,8 +955,8 @@ private def loft : Op :=
   { id := "loft", title := "Loft", icon := "loft-smooth", group := .surface
     help := "A solid with a skin through outlines in parallel planes"
     decl := "Sketch.loft", shape := .makes, stem := "loft"
-    others := #[⟨"Sketch.loft", #[("from", #["sketch"])]⟩,
-      ⟨"LeanKernel.Loft.body", #[("from", #["typed"])]⟩]
+    others := #[⟨"Sketch.loft", #[("from", #["sketch"])], ""⟩,
+      ⟨"LeanKernel.Loft.body", #[("from", #["typed"])], ""⟩]
     fields := #[
       { id := "from", label := "Outlines", default? := some (.chosen "sketch")
         kind := .choice #[⟨"sketch", "Of sketches", ""⟩, ⟨"typed", "Typed", ""⟩] },
@@ -1056,7 +1071,7 @@ def table : Array Op := #[
   { id := "extrude", title := "Extrude", icon := "feature-extrude", group := .sketch
     help := "A sketch drawn up to a solid"
     decl := "Sketch.extrude", shape := .makes, stem := "extrude", on := "sketch"
-    others := #[⟨"Sketch.extrudeThrough", #[("extent", #["through"])]⟩]
+    others := #[⟨"Sketch.extrudeThrough", #[("extent", #["through"])], ""⟩]
     fields := #[sketchField,
       { id := "extent", label := "Extent", default? := some (.chosen "one")
         kind := .choice #[⟨"one", "One way", ""⟩, ⟨"even", "Both ways, evenly", ""⟩,
@@ -1102,7 +1117,7 @@ def table : Array Op := #[
   { id := "hole", title := "Hole", icon := "feature-hole", group := .detail
     help := "Round holes at the points of a sketch, or at places on a flat face"
     decl := "LeanKernel.Solid.drilledBy", shape := .changes, stem := "hole"
-    others := #[⟨"LeanKernel.Solid.drilledOn", #[("at", #["typed"])]⟩]
+    others := #[⟨"LeanKernel.Solid.drilledOn", #[("at", #["typed"])], ""⟩]
     fields := #[inputField,
       { id := "at", label := "Places", default? := some (.chosen "sketch")
         kind := .choice #[⟨"sketch", "The points of a sketch", ""⟩,
@@ -1190,6 +1205,8 @@ def table : Array Op := #[
   { id := "split", title := "Split", icon := "feature-split", group := .detail
     help := "Parts a solid into bodies, which all stay"
     decl := "LeanKernel.Solid.split", several := "LeanKernel.Bodies.split", shape := .changes
+    others := #[{ decl := "LeanKernel.Solid.splitEach", several := "LeanKernel.Bodies.splitEach"
+                  when_ := #[("by", #["turned"]), ("plane", #["six"])] }]
     stem := "split"
     fields := #[inputField,
       { id := "by", label := "Split by", default? := some (.chosen "turned")
@@ -1200,7 +1217,7 @@ def table : Array Op := #[
                          note := "An open line or a closed outline" },
       { id := "axis", label := "Axis", kind := .line, default? := num ".y"
         when? := some ("by", #["turned"]) },
-      wayField,
+      turnWays, wayField,
       { id := "cut", label := "Plane or flat face", kind := .plane, default? := num ".xy"
         when? := some ("by", #["plane"]) },
       { id := "offset", label := "Distance from it", kind := .number, default? := num "0"
@@ -1217,12 +1234,17 @@ def table : Array Op := #[
       { id := "only", label := "Bodies", kind := .body true, check := .optional
         note := "For a part of several bodies: those that are split. None picked: all" }]
     args := #[
+      { param := "tools", field := "sketch", when? := some ("by", #["turned"])
+        also? := some ("plane", #["six"])
+        form := #[.text "← ", .value "sketch", .text ".revolveCutters ", .value "axis",
+          .option "swap" "swap" "false"] },
       { param := "tool", field := "sketch", when? := some ("by", #["turned"])
+        also? := some ("plane", oneWay)
         form := #[.text "← ", .value "sketch", .text ".revolveCutter ", .value "axis",
           .option "plane" "plane" "as drawn", .option "swap" "swap" "false"] },
       { param := "tool", field := "sketch", when? := some ("by", #["sketch"])
         form := #[.text "← ", .value "sketch", .text ".extrudeCutter",
-          .option "plane" "plane" "as drawn", .option "swap" "swap" "false"] },
+          .option "plane" "stand" "as drawn", .option "swap" "swap" "false"] },
       { param := "tool", field := "cut", when? := some ("by", #["plane"])
         form := #[.text "← Sketch.Plane.cutter ", .value "cut", .option "offset" "offset" "0",
           .option "swap" "swap" "false"] },
@@ -1246,7 +1268,18 @@ def table : Array Op := #[
   { id := "intersection", title := "Common", icon := "solid-intersection", group := .combine
     help := "What two features have in common"
     decl := "Inter.inter", shape := .joins "∩", stem := "common"
-    fields := pair "First feature" "Second feature" }] ++ #[loft] ++ rounded
+    fields := pair "First feature" "Second feature" },
+  { id := "keep", title := "Keep Bodies", icon := "feature-split", group := .combine
+    help := "Keeps the bodies picked, or takes them away"
+    decl := "LeanKernel.Bodies.keep", shape := .changes, stem := "bodies"
+    others := #[{ decl := "LeanKernel.Bodies.keep", when_ := #[("mode", #["keep"])] },
+      { decl := "LeanKernel.Bodies.without", when_ := #[("mode", #["delete"])] }]
+    fields := #[inputField,
+      { id := "mode", label := "The bodies picked", default? := some (.chosen "keep")
+        kind := .choice #[⟨"keep", "Stay, the others go", ""⟩, ⟨"delete", "Go, the others stay", ""⟩] },
+      { id := "only", label := "Bodies", kind := .body true
+        note := "Click them in the picture" }]
+    args := #[{ param := "l", field := "only" }] }] ++ #[loft] ++ rounded
 
 /-- The operation named `id`. -/
 def find? (id : String) : Option Op := table.find? (·.id == id)
@@ -1254,7 +1287,7 @@ def find? (id : String) : Option Op := table.find? (·.id == id)
 /-- The operation whose text calls the function `decl`, or has the sign that stands for it. -/
 def ofDecl? (decl : String) : Option Op :=
   if decl.isEmpty then none else table.find? fun o =>
-    o.decl == decl || o.several == decl || o.others.any (·.decl == decl)
+    o.decl == decl || o.several == decl || o.others.any fun w => w.decl == decl || w.several == decl
 
 end Ops
 
@@ -1331,10 +1364,14 @@ def make (o : Op) (vs : Array (String × Value)) : Except String Make := do
           if t != dflt then text := text ++ s!" ({param} := {t})"
       if text.startsWith "←" then text := s!"({text})"
     args := args.push { param := a.param, text, named := w.named, dflt := w.dflt? == some text }
-  let decls := (o.others.map (·.decl)).foldl (init := #[o.decl]) fun l d =>
-    if l.contains d then l else l.push d
-  let decl := ((o.others.find? (·.when_.all (holds vs <| some ·))).map (·.decl)).getD o.decl
-  let m : Make := { op := o.id, stem := o.stem, decl, args, several := o.several
+  let several := if o.others.any (!·.several.isEmpty) then
+    #[o.several] ++ o.others.map (·.several) else #[]
+  let decls := (o.others.map (·.decl) ++ several).foldl (init := #[o.decl]) fun l d =>
+    if d.isEmpty || l.contains d then l else l.push d
+  let way? := o.others.find? (·.when_.all (holds vs <| some ·))
+  let decl := (way?.map (·.decl)).getD o.decl
+  let m : Make := { op := o.id, stem := o.stem, decl, args
+                    several := (way?.map (·.several)).getD o.several
                     also := decls.filter (· != decl) }
   match o.shape with
   | .makes =>
@@ -1463,7 +1500,7 @@ def read (o : Op) (texts : Array (String × String)) (isNumber : String → Bool
   let mut wanted : Array (String × Array String) := o.args.filterMap fun a =>
     if a.when?.isNone && (textOf a.param).isSome then (field? a.field).bind (·.when?) else none
   -- and so does the function
-  let mine := o.others.filter (·.decl == decl)
+  let mine := o.others.filter fun w => w.decl == decl || w.several == decl
   for w in mine do wanted := wanted ++ w.when_
   if mine.isEmpty && decl == o.decl then
     for w in o.others do

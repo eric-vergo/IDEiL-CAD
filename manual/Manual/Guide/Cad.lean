@@ -411,8 +411,13 @@ mouth can be plain, wider with a flat step (a counterbore), or wider with a slop
 The preview shows the bodies on the inside of the tool in yellow. The name of an inside body ends
 with `inside`, and the name of the other body ends with `outside`. {menu}[Swap sides] exchanges the
 two. {menu}[Sketch's Y axis to] uses the sketch in another direction, so that one sketch can cut a
-part from six sides. If the tool does not go fully through a body, the split is refused, and the form
-says where.
+part from six sides. *All six directions* does this in one step. Then a body has the names of the
+directions that it is in: `split1.up`, `split1.up.right`, `split1.up.right.back`. The body in the
+middle is `split1.core`. If the tool does not go fully through a body, the split is refused, and the
+form says where.
+
+*Keep Bodies* makes a part from some of the bodies. Click the bodies, and select if they stay or go.
+Later steps use the bodies that stay.
 
 *Bodies.* If a part has more than one body, the forms have the field {menu}[Bodies]. Click the bodies
 that the operation changes, in the picture or in the list. If you pick none, a split and a cut change
