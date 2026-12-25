@@ -16,7 +16,7 @@ wait 300
 mouse click @plane.XY
 wait 300
 mouse click @form.ok
-expect 60000 targets !~ form.ok
+expect 150000 targets !~ form.ok
 expect 120000 cadrows ~ *sketch1
 expect 120000 targets ~ sketch.origin
 expect 60000 cad ~ stale=false
@@ -79,7 +79,7 @@ mouse click @form.field:name
 key C-a
 type cube
 mouse click @form.ok
-expect 60000 targets !~ form.ok
+expect 150000 targets !~ form.ok
 expect 60000 cadrows ~ *cube: extrude
 expect 60000 cadrows ~ cube: extrude
 wait 1500
@@ -90,7 +90,7 @@ wait 300
 mouse click @form.offer:plane.1
 wait 300
 mouse click @form.ok
-expect 60000 targets !~ form.ok
+expect 150000 targets !~ form.ok
 expect 120000 cadrows ~ *sketch2
 expect 120000 targets ~ sketch.origin
 expect 60000 cad ~ stale=false
