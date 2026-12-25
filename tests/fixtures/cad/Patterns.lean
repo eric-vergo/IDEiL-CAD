@@ -48,11 +48,11 @@ def pair : Res Bodies := feature do
 #cad pair
 
 /-- The places of seven copies, taken without their marks. -/
-def bare : Res Solid := do
+def unmarked : Res Solid := do
   let l ← (Pattern.around .z 7).copies
   return cuts plate (← l.mapM fun c => drill.placed c.o c.i c.j c.k)
 
-#cad bare
+#cad unmarked
 
 /-- The same with a mark that the file writes itself. -/
 def remarked : Res Solid := do

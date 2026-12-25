@@ -2002,7 +2002,7 @@ def mentionsBoundary (t : Expr) : Bool :=
   (t.find? fun e => [``LeanKernel.Brep, ``LeanKernel.Face, ``LeanKernel.Edge, ``LeanKernel.Coedge,
     ``LeanKernel.Solid.Corner].any e.isConstOf).isSome
 
-/-- The functions of leancad in `env` that return something made of solids, reach no entry of
+/-- The functions of leancad in `env` that return something made of solids or bodies, reach no entry of
 `weakerList`, and either work in floating point (`floatingPoint`, at any depth) or are given a
 boundary or a part of one (`mentionsBoundary` of a parameter): the operations that the list does
 not cover. The functions that only build a boundary, measure one or draw one return no solid and
@@ -2014,7 +2014,8 @@ def uncoveredReaders (env : Environment) : MetaM (Array Name) := do
   for (c, ci) in env.constants.toList do
     unless (moduleOf? env c).any isKernel do continue
     if c.isInternal || ci matches .thmInfo _ then continue
-    let returnsSolid := (ci.type.getForallBody.find? (·.isConstOf ``LeanKernel.Solid)).isSome
+    let returnsSolid := (ci.type.getForallBody.find? fun e =>
+      [``LeanKernel.Solid, ``LeanKernel.Body, ``LeanKernel.Bodies].any e.isConstOf).isSome
     unless returnsSolid do continue
     let s ← scan env (mkConst c (ci.levelParams.map mkLevelParam))
     -- a function that takes a box or the numbers of a surface from its caller is judged by what it

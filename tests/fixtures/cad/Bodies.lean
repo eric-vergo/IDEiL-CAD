@@ -51,9 +51,9 @@ set_option cad.bounds false in
 #cad cube where "cube" := "red"
 
 /-- A tool that goes through no body. -/
-def missed : Res Bodies := feature do (← halves).split (halfSpace (vec 0 0 1) 9)
+def besides : Res Bodies := feature do (← halves).split (halfSpace (vec 0 0 1) 9)
 
-#cad missed
+#cad besides
 
 /-- A body whose name rests on a proof that is missing. -/
 def unproved : Bodies := ⟨told.list.map fun x => .of (Fin.mk 0 (sorry : 0 < 1)).val.repr x.solid⟩
