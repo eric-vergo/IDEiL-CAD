@@ -376,7 +376,8 @@ def copyFailures (env : Environment) : IO (Array String) := do
   let out ← IO.mkRef #[]
   let check (name : String) (ok : Bool) : T Unit := do
     unless ok do out.modify (·.push s!"{name}: {(← get).st.message}; row {← selected}; form \
-      {(← get).st.form?.map fun f => (f.spec.title, f.note, f.troubles.map (·.say), f.status.say)}\n{← text}")
+      {(← get).st.form?.map fun f =>
+        (f.spec.title, f.note, f.troubles.map (·.say), f.status.say)}\n{← text}")
   let picked (k : Form.PickKind) (names : Array String) : Form.Value :=
     .picks (names.map (Form.named k))
   let undone (what before : String) : T Unit := do

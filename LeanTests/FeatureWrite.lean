@@ -205,8 +205,8 @@ def failures (env : Environment) : IO (Array String) := do
     ask (.delete "block1" false)
     rest
     check "deleted again, the text is the one before" ((← text) == before)
-  -- every operation of the table whose functions are there writes text that Lean accepts; those with
-  -- a sketch are in the fixture tests/fixtures/cad/FeatureWrite.lean, over a part that has one
+  -- every operation of the table whose functions are there writes text that Lean accepts; those
+  -- with a sketch are in the fixture tests/fixtures/cad/FeatureWrite.lean, over a part that has one
   let known := Ops.table.filter fun op =>
     (op.decl.isEmpty || (#[op.decl] ++ op.others.map (·.decl)).all (env.contains ·.toName)) &&
       !op.fields.any (·.kind matches .sketch | .sketches)

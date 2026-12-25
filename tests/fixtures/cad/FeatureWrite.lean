@@ -336,7 +336,8 @@ def base : Res Solid := feature do return block (vec 0 0 0) (vec 4 2 1)
 def thread1 : Res Loft.Built := feature do Approx.thread 10 (3/2) 20
 
 #cad base"
-  gives env "a thread of its own" t (.insert (thread "20" ".right" "" "") "" "" .none) alone "thread1"
+  gives env "a thread of its own" t (.insert (thread "20" ".right" "" "") "" "" .none) alone
+    "thread1"
   let joined := put t "\n#cad base" "
 def thread1 : Res Loft.Built :=
   feature do return (← base) ∪ (← Approx.thread 10 (3/2) 20 (hand := .left))
@@ -348,9 +349,11 @@ def thread1 : Res Loft.Built :=
     (put joined "(3/2) 20" "(3/2) 25")
   gives env "another name of a thread" alone (.rename "thread1" "m10") (put alone "thread1" "m10")
   gives env "a thread and a solid" alone (.insert (pair "\\" "base" "thread1") "" "" .none)
-    (put alone "20\n" "20\n\ndef both1 : Res Loft.Built := feature do return (← base) \\ (← thread1)\n")
+    (put alone "20\n"
+      "20\n\ndef both1 : Res Loft.Built := feature do return (← base) \\ (← thread1)\n")
   refuses env "a round of a thread" joined (.insert (op "filletedOn" #[arg "edges"
-      "[.edge \"base.top\" \"base.left\"]", arg "r" "1/4"] "" "thread1" (method := true)) "" "" .none)
+      "[.edge \"base.top\" \"base.left\"]", arg "r" "1/4"] "" "thread1" (method := true))
+      "" "" .none)
     "cannot be changed"
   refuses env "a thread on a solid switched off" joined (.suppress "thread1" true) "approximate"
 
@@ -384,18 +387,21 @@ def pin : Res Solid := .ok (ball (vec 0 0 0) 1) -- behind it
     (put (put t pin "") "/-- The body. -/" (pin ++ "/-- The body. -/")) "pin"
   gives env "a feature goes down, with its comments" t (.move "pin" "lid" true)
     (put (put t pin "") lid (lid ++ pin)) "pin"
-  gives env "to the place just above" t (.move "lid" "pin" false) (put (put t lid "") pin (lid ++ pin)) "lid"
+  gives env "to the place just above" t (.move "lid" "pin" false)
+    (put (put t lid "") pin (lid ++ pin)) "lid"
   gives env "to the place that it has" t (.move "pin" "base" true) t "pin"
   gives env "beside itself" t (.move "pin" "pin" false) t "pin"
   refuses env "above what it uses" t (.move "lid" "base" false)
     "lid uses base (line 4), which would come after it"
   refuses env "below what uses it" t (.move "base" "lid" true)
     "lid (line 10) would come before base, and uses it"
-  refuses env "the last one up" t (.move "whole" "pin" false) "whole uses pin (line 8), lid (line 10)"
+  refuses env "the last one up" t (.move "whole" "pin" false)
+    "whole uses pin (line 8), lid (line 10)"
   refuses env "a place that is no definition" t (.move "pin" "other" true) "not a definition"
   let tight := put t "#cad whole" "def more := 1 #cad whole"
   refuses env "a definition that begins behind another on its line"
-    (put t (lid ++ "/-- With") (lid.trimAsciiEnd.toString ++ " def tail : Res Solid := lid\n\n/-- With"))
+    (put t (lid ++ "/-- With")
+      (lid.trimAsciiEnd.toString ++ " def tail : Res Solid := lid\n\n/-- With"))
     (.move "tail" "whole" true) "left to the text"
   gives env "a line with something behind the definition" tight (.move "pin" "lid" true)
     (put (put tight pin "") lid (lid ++ pin)) "pin"
