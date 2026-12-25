@@ -439,9 +439,9 @@ with `inside`, and the name of the other body ends with `outside`. {menu}[Swap s
 two. {menu}[Sketch's Y axis to] uses the sketch in another direction, so that one sketch can cut a
 part from six sides. *All six directions* does this in one step. Then a body has the names of the
 directions that it is in: `split1.up`, `split1.up.right`, `split1.up.right.back`. The body in the
-middle is `split1.core`. If the tool does not go fully through a body, the split is refused, and the
-form says where. If a part is cut into many bodies, the picture comes first. The volumes come later,
-and the row of `#cad` says so until then.
+middle is `split1.core`. The preview then shows each body in its own color. If the tool does not go
+fully through a body, the split is refused, and the form says where. If a part is cut into many
+bodies, the picture comes first. The volumes come later, and the row of `#cad` says so until then.
 
 *Keep Bodies* makes a part from some of the bodies. Click the bodies, and select if they stay or go.
 Later steps use the bodies that stay.

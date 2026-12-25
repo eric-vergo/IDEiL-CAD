@@ -147,7 +147,8 @@ Extrude, revolve, hole and split are entries of the table like the others. What 
   that body are marked. The bodies of the part are also offered as buttons, at most six.
 - The preview of a split marks the bodies that are inside the tool in yellow, and the form says so
   (`Cad.Mark.inside`). *Swap sides* changes which side is called inside. The side is the one on the
-  left of the first edge of an open sketch, as it is drawn.
+  left of the first edge of an open sketch, as it is drawn. A split by several tools
+  (*All six directions*) has no yellow: its bodies keep their own colors.
 - *Sketch's Y axis to* turns the profile of a split without another sketch: the axis up of the sketch goes to
   one of the six directions. One profile so cuts a cube about its three axes.
 
