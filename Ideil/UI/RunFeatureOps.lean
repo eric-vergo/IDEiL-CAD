@@ -168,7 +168,8 @@ def fitted (fs : Features) (bodies : Array String) (o : Op) (spec : Form.Spec) :
       | some .sketch, .pick what least most _ | some .sketches, .pick what least most _ =>
         { d with kind := .pick what least most sketches }
       | some (.body _), .pick what least most _ =>
-        { d with kind := .pick what least most offered, shown := fun vs => d.shown vs && several vs }
+        { d with kind := .pick what least most offered
+                 shown := fun vs => d.shown vs && several vs }
       -- (what copies a part of several bodies has to be about its bodies)
       | some (.choice _), .choice _ => if d.id != "what" then d else
         { d with check := fun vs => (d.check vs).orElse fun _ =>
@@ -193,8 +194,8 @@ def newForm (fs : Features) (o : Op) (sel? : Option Nat) (bodies : Array String 
       init := .text (after.getD ""), shown := fun _ => false }] }
   (spec, formValues o (firstValues fs o sel?), taken)
 
-/-- The form of the feature `f` of `fs` with the values of its text, or why it has none. `bodies` are
-those of the part shown. -/
+/-- The form of the feature `f` of `fs` with the values of its text, or why it has none. `bodies`
+are those of the part shown. -/
 def editForm (fs : Features) (f : Feature) (bodies : Array String := #[]) :
     Except String (Form.Spec × Form.Values) := do
   let r ← FormEdit.read fs f
@@ -359,7 +360,8 @@ private def openSketch (s : State) (src : System.FilePath) (f : Feature) : State
     s.swapped else s
   (s.withMessage s!"{f.name}: draw in the picture; Finish Sketch goes back to the part", #[.redraw])
 
-/-- Opens the form with the plane of the sketch shown, or of the sketch that the command is about. -/
+/-- Opens the form with the plane of the sketch shown, or of the sketch that the command is
+about. -/
 def sketchPlane (s : State) : State × Array Cmd :=
   s.withFeatures .cadSketchPlane fun s src fs =>
     let shown? := do
@@ -533,7 +535,10 @@ private def partShown (s : State) : State := Id.run do
     return s
   let s := s.cadShowPart src (some f.decl)
   -- a new sketch is drawn in at once
-  if f.kind != .sketch then return s
+  if f.kind != .sketch then
+    -- (the camera fits the scene before, which can be another part)
+    return s.modifyCad src fun p =>
+      if p.scene.isNone && !p.manualFrame then { p with fitted := false } else p
   return (s.sketchTool src .run).1
 
 /-- The form `f` of a new feature after a change of the text to the features `fs`: when its name is

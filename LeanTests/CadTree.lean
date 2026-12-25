@@ -201,12 +201,15 @@ def run (check : Check) : IO Unit := do
   let round := withInput <| of "LeanKernel.Solid.filletedOn"
     [("edges", "[.edge \"plate.top\" \"plate.left\"]"), ("r", "1")]
   let edges := (FormEdit.read fs round).toOption.bind fun r => do
-    let d ← r.op.fields.find? (·.kind == .term)
+    let d ← r.op.fields.find? (·.kind == .edges)
     let (_, v) ← r.values.find? (·.1 == d.id)
     return v == .text "[.edge \"plate.top\" \"plate.left\"]"
   check "cad tree: the edges of a round come back as the text has them" (edges == some true)
     s!"{repr (read round)}"
   let raised := of "Sketch.extrude" [("sk", "plan"), ("lo", "0"), ("hi", "5")]
+  let raised := { raised with calls := raised.calls.map fun c =>
+    { c with args := c.args.map fun a =>
+        if a.name == "sk" then { a with kind := .sketch } else a } }
   let sketch := (FormEdit.read fs raised).toOption.bind fun r =>
     (r.values.find? (·.1 == "sketch")).map (·.2 == .text "plan")
   check "cad tree: an extrusion comes back with its sketch" (sketch == some true)

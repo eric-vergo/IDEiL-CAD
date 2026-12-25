@@ -417,7 +417,7 @@ def pin : Res Solid := .ok (ball (vec 0 0 0) 1) -- behind it
   gives env "a line with something behind the definition" tight (.move "pin" "lid" true)
     (put (put tight pin "") lid (lid ++ pin)) "pin"
   -- a scope that gives a name another meaning
-  let scoped := "open LeanKernel Solid
+  let walled := "open LeanKernel Solid
 
 section
 local notation \"R\" => (2 : Surd)
@@ -426,7 +426,7 @@ end
 
 def slab : Res Solid := .ok (block (vec 0 0 0) (vec 9 9 1))
 "
-  refuses env "out of the section whose words it uses" scoped (.move "disc" "slab" true) "Lean"
+  refuses env "out of the section whose words it uses" walled (.move "disc" "slab" true) "Lean"
 
 run_cmd do
   let env ← wordsEnv

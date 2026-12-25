@@ -87,6 +87,8 @@ tag := "api-Ideil.UI.Form.Basic-defs"
 
 {apiDecl Ideil.UI.Form.termProblem?}
 
+{apiDecl Ideil.UI.Form.sketchWords}
+
 {apiDecl Ideil.UI.Form.nameProblem?}
 
 {apiDecl Ideil.UI.Form.PickKind.word}

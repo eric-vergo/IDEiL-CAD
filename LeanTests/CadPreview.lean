@@ -154,7 +154,7 @@ def Bench.opener (b : Bench) (trusted : Bool := true) : App.CadOpener :=
       let call (req : Req) (ms : Nat) : IO (Except String Resp) := do
         let (_, t) ← w.given.get
         match req with
-        | .cadScene v d dir n =>
+        | .cadScene v _ _ n .. =>
           me.scenes.modify (·.push (v, n))
           if (radiusOf t).isSome then
             while (← b.hang.get) && !(← ended.get) do IO.sleep 2
@@ -162,7 +162,7 @@ def Bench.opener (b : Bench) (trusted : Bool := true) : App.CadOpener :=
           if radiusOf t == some "66" then return .ok (.error "the kernel refused the part") else
           match bytesOf (solidIn t) (4 / n.toFloat) with
           | .error e => return .ok (.error e)
-          | .ok bytes => w.scene?.set (some bytes); h.call (.cadScene v d dir n) ms
+          | .ok bytes => w.scene?.set (some bytes); h.call req ms
         | .cadState v d =>
           return .ok (.cadState v d (if radiusOf t == some "66" then
             .refused "the cylinder is larger than the plate" "cut" none
