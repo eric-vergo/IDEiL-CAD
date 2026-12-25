@@ -359,7 +359,7 @@ end Sketch
 its single points, but for its origin `O`, and at the centres of its circles. The holes go from the
 plane of the sketch on, against its normal, so into the part from a sketch on a face of it, or
 along the normal with `flip`. -/
-def LeanKernel.Solid.drilledBy (s : LeanKernel.Solid) (plan : Sketch) (h : LeanKernel.Hole)
+protected def LeanKernel.Solid.drilledBy (s : LeanKernel.Solid) (plan : Sketch) (h : LeanKernel.Hole)
     (flip : Bool := false) : LeanKernel.Res LeanKernel.Solid :=
     LeanKernel.Res.asked "drilledBy" "a hole" do
   let (sol, remarks) ← plan.drawn

@@ -60,6 +60,7 @@ def filled (o : Op) : Array (String × Value) := o.fields.filterMap fun f =>
     | .faces | .face => some (.text "[.face \"base.top\"]")
     | .sketch => some (.text "plan")
     | .texts => some (.text "3, 2-2")
+    | .plane => some (.text ".xz")
     | _ => none).map (f.id, ·)
 
 /-- The form of `o` with every choice, with the boxes ticked and not, with a face as a plane, and
@@ -204,9 +205,7 @@ def failures (env : Environment) : IO (Array String) := do
   if known.size < 9 then out.modify (·.push "the operations on solids are not there")
   for op in known do
     inView env part do
-      let picks := #[("input", Value.names #["base"]), ("other", .names #["drilled"]),
-        ("plane", .text ".xz")]
-      ask (.insert (← make op.id picks) "" "" .none)
+      ask (.insert (← make op.id (filled op)) "" "" .none)
       rest
       let t ← text
       check s!"{op.id}: the defaults of the form are written" (t != part &&
