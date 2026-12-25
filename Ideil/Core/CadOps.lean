@@ -1608,7 +1608,9 @@ def read (o : Op) (texts : Array (String × String)) (isNumber : String → Bool
   -- a value of the code that the form does not show would be lost when the form is written
   for id in given do
     let some f := field? id | continue
-    unless f.shown values do
+    -- (what becomes of a new part stands around the call, not in it)
+    let known (when? : Option (String × Array String)) := when?.filter (·.1 != "result")
+    unless holds values (known f.when?) && holds values (known f.also?) do
       throw s!"has no form: its code gives {f.label.toLower} in a way that the form does not have"
   return (values, terms)
 
