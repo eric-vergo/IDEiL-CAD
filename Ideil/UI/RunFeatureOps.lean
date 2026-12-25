@@ -324,9 +324,9 @@ private def partShown (s : State) : State := Id.run do
     return s
   return s.cadShowPart src (some f.decl)
 
-/-- The form `f` of a new feature after a change of the text to the features `fs`: when its name is in
-use now (as after Apply), it gets a free one and goes after the selected row, and the features that
-it has not picked are those of a new form. -/
+/-- The form `f` of a new feature after a change of the text to the features `fs`: when its name is
+in use now (as after Apply), it gets a free one and goes after the selected row, and the features
+that it has not picked are those of a new form. -/
 private def formRenewed (s : State) (f : Form) (fs : Features) (gen? : Option (Nat × Nat)) :
     Form := Id.run do
   let taken := FormEdit.taken fs

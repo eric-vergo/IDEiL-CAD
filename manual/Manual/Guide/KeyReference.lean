@@ -444,6 +444,38 @@ tag := "keys-infoview"
   * {ref "infoview-layout"}[Showing, Hiding and Sizing]
 :::
 
+# Computer-Aided Design
+%%%
+tag := "keys-cad"
+%%%
+
+:::table +header
+* * Command
+  * App
+  * Terminal
+  * See
+* * {cmd}[CAD: Show the Part up to This Feature]
+  * {kbd}[Cmd-Enter]
+  * —
+  * {ref "cad-steps"}[One Step of a Part]
+* * {cmd}[Part: Edit Feature…]
+  * {kbd}[Shift-Enter]
+  * —
+  * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Rename Feature…]
+  * {kbd}[F2]
+  * —
+  * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Suppress or Unsuppress Feature]
+  * {kbd}[Cmd-/]
+  * —
+  * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Delete Feature]
+  * {kbd}[Backspace], {kbd}[Delete]
+  * —
+  * {ref "cad-features"}[Solids by Clicks]
+:::
+
 # Markdown
 %%%
 tag := "keys-markdown"

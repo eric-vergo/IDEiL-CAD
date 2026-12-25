@@ -111,6 +111,14 @@ def selectFeatureRow (s : State) (src : System.FilePath) (decl : String) : State
   let s := go s
   if s.isSplit then (go s.swapped).swapped else s
 
+/-- `s` after the first feature of the document `src`: the row before it is closed where the document
+is shown as rows. It was open as the only row, for a first command to be written there
+(`State.treeFollow`). -/
+private def closeOnlyRow (s : State) (src : System.FilePath) : State :=
+  let go (t : State) : State := if t.asRows && t.cur.doc.path == src then t.closeRow 0 else t
+  let s := go s
+  if s.isSplit then (go s.swapped).swapped else s
+
 /-- The edits of the change number `serial` (`AppMsg.cadEdits`): written into the document when it
 still has the text that they were computed from, or kept for a preview. -/
 def featureEdits (s : State) (src : System.FilePath) (sid n serial : Nat) (es : Cad.FeatureEdits) :
@@ -133,6 +141,7 @@ def featureEdits (s : State) (src : System.FilePath) (sid n serial : Nat) (es : 
     if w.use == .keep then return (s, #[.redraw])
     let said := if es.note.isEmpty then es.title else s!"{es.title}. {es.note}"
     if es.edits.isEmpty then return s.say said
+    let first := (w.edit matches .insert ..) && tab.fold.rows.size == 1
     let (s, c) := s.writeSource src <| es.edits.map fun e =>
       { start := e.start, stop := e.stop, newText := e.newText }
     -- the picture follows a new feature, and the one that it ended at under its new name
@@ -143,6 +152,7 @@ def featureEdits (s : State) (src : System.FilePath) (sid n serial : Nat) (es : 
       | _ => false
     let s := if follows && !es.select.isEmpty then { s with partNew? := some (src, es.select) }
       else s
+    let s := if first then s.closeOnlyRow src else s
     return ((s.selectFeatureRow src es.select).withMessage said, c)
 
 /-- The change number `serial` is refused with `why` (`AppMsg.cadFailed`). `restricted`: the folder
