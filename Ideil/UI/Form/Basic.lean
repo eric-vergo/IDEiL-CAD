@@ -308,6 +308,14 @@ def termProblem? (t : String) : Option String :=
 
 /-! ## Names -/
 
+/-- The words of the statements of a sketch (`Sketch.Build`). A sketch on a face of a feature writes
+the feature's name among them, where one of these words has two meanings. -/
+def sketchWords : Array String :=
+  #["sketch", "entity", "constrain", "choose", "place", "point", "segment", "line", "circle", "arc",
+    "construction", "fix", "coincident", "distance", "distanceTo", "radius", "angle", "parallel",
+    "perpendicular", "horizontal", "vertical", "equalLength", "equalRadius", "onLine", "onCircle",
+    "tangent", "touches", "left", "right", "ahead", "behind", "east", "west", "north", "south"]
+
 /-- What is wrong with `t` as the name of a new definition, `taken` being the names in use. -/
 def nameProblem? (taken : Array String) (t : String) : Option String :=
   match t.toList with
@@ -316,6 +324,7 @@ def nameProblem? (taken : Array String) (t : String) : Option String :=
     if !(c.isAlpha && (c :: rest).all fun c => c.isAlphanum || c == '_') then
       some "A name starts with a letter and holds only letters, digits and _."
     else if Ideil.Lang.Lex.isKeyword t then some s!"{t} is a word of Lean."
+    else if sketchWords.contains t then some s!"{t} is a word of the sketches: take another name."
     else if taken.contains t then some s!"The name {t} is taken."
     else none
 

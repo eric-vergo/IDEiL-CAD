@@ -206,10 +206,10 @@ def failures (env : Environment) : IO (Array String) := do
     rest
     check "deleted again, the text is the one before" ((← text) == before)
   -- every operation of the table whose functions are there writes text that Lean accepts; those
-  -- with a sketch are in the fixture tests/fixtures/cad/FeatureWrite.lean, over a part that has one
+  -- with a sketch or on bodies are in the fixture tests/fixtures/cad/FeatureWrite.lean
   let known := Ops.table.filter fun op =>
     (op.decl.isEmpty || (#[op.decl] ++ op.others.map (·.decl)).all (env.contains ·.toName)) &&
-      !op.fields.any (·.kind matches .sketch | .sketches)
+      !op.fields.any (·.kind matches .sketch | .sketches) && !has op.decl "Kernel.Bodies."
   if known.size < 9 then out.modify (·.push "the operations on solids are not there")
   for op in known do
     inView env part do
@@ -286,6 +286,8 @@ run_cmd do
 /-- The table of the operations, and what an answer of the worker must hold to. -/
 def run (check : Check) : IO Unit := do
   let ids := (Ops.table.map (·.id)).toList
+  check "features: a word of the sketches is no name for a feature"
+    ((UI.Form.nameProblem? #[] "angle").isSome && (UI.Form.nameProblem? #[] "corner").isNone) ""
   check "features: each operation has a name of its own" (ids.eraseDups.length == ids.length) ""
   for op in Ops.table do
     let fields := op.fields.map (·.id)

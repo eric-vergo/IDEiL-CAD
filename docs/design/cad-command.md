@@ -576,7 +576,7 @@ Two further conditions apply to the label. Both reports must pass the first one.
      `do let b ← Brep.make valley; valley.filletedOnce b corner 1`, receives the
      approximate label even if the report has a closed form;
    - what takes the boundary out of a body of a part of several (`Body.boundary`, `Body.measures`,
-     the functions that take a body apart), and `Bodies.split` and `Solid.split`, which decide by it
+     the functions that take a body apart), and `Bodies.split`, `Solid.split` and their `splitEach`, which decide by it
      whether a tool goes through a body (`bodiesList`).
 
    Making a body counts nothing: `Body.of` puts the boundary of a solid beside the solid, to be
@@ -1078,7 +1078,7 @@ them (`totalValue`, `totalBounds`). Without a volume of each body there is no su
 how many have none.
 
 leancad looks at the boundary to see which bodies a tool goes through, so Lean's kernel does not
-confirm that `Bodies.split` gives these recipes, and what comes from it is approximate.
+confirm that `Bodies.split` or `Bodies.splitEach` gives these recipes, and what comes from it is approximate.
 `LeanKernel.Bodies.splitAs`, which is told the bodies, reads no boundary: its bodies keep the label
 that their recipes have.
 
