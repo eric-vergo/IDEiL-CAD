@@ -278,6 +278,62 @@ def gitSubject (root : System.FilePath) : IO System.FilePath := do
     | none => break
   return abs
 
+/-- The trust store file in use. The result is `none` when trust is off or there is no file. -/
+def file? : IO (Option System.FilePath) := do
+  match ← mode with
+  | .store (some f) => return some f
+  | _ => return none
+
+/-- The file of the remembered **Stay restricted** records: the path of the trust file with
+`.restricted` added. The result is `none` when trust is off or there is no trust file. -/
+def restrictedFile? : IO (Option System.FilePath) := do
+  return (← file?).map fun f => System.FilePath.mk (f.toString ++ ".restricted")
+
+/-- True if `f` is the trust file itself under a different name (a link to it). Then IDEiL does not
+read or write it as the remembered records. Thus a link cannot make a grant erase its own record. -/
+def sameAsTrustFile (f : System.FilePath) : IO Bool := do
+  let some t ← file? | return false
+  match ← ConfigDir.realPath? f.toString, ← ConfigDir.realPath? t.toString with
+  | some a, some b => return a == b
+  | _, _ => return false
+
+/-- The remembered **Stay restricted** records. There are none when trust is off, there is no file,
+or the file cannot be read. When `sessionOnly`, they are the `sessionRestricted` of this run. -/
+def restrictedEntries : IO (Array String) := do
+  match ← restrictedFile? with
+  | some f =>
+    if ← sameAsTrustFile f then return #[]
+    return ((← ConfigDir.readText? f ConfigDir.smallCap
+      "IDEiL asks again about the folders it was told to keep restricted").map
+      TrustStore.parse).getD #[]
+  | none => if ← sessionOnly (← mode) then sessionRestricted.get else return #[]
+
+/-- Edits the text of the remembered records with `f`, for exactly the path `c`. The result is
+`false` in these cases:
+
+* there is no file for them;
+* the file cannot be read (it is kept as it is), or cannot be written;
+* `c` is not recordable. -/
+private def editRestricted (c : String) (f : String → String → String)
+    (session : Array String → String → Array String) : IO Bool := do
+  unless TrustStore.recordable c do return false
+  let some file ← restrictedFile? | do
+    if !(← sessionOnly (← mode)) then return false
+    sessionRestricted.modify (session · (TrustStore.dropSlashes c))
+    return true
+  if ← sameAsTrustFile file then return false
+  let text ← match ← ConfigDir.read file ConfigDir.smallCap with
+    | .ok t => pure t
+    | .absent => pure ""
+    | .refused _ | .notText _ => return false
+  ConfigDir.writeText file (f text c)
+
+/-- Forgets the remembered **Stay restricted** of exactly the path `c`, as a check named it. The
+result is `true` when there was none. -/
+def forgetNamed (c : String) : IO Bool := do
+  if (← mode) == .off || !TrustStore.remembers (← restrictedEntries) c then return true
+  editRestricted c TrustStore.remove fun rs c => rs.filter (· != c)
+
 /-- The trust for an elaboration or a build of `path`: that of its subjects (`codeSubjects`), and
 restricted when one of them is. -/
 def forWorkspace (path : System.FilePath) : IO Trust := do
@@ -375,61 +431,11 @@ def recordsFor (p : System.FilePath) : IO (Array String) := do
   let c ← canonical p
   return (← entries m).filter (TrustStore.coversOne · c)
 
-/-- The trust store file in use. The result is `none` when trust is off or there is no file. -/
-def file? : IO (Option System.FilePath) := do
-  match ← mode with
-  | .store (some f) => return some f
-  | _ => return none
-
-/-- The file of the remembered **Stay restricted** records: the path of the trust file with
-`.restricted` added. The result is `none` when trust is off or there is no trust file. -/
-def restrictedFile? : IO (Option System.FilePath) := do
-  return (← file?).map fun f => System.FilePath.mk (f.toString ++ ".restricted")
-
-/-- True if `f` is the trust file itself under a different name (a link to it). Then IDEiL does not
-read or write it as the remembered records. Thus a link cannot make a grant erase its own record. -/
-def sameAsTrustFile (f : System.FilePath) : IO Bool := do
-  let some t ← file? | return false
-  match ← ConfigDir.realPath? f.toString, ← ConfigDir.realPath? t.toString with
-  | some a, some b => return a == b
-  | _, _ => return false
-
-/-- The remembered **Stay restricted** records. There are none when trust is off, there is no file,
-or the file cannot be read. When `sessionOnly`, they are the `sessionRestricted` of this run. -/
-def restrictedEntries : IO (Array String) := do
-  match ← restrictedFile? with
-  | some f =>
-    if ← sameAsTrustFile f then return #[]
-    return ((← ConfigDir.readText? f ConfigDir.smallCap
-      "IDEiL asks again about the folders it was told to keep restricted").map
-      TrustStore.parse).getD #[]
-  | none => if ← sessionOnly (← mode) then sessionRestricted.get else return #[]
-
 /-- True if **Stay restricted** is remembered for exactly `p`, by its canonical path
 (`TrustStore.remembers`), never for a folder above it. -/
 def remembered (p : System.FilePath) : IO Bool := do
   if (← mode) == .off then return false
   return TrustStore.remembers (← restrictedEntries) (← canonical p)
-
-/-- Edits the text of the remembered records with `f`, for exactly the path `c`. The result is
-`false` in these cases:
-
-* there is no file for them;
-* the file cannot be read (it is kept as it is), or cannot be written;
-* `c` is not recordable. -/
-private def editRestricted (c : String) (f : String → String → String)
-    (session : Array String → String → Array String) : IO Bool := do
-  unless TrustStore.recordable c do return false
-  let some file ← restrictedFile? | do
-    if !(← sessionOnly (← mode)) then return false
-    sessionRestricted.modify (session · (TrustStore.dropSlashes c))
-    return true
-  if ← sameAsTrustFile file then return false
-  let text ← match ← ConfigDir.read file ConfigDir.smallCap with
-    | .ok t => pure t
-    | .absent => pure ""
-    | .refused _ | .notText _ => return false
-  ConfigDir.writeText file (f text c)
 
 /-- Remembers **Stay restricted** for exactly the path `c`, a subject as a check named it
 (`editRestricted`; no link is followed). There is nothing to do (`true`) when `c` is not restricted
@@ -440,12 +446,6 @@ def rememberNamed (c : String) : IO Bool := do
 
 /-- Remembers **Stay restricted** for `p`, by its canonical path (`rememberNamed`). -/
 def rememberRestricted (p : System.FilePath) : IO Bool := do rememberNamed (← canonical p)
-
-/-- Forgets the remembered **Stay restricted** of exactly the path `c`, as a check named it. The
-result is `true` when there was none. -/
-def forgetNamed (c : String) : IO Bool := do
-  if (← mode) == .off || !TrustStore.remembers (← restrictedEntries) c then return true
-  editRestricted c TrustStore.remove fun rs c => rs.filter (· != c)
 
 /-- Forgets the remembered **Stay restricted** of `p`, by its canonical path (`forgetNamed`). -/
 def forgetRestricted (p : System.FilePath) : IO Bool := do forgetNamed (← canonical p)
