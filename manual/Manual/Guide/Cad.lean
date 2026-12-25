@@ -314,7 +314,7 @@ have moved the view yourself. {menu}[Cancel] or {kbd}[Esc] closes the form and w
 the change is refused, the form stays open and says why.
 
 *The commands of a row.* They are in the menu of the right button on the row, in the {menu}[Part]
-menu, and on keys while the row is closed and selected.
+menu, and on keys after a click on the row or on one of its faces.
 
 :::table +header
 * * To do this

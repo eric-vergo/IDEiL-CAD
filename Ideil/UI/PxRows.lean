@@ -194,6 +194,10 @@ def cutWords? (s : State) (v : RowView) (w : Nat) : Option String :=
   let lines := (if headCut then #[head] else #[]) ++ notes
   if lines.isEmpty then none else some ("\n".intercalate lines.toList)
 
+/-- True if a key goes to the editor of `s`: no form, find bar, list or dialog has the keys. -/
+private def keysHere (s : State) : Bool :=
+  s.overlay.isNone && !(s.find?.any (·.focused)) && !(s.form?.any (·.focused))
+
 /-- The cards and the headers of one group. -/
 def groupOps (st : State) (l : Layout) (p : PxLayout) : Array ChromeOp := Id.run do
   let some c := column? st l p | return #[]
@@ -216,6 +220,11 @@ def groupOps (st : State) (l : Layout) (p : PxLayout) : Array ChromeOp := Id.run
       out := out.push (at_ (.rect c.x 0 c.w h (pickColor st) radius 28))
     out := out.push (at_ (.stroke c.x 0 c.w h (if v.selected then pickColor st else line) 1 radius))
     if v.from_ == 0 && v.cut ≥ st.cur.fold.headerRows then continue
+    -- the ring of the keyboard, around the header alone also when the row is open
+    if v.focused && keysHere st then
+      let strip := if v.row.isOpen then min h (c.pts st.cur.fold.headerRows - gap) else h
+      if v.row.isOpen then out := out.push (at_ (.rect c.x 0 c.w strip (pickColor st) radius 28))
+      out := out.push (at_ (.stroke c.x 0 c.w strip (pickColor st) 2 radius))
     for op in headerOps st v c.w head do
       out := out.push (.shift ((c.x : Int) * 100) (y0 * 100) op)
     let mut k := 0

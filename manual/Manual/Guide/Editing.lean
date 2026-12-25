@@ -250,14 +250,19 @@ deeper lines below it, a block comment, a namespace or section, or a heading in 
 
   This command shows a Lean file as rows, one for each declaration and each `#` command, with a
   header that names it. All rows are closed at first. Click a header to open the row, and click it
-  again to close it. The code of an open row is edited in place. An error, a warning or the word
-  `sorry` in a row shows on its header. The command also goes back to the plain text. Both are the
-  same document with one undo history.
+  again to close it. An error, a warning or the word `sorry` in a row shows on its header. The
+  command also goes back to the plain text. Both are the same document with one undo history.
+
+  After a click on a header the keyboard is with the header, which has a ring around it, also when
+  the row is open. {kbd}[Up] and {kbd}[Down] go from header to header, {kbd}[Left] closes the row and
+  {kbd}[Right] opens it. No key there changes the code. Click in the code or press {kbd}[Enter] to
+  edit it in place, and press {kbd}[Esc] to go back to the header.
 
   A selection has a closed row as a whole, with its doc comment and its attributes, and the header
-  of each selected row is marked. Typing, Delete and Cut then change exactly the marked rows. If
-  some of them are not on screen, the message line says how many. With only the cursor at a closed
-  row, typing and Delete change nothing. An undo opens the row that it changes.
+  of each selected row is marked. If some of them are not on screen, the message line says how many.
+  From the header of a closed row, {kbd}[Shift-Up] and {kbd}[Shift-Down] select rows: Delete removes
+  them, and typing, Cut and Paste do nothing. A selection that begins in the code is one of text, and
+  typing replaces it with the marked rows. An undo opens the row that it changes.
 
 # Unicode Input
 %%%

@@ -66,6 +66,30 @@ mouse click @form.ok
 expect 60000 cadrows ~ *foot:
 wait 6000
 shot cad_clicks_five.png
+# one click opens a row, and the keys are for the feature and not for its text; so they are in the picture
+mouse click @row:bore
+expect cadrows ~ *bore (open)
+key C-a
+type lid
+key F2
+expect overlay ~ New name
+key Esc
+wait 300
+shot cad_clicks_header.png
+key C-2
+key F2
+expect overlay ~ New name
+key Esc
+key C-1
+key Delete
+expect 60000 overlay ~ bore
+key Enter
+expect 60000 cadrows !~ bore
+key C-z
+expect 60000 cadrows ~ *bore (open)
+key Left
+expect cadrows !~ (open)
+wait 700
 # a dimension by a double click; the row stays closed
 mouse click @row:bore 2
 expect 60000 targets ~ form.field:r

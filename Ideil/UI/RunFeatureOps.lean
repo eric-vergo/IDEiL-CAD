@@ -7,8 +7,8 @@ import Ideil.UI.RunForm
 /-!
 # Solids and features by commands
 
-The commands that make and change the features of a part, for the ribbon, the menus, the keys of a
-closed row and the palette:
+The commands that make and change the features of a part, for the ribbon, the menus, the keys at
+the header of a row and the palette:
 
 * **a new feature** (`Command.cadOperation`): the form of an operation of the table opens below the
   selected row, with values to begin with and a free name;
@@ -247,17 +247,29 @@ def showUpToFeature (s : State) : State × Array Cmd :=
 
 /-! ### Rows -/
 
-/-- The feature in the closed row that has the text cursor, by the last list of the features. -/
-private def closedFeature? (s : State) : Option Feature := do
-  if !s.asRows || !s.caretHidden || s.selection?.isSome || s.focus != .editor then none
-  let r ← s.cur.fold.rows[← s.selectedRow?]?
-  (← (← s.cadPane? s.cur.doc.path).parts.list?).features.find? (·.name == r.key)
-
-/-- A key while a closed row is selected that holds a feature (`KeyMap.lookupRow`). -/
+/-- A key of the commands on features (`KeyMap.lookupRow`) while the keyboard is with the header of
+a row, closed or open. A row that is no feature says so. `none` in a file that is not shown as a
+part. -/
 def featureRowKey (run : Command → State → State × Array Cmd) (s : State) (k : Key) (m : Mods) :
     Option (State × Array Cmd) := do
   let c ← KeyMap.lookupRow (.key k m) (KeyMap.macGui s.isGui)
-  let _ ← s.closedFeature?
+  if !s.atHeader || s.focus != .editor then none
+  let r ← s.cur.fold.rows[← s.selectedRow?]?
+  let p ← s.cadPane? s.cur.doc.path
+  if p.parts.list?.any fun fs => !fs.features.any (·.name == r.key) then
+    let name := if r.key.isEmpty then "This row" else r.key
+    return s.say s!"{name} is no feature of the part: Enter goes into its code"
+  return run c s
+
+/-- The same keys in the picture of the CAD layout: with a face or an edge selected they are for the
+feature of the selected row. Without one they change nothing. `none` for the tools of a sketch or a
+loft, and for another key. -/
+def featureFaceKey (run : Command → State → State × Array Cmd) (s : State) (k : Key) (m : Mods) :
+    Option (State × Array Cmd) := do
+  if !s.cadLayout.on || !s.cadTakesInput || s.focus != .editor || s.cur.cad.picksSketch then none
+  let c ← KeyMap.lookupRow (.key k m) (KeyMap.macGui s.isGui)
+  if s.cur.cad.sel.shown.isEmpty then
+    return s.say "Select a face or the row of a feature first"
   return run c s
 
 /-- A left press on the header of the row of a feature. While a form wants a feature, the one of the

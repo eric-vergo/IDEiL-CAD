@@ -88,14 +88,18 @@ def selections (check : Check) (c : State) : IO Unit := do
     ("Shift-Right, Backspace", [sh .right], .key .backspace {}, #["two"], without 9 12),
     ("Shift-Down, Shift-Up, Delete", [sh .down, sh .up], del, #["two"], without 9 12),
     ("Shift-Up, Delete", [sh .up], del, #["one", "two"], without 4 12),
-    ("Shift-Down, a letter", [sh .down], x, #["two", "three"], without 9 16 "x"),
+    ("Shift-Down, a letter", [sh .down], x, #["two", "three"], lines),
     ("Shift-Down, Shift-Left, Delete", [sh .down, sh .left], del, #["two"], without 9 12),
     ("Shift-Up, Shift-Right, Delete", [sh .up, sh .right], del, #["two"], without 9 12),
     ("Shift-Up twice, Shift-Down, Delete", [sh .up, sh .up, sh .down], del, #["one", "two"],
       without 4 12),
-    ("Select All, a letter", [.app (.command .selectAll)], x,
+    ("Select All, a letter", [.app (.command .selectAll)], x, #[], lines),
+    ("Shift-Down, a paste", [sh .down], .key (.paste "y") {}, #["two", "three"], lines),
+    ("Shift-Down, Cut", [sh .down], .app (.command .cut), #["two", "three"], lines),
+    ("into the code, Select All, a letter", [.key .enter {}, .app (.command .selectAll)], x,
       #["import, open", "one", "two", "three", "#cad three"], #["x"]),
-    ("Shift-Down, Cut", [sh .down], .app (.command .cut), #["two", "three"], without 9 16)]
+    ("into the code, Select All, Cut", [.key .enter {}, .app (.command .selectAll)],
+      .app (.command .cut), #["import, open", "one", "two", "three", "#cad three"], #[""])]
   for (name, before, key, marks, after) in table do
     let s := (evs c before).1
     check s!"closed rows: {name}: each row of the selection is marked" (marked s == marks)
@@ -150,9 +154,9 @@ def selections (check : Check) (c : State) : IO Unit := do
   -- rows out of sight are counted in words, which go away with the selection
   let long := PixelHitPath.run1 (PixelHitPath.scene 1200 500 #["/w/a.lean"]
     (text := "\n".intercalate (modelFile 60).toList)) .toggleRows
-  let all := (cmd (long.selectRow 3) .selectAll).1
+  let all := (cmd (long.enterRow 3) .selectAll).1
   check "closed rows: Select All says that rows out of sight are selected"
-    (all.message.startsWith s!"{long.cur.fold.rows.size} closed rows are selected" &&
+    (all.message.startsWith s!"{long.cur.fold.rows.size - 1} closed rows are selected" &&
       (all.message.splitOn "not on screen").length == 2) all.message
   check "closed rows: … and the words go away with the selection"
     ((keys all [.esc]).1.hiddenSelectionText.isEmpty && (keys all [.esc]).1.message.isEmpty)
@@ -297,7 +301,7 @@ def recoveryCopies (check : Check) : IO Unit := withTempDir fun tmp => do
       let sh ← runJob {} sh (.readRecovery file)
       -- an edit that comes before the answer: the tab then keeps its text
       let sh ← if late then
-          applyEvents {} {} sh #[.key (.right) {}, .key (.char 'x') {}]
+          applyEvents {} {} sh #[.key .enter {}, .key (.char 'x') {}]
         else pure sh
       let sh ← shellDrive sh #[]
       let took := sh.st.buf.lines.contains "def mine := 1"
@@ -346,7 +350,7 @@ def signs (check : Check) (c : State) : IO Unit := do
   check "signs: an undated `proved` goes away with an edit"
     ((states f).contains "proved" && !(states e).contains "proved") s!"{states e}"
   -- undo at a closed row
-  let u := (evs c [.key .right {}, .key (.char 'x') {}]).1
+  let u := (evs c [.key .enter {}, .key (.char 'x') {}]).1
   let u := (cmd u .foldAll).1
   let u := (cmd (u.selectRow 4) .undo).1
   check "signs: an undo opens the closed row that it changed"

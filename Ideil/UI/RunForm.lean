@@ -189,7 +189,8 @@ def openForm (s : State) (spec : Form.Spec) (src : System.FilePath)
     State × Array Cmd :=
   if !s.isGui then s.say "The form of an operation is shown in the app's window only" else
   let (s, c) := match s.form? with
-    | some f => s.closeForm.formCancel f
+    -- (without the room of the old form, so that the new one goes to its own row)
+    | some f => s.closeForm.formBlock.formCancel f
     | none => (s, #[])
   let chosen : Form.Values := Id.run do
     let some p := s.formPane? src | return #[]

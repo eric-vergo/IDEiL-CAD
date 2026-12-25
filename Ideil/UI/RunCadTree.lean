@@ -197,7 +197,7 @@ def onTree (s : State) (f : State → State) : State :=
 the first command there. The caret stays at `p`. -/
 private def openOnlyRow (p : Core.Pos) (s : State) : State :=
   if s.cur.fold.rows.size > 1 || !s.asRows then s else
-  let s := s.openRow 0
+  let s := s.enterRow 0
   s.setBuf (s.buf.setCursor p)
 
 /-- The text shown as rows, or as plain text while *Lean Text* is on. -/

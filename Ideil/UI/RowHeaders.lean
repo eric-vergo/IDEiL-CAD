@@ -45,6 +45,9 @@ structure RowView where
   /-- True if the selection has a part of the row: typing or Delete would change it. The painters
   mark such a row more strongly than that of the caret. -/
   inSelection : Bool := false
+  /-- True if the keyboard is with the header (`State.atHeader`) in the editor that has the focus:
+  the painters draw a ring around the header. -/
+  focused : Bool := false
   /-- What the header shows, complete: a part without a fact has the text's own words. -/
   header : RowHeader
   /-- The lines under the header, one for each screen row. -/
@@ -139,6 +142,37 @@ def rowCheck (s : State) : Nat → String :=
     | .unconfirmed _ | .noProject _ => all "not confirmed"
     | _ => all ""
 
+/-- What the header of row `i` of the active tab says, from the facts and the result of its `#cad`
+command. -/
+private def detailAt (s : State) (i : Nat) (row : FoldRow) : RowHeader := Id.run do
+  let f := s.cur.fold
+  let h := RowView.headerOf row (f.facts.find? fun x => !row.key.isEmpty && x.key == row.key)
+    s.cur.editGen
+  if row.found.kind != .hash then return h
+  for (d, own) in (s.shownDiags s.cur s.diagnostics).zip s.diagnostics do
+    if d.severity == .info && isCadResult own && f.rowIdx? d.start.line == some i then
+      return RowView.withResult h (some d.message)
+  return h
+
+/-- `s` with the words after the name in the headers of its open rows below the header, when one
+line has no room for them beside the name and the state (`Folding.tails`). The room is an estimate
+from the number of characters; the words of a header that is still too long end in `…`. -/
+def fitDetails (s : State) : State :=
+  let one (s : State) : State :=
+    let f := s.cur.fold
+    if !s.asRows || !(f.rows.any (·.isOpen) || !f.tails.isEmpty) then s else
+    let tails := f.rows.zipIdx.filterMap fun (row, i) =>
+      if !row.isOpen then none else
+      let h := detailAt s i row
+      -- (the chevron, the icon, the ends, and one mark)
+      let need := 12 + 2 * h.indent + h.name.length + h.detail.length + h.state.length
+      -- (the font of a drawn header is narrower than a cell)
+      let need := if s.pxGeom.isSome then need * 85 / 100 else need
+      if h.detail.isEmpty || need ≤ f.cols then none else some (i, h.detail)
+    if tails == f.tails then s else s.modifyFold fun f => ({ f with tails } : Folding).remap
+  let s := one s
+  if s.isSplit then (one s.swapped).swapped else s
+
 /-- The rows of the CAD layout on a screen of `h` rows, from the top. Empty for a tab shown as plain
 text. -/
 def rowsShown (s : State) (h : Nat) : Array RowView := Id.run do
@@ -180,12 +214,14 @@ def rowsShown (s : State) (h : Nat) : Array RowView := Id.run do
         | .header k => k
         | _ => 1
       let inSelection := from_ ≤ i && i < to
+      let header := RowView.withResult (RowView.headerOf row x? s.cur.editGen)
+        ((results.find? (·.1 == i)).map (·.2))
       out := out.push
         { idx := i, row, from_ := r, to := r + 1, cut, goesOn := false, inSelection
           selected := inSelection || sel? == some i, check := check row.last, ticked := s.ticked row
-          header := RowView.withResult (RowView.headerOf row x? s.cur.editGen)
-            ((results.find? (·.1 == i)).map (·.2))
-          notes := f.notesOf row x?, errors, warnings, hasSorry := bySorry || row.found.hasSorry }
+          focused := sel? == some i && s.focus == .editor && s.atHeader
+          header := if (f.tailOf? i).isSome then { header with detail := "" } else header
+          notes := f.notesOf i row x?, errors, warnings, hasSorry := bySorry || row.found.hasSorry }
   -- the last one goes on when the row below the screen is its own
   if let some b := out.back? then
     if b.to ≥ h then

@@ -289,15 +289,16 @@ def replaceEnds (d : EditorDoc) (x : Document.Layout) : EndChange :=
 a line-count change is a join or split at the caret. The error says why the text did not change: a
 caller that reports what it did must not report it then.
 
-The edit is made wherever the caret is. A caret that stands for a closed row stays at that row. A
-command that works at the caret goes through `atCaret` first, so that it changes nothing in a
-closed row. -/
+The edit is made wherever the caret is. A caret that stands for a row stays at that row, and the
+keyboard stays with its header. A command that works at the caret goes through `atCaret` first, so
+that it changes nothing from a header. -/
 def tryEdit (s : State) (f : Buffer → Buffer) (kind : EditKind := .other)
     (changes : Option (List EndChange) := none) : Except String (State × Array Cmd) := Id.run do
   if s.readOnly then return .error readOnlyMessage
-  let stands := s.caretHidden && s.cur.fold.parked? == some s.buf.cur && s.selection?.isNone
+  let before := s
+  let stands := s.atHeader && s.cur.fold.parked? == some s.buf.cur
   let after (s : State) : State :=
-    if stands then s.stand else
+    if stands then s.keepHeader before else
     -- (a closed row that the caret comes into opens when the change is shown, a fold at once)
     let s := s.modifyFold ({ · with parked? := none })
     if s.cur.fold.rowsOn then s else s.stand
@@ -321,7 +322,7 @@ def tryEdit (s : State) (f : Buffer → Buffer) (kind : EditKind := .other)
   if !physical && diff.pre == s.buf.lines.size && diff.pre == b.lines.size then
     -- nothing changed, so no row opens
     let s := s.modifyDoc fun d => { d with buf := b, anchor := none }
-    return .ok (if s.caretHidden && s.cur.fold.rowsOn then
+    return .ok (if stands then s.keepHeader before else if s.caretHidden && s.cur.fold.rowsOn then
       s.modifyFold ({ · with parked? := some s.buf.cur }) else s.stand, #[])
   let delta : Int := Int.ofNat b.lineCount - Int.ofNat s.buf.lineCount
   let lenDelta : Int :=
@@ -350,10 +351,11 @@ def insertedEnds (s : State) (t : String) : Separators :=
   .uniform (if s.cur.layout.crlf then .crlf else .lf) (LineScan.read t).ends.size
 
 /-- Insert the boundaries `inserted` (a paste, the preferred separator for Enter) after deleting the
-selection. Coordinates refer to the input buffer even if adjacent lines are identical. At a closed
-row it opens the row (`atCaret`). -/
+selection. Coordinates refer to the input buffer even if adjacent lines are identical. From a header
+it changes nothing (`atCaret`), and it does not replace selected rows. -/
 def editText (s : State) (f : Buffer → Buffer) (kind : EditKind := .other)
     (inserted : Separators := .uniform .lf 0) : State × Array Cmd := s.atCaret fun s =>
+  if s.picksRows && !s.readOnly then s.say s.headerText else
   let (a, c) := s.selection?.getD (s.buf.cur, s.buf.cur)
   let x := s.cur.layout
   let cuts := if a.line == c.line && inserted.size == 0 then [] else
@@ -409,7 +411,7 @@ def tryWrite (s : State) (edits : Array UITextEdit) (cursor : Option Pos := none
       if r.isOpen && !shown.contains r.key then { r with isOpen := false } else r
     ({ f with rows } : Folding).remap
   match s.selectedRow? with
-  | some i => return (if s.caretHidden then s.selectRow i else s, cs)
+  | some i => return (if s.caretHidden || s.atHeader then s.selectRow i else s, cs)
   | none => return (s, cs)
 
 /-- `tryWrite`, with the reason in the message line when the text did not change. -/
@@ -420,24 +422,42 @@ def writeRanges (s : State) (edits : Array UITextEdit) (cursor : Option Pos := n
   | .error why => s.say why
 
 /-- Deletes the selection from `a` to `c`. When that leaves the caret in a closed row, the caret
-stands for the row, which does not open. -/
+stands for the row, which does not open. After selected rows (`picksRows`) the keyboard is with the
+header of the next one. -/
 def deleteSelected (s : State) (a c : Pos) : State × Array Cmd :=
+  let rows := s.picksRows
   let (s, cs) := s.edit (·.deleteRange a c) .other
-  (if s.asRows then s.stand else s, cs)
+  if !s.asRows then (s, cs) else
+  match s.selectedRow? with
+  | some i => (if rows && !s.readOnly then s.selectRow i else s.stand, cs)
+  | none => (s.stand, cs)
 
 /-- Backspace or Delete, or a deletion `f` of another command. It deletes the selection when there
-is one. At a closed row it opens the row (`atCaret`). -/
+is one. From a header it changes nothing (`atCaret`). -/
 def editDelete (s : State) (f : Buffer → Buffer) (kind : EditKind := .deleting) :
     State × Array Cmd := s.atCaret fun s =>
   match s.selection? with
   | some (a, c) => s.deleteSelected a c
   | none => s.edit f kind
 
-/-- A plain movement. It removes the selection and closes the undo group. -/
+/-- `s` after a movement from the header of a row in `before`: the keyboard is with the header of
+the row where the caret came, or of the row beside when it came to another line of its own row. -/
+private def landedHeader (s before : State) : State :=
+  match s.selectedRow? with
+  | none => s
+  | some j =>
+    let (p, q) := (before.buf.cur.line, s.buf.cur.line)
+    let j := if before.selectedRow? != some j || before.picksRows || p == q then j
+      else if p < q then min (j + 1) (s.cur.fold.rows.size - 1) else j - 1
+    s.selectRow j
+
+/-- A plain movement. It removes the selection and closes the undo group. From a header it goes to a
+header. -/
 def move (s : State) (f : Buffer → Buffer) : State × Array Cmd :=
   let s' := s.modifyDoc fun d =>
     { d with buf := f d.buf, anchor := none, undo := d.undo.breakGroup }
-  (s'.landed s.buf.cur, #[])
+  let t := s'.landed s.buf.cur
+  (if s.onHeader then t.landedHeader s else t, #[])
 
 /-- Up (`down = false`) or down one line, as the state (with the goal) and the moved buffer.
 
@@ -489,19 +509,29 @@ def pageLines (s : State) (down : Bool) (page : Nat) : Nat := Id.run do
     l := next
   return max n 1
 
-/-- A movement that extends the selection (`extend`), or removes it. -/
+/-- `s`, whose selection was extended from `before`: when it began at a header, it is one of rows
+(`State.picksRows`). -/
+private def rowsFrom (s before : State) : State :=
+  if !before.onHeader then s else
+  s.modifyFold fun f => { f with rowAnchor? := s.anchor }
+
+/-- A movement that extends the selection (`extend`), or removes it. From the header of an open row
+nothing is selected, since the selection would begin in its code. -/
 def moveSel (s : State) (extend : Bool) (f : Buffer → Buffer) : State × Array Cmd :=
   if !extend then s.move f else
+  if s.atHeader && !s.caretHidden then
+    s.say "Close the row (Left) to select it with others, or press Enter to select in its code" else
   let s' := s.modifyDoc fun d => { d with anchor := some (d.anchor.getD d.buf.cur), buf := f d.buf,
                                           undo := d.undo.breakGroup }
-  (s'.landed s.buf.cur (extend := true), #[])
+  ((s'.landed s.buf.cur (extend := true)).rowsFrom s, #[])
 
 /-- Ctrl-C (`cut = false`) or Ctrl-X: puts the selection on the clipboard (the platform clipboard
 and the internal one). -/
 def copySel (s : State) (cut : Bool) : State × Array Cmd :=
   match s.selection? with
-  | none => s.say "Nothing selected"
+  | none => s.say (if cut && s.atHeader then s.headerText else "Nothing selected")
   | some (a, c) =>
+    if cut && s.picksRows && !s.readOnly then s.say s.headerText else
     let t := s.buf.textRange a c
     let s := { s with clipboard := t }
     if cut && !s.readOnly then
@@ -509,12 +539,14 @@ def copySel (s : State) (cut : Bool) : State × Array Cmd :=
       (s', #[Cmd.setClipboard t] ++ cs)
     else (s, #[.setClipboard t])
 
-/-- Ctrl-A. It opens nothing: hidden text is a part of the selection. -/
+/-- Ctrl-A. It opens nothing: hidden text is a part of the selection. From a header it selects
+nothing. -/
 def selectAll (s : State) : State :=
+  if s.onHeader then s.withMessage s.headerText else
   let s := s.modifyDoc fun d =>
     let (a, b) := d.buf.selectAll
     { d with anchor := some a, buf := b, undo := d.undo.breakGroup,
-             fold := { d.fold with parked? := some b.cur } }
+             fold := { d.fold with parked? := some b.cur, rowAnchor? := none } }
   s.wholeSelection
 
 /-! ## Tabs -/
@@ -677,18 +709,51 @@ def freshAfter (d : EditorDoc) (b : Buffer) : Option Nat :=
     let m := min n (min d.buf.lines.size b.lines.size)
     LineDiff.preFrom d.buf.lines b.lines m 0
 
-private def restoreGroup (s : State) (redo : Bool) : State × Array Cmd := Id.run do
+/-- `s` after an undo or redo of `before` whose changed lines `d` describes. In a tab shown as rows
+the row that changed opens, and the keyboard is with its header. It stays in the code when it was
+there and the caret comes to the changed lines. When lines only went away, no row opens. -/
+private def showRestored (s before : State) (d : LineDiff) : State :=
+  if !s.asRows then s else
+  let n := s.buf.lineCount
+  let stop := n - min n d.suf
+  let first := min d.pre (n - 1)
+  let last := if stop > first then stop - 1 else first
+  let f := s.cur.fold
+  match f.rowIdx? first, f.rowIdx? last, f.rowIdx? s.buf.cur.line with
+  | some i, some j, some k =>
+    if !before.onHeader && i ≤ k && k ≤ j + 1 then s else
+    let s := s.selectRow i
+    if stop > d.pre then s.openRow i else s
+  | _, _, _ => s
+
+/-- `s` with its latest paired change of text and line ends taken back, or made again (`redo`), and
+the lines that changed. The caret is where it was at that change. The error says why there is
+none. -/
+private def restored (s : State) (redo : Bool) : Except String (State × LineDiff) := Id.run do
   let stack := if redo then s.undo.future else s.undo.past
   let result := if redo then s.undo.redo s.buf else s.undo.undo s.buf
-  let some (u, b) := result | return s.say (if redo then "Nothing to redo" else "Nothing to undo")
-  let some st := stack.head? | return s.say "Missing history entry"
+  let some (u, b) := result | return .error (if redo then "Nothing to redo" else "Nothing to undo")
+  let some st := stack.head? | return .error "Missing history entry"
   let some (x, back) := s.cur.layout.editEnds b.lines st.ends
-    | return s.say "History rejected: invalid line boundaries"
+    | return .error "History rejected: invalid line boundaries"
+  let diff := LineDiff.of s.buf.lines b.lines
   let after := s.modifyDoc fun d =>
-    let t := changedLayout d b x (LineDiff.of d.buf.lines b.lines) (!st.ends.isEmpty)
+    let t := changedLayout d b x diff (!st.ends.isEmpty)
     { t with undo := u.pair back (!redo), anchor := none, declFresh := freshAfter d b }
   -- the caret goes to the place of the change: a closed row there opens (`revealCaret`)
-  return (after.modifyFold ({ · with parked? := none }), #[.docChanged])
+  return .ok (after.modifyFold ({ · with parked? := none }), diff)
+
+private def restoreGroup (s : State) (redo : Bool) : State × Array Cmd :=
+  match s.restored redo with
+  | .ok (t, d) => (t.showRestored s d, #[.docChanged])
+  | .error why => s.say why
+
+/-- `s` with its latest change taken back as a part of a gesture: no row opens, and a keyboard at a
+header stays there. -/
+def undoQuiet (s : State) : State × Array Cmd :=
+  match s.restored false with
+  | .ok (t, _) => (if s.caretHidden then t.stand else t.keepHeader s, #[.docChanged])
+  | .error why => s.say why
 
 /-- Undo the latest paired text and physical boundary group. -/
 def doUndo (s : State) : State × Array Cmd := restoreGroup s false
@@ -861,12 +926,6 @@ Tab and Backspace work in 2-column stops inside the whitespace at the start of a
 between the first non-blank column and column 0. -/
 def plainKey (s : State) (k : Key) : State × Array Cmd :=
   let page := max s.editorRows 1
-  -- the caret on a closed row: Right and Enter open it, and no key moves in its hidden line
-  if s.asRows && s.caretHidden && s.selection?.isNone && s.rowKeys.contains k then
-    match s.selectedRow?, k with
-    | some i, .right | some i, .enter => (s.openRow i, #[])
-    | _, _ => (s, #[])
-  else
   match k with
   | .char c => s.editText (·.insertChar c) .typing
   | .enter => s.editText Ideil.Edit.Indent.insertNewline .other
@@ -1026,6 +1085,7 @@ from the caret: a drag, or a press with Shift. Over the header of a closed row, 
 the row. -/
 def selectTo (s : State) (col row : Nat) (frac : Nat := 0) : State :=
   let a := s.anchor.getD s.buf.cur
+  let before := s
   let t := (layout s).text
   let closed? : Option FoldRow := if !s.asRows then none else do
     let (line, part) ← (s.viewRows (t.h + 2)).rowAt (row - t.y)
@@ -1037,9 +1097,10 @@ def selectTo (s : State) (col row : Nat) (frac : Nat := 0) : State :=
       let (a, c) : Pos × Pos := if r.holds a.line then (⟨r.first, 0⟩, s.buf.clamp ⟨r.last, 0⟩)
         else (a, ⟨r.first, 0⟩)
       let c : Pos := if a == c then ⟨r.last, (s.buf.getLine r.last).length⟩ else c
-      { (s.setBuf (s.buf.setCursor c)).setAnchor (some a) with focus := .editor }
-    | none => (s.placeCursor col row frac).setAnchor (some a)
-  s.wholeSelection
+      ({ (s.setBuf (s.buf.setCursor c)).setAnchor (some a) with
+        focus := .editor } : State).wholeSelection.rowsFrom before
+    | none => ((s.placeCursor col row frac).setAnchor (some a)).wholeSelection
+  s
 
 /-- True if the screen cell (`col`, `row`) of the text area is on the `Show more` marker of a line
 that the editor cuts (`LineMap.onMark`). -/
@@ -1073,6 +1134,8 @@ where
   let s := s.modifyDoc fun d => { d with undo := d.undo.breakGroup }
   if !m.mods.shift && s.onLongLineMark col row then s.showWholeLines else
   if m.mods.shift then s.selectTo col row m.frac else
+  -- a press in the code brings the keyboard into it
+  let s := s.modifyFold ({ · with parked? := none })
   let s := (s.placeCursor col row m.frac).setAnchor none
   let p := s.buf.cur
   match m.clicks with

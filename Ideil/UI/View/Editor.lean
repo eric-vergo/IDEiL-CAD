@@ -224,7 +224,8 @@ private def drawEditorLine (scr : Screen) (s : State) (l : Layout) (fr : EditorF
   let y := l.text.y + r
   let gx := l.gutter.x
   let mut scr := scr
-  let cur := s.buf.cur
+  -- (no line has the caret while the keyboard is with the header of a row)
+  let cur : Pos := if s.atHeader then ⟨s.buf.lineCount, 0⟩ else s.buf.cur
   let numStyle : Style := if line == cur.line then th.gutterCurrent else th.gutter
   -- the number cells follow the gutter's width (`Layout.gutterWidthFor`)
   let numW := l.gutter.w - min l.gutter.w 2
@@ -827,9 +828,12 @@ private def drawRowHeader (scr : Screen) (s : State) (l : Layout) (r line k : Na
   let x := l.gutter.x
   let w := l.text.x + l.text.w - x
   let th := s.theme
-  -- a row of the selection has its background, and the row of the caret a weaker one
+  -- a row of the selection and the header with the keyboard have its background, and the row of
+  -- the caret a weaker one
   let base := if v.inSelection then { th.editor with bg := th.selection.bg, reverse :=
       th.selection.reverse }
+    else if v.focused then { th.editor with bg := th.selection.bg, reverse := th.selection.reverse,
+                                             bold := true }
     else if v.selected then { th.editor with bg := th.bgOr .inactiveSelectionBg th.selection.bg }
     else th.editor
   let mut scr := scr.fill y x w { ch := ' ', style := base }

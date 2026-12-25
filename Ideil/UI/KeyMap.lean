@@ -41,8 +41,8 @@ inductive Scope
   | editor
   /-- Only while the sidebar has the focus. -/
   | sidebar
-  /-- Only while a closed row of the CAD layout is selected and holds a feature
-  (`KeyMap.lookupRow`). -/
+  /-- Only while the keyboard is with the header of a row of the CAD layout, or with a selected face
+  of its picture (`KeyMap.lookupRow`). -/
   | row
 deriving Repr, BEq, Inhabited
 
@@ -212,7 +212,7 @@ def table : Array Binding := #[
   { key := .fn 2, cmd := .rename, label := "F2", scope := .editor },
   -- F2 in the Explorer renames its selected file (VS Code's `renameFile`)
   { key := .fn 2, cmd := .treeRename, label := "F2", scope := .sidebar },
-  -- a closed row shows no text, so these keys act on its feature
+  -- at the header of a row no key is for the text, so these act on its feature
   { key := .fn 2, cmd := .cadFeatureRename, label := "F2", scope := .row, gui := true },
   { key := .enter, mods := sh, cmd := .cadFeatureEdit, label := "Shift-Enter", scope := .row,
     gui := true },
@@ -354,7 +354,7 @@ def lookup (f : Focus) (e : Event) (mac : Bool := false) : Option Command :=
   | .key k m => find? table f k m mac
   | _ => none
 
-/-- The command bound to event `e` for the feature of a closed row that is selected. -/
+/-- The command bound to event `e` for the feature of the row whose header has the keyboard. -/
 def lookupRow (e : Event) (mac : Bool := false) : Option Command :=
   match e with
   | .key k m =>

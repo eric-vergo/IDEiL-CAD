@@ -145,9 +145,15 @@ structure Folding where
   cols : Nat := 80
   /-- What others say of the rows. -/
   facts : Array RowFact := #[]
-  /-- The caret position that stands for a closed row. A caret in a hidden line that is not at this
-  position opens what hides the line (`State.revealCaret`). -/
+  /-- The caret position that stands for a row, closed or open: the keyboard is with the header of
+  the row (`State.atHeader`). A caret in a hidden line that is not at this position opens what hides
+  the line (`State.revealCaret`). -/
   parked? : Option Pos := none
+  /-- The anchor of a selection that began at a header (`State.picksRows`). -/
+  rowAnchor? : Option Pos := none
+  /-- The words of the headers of open rows that have no room in one line, by the index of the row:
+  they are shown whole under the header (`State.fitDetails`). -/
+  tails : Array (Nat × String) := #[]
   /-- The last press on a header, until the text changes. -/
   pressed? : Option RowPress := none
   /-- The display map of the hidden lines (`Folding.remap`). -/
@@ -200,14 +206,19 @@ def wrap (t : String) (cols : Nat) : Array String := Id.run do
     unless line.isEmpty do out := out.push line
   return out
 
-/-- The notes shown under the header of a row with the fact `x?`, one for each screen row: all of
-them when the row is open, and while it is closed those of a refusal and `RowHeader.said`. -/
-def notesOf (f : Folding) (r : FoldRow) (x? : Option RowFact) : Array String :=
-  match x? with
-  | none => #[]
-  | some x =>
-    let notes := if !r.isOpen && x.header.tone != .bad then #[] else x.header.notes
-    (x.header.said ++ notes).flatMap (wrap · (f.cols - min f.cols 6))
+/-- The words of the header of row `i` that are shown under it (`tails`), while the row is open. -/
+def tailOf? (f : Folding) (i : Nat) : Option String :=
+  if f.rows[i]?.any (·.isOpen) then (f.tails.find? (·.1 == i)).map (·.2) else none
+
+/-- The notes shown under the header of row `i`, which is `r` with the fact `x?`, one for each
+screen row: the words that the header has no room for, then all notes when the row is open, and
+while it is closed those of a refusal and `RowHeader.said`. -/
+def notesOf (f : Folding) (i : Nat) (r : FoldRow) (x? : Option RowFact) : Array String :=
+  let notes := match x? with
+    | none => #[]
+    | some x => x.header.said ++
+      if !r.isOpen && x.header.tone != .bad then #[] else x.header.notes
+  ((f.tailOf? i).toArray ++ notes).flatMap (wrap · (f.cols - min f.cols 6))
 
 /-- `f` with its display map computed from what it hides. -/
 def remap (f : Folding) : Folding :=
@@ -215,7 +226,7 @@ def remap (f : Folding) : Folding :=
   let xs := f.rowFacts
   { f with map := FoldMap.ofBands (f.rows.mapIdx fun i r =>
       { first := r.first, last := r.last,
-        above := f.headerRows + (f.notesOf r (xs[i]?.getD none)).size,
+        above := f.headerRows + (f.notesOf i r (xs[i]?.getD none)).size,
         shown := r.isOpen, below := r.blockRows }) }
 
 /-- The index of the row that holds line `l`. -/

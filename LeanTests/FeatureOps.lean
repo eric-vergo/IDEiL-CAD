@@ -162,6 +162,33 @@ def failures (env : Environment) : IO (Array String) := do
     check "F2 asks for the name of the feature" (match (← get).st.overlay with
       | some (.quickPick q) => q.title == RunFeatureOps.newNamePrompt
       | _ => false)
+    -- the same key at an open row, after one click, and Cmd-A and letters there
+    modify fun w => { w with st := { w.st with overlay := none } }
+    press "row:base"
+    check "one click opens the row, and the keyboard is with its header"
+      ((← selected) == ("base", true) && (← get).st.atHeader)
+    for e in [Event.key (.ctrl 'a') {}, .key (.char 'x') {}, .key (.paste "lid") {}] do send e
+    check "Cmd-A, a letter and a paste there change nothing" ((← text) == texts.back!)
+    send (.key (.fn 2))
+    check "F2 at an open row asks for the name too" (match (← get).st.overlay with
+      | some (.quickPick q) => q.title == RunFeatureOps.newNamePrompt
+      | _ => false)
+    modify fun w => { w with st := { w.st with overlay := none } }
+    -- a second form goes to the card of its own row
+    press "row:pin" 2
+    press "row:base" 2
+    check "the form of another row is in that row" ((← get).st.blockRow?.any fun i =>
+      ((← get).st.cur.fold.rows[i]?.map (·.key)) == some "base")
+    press "form.cancel"
+    -- the keys in the picture are for the selected row
+    modify fun w => { w with st := w.st.swapped }
+    send (.key (.fn 2))
+    check "F2 in the picture is about the selected row" ((← get).st.cur.kind.isCad &&
+      match (← get).st.overlay with
+      | some (.quickPick q) => q.query == "base"
+      | _ => false)
+    modify fun w => { w with st := { w.st with overlay := none } }
+    onText
     modify fun w => { w with st := { w.st with overlay := none, pickAccepted? := some "plate" } }
     command .cadFeatureRename
     rest
@@ -186,7 +213,7 @@ def failures (env : Environment) : IO (Array String) := do
     -- a feature that others use
     onText
     clickRow "knob"
-    clickRow "knob"
+    check "the row is open" ((← selected) == ("knob", true))
     send (.key .delete)
     check "Delete lists who uses the feature" (match (← get).st.overlay with
       | some (.prompt d) => d.body.any (has · "used by tip")

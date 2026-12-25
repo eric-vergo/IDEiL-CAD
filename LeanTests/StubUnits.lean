@@ -75,6 +75,7 @@ import LeanTests.GoalsWhileChecking
 import LeanTests.GuiFeatures
 import LeanTests.GuiFlowHarness
 import LeanTests.GuiScriptHarness
+import LeanTests.HeaderKeys
 import LeanTests.HelpMenuDocsServer
 import LeanTests.HiddenBarSignals
 import LeanTests.HiddenTabsPublish
@@ -563,6 +564,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.ProcSample.run ck  -- a gone worker sampled without ps; a session's tree ended
   LeanTests.ProcSample.liveness ck  -- the process probe and the removals that rest on it
   LeanTests.ClosedRows.run ck  -- selections and edits over closed rows, what a header says
+  LeanTests.HeaderKeys.run ck  -- the keys at the header of a row, open or closed
   LeanTests.CodeFolding.run ck  -- folded lines and rows against plain models and a plain tab
   EditDiff.run ck  -- the editor against a model of its text (differential)
   TexMacrosTest.run ck  -- a project's TeX macros in the editor's formulas

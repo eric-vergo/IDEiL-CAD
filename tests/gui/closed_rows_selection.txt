@@ -35,9 +35,12 @@ wait 700
 mouse click @row:plate_holds_centre 2
 wait 400
 expect screen !~ decide +kernel
+# Select All is for the code
+key Enter
 key C-a
 wait 400
 shot selection_all.png
+key Esc
 key Esc
 menu View Lean Text / Rows
 expect screen ~ import CadView
