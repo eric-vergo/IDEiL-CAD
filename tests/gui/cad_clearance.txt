@@ -75,7 +75,7 @@ expect 600000 cadrows ~ setback1: set back faces, amount 0.15
 wait 1500
 menu Edit Undo
 expect 60000 cadrows !~ set back faces, amount 0.15
-expect 600000 cadrows ~ setback1: set back faces, amount 0.1
+expect 600000 cadrows ~ set back faces, amount 0.1 |
 expect 600000 cad ~ stale=false
 wait 2000
 shot cad_clearance_undone.png

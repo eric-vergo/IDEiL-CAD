@@ -153,6 +153,8 @@ def bodies (env : Environment) (o : Ideil.Core.Cad.Op) : IO (Array String) := do
       for vs in [named, set named "bodies" (.names #["top.inside"])] do
         let .ok (m : Make) := o.make vs | continue
         let .ok text ← written st before (.insert m "t" "" .none) | continue
+        -- (a new part is shown at once; the call has to be the last of the text)
+        let text := (text.splitOn "\n#cad").headD text
         if !out.contains text then out := out.push text
   return out
 
