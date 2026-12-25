@@ -12,6 +12,15 @@ check that may read the other fields, and a rule for when it is shown. `Form.ofO
 (`Ideil/UI/FormOp.lean`) makes the form of an entry of the table of operations
 (`Ideil/Core/CadOps.lean`), so a new entry of the table needs no code of its own.
 
+One entry can stand for several functions of the kernel (`Op.others`): the choices of the form say
+which one is called, and the function of a call says which choices were made. So a mirror, a pattern
+and a loft are one form each. An entry whose shapes are always approximate says so
+(`Op.approximate`): the word stands in the title of the form and in its state line before OK.
+
+A direction, an axis or a frame that is picked is a text that reads the part, such as
+`(← (← plate).edgeAxis (.edge "a" "b"))` (`Cad.Read`). A text read from the file keeps its part; a
+new pick is one of the feature that the form changes, or else of the definition on screen.
+
 `Form.Answer` is what comes back: the operation, the document, the document's tab and edit generation
 when the form opened, and the value of every field, or none after Cancel. `State.formAnswered`
 (`Ideil/UI/FormAnswer.lean`) is the one place that gets it. `State.formEdit` (`Ideil/UI/FormEdit.lean`)
@@ -82,6 +91,7 @@ its own box. Everything else goes on: the solid can be turned, the text read and
 - In the picture, `State.formSelect`, `State.formSketch` and `State.formCamera` stand before the
   layers of the CAD view (`docs/design/cad-view.md`, "Layers"). A left click goes to the pick field
   that takes clicks. A click of the middle button is OK; a drag of it turns the solid.
+- A field for copies takes a click in the picture of the preview, on a face or an edge of the copy.
 - Any other pane can offer a click with `State.formWants?` and `State.formPicked`.
 - What is picked is marked in the picture as a selection is. A picture that is out of date takes no
   picks.
@@ -101,5 +111,12 @@ points, a size, and the part of the window in which it shows. Painting, hits, th
 wheel read only that. `PxForm.height` is the height that the form wants at a width; with less, the
 fields scroll and the title and the buttons stay. The open list of a choice is drawn over everything
 and is not cut by the host.
+
+## The place in the part
+
+A form for a new feature remembers the row below which it opened, and the definition is written there.
+When the feature changes the one of that row, all that used that one then use the new feature. A
+feature that is edited and takes an edge, a face or a sketch of one below it is refused with a
+sentence.
 
 The form exists in the app's window only, not in the terminal.

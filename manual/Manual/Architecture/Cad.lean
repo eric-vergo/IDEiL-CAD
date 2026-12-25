@@ -645,8 +645,13 @@ that explains it. These are the modules of IDEiL:
 : {api}`Ideil.UI.FormEdit`, {api}`Ideil.UI.RunFeatureOps`, {api}`Ideil.UI.PxBegin`
 
   The values of a form from the text of a feature, and the change of the text from the values. The
-  commands that make, edit, rename, switch off and delete features. The buttons in the picture of an
-  empty part.
+  commands that make, edit, rename, move, switch off and delete features. The buttons in the picture
+  of an empty part.
+
+: {api}`Ideil.UI.RunRowDrag`
+
+  A feature taken by the header of its row to another place in the part: the place where it lands,
+  and the change that it asks the writer for.
 
 : {api}`Ideil.UI.CadPreview`, {api}`Ideil.UI.RunCadPreview`, {api}`Ideil.UI.FormEdit`,
   {api}`Ideil.UI.CadDiff`, {api}`Ideil.UI.CadDrawn`, {api}`Ideil.UI.PxCadPreview`
