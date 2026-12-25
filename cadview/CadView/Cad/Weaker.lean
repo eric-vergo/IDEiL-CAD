@@ -597,7 +597,8 @@ def Replacement.named (r : Replacement) : Bool :=
 recursion names, a value that Lean does not compile. Lean gives such a definition a term of the
 recursor (`List.brecOn`, `WellFounded.fix`) as its value and compiles the body that the user wrote,
 through the twin that Lean makes from it (`ownTwin`): the code generator reads the twin in the place
-of the definition (`Lean.Compiler.LCNF.getDeclInfo?`). -/
+of the definition (`Lean.Compiler.LCNF.getDeclInfo?`). The value of a `casesOn` or a sparse
+`casesOn` is not compiled either (`Lean.Compiler.LCNF.shouldGenerateCode`). -/
 def uncompiled : Nat := 3
 
 /-- The replacements of the constant `c` that can act on code of the kind `level` that names it:
@@ -1072,7 +1073,10 @@ constant), given as `value`, the function that its `implemented_by` names, the f
 compiler puts in its place through a `@[csimp]` lemma in force (`Compiler.CSimp.ext`), unless `c` is
 named only by a value that is not compiled (`compiled` is false), and the body of a `partial`
 definition or any other twin that the compiler runs in the place of `c`
-(`Compiler.mkUnsafeRecName c`). Theorems, axioms, inductive types and constructors give none. -/
+(`Compiler.mkUnsafeRecName c`). When `c` is itself such a twin, it is also the constant whose twin it
+is: the code generator calls that one for each call of the twin, so what replaces it runs too. In a
+`mutual` block the twins name only each other. Theorems, axioms, inductive types and constructors
+give none. -/
 def runs (env : Environment) (c : Name) (value : Array Name := valueConsts env c)
     (compiled : Bool := true) : Array Name :=
   let impl := (Compiler.getImplementedBy? env c).toArray
@@ -1081,7 +1085,7 @@ def runs (env : Environment) (c : Name) (value : Array Name := valueConsts env c
     else #[]
   let twin := Compiler.mkUnsafeRecName c
   let body := if env.contains twin then #[twin] else #[]
-  value ++ impl ++ csimp ++ body
+  value ++ impl ++ csimp ++ body ++ (Compiler.isUnsafeRecName? c).toArray
 
 /-- The types of the parameters of the function type `t`. -/
 def paramTypes : Expr → List Expr
@@ -1570,9 +1574,12 @@ says why) or of Lean's own library (which cannot use leancad), the constants tha
 can run (`runs`) are named by the code of `c`: of kind `0` for a constant of leancad, `2` for
 any other. Where `c` is a definition by recursion that Lean compiles through its own twin
 (`ownTwin`), the twin is of kind `2` and the constants of the value of `c` are of kind `3`
-(`uncompiled`): they are looked at for everything but the lemmas that act on compiled code. What a
-constant of kind `3` names is of kind `3` too. The constants of the value of `c` are `value?` when it is given (`keptValue`, for a
-constant outside leancad and Lean's own library), else all those of the value (`valueConsts`). -/
+(`uncompiled`): they are looked at for everything but the lemmas that act on compiled code. The same
+holds for the value of a `casesOn` or a sparse `casesOn` (`Lean.isCasesOnLike`, a tag that Lean sets
+and no attribute gives), which names the recursor of its type: the compiler makes a branch of each
+use and no code of the value. What a constant of kind `3` names is of kind `3` too. The constants of the value of `c` are `value?` when
+it is given (`keptValue`, for a constant outside leancad and Lean's own library), else all those of
+the value (`valueConsts`). -/
 def scanStep (env : Environment) (forms : CsimpForms) (c : Name) (level : Nat)
     (value? : Option (Array Name) := none) : Array Replacement × Array (Name × Nat) := Id.run do
   let value := fun (_ : Unit) => match value? with
@@ -1588,7 +1595,7 @@ def scanStep (env : Environment) (forms : CsimpForms) (c : Name) (level : Nat)
   if m?.any isLeanLibrary then return (rs, next)
   let compiled := level != uncompiled
   let inner := if m?.any isKernel then 0 else if compiled then 2 else uncompiled
-  if inner == 2 && ownTwin env c then
+  if inner == 2 && (ownTwin env c || isCasesOnLike env c) then
     return (rs, next ++ (value ()).map (fun k => (k, uncompiled)) ++
       (runs env c #[]).map fun k => (k, inner))
   return (rs, next ++ (runs env c (value ()) compiled).map fun k => (k, inner))

@@ -241,6 +241,58 @@ set_option cad.scanBudget 1 in
 
 end Wrong
 
+/-! ### Definitions by recursion
+
+Mathlib gives the recursors of `List` and the functions made of them compiled code that Lean's kernel
+does not check. A definition by recursion has them in its value and not in its compiled code, so it
+is evaluated. A definition that applies one of them itself runs that code, and is refused. -/
+
+/-- A height, by recursion on a list. -/
+def total : List Surd → Surd
+  | [] => 0
+  | a :: l => a + total l
+
+#says "volume about 3" never "unsafe code" "error" in
+#cad Solid.block (vec 0 0 0) (vec 1 1 (total [1, 2]))
+
+/-- A height, by recursion with a measure. -/
+def measured (l : List Surd) : Surd :=
+  match l with
+  | [] => 0
+  | a :: l => a + measured l
+termination_by sizeOf l
+
+#says "volume about 3" never "unsafe code" "error" in
+#cad Solid.block (vec 0 0 0) (vec 1 1 (measured [1, 2]))
+
+/-- A height, by a match with a rest. -/
+def headOr : List Surd → Surd
+  | a :: _ => a
+  | _ => 0
+
+#says "volume about 3" never "unsafe code" "error" in
+#cad Solid.block (vec 0 0 0) (vec 1 1 (headOr [3]))
+
+/-- A height, by the recursor itself. -/
+def byRec (l : List Surd) : Surd := List.rec 0 (fun a _ r => a + r) l
+
+#says "does not evaluate this solid" "unsafe code" never "volume" in
+#cad Solid.block (vec 0 0 0) (vec 1 1 (byRec [1, 2]))
+
+/-- A height, by a function made of the recursor. -/
+def byRecOn (l : List Surd) : Surd := List.recOn l 0 (fun a _ r => a + r)
+
+#says "does not evaluate this solid" "unsafe code" never "volume" in
+#cad Solid.block (vec 0 0 0) (vec 1 1 (byRecOn [1, 2]))
+
+/-- A recursion whose body applies the recursor. -/
+def inBody : List Surd → Surd
+  | [] => 0
+  | a :: l => a + List.rec 0 (fun a _ r => a + r) l + inBody l
+
+#says "does not evaluate this solid" "unsafe code" never "volume" in
+#cad Solid.block (vec 0 0 0) (vec 1 1 (inBody [1, 2]))
+
 /-! ### Two recipes of one set -/
 
 /-- A set with two recipes. The one declared last is taken, and the theorem is about it. -/

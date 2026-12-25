@@ -2043,7 +2043,7 @@ else
 fi
 fi  # census
 
-if lane cadscan; then  # the rules of the scan of #cad, the key of its memo, the numbers it refuses (tests/fixtures/cad/ScanRules.lean, MoreRules.lean, MemoKeys.lean, NumberForms.lean), the functions of leancad that its list needs (KernelFunctions.lean)
+if lane cadscan; then  # the rules of the scan of #cad, the key of its memo, the numbers it refuses (tests/fixtures/cad/ScanRules.lean, MoreRules.lean, Recursors.lean, MemoKeys.lean, NumberForms.lean), the functions of leancad that its list needs (KernelFunctions.lean)
 # Each file asks the functions of CadView.Cad about small terms, one rule at a time, in copies of the
 # environment that it throws away: no #cad command runs and no term is evaluated. The suite's own `lean`
 # reads it with the app's two libraries and nothing else on the path; it must end with its last message
@@ -2078,6 +2078,8 @@ else
   scan_rule MemoKeys "CAD memo key controls passed" "another depth" '(depth := 7)' '(depth := 8)'
   scan_rule MoreRules "more CAD controls passed" "control: the budget" \
     '"control: the budget" []' '"control: the budget" ["a reason"]'
+  scan_rule Recursors "CAD recursion controls passed" "recursion by a measure" \
+    '"recursion by a measure" ``measured []' '"recursion by a measure" ``measured ["a reason"]'
   scan_rule NumberForms "CAD number controls passed" "failed" '("0·√2", .flat ⟨[(2, 0)]⟩)' '("0·√2", raw)'
   # the walk over leancad's functions; the wrong copy leaves out the reason of one of them
   scan_rule KernelFunctions "CAD kernel function controls passed" "LeanKernel.Solid.turn" '[``Solid.turn]' '[]'
