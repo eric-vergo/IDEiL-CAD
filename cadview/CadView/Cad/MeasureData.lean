@@ -1105,8 +1105,7 @@ def approximateText (v : Loft.Built) : String :=
   | .error why => s!"{noVolumeWords}this holds {what}, which is computed in floating point, and \
       {why.why}"
   | .ok a =>
-    let digits := if a.value ≥ 100 then 1 else if a.value ≥ 1 then 3 else 6
-    let said (x : Float) : String := Iv.decimalOf (floatRat x) digits
+    let said (x : Float) : String := Iv.decimalOf (floatRat x) a.digits
     s!"{approximateWords}{said a.value}, approximate\nApproximate: this holds {what}, which is \
       computed in floating point. The volume is shown because a second computation agrees within \
       {Iv.decimalOf (a.within * 100) 1} %: {a.how} {said a.check}. That is no bound on the volume, \
