@@ -199,13 +199,18 @@ def failures (env : Environment) : IO (Array String) := do
     rest
     check "deleted again, the text is the one before" ((← text) == before)
   -- every operation of the table whose function is there writes text that Lean accepts; those with
-  -- a sketch are in the fixture tests/fixtures/cad/FeatureWrite.lean, over a part that has one
+  -- a sketch and those on several bodies are in the fixture tests/fixtures/cad/FeatureWrite.lean,
+  -- over a part that has them; leancad refuses every draft
   let known := Ops.table.filter fun op => (op.decl.isEmpty || env.contains op.decl.toName) &&
-    !op.fields.any (·.kind matches .sketch)
+    !op.fields.any (·.kind matches .sketch) && !op.decl.startsWith "LeanKernel.Bodies." &&
+    op.id != "draft"
   if known.size < 9 then out.modify (·.push "the operations on solids are not there")
   for op in known do
     inView env part do
-      ask (.insert (← make op.id (filled op)) "" "" .none)
+      -- (the base is one solid, so no body of it is picked)
+      let vs := (filled op).filter fun (id, _) =>
+        !op.fields.any fun f => f.id == id && f.kind matches .body _
+      ask (.insert (← make op.id vs) "" "" .none)
       rest
       let t ← text
       check s!"{op.id}: the defaults of the form are written" (t != part &&
