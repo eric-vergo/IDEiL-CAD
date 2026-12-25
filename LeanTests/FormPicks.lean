@@ -166,9 +166,9 @@ private def redrawn (check : Check) : IO Unit := do
     (told three "pad.m.top" "pad.m.m" == "made") (told three "pad.m.top" "pad.m.m")
   let gone := told (three.eraseIdx 1) "pad.m.top" "pad.m.m"
   check "form picks: a pick on an outline that is gone says so"
-    (gone == "a round of radius 1/8 cannot be made: no edge between top and m of pad.m, where 1 is \
-      expected; there is no face top of pad.m or m of pad.m. The outline m of sketch1 is gone, is \
-      a hole now, or begins with another line. Pick again") gone
+    (gone == "a round of radius 1/8 cannot be made: no edge between top of pad.m and m of pad.m, \
+      where 1 is expected; there is no face top of pad.m or m of pad.m. The outline m of sketch1 \
+      is gone, is a hole now, or begins with another line. Pick again") gone
   let hole := told three "pad.m.hole.m" "pad.k.top"
   check "form picks: a pick on a hole that is gone says so"
     (hole.endsWith "The hole m of sketch1 is gone, is no hole any more, or begins with another \
