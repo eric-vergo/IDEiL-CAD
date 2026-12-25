@@ -43,6 +43,10 @@ cad-sketch-cube
 cad-cube
 cad-bracket
 cad-torus
+cad-copies
+cad-loft-form
+cad-bolt
+cad-reorder
 cad-beside
 search
 outline

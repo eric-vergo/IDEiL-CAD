@@ -323,6 +323,9 @@ menu, and on keys while the row is closed and selected.
 * * Give a new name, also where the feature is used
   * {cmd}[Part: Rename Feature…]
   * {kbd}[F2]
+* * Move up or down in the part
+  * {cmd}[Part: Move Feature Up], {cmd}[Part: Move Feature Down]
+  * {kbd}[Option] and an arrow key, or drag the row
 * * Delete
   * {cmd}[Part: Delete Feature]
   * {kbd}[Delete]
@@ -534,6 +537,71 @@ has a segment is written), then the tool, then the selection. It does not close 
 can show a sketch that is not a `sketch do` block of the file, but it cannot change it. The view
 then says why.
 
+# The Order of a Part
+%%%
+tag := "cad-order"
+%%%
+
+Each feature can use the features above it, and no feature below it.
+
+*A feature in the middle.* Select a row, and then add the new feature. It goes directly below that row.
+If it changes the feature of the row, the features below then use the new one.
+
+*Move a feature.* Drag a row by its header. A thick line shows where the feature lands, and the message
+line says it. {kbd}[Esc] leaves the feature where it is. {cmd}[Part: Move Feature Up] and
+{cmd}[Part: Move Feature Down] move it by one row. The definition moves in the text together with its
+comments, and one undo takes it back.
+
+A move changes the order only. Each feature continues to use the same features as before. Thus a feature
+cannot go above a feature that it uses, or below a feature that uses it. The row then gives the names
+of these features. To give a feature a different input, edit it.
+
+# Mirrors and Patterns
+%%%
+tag := "cad-copies"
+%%%
+
+*Mirror* makes the mirror image of a part. Click a flat face or one of the three base planes in the
+picture. The mirror can also be at a distance from that plane. The field {menu}[Result] says what you
+get: the original and its image as one solid, the two as bodies, or only the image.
+
+*Pattern* makes copies. The field {menu}[Copy] says of what:
+
+* A tool, which is cut away at each place. The tool is a solid that stands alone in the file, for
+  example a cylinder with the result {menu}[New part].
+* A piece, which is joined at each place.
+* The full part, joined or as bodies.
+* Bodies of the part, all or the ones that you pick.
+
+The field {menu}[Layout] says where the copies go:
+
+:::table +header
+* * Layout
+  * What you give
+* * In a row
+  * A direction, the distance from one copy to the next, and the count.
+* * In rows, two directions
+  * The same for each of the two directions.
+* * Evenly round an axis
+  * An axis and the count. The copies share the full turn.
+* * Round an axis, by an angle
+  * An axis, the angle from one copy to the next, and the count.
+:::
+
+For a direction, click a straight edge, a round face, or a flat face. A flat face gives the direction in
+which it looks. For an axis, click a round edge, a round face, or a straight edge. The buttons below the
+field give the axes X, Y and Z. {menu}[Typed numbers] shows fields for other values.
+
+The count includes the original. A pattern has at most 200 copies. If you pattern bodies, the copies are
+bodies also.
+
+*Leave out a copy.* Click the field {menu}[Leave out], and then click a copy in the preview. The number of
+the copy goes into the field. To get the copy back, press the × beside the number. The number stays when
+you change the count.
+
+If a feature after the pattern uses an edge of one copy, it continues to use that copy when the count
+changes.
+
 # Lofts
 %%%
 tag := "cad-lofts"
@@ -620,6 +688,20 @@ proof covers the bounds. It does not cover a loft with a tilted outline, a loft 
 leans, or a loft that is joined to a solid. {ref "cad-numbers"}[The Words Beside a Number] has the
 word for each case.
 
+## A Loft by Clicks
+%%%
+tag := "cad-loft-form"
+%%%
+
+{cmd}[Part: Loft…] makes a loft as a feature. It goes through two or more sketches in parallel planes, and
+each sketch has one closed outline. To make a sketch at a height, use a base plane at a distance. The
+form begins with the sketches that no feature uses. The order of the sketches is not important, because
+the loft goes from the lowest one up.
+
+{menu}[Typed] takes a list of outlines as text, and a flat face can be their plane. {menu}[Skin],
+{menu}[Match], {menu}[Lower end] and {menu}[Upper end] are the choices of the table above. A straight
+skin has no square ends, and the form says so.
+
 # Threads, Pipes and Smooth Outlines
 %%%
 tag := "workspace-approximate"
@@ -657,6 +739,22 @@ computations of it agree. leancad gives no bound on it and no area.
 
 You cannot round, shell, draft or split such a shape. Do that to the solids first, and then join
 them. If a thread or a pipe would cross itself, leancad refuses it and names a size that fits.
+
+## Their Forms
+%%%
+tag := "cad-approximate-forms"
+%%%
+
+{cmd}[Part: Thread…], {cmd}[Part: Pipe…] and {cmd}[Part: Smooth Outline…] make these shapes. The title of the
+form has the word "approximate", also before you press {menu}[OK].
+
+* *Thread.* Click the flat face on which the thread starts, or the round edge of a shaft or of a hole. The
+  thread goes out of the face, or into the part. To cut a thread in a hole, select {menu}[Inside] and the
+  result {menu}[Cut].
+* *Pipe.* The path is a sketch with one chain of lines and arcs. Corners between two lines get the
+  radius of the bends. If you select {menu}[Typed], write a path that is not in one plane.
+* *Smooth outline.* The curve goes through the corners of a sketch, or through its single points. The
+  solid goes from one height to another, or turns about the Y axis of the sketch.
 
 # Sets of Mathlib
 %%%
