@@ -39,7 +39,7 @@ shot cad_layout_top.png
 # an entry that needs something says it
 mouse press @ribbon.cadSketchMode
 mouse release @ribbon.cadSketchMode
-expect message ~ Sketch Mode needs a sketch in the file
+expect message ~ Sketch Mode needs a sketch in the part
 # the infoview
 mouse press @ribbon.toggleInfoview
 mouse release @ribbon.toggleInfoview

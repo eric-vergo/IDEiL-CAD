@@ -344,6 +344,22 @@ theorem LineOk.offset {k : Line} {a b : ℕ} (h : LineOk d k a b) {X : ℝ × �
   refine ⟨hr, ?_⟩
   rw [e, f]; linear_combination t * t * hX
 
+/-- An end of a straight entity is on the pair of lines along it at the distance that it has from
+the point `q`. -/
+theorem offset_end (S : s.Satisfies moot d) {l a b p q : ℕ} (h : s.Ends l a b) {D : Dir}
+    (n : D.real d ≠ 0) (k : cross (D.real d) (d.point b - d.point a) = 0) {r : Len} (hr : r.Fit)
+    (hp : a = p ∨ b = p) (hq : cross (d.point b - d.point a) (d.point q - d.point a) *
+      cross (d.point b - d.point a) (d.point q - d.point a) =
+      r.real d * r.real d * dot (d.point b - d.point a) (d.point b - d.point a)) :
+    (Locus.offset ⟨q, D⟩ r).Has d (d.point p) := by
+  obtain ⟨t, -, e⟩ := dir_smul S h n k
+  refine ⟨hr, ?_⟩
+  rw [e]
+  rcases hp with rfl | rfl <;>
+    simp only [cross, dot, Prod.fst_sub, Prod.snd_sub, Prod.smul_fst, Prod.smul_snd,
+      smul_eq_mul] at hq ⊢ <;>
+    linear_combination t * t * hq
+
 /-- The line through a centre at a right angle to a line that touches the circle at `X`. -/
 theorem foot_has (S : s.Satisfies moot d) {l a b : ℕ} (h : s.Ends l a b) {D : Dir}
     (n : D.real d ≠ 0) (k : cross (D.real d) (d.point b - d.point a) = 0) {X : ℝ × ℝ} {c : ℕ}
@@ -484,6 +500,14 @@ theorem fromCon_sound (S : s.Satisfies moot d) (good : ∀ c ∈ s.all, c.Good) 
     obtain ⟨rfl, rfl⟩ := E.inj E'
     rw [hx]
     exact L.offset g.1 ((distLine_eq_iff (S.ends_ne _ _ _ E) g.2).1 H)
+  | ofLine hb hi hp hx =>
+    have E := ctx_ends hb
+    have o := h _ _ hi
+    simp only [Constraint.Holds, E.not_point, Bool.false_eq_true, ite_false] at H
+    obtain ⟨u', w', E', H⟩ := H
+    obtain ⟨rfl, rfl⟩ := E.inj E'
+    rw [hx]
+    exact offset_end S E o.1 (o.2 _ _ E) g.1 hp ((distLine_eq_iff (S.ends_ne _ _ _ E) g.2).1 H)
   | onLine hl hx =>
     obtain ⟨u, w, E, L⟩ := knownLine_ok S h hl
     rw [hx]; exact L.has (S.on_line m E)
@@ -513,7 +537,7 @@ theorem loci_fit (good : ∀ c ∈ s.all, c.Good) {st : PlanState}
       obtain ⟨_, _, _, -, -, ⟨_, -, ⟨_, -, hx⟩ | hx⟩ |
         ⟨-, ⟨_, _, _, -, -, hx⟩ | ⟨_, _, -, hx⟩⟩⟩ := lineRound_ok hx <;> rw [hx] <;> trivial
     cases hx with
-    | toPoint _ hx | ofPoint hx | toLine _ hx => rw [hx]; exact g.1
+    | toPoint _ hx | ofPoint hx | toLine _ hx | ofLine _ _ _ hx => rw [hx]; exact g.1
     | onLine _ hx | onCircle _ hx | through _ hx => rw [hx]; trivial
     | equalLeft _ _ hx | equalRight _ _ hx =>
       rcases hx with ⟨-, hx⟩ | ⟨-, hx⟩ <;> rw [hx] <;> trivial

@@ -74,9 +74,10 @@ def send (e : Event) : T Unit :=
 /-- What a CAD worker elaborates of `text` after the header `env`. -/
 def elaborate (env : Environment) (text : String) : IO Ideil.Kernel.ElabResult := do
   let input := Parser.mkInputContext text.crlfToLf "user.lean"
+  let (_, start, _) ← Parser.parseHeader input
   let opts := (CadAnswer.workerOptions {}).toOptions
-  let start := Elab.Command.mkState env {} opts
-  let st ← Elab.IO.processCommands input {} { start with infoState.enabled := true }
+  let first := Elab.Command.mkState env {} opts
+  let st ← Elab.IO.processCommands input start { first with infoState.enabled := true }
   let st := st.commandState
   return { headerEnv := env
            commands := st.infoState.trees.toArray.map fun t =>

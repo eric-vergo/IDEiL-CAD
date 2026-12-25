@@ -352,14 +352,18 @@ def failures (env : Environment) : IO (Array String) := do
     click (-r) (r * (-0.5))
     tap .cadSketchDelete
     check "the first edge of an open chain goes: the message says that the sides change places"
-      (count (← text) "← segment" == 1 && count (← get).st.message "change places" == 1)
+      (count (← text) "← segment" == 1 && count (← pane).sketch.note "change places" == 1)
+    modify fun w => { w with st := (w.st.switchTab 0).1 }
     command .undo
+    modify fun w => { w with st := (w.st.switchTab 1).1 }
     rest
     click r (r * (-0.5))
     tap .cadSketchDelete
     check "the last one goes: nothing is said of the sides" (count (← text) "← segment" == 1 &&
-      count (← get).st.message "change places" == 0)
+      count (← pane).sketch.note "change places" == 0)
+    modify fun w => { w with st := (w.st.switchTab 0).1 }
     command .undo
+    modify fun w => { w with st := (w.st.switchTab 1).1 }
     rest
     let before ← text
     tap .cadSketchFinish
@@ -621,8 +625,9 @@ def f (k : Bool) : Sketch := sketch do
     check "a sketch from a function is shown" ((← pane).sketch.data?.any (·.entities.size == 1))
     command (.cadSketchTool (.draw .point))
     click 0.5 0.5
-    check "the row's buttons are dim, but for the one that selects"
-      (((← bar).filter (·.2.able)).size == 1)
+    check "the row's buttons are dim, but for those that change no text of it"
+      ((← bar).all fun (_, b) => !b.able || b.command == .cadSketchTool .select ||
+        b.command == .cadSketchPlane || b.command == .cadSketchFinish)
     check "it is not changed, and the view says why" ((← text) == before &&
       (← pane).sketch.note != "")
   out.get

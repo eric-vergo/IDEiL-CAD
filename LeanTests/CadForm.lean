@@ -77,7 +77,7 @@ private def source (s : State) : String :=
   ((s.allDocs.find? (·.kind == .text)).map (·.buf.toString)).getD ""
 
 private def round : Form.Spec where
-  op := "no-entry" -- (a form of the test alone, which no writer takes)
+  op := "a round of the test"
   title := "Round edges"
   icon := "sketch-circle"
   fields := #[
@@ -270,7 +270,7 @@ private def picks (check : Check) (s0 : State) : IO Unit := do
   let done := key two [.enter]
   check "cad form: Enter is OK, and the answer has every value"
     (done.form?.isNone && (pane done).sel.shown.isEmpty && done.formAnswer?.any fun a =>
-      a.op == "no-entry" && a.gen.isSome && a.values?.any fun vs =>
+      a.op == round.op && a.gen.isSome && a.values?.any fun vs =>
         (vs.picks "edges").size == 2 && vs.text "r" == "1/8" && vs.choice "end" == "stop" &&
           vs.flag "chain" && vs.text "name" == "rounded" && vs.text "far" == "1") ""
   let mid (n : Nat) (s : State) : State :=

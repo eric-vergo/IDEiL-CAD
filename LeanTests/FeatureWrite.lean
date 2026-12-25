@@ -60,6 +60,7 @@ def filled (o : Op) : Array (String × Value) := o.fields.filterMap fun f =>
     | .faces | .face => some (.text "[.face \"base.top\"]")
     | .sketch => some (.text "plan")
     | .texts => some (.text "3, 2-2")
+    | .plane => some (.text ".xz")
     | _ => none).map (f.id, ·)
 
 /-- The form of `o` with every choice, with the boxes ticked and not, with a face as a plane, and
@@ -197,25 +198,18 @@ def failures (env : Environment) : IO (Array String) := do
     ask (.delete "block1" false)
     rest
     check "deleted again, the text is the one before" ((← text) == before)
-  -- every operation of the table whose function is there writes text that Lean accepts; those on
-  -- a sketch are in `tests/fixtures/cad/FeatureWrite.lean`, where there is one
+  -- every operation of the table whose function is there writes text that Lean accepts; those with
+  -- a sketch and those on several bodies are in the fixture tests/fixtures/cad/FeatureWrite.lean,
+  -- over a part that has them
   let known := Ops.table.filter fun op => (op.decl.isEmpty || env.contains op.decl.toName) &&
-    !op.fields.any (·.kind matches .sketch)
+    !op.fields.any (·.kind matches .sketch) && !op.decl.startsWith "LeanKernel.Bodies."
   if known.size < 9 then out.modify (·.push "the operations on solids are not there")
   for op in known do
     inView env part do
-      let picks := (filled op).filter fun (id, _) =>
-        op.fields.any fun f => f.id == id && f.check != .optional
-      ask (.insert (← make op.id picks) "" "" .none)
-      rest
-      let t ← text
-      let bad ← errors env t
-      let several := has (← get).st.message "base is one solid, and this works on several"
-      check s!"{op.id}: the defaults of the form are written, or the feature is of the wrong kind"
-        (if several then t == part else t != part && bad == 0)
-      let picks := #[("input", Value.names #["base"]), ("other", .names #["drilled"]),
-        ("plane", .text ".xz")]
-      ask (.insert (← make op.id picks) "" "" .none)
+      -- (the base is one solid, so no body of it is picked)
+      let vs := (filled op).filter fun (id, _) =>
+        !op.fields.any fun f => f.id == id && f.kind matches .body _
+      ask (.insert (← make op.id vs) "" "" .none)
       rest
       let t ← text
       check s!"{op.id}: the defaults of the form are written" (t != part &&
@@ -237,7 +231,7 @@ def failures (env : Environment) : IO (Array String) := do
       "sketch (plane := .turned (.offset .xz 3) 1) do" && (← errors env moved) == 0)
     ask (.rename "plan" "outline")
     rest
-    check "it is renamed" (has (← text) "def outline : Sketch" && !has (← text) "plan")
+    check "it is renamed" (has (← text) "def outline : Sketch" && !has (← text) "def plan ")
     for _ in [0:3] do step .undo
     check "three undos" ((← text) == part)
   -- random changes, then the undo steps back to the start

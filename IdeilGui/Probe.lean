@@ -71,7 +71,11 @@ and the named targets.
   `RunCad.workerText?`), joined by ` / `, or `none` without one.
 * `cadtrial`: the preview of the open form: the state line, what the picture shows of it
   (`shown=<marks> at <divisions>`, `shown=none`), and the milliseconds from the last change of a
-  value to each step (`Ideil.UI.Cad.Trial.stepsText`); `none` without one.
+  value to each step (`Ideil.UI.Cad.Trial.stepsText`), then what the worker said of a scene that
+  failed; `none` without one.
+* `cadsource`: the document of the first CAD view, also while another tab is active: `dirty=`,
+  `undo=<steps>`, `lines=`, `cylinder=<whether that word is in the text>` and `diags=`; `none`
+  without one.
 * `imagesource`: the lines under the picture of the active image tab, as it draws them
   (`State.imageLines`: the lines of the standing that the file records, then those of the source
   line), joined by ` / `. It is `none` without a record, or on a different tab.
@@ -326,6 +330,17 @@ def value (s : State) (scr : Screen) (key : String) : String :=
         restricted={b2s p.restricted.isSome} failed={p.failed.size} \
         pixels={(p.shownPicture?.map (·.size)).getD 0} \
         refined={b2s (p.shownPicture?.any (·.size > Cad.previewSize))} ms={s.nowMs}"
+  -- the document of the first CAD view, in whichever tab it is
+  | ["cadsource"] =>
+    let d? : Option EditorDoc := do
+      let v ← s.allDocs.find? (·.kind.isCad)
+      s.allDocs.find? fun d => d.kind == .text && d.doc.path == v.cad.src
+    match d? with
+    | none => "none"
+    | some d =>
+      let text := "\n".intercalate d.buf.lines.toList
+      s!"dirty={b2s d.doc.dirty} undo={d.undo.past.length} lines={d.buf.lines.size} \
+        cylinder={b2s ((text.splitOn "cylinder").length > 1)} diags={(s.shownDiags d).size}"
   -- the messages of the tab shown in the other editor group, as IDEiL shows them
   | ["beside"] =>
     match s.otherCur? with
@@ -344,7 +359,8 @@ def value (s : State) (scr : Screen) (key : String) : String :=
     match s.trial?, s.form? with
     | some t, some f =>
       let shown := (t.shown?.map fun r => s!"{r.marks.size} at {r.scene.divisions}").getD "none"
-      s!"{f.status.say} / shown={shown} / {t.stepsText}"
+      let why := (t.why?.map (" / " ++ ·)).getD ""
+      s!"{f.status.say} / shown={shown} / {t.stepsText}{why}"
     | _, _ => "none"
   | ["imagesource"] => match s.cur.kind with  -- the image tab's lines (`State.imageLines`)
     | .image info =>

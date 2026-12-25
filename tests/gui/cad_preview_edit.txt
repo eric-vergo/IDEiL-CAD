@@ -33,12 +33,12 @@ wait 600
 shot cad_preview_refused.png
 mouse click @form.ok
 wait 300
-expect dirty = false
+expect cadsource ~ dirty=false undo=0
 mouse click @form.field:hi.1
 key C-a
 type 3
 expect 60000 cadtrial ~ settled=
 mouse click @form.ok
 expect 60000 cadtrial = none
-expect 5000 dirty = true
+expect 5000 cadsource ~ dirty=true undo=1
 quit

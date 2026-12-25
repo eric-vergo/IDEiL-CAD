@@ -160,7 +160,11 @@ def targets (s : State) (l : Layout := layout s) : Array (String × PxRect) := I
   out := out ++ PxTitle.targets s l
   out := out ++ PxTrust.targets s l ++ PxRibbon.targets s l ++ PxBegin.targets s l ++
     PxCad.noteTargets s l
-  out := out ++ PxSketch.targets s l ++ PxPlanes.targets s l
+  let ofPicture (s : State) (l : Layout) := PxSketch.targets s l ++ PxPlanes.targets s l
+  out := out ++ ofPicture s l
+  unless l.splitBorder.isEmpty do
+    let t := s.inactiveLook
+    out := out ++ ofPicture t (layout t)
   out := out ++ PxForm.targets s l
   out := out ++ PxFind.targets s l
   out := out ++ PxWeb.targets s l  -- the web tab's toolbar

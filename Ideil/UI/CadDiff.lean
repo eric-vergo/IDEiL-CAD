@@ -117,6 +117,11 @@ def Shape.holds (s : Shape) (p : Vec3) : Bool :=
     inside ⟨-0.6131, 0.3217, 0.7216⟩ ⟨1, 0.1, 0.3⟩, inside ⟨0.2843, -0.8387, 0.4645⟩ ⟨0.3, 0.2, 1⟩]
   (votes.filter id).size ≥ 2
 
+/-- The normal of the surface at the corner `i` of the triangle `t` of `s`. -/
+private def normal (s : Shape) (t i : Nat) : Vec3 :=
+  let k := 6 * s.tris[3 * t + i]!.toNat + 3
+  ⟨s.verts.get! k, s.verts.get! (k + 1), s.verts.get! (k + 2)⟩
+
 /-- The most triangles of a face whose outline is made. -/
 def Shape.maxOutline : Nat := 20000
 
@@ -134,7 +139,9 @@ def Shape.outline (s : Shape) (f : FacePart) (dir : Vec3) : Array FloatArray := 
   let mut sides : Std.HashMap UInt64 (Vec3 × Vec3 × Option Bool) := ∅
   for t in [f.firstTri:f.firstTri + f.triCount] do
     let (a, b, c) := corners s t
-    let away := V.dot (V.cross (V.sub b a) (V.sub c a)) dir > 0
+    -- (by the normals of the surface: that of a thin triangle is lost in the rounding)
+    let n := (Array.range 3).foldl (init := (⟨0, 0, 0⟩ : Vec3)) fun n i => V.add n (normal s t i)
+    let away := V.dot n dir > 1e-4 * V.norm n * V.norm dir
     for (p, q) in [(a, b), (b, c), (c, a)] do
       let k := key p q
       match sides[k]? with

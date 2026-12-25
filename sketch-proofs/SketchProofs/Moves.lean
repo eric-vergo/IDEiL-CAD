@@ -195,6 +195,10 @@ inductive FromCon (cx : Ctx) (st : PlanState) (dirs : Array (Option DirInfo)) (p
   /-- The distance to a line. -/
   | toLine {b r l key} (hl : knownLine cx st dirs b = some (l, key))
     (hx : x.locus = .offset l (.given r)) : FromCon cx st dirs p k x (.distance p b r)
+  /-- An end of a line with a known direction, by the distance of that line from a point. -/
+  | ofLine {q b r y z i} (hb : cx.ends b = some (y, z)) (hi : dirs.getD b none = some i)
+    (hp : y = p ∨ z = p) (hx : x.locus = .offset ⟨q, i.dir⟩ (.given r)) :
+    FromCon cx st dirs p k x (.distance q b r)
   /-- On a line. -/
   | onLine {o l key} (hl : knownLine cx st dirs o = some (l, key)) (hx : x.locus = .line l) :
     FromCon cx st dirs p k x (.onObject p o)
@@ -258,6 +262,15 @@ theorem loci_ok (h : x ∈ loci cx st dirs p) :
         split at h
         · rename_i hl
           exact .toLine hl (by rw [List.mem_singleton.1 h])
+        · cases h
+      split at h
+      · split at h
+        · rename_i hb hi
+          split at h
+          · rename_i g
+            simp only [Bool.or_eq_true, beq_iff_eq] at g
+            exact .ofLine hb hi g (by rw [List.mem_singleton.1 h])
+          · cases h
         · cases h
       · cases h
     · split at h

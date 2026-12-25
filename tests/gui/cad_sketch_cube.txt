@@ -52,7 +52,7 @@ mouse click @sketch.cadConstrainHorizontal
 expect 60000 cad ~ stale=false
 key Esc
 mouse click @sketch.at:O
-mouse click @sketch.at:p4 shift
+mouse click @sketch.at:p4 +shift
 expect targets ~ sketch.cadConstrainCoincident
 mouse click @sketch.cadConstrainCoincident
 expect 60000 cad ~ stale=false
@@ -82,7 +82,7 @@ key Enter
 expect 60000 cad ~ stale=false
 key Esc
 mouse click @sketch.at:p2
-mouse click @sketch.at:p3 shift
+mouse click @sketch.at:p3 +shift
 expect targets ~ sketch.cadConstrainDistance
 mouse click @sketch.cadConstrainDistance
 expect overlay ~ :
@@ -91,7 +91,7 @@ key Enter
 expect 60000 cad ~ stale=false
 key Esc
 mouse click @sketch.at:p3
-mouse click @sketch.on:s1 shift
+mouse click @sketch.on:s1 +shift
 expect targets ~ sketch.cadConstrainOnLine
 mouse click @sketch.cadConstrainOnLine
 expect 60000 cad ~ stale=false

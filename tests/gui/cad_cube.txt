@@ -31,7 +31,7 @@ key Esc
 wait 600
 shot cad_cube_square_drawn.png
 mouse click @sketch.at:O
-mouse click @sketch.on:s1 shift
+mouse click @sketch.on:s1 +shift
 expect targets ~ sketch.cadConstrainDistanceTo
 mouse click @sketch.cadConstrainDistanceTo
 expect overlay ~ :
@@ -40,7 +40,7 @@ key Enter
 expect 60000 cad ~ stale=false
 key Esc
 mouse click @sketch.at:O
-mouse click @sketch.on:s2 shift
+mouse click @sketch.on:s2 +shift
 expect targets ~ sketch.cadConstrainDistanceTo
 mouse click @sketch.cadConstrainDistanceTo
 expect overlay ~ :
@@ -49,7 +49,7 @@ key Enter
 expect 60000 cad ~ stale=false
 key Esc
 mouse click @sketch.at:O
-mouse click @sketch.on:s3 shift
+mouse click @sketch.on:s3 +shift
 expect targets ~ sketch.cadConstrainDistanceTo
 mouse click @sketch.cadConstrainDistanceTo
 expect overlay ~ :
@@ -58,7 +58,7 @@ key Enter
 expect 60000 cad ~ stale=false
 key Esc
 mouse click @sketch.at:O
-mouse click @sketch.on:s4 shift
+mouse click @sketch.on:s4 +shift
 expect targets ~ sketch.cadConstrainDistanceTo
 mouse click @sketch.cadConstrainDistanceTo
 expect overlay ~ :
@@ -131,13 +131,13 @@ mouse click @sketch.cadConstrainHorizontal
 expect 60000 cad ~ stale=false
 key Esc
 mouse click @sketch.at:O
-mouse click @sketch.at:p4 shift
+mouse click @sketch.at:p4 +shift
 expect targets ~ sketch.cadConstrainCoincident
 mouse click @sketch.cadConstrainCoincident
 expect 60000 cad ~ stale=false
 key Esc
 mouse click @sketch.at:O
-mouse click @sketch.on:s1 shift
+mouse click @sketch.on:s1 +shift
 expect targets ~ sketch.cadConstrainDistanceTo
 mouse click @sketch.cadConstrainDistanceTo
 expect overlay ~ :
@@ -146,7 +146,7 @@ key Enter
 expect 60000 cad ~ stale=false
 key Esc
 mouse click @sketch.at:O
-mouse click @sketch.on:s2 shift
+mouse click @sketch.on:s2 +shift
 expect targets ~ sketch.cadConstrainDistanceTo
 mouse click @sketch.cadConstrainDistanceTo
 expect overlay ~ :
@@ -270,5 +270,35 @@ wait 1000
 expect 900000 cadtext ~ 27 bodies
 wait 2000
 shot cad_cube_27.png
-# the size of the cube
+mouse click @row:cube 2
+expect 60000 targets ~ form.ok
+mouse click @form.field:d
+key C-a
+type 36
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+wait 3000
+expect 900000 cad ~ stale=false
+expect 900000 cadtext ~ 27 bodies
+wait 2000
+shot cad_cube_larger.png
+mouse click @row:sketch2 2
+expect 120000 targets ~ sketch.origin
+expect 60000 cad ~ stale=false
+wait 600
+shot cad_cube_profile_again.png
+mouse click @sketch.on:a1
+expect targets ~ sketch.cadSketchDimension
+mouse click @sketch.cadSketchDimension
+expect overlay ~ :
+key C-a
+type 14
+key Enter
+expect 60000 cad ~ stale=false
+mouse click @sketch.cadSketchFinish
+wait 3000
+expect 900000 cad ~ stale=false
+expect 900000 cadtext ~ 27 bodies
+wait 2000
+shot cad_cube_rounder.png
 quit
