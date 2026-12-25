@@ -620,6 +620,44 @@ proof covers the bounds. It does not cover a loft with a tilted outline, a loft 
 leans, or a loft that is joined to a solid. {ref "cad-numbers"}[The Words Beside a Number] has the
 word for each case.
 
+# Threads, Pipes and Smooth Outlines
+%%%
+tag := "workspace-approximate"
+%%%
+
+Some shapes have no exact form in leancad: a thread, a pipe along a path, and a solid with a smooth
+outline. leancad computes them in floating point. They are always marked *approximate*.
+
+```
+import CadView
+open LeanKernel Solid
+def head : Res Solid := feature do return block (vec (-8) (-8) (-6)) (vec 8 8 0)
+def bolt : Res Loft.Built := feature do return (← head) ∪ (← Approx.thread 10 (3 / 2) 20)
+#cad bolt
+```
+
+* `Approx.thread diameter pitch length` is a thread from the plane upward. Add `(hand := .left)` for
+  a left-hand thread. Add `(side := .inside)` for the shape to cut from a plate, and `(clearance :=
+  1 / 20)` for a loose fit.
+* `Approx.pipe path radius` is a bar along a path, and `(wall := 1)` makes it hollow. The path
+  `.bent points 8` rounds each corner with the radius 8. The path `.through points` is a smooth
+  curve through the points.
+* `Approx.extruded points lo hi` goes from one height to another. Its outline is a smooth closed
+  curve through the points. `Approx.revolved points (degrees := 270)` turns such an outline about
+  the axis.
+
+You can join these shapes to solids and cut them out of solids. The result is approximate, also
+where the solid was exact. You can also put the shape beside a solid, as a body of its own:
+`((← plate).bodies "plate").beside "wire" (← wire)`. Then the solid does not change, and you can
+still export it exactly. Its volume has the word "approximate" in the message for this part. Write
+`#cad plate` to see the exact volume.
+
+The volume of such a shape has the word "approximate". leancad shows it only when two different
+computations of it agree. leancad gives no bound on it and no area.
+
+You cannot round, shell, draft or split such a shape. Do that to the solids first, and then join
+them. If a thread or a pipe would cross itself, leancad refuses it and names a size that fits.
+
 # Sets of Mathlib
 %%%
 tag := "workspace-sets"

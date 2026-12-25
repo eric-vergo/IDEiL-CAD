@@ -222,8 +222,9 @@ private def Owner.join (o : Owner) (s : Session) : BaseIO Unit := do
     s.lease.whileHeld <| o.modify fun now? => now?.map fun _ => s
 
 /-- The bodies of a part, each by its name and the bytes of its recipe (`bodyRecipe?`), `none` for a
-recipe that is too large; or why leancad refuses the part. -/
-abbrev Parts := Except Refusal (Array (String × Option ByteArray))
+recipe that is too large and for a body in floating point, which has its line of the message instead
+(`approximateLine`), computed in a task; or why leancad refuses the part. -/
+abbrev Parts := Except Refusal (Array (String × Option ByteArray × Option (Task String)))
 
 private inductive Datum where
   | pending (key : MemoKey) (id : Nat) (answer : Computation) (owner : Owner) (left : IO.Ref Bool)
@@ -268,7 +269,9 @@ private def charge : Datum → Charge Unit
       add (why.why.utf8ByteSize + 256)
       -- (only the words of a refusal are kept)
       guard why.operands.isEmpty
-    | .ok (.ok all) => for (name, recipe?) in all do
+    | .ok (.ok all) => for (name, recipe?, line?) in all do
+        -- (a line of the message is a few words)
+        if line?.isSome then add 1024
         add (64 + name.utf8ByteSize + (recipe?.map (·.size)).getD 0)
   | .bodyPending key id .. => do add key.size; number id
   | .body key answer => do
@@ -570,7 +573,8 @@ def partsTask (s : Session) (key : MemoKey) (start : CoreM (Task (Except String 
   BaseIO.chainTask (prio := .dedicated) work fun value => do
     let answer : Except String Parts := value.map fun
       | .error why => .error { why with operands := [] }
-      | .ok b => .ok (b.list.toArray.map fun x => (x.name, bodyRecipe? x))
+      | .ok b => .ok (b.list.toArray.map fun x => (x.name, bodyRecipe? x, x.shown.map fun v =>
+          Task.spawn (prio := .dedicated) fun _ => approximateLine v))
     if let .ok (.ok b) := value then
       let now := (← owner.get).getD s
       for x in b.list do

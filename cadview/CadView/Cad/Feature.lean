@@ -910,6 +910,10 @@ def bodiesMarkOf (clear : Bool) (r : Res Bodies) :
   let part ← r.mapError fun e => (e.why, e.operation.getD "")
   let mut mark := ShapeMark.exact
   for x in part.list do
+    if let some b := x.shown then
+      discard <| (b.mesh (1 / 16)).mapError fun e => (e.why, e.operation.getD "")
+      mark := .approximate
+      continue
     match ← markOf clear (.ok x.solid) with
     | .exact => pure ()
     | .rounded => if mark == .exact then mark := .rounded
@@ -945,8 +949,10 @@ where
       let found : Except String (Except (String × String) (ShapeMark × Array String)) :=
         if r.bodies then evalBodies o.env opts r.decl r.result (bodiesMarkOf o.clear) else
         if r.built then
-          evalBuilt o.env opts r.decl fun b => (View.builtBytesOf b 8).mapError (·, "")
-            |>.map fun _ => (.approximate, #[])
+          evalBuilt o.env opts r.decl r.result fun b => do
+            if let some why := b.no then throw (why.why, why.operation.getD "")
+            discard <| (View.builtBytesOf b 8).mapError (·, "")
+            return (.approximate, #[])
         else if r.loft then
           evalLoft o.env opts r.decl r.result fun t =>
             t.mapError (fun e => (e.why, e.operation.getD "")) |>.map fun _ => (.approximate, #[])
