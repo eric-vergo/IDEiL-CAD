@@ -118,9 +118,9 @@ def flat : Res Bodies := feature do
 #cad flat
 
 /-- Two halves, and the faces of the cut moved out, each into the other body. -/
-def grown : Res Bodies := feature do (← halves).setback ["halves"] (-1 / 10)
+def swollen : Res Bodies := feature do (← halves).setback ["halves"] (-1 / 10)
 
-#cad grown
+#cad swollen
 
 /-- Two approximate bodies that touch: nothing exact tells whether they overlap. -/
 def near : Bodies :=
