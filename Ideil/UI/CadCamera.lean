@@ -249,6 +249,12 @@ def fit (c : Camera) (b : Box) : Camera :=
     { c with target := centre, half }
   else c
 
+/-- True if each corner of `b` is inside the square that `c` shows. -/
+def shows (c : Camera) (b : Box) : Bool :=
+  (corners b).all fun p =>
+    let d := V.sub p c.target
+    (V.dot d c.right).abs ≤ c.half && (V.dot d c.up).abs ≤ c.half
+
 end Camera
 
 end Ideil.UI.Cad

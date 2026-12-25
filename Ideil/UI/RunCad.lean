@@ -568,7 +568,8 @@ def cadListedMsg (s : State) (src : System.FilePath) (sid n version : Nat)
     RunCad.picked { p with solids, listed := some version }
 
 /-- A scene of the document at `version` (`AppMsg.cadSceneRead`). The first scene of the solid
-shown fits the camera to its box. -/
+shown fits the camera to its box. In the CAD layout a later one does too when it has grown out of
+the picture, unless the user has moved the camera. -/
 def cadSceneMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl : Lean.Name)
     (msg : Cad.SceneMsg) : State × Array Cmd :=
   s.cadAnswer src sid n fun p =>
@@ -586,7 +587,9 @@ def cadSceneMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl 
     let p := { p with
       scene := some { id, version, decl, scene := sc, divisions := msg.divisions }, scenes := id,
       load, links, sel := p.sel.follow sc links finer }
-    let p := if !p.fitted && p.pick == some decl then
+    -- a part of the CAD layout that a change made too large, while the camera is not the user's
+    let outgrown := p.inLayout && !p.manualFrame && sc.coming == 0 && !p.camera.shows sc.box
+    let p := if !p.fitted || outgrown then
         { p with camera := p.camera.fit sc.box, fitted := true, manualFrame := false } else p
     p.refreshOverlay
 
