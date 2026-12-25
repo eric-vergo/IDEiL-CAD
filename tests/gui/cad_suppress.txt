@@ -27,7 +27,7 @@ menu Part Suppress or Unsuppress Feature
 expect 60000 cadrows ~ bored: cut: cylinder, radius 2, height 12 | built
 # the first split off: the part is one body, which the later split takes; a feature that names a body of the split that is
 # off is refused, with the name
-expect 60000 cadrows ~ notched: cut: block 2 × 2 × 2 | built
+expect 60000 cadrows ~ notched: bodies | approximate
 mouse click @row:halves
 mouse click @row:halves
 expect cadrows ~ *halves:
