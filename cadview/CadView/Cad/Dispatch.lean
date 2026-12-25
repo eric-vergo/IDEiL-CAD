@@ -1610,10 +1610,10 @@ private def reportBodies (session : Measure.Session) (env : Environment) (whole 
   let names := parts.map (·.1)
   for (r, n) in named do
     unless names.contains n do
-      logWarningAt r m!"there is no body {n}; the bodies are {bodiesWords names 0}"
+      logWarningAt r m!"there is no body {nameText n}; the bodies are {bodiesWords names 0}"
   if let some n := names.find? fun n => names.count n > 1 then
-    logErrorAt t m!"{names.count n} bodies have the name {n}, so no body is told by its name. No \
-      value is shown."
+    logErrorAt t m!"{names.count n} bodies have the name {nameText n}, so no body is told by its \
+      name. No value is shown."
     discard <| publish session prior false
     return
   if parts.isEmpty then
