@@ -109,7 +109,7 @@ def x2 : Res Bodies := feature do
   (← x1).splitEach [("up", .plane (vec 0 0 1) (vec 0 0 1)), ("in", halfSpace (vec 0 1 0) (1 / 2))]
     (only := ["x1.inside"])
 def few : Res Bodies := feature do (← x2).keep ["x1.outside"]
-def fewer : Res Bodies := suppressed x2 <| feature do (← x2).without ["x1.outside"]
+def leftBodies : Res Bodies := suppressed x2 <| feature do (← x2).without ["x1.outside"]
 def row : Res Solid := feature do return (← (← cube).cutAlong (← peg) (vec 0 1 0) 2 3) ∪ ball (vec 0 0 0) 1
 def rows : Res Bodies := feature do (← x1).copiedAlong (vec 1 0 0) 9 3 (only := ["x1.inside"])
 def twin : Res Solid := feature do (← peg).mirrored ⟨vec 0 0 0, vec 0 1 0, vec 0 0 1, vec 1 0 0⟩
@@ -120,8 +120,8 @@ def four : Res Bodies := feature do (← x1).copiedAround ⟨vec 9 9 0, vec 0 0 
 def ways : List (String × Cutter) :=
   [("right", .revolved (0, 2) [.to (4, 2)] (a := vec 1 0 0)),
     ("up", .revolved (0, 1) [.arc (0, 0) false (1, 0), .to (5, 0)])]
-def pieces : Res Bodies := feature do (← cube).splitEach ways
-def kept : Res Bodies := feature do (← pieces).keep ["pieces.right.up", "pieces.core"]
+def parted : Res Bodies := feature do (← cube).splitEach ways
+def kept : Res Bodies := feature do (← parted).keep ["parted.right.up", "parted.core"]
 
 /-! ## Parts that lose it -/
 
@@ -198,8 +198,8 @@ run_meta do
       ``Bodies.joinTo, ``Bodies.withBody, ``Solid.withBody, ``Bodies.body] do
     if judged.contains n || (excepted.any (·.1 == n)) then logError m!"{n}: has no mark to trust"
   let hits (n : Name) : MetaM (Array Name) := return (← scan env (mkConst n)).hits.map (·.1.name)
-  for n in [``cube, ``x1, ``x2, ``few, ``fewer, ``row, ``rows, ``twin, ``eight, ``four,
-      ``pieces, ``kept] do
+  for n in [``cube, ``x1, ``x2, ``few, ``leftBodies, ``row, ``rows, ``twin, ``eight, ``four,
+      ``parted, ``kept] do
     unless (← hits n).isEmpty do logError m!"{n}: loses the trust by {← hits n}"
   for n in [``seven, ``aslant, ``fourTimes, ``passed, ``bared, ``stripped, ``stock, ``again, ``loose,
       ``raised, ``chosen, ``caught, ``asTool, ``byName,

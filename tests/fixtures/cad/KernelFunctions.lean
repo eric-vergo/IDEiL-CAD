@@ -71,6 +71,11 @@ def reasons : List (String × List Name) := [
     [``Brep.between', ``Extent.Sweep.aside, ``Extent.Sweep.exact, ``Loft.Outline.hit,
       ``Loft.mostOf, ``Patch.wide, ``Surf.pinch, ``Surf.pinched, ``Surf.turnedPinch,
       ``Swing.least, ``eighthTan]),
+  ("The enclosures order numbers and choose a place between two of them, and the recipe is made of
+    the surfaces that were there. Where two enclosures meet there is no new recipe.",
+    [mkPrivateNameCore `LeanKernel.Fewer `LeanKernel.Solid.amid,
+      mkPrivateNameCore `LeanKernel.Fewer `LeanKernel.Solid.strips]),
+  ("It gives the amounts that are tried for the words of a refusal.", [``Solid.twoDigits]),
   ("The ends make another enclosure.",
     [``Linear.instArith, ``Loft.lifts, ``Loft.Built.meeting]),
   ("It reads a boundary that is given. `Brep.make`, which makes one, is on the list.",
