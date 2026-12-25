@@ -105,10 +105,12 @@ private def ofCall (o : Op) (c : Call) : Except String Reading := do
       (o.on, Cad.Value.text (Cad.bare (oneLine a.text)))).toArray
   return { op := o.withTerms terms, values := values ++ on, texts }
 
-/-- The names of bodies in the arguments of `c`, a call of one of `onBodies` or `intoBodies`. The
-code can give them in another way than one by one; then there is no form. -/
-private def bodiesIn (c : Call) : Except String (Array String) := do
-  let some a := c.args.find? fun a => ["only", "t", "l"].contains a.name && !a.text.isEmpty
+/-- The names of bodies in the arguments of `c`, a call of one of `onBodies` or `intoBodies`; these
+arguments are among `params`. The code can give them in another way than one by one; then there is
+no form. -/
+private def bodiesIn (c : Call) (params : List String := ["only", "t", "l"]) :
+    Except String (Array String) := do
+  let some a := c.args.find? fun a => params.contains a.name && !a.text.isEmpty
     | return #[]
   let some names := (Cad.Op.textsOf? a.text).orElse fun _ =>
       Cad.Op.textsOf? s!"[{Cad.bare a.text}]"
@@ -194,7 +196,7 @@ private def reading (fs : Features) (f : Feature) : Except String Reading := do
         else if c.operation == "same" then "is another feature under a new name"
         else s!"is made by {c.operation}, which has no form")
   -- (some of the bodies, which the form names one by one)
-  if !on then let _ ← bodiesIn { c with args := c.args.filter (·.name == "only") }
+  if !on then let _ ← bodiesIn c ["only"]
   match o.shape with
   | .makes =>
     let r ← ofCall o c
