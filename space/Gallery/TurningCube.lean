@@ -3,7 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import CadView
-import Proofs.Split.TurningCube
+import LongProofs.TurningCube
 
 /-!
 # A cube cut into 27 bodies
@@ -12,7 +12,7 @@ A cube of side 54 is cut six times by one open profile, revolved about each axis
 
 *Neither the part nor the proof is written here.* The part is leancad's example
 `Examples/Features/TurningCube.lean`; to see its recipe, go to the definition of `bottom`. The proof
-is in `Proofs/Split/TurningCube.lean`, and takes Lean several minutes and about 14 GB of memory.
+is in `LongProofs/TurningCube.lean`, and takes Lean several minutes and about 14 GB of memory.
 This file cites the theorem and reads it as it was compiled. A cube with other numbers is another
 part, and the theorem says nothing about it.
 

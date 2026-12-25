@@ -17,6 +17,7 @@ record of the checkers.
 
 * `GalleryPage.Entry`: one theorem.
 * `GalleryPage.Section`: a heading, with its parts, its pictures and its theorems.
+* `GalleryPage.explained`: the definitions that the page explains and does not print.
 -/
 
 namespace GalleryPage
@@ -53,8 +54,15 @@ structure Section where
   shots : Array Shot := #[]
   /-- The parts whose source the page prints. -/
   parts : Array Lean.Name := #[]
+  /-- The definitions of leancad's proofs that the statements use, whose source the page prints after
+  the theorems. -/
+  definitions : Array Lean.Name := #[]
   /-- The theorems. -/
   theorems : Array Entry
   deriving Inhabited, Repr
+
+/-- The definitions of leancad's proofs that the statements use and the page explains in words only.
+The page "Workspace is R^3" is about them. -/
+def explained : Array Lean.Name := #[`LeanKernel.Space, `LeanKernel.Solid.regular]
 
 end GalleryPage

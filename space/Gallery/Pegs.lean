@@ -16,9 +16,9 @@ Square pegs and a plate with a round hole, round pegs and a plate with a square 
 * `SlidesThrough g T peg plate hole`: the peg, held in the position `g`, is pushed along the axis of
   the hole from one side of the plate to the other. It overlaps the plate nowhere on the way, and it
   does not turn, tilt or move sideways.
-
-What no theorem here says: whether a longer peg that is too large can be worked through by a
-slanting push, or by a peg that tilts, turns or moves sideways on the way. That is open.
+* `MovesThrough T peg plate hole`: some rigid motion, continuous in time, takes the peg from one side
+  of the plate to the other through the hole. The peg may turn, tilt and move sideways on the way,
+  and it overlaps the plate at no time.
 -/
 
 open LeanKernel Solid Assembly Set
@@ -55,17 +55,14 @@ theorem peg_fits : ∃ s t, peg = .ok s ∧ bored = .ok t ∧ s.no = none ∧ t.
       ∃ g, SlidesThrough g 2 A B drill.regular) "peg" "bored"
     (by decide +kernel) (by decide +kernel) Examples.Assembly.peg_fits
 
-/-- The kernel accepts the peg and the plate; the peg of side 7.1 stands lengthwise through the
-round hole in no position, and from no position does a push along the axis of the hole take it
-through. -/
+/-- The kernel accepts the peg and the plate; no motion takes the peg of side 7.1 through the round
+hole, however it turns, tilts and moves sideways on the way. -/
 @[cad_proves bigPeg, cad_proves bored]
-theorem peg_too_large : ∃ s t, bigPeg = .ok s ∧ bored = .ok t ∧ s.no = none ∧ t.no = none ∧
-    (¬ ∃ g, StandsThrough g 20 2 s.regular t.regular drill.regular) ∧
-    ¬ ∃ g, SlidesThrough g 2 s.regular t.regular drill.regular :=
-  features_carry (P := fun A B => (¬ ∃ g, StandsThrough g 20 2 A B drill.regular) ∧
-      ¬ ∃ g, SlidesThrough g 2 A B drill.regular) "bigPeg" "bored"
+theorem peg_no_motion : ∃ s t, bigPeg = .ok s ∧ bored = .ok t ∧ s.no = none ∧ t.no = none ∧
+    ¬ MovesThrough 2 s.regular t.regular drill.regular :=
+  features_carry (P := fun A B => ¬ MovesThrough 2 A B drill.regular) "bigPeg" "bored"
     (by decide +kernel) (by decide +kernel) (by
-      rw [tenths]; exact Examples.Assembly.peg_too_large)
+      rw [tenths]; exact Examples.Assembly.peg_no_motion)
 
 /-- The kernel accepts the short peg and the plate; the peg stands lengthwise through the round hole
 in no position, and yet there is a position from which it slides straight through. -/
@@ -109,17 +106,14 @@ theorem rod_fits : ∃ s t, rod = .ok s ∧ window = .ok t ∧ s.no = none ∧ t
       ∃ g, SlidesThrough g 2 A B punch.regular) "rod" "window"
     (by decide +kernel) (by decide +kernel) Examples.Assembly.rod_fits
 
-/-- The kernel accepts the round peg and the plate; the peg of diameter 12.02 stands lengthwise
-through the square hole in no position, and from no position does a push along the axis of the hole
-take it through. -/
+/-- The kernel accepts the round peg and the plate; no motion takes the peg of diameter 12.02 through
+the square hole, however it turns, tilts and moves sideways on the way. -/
 @[cad_proves bigRod, cad_proves window]
-theorem rod_too_large : ∃ s t, bigRod = .ok s ∧ window = .ok t ∧ s.no = none ∧ t.no = none ∧
-    (¬ ∃ g, StandsThrough g 20 2 s.regular t.regular punch.regular) ∧
-    ¬ ∃ g, SlidesThrough g 2 s.regular t.regular punch.regular :=
-  features_carry (P := fun A B => (¬ ∃ g, StandsThrough g 20 2 A B punch.regular) ∧
-      ¬ ∃ g, SlidesThrough g 2 A B punch.regular) "bigRod" "window"
+theorem rod_no_motion : ∃ s t, bigRod = .ok s ∧ window = .ok t ∧ s.no = none ∧ t.no = none ∧
+    ¬ MovesThrough 2 s.regular t.regular punch.regular :=
+  features_carry (P := fun A B => ¬ MovesThrough 2 A B punch.regular) "bigRod" "window"
     (by decide +kernel) (by decide +kernel) (by
-      rw [hundredths]; exact Examples.Assembly.rod_too_large)
+      rw [hundredths]; exact Examples.Assembly.rod_no_motion)
 
 #cad window
 

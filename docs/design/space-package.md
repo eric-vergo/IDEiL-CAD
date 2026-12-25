@@ -146,10 +146,12 @@ A file of the app imports `CadView` and leancad without this package, but not le
 Mathlib. So the files open as part of the folder `space/`, once its libraries are built.
 
 `space/GalleryPage/Sections.lean` has the headings of the page: for each the text, the pictures, the parts
-and, for each theorem, what it says and what it does not say. The gate treats this page as the first one,
+and, for each theorem, what it says and what it does not say, then the definitions of leancad's proofs
+that the statements use. The gate treats this page as the first one,
 with the record `space/gallery.txt` and the chapter `manual/Manual/GalleryTheorems.lean`. The recipe of
 each part is among the definitions of the record, so a changed number is found too. The gate also fails
-when a statement is about a part whose source is not under its heading, or when the file that a picture is
+when a statement is about a part whose source is not under its heading, when it uses a definition of
+leancad's proofs that the page neither prints nor explains (`GalleryPage.explained`), or when the file that a picture is
 made from (`tests/gui/docs_gallery-*/`) has another source for the part.
 
 `bash scripts/space.sh marks` exports the theorems of the two pages in one file. With the cube among them

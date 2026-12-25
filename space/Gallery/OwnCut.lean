@@ -33,8 +33,8 @@ def lid : Res Bodies := feature do (← stock).split (.plane (vec 0 0 1) (vec 0 
 def core : Res Bodies := feature do
   (← lid).split (.revolved (0, -1) [.to (1, -1), .to (3, 3), .to (9, 3)])
 
-/-- Where the kernel accepts the part, its bodies are together the block, no two have an interior
-point in common, and their volumes add up to the volume of the block. -/
+/-- Where the kernel accepts the part, it accepts the block too, and the bodies are together the
+block, no two have an interior point in common, and their volumes add up to its volume. -/
 @[cad_proves core, cad_proves stock]
 theorem core_divides : core.Divides stock := by split_chain
 
