@@ -37,6 +37,8 @@ tag := "api-Ideil.UI.RunMenu-defs"
 
 {apiDecl Ideil.UI.State.textMenu}
 
+{apiDecl Ideil.UI.State.rowFeature?}
+
 {apiDecl Ideil.UI.State.rowMenu?}
 
 {apiDecl Ideil.UI.State.openContextMenu}

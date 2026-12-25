@@ -56,6 +56,8 @@ tag := "api-Ideil.UI.KeyMap-defs"
 
 {apiDecl Ideil.UI.KeyMap.lookup}
 
+{apiDecl Ideil.UI.KeyMap.lookupRow}
+
 {apiDecl Ideil.UI.KeyMap.lookupChord}
 
 {apiDecl Ideil.UI.KeyMap.isChordPrefix}

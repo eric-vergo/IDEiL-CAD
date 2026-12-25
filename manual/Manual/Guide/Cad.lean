@@ -271,8 +271,9 @@ with two features that are there.
 
 *OK and Cancel.* The file does not change before you press {menu}[OK]. Then the definition is
 written and the line `#cad` shows it, as one change that one undo takes back. The new row is
-selected and stays closed. {menu}[Cancel] or {kbd}[Esc] closes the form and writes nothing. If the
-change is refused, the form stays open and says why.
+selected and stays closed. The picture then shows the whole part from the same direction, unless you
+have moved the view yourself. {menu}[Cancel] or {kbd}[Esc] closes the form and writes nothing. If
+the change is refused, the form stays open and says why.
 
 *The commands of a row.* They are in the menu of the right button on the row, in the {menu}[Part]
 menu, and on keys while the row is closed and selected.
