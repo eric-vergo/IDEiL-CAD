@@ -191,6 +191,8 @@ private def reading (fs : Features) (f : Feature) : Except String Reading := do
     | throw (if c.operation == "call" then "calls a function of its own"
         else if c.operation == "same" then "is another feature under a new name"
         else s!"is made by {c.operation}, which has no form")
+  -- (some of the bodies, which the form names one by one)
+  if !on && c.args.any (·.name == "only") then let _ ← bodiesIn c
   match o.shape with
   | .makes =>
     let r ← ofCall o c

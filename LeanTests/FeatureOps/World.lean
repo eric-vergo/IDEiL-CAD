@@ -545,10 +545,10 @@ def sketchFailures (env : Environment) : IO (Array String) := do
     command (.cadOperation "setback")
     check "a set-back begins with the splits of the part" ((← field "which") == "made" &&
       ((← form).values.picks "makers").map (·.label) == #["top", "bottom"])
-    let told : T String := return String.intercalate "" ((← form).spec.fields.map fun d =>
-      d.tells ((← form).values)).toList
     fill "t" (.text "0.1")
-    check "the gap stands beside the amount" ((← told) == "Gap between two split bodies: 0.2.")
+    let f ← form
+    let told := String.join (f.spec.fields.map (·.tells f.values)).toList
+    check "the gap stands beside the amount" (told == "Gap between two split bodies: 0.2.")
     fill "name" (.text "gap")
     ok
     let one ← text

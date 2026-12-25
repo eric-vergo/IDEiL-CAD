@@ -20,7 +20,7 @@ relaxedAutoImplicit = false
 [[require]]
 name = "leancad"
 git = "https://github.com/eric-vergo/leancad.git"
-rev = "42f26660ab8868ef57a499dc09a60a0a7ea72ab5"
+rev = "0e1d6f760b78aaef09f2fb3a291aa221d8ebb268"
 
 # The sketcher: the model, the construction steps, the planner, the solver and the profiles.
 [[lean_lib]]

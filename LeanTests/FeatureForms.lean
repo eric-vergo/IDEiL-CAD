@@ -36,12 +36,6 @@ def picks : List EdgePick := [.edge \"base.top\" \"base.left\"]
 
 def some_ : List String := [\"top.inside\"]
 
-def base : Res Solid := feature do return block (vec 0 0 0) (vec 4 2 1)
-
-def drilled : Res Solid := feature do return cylinder (vec 0 0 0) (vec 4 2 1) 1
-
-def top : Res Bodies := feature do (← base).split (← drilled)
-
 def plan : Sketch := open Sketch.Build in sketch do
   let o ← point \"O\"
   fix o 0 0
@@ -53,6 +47,12 @@ def foot : Sketch := open Sketch.Build in sketch do
 def mouth : Sketch := open Sketch.Build in sketch do
   let o ← point \"O\"
   fix o 0 0
+
+def base : Res Solid := feature do return block (vec 0 0 0) (vec 4 2 1)
+
+def drilled : Res Solid := feature do return cylinder (vec 0 0 0) (vec 4 2 1) 1
+
+def top : Res Bodies := feature do (← base).split (← drilled)
 
 "
 
@@ -208,7 +208,7 @@ def cases : List (String × Except String (String × String)) :=
       only ["top.inside"]),
     ("(← top).splitEach (← plan.revolveCutters .x) (only := [\"top.inside\"])",
       only ["top.inside"]),
-    ("(← top).split (← drilled) (only := some_)", .ok ("only", "some_")),
+    ("(← top).split (← drilled) (only := some_)", .error "bodies are given by code"),
     ("(← top).mirrored .yz (only := [\"top.inside\"])", only ["top.inside"]),
     ("(← top).mirrored .yz [\"top.inside\"] false", only ["top.inside"]),
     ("(← top).on \"top.inside\" fun s => s.filletedOn picks 1", on ["top.inside"]),
