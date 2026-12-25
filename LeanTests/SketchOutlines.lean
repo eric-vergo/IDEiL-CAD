@@ -83,17 +83,19 @@ def Drawn.holds (o : Drawn) (p : Float × Float) : Bool × Bool :=
     else max (max (-x) (x - w)) (max (-y) (y - h))
   (out.abs < 1e-6, out < 0)
 
+/-- Whether the outline is that of a hole: it lies in an odd number of the others. -/
+def Drawn.isHole (o : Drawn) (l : List Drawn) : Bool :=
+  let at_ := (Float.ofInt o.x + if o.round then 0 else 1e-9, Float.ofInt o.y +
+    if o.round then Float.ofInt o.w / 2 else 1e-9)
+  (l.filter fun q => q.letter != o.letter && (q.holds at_).2).length % 2 == 1
+
 /-- The outline that the point is on, or else the innermost one that it is in, by its letter, with
 the word `hole` when it is the outline of a hole. -/
 def owner (l : List Drawn) (p : Float × Float) : Option String := do
   let on := l.find? fun o => (o.holds p).1
   let around := (l.filter fun o => (o.holds p).2).mergeSort fun a b => a.w ≤ b.w
   let o ← on <|> around.head?
-  -- how many others are around the outline, by one point of it
-  let at_ := (Float.ofInt o.x + if o.round then 0 else 1e-9, Float.ofInt o.y +
-    if o.round then Float.ofInt o.w / 2 else 1e-9)
-  let depth := (l.filter fun q => q.letter != o.letter && (q.holds at_).2).length
-  return if depth % 2 == 1 then o.letter ++ " hole" else o.letter
+  return if o.isHole l then o.letter ++ " hole" else o.letter
 
 /-- A way to make a part of a sketch: the part, and the place in the sketch over which a point of
 the part lies. -/
@@ -156,21 +158,29 @@ structure Tally where
   kept : Nat := 0
   /-- Picks that were refused. -/
   refused : Nat := 0
+  /-- Picks that found an edge over the same outline, which became a hole or is none any more. The
+  names of a sketch with one region do not say which walls are those of a hole, so this is only for
+  a part of one region, before the change or after it. -/
+  same : Nat := 0
   /-- Picks that found an edge over another outline. -/
   wrong : List String := []
 deriving Repr, Inhabited
 
-/-- `picks` tried on the part of `l`. -/
-def tried (w : Way) (l : List Drawn) (h : Surd) (picks : List (EdgePick × Option String)) :
+/-- `picks` of a part of the outlines `old` tried on the part of `l`. -/
+def tried (w : Way) (old l : List Drawn) (h : Surd) (picks : List (EdgePick × Option String)) :
     Res Tally := do
   let s ← w.part (sketched l) h
   let b ← Brep.make s
+  let single := fun (l : List Drawn) => (l.filter fun o => !o.isHole l).length == 1
+  let letter := fun (o : Option String) => o.map (·.take 1 |>.copy)
   return picks.foldl (init := {}) fun t (p, own) =>
     match b.pickEdges s [p] with
     | .error _ => { t with refused := t.refused + 1 }
     | .ok is =>
-      if is.all fun i => (b.edges[i]?).any fun e => owner l (w.back (P3.float e.mark)) == own
-      then { t with kept := t.kept + 1 }
+      let now := is.map fun i => (b.edges[i]?).bind fun e => owner l (w.back (P3.float e.mark))
+      if now.all (· == own) then { t with kept := t.kept + 1 }
+      else if (single old || single l) && now.all (letter · == letter own) then
+        { t with same := t.same + 1 }
       else { t with wrong := s!"{repr p}" :: t.wrong }
 
 /-! ## One change each -/
@@ -206,7 +216,7 @@ def single (check : Check) : IO Unit := do
         (picks.length == n && picks.all (·.2.isSome)) s!"{picks.length} of {n}"
       let last := picks.filter (·.2 == some "c")
       for (what, stays, l) in changes do
-        match tried w l 3 picks, tried w l 3 last with
+        match tried w three l 3 picks, tried w three l 3 last with
         | .ok t, .ok c =>
           check s!"outlines, {w.name}, {what}: no pick on another outline" t.wrong.isEmpty
             s!"{t.wrong}"
@@ -319,9 +329,10 @@ def campaign (ws : List Way) (circles : Bool) (seed wanted : Nat) : Nat × List 
     for _ in [0:4] do
       let ((kind, l'), s) := (change l).run state
       state := s
-      let .ok r := tried w l' 3 picks | continue
+      let .ok r := tried w l l' 3 picks | continue
       tallies := tallies.modify kind fun a =>
-        { kept := a.kept + r.kept, refused := a.refused + r.refused, wrong := r.wrong ++ a.wrong }
+        { kept := a.kept + r.kept, refused := a.refused + r.refused, same := a.same + r.same
+          wrong := r.wrong ++ a.wrong }
   return (parts, tallies)
 
 /-- The checks of random sketches. -/
