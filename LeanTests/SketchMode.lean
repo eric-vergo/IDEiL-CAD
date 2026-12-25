@@ -348,6 +348,19 @@ def failures (env : Environment) : IO (Array String) := do
     key .esc
     check "Escape has given up the chain and the tool"
       ((← pane).sketch.tool == .select && (← pane).sketch.chain?.isNone)
+    -- the first edge gives the sides of a cut, and the arc after it is drawn against it
+    click (-r) (r * (-0.5))
+    tap .cadSketchDelete
+    check "the first edge of an open chain goes: the message says that the sides change places"
+      (count (← text) "← segment" == 1 && count (← get).st.message "change places" == 1)
+    command .undo
+    rest
+    click r (r * (-0.5))
+    tap .cadSketchDelete
+    check "the last one goes: nothing is said of the sides" (count (← text) "← segment" == 1 &&
+      count (← get).st.message "change places" == 0)
+    command .undo
+    rest
     let before ← text
     tap .cadSketchFinish
     check "Finish leaves the sketch and writes nothing" (!(← pane).picksSketch && (← text) == before)
