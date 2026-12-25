@@ -508,6 +508,15 @@ the form closes, you see the part again.
 *Round* has one radius for all edges, or up to four radii, each with its own list. An edge has one
 radius: when you click it for another list, it leaves the first.
 
+*A radius that grows.* Two cones with one tip can meet along a straight edge that runs out from the
+tip. No ball of one size rolls along such an edge, so one radius is refused. The button
+{menu}[Let the radius grow] changes the round: its radius is then 0 at the tip and grows evenly.
+Type the radius that it has at the far end of the edge. If you pick several edges, the number is for
+the end that is farthest from the tip. The choice {menu}[Radius grows from the tip] under
+{menu}[Radii] does the same. The form shows it only when all the edges that you picked start at the
+same tip. For other edges, make a different round. Make this round before you
+set back the faces, and then pick the face of the round for the set-back too.
+
 *Chamfer* cuts at the same distance on the two faces, at two distances, or at a distance and an
 angle. The first distance is measured on the {menu}[First faces]. The form selects them, and you
 can click others.

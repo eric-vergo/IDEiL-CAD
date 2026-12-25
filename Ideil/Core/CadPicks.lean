@@ -65,6 +65,10 @@ structure EdgeWay where
   chain : Array Nat := #[]
   /-- Its direction. -/
   heading : Heading := {}
+  /-- For an edge that runs straight out from the tip of a cone, between faces that all run to that
+  tip: the first edge from the same tip. A ball of one size cannot roll along it, and a round whose
+  radius grows from the tip can be made. -/
+  tip? : Option Nat := none
   deriving Repr, BEq, Inhabited
 
 /-- A face of the solid. -/
@@ -89,7 +93,7 @@ structure PartPicks where
 /-- True when each place in `x` is one of its edges. -/
 def PartPicks.closed (x : PartPicks) : Bool :=
   let ok (l : Array Nat) : Bool := l.all (· < x.edges.size)
-  x.edges.all (fun e => ok e.chain && ok e.group.edges) &&
+  x.edges.all (fun e => ok e.chain && ok e.group.edges && e.tip?.all (· < x.edges.size)) &&
     x.faces.all fun f => f.around.all (ok ·.edges)
 
 end Ideil.Core.Cad
