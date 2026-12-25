@@ -229,22 +229,35 @@ private def onFeature (s : State) (c : Command)
 
 /-! ### Forms -/
 
+/-- The lines of the text of `src` before its first command, and the number of the last one of them
+that begins with an import. -/
+private def importLines (s : State) (src : System.FilePath) (fs : Features) :
+    Array String × Option Nat :=
+  match s.allDocs.find? (fun d => d.kind == .text && d.doc.path == src) with
+  | none => (#[], none)
+  | some d =>
+    let stop := match fs.commands.find? (·.kind != .header) with
+      | some c => c.span.start.line
+      | none => d.buf.lines.size
+    let ls := d.buf.lines.extract 0 stop
+    let isImport (l : String) : Bool :=
+      ["import ", "public import ", "meta import ", "public meta import "].any l.startsWith
+    (ls, (Array.range ls.size).foldl (init := none) fun m i =>
+      if isImport ls[i]! then some i else m)
+
 /-- True when the document `src` imports the sketcher. -/
 private def knowsSketches (s : State) (src : System.FilePath) (fs : Features) : Bool :=
-  let stop := ((fs.commands.find? (·.kind == .header)).map (·.span.stop.line)).getD 0
-  match s.allDocs.find? (fun d => d.kind == .text && d.doc.path == src) with
-  | some d => (Core.codeWords ("\n".intercalate
-      (d.buf.lines.extract 0 (stop + 1)).toList)).contains "SketchView"
-  | none => true
+  let (ls, last?) := s.importLines src fs
+  last?.any fun n => (ls.extract 0 (n + 1)).any fun l => (Core.codeWords l).contains "SketchView"
 
 /-- `s` with the import of the sketcher after the imports of the document `src`. The form of the
 operation `id` opens when the new text is read. -/
 private def importSketches (s : State) (src : System.FilePath) (fs : Features) (id : String) :
     State × Array Cmd :=
-  match fs.commands.find? (·.kind == .header) with
-  | none => s.say "This file imports nothing: a sketch needs the line import SketchView"
-  | some h =>
-    let at_ : Pos := ⟨h.span.stop.line, h.span.stop.col⟩
+  match s.importLines src fs with
+  | (_, none) => s.say "This file imports nothing: a sketch needs the line import SketchView"
+  | (ls, some n) =>
+    let at_ : Pos := ⟨n, ls[n]!.length⟩
     let g : Cad.Gesture := #[{ start := at_, stop := at_, newText := "\nimport SketchView" }]
     let (s, c) := s.writeSource src g
     let (s, c') := { s with partWait? := some (src, .cadOperation id) }.say

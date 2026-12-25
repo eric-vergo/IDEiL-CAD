@@ -226,7 +226,7 @@ def failures (env : Environment) : IO (Array String) := do
       "sketch (plane := .turned (.offset .xz 3) 1) do" && (← errors env moved) == 0)
     ask (.rename "plan" "outline")
     rest
-    check "it is renamed" (has (← text) "def outline : Sketch" && !has (← text) "plan")
+    check "it is renamed" (has (← text) "def outline : Sketch" && !has (← text) "def plan ")
     for _ in [0:3] do step .undo
     check "three undos" ((← text) == part)
   -- random changes, then the undo steps back to the start

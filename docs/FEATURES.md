@@ -191,6 +191,7 @@ and the command row says whether the behaviour is tested.
 | `cadCone` | Part: Cone… | none | `FeatureOps: the selected feature is the one to join to: ` | n.a. (GUI only) | `cad_clicks` | none |
 | `cadBall` | Part: Ball… | none | `FeatureOps: the selected feature is the one to join to: ` | n.a. (GUI only) | `cad_clicks` | none |
 | `cadRing` | Part: Ring… | none | `FeatureOps: the selected feature is the one to join to: ` | n.a. (GUI only) | none | none |
+| `cadSketch` | Part: Sketch… | none | `FeatureWrite: a sketch on a face stands below the part` | n.a. (GUI only) | `cad_sketch_cube` | none |
 | `cadUnion` | Part: Join… | none | `FeatureOps: feature ops: every operation of the table is in the palette and in the Part menu` | n.a. (GUI only) | none | none |
 | `cadDifference` | Part: Cut… | none | `FeatureOps: feature ops: every operation of the table is in the palette and in the Part menu` | n.a. (GUI only) | none | none |
 | `cadIntersection` | Part: Common… | none | `FeatureOps: feature ops: every operation of the table is in the palette and in the Part menu` | n.a. (GUI only) | none | none |
