@@ -75,7 +75,7 @@ def ctxItems (isGui : Bool) : Array MenuItem :=
   ContextMenu.forStatusFile 0 "/w/a.lean" isGui true ++ ContextMenu.forStatusBranch isGui ++
   ContextMenu.forStatusCheck "c" isGui ++ ContextMenu.forGitHunk 0 isGui ++
   ContextMenu.forCrumbFile "/w/a.lean" #[] isGui ++ ContextMenu.forStatusPanel isGui ++
-  ContextMenu.forCad true isGui
+  ContextMenu.forCad true isGui (bodies := true)
 
 private def ctxCommands : Array Command :=
   (ctxItems true ++ ctxItems false).filterMap fun it =>

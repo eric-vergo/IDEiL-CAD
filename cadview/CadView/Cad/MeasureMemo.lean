@@ -221,6 +221,10 @@ private def Owner.join (o : Owner) (s : Session) : BaseIO Unit := do
   unless ← owner.lease.held do
     s.lease.whileHeld <| o.modify fun now? => now?.map fun _ => s
 
+/-- The bodies of a part, each by its name and the bytes of its recipe (`bodyRecipe?`), `none` for a
+recipe that is too large; or why leancad refuses the part. -/
+abbrev Parts := Except Refusal (Array (String × Option ByteArray))
+
 private inductive Datum where
   | pending (key : MemoKey) (id : Nat) (answer : Computation) (owner : Owner) (left : IO.Ref Bool)
   | whole (key : MemoKey) (outcome : ByteArray) (recipe : Option ByteArray)
@@ -229,6 +233,10 @@ private inductive Datum where
   | clean (result : Completed)
   | boundsPending (key : ByteArray) (id : Nat) (answer : Task BoundsAnswer) (owner : Owner)
   | bounds (key : ByteArray) (answer : BoundsAnswer) (limit : Nat)
+  | partsPending (key : MemoKey) (id : Nat) (answer : Task (Except String Parts)) (owner : Owner)
+  | parts (key : MemoKey) (answer : Except String Parts)
+  | bodyPending (key : ByteArray) (id : Nat) (answer : Task (Except String Outcome)) (owner : Owner)
+  | body (key : ByteArray) (answer : Except String ByteArray)
 
 private def charge : Datum → Charge Unit
   | .pending key id .. => do chargeKey key; number id
@@ -251,12 +259,35 @@ private def charge : Datum → Charge Unit
     match answer with
     | .ok a => do number a.lo.num.natAbs; number a.lo.den; number a.hi.num.natAbs; number a.hi.den
     | .error why => add why.utf8ByteSize
+  | .partsPending key id .. => do chargeKey key; number id
+  | .parts key answer => do
+    chargeKey key
+    match answer with
+    | .error why => add why.utf8ByteSize
+    | .ok (.error why) => do
+      add (why.why.utf8ByteSize + 256)
+      -- (only the words of a refusal are kept)
+      guard why.operands.isEmpty
+    | .ok (.ok all) => for (name, recipe?) in all do
+        add (64 + name.utf8ByteSize + (recipe?.map (·.size)).getD 0)
+  | .bodyPending key id .. => do add key.size; number id
+  | .body key answer => do
+    add key.size
+    match answer with
+    | .ok b => add b.size
+    | .error why => add why.utf8ByteSize
 
 private def kind : Datum → Nat
   | .whole .. | .pending .. | .failed .. => 0
   | .angle .. => 1
   | .clean .. => 2
   | .boundsPending .. | .bounds .. => 3
+  | .partsPending .. | .parts .. => 4
+  | .bodyPending .. | .body .. => 5
+
+-- How many results of the kind of `d` an import keeps. A part can have many bodies, each with its
+-- report and its bounds.
+private def capOf (d : Datum) : Nat := if kind d == 3 || kind d == 5 then 16 * memoCap else memoCap
 
 private abbrev Entries := Array (Datum × Nat)
 
@@ -268,7 +299,7 @@ private def admit (a : Entries) (d : Datum) (bytes : Nat) : Entries := Id.run do
   let mut kept := #[]
   for (entry, size) in a.reverse do
     let same := kind entry == kind d
-    if same && count ≥ memoCap then continue
+    if same && count ≥ capOf d then continue
     if total + size > cacheLimit then break
     if same then count := count + 1
     total := total + size
@@ -432,6 +463,137 @@ def leaveBounds (s : Session) (key : ByteArray) (t : Task BoundsAnswer) : CoreM 
   if runs.isNone then return false
   tell (t.map (sync := true) fun _ => ())
   return true
+
+/-! ### The bodies of a part
+
+A part of several bodies is evaluated once, and then each body is measured by itself. The memo has
+what was measured under the bytes of the body's recipe, and not under the term. So a body that an
+edit leaves as it was is not measured again, whatever became of the others. -/
+
+/-- How many bodies of a part are measured at a time. -/
+private def bodySlots : Nat := 4
+
+private initialize bodiesBusy : IO.Ref Nat ← IO.mkRef 0
+
+-- Wait for one of the places for a body, as long as `wanted` holds.
+private def bodyPlace (wanted : BaseIO Bool) : BaseIO Bool := do
+  repeat
+    unless ← wanted do return false
+    if ← locked <| bodiesBusy.modifyGet fun n => if n < bodySlots then (true, n + 1) else (false, n)
+      then return true
+    IO.sleep 5
+  return false
+
+-- True while a document has the command of `owner`.
+private def Owner.wanted (owner : Owner) : BaseIO Bool := do
+  let some now ← owner.get | return false
+  now.wanted
+
+-- Put `d` in the place of the entry `id` of the kind that `mine` finds, or take that away.
+private def settle (ref : ImportRef Entries) (mine : Datum → Bool) (d? : Option Datum) :
+    BaseIO Unit := do
+  let some ref := ref | return
+  let sized? := d?.bind fun d => ((charge d).run 64).map fun (_, n) => (d, n)
+  locked <| ref.modify fun entries => Id.run do
+    let some i := entries.findIdx? (mine ·.1) | return entries
+    let rest := entries.eraseIdx! i
+    match sized? with
+    | some (d, n) => return admit rest d n
+    | none => return rest
+
+-- Measure the body with the recipe `recipe` at the depth `depth` with `work`, or find its report.
+private def bodyIn (ref : ImportRef Entries) (s : Session) (depth : Nat) (recipe : ByteArray)
+    (work : Unit → Outcome) : BaseIO (Task (Except String Outcome)) := do
+  let key := recipe.push depth.toUInt8
+  let hit ← lookup ref fun
+    | .bodyPending k _ t owner => if k == key then some (t, some owner) else none
+    | .body k answer => if k != key then none else match answer with
+        | .error why => some (.pure (.error why), none)
+        | .ok b => (cachedOutcome? b).map fun o => (.pure (.ok o), none)
+    | _ => none
+  if let some (t, owner?) := hit then
+    if let some owner := owner? then owner.join s
+    return t
+  let id ← locked <| nextJob.modifyGet fun n => (n, n + 1)
+  let owner : Owner ← IO.mkRef (some s)
+  let promise ← IO.Promise.new (α := Except String Outcome)
+  let t := promise.resultD (.error "the computation did not finish")
+  save ref (.bodyPending key id t owner)
+  let mine : Datum → Bool := fun
+    | .bodyPending _ token .. => token == id
+    | _ => false
+  let wanted ← patient owner.wanted
+  discard <| BaseIO.asTask (prio := .dedicated) do
+    unless ← bodyPlace wanted do
+      settle ref mine none
+      owner.set none
+      promise.resolve (.error "the command is gone")
+      return
+    -- (leancad cannot be stopped: a body that is begun is measured to the end)
+    let outcome ← IO.wait (Task.spawn (prio := .dedicated) work)
+    locked <| bodiesBusy.modify (· - 1)
+    settle ref mine <| some <| .body key <| match comparable? outcome with
+      | some b => .ok b
+      | none => .error tooLargeText
+    owner.set none
+    promise.resolve (.ok outcome)
+  return t
+
+/-- The report of the body with the recipe `recipe` (`bodyRecipe?`), at the depth `depth`: from the
+memo, from the work that is under way, or measured now. -/
+def bodyTask (s : Session) (depth : Nat) (recipe : ByteArray) :
+    CoreM (Task (Except String Outcome)) := do
+  bodyIn (cache.getState (← getEnv)) s depth recipe fun _ =>
+    match solidOf? true recipe with
+    | some solid => measureSolid depth solid
+    | none => .failed "the recipe of this body was not read back"
+
+/-- The bodies of the part with the key `key`: from the memo, from the evaluation that is under way,
+or evaluated now by `start`. After a new evaluation its bodies are measured at once at the depth of
+the key (`bodyTask` finds them), with the boundaries that the evaluation found. -/
+def partsTask (s : Session) (key : MemoKey) (start : CoreM (Task (Except String (Res Bodies)))) :
+    CoreM (Task (Except String Parts)) := do
+  let ref := cache.getState (← getEnv)
+  let hit ← lookup ref fun
+    | .partsPending k _ t owner => if k == key then some (t, some owner) else none
+    | .parts k answer => if k == key then some (.pure answer, none) else none
+    | _ => none
+  if let some (t, owner?) := hit then
+    if let some owner := owner? then owner.join s
+    return t
+  let id ← locked <| nextJob.modifyGet fun n => (n, n + 1)
+  let owner : Owner ← IO.mkRef (some s)
+  let promise ← IO.Promise.new (α := Except String Parts)
+  let t := promise.resultD (.error "the computation did not finish")
+  let work ← start
+  save ref (.partsPending key id t owner)
+  BaseIO.chainTask (prio := .dedicated) work fun value => do
+    let answer : Except String Parts := value.map fun
+      | .error why => .error { why with operands := [] }
+      | .ok b => .ok (b.list.toArray.map fun x => (x.name, bodyRecipe? x))
+    if let .ok (.ok b) := value then
+      let now := (← owner.get).getD s
+      for x in b.list do
+        if let some recipe := bodyRecipe? x then
+          discard <| bodyIn ref now key.depth recipe fun _ => captureBody key.depth x
+    settle ref (fun | .partsPending _ token .. => token == id | _ => false)
+      (some (.parts key answer))
+    owner.set none
+    promise.resolve answer
+  return t
+
+/-- The command of `s` stops waiting for `tasks`, which go on. Its host elaborates it again when one
+of them has ended, and not sooner than after `pause` milliseconds, so that the results of many
+bodies come in a few steps. The result is false when the host does not do this. -/
+def leaveSome (s : Session) (tasks : List (Task Unit)) (pause : Nat := 1000) : BaseIO Bool := do
+  let some tell := s.lease.late? | return false
+  match h : tasks with
+  | [] => return false
+  | t :: rest =>
+    tell (← BaseIO.asTask (prio := .dedicated) do
+      discard <| IO.waitAny (t :: rest) (by simp)
+      IO.sleep pause.toUInt32)
+    return true
 
 /-! ### Lean's check of a recipe that outlasts its command
 

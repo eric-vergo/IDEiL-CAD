@@ -264,17 +264,22 @@ def openedAs (env : Environment) (opts : Options) (decl : Name) :
     unless info.levelParams.isEmpty do throwError "{decl} depends on a universe"
     let e := mkConst decl
     let loft? ← loftKind? info.type
-    let some result ← (match loft? with
+    let bodies? ← bodiesKind? info.type
+    let some result ← (match loft? <|> bodies? with
         | some r => pure (some r)
         | none => solidKind? info.type)
-      | throwError "{decl} is not one solid, so there is no shape to show for it alone"
+      | throwError "{decl} is not one solid or one part of several bodies, so there is no \
+          shape to show for it alone"
     let built ← isBuilt info.type
     let n ← temporaryName env (env.mainModule ++ `_cadShown)
-    addSolidDecl n (if loft?.isSome then loftTypeOf result built else solidType result) e
+    let holds := if loft?.isSome then loftTypeOf result built
+      else if bodies?.isSome then bodiesType result else solidType result
+    addSolidDecl n holds e
     let budget := cad.scanBudget.get (← getOptions)
     let v ← vet n e budget
     return { env := ← getEnv, clear := v.scan.complete && v.scan.hits.isEmpty
              record := { decl := n, start := 0, stop := 0, result, loft := loft?.isSome, built
+                         bodies := bodies?.isSome
                          refused? := v.refused? n budget } }
   let ctx : Core.Context :=
     { fileName := "<cad>", fileMap := default, options := opts, maxRecDepth := 10000

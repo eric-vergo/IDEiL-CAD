@@ -36,7 +36,7 @@ def magic : ByteArray := "CADSCENE".toUTF8
 
 /-- The version of the format that this module writes and reads. A file of any other version is
 refused. -/
-def version : Nat := 3
+def version : Nat := 4
 
 /-- The size of the header in bytes: the magic (8), the version (4), the label of the scene (4),
 the box (6 numbers of 8 bytes), the deviation (8), and the counts of vertices, faces and edges and
@@ -116,6 +116,21 @@ def maxSurfaceBytes : Nat := 32
 do where two of its parts touch along the edge. -/
 def maxEdgeFaces : Nat := 4
 
+/-- The most bodies in a scene (4096): the 3D pass draws at most so many runs of one color. -/
+def maxBodies : Nat := 4096
+
+/-- The longest name of a body in bytes (1024). A split adds its own name to that of the body that
+it splits, so a name grows with the splits behind it. -/
+def maxBodyNameBytes : Nat := 1024
+
+/-- The word for a body without a color of its own. A color is at most `0xFFFFFF`. -/
+def noColor : UInt32 := 0xFFFFFFFF
+
+/-- The fewest bytes a body can take: the length of its name (4), its color (4), its key (16), its
+state (1), its resolution (4), its deviation (8), the length of its message (4), and the counts of
+its vertices, faces and edges (4 each). -/
+def bodyMinBytes : Nat := 53
+
 /-- The caps of one decode. The defaults are the named constants above; a test lowers one to
 reach it with a small file. -/
 structure Caps where
@@ -141,6 +156,10 @@ structure Caps where
   surfaceBytes : Nat := maxSurfaceBytes
   /-- The most faces that meet in one edge. -/
   edgeFaces : Nat := maxEdgeFaces
+  /-- The most bodies. -/
+  bodies : Nat := maxBodies
+  /-- The longest name of a body, in bytes. -/
+  bodyNameBytes : Nat := maxBodyNameBytes
   deriving Repr, Inhabited
 
 /-- What a cap, a count or a length of the file counts. -/
@@ -167,6 +186,10 @@ inductive Quantity where
   | edgeFaces
   /-- The bytes of the message. -/
   | messageBytes
+  /-- The bodies. -/
+  | bodies
+  /-- The bytes of the name of a body. -/
+  | bodyNameBytes
   /-- The bytes that the counts of the header need after it. -/
   | body
   deriving Repr, BEq, DecidableEq, Inhabited
@@ -184,6 +207,8 @@ def Quantity.text : Quantity → String
   | .surfaceBytes => "bytes of the kind of a surface"
   | .edgeFaces => "faces of an edge"
   | .messageBytes => "bytes of the message"
+  | .bodies => "bodies"
+  | .bodyNameBytes => "bytes of the name of a body"
   | .body => "bytes after the header"
 
 /-- Whether the code point `n` changes the order of the text around it: Unicode's `Bidi_Control`

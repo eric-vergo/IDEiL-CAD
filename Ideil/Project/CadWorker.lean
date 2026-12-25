@@ -346,13 +346,17 @@ def sceneDivisions : Nat := CadAnswer.viewDivisions
 
 /-- What a request asks for. -/
 inductive Kind where
-  /-- The scene of `decl` at the given number of divisions of the longest box side. -/
-  | scene (decl : Lean.Name) (divisions : Nat)
-  /-- The picture of the solid `decl` with camera axes `way` and the named scene. -/
+  /-- The scene of `decl` at the given number of divisions of the longest box side. See
+  `Protocol.Req.cadScene` for the other two. -/
+  | scene (decl : Lean.Name) (divisions : Nat) (have_ : Array (UInt64 × UInt64) := #[])
+      (whole : Bool := true)
+  /-- The picture of the solid `decl` with camera axes `way` and the named scene, without the bodies
+  `hidden`. -/
   | picture (decl : Lean.Name) (way : Array UInt64) (size : Nat) (hash : String)
-      (points : Nat)
-  /-- The STEP file of the solid `decl`, with `name` as the name of the product. -/
-  | step (decl : Lean.Name) (name : String)
+      (points : Nat) (hidden : Array String := #[])
+  /-- The STEP file of the solid `decl`, with `name` as the name of the product: of the bodies
+  `only` of a part of several, or of all of them when that is empty. -/
+  | step (decl : Lean.Name) (name : String) (only : Array String := #[])
   deriving BEq, Repr, Inhabited
 
 /-- An answer: the bytes of a scene or a picture of one version of the document. -/
@@ -868,13 +872,13 @@ def Session.fetch (s : Session) (k : Kind) : IO (Except String Answer) := s.newe
   let f ← match ← folder with | .ok f => pure f | .error e => return .error e
   let (r, v) ← match ← s.ready with | .ok x => pure x | .error e => return .error e
   let (req, ext, max, what) := match k with
-    | .scene decl n =>
-      (Req.cadScene v decl f.path n, CadAnswer.sceneExt, s.cfg.sceneMaxBytes, "scene")
-    | .picture decl way size hash _ =>
-      (Req.cadPicture v decl f.path way size hash, CadAnswer.pictureExt, s.cfg.pictureMaxBytes,
-        "picture")
-    | .step decl name =>
-      (Req.cadStep v decl f.path name, StepAnswer.stepExt, s.cfg.stepMaxBytes, "STEP file")
+    | .scene decl n have_ whole =>
+      (Req.cadScene v decl f.path n have_ whole, CadAnswer.sceneExt, s.cfg.sceneMaxBytes, "scene")
+    | .picture decl way size hash _ hidden =>
+      (Req.cadPicture v decl f.path way size hash hidden, CadAnswer.pictureExt,
+        s.cfg.pictureMaxBytes, "picture")
+    | .step decl name only =>
+      (Req.cadStep v decl f.path name only, StepAnswer.stepExt, s.cfg.stepMaxBytes, "STEP file")
   let mut asked := 0
   repeat
     asked := asked + 1
@@ -892,7 +896,7 @@ def Session.fetch (s : Session) (k : Kind) : IO (Except String Answer) := s.newe
       | .missing => if asked > s.cfg.reasks then return .error (missingText asked)
       | .ok bytes =>
         let frame := if cf.frame.size == 13 then cf.frame.map Float.ofBits else #[]
-        if let .picture _ way size hash points := k then
+        if let .picture _ way size hash points _ := k then
           unless matchesCamera frame way size do
             dropFile name
             return .error "the CAD worker's picture has no valid frame, so it is not shown"

@@ -94,10 +94,12 @@ def styleOf (v : PxCad.GpuView) (pal : Array UInt32) (dpi : Nat) : Style :=
   { clear := clear ||| 0xFF, face, edge := edge ||| 0xFF, hidden := hiddenColor,
     width := (Float.ofNat (max dpi 100) / 100).toFloat32.toBits }
 
-/-- The mesh of the scene `s`, recentered on the center of its box (`Pass3D.Mesh.ofTable`). The work
+/-- The mesh of the scene `s`, its hidden bodies left out (`Ideil.UI.Cad.Shape.drawn`), recentered
+on the center of its box (`Pass3D.Mesh.ofTable`). The work
 is linear in the scene; `Pass3DMeshes` makes it once, at the upload. -/
 def meshOf (s : Ideil.UI.Cad.Shape) : Mesh :=
-  Mesh.ofTable (Bounds.center (boundsOf s.box)) s.verts s.tris s.edges
+  let (tris, edges) := s.drawn
+  Mesh.ofTable (Bounds.center (boundsOf s.box)) s.verts tris edges
 where
   /-- The box of `b` in the camera's numbers. -/
   boundsOf (b : Cad.Box) : Bounds := ⟨⟨b.lo.x, b.lo.y, b.lo.z⟩, ⟨b.hi.x, b.hi.y, b.hi.z⟩⟩
@@ -120,24 +122,53 @@ def spansOf (runs : Array (Nat × Nat × UInt32)) : Array Span × Bool := Id.run
     stop := first + count
   return (out.extract 0 maxSpans, out.size > maxSpans)
 
-/-- The marked parts of the view `v` as the face spans and the edge spans of its draw, in the
-colors of `Ideil.UI.Cad.Mark.color`, a face with the least brightness `Pass3D.markFloor`, halfway to
-the background while the scene is out of date as the other faces and edges are (`styleOf`); and
-whether some marks are left out (`spansOf`). A part that the scene does not have is left out. The
-work is that of sorting the marks. -/
+/-- The least brightness, out of 255, of a face in the color of its body: that of an unmarked face.
+-/
+def bodyFloor : UInt32 := 0x4D
+
+/-- The runs `marks` with those of `runs`, which are in their order and do not meet, where no run of
+`marks` lies: the faces of a body in its color around the marked ones. The work is that of sorting
+the marks and linear in both. -/
+def between (runs marks : Array (Nat × Nat × UInt32)) : Array (Nat × Nat × UInt32) := Id.run do
+  if runs.isEmpty then return marks
+  let marks := (marks.filter (·.2.1 != 0)).qsort (·.1 < ·.1)
+  let mut out := marks
+  let mut m := 0
+  for (first, count, color) in runs do
+    let stop := first + count
+    let mut at_ := first
+    for k in [m:marks.size] do
+      let (a, n, _) := marks[k]!
+      if a ≥ stop then break
+      if a > at_ then out := out.push (at_, a - at_, color)
+      at_ := max at_ (a + n)
+      m := k + 1
+    if at_ < stop then out := out.push (at_, stop - at_, color)
+  return out
+
+/-- The marked parts of the view `v` and the colors of its bodies as the face spans and the edge
+spans of its draw, in the colors of `Ideil.UI.Cad.Mark.color`, a face with the least brightness
+`Pass3D.markFloor`, halfway to the background while the scene is out of date as the other faces and
+edges are (`styleOf`); and whether some marks are left out (`spansOf`). A part that the scene does
+not have is left out. The work is that of sorting the marks. -/
 def marksOf (v : PxCad.GpuView) (pal : Array UInt32) : Array Span × Array Span × Bool :=
   let color (m : Cad.Mark) : UInt32 :=
     let c := ThemePalette.wordIn pal m.color ThemePalette.defaultFg ||| 0xFF
     if v.stale then dim c (ThemePalette.wordIn pal v.clear ThemePalette.defaultBg) else c
   let sc := v.scene.scene
   let faces := v.marks.filterMap fun
-    | (.face i, m) => sc.faces[i]?.map fun f =>
-        (f.firstTri, f.triCount, (color m &&& 0xFFFFFF00) ||| markFloor)
+    | (.face i, m) => (sc.drawnFace? i).map fun (first, count) =>
+        (first, count, (color m &&& 0xFFFFFF00) ||| markFloor)
     | _ => none
   let edges := v.marks.filterMap fun
-    | (.edge i, m) => sc.edgeParts[i]?.map fun e => (e.firstSeg, e.segCount, color m)
+    | (.edge i, m) => (sc.drawnEdge? i).map fun (first, count) => (first, count, color m)
     | _ => none
-  let (fs, cutF) := spansOf faces
+  let bodyColor (c : UInt32) : UInt32 :=
+    let c := (c <<< 8) ||| bodyFloor
+    if v.stale then dim c (ThemePalette.wordIn pal v.clear ThemePalette.defaultBg) else c
+  let runs := sc.bodies.filterMap fun b =>
+    if b.visible then some (b.drawTri, b.triCount, bodyColor b.color) else none
+  let (fs, cutF) := spansOf (between runs faces)
   let (es, cutE) := spansOf edges
   (fs, es, cutF || cutE)
 

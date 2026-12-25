@@ -2,8 +2,8 @@
 
 A CAD document is a Lean file, and its features are the definitions in it that make a solid. The app
 lists them as rows, shows the part up to any of them, and leads from a row to the faces it made, to
-its text, and back. All of it is read from the file as Lean elaborated it. Nothing is written into the
-file, and no list is kept beside it.
+its text, and back. All of it is read from the file as Lean elaborated it. Nothing is written into
+the file, and no list is kept beside it.
 
 The code:
 
@@ -19,14 +19,14 @@ The code:
 ## The list
 
 The list comes from elaboration alone: the information trees, the declarations and the text. It
-evaluates nothing, so it is also there for a part that leancad refuses. A definition is a feature when
-its type is a solid, several solids, a loft, a sketch, or a function to one of these.
+evaluates nothing, so it is also there for a part that leancad refuses. A definition is a feature
+when its type is a solid, several solids, a loft, a sketch, or a function to one of these.
 
-Each feature has its name, docstring, range, the calls in its value with their arguments, the earlier
-features it uses, and the theorems linked to it with `@[cad_proves]`. Each argument has the name that
-the called function gives it, a kind, its range and its text; `plain` says that it is a literal and
-not a computation. The supervisor takes every text of an argument from the document itself and refuses
-an answer with a place outside it.
+Each feature has its name, docstring, range, the calls in its value with their arguments, the
+earlier features it uses, and the theorems linked to it with `@[cad_proves]`. Each argument has the
+name that the called function gives it, a kind, its range and its text; `plain` says that it is a
+literal and not a computation. The supervisor takes every text of an argument from the document
+itself and refuses an answer with a place outside it.
 
 The **grade** says how much of the value the list understands:
 
@@ -38,13 +38,13 @@ The **grade** says how much of the value the list understands:
 
 A feature of the grade "code" has a row like any other. A file by hand never makes the request fail.
 
-`LeanKernel.suppressed input (…)` is a suppressed feature: the call in it is listed, and the value is
-its input.
+`LeanKernel.suppressed input (…)` is a suppressed feature: the call in it is listed, and the value
+is its input.
 
 ## The states
 
-A state is asked for by itself, one feature at a time, for the rows on the screen. Finding one computes
-the solid, so it costs what `#cad` costs.
+A state is asked for by itself, one feature at a time, for the rows on the screen. Finding one
+computes the solid, so it costs what `#cad` costs.
 
 | state | meaning |
 | --- | --- |
@@ -58,49 +58,52 @@ the solid, so it costs what `#cad` costs.
 "Built" is what a computation gave. It is not a proof, and no state has a word for one. A theorem
 linked to a feature has the mark that the app's own re-check gives it (`proved-and-marks.md`).
 
-The worker keeps the states it found, each with the environment after its definition. That environment
-stays the same object when text below it changes, so those states cost nothing after such an edit.
+The worker keeps the states it found, each with the environment after its definition. That
+environment stays the same object when text below it changes, so those states cost nothing after
+such an edit.
 
 ## The part up to a feature
 
-*CAD: Show the Part up to This Feature* shows the shape of one feature in the place of the solid of a
-`#cad` command. The text does not change and the camera stays. The view keeps showing that feature
-across edits until another solid is picked, *CAD: Show the Whole Part* runs, or its definition is gone.
+*CAD: Show the Part up to This Feature* shows the shape of one feature in the place of the solid of
+a `#cad` command. The text does not change and the camera stays. The view keeps showing that feature
+across edits until another solid is picked, *CAD: Show the Whole Part* runs, or its definition is
+gone.
 
 A definition that no `#cad` names is opened as `#cad` would open it after the last command
-(`View.openedAs`): a temporary definition holds its name, and `vet` applies every check of `#cad` to it.
-These are `sorry` and other axioms, in it or in anything it uses, `unsafe` and replaced code, names of
-the compiler's own, and the budget of the scan. A definition that does not pass gives no scene, no
-picture, no links and no state but "not evaluated". A definition of another module is refused. A
-folder that is not trusted has no worker, so nothing is asked there.
+(`View.openedAs`): a temporary definition holds its name, and `vet` applies every check of `#cad` to
+it. These are `sorry` and other axioms, in it or in anything it uses, `unsafe` and replaced code,
+names of the compiler's own, and the budget of the scan. A definition that does not pass gives no
+scene, no picture, no links and no state but "not evaluated". A definition of another module is
+refused. A folder that is not trusted has no worker, so nothing is asked there.
 
-A function, a list of solids, several bodies and a sketch have no part "up to" them, and the command
-says why.
+A feature that is a part of several bodies is shown with all of them, and its state has their names
+with the weakest of their marks. A function, a list of solids and a sketch have no part "up to"
+them, and the command says why.
 
 ## The rows
 
-The rows of a part are those of the text (`Ideil.UI.CommandRows`, `code-folding.md`), found in the text
-alone. So they are there while the file has errors, while it is edited and without a worker. In the CAD
-layout `State.treeFollow` (`Ideil/UI/RunCadTree.lean`) runs after each event and gives each feature's row
-what the worker said of it: an icon and the operation with its numbers, and the state as a word. The
-word "built" is for an exact solid; a rounded or approximate one says so. No state says that a thing is
-proved: the tick in the row of a theorem is the one of the gutter, under the same rules. The label of a
-`#cad` volume is the state word of its row, which is never cut; the number gives way first. While the
-view has an older text, every state is "out of date". The states are asked for only for the rows on the
-screen.
+The rows of a part are those of the text (`Ideil.UI.CommandRows`, `code-folding.md`), found in the
+text alone. So they are there while the file has errors, while it is edited and without a worker. In
+the CAD layout `State.treeFollow` (`Ideil/UI/RunCadTree.lean`) runs after each event and gives each
+feature's row what the worker said of it: an icon and the operation with its numbers, and the state
+as a word. The word "built" is for an exact solid; a rounded or approximate one says so. No state
+says that a thing is proved: the tick in the row of a theorem is the one of the gutter, under the
+same rules. The label of a `#cad` volume is the state word of its row, which is never cut; the
+number gives way first. While the view has an older text, every state is "out of date". The states
+are asked for only for the rows on the screen.
 
 ## Row, picture and text
 
 The links of a scene (`cad-view.md`) say which text made each face. The faces of a feature are those
-whose text lies in its definition; for a call of a function of the file, whose text is elsewhere, those
-that went through it. *CAD: Select This Feature in the View* selects them. The other way, the feature
-of a face is the one whose definition holds the text that made it, and the feature at the text cursor
-is the one whose definition holds the line.
+whose text lies in its definition; for a call of a function of the file, whose text is elsewhere,
+those that went through it. *CAD: Select This Feature in the View* selects them. The other way, the
+feature of a face is the one whose definition holds the text that made it, and the feature at the
+text cursor is the one whose definition holds the line.
 
-In the CAD layout the two follow each other. Selecting a row selects the faces of its feature, and opens
-its code. A click on a face selects the row of its feature, and the row stays as it was, open or closed.
-A new solid keeps the feature selected when the row was what selected it. Nothing in the picture moves
-the text cursor except such a click.
+In the CAD layout the two follow each other. Selecting a row selects the faces of its feature, and
+opens its code. A click on a face selects the row of its feature, and the row stays as it was, open
+or closed. A new solid keeps the feature selected when the row was what selected it. Nothing in the
+picture moves the text cursor except such a click.
 
 ## Tests
 

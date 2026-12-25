@@ -559,13 +559,15 @@ def cadListedMsg (s : State) (src : System.FilePath) (sid n version : Nat)
 shown fits the camera to its box. -/
 def cadSceneMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl : Lean.Name)
     (msg : Cad.SceneMsg) : State × Array Cmd :=
-  let sc := msg.scene
   s.cadAnswer src sid n fun p =>
     if version != p.version || p.sceneOf? != some decl then p else
+    let sc := msg.scene.hiding p.hidden
     let id := p.scenes + 1
-    -- a finer scene of the same text has the same parts at the same places
-    let finer := p.scene.any fun o => o.version == version && o.decl == decl
-    let settled := p.load.steps.all (· ≤ msg.divisions)
+    -- a finer scene of the same text has the same parts at the same places, once all bodies are
+    -- there
+    let finer := p.scene.any fun o =>
+      o.version == version && o.decl == decl && o.scene.coming == 0 && sc.coming == 0
+    let settled := p.load.steps.all (· ≤ msg.divisions) && sc.coming == 0
     let load := if settled then p.load.settled (s.nowMs - p.askedAt) else p.load
     -- the ranges of links are of one text: another one asks again, also for an equal scene
     let links := if finer then p.links.filter (·.sceneHash == sc.sceneHash) else none
@@ -588,7 +590,7 @@ def cadPicturedMsg (s : State) (src : System.FilePath) (sid n : Nat) (pic : Cad.
     State × Array Cmd :=
   s.cadAnswer src sid n fun p =>
     let expected := Cad.Ask.picture pic.version pic.decl pic.way pic.size pic.sceneHash
-      pic.marks.utf8ByteSize
+      pic.marks.utf8ByteSize pic.hidden
     if p.next? != some expected || pic.frame.size != 13 then p else
     ({ p with picture := some pic, pictureAfter := 0 } : Cad.Pane).refreshOverlay
 

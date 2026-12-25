@@ -855,11 +855,22 @@ structure Candidate where
   when the recipe is too large. After a failure of the boundary they serve its bounds. -/
   recipe : Option ByteArray
 
+/-- Whether leancad can look for bounds on the volume of `v`: no part of it is refused, and its
+numbers are of leancad's form. -/
+def canBound (v : Res Solid) : Bool := match v with
+  | .ok s => s.no.isNone && (badNumber? s).isNone
+  | .error _ => false
+
 /-- The bytes of the recipe of `v` when leancad can look for bounds on its volume. -/
 def boundable? (result : Bool) (v : Res Solid) : Option ByteArray := do
-  let .ok s := v | none
-  guard (s.no.isNone && (badNumber? s).isNone)
+  guard (canBound v)
   recipe? result v
+
+/-- The request bytes for the body `x` of a part, `none` when its recipe is too large. -/
+def bodyRecipe? (x : Body) : Option ByteArray := recipe? true (.ok x.solid)
+
+/-- What leancad gives for the body `x`, with the boundary that is kept with it. -/
+def captureBody (depth : Nat) (x : Body) : Outcome := measureWith depth x.solid x.boundary
 
 /-- Callback for the ordinary evaluation. Compute both results from one value. -/
 def capture (depth : Nat) (result : Bool) (v : Res Solid) : Candidate :=

@@ -56,6 +56,10 @@ tag := "api-IdeilGui.CadGpu-defs"
 
 {apiDecl IdeilGui.CadGpu.spansOf}
 
+{apiDecl IdeilGui.CadGpu.bodyFloor}
+
+{apiDecl IdeilGui.CadGpu.between}
+
 {apiDecl IdeilGui.CadGpu.marksOf}
 
 {apiDecl IdeilGui.CadGpu.cameraOf}

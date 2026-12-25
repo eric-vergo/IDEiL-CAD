@@ -5,7 +5,7 @@
 # The runner also checks screenshots, including the changed drawing in both CAD renderers.
 # No GUI lock (background instances).
 # Usage: bash tests/gui/app-flows.sh [out-dir [flow…]]   flows: web lean gesture gate menupick policy staticmath ownsrc noper nodeview figures stats sitemarks replay fresh
-#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-preview cad-ring cad-controller cad-sketch cad-sketched cad-loft cad-layout cad-tree cad-clicks cad-sketch-cube cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
+#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-preview cad-ring cad-bodies cad-controller cad-sketch cad-sketched cad-loft cad-layout cad-tree cad-clicks cad-sketch-cube cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
 #        recover-nohome saveconflict saveappears lineendings lonecr hotexit hotexit-quit hotexit-newline
 #        saved-verdict system-quit bidi books library launch-elan scaffold (default: all); docs (not in the default:
 #        the built manual and books, APP_FLOWS_DOCS and APP_FLOWS_BOOKS); trust-fsmonitor (not in the default: its
@@ -1231,6 +1231,34 @@ PY
       printf '%s\n' "$w/part" > "$w/trust"
       if run cad_ring "$w/part" "IDEIL_ENGINE=off IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" samples/PlateWithHoles.lean; then
         rm -rf "$w"
+      fi ;;
+    cad-bodies)  # a cube cut into 27 bodies: their colors, one hidden, one alone, all again, turned
+      w="$(mktemp -d /tmp/ideil-app-cad-bodies.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
+      printf '%s\n' "$w/part" > "$w/trust"
+      rm -f "$out/bodies_"{all,hidden,exported,only,again,turned}.png
+      if run cad_bodies "$w/part" "IDEIL_ENGINE=off IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" tests/fixtures/cadview/CutCube.lean; then
+        n=$(grep -c "MANIFOLD_SOLID_BREP('" "$w/part/CutCube.step" 2>/dev/null)
+        [ "$n" = 26 ] || { echo "cad-bodies: FAIL (the STEP file has '$n' solids, not 26)"; fail=1; }
+        python3 -I - "$out" <<'PY' && rm -rf "$w" || fail=1
+import colorsys, runpy, sys
+"""How many hues the picture shows, and how much of it each body covers."""
+read = runpy.run_path("tests/gui/png_probe.py")["read_png"]
+def seen(name):
+    """The hues (of 24) in the picture's part of the window, each with its number of pixels."""
+    w, h, stride, rows = read(f"{sys.argv[1]}/bodies_{name}.png")
+    n = {}
+    for r in rows[h//5:h*3//4:3]:
+        for x in range(w*65//100, w*97//100, 3):
+            c = r[x*stride:x*stride+3]
+            hue, light, sat = colorsys.rgb_to_hls(*(v/255 for v in c))
+            if max(c) - min(c) > 40:
+                n[round(hue*24) % 24] = n.get(round(hue*24) % 24, 0) + 1
+    return {k: v for k, v in n.items() if v > 30}
+all_, hidden, only, again = (seen(n) for n in ("all", "hidden", "only", "again"))
+print("bodies: hues", len(all_), len(hidden), len(only), len(again))
+if len(all_) < 6 or all_ == hidden or len(only) > 2 or not only or len(again) != len(all_):
+    sys.exit(f"bodies: {all_} {hidden} {only} {again}")
+PY
       fi ;;
     cad-controller)  # the same cap and button reports, with Metal and with a CPU picture
       for path in gpu cpu; do

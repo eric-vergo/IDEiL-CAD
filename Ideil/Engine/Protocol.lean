@@ -130,14 +130,19 @@ inductive Req where
   /-- Not an `Engine` field: the scene of the solid `decl` (`CadSolid.decl`) of the CAD worker's
   document at `version`, written into `dir`. The deviation is one of `divisions` equal parts of
   the longest side of the recipe box. The answer is `Resp.cadFile` (a file
-  `<sha256>.scene`), or `Resp.error` as for `cadSolids`, or with why the solid has no scene. -/
+  `<sha256>.scene`), or `Resp.error` as for `cadSolids`, or with why the solid has no scene. For a
+  part of several bodies, `have_` are the keys of the bodies whose geometry the asker has: the scene
+  leaves these out. Without `whole` it can also leave out bodies that would take long; the asker
+  then asks again. -/
   | cadScene (version : Nat) (decl : Lean.Name) (dir : System.FilePath) (divisions : Nat)
+      (have_ : Array (UInt64 × UInt64) := #[]) (whole : Bool := true)
   /-- The picture of `decl` in the CAD document at `version`. The six words of `way` give
   the viewing and up directions as binary64 bits. Write a square PNG in `dir` and return
-  its frame and visibility marks for the scene with hash `sceneHash` (empty for no scene).
+  its frame and visibility marks for the scene with hash `sceneHash` (empty for no scene). The
+  bodies named in `hidden` are not in the picture.
   The answer is `Resp.cadFile` or `Resp.error` as for `cadScene`. -/
   | cadPicture (version : Nat) (decl : Lean.Name) (dir : System.FilePath) (way : Array UInt64)
-      (size : Nat) (sceneHash : String)
+      (size : Nat) (sceneHash : String) (hidden : Array String := #[])
   /-- Not an `Engine` field: which source text made each face of the solid `decl` of the CAD
   worker's document at `version`. `sceneHash` names the scene whose faces the answer counts. The
   answer is `Resp.cadLinks`, or `Resp.error` as for `cadSolids`, or when the scene is another. -/
@@ -165,10 +170,12 @@ inductive Req where
   answer is `Resp.cadEdits`, or `Resp.error` as for `cadSolids`, or with why it is not done. -/
   | cadEdit (version : Nat) (edit : Core.Cad.FeatureEdit)
   /-- Not an `Engine` field: the STEP file of the solid `decl` of the CAD worker's document at
-  `version`, written into `dir`, with `name` as the name of the product. The answer is
+  `version`, written into `dir`, with `name` as the name of the product. Of a part of several bodies
+  it holds those named in `only`, or all of them when that is empty. The answer is
   `Resp.cadFile` (a file `<sha256>.step`, with `CadFile.step?`), or `Resp.error` as for `cadSolids`,
   or with why the solid has no such file. -/
   | cadStep (version : Nat) (decl : Lean.Name) (dir : System.FilePath) (name : String)
+      (only : Array String := #[])
   deriving BEq, Repr, Inhabited, ToJson, FromJson
 
 /-- The most entries of `CadStepCheck.left`. -/

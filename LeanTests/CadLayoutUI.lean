@@ -262,7 +262,7 @@ def files (check : Check) : IO Unit := do
   let (going, _) := on.startStep "/w/a.lean" "/w/a.step" .absent
   let asked? := (Ribbon.picture? going).bind (·.next?)
   check "export: the view asks its worker for the file of the solid shown"
-    (asked?.any fun a => a matches .step _ `base "/w/a.step" .absent) s!"{repr asked?}"
+    (asked?.any fun a => a matches .step _ `base "/w/a.step" .absent #[]) s!"{repr asked?}"
   let (done, _) := going.cadSteppedMsg "/w/a.lean" 0 0 "/w/a.step"
     (.refused "nothing is left of it")
   let body := match done.overlay with | some (.prompt d) => d.body | _ => #[]

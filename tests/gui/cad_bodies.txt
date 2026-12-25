@@ -1,0 +1,57 @@
+# A cube cut into 27 bodies, in a trusted folder: each body in its color, the body under the pointer
+# hidden, the others exported as one STEP file, one shown alone, all shown again, and the part turned.
+resize 1300 800 pt
+wait 800
+expect tab = CutCube.lean
+menu View CAD: Open CAD View to the Side
+expect kind = cad
+expect 60000 cadtext ~ drawn by the GPU's 3D pass
+expect 60000 cadtext !~ drawing the bodies
+mouse click @text:[Iso]
+wait 300
+shot bodies_all.png
+mouse drag @tile:editor by 0 0 none
+mouse click @tile:editor by 0 0 left
+expect chrome ~ of the body
+key C-S-p
+expect overlay ~ pick
+type CAD: Hide Body
+key Enter
+expect overlay = none
+wait 300
+shot bodies_hidden.png
+key C-S-p
+expect overlay ~ pick
+type File: Export STEP
+key Enter
+expect overlay ~ Export STEP
+key Enter
+expect message ~ 26 of 27 bodies
+expect 100000 message ~ CutCube.step:
+wait 300
+shot bodies_exported.png
+key Esc
+expect overlay = none
+mouse click @tile:editor by 0 0 left
+key C-S-p
+expect overlay ~ pick
+type CAD: Show Only This Body
+key Enter
+expect overlay = none
+wait 300
+shot bodies_only.png
+key C-S-p
+expect overlay ~ pick
+type CAD: Show All Bodies
+key Enter
+expect overlay = none
+wait 300
+shot bodies_again.png
+# turn it, with every body shown
+mouse press @tile:editor by 0 0 middle
+mouse drag @tile:editor by 40 20 middle
+mouse drag @tile:editor by 90 60 middle
+mouse release @tile:editor by 90 60 middle
+wait 300
+shot bodies_turned.png
+quit

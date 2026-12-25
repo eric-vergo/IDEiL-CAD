@@ -91,6 +91,12 @@ inductive PickAction where
   | codeAction (i : Nat)
   /-- Give the loft in the active CAD view the kind named `id` (`Cad.LoftChoice.id`). -/
   | cadLoft (id : String)
+  /-- Hide or show the body `name` of the part in the active CAD view. -/
+  | cadBody (name : String)
+  /-- Ask for the color of these bodies. -/
+  | cadBodyColorOf (names : Array String)
+  /-- Write the color of these bodies into the document, or take it out (`none`). -/
+  | cadBodyColor (names : Array String) (color? : Option String)
   /-- Nothing (a hint row). -/
   | none
   /-- Make `p` the workspace folder (`[Open this folder]` of the path prompt, or a recent project).

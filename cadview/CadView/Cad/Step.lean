@@ -7,13 +7,12 @@ import CadView.Cad.View
 /-!
 # A solid as a STEP file
 
-`CadView.Cad.Step.file` is an entry point of IDEiL's CAD worker, as those of `CadView.Cad.View`: the
-STEP file of one solid of a `#cad` command, with what leancad's check of that file gave. leancad
-reads the text of the file back and compares it with the solid (`LeanKernel.Step.checked`). A file
-that contradicts its solid is refused. What the check could not decide is in the answer, and in the
-description that the file itself holds.
+`CadView.Cad.Step.file` is the STEP file of one solid of a `#cad` command, with what leancad's check
+of that file gave. leancad reads the text of the file back and compares it with the solid
+(`LeanKernel.Step.checked`). A file that contradicts its solid is refused. What the check could not
+decide is in the answer, and in the description that the file itself holds.
 
-The arguments and results are of types of Lean's core library.
+`CadView.Cad.SeveralStep.file`, the entry point of IDEiL's CAD worker, gives it for one solid.
 -/
 
 namespace CadView.Cad.Step
@@ -47,16 +46,15 @@ def ofBuilt (name : String) (b : Loft.Built) : Except String Written :=
   (b.making fun s => do ofChecked (LeanKernel.Step.checked name (← s.net).body)).mapError
     (Measure.loftRefused ++ ·.why)
 
-/-- The STEP file of the solid of the `#cad` command whose definition is `decl`, with its check
-(`Written`, spelled out as the worker compares the type), or why there is none. `name` is the name
-of the product in the file. -/
-def file (env : Environment) (opts : Options) (decl : Name) (name : String) :
-    Except String (String × Int × List String × Bool) := do
-  let r ← View.recordOf env decl
+/-- The STEP file of the solid of the record `r`, which `env` may evaluate
+(`CadView.Cad.View.shapeOf`), with its check, or why there is none. `name` is the name of the
+product in the file. -/
+def file (env : Environment) (opts : Options) (r : Record) (name : String) :
+    Except String Written := do
   let out ← if r.loft then
-      if r.built then evalBuilt env opts decl (ofBuilt name)
-      else evalLoft env opts decl r.result (ofLoft name)
-    else evalWith env opts decl r.result (ofSolid name)
+      if r.built then evalBuilt env opts r.decl (ofBuilt name)
+      else evalLoft env opts r.decl r.result (ofLoft name)
+    else evalWith env opts r.decl r.result (ofSolid name)
   out
 
 end CadView.Cad.Step

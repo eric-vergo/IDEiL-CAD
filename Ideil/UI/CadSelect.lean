@@ -36,6 +36,8 @@ namespace Ideil.UI.Cad
 
 /-- What tells a face again in another scene of the same solid. -/
 structure FaceRef where
+  /-- The name of its body, in a part of several bodies. -/
+  body : String := ""
   /-- Its names, sorted. -/
   tags : Array String := #[]
   /-- The key of the source part that made it (`LinkPart.key`); empty when not known. -/
@@ -154,6 +156,9 @@ def Shape.faceMiddle (s : Shape) (f : FacePart) : Vec3 × Vec3 := Id.run do
   if area > 0 then return (V.smul (1 / area) centre, V.smul (1 / area) normal)
   return (centre, normal)
 
+/-- The name of the body of the face `f`, empty in a single solid. -/
+def Shape.bodyName (s : Shape) (f : FacePart) : String := (s.bodies[f.body]?.map (·.name)).getD ""
+
 /-- The names of `f` in an order of their own. -/
 def FacePart.names (f : FacePart) : Array String := f.tags.qsort (· < ·)
 
@@ -172,9 +177,11 @@ private def placeOf (s : Shape) (i : Nat) (same : Nat → Bool) : Nat × Nat := 
 def Shape.faceRef? (s : Shape) (homes : Array String) (i : Nat) : Option FaceRef := do
   let f ← s.faces[i]?
   let (tags, home, surface) := (f.names, homes.getD i "", f.surface)
-  let alike (k : Nat) : Bool := s.faces[k]!.surface == surface && s.faces[k]!.names == tags
+  let alike (k : Nat) : Bool := let g := s.faces[k]!
+    g.surface == surface && g.body == f.body && g.names == tags
   let (centre, normal) := s.faceMiddle f
-  return { tags, home, surface, centre, normal, tagPlace := placeOf s i alike,
+  return { body := s.bodyName f, tags, home, surface, centre, normal,
+           tagPlace := placeOf s i alike,
            place := placeOf s i fun k => homes.getD k "" == home && alike k }
 
 /-- The places of the edges of `s` between the faces `fs`, in the order of the scene. -/
@@ -202,7 +209,9 @@ private def agrees (a b : Vec3) : Bool :=
 /-- The face of `s` that `r` names (`Shape.find`). -/
 def Shape.findFace (s : Shape) (homes : Array String) (r : FaceRef) : Found :=
   let same := (Array.range s.faces.size).filter fun k =>
-    s.faces[k]!.surface == r.surface && s.faces[k]!.names == r.tags && homes.getD k "" == r.home
+    let f := s.faces[k]!
+    f.surface == r.surface && f.names == r.tags && s.bodyName f == r.body &&
+      homes.getD k "" == r.home
   let size := V.norm (V.sub s.box.hi s.box.lo)
   let far (m : Vec3 × Vec3) : Float := V.norm (V.sub m.1 r.centre)
   if r.tags.isEmpty && r.home.isEmpty then
