@@ -800,7 +800,7 @@ private def patternArgs : Array OpArg :=
   #[plain "tool", plain "piece", { plain "dir" with when? := picked },
     { param := "dir", field := "dirAt", when? := typed }, plain "distance",
     { plain "axis" with when? := picked },
-    { param := "axis", field := "axisAt", when? := typed
+    { param := "axis", field := "axisAt", when? := typed, also? := some ("layout", aroundLayouts)
       form := #[.text "⟨", .value "axisAt", .text ", ", .value "axisDir", .text "⟩"] },
     plain "count", { param := "angle", field := "angle", named := true },
     { option "dir2" "vec 0 1 0" with when? := picked },
