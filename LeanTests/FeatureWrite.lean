@@ -65,22 +65,26 @@ def filled (o : Op) : Array (String × Value) := o.fields.filterMap fun f =>
     | _ => none).map (f.id, ·)
 
 /-- The form of `o` with every choice, with the boxes ticked and not, with a face as a plane, and
-without each field that can stay empty. What the form refuses to go together is left out. -/
+without each field that can stay empty. A field that a choice hides keeps its first value. What the
+form refuses to go together is left out. -/
 def variants (o : Op) : Array (Array (String × Value)) := Id.run do
   let mut out := #[filled o]
-  for f in o.fields do
+  let (choices, rest) := o.fields.partition fun f => f.kind matches .choice _
+  for f in choices ++ rest do
+    -- each form with each of the values in the field, where it is shown
+    let each (values : Array Value) := out.flatMap fun vs =>
+      if f.shown vs then values.map (set vs f.id) else #[vs]
+    let too (texts : Array String) := out ++ (out.filter f.shown).flatMap fun vs =>
+      texts.map fun t => set vs f.id (.text t)
     match f.kind with
-    | .choice os => for c in os do out := out ++ out.map (set · f.id (.chosen c.id))
-    | .check =>
-      out := out ++ #[true, false].flatMap fun on => out.map (set · f.id (.flag on))
-    | .plane =>
-      out := out ++ out.map (set · f.id (.text "← (← slab).faceFrame (.face \"slab.top\")"))
+    | .choice os => out := each (os.map (.chosen ·.id))
+    | .check => out := each #[.flag true, .flag false]
+    | .plane => out := too #["← (← slab).faceFrame (.face \"slab.top\")"]
     | .axis | .direction | .frame =>
       let edge := "(← slab).edge" ++ (if f.kind == .frame then "Frame" else "Axis") ++
         " (.edge \"slab.top\" \"slab.left\")"
       let face := if f.kind == .axis then "faceAxis" else "faceFrame"
-      out := out ++ #[s!"← {edge}", s!"← (← slab).{face} (.face \"slab.top\")"].flatMap fun t =>
-        out.map (set · f.id (.text t))
+      out := too #[s!"← {edge}", s!"← (← slab).{face} (.face \"slab.top\")"]
     | _ => if f.check == .optional then
         if let some vs := out[0]? then out := out.push (vs.filter (·.1 != f.id))
   let bound := o.fields.filterMap fun f => match f.check with
@@ -305,9 +309,10 @@ def run (check : Check) : IO Unit := do
       match op.read (texts m) number m.decl with
       | .error e => check s!"features: {op.id} is read back" false s!"{e}: {texts m}"
       | .ok (ws, terms) =>
-        let rest := vs.filter fun (id, _) => !ws.any (·.1 == id) &&
-          ["input", "other", "sketch", "result", "bodies"].contains id
-        let again := op.make (ws ++ rest)
+        -- (what the call alone does not say is as it was)
+        let rest := vs.filter fun (id, _) => id == "result" || !ws.any (·.1 == id) &&
+          ["input", "other", "sketch", "bodies"].contains id
+        let again := op.make (ws.filter (·.1 != "result") ++ rest)
         check s!"features: {op.id} is read back" (terms.isEmpty &&
           (again.toOption.map fun k => (k.decl, texts k)) == some (m.decl, texts m))
           s!"{m.decl} {texts m}: {repr ws}"
@@ -375,7 +380,7 @@ def run (check : Check) : IO Unit := do
       ("thread", #[("way", .chosen "into")], "plane", ".over .xy"),
       ("pipe", #[], "bend", "8"),
       ("loft", #[], "l", "[foot, mouth]"),
-      ("loft", #[("matching", .chosen "starting")], "matching", ".starting [0, 0]"),
+      ("loft", #[("matching", .chosen "starting")], "matching", ".starting ([0, 0])"),
       ("loft", #[("above", .chosen "lean")], "above", ".leaning 15")] do
     let got ← written id vs param
     check s!"features: {id} writes {param}" (got == want) s!"{got}"

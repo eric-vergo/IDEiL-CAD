@@ -1306,7 +1306,9 @@ def operandsOf (ft : Feat) (n : Name) : W (Array Operand) := do
     s!"{f.words ft.at_} uses {lastPart n} in code of its own, so it is left to the text"
   let some b := ft.body? | throw own
   let inCall := match b.call? with
-    | some call => if b.on?.isSome && !b.method then operandsIn f ft.cmd call else if call.isIdent then #[] else
+    | some call =>
+      if b.on?.isSome && !b.method then operandsIn f ft.cmd call else
+      if call.isIdent then #[] else
         operandsIn f ft.cmd ((b.on?.map (·.1)).getD call)[1]
     | none => #[]
   let os := ((#[b.instead?, b.input?, b.other?].filterMap id) ++ inCall).filter (·.decl == n)

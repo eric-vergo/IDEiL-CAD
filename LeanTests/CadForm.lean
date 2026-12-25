@@ -96,7 +96,8 @@ private def everything : Form.Spec where
   op := "everything"
   title := "Hole"
   fields := #[
-    { id := "body", label := "Body", kind := .pick .body (most := some 1), init := .picks #[] },
+    { id := "body", label := "Feature", kind := .pick .feature (most := some 1)
+      init := .picks #[] },
     { id := "face", label := "Start face", kind := .pick .plane (most := some 1)
         (offers := #["XY", "XZ", "YZ"].map (Form.named .plane)), init := .picks #[] },
     { id := "faces", label := "Faces", kind := .pick .faces (least := 0), init := .picks #[] },
@@ -318,8 +319,13 @@ private def others (check : Check) (s0 : State) : IO Unit := do
   check "cad form: the first number has the keys, the first pick field takes the clicks"
     (e.form?.any fun f => f.focus == .at 3 0 && f.live == some 0) ""
   let body := click e (seenAt e ⟨2, 1, 0.5⟩)
-  check "cad form: one body fills its field, and the next empty field takes the clicks"
+  check "cad form: one feature fills its field, and the next empty field takes the clicks"
     ((picked body "body").map (·.label) == #["plate"] && body.form?.any (·.live == some 1)) ""
+  let alone := opened s0 { everything with fields := #[
+    { id := "body", label := "Body", kind := .pick .body (most := some 1), init := .picks #[] }] }
+  let alone := click alone (seenAt alone ⟨2, 1, 0.5⟩)
+  check "cad form: a part that is one solid has no body to pick, and the form says so"
+    ((picked alone "body").isEmpty && says alone "one solid") (line alone)
   let plane := on body "form.offer:face.0"
   check "cad form: a base plane is picked by its button"
     ((picked plane "face").map (·.label) == #["XY"]) ""
@@ -449,14 +455,17 @@ private def table (check : Check) (s0 : State) : IO Unit := do
     -- fill what the defaults leave open: the things picked
     let f := s.form?.getD default
     let vs := (f.values.zip f.spec.fields).mapIdx fun i ((id, v), d) => match d.kind, v with
-      | .pick what .., .picks #[] => (id, Form.Value.picks #[Form.named what s!"part{i}"])
+      | .pick what least .., .picks #[] =>
+        (id, Form.Value.picks ((Array.range (max least 1)).map fun k =>
+          Form.named what s!"part{i}{k}"))
       | _, _ => (id, v)
     let made := o.make (Form.opValues vs)
     let bad := match f.spec.fields.findIdx? (·.id == "r") with
       | some i => (f.mapText (.at i) (·.selectAll.replace "-1")).changed.troubles.any (!·.missing)
       | none => true
     check s!"cad form: a default of {o.title} for a thing picked is a thing picked"
-      (o.fields.all fun d => d.default?.isNone || match f.spec.fields.find? (·.id == d.id) with
+      (o.fields.all fun d => d.default?.isNone || d.check == .optional ||
+        match f.spec.fields.find? (·.id == d.id) with
         | some { kind := .pick .., init := .picks ps, .. } => !ps.isEmpty
         | some { kind := .pick .., .. } => false
         | x => x.isSome) ""
