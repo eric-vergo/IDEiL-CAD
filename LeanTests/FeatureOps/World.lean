@@ -738,6 +738,28 @@ def dressFailures (env : Environment) : IO (Array String) := do
       ((← picks "edges").size == 1 && has (← form).note "one body at a time")
     ok
     check "the round is of that body" (has (← text) s!"(← halves).on \"{bodies[0]?.getD ""}\"")
+    let before ← text
+    let r ← (do press "row:round1" 2; field "r")
+    check "and its form opens again" ((← picks "bodies").map (·.label) == bodies)
+    fill "r" (.text "3/2")
+    ok
+    check "which changes the radius and nothing else" ((← text) != before &&
+      (← text) == before.replace s!"] {r}" "] (3 / 2)")
+  -- a split of one of the bodies: its form offers those of the part that is split
+  within (halves.replace "#cad halves" "def again : Res Bodies := feature do
+  (← halves).split (halfSpace (vec 1 0 0) 30) (only := [\"halves.inside\"])
+
+#cad again") do
+    modify fun w => { w with st := (w.st.switchTab 0).1 }
+    command .cadLayout
+    rest
+    press "row:again" 2
+    rest
+    let offers := (← form).spec.fields.flatMap fun d => match d.kind with
+      | .pick .body _ _ offers => offers.map (·.label)
+      | _ => #[]
+    check s!"the bodies of the part before the split are offered, not {offers}"
+      (offers.qsort (· < ·) == #["halves.inside", "halves.outside"])
   out.get
 
 /-- A flange with a drill beside it, and two outlines at two heights. -/
@@ -997,6 +1019,36 @@ def copyFailures (env : Environment) : IO (Array String) := do
     check "nor below what uses it" ((← text) == joined &&
       (← rows).any fun v => v.header.name == "ball1" &&
         v.header.said.any (has · "would come before"))
+  -- two features with one short name: a drag cannot say which of them it means
+  let twins := "open LeanKernel Solid
+
+def base : Res Solid := feature do return ball (vec 0 0 0) 9
+
+namespace M
+def a : Res Solid := feature do return ball (vec 0 0 0) 3
+end M
+
+namespace N
+def a : Res Solid := feature do return ball (vec 0 0 0) 4
+end N
+
+#cad base
+"
+  within twins do
+    modify fun w => { w with st := (w.st.switchTab 0).1 }
+    command .cadLayout
+    rest
+    let some (_, r) := (PxTargets.targets (← get).st).find? (·.1 == "row:a")
+      | throw (IO.userError "no row a")
+    let some (_, to) := (PxTargets.targets (← get).st).find? (·.1 == "row:base")
+      | throw (IO.userError "no row base")
+    send (.mouse (PaneScroll.at_ (← get).st .press (r.x + r.w / 2) (r.y + r.h / 2)))
+    let m := { PaneScroll.at_ (← get).st .drag (to.x + to.w / 2) (to.y + to.h / 2) with
+      button := .left }
+    send (.mouse m)
+    send (.mouse { m with kind := .release })
+    check "a drag of one of two features with one name moves none"
+      ((← text) == twins && has (← get).st.message "several features")
   out.get
 
 end LeanTests.FeatureOps

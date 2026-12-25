@@ -239,7 +239,8 @@ def byHand (env : Environment) : IO (Array String) := do
   let mut bad := #[]
   for (code, want) in cases do
     let several := has code "(← top)" || has code ".split"
-    let text := s!"{before}def t : Res {if several then "Bodies" else "Solid"} := feature do {code}\n"
+    let kind := if several then "Bodies" else "Solid"
+    let text := s!"{before}def t : Res {kind} := feature do {code}\n"
     let st ← process env text
     if !accepted st then
       bad := bad.push s!"Lean does not accept {code}: \
