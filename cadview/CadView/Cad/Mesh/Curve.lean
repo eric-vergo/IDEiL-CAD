@@ -42,14 +42,14 @@ open LeanKernel
 
 /-- The parameters in the chart `c` of two points `x` and `y` of its surface that a short path
 joins: the second is unwrapped to lie within half a turn of the first where the chart is periodic,
-and a point on a line that maps to one point takes the other's `u`. -/
+and a point on a line that maps to one point takes the other's `u`, on the line nearer to the
+other. -/
 def pairParams (c : Chart) (x y : F3) : P2 × P2 :=
-  let (p, q) := (c.param x, c.param y)
-  let q := if c.periodicU then { q with u := p.u + wrapAngle (q.u - p.u) } else q
-  let q := if c.periodicV then { q with v := p.v + wrapAngle (q.v - p.v) } else q
+  let p := c.param x
+  let q := c.unwrapped p (c.param y)
   let sx := c.singularTurned (c.paramTurned x).2
   let sy := c.singularTurned (c.paramTurned y).2
-  if sx && !sy then ({ p with u := q.u }, q) else if sy && !sx then (p, { q with u := p.u })
+  if sx && !sy then (⟨q.u, c.nearLine q.v⟩, q) else if sy && !sx then (p, ⟨p.u, c.nearLine p.v⟩)
   else (p, q)
 
 /-- The bound in the chart `c` of the chord from `x` to `y` (`Chart.quad` over their

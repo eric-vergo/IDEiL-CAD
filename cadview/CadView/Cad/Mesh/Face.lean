@@ -32,10 +32,16 @@ it turns round the chart's period (its winding):
   holes: a band from pole to pole. On a ring torus it is a square of one turn each way, opened along
   two circles that no loop meets.
 
+A loop can go through a point that a whole line of the chart maps to (a pole or a tip). It is then
+cut there, and goes on along that line, on the side where the face lies, to the next edge that the
+face reaches (`CadView.Cad.Mesh.joinStrands`): so a part of a cone round a block's edge is a patch,
+whatever its angle at the tip.
+
 Each region (a band or a patch with its holes) is cut into triangles by clipping ears
 (`CadView.Cad.Mesh.earClip`). Flips then remove the flat triangles that ear clipping leaves where
 corners lie in a row (along a cut or a line that maps to one point) and make the triangulation a
-Delaunay one in the measure of the surface (`CadView.Cad.Mesh.flipAround`); no triangle of the
+Delaunay one in the measure of the surface, but for thin triangles that a long side on the boundary
+needs (`CadView.Cad.Mesh.flipAround`); no triangle of the
 result is flat in the plane. The refinement (`CadView.Cad.Mesh.refine`) bisects the triangles
 over their bound or facing into the solid along their longest sides, and flips again around the
 new ones.
@@ -116,16 +122,28 @@ def Sheet.add (s : Sheet) (p : P2) (point : Nat) : Sheet × Nat :=
 /-- The key of the segment between corners `a` and `b`, whichever way it runs. -/
 def edgeKey (a b : Nat) : Nat × Nat := if a ≤ b then (a, b) else (b, a)
 
-/-- Whether the triangle `t` of `s`, carried onto the surface through the points `pts`, faces into
-the face's solid: its normal makes an angle of more than 90° with the surface's normal at the
-parameter of its centre (a triangle whose corners stand for fewer than three points does not). -/
-def Sheet.facesIn (s : Sheet) (t : Nat × Nat × Nat) : Bool :=
+/-- The cosine of the angle between the normal of the triangle `t` of `s`, carried onto the surface
+through the points, and the surface's normal at the parameter of its centre, times the length of the
+first, and that length. `none` for a triangle whose corners stand for fewer than three points. -/
+def Sheet.facing (s : Sheet) (t : Nat × Nat × Nat) : Option (Float × Float) :=
   let (a, b, c) := (s.corners[t.1]!.point, s.corners[t.2.1]!.point, s.corners[t.2.2]!.point)
-  if a == b || b == c || c == a then false else
+  if a == b || b == c || c == a then none else
   let (x, y, z) := (s.points[a]!, s.points[b]!, s.points[c]!)
   let n := V3.cross (y - x) (z - x)
   let g := V3.smul (1 / 3) (x + y + z)
-  V3.dot n (s.chart.normal (s.chart.param g)) ≤ 0
+  some (V3.dot n (s.chart.normal (s.chart.param g)), len n)
+
+/-- Whether the triangle `t` of `s` faces into the face's solid: its normal makes an angle of more
+than 90° with the surface's (`Sheet.facing`). -/
+def Sheet.facesIn (s : Sheet) (t : Nat × Nat × Nat) : Bool :=
+  (s.facing t).any (·.1 ≤ 0)
+
+/-- The cosine of the angle between the normal of the triangle `t` of `s` and that of the surface
+(`Sheet.facing`), or 1 for a triangle with no area. -/
+def Sheet.upright (s : Sheet) (t : Nat × Nat × Nat) : Float :=
+  match s.facing t with
+  | some (d, l) => if l > 0 then d / l else 1
+  | none => 1
 
 /-- An inward triangle at a pole or apex. A change of longitude at that corner costs
 nothing in space. The two other corners determine the orientation there. -/
@@ -220,13 +238,17 @@ that the triangles still cover the same region without overlap, and where the fl
 
 * removes a flat triangle (`Sheet.flat`) whose longest side is the segment, or else
 * avoids an inward fold at a pole or tip that the current diagonal creates, or else
-* when neither diagonal improves the folds, satisfies the local Delaunay test
-  (`Sheet.delaunayFlip`) to keep the triangles from being thin in space.
+* when neither diagonal improves the folds, satisfies the local Delaunay test (`Sheet.delaunayFlip`)
+  to keep the triangles from being thin in space, and does not take the bound of the two
+  (`Sheet.triQuad`) further over `tol`, unless, with `slivers`, it brings the normals of the two
+  closer to the surface's (`Sheet.upright`), as where it removes a sliver. A long side on the
+  boundary of the region, such as a line of a cone, is never cut, and only thin triangles along it
+  are within the bound. The Delaunay test alone would undo each cut that the refinement makes there.
 
 `fuel` bounds the number of segments looked at. After a flip, the four outer sides of the two
 triangles are looked at again. -/
 def flipAround (s : Sheet) (tris : Array (Nat × Nat × Nat)) (on : Std.HashMap (Nat × Nat) Nat)
-    (work : Array (Nat × Nat)) (fuel : Nat) :
+    (work : Array (Nat × Nat)) (tol : Float) (slivers : Bool) (fuel : Nat) :
     Array (Nat × Nat × Nat) × Std.HashMap (Nat × Nat) Nat × Array Nat := Id.run do
   let mut tris := tris
   let mut on := on
@@ -250,11 +272,15 @@ def flipAround (s : Sheet) (tris : Array (Nat × Nat × Nat)) (on : Std.HashMap 
     -- Prefer a diagonal without a fold at a pole. Keep both the patch and its orientation
     -- in parameter space, even if this leaves a fold for the refinement to remove.
     let tip := s.chart.singularV
+    let rounder := fun (_ : Unit) => s.delaunayFlip a b c d &&
+      (let over := max (s.triQuad ni) (s.triQuad nj)
+       over ≤ tol || over ≤ max (s.triQuad ti) (s.triQuad tj) ||
+         slivers && min (s.upright ti) (s.upright tj) < min (s.upright ni) (s.upright nj))
     let better := forced || (if tip.1.isSome || tip.2.isSome then
       let old := s.foldedTip ti || s.foldedTip tj
       let new := s.foldedTip ni || s.foldedTip nj
-      if old != new then old else s.delaunayFlip a b c d
-      else s.delaunayFlip a b c d)
+      if old != new then old else rounder ()
+      else rounder ())
     if !better then continue
     tris := tris.set! i ni |>.set! j nj
     on := on.erase (a, b) |>.erase (b, a) |>.insert (a, d) i |>.insert (d, c) i
@@ -306,22 +332,23 @@ or 64 rounds not enough.
 
 First the segments inside the region are flipped (`flipAround`): the flat triangles that ear
 clipping leaves along a line of the plane go, and the triangles become those of a Delaunay
-triangulation in the measure of the surface. Then, round by round, each triangle that fails is
-cut at the middle of its longest side (`Sheet.longer`: the largest bound, then the longest in
-space), or of its longest side inside the region when that one is on the boundary (a triangle
-with no side inside gets a corner at its centre); where a triangle gets a middle on a side that
-is not its longest, its longest side inside the region is cut too, and so on, so that triangles
-are bisected along their longest sides. The flips run again around the new triangles. A segment
-on the boundary of the region (an edge of the face, a side of a cut, a stretch of a line that
-maps to one point) is never cut, so the sampling of the edges is kept. Only the triangles that
-changed are looked at again. -/
+triangulation in the measure of the surface. Then, round by round, each triangle that fails is cut
+at the middle of its longest side (`Sheet.longer`: the largest bound, then the longest in space), or
+of its longest side inside the region when that one is on the boundary (a triangle with no side
+inside gets a corner at its centre); where a triangle gets a middle on a side that is not its
+longest, its longest side inside the region is cut too, and so on, so that triangles are bisected
+along their longest sides. The flips run again around the new triangles. In the second half of the
+rounds the Delaunay test takes no bound further over `tol` at all, so that no flip undoes the same
+cut in every round. A segment on the boundary of the region (an edge of the face, a side of a cut, a
+stretch of a line that maps to one point) is never cut, so the sampling of the edges is kept. Only
+the triangles that changed are looked at again. -/
 def refine (s : Sheet) (tol : Float) (cap : Nat) (room : Scene.Caps) :
     Except String Sheet := do
   let _ ← spend room s.corners.size s.tris.size 0
   let mut s := s
   let mut tris := s.tris
   let mut on := segIndex tris
-  let (t0, on0, _) := flipAround s tris on (segmentsOf tris) (20 * tris.size + 1000)
+  let (t0, on0, _) := flipAround s tris on (segmentsOf tris) tol true (20 * tris.size + 1000)
   tris := t0
   on := on0
   if tris.any s.flat then throw "a flat triangle of its polygon of parameters is not removed"
@@ -329,7 +356,7 @@ def refine (s : Sheet) (tol : Float) (cap : Nat) (room : Scene.Caps) :
   let mut lastIn : Option Nat := none
   let mut stalls := 0
   let mut byBound := 0
-  for _ in [0:64] do
+  for round in [0:64] do
     -- The triangles that fail, among those that changed.
     let mut failing : Array Nat := #[]
     byBound := 0
@@ -420,7 +447,7 @@ def refine (s : Sheet) (tol : Float) (cap : Nat) (room : Scene.Caps) :
     good := nextGood
     on := segIndex tris
     let (t', on', changed) :=
-      flipAround s tris on (segmentsOf tris fresh) (20 * fresh.size + 1000)
+      flipAround s tris on (segmentsOf tris fresh) tol (round < 32) (20 * fresh.size + 1000)
     tris := t'
     on := on'
     for i in changed do good := good.set! i false
@@ -438,54 +465,110 @@ structure Ring where
   wv : Int
   deriving Inhabited
 
-/-- The loop of the points `ids` (in the loop's order, not closed) carried into the chart `c`,
-or why not: a loop all on one point. A point on a line that maps to one point becomes a stretch of
-that line, from the `u` of the point before to the `u` of the point after, in steps of at most
-a sixteenth of a turn. -/
-def ringOf (c : Chart) (pts : Array F3) (ids : Array Nat) : Except String Ring := do
-  let n := ids.size
-  let raw := ids.map fun i => c.param pts[i]!
-  let sing := ids.map fun i => c.singularTurned (c.paramTurned pts[i]!).2
-  let some s := (List.range n).find? (!sing[·]!) | throw "a loop on one point"
-  -- Unwrap the points that are not singular, from `s` round to `s`.
-  let mut un : Array (Option P2) := Array.replicate n none
-  let mut last := raw[s]!
-  un := un.set! s (some last)
-  let mut du := 0.0
-  let mut dv := 0.0
-  for k in [1:n + 1] do
-    let i := (s + k) % n
-    if sing[i]! && k < n then continue
-    let r := raw[i]!
-    let u := if c.periodicU then last.u + wrapAngle (r.u - last.u) else r.u
-    let v := if c.periodicV then last.v + wrapAngle (r.v - last.v) else r.v
-    du := du + (u - last.u)
-    dv := dv + (v - last.v)
-    last := ⟨u, v⟩
-    if k < n then un := un.set! i (some last)
-  let wu := if c.periodicU then (du / turn).round.toInt64.toInt else 0
-  let wv := if c.periodicV then (dv / turn).round.toInt64.toInt else 0
-  -- The corners, singular points spread along their line.
-  let mut corners : Array Corner := #[]
-  for k in [0:n] do
-    let i := (s + k) % n
-    match un[i]! with
-    | some p => corners := corners.push ⟨p, ids[i]!⟩
-    | none =>
-      let prevU := (corners.back?.map (·.at_.u)).getD (raw[s]!).u
-      -- The next point that is not singular, unwrapped from the one before.
-      let mut j := (i + 1) % n
-      while sing[j]! do j := (j + 1) % n
-      let nx := (un[j]!).getD raw[j]!
-      let nextU := if j == s then nx.u + du else nx.u
-      let v := raw[i]!.v
-      let steps := ((nextU - prevU).abs / (turn / 16)).ceil.toUInt64.toNat
-      if steps == 0 then corners := corners.push ⟨⟨prevU, v⟩, ids[i]!⟩
-      else
-        for q in [0:steps + 1] do
-          corners := corners.push
-            ⟨⟨prevU + (nextU - prevU) * q.toFloat / steps.toFloat, v⟩, ids[i]!⟩
-  return { corners, wu, wv }
+/-- The points `ids` in a row carried into the chart `c`, each unwrapped from the one before. -/
+def Chart.follow (c : Chart) (pts : Array F3) (ids : Array Nat) : Array Corner :=
+  ids.foldl (init := #[]) fun acc i =>
+    let p := c.param pts[i]!
+    acc.push ⟨(acc.back?.map fun k => c.unwrapped k.at_ p).getD p, i⟩
+
+/-- A stretch of a loop from one of its visits to a line of the chart that maps to one point (a pole
+or a tip) to the next. -/
+structure Strand where
+  /-- The corners between the two visits, unwrapped along the loop. -/
+  corners : Array Corner
+  /-- The value of `v` on the line that it comes from. -/
+  source : Float
+  /-- The value of `v` on the line that it goes to. -/
+  target : Float
+  /-- The point of space that the line `target` maps to. -/
+  tip : Nat
+  deriving Inhabited
+
+/-- How far the boundary of a face runs in `u` along the line of the chart at `v` that maps to
+one point, from `a` to a place that is `b` but for whole turns. The face is on the left, so this is
+forward along the lower line and back along the upper one, by the angle of the face there, which is
+less than a turn and can be more than half a turn. An angle that is a whole turn but for rounding
+is none. -/
+def Chart.alongLine (c : Chart) (v a b : Float) : Float :=
+  if !c.periodicU then b - a else
+  let lower := c.singularV.1.any (v == ·)
+  let d := if lower then b - a else a - b
+  let d := d - (d / turn).floor * turn
+  let d := if turn - d ≤ 1e-9 then d - turn else d
+  if lower then d else -d
+
+/-- The loops of a face on the strands `strands`: from the end of each the boundary goes along the
+line that maps to one point to the start of the next one there, the first that it comes to with the
+face on its left (`Chart.alongLine`). So the parts of a face that have only a tip in common come
+out as they lie round it. A line becomes corners in steps of at most a sixteenth of a turn. Where
+rounding leaves the first one open, the strands keep the order `after` of the loops that they are
+from. -/
+def joinStrands (c : Chart) (strands : Array Strand) (after : Array Nat) : Array Ring := Id.run do
+  let first := fun (k : Strand) => k.corners[0]!.at_.u
+  let last := fun (k : Strand) => k.corners.back!.at_.u
+  let next := (Array.range strands.size).map fun i => Id.run do
+    let e := strands[i]!
+    let away := fun (j : Nat) => (c.alongLine e.target (last e) (first strands[j]!)).abs
+    let mut best : Option Nat := if strands[after[i]!]!.source == e.target then some after[i]!
+      else none
+    for j in [0:strands.size] do
+      if strands[j]!.source == e.target && best.all (away j + 1e-9 < away ·) then best := some j
+    return best.getD after[i]!
+  let next := if next.toList.eraseDups.length == next.size then next else after
+  let mut out := #[]
+  let mut seen := Array.replicate strands.size false
+  for i in [0:strands.size] do
+    if seen[i]! then continue
+    let mut corners : Array Corner := #[]
+    let mut off := 0.0
+    let mut j := i
+    while !seen[j]! do
+      seen := seen.set! j true
+      let e := strands[j]!
+      let from_ := last e + off
+      corners := corners ++ e.corners.map fun k => { k with at_ := ⟨k.at_.u + off, k.at_.v⟩ }
+      j := next[j]!
+      let d := c.alongLine e.target (last e) (first strands[j]!)
+      let steps := max 1 (d.abs / (turn / 16)).ceil.toUInt64.toNat
+      let count := if d == 0 then 1 else steps + 1
+      for q in [0:count] do
+        corners := corners.push ⟨⟨from_ + d * q.toFloat / steps.toFloat, e.target⟩, e.tip⟩
+      off := from_ + d - first strands[j]!
+    out := out.push { corners, wu := (off / turn).round.toInt64.toInt, wv := 0 }
+  return out
+
+/-- The loops `loops` of a face (each the points of a loop in its order, not closed) carried into
+the chart `c`, or why not: a loop all on one point. A loop that visits a line that maps to one point
+is cut there, and the strands of all such loops are joined along the line (`joinStrands`). -/
+def ringsOf (c : Chart) (pts : Array F3) (loops : Array (Array Nat)) :
+    Except String (Array Ring) := do
+  let mut rings : Array Ring := #[]
+  let mut strands : Array Strand := #[]
+  let mut after : Array Nat := #[]
+  for ids in loops do
+    let n := ids.size
+    let tips := (Array.range n).filter fun k => c.singularTurned (c.paramTurned pts[ids[k]!]!).2
+    if tips.size == n then throw "a loop on one point"
+    if tips.isEmpty then
+      let corners := c.follow pts ids
+      let (a, z) := (corners[0]!.at_, corners.back!.at_)
+      let back := c.unwrapped z a
+      let turns := fun (d : Float) => (d / turn).round.toInt64.toInt
+      let wv := turns (back.v - a.v)
+      if wv != 0 && !c.periodicV then throw "a loop goes through the tip of a horn"
+      rings := rings.push { corners, wu := if c.periodicU then turns (back.u - a.u) else 0, wv }
+    else
+      let start := strands.size
+      for q in [0:tips.size] do
+        let (s, t) := (tips[q]!, tips[(q + 1) % tips.size]!)
+        let between := (t + n - s - 1) % n
+        if between == 0 then continue
+        let corners := c.follow pts ((Array.range between).map fun k => ids[(s + 1 + k) % n]!)
+        strands := strands.push { corners, tip := ids[t]!, source := c.nearLine corners[0]!.at_.v,
+                                  target := c.nearLine corners.back!.at_.v }
+      let m := strands.size - start
+      after := after ++ (Array.range m).map fun q => start + (q + 1) % m
+  return rings ++ joinStrands c strands after
 
 /-- `r` moved by `du` in `u` and `dv` in `v`. -/
 def Ring.shift (r : Ring) (du dv : Float) : Ring :=
@@ -522,6 +605,16 @@ def cutCrosses (a b : P2) (segs : Array (P2 × P2)) (shifts : Array Float) : Boo
   let b' : P2 := ⟨b.u + (a.u - b.u) * e, b.v + (a.v - b.v) * e⟩
   shifts.any fun d => segs.any fun (p, q) => crosses a' b' ⟨p.u + d, p.v⟩ ⟨q.u + d, q.v⟩
 
+/-- Whether the segment from `a` to `b` goes along one of `segs` or through a corner of them, moved
+by any of the shifts `shifts`: a corner that is neither `a` nor `b` lies on it up to rounding. A cut
+there would leave a region with no inside beside it. -/
+def cutTouches (a b : P2) (segs : Array (P2 × P2)) (shifts : Array Float) : Bool :=
+  let l := dist2 a b
+  shifts.any fun d => segs.any fun (p, _) =>
+    let q : P2 := ⟨p.u + d, p.v⟩
+    (cross3 a b q).abs ≤ 1e-9 * l && dist2 a q < l && dist2 b q < l &&
+      dist2 a q > 1e-18 * l && dist2 b q > 1e-18 * l
+
 /-- The corners between `a` and `b` (not included) along the straight segment between them, at
 the fewest equal steps that keep each step's bound within `tol`, as places of the plane. -/
 def cutSteps (c : Chart) (a b : P2) (tol : Float) : Array P2 := Id.run do
@@ -545,9 +638,9 @@ inductive BandEnd where
 def turnShifts : Array Float := #[-2 * turn, -turn, 0, turn, 2 * turn]
 
 /-- The polygon of the band from `lo` to `hi`, opened along a cut that crosses none of the
-segments `others` (each shift of a period tried), as corners added to `s` and their indices,
-or the reason why none is found. The lower loop runs forward in `u` and turns once, the upper
-one back. -/
+segments `others` and, where there is such a cut, touches none (each shift of a period tried), as
+corners added to `s` and their indices, or the reason why none is found. The lower loop runs forward
+in `u` and turns once, the upper one back. -/
 def bandPolygon (s : Sheet) (lo hi : BandEnd) (others : Array (P2 × P2))
     (tol : Float) (room : Scene.Caps) : Except String (Sheet × Array Nat) := do
   let c := s.chart
@@ -577,7 +670,10 @@ def bandPolygon (s : Sheet) (lo hi : BandEnd) (others : Array (P2 × P2))
     | .line v _, .line w _ =>
       (Array.range 16).map fun i =>
         (⟨i.toFloat * turn / 16, v⟩, ⟨i.toFloat * turn / 16, w⟩, 0, 0, 0)
-  let some (a, b, _, ib, it) := cands.find? (fun (a, b, _) => !cutCrosses a b others turnShifts)
+  let clear := fun (a b : P2) => !cutCrosses a b others turnShifts
+  let some (a, b, _, ib, it) :=
+      (cands.find? fun (a, b, _) => clear a b && !cutTouches a b others turnShifts)
+        <|> cands.find? fun (a, b, _) => clear a b
     | throw "no cut of a band crosses none of its loops"
   let steps := cutSteps c a b tol
   let width := fun | BandEnd.loop r => r.corners.size + 1 | .line .. => 33
@@ -743,7 +839,7 @@ def cutFace (chart : Chart) (pts : Array F3) (loops : Array (Array Nat)) (segTol
     (cap : Nat) (room : Scene.Caps) : Except String Sheet := do
   let _ ← spend room (loops.foldl (fun n l => n + l.size) 0) 0 0
   let mut c := chart
-  let mut rings ← loops.mapM (ringOf c pts)
+  let mut rings ← ringsOf c pts loops
   if rings.any (fun r => r.wu.natAbs > 1 || r.wv.natAbs > 1) then
     throw "a loop turns round the surface more than once"
   if c.periodicV then
@@ -752,7 +848,7 @@ def cutFace (chart : Chart) (pts : Array F3) (loops : Array (Array Nat)) (segTol
     if byU && byV then throw "its loops turn round the torus both ways"
     if byV then
       c := { c with swap := true }
-      rings ← loops.mapM (ringOf c pts)
+      rings ← ringsOf c pts loops
   -- Where `v` is periodic, the window of `v` starts in a gap above an upper loop of a band.
   let mut lo := -pi
   let wrapping := rings.filter (·.wu != 0)
