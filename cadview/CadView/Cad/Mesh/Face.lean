@@ -503,6 +503,13 @@ def Ring.area2 (r : Ring) : Float :=
 def Ring.holds (r : Ring) (p : P2) : Bool :=
   inside (r.corners.map (·.at_)) (Array.range r.corners.size) p
 
+/-- A point of the loop by which it is told what the loop lies in: the middle of its first segment,
+since a corner can be on another loop too, where the face is pinched. -/
+def Ring.probe (r : Ring) : P2 :=
+  let p := r.corners[0]!.at_
+  let q := r.corners[1 % r.corners.size]!.at_
+  ⟨(p.u + q.u) / 2, (p.v + q.v) / 2⟩
+
 /-- The segments of the corners `cs` as a closed polygon. -/
 def segsOf (cs : Array Corner) : Array (P2 × P2) :=
   (Array.range cs.size).map fun i => (cs[i]!.at_, cs[(i + 1) % cs.size]!.at_)
@@ -712,6 +719,17 @@ def Sheet.fill (s : Sheet) (outer : Array Nat) (holes : Array (Array Nat))
   let w := (us.foldl max (-1e308) - us.foldl min 1e308) +
     (vs.foldl max (-1e308) - vs.foldl min 1e308)
   let eps := 1e-13 * w * w
+  -- Corners at one place with one point of the surface are taken as one corner.
+  let mut own : Array Nat := Array.range pts.size
+  let mut at_ : Std.HashMap Nat (List Nat) := {}
+  for i in outer ++ holes.flatten do
+    let k := s.corners[i]!.point
+    let l := at_.getD k []
+    match l.find? fun j => dist2 pts[i]! pts[j]! ≤ 1e-5 * eps with
+    | some j => own := own.set! i j
+    | none => at_ := at_.insert k (i :: l)
+  let outer := outer.map (own[·]!)
+  let holes := holes.map (·.map (own[·]!))
   let some poly := bridge pts outer holes eps | throw "a hole is not joined to its outer loop"
   let _ ← spend room s.corners.size (s.tris.size + poly.size - 2) 0
   let some tris := earClip pts poly eps
@@ -763,7 +781,7 @@ def cutFace (chart : Chart) (pts : Array F3) (loops : Array (Array Nat)) (segTol
     -- A face whose hole no patch holds is the whole surface less its holes.
     let orphan := flat.any fun h => h.area2 < 0 &&
       !(flat.any fun o => o.area2 > 0 && shifts.any fun (du, dv) =>
-        o.holds ⟨h.corners[0]!.at_.u + du, h.corners[0]!.at_.v + dv⟩)
+        o.holds ⟨h.probe.u + du, h.probe.v + dv⟩)
     if orphan then
       match slo, shi with
       | some a, some b =>
@@ -813,9 +831,7 @@ def cutFace (chart : Chart) (pts : Array F3) (loops : Array (Array Nat)) (segTol
   let mut patchHoles : Array (Array (Array Nat)) := flat.map fun _ => #[]
   for i in [0:flat.size] do
     let r := flat[i]!
-    let p0 := r.corners[0]!.at_
-    let p1 := r.corners[1 % r.corners.size]!.at_
-    let probe : P2 := ⟨(p0.u + p1.u) / 2, (p0.v + p1.v) / 2⟩
+    let probe := r.probe
     -- The smallest container: a band (`.inl`) or another loop (`.inr`), with the shift.
     let mut best : Option (Float × (Nat ⊕ Nat) × Float × Float) := none
     for (du, dv) in shifts do

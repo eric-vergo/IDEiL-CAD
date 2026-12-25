@@ -54,7 +54,11 @@ on the other side of its surface (a hole's wall), `u` runs the other way.
    (`Chart.quad`, below) of at most `δ / 8`, and no two chords in a row turn by more than 45°.
    The two ends of an edge are the points of leancad's vertices (`Brep.vertices`), so edges that
    meet at a vertex share that point, bit for bit. The polyline of the edge and the boundary of
-   both faces along it are these points.
+   both faces along it are these points. Two vertices at one place that one face comes to are one
+   point. A vertex at the end of an edge with no bound (below) that lies within another edge of its
+   face, on both of that edge's surfaces and no further from its chord than the chord may be from the
+   arc, is put into that edge's polyline (`withVertex`): leancad splits an edge only at places that it
+   knows exactly. The loops of such a face are then cut where they come to one point twice.
    For an arc from direction `(x, y)` to `(a, b)`, form the cosine `c = xa + yb` and sine
    `s = xb − ya` of the relative angle in exact arithmetic. The sign of `s` selects
    `atan2(|s|, c)` for a short arc or its complement in one turn for a long arc.
@@ -94,7 +98,10 @@ on the other side of its surface (a hole's wall), `u` runs the other way.
    corner whose inside it enters, so none cross. An ear holds no other corner, also none that lies
    on its boundary up to rounding, as corners of a row of holes do; a corner between two on a line
    is clipped as a flat triangle only when no other ear is left, so that the face keeps the point
-   its neighbour shares.
+   its neighbour shares. A loop can pass twice through one place, where a face is pinched. A hole
+   that has a corner in common with the outer polygon is joined there, without a bridge, a polygon that
+   goes round a positive area on each side of a place is cut in two there, and an ear
+   at such a place keeps to the part of the inside between the two sides of the polygon at its corner.
 5. **Flips.** Each flat triangle (twice its area in the plane at most `10⁻⁹` times the square of
    its longest side) is removed by flipping its longest side with the triangle beyond it, and the
    segments inside the region are flipped until the triangulation is a Delaunay one in the measure
@@ -355,13 +362,18 @@ use leancad's drawing points (`Coedge.trail`).
   its normals and ellipsoids or offsets without the required axes. The patch must reproduce
   every sampled trim point to within `10⁻¹² (1 + |point|)`. Saddle trims outside
   their square, and profiles outside the intervals above, are refused.
-* An edge of a curve that is not sampled with a bound (a partial parallel of an ellipse, a
-  traced curve, such as that of two tori, or a crossing with a surface that is neither a ring torus
-  nor of the second degree) or whose ends leancad placed approximately
-  (`Edge.tips`, where vertices were moved to others by their distance) uses the fallback,
-  and the faces along it get no triangles. A traced curve has no bound on
+* An edge of a curve that is not sampled (a partial parallel of an ellipse, or a crossing with a
+  surface that is neither a ring torus nor of the second degree) uses the fallback, and the faces
+  along it get no triangles.
+* A traced curve, such as that of two tori, and an edge whose ends leancad placed approximately
+  (`Edge.tips`, where vertices were moved to others by their distance) are sampled, and the faces
+  along them are cut into triangles, but the scene states no bound. A traced curve has no bound on
   its error at all (leancad says so in its mark), and an edge whose ends were moved does not end at
-  the points of its curve's parameters, so neither can carry the bound.
+  the points of its curve's parameters, so neither can carry the bound. The points of a traced curve
+  are those of leancad's cubics, moved onto both surfaces (`Followed`). Its steps are halved until
+  the middle of each is within an eighth of the requested deviation of its chord, with the same
+  limits in the charts and on the turn as for other edges. That is seen at one point of each step
+  and proves nothing. On a face with such an edge, a trim may lie `10⁻⁷ (1 + |point|)` from the patch.
 * A face of a covered kind whose loops do not fit the method (a loop that turns round more than
   once, a torus face whose loops turn both ways or whose holes leave no circle free, a band without a
   lower or an upper end, a cut that crosses a loop, ears that run out, a flat triangle that no flip
