@@ -184,6 +184,23 @@ def trialFollow (s : State) : State × Array Cmd := Id.run do
         return s.trialEnd (.unfinished (noPassText n.why))
     return (s, #[])
 
+/-- The marks of the scene `sc` while the form makes a split: the faces of the bodies on the inside,
+by their names. `none` for every other form. -/
+private def splitMarks? (s : State) (sc : Cad.Shape) : Option (Array (Cad.Part × Cad.Mark)) := do
+  let f ← s.form?
+  let .ok edit := s.formEdit f.answer | none
+  let name ← match edit with
+    | .insert m name .. => if m.op == "split" then some name else none
+    | .change name m => if m.op == "split" then some name else none
+    | _ => none
+  let last := ((name.splitOn ".").getLast?).getD name
+  let mine (b : Cad.BodyPart) : Bool :=
+    b.name == s!"{last}.inside" || b.name.endsWith s!".{last}.inside"
+  let marks := (Array.range sc.faces.size).filterMap fun i => do
+    let b ← sc.bodyOf? (.face i)
+    if (sc.bodies[b]?).any mine then some (Cad.Part.face i, Cad.Mark.inside) else none
+  if marks.isEmpty then none else some marks
+
 /-- The worker of the trial gave the scene `msg` of `decl`: it becomes the picture. -/
 private def trialScene (s : State) (t : Cad.Trial) (p : Cad.Pane) (decl : Lean.Name)
     (msg : Cad.SceneMsg) : State × Array Cmd :=
@@ -195,7 +212,9 @@ private def trialScene (s : State) (t : Cad.Trial) (p : Cad.Pane) (decl : Lean.N
     -- a part without a picture so far gets its framing from the preview
     let camera := if p.fitted then p.camera else p.camera.fit msg.scene.box
     { p with scenes := id, camera }
-  let shown? := some { scene, marks := msg.marks, same := msg.same : Cad.Tried }
+  let split? := s.splitMarks? msg.scene
+  let shown? := some
+    { scene, marks := split?.getD msg.marks, same := split?.isNone && msg.same : Cad.Tried }
   if msg.divisions ≥ Cad.settledDivisions then
     (s.modifyTrial ({ ·.step "settled" s.nowMs with shown? })).trialEnd .built
   else

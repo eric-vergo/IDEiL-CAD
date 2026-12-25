@@ -369,6 +369,23 @@ def eased2 : Res Bodies := feature do
   gives env "a feature as an argument" two (.insert { split with args := #[arg "tool" "lid"] } "" "" .none)
     (put two "\"lid.wall\" 1] 1" "\"lid.wall\" 1] 1\n\ndef split1 : Res Bodies := feature do (← \
       halves).split (← lid)")
+  -- a solid beside the bodies, and one joined to one of them
+  let bolt (sign : String) (bodies : Array String) : Make :=
+    { cylinder "vec 0 0 0" "vec 1 0 0" "1" sign "halves" with bodies }
+  if env.contains `LeanKernel.Bodies.withBody then
+    let made ← act env two (.insert (bolt "+" #[]) "bolt" "" .none)
+    let some (t, _) := made.toOption | throwError "a new body: {(match made with
+      | .error e => e | _ => "")}"
+    unless ((t.splitOn "\n").any (·.trimAscii.toString.endsWith
+        "(← halves).withBody (cylinder (vec 0 0 0) (vec 1 0 0) 1)")) do throwError t
+    let made ← act env two (.insert (bolt "\\" #[]) "bolt" "" .none)
+    let some (t, _) := made.toOption | throwError "a cut from all bodies"
+    unless (t.splitOn "(← halves).cutBy (cylinder (vec 0 0 0) (vec 1 0 0) 1)").length == 2 do
+      throwError t
+    let made ← act env two (.insert (bolt "∪" #["halves.inside"]) "bolt" "" .none)
+    let some (t, _) := made.toOption | throwError "joined to one body"
+    unless (t.splitOn "(← halves).joinTo \"halves.inside\" (cylinder (vec 0 0 0) (vec 1 0 0) 1)").length
+        == 2 do throwError t
   gives env "a tool that is changed" two (.insert (cylinder "vec 0 0 0" "vec 1 0 0" "1" "∪" "lid") "bolt"
       "lid" .one)
     (put (put two "ball (vec 0 0 0) 1\n\ndef core2" "ball (vec 0 0 0) 1\n\ndef bolt : Res Solid := \

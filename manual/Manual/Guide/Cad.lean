@@ -348,6 +348,63 @@ row says so, and nothing changes.
 *Edits while a form is open.* If you change the text of the same feature, the form takes the new
 values and keeps those that you changed in it. If the feature is gone, the form closes.
 
+# Solids and Cuts from a Sketch
+%%%
+tag := "cad-dialogs"
+%%%
+
+These operations are also in the ribbon and in the {menu}[Part] menu. While a sketch is open, they use
+that sketch. The same sketch can be used by more than one feature. Until you press {menu}[OK], the
+picture shows a preview of the result, and the file does not change.
+
+The field {menu}[Result] has five values. {menu}[New part] makes a solid that stands alone.
+{menu}[Join], {menu}[Cut] and {menu}[Common part] change an earlier feature. {menu}[New body] puts the
+solid beside the bodies of an earlier feature.
+
+*Extrude* draws a sketch up to a solid. {menu}[Extent] says how far:
+
+:::table +header
+* * Extent
+  * What it does
+* * One way
+  * From the sketch, to the distance. A distance below 0 goes the other way.
+* * Both ways, evenly
+  * Half of the distance on each side of the sketch.
+* * Both ways
+  * One distance on each side.
+* * Between two heights
+  * From one height above the sketch to the other.
+* * Through all
+  * Through the full part. This is for a cut and for a common part.
+:::
+
+*Revolve* turns a sketch about an axis in its plane. The axis is the X or the Y axis of the sketch, or
+a line of it. Click the field {menu}[Axis]: the picture then shows the sketch, and you can click the line.
+A line that you mark as construction can be the axis. Turns of 90°, 180°, 270° and a full turn are
+exact. Other angles are approximate, and `#cad` says so.
+
+*Hole* makes round holes in a feature. The places are the points of a sketch and the centers of its
+circles, or places that you type for a flat face. The hole goes through the part or to a depth. Its
+mouth can be plain, wider with a flat step (a counterbore), or wider with a slope (a countersink).
+
+*Split* cuts a part into bodies. All bodies stay. The tool is one of these:
+
+* A sketch that turns about an axis, or that goes straight through the part. The sketch can be an
+  open line or a closed outline. An open line continues straight on at its two ends.
+* A plane or a flat face, at a distance.
+* A plane through a point.
+* A solid.
+
+The preview shows the bodies on the inside of the tool in yellow. The name of an inside body ends
+with `inside`, and the name of the other body ends with `outside`. {menu}[Swap sides] exchanges the
+two. {menu}[Sketch's Y axis to] uses the sketch in another direction, so that one sketch can cut a
+part from six sides. If the tool does not go fully through a body, the split is refused, and the form
+says where.
+
+*Bodies.* If a part has more than one body, the forms have the field {menu}[Bodies]. Click the bodies
+that the operation changes, in the picture or in the list. If you pick none, a split and a cut change
+all bodies, also those that come later when you change a size.
+
 # Rings
 %%%
 tag := "cad-rings"
@@ -410,7 +467,20 @@ def triangle : Sketch := sketch do
 constraints that repeat the others, and those that are in a conflict. A `place` line says where the
 view draws a free point. It is not a constraint.
 
-{cmd}[CAD: Sketch Mode] shows the sketch from above.
+{cmd}[CAD: Sketch Mode] shows the sketch, square to its plane.
+
+*A new sketch by clicks.* In the CAD layout, {cmd}[Part: Sketch…] shows three planes in the picture:
+XY, XZ and YZ. Click one of them, or a flat face of the part. The form has a distance from it and a
+turn by quarters. Two arrows, x and y, show how the sketch will lie. OK writes the sketch as a row
+of the part and opens it. If the file has no `import SketchView`, the command adds it.
+
+A sketch on a face follows the face when the part changes. The part stays visible behind the
+sketch, dimmed. {cmd}[Sketch: Take Edge of the Part] takes one of its straight or round edges as a
+fixed line or circle, to which you can add constraints.
+
+A double click on the row of a sketch opens it again. {cmd}[Sketch: Change Plane…] moves it to another
+plane. {cmd}[Sketch: Finish Sketch] goes back to the part. The row says if the sketch is fully
+defined, free or in conflict.
 
 :::shot "cad-sketch" "A triangle in sketch mode, with its constraints in a list at the left"
 The point A is fixed. The other two corners are free.
@@ -443,18 +513,26 @@ ring of the right button has the same commands.
   takes the full drag back, and {kbd}[Esc] stops it. The picture is approximate during the drag.
   When you release the button, the exact solver reads the new text.
 * *Draw* with {cmd}[Sketch: Draw Point], {cmd}[Sketch: Draw Line], {cmd}[Sketch: Draw Segment],
-  {cmd}[Sketch: Draw Run of Segments], {cmd}[Sketch: Draw Circle] or {cmd}[Sketch: Draw Arc]. Then
-  click the places. A click on a point uses that point. A run of segments ends at a point of the
-  sketch, at its first point, with {kbd}[Enter], or with a double click.
+  {cmd}[Sketch: Draw Run of Segments], {cmd}[Sketch: Draw Rectangle], {cmd}[Sketch: Draw Circle],
+  {cmd}[Sketch: Draw Arc] (centre, start and end) or {cmd}[Sketch: Draw Arc through Three Points]
+  (start, end and a place between them). Then click the places. A click on a point uses that point.
+  A run of segments ends at a point of the sketch, at its first point, with {kbd}[Enter], with
+  {kbd}[Esc], or with a double click. The next run or arc goes on from its end.
+* *Construction*: {cmd}[Sketch: Mark or Unmark as Construction] sets or clears the mark of what is
+  selected. Construction is drawn in dashes and is no edge of the outline.
 * *Constrain* the selection. The row below the picture names the constraints that agree with it, and
   each has a command. For a length, a radius or an angle, type a number such as `5`, `1/3` or
   `√2 + 1`. {cmd}[Sketch: Change Number] changes it.
 * *Delete* with {kbd}[Delete] or {cmd}[Sketch: Delete Selection]. This also deletes the statements
   that use a deleted part, and the view says how many.
 
-Each change is an edit of the file. {kbd}[Esc] stops the drag, then removes the points that you
-placed, then the tool, then the selection. It does not close the view. The view can show a sketch
-that is not a `sketch do` block of the file, but it cannot change it. The view then says why.
+What is closed is shaded. A chain that is open is no error: the row below the picture says how many
+there are, and an open chain can cut a part.
+
+Each change is an edit of the file. {kbd}[Esc] stops the drag, then ends what you draw (a run that
+has a segment is written), then the tool, then the selection. It does not close the view. The view
+can show a sketch that is not a `sketch do` block of the file, but it cannot change it. The view
+then says why.
 
 # Lofts
 %%%

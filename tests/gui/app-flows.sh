@@ -5,7 +5,7 @@
 # The runner also checks screenshots, including the changed drawing in both CAD renderers.
 # No GUI lock (background instances).
 # Usage: bash tests/gui/app-flows.sh [out-dir [flow…]]   flows: web lean gesture gate menupick policy staticmath ownsrc noper nodeview figures stats sitemarks replay fresh
-#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-preview cad-ring cad-bodies cad-controller cad-sketch cad-sketched cad-loft cad-layout cad-tree cad-clicks cad-sketch-cube cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
+#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-preview cad-ring cad-bodies cad-controller cad-sketch cad-sketched cad-loft cad-layout cad-tree cad-clicks cad-sketch-cube cad-cube cad-bracket cad-torus cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
 #        recover-nohome saveconflict saveappears lineendings lonecr hotexit hotexit-quit hotexit-newline
 #        saved-verdict system-quit bidi books library launch-elan scaffold (default: all); docs (not in the default:
 #        the built manual and books, APP_FLOWS_DOCS and APP_FLOWS_BOOKS); trust-fsmonitor (not in the default: its
@@ -1421,6 +1421,21 @@ LEAN
       w="$(mktemp -d /tmp/ideil-app-cad-sketch-cube.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
       printf '%s\n' "$w/part" > "$w/trust"
       if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-900} run cad_sketch_cube "$w/part" \
+          "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/part"; then rm -rf "$w"; fi ;;
+    cad-cube)  # a cube of 27 bodies, by clicks and typed values alone, the engine on
+      w="$(mktemp -d /tmp/ideil-app-cad-cube.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
+      printf '%s\n' "$w/part" > "$w/trust"
+      if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-3000} run cad_cube "$w/part" \
+          "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/part"; then rm -rf "$w"; fi ;;
+    cad-bracket)  # a plate, an upright and holes from sketches, the engine on
+      w="$(mktemp -d /tmp/ideil-app-cad-bracket.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
+      printf '%s\n' "$w/part" > "$w/trust"
+      if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-900} run cad_bracket "$w/part" \
+          "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/part"; then rm -rf "$w"; fi ;;
+    cad-torus)  # a circle turned about a line that is picked, the engine on
+      w="$(mktemp -d /tmp/ideil-app-cad-torus.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
+      printf '%s\n' "$w/part" > "$w/trust"
+      if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-900} run cad_torus "$w/part" \
           "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/part"; then rm -rf "$w"; fi ;;
     cad-beside)  # a file beside its CAD view and beside its sketch, with the engine on: its results come without a click
       w="$(mktemp -d /tmp/ideil-app-cad-beside.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part" "$w/sketch"

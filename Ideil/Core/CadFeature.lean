@@ -193,11 +193,12 @@ structure Feature where
 /-- The operation that makes the feature; empty when the body is no call. -/
 def Feature.operation (f : Feature) : String := (f.calls[0]?.map (·.operation)).getD ""
 
-/-- True when the feature is one solid or one loft, which a CAD view shows by its name. -/
+/-- True when the feature has a shape that a CAD view shows by its name: a solid, several bodies or
+a loft. -/
 def Feature.shows (f : Feature) : Bool :=
   match f.kind with
-  | .solid | .loft => true
-  | .bodies | .sketch | .function | .group => false
+  | .solid | .bodies | .loft => true
+  | .sketch | .function | .group => false
 
 /-- What a command of the file is, for its row. -/
 inductive CommandKind where

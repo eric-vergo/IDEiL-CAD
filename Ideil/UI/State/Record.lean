@@ -769,6 +769,8 @@ structure State where
   (`State.formAnswered`). -/
   formAnswer? : Option Form.Answer := none
   -- The preview of the form in the picture (`Ideil/UI/RunCadPreview.lean`)
+  /-- The sketch that the picture shows while a line of it is picked as an axis. -/
+  axisPeek? : Option Form.AxisPeek := none
   /-- What OK would make of the open form, and what of it the picture shows. -/
   trial? : Option Cad.Trial := none
   -- The features of a part (`Ideil/UI/RunFeatureOps.lean`)

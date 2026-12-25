@@ -47,44 +47,6 @@ def nameId : String := "name"
 def oneLine (t : String) : String :=
   " ".intercalate (((t.splitOn "\n").map (·.trimAscii.toString)).filter (!·.isEmpty))
 
-/-- The parts of `t` between the blanks that stand in no brackets: three of `f (a b) c`. -/
-def pieces (t : String) : Array String := Id.run do
-  let mut out := #[]
-  let mut now := ""
-  let mut depth := 0
-  for c in t.toList do
-    if c.isWhitespace && depth == 0 then
-      if !now.isEmpty then out := out.push now
-      now := ""
-    else
-      now := now.push c
-      if "([{⟨".contains c then depth := depth + 1
-      else if ")]}⟩".contains c then depth := depth - 1
-  return if now.isEmpty then out else out.push now
-
-/-- The three numbers of the point or vector `t`, written `vec x y z`. -/
-def point? (t : String) : Option (String × String × String) :=
-  match (pieces (RunCadTree.bare t)).map RunCadTree.bare with
-  | #["vec", x, y, z] =>
-    if [x, y, z].all fun t => (Form.numberProblem? t).isNone then some (x, y, z) else none
-  | _ => none
-
-/-- The value of the field `d` that the term `t` of the document is, and whether the field can hold
-it only as the text of a term. -/
-def valueOf (d : Cad.Field) (t : String) : Cad.Value × Bool :=
-  let t := RunCadTree.bare (oneLine t)
-  let term : Cad.Value × Bool := (.text t, true)
-  match d.kind with
-  | .number => if (Form.numberProblem? t).isNone then (.text t, false) else term
-  | .point | .vector => match point? t with
-    | some (x, y, z) => (.triple x y z, false)
-    | none => term
-  | .choice os => match os.find? (·.text == t) with
-    | some o => (.chosen o.id, false)
-    | none => term
-  | .check => if t == "true" || t == "false" then (.flag (t == "true"), false) else term
-  | _ => term
-
 /-- The operation and the values of a form. -/
 structure Reading where
   /-- The operation, with the fields that show a term. -/
@@ -92,24 +54,34 @@ structure Reading where
   /-- The values. The features have the names that the document writes. -/
   values : Array (String × Cad.Value)
 
-/-- The values of the arguments of the call `c` of `o`. -/
-private def arguments (o : Op) (c : Call) :
-    Except String (Array (String × Cad.Value) × Array String) := do
-  let mut values := #[]
-  let mut terms := #[]
-  for a in o.args do
-    let some d := o.fields.find? (·.id == a.field) | continue
-    let text := ((c.args.find? (·.name == a.param)).map (·.text)).getD ""
-    let text := if text.isEmpty then a.dflt?.getD "" else text
-    if text.isEmpty then
-      if d.check == .optional then continue
-      throw s!"its code gives no {d.label.toLower}"
-    if (Cad.textRefusal? (oneLine text)).isSome then
-      throw s!"the {d.label.toLower} has a comment in it, or is too long for a form"
-    let (v, asTerm) := valueOf d text
-    values := values.push (d.id, v)
-    if asTerm then terms := terms.push d.id
-  return (values, terms)
+/-- The functions that apply an operation on one solid to bodies. -/
+def onBodies : List String := ["LeanKernel.Bodies.on", "LeanKernel.Bodies.onEach"]
+
+/-- The functions that put a new part into a part, with the results that stand for them. -/
+def intoBodies : List (String × String) :=
+  [("LeanKernel.Bodies.cutBy", "cut"), ("LeanKernel.Bodies.keptIn", "common"),
+    ("LeanKernel.Bodies.joinTo", "join"), ("LeanKernel.Bodies.withBody", "body"),
+    ("LeanKernel.Solid.withBody", "body")]
+
+/-- The operation and the values of the call `c`, but for the features that it is about. -/
+private def ofCall (o : Op) (c : Call) : Except String Reading := do
+  for a in c.args do
+    if !a.text.isEmpty && (Cad.textRefusal? (oneLine a.text)).isSome then
+      throw s!"has no form: the argument {a.name} has a comment in it, or is too long for a form"
+  let texts := c.args.map fun a => (a.name, oneLine a.text)
+  let (values, terms) ← o.read texts (fun t => (Form.numberProblem? t).isNone) c.callee
+  -- the sketch that the function is applied to
+  let taken := o.args.map (·.param)
+  let on := if o.on.isEmpty then #[] else
+    ((c.args.find? fun a => a.kind == .sketch && !taken.contains a.name).map fun a =>
+      (o.on, Cad.Value.text (Cad.bare (oneLine a.text)))).toArray
+  return { op := o.withTerms terms, values := values ++ on }
+
+/-- The names of bodies in the arguments of `c`. -/
+private def bodiesIn (c : Call) : Array String :=
+  (c.args.findSome? fun a =>
+    if a.kind == .solid then none else
+    (Cad.textsOf? a.text).orElse fun _ => Cad.textsOf? s!"[{Cad.bare a.text}]").getD #[]
 
 /-- The feature `f` of `fs` as an operation of the table with its values, or why it has no form. The
 sentence follows the name of the feature. -/
@@ -130,36 +102,55 @@ def read (fs : Features) (f : Feature) : Except String Reading := do
   | .loft => throw "is a loft"
   | .solid | .bodies => pure ()
   let some c := f.calls[0]? | throw "is not made by one operation"
+  let no := "takes more than one operation"
+  let inputOf (c : Call) : Except String (String × Cad.Value) := do
+    let some i := (c.args[0]?).bind (·.feature?) | throw "does not start with an earlier feature"
+    return ("input", .names #[nameOf i])
+  /- The feature with the values `more`, whose new part is the argument `a`: another feature, or the
+  call of an operation that makes a solid. -/
+  let made (a : Cad.Arg) (result : String) (more : Array (String × Cad.Value)) :
+      Except String Reading := do
+    if let some j := a.feature? then
+      let some o := Cad.Ops.table.find? fun o => match o.shape with
+          | .joins sign => Cad.Ops.placing.any fun d => match d.kind with
+            | .choice os => os.any fun x => x.id == result && x.text == sign
+            | _ => false
+          | _ => false
+        | throw no
+      return { op := o, values := more.push ("other", .names #[nameOf j]) }
+    let #[k] := a.calls | throw no
+    let some c := f.calls[k]? | throw no
+    let some o := Cad.Ops.ofDecl? c.callee | throw no
+    unless o.shape matches .makes do throw no
+    let r ← ofCall o c
+    return { r with values := #[("result", .chosen result)] ++ more ++ r.values }
+  if let some (_, result) := intoBodies.find? (·.1 == c.callee) then
+    let some a := (c.args.extract 1 c.args.size).find? (·.kind == .solid) | throw no
+    return ← made a result #[← inputOf c, ("bodies", .names (bodiesIn c))]
+  let on := onBodies.contains c.callee
+  let (outer, c) ← if !on then pure (c, c) else do
+    let some k := c.args.findSome? (·.calls[0]?) | throw no
+    let some inner := f.calls[k]? | throw no
+    pure (c, inner)
   let some o := Cad.Ops.ofDecl? c.callee
     | throw (if c.operation == "call" then "calls a function of its own"
         else if c.operation == "same" then "is another feature under a new name"
         else s!"is made by {c.operation}, which has no form")
-  let reading (o : Op) (c : Call) (more : Array (String × Cad.Value)) : Except String Reading := do
-    match arguments o c with
-    | .ok (vs, terms) => return { op := o.withTerms terms, values := vs ++ more }
-    | .error why => throw s!"has no form: {why}"
   match o.shape with
-  | .makes => reading o c #[("result", .chosen "new")]
+  | .makes =>
+    let r ← ofCall o c
+    return { r with values := #[("result", .chosen "new")] ++ r.values }
   | .changes =>
-    let some i := c.args.findSome? fun a =>
-        if o.args.any (·.param == a.name) then none else a.feature?
-      | throw "changes a solid that has no name of its own"
-    reading o c #[("input", .names #[nameOf i])]
+    let r ← ofCall o c
+    return { r with values := #[← inputOf outer] ++ (if on then
+      #[("bodies", .names (bodiesIn outer))] else #[]) ++ r.values }
   | .joins sign =>
-    let some i := (c.args[0]?).bind (·.feature?)
-      | throw "does not start with an earlier feature"
-    if let some j := (c.args[1]?).bind (·.feature?) then
-      return { op := o, values := #[("input", .names #[nameOf i]), ("other", .names #[nameOf j])] }
-    let no := "takes more than one operation"
-    let some #[k] := (c.args[1]?).map (·.calls) | throw no
-    let some c' := f.calls[k]? | throw no
-    let some o' := Cad.Ops.ofDecl? c'.callee | throw no
-    unless o'.shape matches .makes do throw no
+    let some a := c.args[1]? | throw no
     let some result := Cad.Ops.placing.findSome? fun d => match d.kind with
         | .choice os => os.find? (·.text == sign)
         | _ => none
       | throw no
-    reading o' c' #[("result", .chosen result.id), ("input", .names #[nameOf i])]
+    made a result.id #[← inputOf c]
 
 /-- The feature of `fs` that a form calls `name`: by its name in the document, by its whole name, or
 by the end of that. -/
@@ -204,38 +195,46 @@ features `fs`. `target?` is the feature that is changed, `none` for a new one. -
 def edit (fs : Features) (o : Op) (target? : Option String) (vs : Form.Values) :
     Except String FeatureEdit := do
   let named := (Form.opValues vs).filter fun (id, _) => id != afterId && id != nameId
-  -- the plane of a sketch is a term of the sketch language
-  let planes := vs.filterMap fun
-    | (_, .picks ps) => ps[0]?.filter (·.kind == .plane)
+  let pickOf (id : String) : Option Form.Picked := match vs.get? id with
+    | some (.picks ps) => ps[0]?
     | _ => none
-  let named ← if o.id != "sketch" then pure named else named.mapM fun (id, v) => do
-    if id != "plane" then return (id, v)
-    let some p := planes[0]? | return (id, v)
+  -- a plane of the sketch language is a term of it
+  let planeId := if o.id == "sketch" then "plane" else if o.id == "split" then "cut" else ""
+  let plane? := pickOf planeId
+  let named ← named.mapM fun (id, v) => do
+    if id != planeId then return (id, v)
+    let some p := plane? | return (id, v)
     return (id, Cad.Value.text (← Form.sketchPlane p))
+  if let (some sketch, some axis) := (pickOf "sketch", pickOf "axis") then
+    if !axis.decl.isEmpty && axis.decl != sketch.label then
+      throw s!"The axis {axis.label} is a line of another sketch than {sketch.label}"
   let make ← (termed o named).make named
   let resolve (n : String) : Except String (Option Nat) :=
     if n.isEmpty then pure none else some <$> feature? fs n
   let input? ← resolve make.input
   let other? ← resolve make.other
+  let on? ← resolve make.on
+  -- a sketch in the arguments
+  let sketch? ← match pickOf "sketch" with
+    | some p => resolve p.label
+    | none => pure none
   let whole (i? : Option Nat) : String :=
     ((i?.bind (fs.features[·]?)).map (·.decl.toString)).getD ""
-  let make := { make with input := whole input?, other := whole other? }
+  let make := { make with input := whole input?, other := whole other?, on := whole on? }
   match target? with
   | some t =>
     let i ← feature? fs t
-    for j? in [input?, other?] do
+    for j? in [input?, other?, sketch?] do
       if j?.any (· ≥ i) then
         throw s!"{t} can only use features that stand above it"
-    if o.id == "sketch" then
-      if let some j := planes[0]?.bind fun p => (feature? fs p.decl).toOption then
-        if j ≥ i then throw s!"{t} can only lie on a face of a part that stands above it"
+    if let some j := plane?.bind fun p => (feature? fs p.decl).toOption then
+      if j ≥ i then throw s!"{t} can only lie on a face of a part that stands above it"
     return .change (whole (some i)) make
   | none =>
     -- below the row where the form was opened, and below what the feature uses
     let after? ← resolve (vs.text afterId)
-    let onto? := if o.id != "sketch" then none else
-      planes[0]?.bind fun p => (feature? fs p.decl).toOption
-    let at_ := [after?, input?, other?, onto?].filterMap id |>.foldl max 0
+    let onto? := plane?.bind fun p => (feature? fs p.decl).toOption
+    let at_ := [after?, input?, other?, sketch?, onto?].filterMap id |>.foldl max 0
     let last := at_ + 1 ≥ fs.features.size || (vs.text afterId).isEmpty
     return .insert make (vs.text nameId).trimAscii.toString (if last then "" else whole (some at_))
       .all

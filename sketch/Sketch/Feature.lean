@@ -3,6 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import LeanKernel.Cutting
+import LeanKernel.Holes
 import LeanKernel.Planes
 import Sketch.Place
 import Sketch.Profile
@@ -25,8 +26,10 @@ Each lies in the plane of its sketch, unless it is given another one.
 * `Sketch.extrude` carries the regions of the sketch along the normal of the plane, between two
   heights on any side of it.
 * `Sketch.revolve` turns them about a line of the sketch, all the way round or by an angle.
+* `Sketch.extrudeThrough` carries them through a whole part, both ways, to cut it.
 * `Sketch.extrudeCutter` and `Sketch.revolveCutter` make of its outlines, or of one open chain, what
-  bodies are split by (`LeanKernel.Cutter`).
+  bodies are split by (`LeanKernel.Cutter`). `Sketch.Plane.cutter` does so with a plane.
+* `LeanKernel.Solid.drilledBy` drills holes at the points of a sketch.
 
 A sketch with freedom left is taken with the places as they are written (`Sketch.settle`), and the
 solid has a remark that says so (`LeanKernel.Note.remarks`).
@@ -40,8 +43,10 @@ marked so (`LeanKernel.Solid.withMark`).
 
 * `Sketch.Axis`: the line that a sketch is revolved about.
 * `Sketch.Sweep`: how far it is turned. An angle is written in degrees, as a number.
-* `Sketch.extrude`, `Sketch.revolve`: the solids.
-* `Sketch.extrudeCutter`, `Sketch.revolveCutter`: the surfaces that split bodies.
+* `Sketch.extrude`, `Sketch.extrudeThrough`, `Sketch.revolve`: the solids.
+* `Sketch.extrudeCutter`, `Sketch.revolveCutter`, `Sketch.Plane.cutter`: the surfaces that split
+  bodies.
+* `LeanKernel.Solid.drilledBy`: holes.
 -/
 
 namespace Sketch
@@ -255,11 +260,21 @@ def revolve (s : Sketch) (axis : Axis) (degrees : Sweep := .full) (plane : Plane
   let f := b.frame
   part.onFrame { f with i := f.i.smul a.cos - f.j.smul a.sin, j := f.i.smul a.sin + f.j.smul a.cos }
 
+/-- The chain gone along from its end to its start: what was on its left is on its right. -/
+def Chain.reversed (o : Chain) : Chain :=
+  let (start, legs) := Leg.reversed o.start o.legs
+  { o with start, legs, entities := o.entities.reverse, forwards := o.forwards.reverse.map (!·) }
+
 /-- What bodies are split by for the chains `l` of a solved sketch: the regions of its outlines, or
-its one open chain. `make` gives it for one chain. An open chain with more beside it is refused. -/
-def Solution.cutter (sol : Solution) (l : List Chain) (remarks : List String)
+its one open chain. `make` gives it for one chain. An open chain with more beside it is refused.
+With `swap` the inside of an open chain is on its other side; closed outlines are refused then,
+since their inside is what they enclose. -/
+def Solution.cutter (sol : Solution) (l : List Chain) (remarks : List String) (swap : Bool)
     (make : Chain → Cutter) : Except Refusal Cutter := do
-  match l with
+  if swap && l.any (·.closed) then
+    throw (Chain.refuse "the two sides of a closed outline cannot be swapped: its inside is what \
+      it encloses")
+  match if swap then l.map (·.reversed) else l with
   | [o] => return { make o with
       solidFor := fun b => do return (← (make o).solidFor b).withRemarks remarks }
   | l =>
@@ -273,31 +288,83 @@ def Solution.cutter (sol : Solution) (l : List Chain) (remarks : List String)
 
 /-- What a sketch in the plane `plane` cuts when it is carried straight through all the bodies, both
 ways along the normal. The inside of closed outlines is what they enclose. The inside of an open
-chain is to the left of it, as its first edge is drawn, and the chain is carried on straight at its
-ends (`LeanKernel.Cutter.extruded`). -/
-def extrudeCutter (s : Sketch) (plane : Plane := s.plane) : Res Cutter :=
+chain is to the left of it, as its first edge is drawn, or to the right with `swap`, and the chain
+is carried on straight at its ends (`LeanKernel.Cutter.extruded`). -/
+def extrudeCutter (s : Sketch) (plane : Plane := s.plane) (swap : Bool := false) : Res Cutter :=
     Res.during "extrude" do
   let (sol, remarks) ← s.drawn
   let site ← plane.found
   let f := site.frame
   f.check
   let l ← toRes sol.chains
-  let c ← toRes <| sol.cutter l remarks fun o =>
+  let c ← toRes <| sol.cutter l remarks swap fun o =>
     .extruded o.start o.legs f.o f.i f.j (o.names s)
   return c.withMark (s.markOn site)
 
 /-- What a sketch in the plane `plane` cuts when it is turned all the way round about the axis
 `axis` of the sketch. The inside of closed outlines is what they enclose. The inside of an open
-chain is to the left of it, as its first edge is drawn, and the chain is carried on straight at its
-ends, up to the axis on that side (`LeanKernel.Cutter.revolved`). -/
-def revolveCutter (s : Sketch) (axis : Axis) (plane : Plane := s.plane) : Res Cutter :=
+chain is to the left of it, as its first edge is drawn, or to the right with `swap`, and the chain
+is carried on straight at its ends, up to the axis on that side (`LeanKernel.Cutter.revolved`). -/
+def revolveCutter (s : Sketch) (axis : Axis) (plane : Plane := s.plane) (swap : Bool := false) :
+    Res Cutter :=
     Res.during "revolve" do
   let (sol, remarks) ← s.drawn
   let site ← plane.found
   site.frame.check
   let b ← toRes (do sol.beside (← sol.chains) axis site.frame)
-  let c ← toRes <| sol.cutter b.chains remarks fun o =>
+  let c ← toRes <| sol.cutter b.chains remarks swap fun o =>
     .revolved o.start o.legs b.frame.o b.frame.k (o.names s)
   return c.withMark (s.markOn site)
 
+/-- The plane `p`, moved along its normal by `offset`, as what bodies are split by. Its inside is the
+side that its normal points to, or the other one with `swap`. -/
+def Plane.cutter (p : Plane) (offset : Surd := 0) (swap : Bool := false) : Res Cutter :=
+    Res.during "plane" do
+  let site ← (p.offset offset).found
+  site.frame.check
+  let f := site.frame
+  return (Cutter.plane f.o (if swap then -f.k else f.k)).withMark site.exactness
+
+/-- The regions of a sketch in the plane `plane`, carried along its normal both ways past the box
+`reach`, that of the part that is cut: `(← base) \ (← plan.extrudeThrough (← base).extent)`. A part
+that nothing bounds has no box, and is refused. -/
+def extrudeThrough (s : Sketch) (reach : Option Box) (plane : Plane := s.plane) : Res Solid :=
+    Res.during "extrude" do
+  let (sol, _) ← s.drawn
+  let _ ← toRes sol.outlines
+  (← s.extrudeCutter plane).solidFor reach
+
+/-- The places at which a sketch has holes drilled: its points that nothing else of the sketch is
+made of, but for the point `O` of its origin, and the centres of its circles, in the order of the
+sketch. -/
+def Solution.places (sol : Solution) : List P2 :=
+  let s := sol.sketch
+  let used := s.entities.flatMap fun
+    | .point _ => []
+    | .line _ a b | .segment _ a b => [a, b]
+    | .circle _ c => [c]
+    | .arc _ c a b _ => [c, a, b]
+  let centres := s.entities.zipIdx.filterMap fun (e, i) => match e with
+    | .circle _ c => if s.construction.contains i then none else some c
+    | _ => none
+  let at_ := s.entities.zipIdx.filterMap fun (e, i) =>
+    if centres.contains i || (e.isPoint && e.name != "O" && !used.contains i) then
+      sol.values.point? i else none
+  at_.foldl (init := []) fun l p => if l.any (Exact.same p) then l else l ++ [p]
+
 end Sketch
+
+/-- `s.drilledBy plan h` is the solid `s` with the hole `h` at each place of the sketch `plan`: at
+its single points, but for its origin `O`, and at the centres of its circles. The holes go from the
+plane of the sketch on, against its normal, so into the part from a sketch on a face of it, or
+along the normal with `flip`. -/
+def LeanKernel.Solid.drilledBy (s : LeanKernel.Solid) (plan : Sketch) (h : LeanKernel.Hole)
+    (flip : Bool := false) : LeanKernel.Res LeanKernel.Solid :=
+    LeanKernel.Res.asked "drilledBy" "a hole" do
+  let (sol, remarks) ← plan.drawn
+  let site ← plan.plane.found
+  let places := sol.places
+  if places.isEmpty then
+    LeanKernel.refuse .invalid "the sketch has no place for it: draw a point, or a circle round it"
+  let made ← s.drilled site.frame places h flip
+  return (made.withRemarks remarks).withMark (plan.markOn site)

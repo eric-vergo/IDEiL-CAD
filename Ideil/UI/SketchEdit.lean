@@ -459,6 +459,18 @@ def SketchData.goes (d : SketchData) (picked : Array Nat) : Array Nat :=
   (Array.range d.entities.size).filter fun i =>
     picked.contains i || (d.entities[i]!.points.any picked.contains)
 
+/-- What to say when the edges `gone` leave an open chain of the sketch, and nothing when no chain
+turns. A cut by an open chain has its inside to the left of the chain, as the first of its edges in
+the text is drawn; so when that one goes, the next one can turn the two sides. -/
+def SketchData.sidesNote (d : SketchData) (gone : Array Nat) : String :=
+  let turned := d.opens.any fun chain =>
+    let left := chain.filter (!gone.contains ·.1)
+    match left[0]? with
+    | none => false
+    | some e => !(left.foldl (init := e) fun m e => if e.1 < m.1 then e else m).2
+  if turned then ". The open chain runs the other way now: the inside and the outside of a cut by \
+    it change places" else ""
+
 /-- The whole lines of the statement `r`. Outside a statement there must be only white space. -/
 def wholeLines (lines : Array String) (r : (Nat × Nat) × (Nat × Nat)) :
     Except String (Nat × Nat) := do
@@ -524,6 +536,6 @@ def SketchData.deletion (d : SketchData) (lines : Array String) (picked cs : Arr
   let said := count gone.size "entity" "entities"
   let said := if cs.isEmpty then said else
     said ++ " and " ++ count cs.size "constraint" "constraints"
-  return (edits, s!"Deleted {said}")
+  return (edits, s!"Deleted {said}{d.sidesNote gone}")
 
 end Ideil.UI.Cad

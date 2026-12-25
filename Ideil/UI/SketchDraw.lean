@@ -159,7 +159,7 @@ def SketchData.marking (d : SketchData) (lines : Array String) (picked : Array N
   if !clear then
     let (names, edits, _) ← namesOf d lines (curves.filter fun i => !d.entities[i]!.construction)
     return (edits ++ newLines lines lastLine col (names.map (s!"construction {·}")),
-      "Marked as construction: it is no edge of the outline")
+      "Marked as construction: it is no edge of the outline" ++ d.sidesNote curves)
   let mut edits : Gesture := #[]
   for i in curves do
     let some r := d.entities[i]!.marked? | throw "The mark was not found in the source"
