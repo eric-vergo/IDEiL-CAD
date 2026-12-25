@@ -120,24 +120,24 @@ mouse click @sketch.cadSketchSelect
 expect 60000 cadtext ~ 1 open chain
 wait 600
 shot cad_cube_profile_drawn.png
-mouse click @sketch.on:s1
+mouse click @sketch.on:s5
 expect targets ~ sketch.cadConstrainHorizontal
 mouse click @sketch.cadConstrainHorizontal
 expect 60000 cad ~ stale=false
 key Esc
-mouse click @sketch.on:s2
+mouse click @sketch.on:s6
 expect targets ~ sketch.cadConstrainHorizontal
 mouse click @sketch.cadConstrainHorizontal
 expect 60000 cad ~ stale=false
 key Esc
 mouse click @sketch.at:O
-mouse click @sketch.at:p4 +shift
+mouse click @sketch.at:p8 +shift
 expect targets ~ sketch.cadConstrainCoincident
 mouse click @sketch.cadConstrainCoincident
 expect 60000 cad ~ stale=false
 key Esc
 mouse click @sketch.at:O
-mouse click @sketch.on:s1 +shift
+mouse click @sketch.on:s5 +shift
 expect targets ~ sketch.cadConstrainDistanceTo
 mouse click @sketch.cadConstrainDistanceTo
 expect overlay ~ pick input
@@ -146,7 +146,7 @@ key Enter
 expect 60000 cad ~ stale=false
 key Esc
 mouse click @sketch.at:O
-mouse click @sketch.on:s2 +shift
+mouse click @sketch.on:s6 +shift
 expect targets ~ sketch.cadConstrainDistanceTo
 mouse click @sketch.cadConstrainDistanceTo
 expect overlay ~ pick input
@@ -162,7 +162,7 @@ type 13
 key Enter
 expect 60000 cad ~ stale=false
 key Esc
-mouse click @sketch.on:s1
+mouse click @sketch.on:s5
 expect targets ~ sketch.cadConstrainDistance
 mouse click @sketch.cadConstrainDistance
 expect overlay ~ pick input
@@ -170,7 +170,7 @@ type 3
 key Enter
 expect 60000 cad ~ stale=false
 key Esc
-mouse click @sketch.on:s2
+mouse click @sketch.on:s6
 expect targets ~ sketch.cadConstrainDistance
 mouse click @sketch.cadConstrainDistance
 expect overlay ~ pick input
