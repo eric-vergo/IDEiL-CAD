@@ -2,6 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
+import Proofs.Assembly.Motions
 import Proofs.Assembly.Rings
 import Proofs.Assembly.Slides
 import Proofs.Assembly.Tolerance
@@ -83,7 +84,7 @@ theorem ringIsNoBall {ring body : Res Solid} (h : ring.toOption.any isTorus = tr
 /-! ### Parts that fit and move -/
 
 /-- A bar in the middle of a square window is clear of it as drawn just when both sides are less
-than the window's, and at every angle just when its diagonal is. -/
+than the window's. It touches the window at no angle just when its diagonal is. -/
 theorem barInWindow (a b l h W T w : Surd) (fa : a.Fit) (fb : b.Fit) (fl : l.Fit) (fh : h.Fit)
     (fW : W.Fit) (fT : T.Fit) (fw : w.Fit) (a0 : 0 < a.val) (b0 : 0 < b.val) (lh : l.val < h.val)
     (lT : l.val ≤ T.val) (h0 : 0 ≤ h.val) (T0 : 0 < T.val) (w0 : 0 < w.val) (wW : w.val < W.val) :
@@ -119,6 +120,35 @@ theorem roundPegStraight (r L W T b : Surd) (fr : r.Fit) (fL : L.Fit) (fW : W.Fi
     (∃ g, SlidesThrough g T.val peg plate hole) ↔
       r.val ≤ b.val ∨ 2 * r.val + L.val ≤ 2 * √2 * b.val :=
   roundPegStraight_holds r L W T b fr fL fW fT fb r0 L0 T0 b0 bW
+
+/-- Some motion takes a square peg through a round hole when the diagonal of its square end, or that
+of one of its long sides, is at most the diameter of the hole. If the peg is at least as long as it
+is wide, a motion takes it through only in the first of these cases. The peg may turn, tilt and move
+sideways on the way. -/
+theorem squarePegMotion (a L W T r : Surd) (fa : a.Fit) (fL : L.Fit) (fW : W.Fit) (fT : T.Fit)
+    (fr : r.Fit) (a0 : 0 < a.val) (L0 : 0 < L.val) (T0 : 0 < T.val) (r0 : 0 < r.val)
+    (rW : r.val < W.val) :
+    let peg := (block (vec 0 0 0) (vec a a L)).regular
+    let plate := (boredPlate W T r).regular
+    let hole := (cylinder (vec 0 0 (-1)) (vec 0 0 (T + 1)) r).regular
+    (a.val ^ 2 ≤ 2 * r.val ^ 2 ∨ a.val ^ 2 + L.val ^ 2 ≤ (2 * r.val) ^ 2 →
+        MovesThrough T.val peg plate hole) ∧
+      (a.val ≤ L.val → (MovesThrough T.val peg plate hole ↔ a.val ^ 2 ≤ 2 * r.val ^ 2)) :=
+  squarePegMotion_holds a L W T r fa fL fW fT fr a0 L0 T0 r0 rW
+
+/-- Some motion takes a round peg through a square hole when its radius is at most half the width of
+the hole, or its diameter and its length together are at most the diagonal of the hole. If the peg
+is at least as long as it is wide, a motion takes it through only in the first of these cases. The
+peg may turn, tilt and move sideways on the way. -/
+theorem roundPegMotion (r L W T b : Surd) (fr : r.Fit) (fL : L.Fit) (fW : W.Fit) (fT : T.Fit)
+    (fb : b.Fit) (r0 : 0 < r.val) (L0 : 0 < L.val) (T0 : 0 < T.val) (b0 : 0 < b.val)
+    (bW : b.val < W.val) :
+    let peg := (cylinder (vec 0 0 0) (vec 0 0 L) r).regular
+    let plate := (windowPlate W T b).regular
+    let hole := (block (vec (-b) (-b) (-1)) (vec b b (T + 1))).regular
+    (r.val ≤ b.val ∨ 2 * r.val + L.val ≤ 2 * √2 * b.val → MovesThrough T.val peg plate hole) ∧
+      (2 * r.val ≤ L.val → (MovesThrough T.val peg plate hole ↔ r.val ≤ b.val)) :=
+  roundPegMotion_holds r L W T b fr fL fW fT fb r0 L0 T0 b0 bW
 
 /-- Two equal round rings, each through the hole of the other, do not overlap; with one held still,
 no continuous rigid motion of the other, without overlap, ever brings a plane between them. -/

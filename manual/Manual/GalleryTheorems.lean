@@ -16,13 +16,13 @@ tag := "gallery-theorems"
 htmlSplit := .never
 %%%
 
-This list has 55 theorems. Each has the word *Proved* and the statement as Lean prints it. The
+This list has 57 theorems. Each has the word *Proved* and the statement as Lean prints it. The
 source of a part is the source in its file.
 
 # An O-Ring from a Sketch
 
-Draw a circle and a line beside it in a sketch. Revolve the circle about the line. The result is
-an O-ring, and its surface is a torus.
+Draw a circle, and a line in the same plane that is outside the circle. Revolve the circle about
+the line. The result is an O-ring, and its surface is a torus.
 
 :::shot "gallery-sketched" "A sketch of a circle and a line, and the O-ring in the CAD view"
 The circle has radius 1. Its center is 3 from the line.
@@ -48,8 +48,9 @@ def oring : Res Solid := feature do plan.revolve (.line "axis") (plane := .xz)
 *Proved*, accepted by con-leche and con-ron: `Gallery.SketchedRing.oring_torus`. The kernel
 accepts the O-ring that the sketch gives. It is a solid torus, and its surface is a torus.
 
-*Limits:* It says nothing about the size or about the roundness, or about another radius: Lean
-checks the theorem again for each sketch.
+*Limits:* It says nothing about the size or about the roundness. It does not say that the sketch
+looks like the drawing that you want. If you change the sketch, Lean checks the theorem again.
+If the circle reaches the line, the proof fails.
 
 ```
 ∃ (s : LeanKernel.Solid),
@@ -61,8 +62,8 @@ checks the theorem again for each sketch.
 
 # An O-Ring from Numbers
 
-This is the same O-ring. The circle is written as numbers, without a sketch. leancad's proofs also
-give its volume.
+This O-ring has the same sizes. The circle is written as numbers, without a sketch. leancad's
+proofs also give its volume.
 
 :::shot "gallery-oring" "A file with an O-ring, and the O-ring in the CAD view"
 The circle has radius 1. Its center is 3 from the axis.
@@ -89,7 +90,8 @@ O-ring. It is a solid torus, and its surface is a torus.
 *Proved*, accepted by con-leche and con-ron: `Gallery.ORing.oring_volume`. The kernel accepts
 the O-ring, and its volume is 6·π².
 
-*Limits:* It says nothing about the number that `#cad` shows.
+*Limits:* It says nothing about the number that `#cad` shows. In the folder `space/`, the app
+marks that number *approximate*.
 
 ```
 ∃ (s : LeanKernel.Solid),
@@ -435,23 +437,31 @@ some angle it does.
                   t.regular
 ```
 
+The statements use these definitions of leancad's proofs:
+
+```
+/-- The turn by the angle `θ` about the line through `c` along `a`, counterclockwise as seen from the tip of `a` (Rodrigues'
+formula). -/
+noncomputable def turn (c a : Space) (θ : ℝ) (x : Space) : Space :=
+  let u := ‖a‖⁻¹ • a
+  c + Real.cos θ • (x - c) + Real.sin θ • WithLp.toLp 2 (crossProduct u.ofLp (x - c).ofLp) + ((1 - Real.cos θ) * ⟪u, x - c⟫) • u
+```
+
 # Pegs and Holes
 
-There are two different questions about a peg and a hole:
+There are three different questions about a peg and a hole:
 
 * `StandsThrough`: can the peg stand lengthwise through the hole? One end is on each side of the
   plate, and the peg and the plate do not overlap.
 * `SlidesThrough`: is there a position from which the peg slides straight through? The peg moves
   along the axis of the hole, from one side of the plate to the other side. On the way it does not
   overlap the plate, and it does not turn, tilt or move to the side.
+* `MovesThrough`: is there a motion that takes the peg through? The peg can turn, tilt and move
+  to the side on the way. At the start, all of the peg is on or above the upper side of the plate.
+  At the end, all of it is on or below the lower side. At no time does it overlap the plate, and
+  it does not go round the edge of the plate.
 
-Two solids *overlap* if they have a common inner point.
-
-*An open question.* Can a longer peg that is too large go through if the push is not along the
-axis of the hole? Can it go through if it tilts, turns or moves to the side on the way? No
-theorem here answers this. The theorems are about each position in which you can hold the peg
-for a push along the axis of the hole, and about that push. They are not about a peg that
-changes its position on the way.
+Two solids *overlap* if they have a common inner point. They can touch.
 
 :::shot "gallery-bored" "A plate with a round hole in the CAD view"
 The plate with the round hole of diameter 10.
@@ -511,12 +521,11 @@ through.
                 Gallery.Pegs.drill.regular
 ```
 
-*Proved*, accepted by con-leche and con-ron: `Gallery.Pegs.peg_too_large`. The kernel accepts
-the square peg of side 7.1 and length 20, and the same plate. In no position does the peg stand
-lengthwise through the hole. From no position does a push along the axis of the hole take it
-through.
+*Proved*, accepted by con-leche and con-ron: `Gallery.Pegs.peg_no_motion`. The kernel accepts
+the square peg of side 7.1 and length 20, and the same plate. No motion takes this peg through
+the hole, however it turns, tilts and moves sideways on the way.
 
-*Limits:* The open question above is about this peg.
+*Limits:* The peg is rigid: it does not bend.
 
 ```
 ∃ (s : LeanKernel.Solid) (t : LeanKernel.Solid),
@@ -524,12 +533,8 @@ through.
     Gallery.Pegs.bored = Except.ok t ∧
       s.no = Option.none ∧
         t.no = Option.none ∧
-          (¬∃ (g : LeanKernel.Space ≃ᵃⁱ[ℝ] LeanKernel.Space),
-                LeanKernel.Assembly.StandsThrough g (20 : ℝ) (2 : ℝ) s.regular t.regular
-                  Gallery.Pegs.drill.regular) ∧
-            ¬∃ (g : LeanKernel.Space ≃ᵃⁱ[ℝ] LeanKernel.Space),
-                LeanKernel.Assembly.SlidesThrough g (2 : ℝ) s.regular t.regular
-                  Gallery.Pegs.drill.regular
+          ¬LeanKernel.Assembly.MovesThrough (2 : ℝ) s.regular t.regular
+              Gallery.Pegs.drill.regular
 ```
 
 *Proved*, accepted by con-leche and con-ron: `Gallery.Pegs.short_peg_passes`. The kernel accepts
@@ -557,7 +562,8 @@ round peg of diameter 12 and length 20, and the plate with the square hole that 
 peg can stand lengthwise through the hole. There is a position from which it slides straight
 through.
 
-*Limits:* The peg touches the plate. It does not overlap the plate.
+*Limits:* The theorem excludes an overlap and not a contact. The peg is as wide as the hole, so
+it touches the plate.
 
 ```
 ∃ (s : LeanKernel.Solid) (t : LeanKernel.Solid),
@@ -573,12 +579,11 @@ through.
                 Gallery.Pegs.punch.regular
 ```
 
-*Proved*, accepted by con-leche and con-ron: `Gallery.Pegs.rod_too_large`. The kernel accepts
-the round peg of diameter 12.02 and length 20, and the same plate with the square hole. In no
-position does the peg stand lengthwise through the hole. From no position does a push along the
-axis of the hole take it through.
+*Proved*, accepted by con-leche and con-ron: `Gallery.Pegs.rod_no_motion`. The kernel accepts
+the round peg of diameter 12.02 and length 20, and the same plate with the square hole. No
+motion takes this peg through the hole, however it turns, tilts and moves sideways on the way.
 
-*Limits:* The open question above is also about this peg.
+*Limits:* The peg is rigid: it does not bend.
 
 ```
 ∃ (s : LeanKernel.Solid) (t : LeanKernel.Solid),
@@ -586,15 +591,66 @@ axis of the hole take it through.
     Gallery.Pegs.window = Except.ok t ∧
       s.no = Option.none ∧
         t.no = Option.none ∧
-          (¬∃ (g : LeanKernel.Space ≃ᵃⁱ[ℝ] LeanKernel.Space),
-                LeanKernel.Assembly.StandsThrough g (20 : ℝ) (2 : ℝ) s.regular t.regular
-                  Gallery.Pegs.punch.regular) ∧
-            ¬∃ (g : LeanKernel.Space ≃ᵃⁱ[ℝ] LeanKernel.Space),
-                LeanKernel.Assembly.SlidesThrough g (2 : ℝ) s.regular t.regular
-                  Gallery.Pegs.punch.regular
+          ¬LeanKernel.Assembly.MovesThrough (2 : ℝ) s.regular t.regular
+              Gallery.Pegs.punch.regular
+```
+
+The statements use these definitions of leancad's proofs:
+
+```
+/-- The peg `P`, drawn from the height 0 to the height `L`, *stands lengthwise through* a hole of the plate `Q`, which lies from the
+height 0 to the height `T`, when the rigid motion `g` has moved it:
+
+* the two do not overlap (they may touch);
+* one end of the peg is on or below the lower side of the plate, and the other on or above its upper side;
+* between these two sides some point of the peg is in `H`, which is what was cut out of the plate, so that the peg does not
+  pass beside the plate.
+
+Nothing is asked of the angle at which the peg stands. This is about one position, with one end of the peg on each side: a peg that passes
+the hole with another side first never comes to stand so. -/
+structure StandsThrough (g : Space ≃ᵃⁱ[ℝ] Space) (L T : ℝ) (P Q H : Set Space) : Prop where
+  /-- The peg and the plate have no inner point in common. -/
+  clear : Disjoint (interior (g '' P)) (interior Q)
+  /-- One end is not above the lower side of the plate. -/
+  below : ∀ x ∈ P, x 2 = 0 → g x 2 ≤ 0
+  /-- The other end is not below the upper side of the plate. -/
+  above : ∀ x ∈ P, x 2 = L → T ≤ g x 2
+  /-- The peg is in the hole. -/
+  within : ∃ x ∈ P, g x 2 ∈ Ioo 0 T ∧ g x ∈ H
+
+/-- The peg `P`, moved by the rigid motion `g` and then held so, *slides straight through* a hole of the plate `Q`, which lies from the height 0
+to the height `T`. It is pushed along the z axis, the axis of the hole, from a place where all of it is on or above the upper side of the
+plate to one where all of it is on or below the lower side. On the way
+
+* the two overlap nowhere (they may touch);
+* at some moment a point of the peg is in `H`, which is what was cut out of the plate, between the two sides, so that the peg does not
+  pass beside the plate.
+
+The peg may be held in any position, also laid on its side, but on the way it does not turn, tilt or move sideways. -/
+def SlidesThrough (g : Space ≃ᵃⁱ[ℝ] Space) (T : ℝ) (P Q H : Set Space) : Prop :=
+  ∃ low high : ℝ, (∀ x ∈ P, T ≤ g x 2 + high) ∧ (∀ x ∈ P, g x 2 + low ≤ 0) ∧
+    (∀ z ∈ Icc low high, Disjoint (interior ((fun x => g x + EuclideanSpace.single 2 z) '' P)) (interior Q)) ∧
+    ∃ z ∈ Icc low high, ∃ x ∈ P, g x 2 + z ∈ Ioo 0 T ∧ g x + EuclideanSpace.single 2 z ∈ H
+
+/-- The peg `P` *goes through* a hole of the plate `Q`, which lies from the height 0 to the height `T`, *by a motion*: there is a rigid motion
+`g t` for each time `t` from 0 to 1, continuous in the time and the place together, such that
+
+* at the time 0 all of the peg is on or above the upper side of the plate, and at the time 1 all of it is on or below the lower side;
+* at no time do the peg and the plate overlap (they may touch);
+* whenever some of the peg is between the two sides, some point of it there is in `H`, which is what was cut out of the plate, so that the
+  peg does not pass beside the plate.
+
+The peg may turn, tilt and move sideways on the way, and go back and forth. -/
+def MovesThrough (T : ℝ) (P Q H : Set Space) : Prop :=
+  ∃ g : unitInterval → (Space ≃ᵃⁱ[ℝ] Space), Continuous (fun q : unitInterval × Space => g q.1 q.2) ∧
+    (∀ x ∈ P, T ≤ g 0 x 2) ∧ (∀ x ∈ P, g 1 x 2 ≤ 0) ∧ (∀ t, Disjoint (interior (g t '' P)) (interior Q)) ∧
+    ∀ t, (∃ x ∈ P, g t x 2 ∈ Ioo 0 T) → ∃ x ∈ P, g t x 2 ∈ Ioo 0 T ∧ g t x ∈ H
 ```
 
 # Two Links of a Chain
+
+*There is a plane between two sets* if one set is on each side of the plane. Each set can touch
+the plane. Two links that are far apart have a plane between them.
 
 :::shot "gallery-chain" "Two linked rings in the CAD view"
 The two links. This picture shows the union `chain`, which the app marks *approximate*. The
@@ -632,6 +688,13 @@ two links.
                       ¬LeanKernel.Assembly.Separated s.regular (⇑(g τ) '' t.regular)
 ```
 
+The statements use these definitions of leancad's proofs:
+
+```
+/-- There is a plane with the set `A` on one side and the set `B` on the other. Both may touch the plane. -/
+def Separated (A B : Set Space) : Prop := ∃ (n : Space) (d : ℝ), n ≠ 0 ∧ (∀ x ∈ A, ⟪n, x⟫ ≤ d) ∧ ∀ x ∈ B, d ≤ ⟪n, x⟫
+```
+
 # A Shaft in a Hole, for All Sizes in the Tolerances
 
 The shaft and the hole have the nominal diameter 10. The shaft can have each diameter from 9.986
@@ -642,7 +705,7 @@ The first two theorems are about sets of points and not about a recipe. The diam
 real numbers in the tolerances. The third theorem is about solids of the kernel.
 
 :::shot "gallery-shaft" "A shaft in the hole of a plate, in the CAD view"
-One shaft in one hole: diameter 9.99 in diameter 10.01.
+One shaft in one hole: diameter 9.99 in diameter 10.01. The gap is too small to see.
 :::
 
 ```
@@ -690,7 +753,8 @@ all shafts and all holes in these tolerances keep a gap of 0.003.
 *Proved*, accepted by con-leche and con-ron: `Gallery.Shaft.solids_run`. The first theorem for
 solids of the kernel, for all sizes in the tolerances and all depths that the kernel can write.
 
-*Limits:* The shaft and the hole are round and straight and have the same axis, as above.
+*Limits:* The shaft and the hole are round and straight and have the same axis, as above. The
+theorem does not say that the kernel accepts the solids.
 
 ```
 ∀ (d D z : LeanKernel.Surd),
@@ -705,6 +769,19 @@ solids of the kernel, for all sizes in the tolerances and all depths that the ke
                 ∀ y ∈ (Gallery.Shaft.plateOf D).regular, 25e-4 ≤ Dist.dist x y
 ```
 
+The statements use these definitions of leancad's proofs:
+
+```
+/-- A round shaft of diameter `d` and length `L` about the z axis, whose lower end is at the height `z`. The numbers are any real
+numbers. -/
+def shaft (d L z : ℝ) : Set Space := {x | x 0 ^ 2 + x 1 ^ 2 ≤ (d / 2) ^ 2 ∧ x 2 ∈ Icc z (z + L)}
+
+/-- A square plate, `2 * W` wide and `T` thick, from the height 0 up, with a round hole of diameter `d` through its middle. The
+numbers are any real numbers. -/
+def holed (W T d : ℝ) : Set Space :=
+  {x | |x 0| ≤ W ∧ |x 1| ≤ W ∧ x 2 ∈ Icc 0 T ∧ (d / 2) ^ 2 ≤ x 0 ^ 2 + x 1 ^ 2}
+```
+
 # Two Napkin Rings
 
 Drill a hole through the center of a ball. Here are two balls of different size, with holes of
@@ -715,7 +792,7 @@ The ball of radius 5, with a hole of radius 3.
 :::
 
 :::shot "gallery-napkin-small" "A ball of radius 13/3 with a drilled hole, in the CAD view"
-The ball of radius 13/3, with a hole of radius 5/3.
+The ball of radius 13/3, with a hole of radius 5/3. The two pictures do not have the same scale.
 :::
 
 ```
@@ -766,6 +843,15 @@ accepts the drilled ball of radius 13/3. Along the hole it is 8 high, and its vo
           (8 : ℝ) ∧
         MeasureTheory.MeasureSpace.volume s.regular =
           ENNReal.ofReal ((256 / 3 : ℝ) * Real.pi)
+```
+
+The statements use these definitions of leancad's proofs:
+
+```
+/-- How high a set is in the direction of the vector `a`: the least upper bound of the distances between the feet of two of its
+points on a line in that direction, which for a compact set is the greatest of them. (For a set with no bound in that direction, and for
+`a = 0`, this is zero, as `Metric.diam` is.) -/
+noncomputable def heightAlong (a : Space) (A : Set Space) : ℝ := Metric.diam ((fun x => inner ℝ (‖a‖⁻¹ • a) x) '' A)
 ```
 
 # A Cone, a Ball and a Cylinder
@@ -843,8 +929,8 @@ accepts the common part of the two rods, and its volume is 144.
 
 # Revolved Outlines
 
-An outline is drawn beside an axis and revolved about it. Pappus's theorem gives the volume: the
-enclosed area times the length of the path of its centroid.
+An outline is drawn beside an axis and revolved about it. Pappus's centroid theorem gives the
+volume: the enclosed area times the length of the path of its centroid.
 
 :::shot "gallery-bushing" "A washer with a round inner side, in the CAD view"
 The rectangle with a round side, revolved.
@@ -911,6 +997,39 @@ enclosed area times the length of the path of the centroid.
               MeasureTheory.MeasureSpace.volume s.regular =
                 MeasureTheory.MeasureSpace.volume P *
                   ENNReal.ofReal ((2 : ℝ) * Real.pi * (LeanKernel.centroid P).1)
+```
+
+The statements use these definitions of leancad's proofs:
+
+```
+/-- The region an outline encloses: with its edge, the points off the outline that it cuts off from far away. -/
+def region (start : Solid.P2) (legs : List Solid.Leg) : Set (ℝ × ℝ) :=
+  let curve := ⋃ P ∈ pieces start legs, P
+  closure {x | x ∉ curve ∧ Bornology.IsBounded (connectedComponentIn curveᶜ x)}
+
+/-- The pieces of a closed outline: each leg from where the one before stops, the first from `start`. -/
+noncomputable def pieces (start : Solid.P2) (legs : List Solid.Leg) : List (Set (ℝ × ℝ)) :=
+  ((start :: legs.map Solid.Leg.stop).zip legs).map fun (a, l) => legPoints (pt2 a) l
+
+/-- The points of a leg from `a`: a segment; an arc about a centre, counter-clockwise or not, turning less than a whole
+turn or a whole turn back to `a`; or a rational quadratic arc through a pole with the weight whose square is `w2`. -/
+noncomputable def legPoints (a : ℝ × ℝ) : Solid.Leg → Set (ℝ × ℝ)
+  | .to b => segment ℝ a (pt2 b)
+  | .arc c ccw b => let c := pt2 c; let s : ℝ := if ccw then 1 else -1
+    {x | ∃ Θ ∈ Ioc (0 : ℝ) (2 * Real.pi), c + rot (s * Θ) (a - c) = pt2 b ∧
+      ∃ θ ∈ Icc (0 : ℝ) Θ, x = c + rot (s * θ) (a - c)}
+  | .bend pole w2 b => let w := Real.sqrt w2.val
+    {x | ∃ t ∈ Icc (0 : ℝ) 1, x = (((1 - t) ^ 2 + 2 * t * (1 - t) * w + t ^ 2)⁻¹) •
+      ((1 - t) ^ 2 • a + (2 * t * (1 - t) * w) • pt2 pole + t ^ 2 • pt2 b)}
+
+/-- The turn of the plane by the angle `θ`. -/
+noncomputable def rot (θ : ℝ) (v : ℝ × ℝ) : ℝ × ℝ := (Real.cos θ * v.1 - Real.sin θ * v.2, Real.sin θ * v.1 + Real.cos θ * v.2)
+
+/-- A point of the kernel's plane. -/
+noncomputable def pt2 (p : Solid.P2) : ℝ × ℝ := (p.1.val, p.2.val)
+
+/-- The centroid of a set of the plane: the mean of its points. (It is `0` where the set has no area, infinite area, or no mean.) -/
+noncomputable def centroid (P : Set (ℝ × ℝ)) : ℝ × ℝ := ⨍ p in P, p
 ```
 
 # A Cube Cut into 27 Bodies
@@ -986,8 +1105,7 @@ different part.
 # Cuts of Your Own
 
 A block is cut by a plane, and then by a cone. The proof is one line, `by split_chain`. The same
-line can prove other sequences of cuts, when each cut is a part of its own. `Divides` and
-`Divide` are leancad's words for the statement below.
+line can prove other sequences of cuts, when each cut is a part of its own.
 
 :::shot "gallery-owncut" "A block cut into bodies by a plane and a cone, in the CAD view"
 The bodies of `core`. The app marks the drawing of each body *approximate*.
@@ -1000,27 +1118,16 @@ def stock : Res Solid := feature do return block (vec (-4) (-3) (-2)) (vec 4 3 2
 /-- The block, cut by the plane at the height 1. -/
 def lid : Res Bodies := feature do (← stock).split (.plane (vec 0 0 1) (vec 0 0 1))
 
-/-- The two bodies, cut by a cone about the z axis, with the radius 1 at the height -1 and the radius
-3 at the height 3, which is above the block. -/
+/-- The two bodies, cut by a cone about the z axis, with the radius 1 at the height -1 and the
+radius 3 at the height 3, which is above the block. -/
 def core : Res Bodies := feature do
   (← lid).split (.revolved (0, -1) [.to (1, -1), .to (3, 3), .to (9, 3)])
-
-/-- The bodies of the part `x` divide the solid `base`, where neither is refused: they are together the solid, no two have an
-interior point in common, and their volumes add up to its volume. -/
-def Res.Divides (x : Res Bodies) (base : Res Solid) : Prop :=
-  ∀ b s, x = .ok b → base = .ok s → b.Divide s.regular
-
-/-- The bodies `b` divide the set `A` among them: together they are `A`, no two have an interior point in common, and
-their volumes add up to the volume of `A`. A body can be empty. -/
-structure Bodies.Divide (b : Bodies) (A : Set Space) : Prop where
-  whole : ⋃ x ∈ b.list, x.solid.regular = A
-  apart : b.list.Pairwise fun x y => Disjoint (interior x.solid.regular) (interior y.solid.regular)
-  volume : (b.list.map fun x => volume x.solid.regular).sum = volume A
 ```
 
-*Proved*, accepted by con-leche and con-ron: `Gallery.OwnCut.core_divides`. Where the kernel
-gives the bodies of the part and the block, the bodies are together exactly the solid of the
-block. No two have a common inner point. The sum of their volumes is the volume of the block.
+*Proved*, accepted by con-leche and con-ron: `Gallery.OwnCut.core_divides`. If the kernel gives
+the bodies of the part, it also gives the block, and the bodies are together exactly the solid
+of the block. No two have a common inner point. The sum of their volumes is the volume of the
+block.
 
 *Limits:* It does not say that the kernel accepts the part, how many bodies there are, or that a
 body is not empty.
@@ -1034,7 +1141,10 @@ and split it as often as you like, by planes, or by profiles of lines and circul
 revolved or extruded. The bodies are together exactly the solid of the start. No two have a
 common inner point. The sum of their volumes is the volume of the solid.
 
-*Limits:* There is no other operation between the splits. Some of the bodies can be empty.
+*Limits:* It does not say that the kernel accepts a split. There is no other operation between
+the splits. Some of the bodies can be empty. The statement asks for cutters that meet a
+condition, `Cutter.Tame`. That planes and these profiles meet it is proved by other theorems of
+leancad.
 
 ```
 ∀ (s : LeanKernel.Solid) (b : LeanKernel.Bodies),
@@ -1049,6 +1159,53 @@ common inner point. The sum of their volumes is the volume of the solid.
                 MeasureTheory.MeasureSpace.volume x.solid.regular)
               b.list).sum =
           MeasureTheory.MeasureSpace.volume s.regular
+```
+
+The statements use these definitions of leancad's proofs:
+
+```
+/-- Where the part `x` is not refused, neither is the solid `base`, and the bodies of `x` divide it: they are together the solid,
+no two have an interior point in common, and their volumes add up to its volume. For a part that is refused this says
+nothing; `Res.Divides.of_isOk` takes the evidence that it is not. -/
+def Res.Divides (x : Res Bodies) (base : Res Solid) : Prop :=
+  ∀ b, x = .ok b → ∃ s, base = .ok s ∧ b.Divide s.regular
+
+/-- The bodies `b` divide the set `A` among them: together they are `A`, no two have an interior point in common, and
+their volumes add up to the volume of `A`. A body can be empty. -/
+structure Bodies.Divide (b : Bodies) (A : Set Space) : Prop where
+  whole : ⋃ x ∈ b.list, x.solid.regular = A
+  apart : b.list.Pairwise fun x y => Disjoint (interior x.solid.regular) (interior y.solid.regular)
+  volume : (b.list.map fun x => volume x.solid.regular).sum = volume A
+
+/-- `b.From s` says that the part `b` comes from the solid `s` by splits: it is `s` as its one body, or a split of such a
+part by a tame tool, with the names of a feature or without. A split is `Bodies.split`, which looks for the bodies that the
+tool goes through, or `Bodies.splitAs`, which is told. -/
+inductive Bodies.From (s : Solid) : Bodies → Prop
+  | one (name : String) : From s ⟨[.of name s]⟩
+  | split {b c : Bodies} (tool : Cutter) (only : List String) (name : String) :
+    From s b → tool.Tame → b.split tool only name = .ok c → From s c
+  | splitAs {b : Bodies} (tool : Solid) (name : String) (through : List String) :
+    From s b → tool.Tame → From s (b.splitAs tool name through)
+  | feature {b c : Bodies} (name : String) : From s b → feature (.ok b) name = .ok c → From s c
+
+/-- A cutter is tame when each solid that it gives, and that the kernel accepts, is. A split by a solid that the kernel
+does not accept is refused. -/
+def Cutter.Tame (c : Cutter) : Prop := ∀ box t, c.solidFor box = .ok t → t.no = none → t.Tame
+
+/-- A recipe is tame when each of its surfaces is tame. A refused part has no surface, so it is
+tame. -/
+def Solid.Tame (s : Solid) : Prop := ∀ f ∈ s.surfsOf, f.Tame
+
+/-- A surface is tame when the points strictly inside it and the points strictly outside it are
+open sets, and the points on it have volume zero. A plane whose normal is zero and whose offset is
+zero is not tame: every point of space is on it. -/
+structure Surf.Tame (f : Surf) : Prop where
+  /-- The points strictly inside the surface are an open set. -/
+  isOpen_inside : IsOpen {x : Space | f.sideAt (coords x) < 0}
+  /-- The points strictly outside the surface are an open set. -/
+  isOpen_outside : IsOpen {x : Space | 0 < f.sideAt (coords x)}
+  /-- The points on the surface have volume zero. -/
+  volume_on : volume {x : Space | f.sideAt (coords x) = 0} = 0
 ```
 
 # The General Theorems About Shapes
@@ -1121,8 +1278,8 @@ distance of the center from the axis. The same is true for the surface and the t
 *Proved*, accepted by con-leche and con-ron: `Gallery.General.ball`. If a part passes the test
 `isConvex`, the kernel accepts it, it is a ball, and its surface is a sphere.
 
-*Limits:* The test reads intersections of planes, balls, cylinders and cones. A convex part that
-is a union or a cut does not pass, and a thin part in a slanting position can fail.
+*Limits:* The test reads intersections of half-spaces, balls, cylinders and cones. A convex part
+that is a union or a cut does not pass, and a thin part in a slanting position can fail.
 
 ```
 ∀ {part : LeanKernel.Res LeanKernel.Solid},
@@ -1169,15 +1326,67 @@ homeomorphic, and their surfaces are not homeomorphic.
                   IsEmpty (↑(frontier s.regular) ≃ₜ ↑(frontier t.regular))
 ```
 
+The statements use these definitions of leancad's proofs:
+
+```
+/-- Whether the recipe `s`, without its notes, is one torus with an axis whose tube has a positive
+radius less than the radius of its centre circle. The marks and the box of the recipe are not looked
+at. -/
+def isTorus (s : Solid) : Bool :=
+  match s.bare with
+  | .prim [(.torus c a R r, false)] _ =>
+    c.fits && a.fits && R.fits && r.fits && !a.isZero && Surd.lt 0 r && Surd.lt r R
+  | _ => false
+
+/-- Whether the points of the recipe `s` are those inside some planes, spheres, cylinders and cones,
+where these are shown to bound a part and one of the points `quarters` of the box of `s`
+(`sharedBox?`) is strictly inside them all. -/
+def isConvex (s : Solid) : Bool :=
+  match s.meetSides?, s.sharedBox? with
+  | some sides, some b => boundedBy sides &&
+      (sides.all fun (f, flip) => !flip && f.isRound && f.fits && f.proper) &&
+      (quarters b).any fun p => sides.all fun (f, _) => f.side p == -1
+  | _, _ => false
+
+/-- Whether the kernel accepts an outline to revolve, and finds it to be one convex part whose
+corners are all off the axis. -/
+def convexMissesAxis (outline : List P2) : Bool :=
+  outline.all (fun p => p.1.fits && p.2.fits) && (revolve outline).no.isNone &&
+    match convexParts (tidied outline).length (ccw (tidied outline)) with
+    | [part] => part.all fun p => Surd.lt 0 p.1
+    | _ => false
+
+/-- The solid torus: the points at most `r` from the circle of radius `R` about `c` in the plane
+square to `a`. Where `r` is at least `R` the tube meets itself and the torus has no hole. -/
+def solidTorus (c a : E) (R r : ℝ) : Set E :=
+  cthickening r (sphere c R ∩ {x | inner ℝ (x - c) a = 0})
+
+/-- The closed round disc of radius `r` about `c`. -/
+def disc (c : ℝ × ℝ) (r : ℝ) : Set (ℝ × ℝ) := {p | (p.1 - c.1) ^ 2 + (p.2 - c.2) ^ 2 ≤ r ^ 2}
+
+/-- The distance of a point from the z axis, and its height. -/
+noncomputable def axial (x : E³) : ℝ × ℝ := (√(x 0 ^ 2 + x 1 ^ 2), x 2)
+
+/-- The solid of revolution about the z axis with the profile `P`: the points whose distance from
+the axis, with their height, is in `P`. The part of `P` at negative distances plays no role. -/
+noncomputable def revolved (P : Set (ℝ × ℝ)) : Set E³ := axial ⁻¹' P
+
+/-- The Euclidean distance of two points of the kernel's plane: the radius of the circle about `c`
+through `a`. -/
+noncomputable def radius (c a : Solid.P2) : ℝ :=
+  √(((pt2 a).1 - (pt2 c).1) ^ 2 + ((pt2 a).2 - (pt2 c).2) ^ 2)
+```
+
 # The General Theorems About Fit and Motion
 
 The last theorem of this group is about real sizes. In the other theorems, all sizes are numbers
-of the kernel, and lengths and radii are larger than zero.
+of the kernel, and lengths and radii are larger than zero. The words that the groups above
+define are not defined again here.
 
 *Proved*, accepted by con-leche and con-ron: `Gallery.General.barInWindow`. A bar is in the
 middle of a square window. As drawn, it does not touch the plate exactly when its two sides are
-less than the width of the window. At each angle, it does not touch the plate exactly when its
-diagonal is less than this width.
+less than the width of the window. It touches the plate at no angle exactly when its diagonal is
+less than this width.
 
 *Limits:* The bar turns about its own axis. The bar and the plate must have at least one height
 in common.
@@ -1222,7 +1431,8 @@ in common.
 has side `a` and length `L`. A flat plate has a round hole of radius `r`. There is a position
 from which the peg slides straight through exactly when a² ≤ 2r² or a² + L² ≤ (2r)².
 
-*Limits:* The peg does not change its position on the way. See the open question about pegs.
+*Limits:* The peg does not change its position on the way. For a peg that tilts or turns on the
+way, see the two theorems about motions.
 
 ```
 ∀ (a L W T r : LeanKernel.Surd),
@@ -1260,7 +1470,8 @@ from which the peg slides straight through exactly when a² ≤ 2r² or a² + L�
 radius `r` and length `L`. A flat plate has a square hole of width 2b. There is a position from
 which the peg slides straight through exactly when r ≤ b or 2r + L ≤ 2√2·b.
 
-*Limits:* The peg does not change its position on the way. See the open question about pegs.
+*Limits:* The peg does not change its position on the way. For a peg that tilts or turns on the
+way, see the two theorems that follow.
 
 ```
 ∀ (r L W T b : LeanKernel.Surd),
@@ -1290,6 +1501,90 @@ which the peg slides straight through exactly when r ≤ b or 2r + L ≤ 2√2·
                           LeanKernel.Assembly.SlidesThrough g T.val peg plate hole) ↔
                         r.val ≤ b.val ∨
                           (2 : ℝ) * r.val + L.val ≤ (2 : ℝ) * √(2 : ℝ) * b.val
+```
+
+*Proved*, accepted by con-leche and con-ron: `Gallery.General.squarePegMotion`. A square peg has
+side `a` and length `L`. A flat plate has a round hole of radius `r`. Let the peg be at least as
+long as it is wide. Then some motion takes it through the hole exactly when a² ≤ 2r²: the
+diagonal of its end is at most the diameter of the hole. For a peg of each length, some motion
+takes it through if a² ≤ 2r² or a² + L² ≤ (2r)².
+
+*Limits:* The peg does not bend. For a peg that is shorter than it is wide, the theorem gives
+only cases in which it goes through.
+
+```
+∀ (a L W T r : LeanKernel.Surd),
+  a.Fit →
+    L.Fit →
+      W.Fit →
+        T.Fit →
+          r.Fit →
+            (0 : ℝ) < a.val →
+              (0 : ℝ) < L.val →
+                (0 : ℝ) < T.val →
+                  (0 : ℝ) < r.val →
+                    r.val < W.val →
+                      have peg :=
+                        (LeanKernel.Solid.block
+                            (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                              (0 : LeanKernel.Surd))
+                            (LeanKernel.vec a a L)).regular;
+                      have plate := (LeanKernel.Assembly.boredPlate W T r).regular;
+                      have hole :=
+                        (LeanKernel.Solid.cylinder
+                            (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                              (-1 : LeanKernel.Surd))
+                            (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                              (T + (1 : LeanKernel.Surd)))
+                            r).regular;
+                      (a.val ^ (2 : ℕ) ≤ (2 : ℝ) * r.val ^ (2 : ℕ) ∨
+                            a.val ^ (2 : ℕ) + L.val ^ (2 : ℕ) ≤
+                              ((2 : ℝ) * r.val) ^ (2 : ℕ) →
+                          LeanKernel.Assembly.MovesThrough T.val peg plate hole) ∧
+                        (a.val ≤ L.val →
+                          (LeanKernel.Assembly.MovesThrough T.val peg plate hole ↔
+                            a.val ^ (2 : ℕ) ≤ (2 : ℝ) * r.val ^ (2 : ℕ)))
+```
+
+*Proved*, accepted by con-leche and con-ron: `Gallery.General.roundPegMotion`. A round peg has
+radius `r` and length `L`. A flat plate has a square hole of width 2b. Let the peg be at least
+as long as it is wide. Then some motion takes it through the hole exactly when r ≤ b: its
+diameter is at most the width of the hole. For a peg of each length, some motion takes it
+through if r ≤ b or 2r + L ≤ 2√2·b.
+
+*Limits:* The peg does not bend. For a peg that is shorter than it is wide, the theorem gives
+only cases in which it goes through.
+
+```
+∀ (r L W T b : LeanKernel.Surd),
+  r.Fit →
+    L.Fit →
+      W.Fit →
+        T.Fit →
+          b.Fit →
+            (0 : ℝ) < r.val →
+              (0 : ℝ) < L.val →
+                (0 : ℝ) < T.val →
+                  (0 : ℝ) < b.val →
+                    b.val < W.val →
+                      have peg :=
+                        (LeanKernel.Solid.cylinder
+                            (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                              (0 : LeanKernel.Surd))
+                            (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                              L)
+                            r).regular;
+                      have plate := (LeanKernel.Assembly.windowPlate W T b).regular;
+                      have hole :=
+                        (LeanKernel.Solid.block
+                            (LeanKernel.vec (-b) (-b) (-1 : LeanKernel.Surd))
+                            (LeanKernel.vec b b (T + (1 : LeanKernel.Surd)))).regular;
+                      (r.val ≤ b.val ∨
+                            (2 : ℝ) * r.val + L.val ≤ (2 : ℝ) * √(2 : ℝ) * b.val →
+                          LeanKernel.Assembly.MovesThrough T.val peg plate hole) ∧
+                        ((2 : ℝ) * r.val ≤ L.val →
+                          (LeanKernel.Assembly.MovesThrough T.val peg plate hole ↔
+                            r.val ≤ b.val))
 ```
 
 *Proved*, accepted by con-leche and con-ron: `Gallery.General.chainLink`. Two equal round rings
@@ -1334,7 +1629,9 @@ all sizes are linked in some position. Keep the first in its place. The second c
 stretch and shrink continuously. If it never touches the first, then at no time is there a plane
 between them.
 
-*Limits:* The first ring keeps its shape. A motion with contact is not covered.
+*Limits:* *Linked* means: the center circle of the second ring crosses the plane of the center
+circle of the first ring at one point inside that circle and at one point outside it. The first
+ring keeps its shape. A motion with contact is not covered.
 
 ```
 ∀ (c a c' a' : LeanKernel.P3) (R r R' r' : LeanKernel.Surd),
@@ -1377,7 +1674,7 @@ between them.
 
 *Proved*, accepted by con-leche and con-ron: `Gallery.General.fitWithinTolerance`. All shafts
 and all holes in their tolerances go together with a gap of at least `g` exactly when the
-largest shaft and the smallest hole do.
+diameter of the largest shaft is less than that of the smallest hole by 2`g` or more.
 
 *Limits:* This is about sets of points with all real sizes. The shaft and the hole are round and
 straight and have the same axis.
@@ -1400,6 +1697,25 @@ straight and have the same axis.
                               (interior (LeanKernel.Assembly.holed W T b)) ∧
                             ∀ x ∈ LeanKernel.Assembly.shaft s L z,
                               ∀ y ∈ LeanKernel.Assembly.holed W T b, g ≤ Dist.dist x y)
+```
+
+The statements use these definitions of leancad's proofs:
+
+```
+/-- A square plate, `2 * W` wide and `T` thick, from the height 0 up, with a round hole of radius `r` drilled through its middle.
+The drill begins below the plate and ends above it. -/
+def boredPlate (W T r : Surd) : Solid :=
+  Solid.block (vec (-W) (-W) 0) (vec W W T) \ Solid.cylinder (vec 0 0 (-1)) (vec 0 0 (T + 1)) r
+
+/-- The same plate with a square hole, `2 * b` wide, cut through its middle. -/
+def windowPlate (W T b : Surd) : Solid :=
+  Solid.block (vec (-W) (-W) 0) (vec W W T) \ Solid.block (vec (-b) (-b) (-1)) (vec b b (T + 1))
+
+/-- The circle of radius `R'` about `c'` square to `a'` crosses the plane of the circle of radius `R` about `c` square to `a` in a
+point inside that circle and in a point outside it. -/
+def Hooked (c a : Space) (R : ℝ) (c' a' : Space) (R' : ℝ) : Prop :=
+  ∃ x ∈ sphere c' R' ∩ {x | ⟪x - c', a'⟫ = 0}, ∃ y ∈ sphere c' R' ∩ {x | ⟪x - c', a'⟫ = 0},
+    ⟪x - c, a⟫ = 0 ∧ ⟪y - c, a⟫ = 0 ∧ dist x c < R ∧ R < dist y c
 ```
 
 # The General Theorems About Volume
@@ -1438,9 +1754,10 @@ high. Its volume is π/6 times the cube of this height.
                           ENNReal.ofReal (Real.pi / (6 : ℝ) * h ^ (3 : ℕ))
 ```
 
-*Proved*, accepted by con-leche and con-ron: `Gallery.General.archimedes`. A cone, a ball and a
-cylinder have the same width and the same height. Their volumes are as 1 to 2 to 3. The cylinder
-contains the cone and the ball.
+*Proved*, accepted by con-leche and con-ron: `Gallery.General.archimedes`. A cylinder is as high
+as it is wide. The ball about its center touches its two ends and its side. The base of the cone
+is one end of the cylinder, and its apex is the center of the other end. The cylinder contains
+the cone and the ball, and the volumes of the cone, the ball and the cylinder are as 1 to 2 to 3.
 
 ```
 ∀ (c p q : LeanKernel.P3) (r : LeanKernel.Surd),
@@ -1468,8 +1785,8 @@ contains the cone and the ball.
 *Proved*, accepted by con-leche and con-ron: `Gallery.General.crossedCylinders`. Two round rods
 of the same radius `r` cross at a right angle. The volume of their common part is 16/3·r³.
 
-*Limits:* The axes of the rods must meet, and each rod must go on for at least `r` after the
-crossing.
+*Limits:* The axes of the rods must meet, and each rod must go on for at least `r` on each side
+of the crossing.
 
 ```
 ∀ (c p q p' q' : LeanKernel.P3) (r : LeanKernel.Surd),
@@ -1541,4 +1858,22 @@ back to its start. If the kernel accepts it, the volume is πr² · 2πR.
               ENNReal.ofReal
                 (Real.pi * LeanKernel.Spec.radius c a ^ (2 : ℕ) *
                   ((2 : ℝ) * Real.pi * c.1.val))
+```
+
+The statements use these definitions of leancad's proofs:
+
+```
+/-- The numbers of a leg are fit: its point, and its centre, or its pole and weight. -/
+def legFit : Solid.Leg → Prop
+  | .to b => b.1.Fit ∧ b.2.Fit
+  | .arc c _ b => c.1.Fit ∧ c.2.Fit ∧ b.1.Fit ∧ b.2.Fit
+  | .bend p w2 b => p.1.Fit ∧ p.2.Fit ∧ w2.Fit ∧ b.1.Fit ∧ b.2.Fit
+
+/-- The leg is a segment or a circular arc, and not a conic arc. -/
+def IsArc : Solid.Leg → Prop
+  | .bend .. => False
+  | _ => True
+
+/-- The distance of a point from the z axis, with its height. -/
+noncomputable def axial (x : Space) : ℝ × ℝ := (Real.sqrt (x 0 ^ 2 + x 1 ^ 2), x 2)
 ```

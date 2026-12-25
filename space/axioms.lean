@@ -211,6 +211,9 @@ def galleryOf (page : Array GalleryPage.Section) (statement source : Name → St
       t := t ++ s!"\n{wrapped s!"*Proved*, accepted by {who}: `{e.name}`. {e.words}"}\n"
       unless e.beyond.isEmpty do t := t ++ s!"\n{wrapped s!"*Limits:* {e.beyond}"}\n"
       t := t ++ s!"\n```\n{statement e.name}\n```\n"
+    unless s.definitions.isEmpty do
+      t := t ++ s!"\nThe statements use these definitions of leancad's proofs:\n\n```\n{
+        "\n\n".intercalate (s.definitions.map source).toList}\n```\n"
   return t
 
 /-- The source of a definition, with its docstring, from the file that its library was built from.
@@ -303,6 +306,9 @@ unsafe def main (args : List String) : IO UInt32 := do
       for d in ((env.find? e.name).map (·.type.getUsedConstants)).getD #[] do
         if #[`Gallery, `Examples].contains (rootOf env d) && !s.parts.contains d then
           fault s!"{e.name} is about {d}, whose source is not under its heading"
+        if #[`Proofs, `LongProofs].contains (rootOf env d) &&
+            !(GalleryPage.explained.contains d || parts.any (·.definitions.contains d)) then
+          fault s!"{e.name} uses the word {d} of leancad's proofs, which the page does not define"
     for h in s.shots do
       let folder : System.FilePath := s!"../tests/gui/docs_{h.name}"
       let there ← folder.pathExists
@@ -362,7 +368,8 @@ unsafe def main (args : List String) : IO UInt32 := do
       unless marks.any fun m => m.take 4 == [c.name.toString, d, k, "accepts"] do
         fault s!"{c.name} has no mark of {k} for the proof that it has now (scripts/space.sh marks)"
   let said (n : Name) : String := ((rows.find? (·.1 == n)).map (·.2)).getD ""
-  let sources ← (parts.flatMap (·.parts)).mapM fun d => return (d, ← sourceOf env d)
+  let sources ← (parts.flatMap fun s => s.parts ++ s.definitions).mapM fun d =>
+    return (d, ← sourceOf env d)
   let files : Array (System.FilePath × String) :=
     #[("definitions.txt", record), (chapterFile, chapterOf page said), ("gallery.txt",
       galleryRecord), (galleryFile, galleryOf parts said fun d =>
