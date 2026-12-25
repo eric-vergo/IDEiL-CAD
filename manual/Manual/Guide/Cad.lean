@@ -574,6 +574,7 @@ tag := "cad-copies"
 *Mirror* makes the mirror image of a part. Click a flat face or one of the three base planes in the
 picture. The mirror can also be at a distance from that plane. The field {menu}[Result] says what
 you get: the original and its image as one solid, the two as bodies, or only the image.
+Two bodies cannot overlap. If they would, the form gives the reason and writes nothing.
 
 *Pattern* makes copies. The field {menu}[Copy] says of what:
 
@@ -601,7 +602,8 @@ The field {menu}[Layout] says where the copies go:
 For a direction, click a straight edge, a round face, or a flat face. A flat face gives the
 direction in which it looks. For an axis, click a round edge, a round face, or a straight edge. The
 buttons below the field give the axes X, Y and Z. {menu}[Typed numbers] shows fields for other
-values.
+values. If the picture shows only the tool, use {cmd}[CAD: Show the Whole Part] before you open the
+form.
 
 The count includes the original. A pattern has at most 200 copies. If you pattern bodies, the copies
 are bodies also.
