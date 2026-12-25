@@ -308,6 +308,42 @@ def run (check : Check) : IO Unit := do
         let again := op.make (ws ++ rest)
         check s!"features: {op.id} is read back" (terms.isEmpty &&
           (again.toOption.map texts) == some (texts m)) s!"{texts m}: {repr ws}"
+  -- what stands in the text is not taken for a word of the form that is spelled the same
+  let argument (t : String) : String := (inBrackets? t).getD t.trimAscii.toString
+  for op in Ops.table do
+    let mut others : Array String := #[]
+    for vs in variants op do
+      let m ← make op.id vs
+      for a in m.args do
+        for word in ["X", "Y", "Z", "XY", "XZ", "YZ", "new", "join", "all", "whole", "one", "even",
+            "true", "false", "vec", "skips", "a.b", "X + Y", "(X) + (Y)", "f X", "(f X).axis",
+            "[\" 3\"]", "[\"3\", \"2-2\"]",
+            "N.X"] do
+          -- (also inside a call that several fields give)
+          let own := [".y", ".xy", ".xz", "10"].filter fun t => (a.text.splitOn t).length > 1
+          for text in word :: own.map (a.text.replace · (asArgument word)) do
+            let before := (texts m).map fun (p, t) => (p, if p == a.param then text else t)
+            let .ok (ws, terms) := op.read before number | continue
+            let rest := vs.filter fun (id, _) => !ws.any (·.1 == id) &&
+              ["input", "other", "sketch", "result", "bodies"].contains id
+            -- (a form shows a term in a field for terms, or in the field of the table)
+            let fields := op.fields.map fun f =>
+              if terms.contains f.id then { f with kind := .term, check := .given } else f
+            let shown := { op with fields }
+            for o in [op, shown] do
+              let .ok again := o.make (ws ++ rest) | continue
+              let after := (again.args.find? (·.param == a.param)).map (·.text)
+              unless after.map argument == some (argument text) do
+                others := others.push s!"{a.param}: {text}: {after}, {repr ws}"
+    check s!"features: {op.id}: what stands in the text stays what it is" others.isEmpty
+      ("\n".intercalate (others.toList.take 5))
+  let counted := (Ops.find? "cutAround").bind fun op => do
+    let number (t : String) : Bool := (plainNumber? t).isSome
+    let (vs, _) ← (op.read #[("tool", "tool"), ("axis", "Z"), ("count", "6")] number).toOption
+    (op.make (set vs "count" (.text "8") ++ #[("input", .names #["base"])])).toOption
+  check "features: another count leaves an axis of the document as it is"
+    (counted.map (fun m => (texts m).filter (!·.2.isEmpty)) ==
+      some #[("tool", "tool"), ("axis", "Z"), ("count", "8")]) (repr counted).pretty
   let written (id : String) (vs : Array (String × Value)) (param : String) : IO String := do
     let some op := Ops.find? id | throw (IO.userError id)
     let m ← make id (vs.foldl (fun out (k, v) => set out k v) (filled op))
@@ -327,6 +363,8 @@ def run (check : Check) : IO Unit := do
         "(← plan.revolveCutter .y (plane := .xz))"),
       ("cutAlong", #[("without", .text " 3 ,2-2,")], "without", "[\"3\", \"2-2\"]"),
       ("cutAround", #[("axis", .text "X")], "axis", ".x"),
+      ("cutAround", #[("axis", .text "(X)")], "axis", "X"),
+      ("cutAround", #[("without", .text "(skips)")], "without", "skips"),
       ("bodiesAlong", #[("only", .names #["a.\"b"])], "only", "[\"a.\\\"b\"]")] do
     let got ← written id vs param
     check s!"features: {id} writes {param}" (got == want) s!"{got}"

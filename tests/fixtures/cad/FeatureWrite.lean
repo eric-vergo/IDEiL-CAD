@@ -535,6 +535,17 @@ def top : Res Bodies := do (← cube).split (← lid)
       ("a.inside.lid.outside", [9]), ("lid.2.lid.wall", [0, 6]), ("wire.lid.2", []), ("cube.lid", []),
       ("lid", [])] do
     unless featuresIn "lid" t == places do throwError "lid in {t}: {featuresIn "lid" t}"
+  -- names in other names: a tool that splits twice, and a face that a feature makes between others
+  for (t, new) in [("right.lid.wall", "right.zed.wall"), ("other.lid.wall", "other.lid.wall"),
+      ("round.lid:right&mid:top", "round.mid:top&zed:right"),
+      ("round.lid:right&lid:top", "round.zed:right&zed:top"),
+      ("copies.2.round.a:wall&lid:2:top", "copies.2.round.a:wall&zed:2:top"),
+      ("round.lid&lid:lid", "round.lid&zed:lid"), ("hollow.lid:right", "hollow.zed:right"),
+      ("lid.inside.lid.outside", "zed.inside.zed.outside"),
+      ("round.right:lid:wall&up:top", "round.right:zed:wall&up:top"),
+      ("lid.lid:top&mid:top", "zed.mid:top&zed:top"), ("round.é:lid&lid:é", "round.zed:é&é:lid")] do
+    unless renamedIn "lid" "zed" t ["right"] == new do
+      throwError "lid in {t}: {renamedIn "lid" "zed" t ["right"]}"
   let named := part ++ "def w : Res Bodies := do (← top).on \"wire.lid.2\" fun s => .ok s\n\
     def e := EdgePick.edge \"copies.2.lid.wall\" \"cube.lid\"\n"
   match ← act env named (.rename "lid" "cap") with
@@ -543,6 +554,29 @@ def top : Res Bodies := do (← cube).split (← lid)
     let want := put (put named "copies.2.lid.wall" "copies.2.cap.wall") "def lid" "def cap"
     unless t == put want "(← lid)" "(← cap)" do throwError t
     unless a.note == "A text at line 6 still has the old name" do throwError a.note
+  let picks (a b : String) := part ++ "def soft : Res Bodies := do (← top).on \"top.inside\" fun s => " ++
+    "s.filletedOn [.edge \"soft." ++ a ++ "\" \"" ++ b ++ "\"] 1\n"
+  -- (names that did not stand in their order come into it)
+  for (old, new) in [("cube:top&lid:wall", "lid:wall&zed:top"), ("lid:wall", "lid:wall"),
+      ("cube:top&cube:right", "zed:right&zed:top")] do
+    gives env "a name inside the name of a face" (picks old "top.lid.wall") (.rename "cube" "zed")
+      (put (put (picks new "top.lid.wall") "def cube " "def zed ") "(← cube)" "(← zed)")
+  gives env "the name of a tool behind that of the split" (picks "lid:wall" "top.lid.wall")
+    (.rename "lid" "cap") (put (put (picks "cap:wall" "top.cap.wall") "def lid" "def cap")
+      "(← lid)" "(← cap)")
+  match ← act env (picks "cube:top&soft:cube:right" "top.lid.wall") (.rename "cube" "zed") with
+  | .error why => throwError why
+  | .ok (_, a) => unless a.note == "The face at line 6 may have to be picked again" do throwError a.note
+  -- words of leancad that the file has for other things
+  let ownWords := "open LeanKernel\nnamespace Mine\ndef false : Bool := .true\n\
+    def cube : Res Solid := .ok (.block (vec 0 0 0) (vec 9 9 9))\n\
+    def _root_.LeanKernel.Solid.thinned (s : Solid) (_n : Nat) (_deep : Bool := Bool.false) : Res Solid := .ok s\n\
+    def b : Res Solid := do (← cube).thinned 4 (_deep := false)\nend Mine\n"
+  let thin (n : String) : Make := { op := "thinned", stem := "thinned", decl := "LeanKernel.Solid.thinned"
+                                    sign := "", input := "Mine.cube", other := "", method := true
+                                    args := #[arg "_n" n, arg "_deep" "false" true true] }
+  gives env "a word of the file where the default stands" ownWords (.change "Mine.b" (thin "8"))
+    (put ownWords "thinned 4" "thinned 8")
   -- a split of one solid stands for one body while it is off
   let off := put part "do (← cube)" "suppressed cube.whole <| do (← cube)"
   if env.contains `LeanKernel.Res.whole then
