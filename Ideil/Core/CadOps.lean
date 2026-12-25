@@ -397,8 +397,8 @@ def isBracketed (t : String) : Bool := Id.run do
       if depth == 0 then return rest.isEmpty
   return false
 
-/-- `t` as an argument of a call: with brackets unless it is one numeral, one name or one list, or has
-them. -/
+/-- `t` as an argument of a call: with brackets unless it is one numeral, one name or one list, or
+has them. -/
 def asArgument (t : String) : String :=
   let t := t.trimAscii.toString
   if isBracketed t then t else
