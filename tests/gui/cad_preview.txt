@@ -44,7 +44,7 @@ mouse click @text:[Front]
 wait 800
 shot cad_preview_front.png
 mouse click @text:[Iso]
-expect dirty = false
+expect cadsource ~ dirty=false undo=0 lines=14 cylinder=false
 probe cadtrial
 mouse click @form.field:r
 key C-a
@@ -66,13 +66,16 @@ expect cadtrial = none
 expect cadtext ~ drawn by the GPU's 3D pass
 wait 600
 shot cad_preview_gone.png
-expect dirty = false
+expect cadsource ~ dirty=false undo=0 lines=14 cylinder=false
 operation cylinder
 expect 60000 cadtrial ~ settled=
 key Enter
 expect 60000 cadtrial = none
-expect 5000 dirty = true
+expect 5000 cadsource ~ dirty=true undo=1
+expect cadsource ~ cylinder=true
 expect 120000 cad ~ stale=false
+mouse click @text:LeanKernel
+expect kind = text
 key C-z
-expect 5000 dirty = false
+expect 5000 cadsource ~ dirty=false undo=0 lines=14 cylinder=false
 quit

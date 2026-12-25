@@ -163,8 +163,9 @@ again for a picture that failed.
 
 *The picture is always approximate.* The rows below the picture say how the view draws the solid:
 
-* Usually the graphics processor (GPU) draws triangles near the solid. A note can name faces that
-  have no triangles. You cannot select such a face, but you can select its edges.
+* Usually the graphics processor (GPU) draws triangles near the solid. If a face has no triangles,
+  the rows say that it is missing in the picture, with its name, although the solid has it. You
+  cannot select such a face, but you can select its edges.
 * Without triangles or without the GPU, the CAD worker calculates a picture. It has `z` up, so the
   top view then shows only the edges.
 
@@ -202,6 +203,7 @@ of the text:
 
 * A row of a feature has its name, its operation, its numbers and its state. The states are from the
   CAD worker: built, rounded, approximate, refused with the reason, not evaluated, or out of date.
+  Keep the pointer on a row that has no room for its words to see all of them.
 * *Built* says that leancad made the solid. It does not say that anything about it is proved.
 * A row of a `#cad` command has the volume and its label.
 * A row of a theorem has the tick of the editor's margin when IDEiL's check accepted it, and beside

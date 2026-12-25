@@ -460,32 +460,14 @@ def featureRowKey (run : Command → State → State × Array Cmd) (s : State) (
   let _ ← s.closedFeature?
   return run c s
 
-/-- `s` after the press that waits (`State.rowPress?`): its row, if it is still the selected one,
-opens or closes. -/
-private def pressDone (s : State) : State :=
-  match s.rowPress? with
-  | none => s
-  | some (uid, key, _) =>
-    let s := { s with rowPress? := none }
-    let go (t : State) : Option State := do
-      if t.cur.uid != uid || !t.asRows then none
-      let i ← t.selectedRow?
-      if (← t.cur.fold.rows[i]?).key != key then none
-      return t.pressRow i
-    ((go s).orElse fun _ => (go s.swapped).map fun t => { t.swapped with focus := s.focus }).getD s
-
 /-- A left press on the header of the row of a feature. While a form wants a feature, the one of the
-row is picked. Else the row is selected, and opens or closes when no second press follows in the
-time of a double click; with a second press it stays as it was, and the form of the feature opens.
--/
+row is picked. Else the first press opens or closes the row, and holds it for a drag
+(`State.rowDrag?`). A second press in the time of a double click puts the row back as it was before
+the first one (`State.clickRow`), and the form of the feature opens. Any other press is for
+`State.foldMouse`. -/
 def featureRowMouse (run : Command → State → State × Array Cmd) (s : State) (m : Mouse) :
     Option (State × Array Cmd) := do
-  if s.mode != .normal || s.overlay.isSome || m.kind != .press || m.button != .left ||
-    m.mods.ctrl || m.mods.shift || !s.asRows then none
-  let l := layout s
-  if (← l.hit m.col m.row) != .text then none
-  let r := s.textRowOf m
-  let (i, .header _) ← s.rowPartAt? (r - min r l.text.y) | none
+  let (i, clicks) ← s.headerPress? m
   let row ← s.cur.fold.rows[i]?
   let src := s.cur.doc.path
   let fs ← (← s.cadPane? src).parts.list?
@@ -493,24 +475,20 @@ def featureRowMouse (run : Command → State → State × Array Cmd) (s : State)
   match s.formWants? src with
   | some what =>
     if !(what matches .feature | .body) && !(what == .sketch && f.kind == .sketch) then none
+    if clicks > 1 then return (s, #[])
     return ((s.formPicked src (Form.named what f.name)).modifyForm ({ · with focused := true }),
       #[.redraw])
   | none =>
-    let s := { s with focus := .editor, drag := none }
-    let uid := s.cur.uid
-    match m.clicks with
+    let s := { s.clickRow i clicks (m.col, m.row) with focus := .editor, drag := none }
+    match clicks with
     | 1 =>
-      -- (an earlier press on another row is decided now)
-      let s := (s.pressDone.selectRow i)
-      return ({ s with rowPress? := some (uid, row.key, s.nowMs + multiClickMs)
-                       rowDrag? := some { uid, key := row.key, start := (m.col, m.row) } },
-        #[.redraw])
+      -- (held and moved, the row goes to another place: `State.rowDragMouse`)
+      let start := m.pt.getD (m.col, m.row)
+      return ({ s with rowDrag? := some { uid := s.cur.uid, key := row.key, start } }, #[])
     | 2 =>
-      -- (a first press that was decided already is taken back)
-      let s := if s.rowPress?.any fun (u, k, _) => u == uid && k == row.key then s
-        else if row.isOpen then s.closeRow i else s.openRow i
-      return run .cadFeatureEdit ({ s with rowPress? := none, rowDrag? := none }.selectRow i)
-    | _ => return (s, #[])
+      let isOpen := (s.cur.fold.rows[i]?).any (·.isOpen)
+      return run .cadFeatureEdit ({ (if isOpen then s else s.selectRow i) with rowDrag? := none })
+    | _ => none
 
 /-! ### What follows an event -/
 
@@ -598,8 +576,6 @@ def partFollow (run : Command → State → State × Array Cmd) (s old : State) 
     State × Array Cmd := Id.run do
   let mut s := s
   let mut out := #[]
-  -- (while the button is down it can still become a drag)
-  if s.rowDrag?.isNone && s.rowPress?.any (·.2.2 ≤ s.nowMs) then s := s.pressDone
   if let some (src, c) := s.partWait? then
     let pressed := match e with
       | .key .. => true

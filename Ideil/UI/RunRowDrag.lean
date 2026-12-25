@@ -41,20 +41,33 @@ private def rowLands? (s : State) (d : RowDrag) (m : Mouse) : Option (String × 
   if i == own || !fs.features.any (·.name == to.key) then none
   return (to.key, own < i)
 
+/-- True when the pointer has moved far enough from the press of `d` to be no click. -/
+private def leaves (d : RowDrag) (m : Mouse) : Bool :=
+  let (x, y) := m.pt.getD (m.col, m.row)
+  let far (a b : Nat) : Nat := max a b - min a b
+  far x d.start.1 + far y d.start.2 > if m.pt.isSome then 4 else 0
+
+/-- `s` with the row of `d` open or closed as it was before the press, and selected. -/
+private def rowTaken (s : State) (d : RowDrag) : State :=
+  match s.cur.fold.rows.findIdx? (·.key == d.key) with
+  | some i => (s.clickRow i 2 d.start).selectRow i
+  | none => s
+
 /-- The mouse while the left button holds the row of a feature. -/
 def rowDragMouse (s : State) (m : Mouse) : Option (State × Array Cmd) := do
   let d ← s.rowDrag?
   let ended := { s with rowDrag? := none }
   match m.kind, m.button with
   | .drag, .left =>
-    if d.over?.isNone && (m.col, m.row) == d.start then return (s, #[])
-    let over? := s.rowLands? d m
+    if s.cur.uid != d.uid || !(d.moved || leaves d m) then return (s, #[])
     -- (a row that is dragged neither opens nor closes)
-    let s := if over?.isSome then { s with rowPress? := none } else s
+    let s := if d.moved then s else s.rowTaken d
+    let over? := s.rowLands? d m
     let say := match over? with
       | some (to, below) => s!"{d.key} goes {if below then "below" else "above"} {to}"
       | none => ""
-    return ({ s with rowDrag? := some { d with over? } }.withMessage say, #[.redraw])
+    return ({ s with rowDrag? := some { d with over?, moved := true } }.withMessage say,
+      #[.redraw])
   | .release, _ =>
     let some (to, below) := d.over? | return (ended, #[.redraw])
     let ended := ended.withMessage ""
@@ -68,7 +81,7 @@ def rowDragMouse (s : State) (m : Mouse) : Option (State × Array Cmd) := do
       let some b := decl? to | return (ended, #[.redraw])
       return ended.writeFeature src (FeatureEdit.move a b below)
   -- the pointer moves with no button down: the end of the drag was missed
-  | .drag, .none => return (ended.withMessage "", #[.redraw])
+  | .drag, .none => return (if d.moved then ended.withMessage "" else ended, #[.redraw])
   | _, _ => none
 
 /-- Escape while a row is held leaves it where it is. -/

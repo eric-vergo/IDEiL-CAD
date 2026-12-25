@@ -138,12 +138,17 @@ def failures (env : Environment) : IO (Array String) := do
     rest
     check "and is one undo too" ((← text) == texts.back!)
     clickRow "rim"
+    check "a click opens its row at once" ((← selected) == ("rim", true))
     clickRow "rim"
+    check "and another click closes it" ((← selected) == ("rim", false))
     -- a dimension, by a double click on the row
     press "row:base" 2
     check "a double click opens the form with the values of the text"
       ((← form).spec.title == "Block base" && (← form).target? == some "base")
     check "and leaves the row closed" ((← selected) == ("base", false))
+    let s := (← get).st
+    check "the form is as wide as its card" ((s.formPlace?).any fun p =>
+      (PxTargets.targets s).any fun (n, r) => n == "row:base" && p.w + 12 == r.w)
     let some (id, _) := (← form).values.find? fun (_, v) => (v matches .vector _)
       | throw (IO.userError "no point in the form")
     fill id (.vector #["50", "20", "10"])
@@ -208,9 +213,8 @@ def failures (env : Environment) : IO (Array String) := do
     check "to the empty part, byte for byte" ((← text) == empty)
   out.get
 
-/-- A block and two sketches: a circle beside the Y axis, and an open line. The first line stands
-for the import of the sketcher, which the test has already. -/
-def sketched : String := "section SketchView
+/-- A block and two sketches: a circle beside the Y axis, and an open line. -/
+def sketched : String := "import SketchView
 open LeanKernel Solid
 
 def base : Res Solid := feature do return block (vec (-15) (-15) (-15)) (vec 15 15 15)

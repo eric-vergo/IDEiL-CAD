@@ -199,20 +199,12 @@ def ringTick (s : State) : State :=
       else s.withRing (o.show_ s.ringLook view s.nowMs)
 
 /-- When `ringTick`, or the next frame of a ring that is appearing, is due. -/
-def ringWakeAt? (s : State) : Option Nat := do
+def cadWakeAt? (s : State) : Option Nat := do
   let o ← s.ring
   let k := s.ringLook
   if o.centre?.isNone then some (o.dueMs k)
   else if s.nowMs < o.shownMs + k.appearMs then some (min (s.nowMs + 8) (o.shownMs + k.appearMs))
   else none
-
-/-- When the CAD layout or a ring changes the window by itself: `ringWakeAt?`, and the end of the
-time of a double click on a row (`State.rowPress?`), which waits while the button is down
-(`State.rowDrag?`). -/
-def cadWakeAt? (s : State) : Option Nat :=
-  match s.ringWakeAt?, s.rowPress?.filter fun _ => s.rowDrag?.isNone with
-  | some a, some (_, _, b) => some (min a b)
-  | a?, b? => a?.orElse fun _ => b?.map (·.2.2)
 
 /-- Opens ring `i` of the user at the pointer, or in the middle of the view when the pointer is
 elsewhere. -/

@@ -59,12 +59,11 @@ def selected : T (String × Bool) := do
   | some v => return (v.header.name, v.row.isOpen)
   | none => return ("", false)
 
-/-- A left click at a window point, and the time after which it is no double click any more. -/
+/-- A left click at a window point. -/
 def clickAt (x y : Nat) : T Unit := do
   let m := PaneScroll.at_ (← get).st .press x y
   LoftMode.send (.mouse m)
   LoftMode.send (.mouse { m with kind := .release })
-  LoftMode.send (.tick ((← get).st.nowMs + multiClickMs))
 
 /-- A left click on the header of the row `name`, near its name. -/
 def clickRow (name : String) : T Unit := do
@@ -171,6 +170,47 @@ def run (check : Check) : IO Unit := do
   check "cad tree: a suppressed feature is struck, and a refusal in it still shows"
     ((RunCadTree.header toString off (.built .exact #[])).state == "suppressed" &&
       (RunCadTree.header toString off (.refused "why" "" none)).state == "refused") ""
+  -- what a row says of a solid, and the way back into its form
+  let of (callee : String) (args : List (String × String)) : Feature :=
+    let args := args.map fun (name, text) => { name, text, kind := .number : Cad.Arg }
+    { f with calls := #[{ operation := "x", callee, span := f.span, args := args.toArray }] }
+  let cone := of "LeanKernel.Solid.frustum"
+    [("p", "(vec 0 0 0)"), ("q", "(vec 0 0 10)"), ("r", "5"), ("s", "0")]
+  let says := #[cone,
+    of "LeanKernel.Solid.cylinder"
+      [("p", "(vec 1 0 (-2))"), ("q", "(vec 1 0 (1/2))"), ("r", "(1/4)")],
+    of "LeanKernel.Solid.cylinder" [("p", "(vec 0 0 0)"), ("q", "(vec 3 4 0)"), ("r", "w")],
+    of "LeanKernel.Solid.ring"
+      [("c", "(vec 0 0 0)"), ("a", "(vec 0 0 1)"), ("R", "10"), ("r", "2")],
+    of "LeanKernel.Solid.ball" [("c", "(vec 0 0 0)"), ("r", "5")]].map (RunCadTree.looks · |>.2)
+  check "cad tree: a solid says the numbers that matter first"
+    (says == #["cone 5 → 0, height 10", "cylinder, radius 1/4, height 5/2", "cylinder, radius w",
+      "ring, radius 10, tube 2", "ball, radius 5"]) s!"{says}"
+  let row (w : Nat) := PxRows.cutWords? (LeanTests.CadView.start "")
+    { idx := 0, row := default, from_ := 0, to := 1, cut := 0, goesOn := false, selected := false
+      header := { (RunCadTree.header toString cone .notChecked) with name := "tip" }
+      notes := #[], errors := 0, warnings := 0, hasSorry := false } w
+  check "cad tree: a header without room for its words has them whole for its tooltip"
+    (row 120 == some "tip: cone 5 → 0, height 10" && (row 600).isNone) s!"{row 120} {row 600}"
+  let fs : Cad.Features := { features := #[{ f with name := "plate" }] }
+  let read (g : Feature) := (FormEdit.read fs g).map fun r =>
+    (r.op.id, r.values.map fun (id, v) => (id, toString (repr v)))
+  let solid : Cad.Arg := { name := "s", text := "(← plate)", kind := .solid, feature? := some 0 }
+  let withInput (g : Feature) : Feature :=
+    { g with calls := g.calls.map fun c => { c with args := #[solid] ++ c.args } }
+  let round := withInput <| of "LeanKernel.Solid.filletedOn"
+    [("edges", "[.edge \"plate.top\" \"plate.left\"]"), ("r", "1")]
+  let edges := (FormEdit.read fs round).toOption.bind fun r => do
+    let d ← r.op.fields.find? (·.kind == .term)
+    let (_, v) ← r.values.find? (·.1 == d.id)
+    return v == .text "[.edge \"plate.top\" \"plate.left\"]"
+  check "cad tree: the edges of a round come back as the text has them" (edges == some true)
+    s!"{repr (read round)}"
+  let raised := of "Sketch.extrude" [("sk", "plan"), ("lo", "0"), ("hi", "5")]
+  let sketch := (FormEdit.read fs raised).toOption.bind fun r =>
+    (r.values.find? (·.1 == "sketch")).map (·.2 == .text "plan")
+  check "cad tree: an extrusion comes back with its sketch" (sketch == some true)
+    s!"{repr (read raised)}"
   let r := RowView.resultParts? "volume 8 - 1/16·π ≈ 7.8, exact, not proved\narea 3"
   check "cad tree: the label of a volume is the state of its row, whole"
     (r == some ("volume 8 - 1/16·π ≈ 7.8", "exact, not proved")) s!"{repr r}"

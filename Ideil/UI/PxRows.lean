@@ -178,6 +178,22 @@ def headerOps (s : State) (v : RowView) (w h : Nat) : Array ChromeOp := Id.run d
     out := out.push (.text x (textY 12) (m.ellipsize 12 400 hd.detail (right - x)) 12 dim)
   return out
 
+/-- The left edge of the lines under a header. -/
+private def noteX (s : State) : Nat := if s.uiMetrics.icons then 48 else 8
+
+/-- The words of the row `v` of a card `w` points wide that its header or the lines under it have no
+room for, whole: the name with what the row is, and those lines. -/
+def cutWords? (s : State) (v : RowView) (w : Nat) : Option String :=
+  let shown (t : String) : Bool := (headerOps s v w 30).any fun
+    | .text _ _ u .. => u == t
+    | _ => false
+  let hd := v.header
+  let head := if hd.detail.isEmpty then hd.name else s!"{hd.name}: {hd.detail}"
+  let headCut := !shown hd.name || !(hd.detail.isEmpty || shown hd.detail)
+  let notes := v.notes.filter fun n => s.uiMetrics.widthPt 12 400 n > w - min w 60
+  let lines := (if headCut then #[head] else #[]) ++ notes
+  if lines.isEmpty then none else some ("\n".intercalate lines.toList)
+
 /-- The cards and the headers of one group. -/
 def groupOps (st : State) (l : Layout) (p : PxLayout) : Array ChromeOp := Id.run do
   let some c := column? st l p | return #[]
@@ -205,7 +221,7 @@ def groupOps (st : State) (l : Layout) (p : PxLayout) : Array ChromeOp := Id.run
     let mut k := 0
     for note in v.notes do
       let y := c.pts (st.cur.fold.headerRows + k) - 3 * gap
-      let x := if st.uiMetrics.icons then 48 else 8
+      let x := noteX st
       out := out.push (.shift ((c.x : Int) * 100) (y0 * 100) (.text x
         y (st.uiMetrics.ellipsize 12 400 note (c.w - min c.w 60)) 12
         (toneColor st (if v.header.tone == .bad then .bad else .plain))))
@@ -268,22 +284,35 @@ def blockPlace? (s : State) (l : Layout := layout s) : Option BlockPlace := do
   return { x := c.x + 6, y := (c.top : Int) + c.pts r - c.pts k, w := c.w - min c.w 12,
            h := c.pts row.blockRows - 2 * gap, clip := c.clip }
 
-/-- The named targets of the headers on screen: `row:<name>`, where a press opens or closes the
-row. With two groups they are those of the group that shows rows, the focused one first. -/
-def targets (s : State) (l : Layout := layout s) : Array (String × PxRect) := Id.run do
-  let some p := l.px | return #[]
-  let of (st : State) (l : Layout) : Array (String × PxRect) :=
+/-- The name of the target of the row `v`. -/
+private def targetName (v : RowView) : String :=
+  s!"row:{if v.row.key.isEmpty then toString (v.row.first + 1) else v.row.key}"
+
+/-- The headers on screen with their boxes, and the state that draws them. With two groups they are
+those of the group that shows rows, the focused one first. -/
+private def headers (s : State) (l : Layout) : State × Array (RowView × PxRect) := Id.run do
+  let some p := l.px | return (s, #[])
+  let of (st : State) (l : Layout) : Array (RowView × PxRect) :=
     match column? st l p with
     | none => #[]
     | some c => (st.rowsShown c.rows).filterMap fun v =>
       if v.cut > 0 then none else
-      let name := if v.row.key.isEmpty then toString (v.row.first + 1) else v.row.key
-      some (s!"row:{name}",
-        ⟨c.x, c.top + c.pts v.from_, c.w, c.pts st.cur.fold.headerRows⟩)
+      some (v, ⟨c.x, c.top + c.pts v.from_, c.w, c.pts st.cur.fold.headerRows⟩)
   let own := of s l
-  if !own.isEmpty || l.splitBorder.isEmpty then return own
+  if !own.isEmpty || l.splitBorder.isEmpty then return (s, own)
   let st := s.inactiveLook
-  return of st (layout st)
+  return (st, of st (layout st))
+
+/-- The named targets of the headers on screen: `row:<name>`, where a press opens or closes the
+row. -/
+def targets (s : State) (l : Layout := layout s) : Array (String × PxRect) :=
+  (headers s l).2.map fun (v, r) => (targetName v, r)
+
+/-- The tooltip of the target `n` of a header: the words that the row has no room for. -/
+def tip? (s : State) (n : String) : Option String := do
+  let (st, hs) := headers s (layout s)
+  let (v, r) ← hs.find? fun (v, _) => targetName v == n
+  cutWords? st v r.w
 
 end PxRows
 

@@ -413,7 +413,7 @@ structure Written where
 /-- The constant that `x.field` calls, where the elaborator did not say. -/
 def fieldOf? (field : String) : ReadM (Option Name) := do
   let env ← getEnv
-  return [``Solid, bodiesName, ``Loft, ``Loft.Built].findSome? fun ns =>
+  return [``Solid, bodiesName, ``Loft, ``Loft.Built, `Sketch].findSome? fun ns =>
     let c := ns ++ field.toName
     if env.contains c then some c else none
 

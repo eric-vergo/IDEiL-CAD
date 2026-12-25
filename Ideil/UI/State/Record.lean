@@ -60,9 +60,6 @@ namespace Ideil.UI
 
 open Ideil.Core
 
-/-- Clicks in this many ms on the same cell count as a double or triple click. -/
-def multiClickMs : Nat := 350
-
 /-- A modal state of the editor that takes the keys before the panes. -/
 inductive Mode where
   /-- The edit mode: keys go to the focused pane or the overlay. -/
@@ -269,8 +266,10 @@ structure RowDrag where
   uid : Nat
   /-- The key of the row. -/
   key : String
-  /-- The place of the press, in cells. -/
+  /-- The place of the press, in points; in cells for a mouse that gives no points. -/
   start : Nat × Nat
+  /-- True when the pointer has left the place of the press: the press is a drag, no click. -/
+  moved : Bool := false
   /-- Where the feature lands when the button goes up: the key of a row, and true for below it. -/
   over? : Option (String × Bool) := none
   deriving Repr, BEq, Inhabited
@@ -792,9 +791,6 @@ structure State where
   /-- A feature that was written and that the picture is to show, by its whole name, as soon as the
   text of the document is read. -/
   partNew? : Option (System.FilePath × String) := none
-  /-- A press on the row of a feature that opens or closes it unless a second press makes it a
-  double click: the uid of the tab, the key of the row, and the time that decides. -/
-  rowPress? : Option (Nat × String × Nat) := none
   /-- The row of a feature that the left button holds, to take it to another place
   (`Ideil/UI/RunRowDrag.lean`). -/
   rowDrag? : Option RowDrag := none

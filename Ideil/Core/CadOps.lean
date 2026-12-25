@@ -355,16 +355,15 @@ def plainNumber? (t : String) : Option Float :=
     if y == 0 then none else some (x / y)
   | _ => none
 
-/-- True when one pair of round brackets stands around the whole text `t`. -/
-def inBrackets (t : String) : Bool := Id.run do
-  let cs := t.toList
-  unless cs.head? == some '(' do return false
+/-- True when the bracket at the start of the text `t` closes at its end. -/
+def isBracketed (t : String) : Bool := Id.run do
+  unless t.startsWith "(" do return false
+  let mut rest := t.toList
   let mut depth := 0
   let mut quoted := false
   let mut escaped := false
-  let mut left := cs.length
-  for c in cs do
-    left := left - 1
+  for c in t.toList do
+    rest := rest.drop 1
     if quoted then
       quoted := escaped || c != '"'
       escaped := !escaped && c == '\\'
@@ -372,14 +371,14 @@ def inBrackets (t : String) : Bool := Id.run do
     else if "([{⟨".contains c then depth := depth + 1
     else if ")]}⟩".contains c then
       depth := depth - 1
-      if depth == 0 then return left == 0 && c == ')'
+      if depth == 0 then return rest.isEmpty
   return false
 
 /-- `t` as an argument of a call: with brackets unless it is one numeral or one name, or has them.
 -/
 def asArgument (t : String) : String :=
   let t := t.trimAscii.toString
-  if inBrackets t then t else
+  if isBracketed t then t else
   let plain := t.all fun c => c.isAlphanum || c == '.' || c == '_' || c == '\''
   let dot := t.startsWith "." && !((t.toList[1]?).any Char.isAlpha)
   if plain && !dot && !t.endsWith "." then t else s!"({t})"
@@ -409,7 +408,7 @@ def firstPiece (t : List Char) : String × List Char := Id.run do
 def bare (t : String) : String := Id.run do
   let mut t := t.trimAscii.toString
   for _ in [0:8] do
-    unless inBrackets t do break
+    unless isBracketed t do break
     t := ((t.drop 1).dropEnd 1).trimAscii.toString
   return t
 

@@ -19,6 +19,7 @@ has no number has no sum.
 
 * `CadView.Cad.BodyRow`: what is known of one body.
 * `CadView.Cad.total`: the bodies added up.
+* `CadView.Cad.nameText`: the name of a body in a message, on one line.
 * `CadView.Cad.bodiesText`: the message.
 
 ## Tags
@@ -142,10 +143,27 @@ def bodiesMeaning (rows : Array BodyRow) : String := Id.run do
       computations of it agree within one percent. That is no bound on it."
   return marks.foldl (· ++ ·) out
 
+/-- True for a character that has no picture of its own: a line break, another control character, a
+separator of lines or paragraphs, or a mark that turns the direction of the text. -/
+private def unseen (c : Char) : Bool :=
+  c.toNat < 0x20 || (0x7f ≤ c.toNat && c.toNat < 0xa0) || [0x61c, 0x200e, 0x200f].contains c.toNat ||
+    (0x2028 ≤ c.toNat && c.toNat ≤ 0x202e) || (0x2066 ≤ c.toNat && c.toNat ≤ 0x2069)
+
+/-- The name of a body in a message, always on one line. A name is any text that a file gives. One
+that could be taken for words of the message (with a colon, a comma, a quote or a character that is
+not seen), or that is empty, stands in quotes, and what is not seen in it is written as a number. -/
+def nameText (name : String) : String :=
+  let special (c : Char) := unseen c || c == ':' || c == ',' || c == '"' || c == '\\'
+  if !name.isEmpty && !name.any special then name else
+  let put (c : Char) : String :=
+    if unseen c then s!"\\u\{{String.ofList (Nat.toDigits 16 c.toNat)}}"
+    else if c == '"' || c == '\\' then s!"\\{c}" else c.toString
+  s!"\"{name.foldl (fun t c => t ++ put c) ""}\""
+
 /-- The message for a part with the bodies `rows`: the bodies added up, then a line for each in
 order, then what the labels mean. -/
 def bodiesText (rows : Array BodyRow) (compilation := false) : String :=
-  let lines := rows.map fun r => s!"\n  {r.name}: {r.volume (brief := true)}"
+  let lines := rows.map fun r => s!"\n  {nameText r.name}: {r.volume (brief := true)}"
   s!"{totalText rows}{atBuildText compilation}{lines.foldl (· ++ ·) ""}{bodiesMeaning rows}\
     {replayText compilation}"
 
@@ -156,7 +174,7 @@ def namesShown : Nat := 6
 number of bodies of the part. -/
 def bodiesWords (names : Array String) (all : Nat) : String :=
   if names.size == all && all > 1 then s!"all {all} bodies" else
-  let shown := ", ".intercalate (names.extract 0 namesShown).toList
+  let shown := ", ".intercalate ((names.extract 0 namesShown).map nameText).toList
   if names.size ≤ namesShown then shown else s!"{shown} and {names.size - namesShown} more"
 
 /-- Sentences with the bodies that each is about, said once each, in the order in which they first

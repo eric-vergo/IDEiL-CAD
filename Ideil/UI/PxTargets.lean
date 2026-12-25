@@ -160,7 +160,11 @@ def targets (s : State) (l : Layout := layout s) : Array (String × PxRect) := I
   out := out ++ PxTitle.targets s l
   out := out ++ PxTrust.targets s l ++ PxRibbon.targets s l ++ PxBegin.targets s l ++
     PxCad.noteTargets s l
-  out := out ++ PxSketch.targets s l ++ PxPlanes.targets s l
+  let ofPicture (s : State) (l : Layout) := PxSketch.targets s l ++ PxPlanes.targets s l
+  out := out ++ ofPicture s l
+  unless l.splitBorder.isEmpty do
+    let t := s.inactiveLook
+    out := out ++ ofPicture t (layout t)
   out := out ++ PxForm.targets s l
   out := out ++ PxFind.targets s l
   out := out ++ PxWeb.targets s l  -- the web tab's toolbar
@@ -271,11 +275,13 @@ where
   * the check state of a tab (`tabCheckTip`);
   * an entry of the ribbon (`PxRibbon.tip?`), and the rows under the picture of the CAD layout
     (`PxCad.noteTip?`);
+  * the header of a row whose words are cut (`PxRows.tip?`);
   * a toast whose lines do not hold its whole message (`PxDialog.toastFull?`). -/
   tipOf (s : State) (n : String) : Option String :=
     if n == "status:engine" then engineTip s
     else if n.startsWith "ribbon." then PxRibbon.tip? s n
     else if n == "cad.note" then PxCad.noteTip? s
+    else if n.startsWith "row:" then PxRows.tip? s n
     else if n.startsWith "tab.check:2:" then
       (n.drop 12).toString.toNat?.bind (tabCheckTip s.inactiveLook)
     else if n.startsWith "tab.check:" then (n.drop 10).toString.toNat?.bind (tabCheckTip s)
