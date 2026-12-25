@@ -65,7 +65,8 @@ over the sketch (`Ideil.UI.SketchBar`), with the constraints that fit what is se
 def commands : Group → Array Command
   | .sketch => operations .sketch ++ #[.cadSketchMode]
   | .solids => operations .solids
-  | .features => #["hole", "round", "chamfer", "shell", "draft", "split", "setback"].map .cadOperation ++
+  | .features =>
+    #["hole", "round", "chamfer", "shell", "draft", "split", "setback"].map .cadOperation ++
       operations .surface ++ #[.cadLoftKind]
   | .bodies => operations .combine ++ operations .copies
   | .view => #[.cadFit, .cadIso, .cadFront, .cadTop, .cadRight, .toggleInfoview, .cadLeanText]

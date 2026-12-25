@@ -30,7 +30,7 @@ mouse click @form.ok
 expect 60000 targets !~ form.close
 expect 120000 cad ~ stale=false
 expect 60000 cadrows ~ block2
-expect 120000 screen ~ 2 bodies, volume 2000
+expect 120000 cadrows ~ 2 bodies, volume 2000
 wait 1500
 shot cad_second_body.png
 quit

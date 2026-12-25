@@ -12,9 +12,9 @@ import LeanTests.FeatureOps.Sketches
 # A part made by clicks alone: the ribbon, the forms, the rows and the undo
 
 Run from `LeanTests/StubUnits.lean` (alone: `IDEIL_TEST_UNITS=LeanTests.FeatureOps.run`). The
-modules imported here check the forms (`LeanTests.FeatureForms`) and the text of a part, its rows and
-its picture (`LeanTests.FeatureOps.World`) while they are elaborated. This one checks keys, menus and
-first values in compiled code.
+modules imported here check the forms (`LeanTests.FeatureForms`) and the text of a part, its rows
+and its picture (`LeanTests.FeatureOps.World`) while they are elaborated. This one checks keys,
+menus and first values in compiled code.
 -/
 
 namespace LeanTests.FeatureOps

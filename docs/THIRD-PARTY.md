@@ -496,7 +496,14 @@ blueprint site generator. The `leantex` entries in `lake-manifest.json` and
   - STEP files of lofts, with tilted outlines too, compared with the loft (`LeanKernel/LoftUpon.lean`),
     a round of one straight edge that takes away what no ball in the corner reaches, a word of its own
     for lofts whose outlines are joined at places from a direction, and an outline that goes round its
-    circle twice refused.
+    circle twice refused,
+  - features (`feature do`): names of faces and edges that come from the feature and the side of the
+    outline, picks by these names, and refusals that name the feature,
+  - parts of several bodies (`Bodies`): splits by a solid, a plane or a revolved or extruded profile,
+    by several tools in one feature too, solids added to such a part, and bodies kept or left out,
+  - recipes of revolved and extruded profiles over few surfaces, which makes later steps faster,
+  - faces set back from their places, holes drilled into a face, copies in patterns and mirrored,
+  - pipes, threads and smooth outlines as approximate features, each with that mark.
   The revision also holds new statements and proofs in its `proofs/` package, changes to its
   bench cases, a test script for running leancad's checks locally, `gate.sh`, and its list of
   expected test failures, `known-failures.txt`; IDEiL neither builds nor ships them. The changes are

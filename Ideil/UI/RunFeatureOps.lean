@@ -750,8 +750,8 @@ private def formRefresh (s : State) : State × Array Cmd := Id.run do
                scroll := f.scroll, gen := f.gen + 1, reveal := false } }, #[.redraw])
 
 /-- `s` with the bodies and the splits offered in the open form that are those of the feature chosen
-in it: of the part that a split parts, not of what the split makes of it. No bodies are offered while
-they are not known. -/
+in it: of the part that a split parts, not of what the split makes of it. No bodies are offered
+while they are not known. -/
 private def formOffers (s : State) : State := Id.run do
   let some f := s.form? | return s
   let asks (d : Form.Field) : Bool := d.id == "makers" || d.kind matches .pick .body _ _ _
