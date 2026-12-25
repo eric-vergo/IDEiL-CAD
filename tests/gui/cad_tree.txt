@@ -71,14 +71,12 @@ key Left
 key Up
 key Left
 expect cadrows !~ two (open)
-mouse press @ribbon.cadLeanText
-mouse release @ribbon.cadLeanText
+menu View CAD: Lean Text
 expect cadlayout ~ leantext=true
 expect cadrows = 
 wait 800
 shot cad_tree_lean_text.png
-mouse press @ribbon.cadLeanText
-mouse release @ribbon.cadLeanText
+menu View CAD: Lean Text
 expect cadrows ~ base
 # a narrow window
 resize 900 700 pt

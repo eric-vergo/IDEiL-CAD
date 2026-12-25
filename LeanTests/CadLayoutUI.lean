@@ -169,6 +169,12 @@ def ribbon (check : Check) : IO Unit := do
     (!rest.isEmpty && shown.size + rest.size ==
         (Ribbon.buttons narrow).size + 1 + Ribbon.moreCommands.size &&
       shown.all fun (_, b) => b.x + b.w ≤ 820) s!"{shown.size} {rest.size}"
+  let names := shown.map (·.1.command)
+  check "ribbon: the exports and undo stay the longest, the approximate features go first"
+    ((Ribbon.Group.commands .file).all names.contains &&
+      !names.any (Ribbon.rank · == 3) && shown.all fun (b, _) =>
+        b.first == (b.command == .cadRibbonMore || Ribbon.Group.all.any fun g =>
+          (g.commands.filter names.contains)[0]? == some b.command)) s!"{repr names}"
   check "ribbon: a press on the overflow button is its command"
     (pressed? narrow "ribbon.cadRibbonMore" == some .cadRibbonMore) ""
   let open_ := run1 narrow .cadRibbonMore

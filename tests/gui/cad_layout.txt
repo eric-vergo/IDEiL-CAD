@@ -29,34 +29,32 @@ move 5 5
 wait 1500
 shot cad_layout_on.png
 # an entry of the ribbon
-move @ribbon.cadTop
+move @ribbon.cadJoin
 wait 1200
 shot cad_layout_tip.png
-mouse press @ribbon.cadTop
-mouse release @ribbon.cadTop
+mouse press @corner.cadTop
+mouse release @corner.cadTop
 wait 1000
 shot cad_layout_top.png
 # an entry that needs something says it
-mouse press @ribbon.cadSketchMode
-mouse release @ribbon.cadSketchMode
+mouse press @ribbon.cadRibbonMore
+mouse release @ribbon.cadRibbonMore
+wait 400
+mouse click @menu.item:Sketch_Mode
 expect message ~ Sketch Mode needs a sketch in the part
 # the infoview
-mouse press @ribbon.toggleInfoview
-mouse release @ribbon.toggleInfoview
+menu View Toggle Infoview
 expect infoview = true
 move 5 5
 wait 1000
 shot cad_layout_infoview.png
-mouse press @ribbon.toggleInfoview
-mouse release @ribbon.toggleInfoview
+menu View Toggle Infoview
 expect infoview = false
-mouse press @ribbon.cadLeanText
-mouse release @ribbon.cadLeanText
+menu View CAD: Lean Text
 expect cadlayout ~ leantext=true
 wait 1000
 shot cad_layout_lean_text.png
-mouse press @ribbon.cadLeanText
-mouse release @ribbon.cadLeanText
+menu View CAD: Lean Text
 expect cadlayout ~ text=427 leantext=false
 # another text brings its own picture
 key C-2

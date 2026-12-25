@@ -57,7 +57,7 @@ def name : Group → String
   | .file => "File"
 
 /-- The operations of the group `g` of the table, as commands. -/
-private def operations (g : Core.Cad.OpGroup) : Array Command :=
+def operations (g : Core.Cad.OpGroup) : Array Command :=
   (Core.Cad.Ops.table.filter (·.group == g)).map fun o => .cadOperation o.id
 
 /-- The commands of the group, in their order. The tools of a sketch are not among them: they stand
@@ -65,13 +65,22 @@ over the sketch (`Ideil.UI.SketchBar`), with the constraints that fit what is se
 def commands : Group → Array Command
   | .sketch => operations .sketch ++ #[.cadSketchMode]
   | .solids => operations .solids
-  | .features => #["hole", "round", "chamfer", "shell", "draft", "split", "thread", "loft"].map
-      .cadOperation ++ #[.cadLoftKind]
+  | .features => #["hole", "round", "chamfer", "shell", "draft", "split"].map .cadOperation ++
+      operations .surface ++ #[.cadLoftKind]
   | .bodies => operations .combine ++ operations .copies
   | .view => #[.cadFit, .cadIso, .cadFront, .cadTop, .cadRight, .toggleInfoview, .cadLeanText]
   | .file => #[.cadNewPart, .cadExportStep, .cadExportPrint, .undo, .redo]
 
 end Group
+
+/-- When the entry of `c` goes into the overflow menu, in a band without room for all: the higher
+the number, the earlier. The features whose shapes are approximate go first, then the views, most of
+which the picture has in its corner, and the group of the file, with the exports and undo, goes
+last. -/
+def rank (c : Command) : Nat :=
+  if (Group.commands .file).contains c then 0
+  else if (Group.commands .view).contains c || c == .cadSketchMode then 2
+  else if c == .cadLoftKind || (Group.operations .surface).contains c then 3 else 1
 
 /-- What the overflow menu always has: the views and the tools of the picture that have no place in
 the band. -/
