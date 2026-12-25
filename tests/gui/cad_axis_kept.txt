@@ -1,0 +1,23 @@
+# The form of a feature round an axis that the file defines as `Z` (tests/gui/app-flows.sh flow cad-kept), the engine on:
+# only the count changes, and the axis stays that of the file.
+resize 1440 900 pt
+wait 800
+menu View CAD Layout
+expect 120000 cadparts ~ holes=built
+expect 60000 cad ~ stale=false
+mouse click @row:holes 2
+expect 60000 targets ~ form.field:count
+wait 500
+shot cad_axis_kept_form.png
+mouse click @form.field:count
+key C-a
+type 4
+wait 1500
+key Enter
+expect 60000 targets !~ form.close
+expect 120000 cad ~ stale=false
+expect cadrows !~ refused
+key C-s
+wait 1500
+shot cad_axis_kept.png
+quit
