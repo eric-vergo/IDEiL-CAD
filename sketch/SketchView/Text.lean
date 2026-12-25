@@ -31,6 +31,8 @@ structure Judged where
   exact : Except Refusal Solution
   /-- What `unmet` says of it. -/
   unmet : List Nat := []
+  /-- True when its places pick a side that the constraints leave open (`Sketch.sided`). -/
+  sides : Bool := false
 
 /-- The constraints that the nearest position found breaks, when the search in floating point finds
 none where all hold and the construction steps say only that the sketch is free. Empty otherwise.
@@ -41,13 +43,15 @@ def unmet (st : Status) (d : Numeric.Drawing) : List Nat :=
 
 /-- The states and the exact solution of `s`. -/
 def judge (s : Sketch) : Judged :=
-  let status := s.status
+  let sided := s.sided
+  let status := sided.status
   let exact := Numeric.release s
   let broken := if exact.toOption.isSome then [] else
     match Numeric.drawing s with
     | .ok d => unmet status d
     | .error _ => []
-  { sketch := s, status, exact, unmet := broken }
+  { sketch := s, status, exact, unmet := broken
+    sides := sided.choices.length > s.choices.length }
 
 /-- What is said of the constraints `ks`, which `unmet` gives for `s`. -/
 def unmetText (s : Sketch) (ks : List Nat) : String :=
@@ -85,7 +89,9 @@ def summary (j : Judged) : String × Bool :=
     (s!"Sketch in conflict: {count conflicts "constraint does" "constraints do"} not agree with \
       the others{about}.{left}{again} {reason}.", true)
   else match st.refusal?, j.exact with
-    | none, .ok _ => (s!"Sketch solved: {size}, nothing left free. The values are exact.", false)
+    | none, .ok _ => (s!"Sketch solved: {size}, nothing left free. The values are exact.\
+        {if j.sides then " Where the constraints allow more than one side, the places say which."
+          else ""}", false)
     | none, .error r => (s!"Sketch not solved: {r.message}.", true)
     | some { kind := .underDetermined, .. }, .ok _ =>
       (s!"Sketch free: {freedom} left ({named j .free}); {size}.{again} Its places give one exact \

@@ -121,8 +121,9 @@ def Refusal.toKernel (r : Refusal) : LeanKernel.Refusal where
 def toRes {α : Type} (r : Except Refusal α) : Res α := r.mapError (·.toKernel)
 
 /-- The solution that a feature takes of a sketch, with what its reader should know: that the sketch
-has freedom left and its places are taken. -/
+has freedom left and its places are taken. A place that only picks a side is no such freedom. -/
 def drawn (s : Sketch) : Res (Solution × List String) :=
+  let s := s.sided
   match s.solve with
   | .ok sol => .ok (sol, [])
   | .error r => match r.kind with

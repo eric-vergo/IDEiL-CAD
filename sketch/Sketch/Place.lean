@@ -27,9 +27,14 @@ the say over a later one. A place whose use leads to no solution is put off unti
 and at most `Sketch.Place.maxTries` uses are tried. No floating-point number takes part. The
 values are given only when `Sketch.check` accepts them for the sketch.
 
+A place also says which side is meant. Where a step finds several positions for a point and the
+choices do not pick one, the position nearest to the place of the point is taken: two edges of a
+rectangle, each at a distance from the origin, stay on the sides where they were drawn.
+
 ## Main definitions
 
 * `Sketch.Place.nearest`: the points of a locus nearest to a place.
+* `Sketch.sided`: the sketch with the choices that its places make.
 * `Sketch.settle`: the solution that the places name.
 -/
 
@@ -175,11 +180,72 @@ def search (cx : Plan.Ctx) (b : Budget) (places : List (Nat × P2)) :
         | some f' => search cx b places fuel (tries - 1) f'
         | none => (none, tries - 1)
 
+/-- Choices about the point `p` and points placed before it, of `refs` first, that hold for the
+position `x` and together for none of `others`; as many as are found, each of which rules one out. -/
+def telling (s : Sketch) (v : Values) (p : Nat) (refs : List Nat) (x : P2) (others : List P2) :
+    List Choice :=
+  let placed := (List.range s.entities.length).filter fun i => i != p && (v.point? i).isSome
+  let refs := (refs ++ placed).eraseDups.take 12
+  let tries := refs.flatMap (fun r => [Choice.east p r, .west p r, .north p r, .south p r]) ++
+    refs.flatMap fun a => refs.filterMap fun b => if a == b then none else some (Choice.left p a b)
+  let holds := fun (c : Choice) (y : P2) => (c.sign (v.place p y)).any (· > 0)
+  (tries.foldl (init := ([], others)) fun (out, left) c =>
+    if left.isEmpty || !holds c x || left.all (holds c) then (out, left)
+    else (out ++ [c], left.filter (holds c))).1
+
+/-- The choices that pick, among the positions which the step `e` finds for its point after `f`, the
+one nearest to the place of that point. None for another step, or without a place. -/
+def sides (s : Sketch) (b : Budget) (f : Found) : Step → List Choice
+  | .meet p l m uses ds alts =>
+    let v := f.values
+    let more := ds.flatMap fun j => (s.choices[j]?.map (·.numbers v)).getD []
+    let found := match Solve.meetPair s b v p l m more uses with
+      | .ok (some cands, refs) => some (cands, refs)
+      | .ok (none, _) => match Solve.meetAlts s b v p more alts with
+        | .ok (some (cands, refs, _)) => some (cands, refs)
+        | _ => none
+      | .error _ => none
+    match found, s.places.find? (·.1 == p) with
+    | some (cands, refs), some (_, x) =>
+      let chosen := ds.filterMap fun j => s.choices[j]?
+      let ok := cands.filter fun c => chosen.all fun ch => ((ch.sign (v.place p c)).getD 0) > 0
+      match ok with
+      | first :: rest =>
+        let best := rest.foldl (init := first) fun a c =>
+          if (norm2 (sub x c) - norm2 (sub x a)).sign < 0 then c else a
+        telling s v p refs best (ok.filter fun c => !same c best)
+      | [] => []
+    | _, _ => []
+  | _ => []
+
+/-- The sketch `s` with the choices of `sides` for each step that finds several positions, at most
+`fuel` of them. -/
+def withSides (b : Budget) : Nat → Sketch → Sketch
+  | 0, s => s
+  | fuel + 1, s =>
+    let cx := Plan.Ctx.of s
+    match advance cx b (2 * cx.ents.size + 1) (Found.start cx) with
+    | (f, some (e, { kind := .ambiguous, .. })) =>
+      match sides s b f e with
+      | [] => s
+      | cs => withSides b fuel { s with choices := s.choices ++ cs }
+    | _ => s
+
 end Place
+
+/-- The sketch with the choices that its places make: where the constraints leave a point several
+positions and the choices written do not pick one, the choices that hold only for the position
+nearest to its place. Every other sketch stays as it is. The constraints are those of `s`, so what
+solves the new sketch solves `s`. -/
+def sided (s : Sketch) (b : Budget := {}) : Sketch :=
+  match s.solve b with
+  | .error { kind := .ambiguous, .. } => Place.withSides b (s.places.length + 1) s
+  | _ => s
 
 open Place in
 /-- The solution of a sketch that its places name. A sketch that the constraints and choices fix has
-the solution of `Sketch.solve`, whatever its places are. In a sketch with freedom left each point
+the solution of `Sketch.solve`, whatever its places are. Where they leave a point several positions,
+its place picks the nearest (`Sketch.sided`). In a sketch with freedom left each point
 goes to its place as far as the constraints leave it free, in the order the places are written. The
 values are exact, and `Sketch.check` accepts them. They are one solution of many.
 
@@ -188,6 +254,7 @@ that is still free has no place, and when no use of the places leads to a soluti
 says which. The budget is the default one, as for `Sketch.check`. -/
 def settle (s : Sketch) : Except Refusal Solution :=
   let b : Budget := {}
+  let s := s.sided b
   match s.solve b with
   | .ok sol => .ok sol
   | .error r =>
