@@ -73,6 +73,14 @@ def commands : Group → Array Command
 
 end Group
 
+/-- The name under the icon of `c` in the band: that of the rings, or a shorter one where that is so
+wide that an ordinary window would lose other entries for it. The overflow menu and the tooltip have
+the whole name. -/
+def label (c : Command) : String :=
+  if c == .cadExportPrint then "3D Print"
+  else if c == .cadOperation "setback" then "Set Back"
+  else (RingSets.face c).2
+
 /-- When the entry of `c` goes into the overflow menu, in a band without room for all: the higher
 the number, the earlier. The features whose shapes are approximate go first, then the views, most of
 which the picture has in its corner, and the ring, which a sketch gives too. The group of the file,

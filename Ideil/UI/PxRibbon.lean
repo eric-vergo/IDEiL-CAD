@@ -77,7 +77,7 @@ def places (m : UiMetrics) (r : PxRect) (bs : Array Ribbon.Button) :
     let mut out := #[]
     for h : i in [0:bs.size] do
       if bs[i].first && i > 0 then x := x + gapW
-      let w := widthOf m (RingSets.face bs[i].command).2
+      let w := widthOf m (Ribbon.label bs[i].command)
       out := out.push (bs[i], ⟨x, y, w, entryH⟩)
       x := x + w
     return (out, x)
@@ -130,7 +130,8 @@ def entryOps (s : State) (b : Ribbon.Button) (bx : PxRect) : Array ChromeOp := I
   let m := s.uiMetrics
   let c := PxRing.inks s.theme
   let fg := s.theme.editor.fg
-  let (icon, name) := RingSets.face b.command
+  let icon := (RingSets.face b.command).1
+  let name := Ribbon.label b.command
   let mut out : Array ChromeOp := #[]
   let over := s.overlay.isNone && s.hoverPt.any fun (x, y) => bx.contains x y
   if b.on then out := out.push (.rect bx.x bx.y bx.w bx.h c.mark VsM.radiusSmall)
