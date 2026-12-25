@@ -27,8 +27,8 @@ mouse click @sketch.origin by 144 0
 expect 60000 cad ~ stale=false
 mouse click @sketch.cadSketchSelect
 mouse click @sketch.cadDrawRun
-mouse click @sketch.origin by 0 72
-mouse click @sketch.origin by 0 -72
+mouse click @sketch.origin by 0 108
+mouse click @sketch.origin by 0 -45
 key Esc
 expect 60000 cad ~ stale=false
 mouse click @sketch.cadSketchSelect
