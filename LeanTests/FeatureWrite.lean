@@ -460,8 +460,8 @@ def run (check : Check) : IO Unit := do
   refused "hole" #[("d", .text "-2")] "d"
   refused "setback" #[("t", .text "0")] "t"
   refused "setback" #[("makers", .names #[])] "makers"
-  for (n, want) in [("0.1", "Gap: 0.2."), ("1/3", "Gap: 2/3."), ("-1", ""), ("w / 2", "Gap: twice this."),
-      ("", "")] do
+  for (n, want) in [("0.1", "Gap: 0.2."), ("1/3", "Gap: 2/3."), ("-1", ""),
+      ("w / 2", "Gap: twice this."), ("", "")] do
     let got := UI.Form.twiceText "Gap" n
     check s!"features: twice {n} in words" (got == want) got
   for (field, v) in [("count", Value.text "2.5"), ("count", .text "0"), ("count", .text "201"),

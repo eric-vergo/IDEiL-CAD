@@ -162,8 +162,9 @@ def headerOps (s : State) (v : RowView) (w h : Nat) : Array ChromeOp := Id.run d
   -- from the right end: the state word, then the marks
   let mut right := w - min w 12
   if !hd.state.isEmpty then
-    -- The name has its room first, up to half of the row: "approximate" loses what stands in brackets
-    -- after it. Any other label could say more without its end, so there the other words give way.
+    -- The name has its room first, up to half of the row: "approximate" loses what stands in
+    -- brackets after it. Any other label could say more without its end, so there the other words
+    -- give way.
     let counts := [v.warnings, v.errors].foldl (init := 0) fun n k =>
       if k > 0 then n + 25 + m.widthPt 12 400 (toString k) else n
     let taken := x + min (m.widthPt 13 600 hd.name) (w / 2) + 10 + counts + markSize + 26
