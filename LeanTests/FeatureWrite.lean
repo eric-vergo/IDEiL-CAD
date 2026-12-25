@@ -46,6 +46,36 @@ def make (id : String) (vs : Array (String × Value) := #[]) : IO Make := do
   | .ok m => return m
   | .error e => throw (IO.userError s!"{id}: {e}")
 
+/-- `vs` with the value `v` of the field `id`. -/
+def set (vs : Array (String × Value)) (id : String) (v : Value) : Array (String × Value) :=
+  (vs.filter (·.1 != id)).push (id, v)
+
+/-- The form of `o` as a user fills it in: its defaults, with something picked where it has none. -/
+def filled (o : Op) : Array (String × Value) := o.fields.filterMap fun f =>
+  (f.default?.orElse fun _ => match f.kind with
+    | .feature _ => some (.names #[if f.id == "input" then "base" else "drilled"])
+    | .body _ => some (.names #["top.inside", "top.outside"])
+    | .edges => some (.text "[.edge \"base.top\" \"base.left\"]")
+    | .faces => some (.text "[.face \"base.top\"]")
+    | .sketch => some (.text "plan")
+    | .texts => some (.text "3, 2-2")
+    | _ => none).map (f.id, ·)
+
+/-- The form of `o` with every choice, with the boxes ticked and not, with a face as a plane, and
+without each field that can stay empty. -/
+def variants (o : Op) : Array (Array (String × Value)) := Id.run do
+  let mut out := #[filled o]
+  for f in o.fields do
+    match f.kind with
+    | .choice os => for c in os do out := out ++ out.map (set · f.id (.chosen c.id))
+    | .check =>
+      out := out ++ #[true, false].flatMap fun on => out.map (set · f.id (.flag on))
+    | .plane =>
+      out := out ++ out.map (set · f.id (.text "← (← slab).faceFrame (.face \"slab.top\")"))
+    | _ => if f.check == .optional then
+        if let some vs := out[0]? then out := out.push (vs.filter (·.1 != f.id))
+  return out
+
 /-- The commands of `text` after the header `env`; `#cad` evaluates nothing, as in the CAD
 worker. -/
 def read (env : Environment) (text : String) : IO Elab.Command.State := do
@@ -163,8 +193,10 @@ def failures (env : Environment) : IO (Array String) := do
     ask (.delete "block1" false)
     rest
     check "deleted again, the text is the one before" ((← text) == before)
-  -- every operation of the table writes text that Lean accepts
-  for op in Ops.table do
+  -- every operation of the table whose function is there writes text that Lean accepts
+  let known := Ops.table.filter fun op => op.decl.isEmpty || env.contains op.decl.toName
+  if known.size < 9 then out.modify (·.push "the operations on solids are not there")
+  for op in known do
     inView env part do
       let picks := #[("input", Value.names #["base"]), ("other", .names #["drilled"])]
       ask (.insert (← make op.id picks) "" "" .none)
@@ -223,6 +255,56 @@ def run (check : Check) : IO Unit := do
       (op.args.all fun a => fields.contains a.field) ""
     check s!"features: {op.id}: the choice that shows a field is a field"
       (op.fields.all fun f => f.when?.all fun (o, _) => fields.contains o) ""
+  -- what the forms write is read back as it was
+  let number (t : String) : Bool := (plainNumber? t).isSome
+  let texts (m : Make) : Array (String × String) :=
+    m.args.map fun a => (a.param, if a.dflt then "" else a.text)
+  for op in Ops.table do
+    for vs in variants op do
+      let m ← make op.id vs
+      match op.read (texts m) number with
+      | .error e => check s!"features: {op.id} is read back" false s!"{e}: {texts m}"
+      | .ok (ws, terms) =>
+        let rest := vs.filter fun (id, _) => !ws.any (·.1 == id) &&
+          ["input", "other", "sketch", "result", "bodies"].contains id
+        let again := op.make (ws ++ rest)
+        check s!"features: {op.id} is read back" (terms.isEmpty &&
+          (again.toOption.map texts) == some (texts m)) s!"{texts m}: {repr ws}"
+  let written (id : String) (vs : Array (String × Value)) (param : String) : IO String := do
+    let some op := Ops.find? id | throw (IO.userError id)
+    let m ← make id (vs.foldl (fun out (k, v) => set out k v) (filled op))
+    return ((m.args.find? (·.param == param)).map (·.text)).getD "none"
+  let reads (id : String) (args : Array (String × String)) : String :=
+    match Ops.find? id with
+    | none => "no operation"
+    | some op => match op.read args number with
+      | .ok (vs, terms) => s!"{(vs.find? (·.1 == "how")).map (repr ·.2)} {terms}"
+      | .error e => e
+  for (id, vs, param, want) in [
+      ("chamfer", #[("how", .chosen "two"), ("e", .text "W / 2")], "b", ".two 1 (W / 2)"),
+      ("chamfer", #[("how", .chosen "angle")], "b", ".angled 1 (.ofDegrees 45)"),
+      ("draft", #[("a", .text "-5")], "a", ".ofDegrees (-5)"),
+      ("split", #[("by", .chosen "plane")], "tool", "Cutter.plane (vec 0 0 0) (vec 0 0 1)"),
+      ("split", #[("by", .chosen "turned"), ("plane", .text "XZ")], "tool",
+        "(← plan.revolveCutter .y (plane := .xz))"),
+      ("cutAlong", #[("without", .text " 3 ,2-2,")], "without", "[\"3\", \"2-2\"]"),
+      ("cutAround", #[("axis", .text "X")], "axis", ".x"),
+      ("bodiesAlong", #[("only", .names #["a.\"b"])], "only", "[\"a.\\\"b\"]")] do
+    let got ← written id vs param
+    check s!"features: {id} writes {param}" (got == want) s!"{got}"
+  let edges := ("edges", "[.edge \"a.b\" \"a.c\"]")
+  let two := reads "chamfer" #[edges, ("b", ".two 1 1"), ("first", "[.face \"a.b\"]")]
+  check "features: even sizes with a first face are two sizes" (has two "two") two
+  let own := reads "chamfer" #[edges, ("b", "slant")]
+  check "features: a value of its own has no form" (has own "has no form: size") own
+  for (field, v) in [("count", Value.text "2.5"), ("count", .text "0"),
+      ("tool", .names #["base"])] do
+    let some op := Ops.find? "cutAlong" | throw (IO.userError "cutAlong")
+    check s!"features: {field} {repr v} is refused"
+      ((op.refusals (set (filled op) field v)).any (·.1 == field)) ""
+  let some round := Ops.find? "round" | throw (IO.userError "round")
+  check "features: a round without an edge is refused"
+    ((round.refusals (set (filled round) "edges" (.text "[]"))).any (·.1 == "edges")) ""
   let lines := #["def é := 1", "x"]
   let bad (what : String) (es : Array SourceEdit) : IO Unit :=
     check s!"features: edits are refused: {what}" (editsRefusal? lines es).isSome ""
