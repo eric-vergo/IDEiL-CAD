@@ -1561,23 +1561,23 @@ def meansTheSame (es : Array Ed) (aim : Aim) (patience : Nat := proofPatience) :
   let first := (f.cmds.findIdx? (·.stop ≥ e0.start)).getD f.cmds.size
   let (st0, root) ← stateBefore first
   -- the constants of the file from there on, each with the definition of the text that it is of
-  let mut owners : Std.HashSet Name := {}
-  for c in f.cmds[first:] do for (d, _, _) in c.decls do owners := owners.insert d
-  let rec owner? : Name → Option Name
+  let mut declared : Std.HashSet Name := {}
+  for c in f.cmds[first:] do for (d, _, _) in c.decls do declared := declared.insert d
+  let rec within? : Name → Option Name
     | .anonymous => none
-    | m@(.str p _) | m@(.num p _) => if owners.contains m then some m else owner? p
+    | m@(.str p _) | m@(.num p _) => if declared.contains m then some m else within? p
   let mut consts : Array ConstantInfo := #[]
   let mut users : Std.HashSet Name := {}
   for (c, info) in f.env.constants.map₂.toList do
-    -- (in a trial beside the file only what has an owner can be told from the rest)
-    if if root.isAnonymous then st0.env.contains c else (owner? c).isNone then continue
+    -- (in a trial beside the file only what comes from the file can be told from the rest)
+    if if root.isAnonymous then st0.env.contains c else (within? c).isNone then continue
     consts := consts.push info
-    if let some o := owner? c then
+    if let some o := within? c then
       let used := info.type.getUsedConstants ++
         ((info.value? (allowOpaque := true)).elim #[] (·.getUsedConstants))
       if !n.isAnonymous && used.any (n.isPrefixOf ·) then users := users.insert o
   let there (m : Name) : Name :=
-    if root.isAnonymous || (owner? m).isNone then m else root ++ m
+    if root.isAnonymous || (within? m).isNone then m else root ++ m
   -- the file after the edits, from there on
   let mut st := st0
   let input := mkInputContext new "<part>"
@@ -1680,7 +1680,7 @@ def meansTheSame (es : Array Ed) (aim : Aim) (patience : Nat := proofPatience) :
   let mut expected : Std.HashSet Name := {}
   for info in consts do
     let c := info.name
-    let o := owner? c
+    let o := within? c
     if isOwn f.env c then continue
     let c' := rule.name c
     expected := expected.insert c'
@@ -1750,7 +1750,7 @@ def meansTheSame (es : Array Ed) (aim : Aim) (patience : Nat := proofPatience) :
   for (c, _) in env.constants.map₂.toList do
     let old := if root.isAnonymous then c else c.replacePrefix root .anonymous
     if (if root.isAnonymous then st0.env.contains c else !root.isPrefixOf c) || isOwn env c ||
-        expected.contains c || (owner? old).any kept.contains then continue
+        expected.contains c || (within? old).any kept.contains then continue
     throw s!"after this change there would be a definition {c} more, so nothing is written"
   return if untried.isEmpty then "" else
     s!"The proof of {listed untried} was not tried with the new name"
