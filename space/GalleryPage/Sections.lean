@@ -402,8 +402,9 @@ def sections : Array Section := #[
           together exactly the solid of the start. No two have a common inner point. The sum of \
           their volumes is the volume of the solid."
         beyond := "It does not say that the kernel accepts a split. There is no other operation \
-          between the splits. Some of the bodies can be empty. The statement asks for cutters that meet a condition, `Cutter.Tame`. That planes \
-          and these profiles meet it is proved by other theorems of leancad." }] },
+          between the splits. Some of the bodies can be empty. The statement asks for cutters that \
+          meet a condition, `Cutter.Tame`. That planes and these profiles meet it is proved by \
+          other theorems of leancad." }] },
   { title := "The General Theorems About Shapes"
     text := #["The theorems of this group and of the two groups that follow are about all parts of \
         a kind. A part of your own can use them. *A number of the kernel* is a number that the \

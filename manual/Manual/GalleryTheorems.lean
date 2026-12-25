@@ -1140,9 +1140,10 @@ and split it as often as you like, by planes, or by profiles of lines and circul
 revolved or extruded. The bodies are together exactly the solid of the start. No two have a
 common inner point. The sum of their volumes is the volume of the solid.
 
-*Limits:* There is no other operation between the splits. Some of the bodies can be empty. The
-statement asks for cutters that meet a condition, `Cutter.Tame`. That planes and these profiles
-meet it is proved by other theorems of leancad.
+*Limits:* It does not say that the kernel accepts a split. There is no other operation between
+the splits. Some of the bodies can be empty. The statement asks for cutters that meet a
+condition, `Cutter.Tame`. That planes and these profiles meet it is proved by other theorems of
+leancad.
 
 ```
 ∀ (s : LeanKernel.Solid) (b : LeanKernel.Bodies),
