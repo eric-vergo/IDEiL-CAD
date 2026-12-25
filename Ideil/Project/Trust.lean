@@ -494,25 +494,31 @@ The record is for a Lean file in these two cases:
 
 The new text has its record before the write, and the old one loses its record after it. When
 nothing was written, or the file is at another place than before, the new record goes again. An
-error of the record never stops the save: IDEiL asks about the file then. -/
+error of the record never stops the save: IDEiL asks about the file then.
+
+The value has the answer of `write`, and true when the text that was written counts as an own one. A
+tab whose save gives false has a text of somebody else, or can bring one back with Undo and Redo, so
+its origin gets no digest (`Ideil.Core.TextOrigin.digest`). -/
 def writingOwn {ε α : Type} (path : System.FilePath) (text : String)
     (origin? : Option Ideil.Core.TextOrigin) (fresh : Bool) (write : IO (Except ε α)) :
-    IO (Except ε α) := do
+    IO (Except ε (α × Bool)) := do
   let started ← (try start catch _ => pure none)
-  let finish (ok : Bool) : IO Unit := do
-    let some (r, had) := started | return
+  let finish (ok : Bool) : IO Bool := do
+    let some (r, had) := started | return false
     try
       if ok && (← canonical (← absolutize path)) == r.path then
         if ← editOwn (OwnFiles.only · r) then noteOwn r
         if fresh then discard <| forgetNamed r.path
-      else unless had do discard <| editOwn (OwnFiles.drop · r)
-    catch _ => pure ()
+        return true
+      unless had do discard <| editOwn (OwnFiles.drop · r)
+      return false
+    catch _ => return false
   try
     let answer ← write
-    finish answer.isOk
-    return answer
+    let own ← finish answer.isOk
+    return answer.map (·, own)
   catch e =>
-    finish false
+    discard <| finish false
     throw e
 where
   /-- The new record, and if it was there before. The value is `none` for a file without one. -/

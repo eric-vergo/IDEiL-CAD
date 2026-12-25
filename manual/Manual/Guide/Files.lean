@@ -141,6 +141,8 @@ a Lean file beside it. {cmd}[Workspace: Manage Trust…] takes the trust back.
   folder yourself.
 * A recovery copy keeps where its text came from. If the text came from another program, it does not
   run without the question, also when your own file is on the disk again.
+* A tab that had a text of another program keeps the question, also after you changed that text and
+  saved it, because Undo can bring it back. The question goes when you trust the file.
 
 A symbolic link in the path of an open file can get another target. If IDEiL has no trust for the
 new place, Lean stops for the file and a banner names the place. No dialog opens while you type.

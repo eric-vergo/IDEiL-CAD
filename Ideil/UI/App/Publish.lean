@@ -26,13 +26,18 @@ inductive Publication where
   /-- Nothing was acknowledged. -/
   | failed (d : EditorDoc) (error : IO.Error)
 
-private def published (d : EditorDoc) (t : SavedTab) (id : FileId) : IO Publication := do
+/-- The tab `d` after its text was written. Its origin has the digest of that text only when the
+save counted as one of an own text (`own`, `Project.Trust.writingOwn`): the undo history stays, and
+can hold a text of somebody else that was there before. -/
+private def published (d : EditorDoc) (t : SavedTab) (id : FileId) (own : Bool) :
+    IO Publication := do
   let saved := t.file.saved
   -- the user put the text at this place: workspace trust asks about it from now on
   let place ← placeOfSaved d.doc.path id
-  let readAt := some (originOf place saved.baseline.text.toUTF8)
+  let readAt : Ideil.Core.TextOrigin :=
+    if own then originOf place saved.baseline.text.toUTF8 else { place }
   let doc := { d.doc.withFile id with
-    existed := true, readAt, savedFinalNewline := saved.layout.finalNewline,
+    existed := true, readAt := some readAt, savedFinalNewline := saved.layout.finalNewline,
     savedCrlf := saved.layout.crlf, leanDiffers := !saved.baseline.inputAgrees t.file.current }
   return .saved (installTab { d with
     doc, overwriteArmed := false, conflictFound := none,
@@ -61,7 +66,7 @@ def publish (d : EditorDoc) (recorded : Recorded := d.doc.recorded) (fresh : Boo
         let write := d.doc.savePending pending key pending.serial recorded
         let text := request.image.baseline.text
         match ← Project.Trust.writingOwn d.doc.path text d.doc.readAt fresh write with
-        | .ok id => return ← published d (finish true) id
+        | .ok (id, own) => return ← published d (finish true) id own
         | .error found => return .conflict (d.installTab (finish false)) found
       catch e => return .failed (d.installTab (finish false)) e
     let .ok image := FileImage.prepare x | return .failed d invalid
@@ -69,9 +74,9 @@ def publish (d : EditorDoc) (recorded : Recorded := d.doc.recorded) (fresh : Boo
       let write := d.doc.saveImage key image recorded
       match ← Project.Trust.writingOwn d.doc.path image.baseline.text d.doc.readAt fresh write with
       | .error found => return .conflict d found
-      | .ok id =>
+      | .ok (id, own) =>
         let t := SavedTab.load key image.baseline.text x.finalNewline
-        return ← published d (t.step (.replace d.buf x.finalNewline x.crlf x.separators)) id
+        return ← published d (t.step (.replace d.buf x.finalNewline x.crlf x.separators)) id own
     catch e => return .failed d e
 
 end Ideil.UI.EditorDoc

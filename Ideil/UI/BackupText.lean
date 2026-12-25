@@ -375,14 +375,16 @@ def headerRoot (raw : ByteArray) : Except String String := do
 earlier IDEiL names no place. The file of its path was then read or saved with the modification time
 `b.mtime`. When the file has that time now (`mtime?`), the place is that of the file now (`at?`),
 without its digest. Else nobody can tell the place, and it is
-`/`, which workspace trust refuses. A copy with no place and no file is of a text that no file
-gave. -/
+`/`, which workspace trust refuses. A copy with no place and no modification time is of a text that
+no file gave. When its path has a file now (`at?`), the text has the place of that file, without its
+digest. -/
 def readAt? (b : Backup) (mtime? : Option (Nat × Nat)) (at? : Option Ideil.Core.TextOrigin) :
     Option Ideil.Core.TextOrigin :=
   match b.place with
   | some p => some { place := p, digest := b.digest }
-  | none => if b.kind != .file || b.mtime.isNone then none
-    else if b.mtime == mtime? then at?.map ({ place := ·.place }) else some { place := "/" }
+  | none => if b.kind != .file then none
+    else if b.mtime.isNone || b.mtime == mtime? then at?.map ({ place := ·.place })
+    else some { place := "/" }
 
 /-- `decode` of the bytes of a string. -/
 def ofText (t : String) : Except String Backup := decode t.toUTF8
