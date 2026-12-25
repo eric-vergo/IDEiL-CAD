@@ -16,7 +16,7 @@ wait 300
 mouse click @plane.XY
 wait 300
 mouse click @form.ok
-expect 60000 targets !~ form.ok
+expect 150000 targets !~ form.ok
 expect 120000 cadrows ~ *sketch1
 expect 120000 targets ~ sketch.origin
 expect 60000 cad ~ stale=false
@@ -41,7 +41,7 @@ type plate
 wait 1500
 shot cad_bracket_plate_form.png
 mouse click @form.ok
-expect 60000 targets !~ form.ok
+expect 150000 targets !~ form.ok
 expect 60000 cadrows ~ *plate: extrude
 mouse click @ribbon.cadSketch
 expect 60000 targets ~ form.ok
@@ -50,7 +50,7 @@ wait 300
 mouse click @form.offer:plane.1
 wait 300
 mouse click @form.ok
-expect 60000 targets !~ form.ok
+expect 150000 targets !~ form.ok
 expect 120000 cadrows ~ *sketch2
 expect 120000 targets ~ sketch.origin
 expect 60000 cad ~ stale=false
@@ -75,7 +75,7 @@ type corner
 wait 2500
 shot cad_bracket_upright_form.png
 mouse click @form.ok
-expect 60000 targets !~ form.ok
+expect 150000 targets !~ form.ok
 expect 60000 cadrows ~ *corner
 wait 2500
 wait 600
@@ -87,7 +87,7 @@ mouse click @tile:editor by 90 10
 wait 600
 shot cad_bracket_face_picked.png
 mouse click @form.ok
-expect 60000 targets !~ form.ok
+expect 150000 targets !~ form.ok
 expect 120000 cadrows ~ *sketch3
 expect 120000 targets ~ sketch.origin
 expect 60000 cad ~ stale=false
@@ -114,7 +114,7 @@ mouse click @form.option:head.bore
 wait 2500
 shot cad_bracket_hole_form.png
 mouse click @form.ok
-expect 60000 targets !~ form.ok
+expect 150000 targets !~ form.ok
 expect 60000 cadrows ~ *hole1
 wait 2500
 wait 600

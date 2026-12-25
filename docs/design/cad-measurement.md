@@ -184,7 +184,7 @@ an ordinary diagnostic. Importing `Command.lean` on its own supplies no authoriz
 a private working directory. One calculation at a time can hold the process slot, and two of bounds have places of their own. The
 command checks for cancellation while waiting for the slot and while using the pipes.
 The supervising task reaps the program and joins the pipe tasks before releasing the slot.
-`MeasureMemo.lean` shares 32 MiB per import among the keys and data of ordinary evaluations,
+`MeasureMemo.lean` shares 128 MiB per import among the keys and data of ordinary evaluations,
 angle results and verified replies. Each kind has at most 64 entries. The first two kinds go in when
 their computation ends, whatever became of the command that asked. A verified reply goes in only while
 its command can show it.

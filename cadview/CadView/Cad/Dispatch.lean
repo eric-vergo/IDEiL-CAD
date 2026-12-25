@@ -1601,7 +1601,7 @@ private def reportBodies (session : Measure.Session) (env : Environment) (whole 
   let patience ← if ms == 0 then pure 0 else waits valuePatience
   let some answer ← awaitFor task patience (some session)
     | if (← session.status) == .stale then return
-      let comes ← Measure.leaveSome session [task.map (sync := true) fun _ => ()] 0
+      let comes ← Measure.leaveSome session [task.map (sync := true) fun _ => ()]
       let next := if comes then ": its bodies are still being worked out, and they appear here by \
           themselves when that has ended."
         else ", so no body is shown. Its computation cannot be stopped and goes on. To wait \
@@ -1721,7 +1721,7 @@ private def reportBodies (session : Measure.Session) (env : Environment) (whole 
   let links := linksTo env whole.expr
   let sayLinks : TermElabM Unit := do
     unless links.isEmpty do logInfoAt t (← linksText links)
-  let comes ← Measure.leaveSome session pending
+  let comes ← Measure.leaveSome session pending (soon := rows.all (·.waiting))
   let rows' := if comes then rows else rows.map ({ · with waiting := false })
   sayBodies whole rows' notes
   sayLinks

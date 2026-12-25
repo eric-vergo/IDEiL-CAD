@@ -97,6 +97,22 @@ again. -/
 @[implemented_by sameEnvUnsafe]
 opaque sameEnv (a b : Environment) : Bool
 
+-- True for metadata that holds syntax, which can hold a whole source file.
+private def holdsSyntax (md : MData) : Bool :=
+  md.entries.any fun (_, v) => match v with
+    | .ofSyntax _ => true
+    | _ => false
+
+/-- The term `e` without the metadata that holds syntax. The elaborator leaves it in the values of
+some definitions. It means nothing for what they compute, and the memo keeps no term that has it. -/
+partial def withoutSyntax (e : Expr) : Expr :=
+  let noted : Expr → Bool
+    | .mdata md _ => holdsSyntax md
+    | _ => false
+  if (e.find? noted).isNone then e else e.replace fun
+    | .mdata md b => if holdsSyntax md then some (withoutSyntax b) else none
+    | _ => none
+
 /-- The key of the memo for the term `e` whose scan is `s` in `env`, compared with the bounds at the
 depth `depth`: a result computed while a lemma was in force, or while a definition the term reaches
 had been compiled with one or with other code, is never served for a key without it, and a result
@@ -104,8 +120,11 @@ compared at one depth is never served for another. -/
 def memoKey (env : Environment) (e : Expr) (s : Scan) (depth : Nat) : MemoKey :=
   let thms := sortedNames ((foreignCsimp env).map (·.2.2) ++ s.replaced.map (·.thm))
   let rewrites := thms.map fun n =>
-    { name := n, type := ((env.find? n).map (·.type)).getD (.sort 0), value? := none }
-  { term := e, depth, deps := s.deps, rewrites, code := moduleCode env (s.deps.map (·.name)),
+    { name := n, type := ((env.find? n).map (withoutSyntax ·.type)).getD (.sort 0)
+      value? := none }
+  let deps := s.deps.map fun d =>
+    { d with type := withoutSyntax d.type, value? := d.value?.map withoutSyntax }
+  { term := withoutSyntax e, depth, deps, rewrites, code := moduleCode env (s.deps.map (·.name)),
     exportedUnder := s.exportedUnder }
 
 /-- Maximum number of results of each kind in an import. -/
@@ -113,8 +132,10 @@ def memoCap : Nat := 64
 
 namespace Measure
 
-/-- Limit for all retained data of this memo, excluding runtime overhead. -/
-def cacheLimit : Nat := 32 * 1024 * 1024
+/-- Limit for all retained data of this memo, excluding runtime overhead. The key of a part made
+from a sketch counts about 20 MiB, nearly all of it terms of the sketch library that the
+environment holds anyway, so a file with a few such commands stays below it. -/
+def cacheLimit : Nat := 128 * 1024 * 1024
 
 -- Count repeated payloads even when they share memory. Stop on terms with syntax metadata
 -- (which can hold source files), oversized trees or any unaccounted payload.
@@ -586,17 +607,22 @@ def partsTask (s : Session) (key : MemoKey) (start : CoreM (Task (Except String 
     promise.resolve answer
   return t
 
-/-- The command of `s` stops waiting for `tasks`, which go on. Its host elaborates it again when one
-of them has ended, and not sooner than after `pause` milliseconds, so that the results of many
-bodies come in a few steps. The result is false when the host does not do this. -/
-def leaveSome (s : Session) (tasks : List (Task Unit)) (pause : Nat := 1000) : BaseIO Bool := do
+/-- The command of `s` stops waiting for `tasks`, which go on. Its host elaborates it again when
+they have ended, or, where `soon`, when one has ended and the others had `pause` milliseconds more.
+A host does this a few times only, so a command with many bodies asks for it `soon` once, and then
+waits for the rest together. The result is false when the host does not do this. -/
+def leaveSome (s : Session) (tasks : List (Task Unit)) (soon : Bool := false)
+    (pause : Nat := 5000) : BaseIO Bool := do
   let some tell := s.lease.late? | return false
   match h : tasks with
   | [] => return false
   | t :: rest =>
     tell (← BaseIO.asTask (prio := .dedicated) do
-      discard <| IO.waitAny (t :: rest) (by simp)
-      IO.sleep pause.toUInt32)
+      if soon then
+        discard <| IO.waitAny (t :: rest) (by simp)
+        let stop := (← IO.monoMsNow) + pause
+        while (← IO.monoMsNow) < stop && !(← (t :: rest).allM (IO.hasFinished ·)) do IO.sleep 50
+      else for u in t :: rest do discard <| IO.wait u)
     return true
 
 /-! ### Lean's check of a recipe that outlasts its command

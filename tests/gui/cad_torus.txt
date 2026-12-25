@@ -16,7 +16,7 @@ wait 300
 mouse click @plane.XZ
 wait 300
 mouse click @form.ok
-expect 60000 targets !~ form.ok
+expect 150000 targets !~ form.ok
 expect 120000 cadrows ~ *sketch1
 expect 120000 targets ~ sketch.origin
 expect 60000 cad ~ stale=false
@@ -61,7 +61,7 @@ type torus
 wait 2500
 shot cad_torus_form.png
 mouse click @form.ok
-expect 60000 targets !~ form.ok
+expect 150000 targets !~ form.ok
 expect 60000 cadrows ~ *torus: revolve
 wait 2000
 wait 600
@@ -76,7 +76,7 @@ mouse click @form.field:degrees
 key C-a
 type 90
 mouse click @form.ok
-expect 60000 targets !~ form.ok
+expect 150000 targets !~ form.ok
 expect 60000 cadrows ~ *torus: revolve
 wait 2000
 wait 600

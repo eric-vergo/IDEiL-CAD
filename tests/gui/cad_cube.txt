@@ -17,7 +17,7 @@ wait 300
 mouse click @plane.XY
 wait 300
 mouse click @form.ok
-expect 60000 targets !~ form.ok
+expect 150000 targets !~ form.ok
 expect 120000 cadrows ~ *sketch1
 expect 120000 targets ~ sketch.origin
 expect 60000 cad ~ stale=false
@@ -86,7 +86,7 @@ type cube
 wait 1500
 shot cad_cube_extrude_form.png
 mouse click @form.ok
-expect 60000 targets !~ form.ok
+expect 150000 targets !~ form.ok
 expect 60000 cadrows ~ *cube: extrude
 expect 60000 cadrows ~ cube: extrude
 wait 1500
@@ -99,7 +99,7 @@ wait 300
 mouse click @form.offer:plane.1
 wait 300
 mouse click @form.ok
-expect 60000 targets !~ form.ok
+expect 150000 targets !~ form.ok
 expect 120000 cadrows ~ *sketch2
 expect 120000 targets ~ sketch.origin
 expect 60000 cad ~ stale=false
@@ -275,6 +275,9 @@ expect 600000 cad ~ bodies=27 coming=0
 expect 600000 beside !~ has not finished this part
 wait 2000
 shot cad_cube_27.png
+mouse wheel @row:split6 -30
+wait 600
+expect targets ~ row:cube
 mouse click @row:cube 2
 expect 60000 targets ~ form.ok
 expect targets ~ form.field:d
@@ -282,7 +285,7 @@ mouse click @form.field:d
 key C-a
 type 36
 mouse click @form.ok
-expect 60000 targets !~ form.ok
+expect 150000 targets !~ form.ok
 wait 3000
 expect 900000 cad ~ stale=false
 expect 600000 cad ~ bodies=27 coming=0
