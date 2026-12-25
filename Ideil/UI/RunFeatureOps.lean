@@ -455,12 +455,24 @@ def featureRowMouse (run : Command → State → State × Array Cmd) (s : State)
 
 /-! ### What follows an event -/
 
+/-- The view `p` after a new feature: the whole part is brought into the picture, unless the user
+has moved the camera. A scene that is still to come is framed when it comes. -/
+private def framed (p : Cad.Pane) : Cad.Pane :=
+  if p.manualFrame then p else
+  match p.scene with
+  | some sc =>
+    if sc.version == p.version then
+      ({ p with camera := p.camera.fit sc.scene.box, fitted := true } : Cad.Pane).refreshOverlay
+    else { p with fitted := false }
+  | none => { p with fitted := false }
+
 /-- The picture on a feature that was just written: it stays when it shows the feature already as a
-part of the whole, else it shows the part up to the feature. -/
+part of the whole, else it shows the part up to the feature. Either way the
+whole of it is in the picture (`framed`). -/
 private def partShown (s : State) : State := Id.run do
   let some (src, decl) := s.partNew? | return s
   let some fs := s.cadFeaturesNow? src | return s
-  let s := { s with partNew? := none }
+  let s := { s with partNew? := none }.modifyCad src framed
   let some i := fs.features.findIdx? (·.decl.toString == decl) | return s
   let some f := fs.features[i]? | return s
   let whole := ((s.cadPane? src).bind (·.parts.upTo?)).isNone

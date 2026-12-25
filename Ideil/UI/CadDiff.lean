@@ -134,7 +134,9 @@ def Shape.outline (s : Shape) (f : FacePart) (dir : Vec3) : Array FloatArray := 
   let mut sides : Std.HashMap UInt64 (Vec3 × Vec3 × Option Bool) := ∅
   for t in [f.firstTri:f.firstTri + f.triCount] do
     let (a, b, c) := corners s t
-    let away := V.dot (V.cross (V.sub b a) (V.sub c a)) dir > 0
+    -- (a triangle seen on its edge turns to neither side)
+    let n := V.cross (V.sub b a) (V.sub c a)
+    let away := V.dot n dir > 1e-6 * V.norm n * V.norm dir
     for (p, q) in [(a, b), (b, c), (c, a)] do
       let k := key p q
       match sides[k]? with

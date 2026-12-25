@@ -89,6 +89,9 @@ structure Trial where
   readAt : Option System.FilePath := none
   /-- When `text` was made (`State.nowMs`). -/
   textAt : Nat := 0
+  /-- When the time for the text began (`State.nowMs`): with `textAt`, or with the first answer of a
+  new worker. -/
+  limitFrom : Nat := 0
   /-- What is tried, `none` before the first values. -/
   aim? : Option Trial.Aim := none
   /-- How far it is. -/

@@ -828,6 +828,7 @@ behaviour	A numeric sketch preview	marks
 behaviour	`#sketch s` in a file	cad-sketch
 behaviour	Sketch mode of the CAD view	cad-sketch
 behaviour	The form of a CAD operation	cad-features
+behaviour	The preview of a CAD operation	cad-features
 behaviour	Rings over a CAD view	cad-rings
 behaviour	A file imports a library that comes with the app	arch-project
 behaviour	A project with its own copy of a library that comes with the app	arch-project
