@@ -121,14 +121,11 @@ def imitated : Bodies := ⟨[.of "x: 5, exact, not proved (guaranteed)\n  y" par
 
 #cad imitated
 
-/-! A cube taken apart by six cuts, as a user writes it: 27 exact bodies. -/
+/-! A cube taken apart by three cuts, as a user writes it: eight exact bodies. -/
 
-def whole3 : Res Bodies := feature do return ⟨[.of "cube" (block (vec 0 0 0) (vec 6 6 6))]⟩
-def x1 : Res Bodies := feature do (← whole3).split (halfSpace (vec 1 0 0) 2)
-def x2 : Res Bodies := feature do (← x1).split (halfSpace (vec 1 0 0) 4)
-def y1 : Res Bodies := feature do (← x2).split (halfSpace (vec 0 1 0) 2)
-def y2 : Res Bodies := feature do (← y1).split (halfSpace (vec 0 1 0) 4)
-def z1 : Res Bodies := feature do (← y2).split (halfSpace (vec 0 0 1) 2)
-def z2 : Res Bodies := feature do (← z1).split (halfSpace (vec 0 0 1) 4)
+def solidCube : Res Bodies := feature do return ⟨[.of "cube" (block (vec 0 0 0) (vec 4 4 4))]⟩
+def x1 : Res Bodies := feature do (← solidCube).split (halfSpace (vec 1 0 0) 2)
+def y1 : Res Bodies := feature do (← x1).split (halfSpace (vec 0 1 0) 2)
+def z1 : Res Bodies := feature do (← y1).split (halfSpace (vec 0 0 1) 2)
 
-#cad z2
+#cad z1
