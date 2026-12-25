@@ -401,8 +401,8 @@ def sections : Array Section := #[
           profiles of lines and circular arcs that are revolved or extruded. The bodies are \
           together exactly the solid of the start. No two have a common inner point. The sum of \
           their volumes is the volume of the solid."
-        beyond := "There is no other operation between the splits. Some of the bodies can be \
-          empty. The statement asks for cutters that meet a condition, `Cutter.Tame`. That planes \
+        beyond := "It does not say that the kernel accepts a split. There is no other operation \
+          between the splits. Some of the bodies can be empty. The statement asks for cutters that meet a condition, `Cutter.Tame`. That planes \
           and these profiles meet it is proved by other theorems of leancad." }] },
   { title := "The General Theorems About Shapes"
     text := #["The theorems of this group and of the two groups that follow are about all parts of \
@@ -431,9 +431,9 @@ def sections : Array Section := #[
       { name := ``General.ball
         words := "If a part passes the test `isConvex`, the kernel accepts it, it is a ball, and \
           its surface is a sphere."
-        beyond := "The test reads intersections of half-spaces, balls, cylinders and cones. A convex \
-          part that is a union or a cut does not pass, and a thin part in a slanting position can \
-          fail." },
+        beyond := "The test reads intersections of half-spaces, balls, cylinders and cones. A \
+          convex part that is a union or a cut does not pass, and a thin part in a slanting \
+          position can fail." },
       { name := ``General.convexOutline
         words := "If an outline of straight lines passes the test `convexMissesAxis`, the kernel \
           accepts the revolved outline. It is a solid torus, and its surface is a torus."

@@ -54,8 +54,8 @@ structure Section where
   shots : Array Shot := #[]
   /-- The parts whose source the page prints. -/
   parts : Array Lean.Name := #[]
-  /-- The definitions of leancad's proofs that the statements use, whose source the page prints after
-  the theorems. -/
+  /-- The definitions of leancad's proofs that the statements use, whose source the page prints
+  after the theorems. -/
   definitions : Array Lean.Name := #[]
   /-- The theorems. -/
   theorems : Array Entry

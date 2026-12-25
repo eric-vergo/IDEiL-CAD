@@ -74,20 +74,20 @@ kernel accepts a solid, the limits tell you.
 `frontier s.regular` is its surface. {ref "workspace-is-real-space"}[Workspace is R^3] tells you
 which points these are. The set is closed, thus it contains its surface.
 
-*Numbers and points.* The kernel has its own exact numbers and points. `x.val` is the real number for
-the number `x` of the kernel, and `p.toSpace` is the point of space for its point `p`. `x.Fit` and
-`p.Fit` tell you that the number or the point is well formed. `Space` is Mathlib's Euclidean space.
+*Numbers and points.* The kernel has its own exact numbers and points. `x.val` is the real number
+for the number `x` of the kernel, and `p.toSpace` is the point of space for its point `p`. `x.Fit`
+and `p.Fit` tell you that the number or the point is well formed. `Space` is Mathlib's Euclidean
+space.
 
-*Other words.* After the theorems of a group, the list gives the definitions of leancad's proofs that
-the statements use.
+*Other words.* After the theorems of a group, the list gives the definitions of leancad's proofs
+that the statements use.
 
 *Is a ball, a sphere, a solid torus, a torus.* A solid torus is the shape of a ring with its inside,
-and a torus is the surface of a ring. A sphere is the surface of a ball. These words are used here up
-to homeomorphism,
-which the statements write as `≃ₜ`. There is a one-to-one map of one set onto the other that is
-continuous, and its inverse is also continuous. Thus an egg is a ball, and a mug with one handle
-is a solid torus. A theorem with these words does not tell you the size, the roundness or the
-position of a part.
+and a torus is the surface of a ring. A sphere is the surface of a ball. These words are used here
+up to homeomorphism, which the statements write as `≃ₜ`. There is a one-to-one map of one set onto
+the other that is continuous, and its inverse is also continuous. Thus an egg is a ball, and a mug
+with one handle is a solid torus. A theorem with these words does not tell you the size, the
+roundness or the position of a part.
 
 *The volume.* `volume` is Mathlib's volume of a set of points. It is not the number that `#cad`
 shows. The app calculates that number, and a theorem here does not tell you that the number is
@@ -108,8 +108,8 @@ In the list below, *Proved* tells you these things:
 * con-leche and con-ron, two more checkers of the Lean toolchain, accepted an export of the theorem
   with all that it uses.
 * The gate of the package compared the statement, the recipe of the part and the definitions of
-  leancad's proofs with a record in the repository (`space/gallery.txt`). The functions of the kernel
-  are in this record by name only.
+  leancad's proofs with a record in the repository (`space/gallery.txt`). The functions of the
+  kernel are in this record by name only.
 
 These marks are not the tick of the app. After each save, the app gives the theorems of the file to
 con-leche, and shows a tick when con-leche accepts them. An export of a file of this chapter has

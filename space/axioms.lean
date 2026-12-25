@@ -368,7 +368,8 @@ unsafe def main (args : List String) : IO UInt32 := do
       unless marks.any fun m => m.take 4 == [c.name.toString, d, k, "accepts"] do
         fault s!"{c.name} has no mark of {k} for the proof that it has now (scripts/space.sh marks)"
   let said (n : Name) : String := ((rows.find? (·.1 == n)).map (·.2)).getD ""
-  let sources ← (parts.flatMap fun s => s.parts ++ s.definitions).mapM fun d => return (d, ← sourceOf env d)
+  let sources ← (parts.flatMap fun s => s.parts ++ s.definitions).mapM fun d =>
+    return (d, ← sourceOf env d)
   let files : Array (System.FilePath × String) :=
     #[("definitions.txt", record), (chapterFile, chapterOf page said), ("gallery.txt",
       galleryRecord), (galleryFile, galleryOf parts said fun d =>

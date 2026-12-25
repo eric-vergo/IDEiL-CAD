@@ -16,9 +16,9 @@ Square pegs and a plate with a round hole, round pegs and a plate with a square 
 * `SlidesThrough g T peg plate hole`: the peg, held in the position `g`, is pushed along the axis of
   the hole from one side of the plate to the other. It overlaps the plate nowhere on the way, and it
   does not turn, tilt or move sideways.
-* `MovesThrough T peg plate hole`: some rigid motion, continuous in time, takes the peg from one side
-  of the plate to the other through the hole. The peg may turn, tilt and move sideways on the way,
-  and it overlaps the plate at no time.
+* `MovesThrough T peg plate hole`: some rigid motion, continuous in time, takes the peg from one
+  side of the plate to the other through the hole. The peg may turn, tilt and move sideways on the
+  way, and it overlaps the plate at no time.
 -/
 
 open LeanKernel Solid Assembly Set
@@ -106,8 +106,8 @@ theorem rod_fits : ∃ s t, rod = .ok s ∧ window = .ok t ∧ s.no = none ∧ t
       ∃ g, SlidesThrough g 2 A B punch.regular) "rod" "window"
     (by decide +kernel) (by decide +kernel) Examples.Assembly.rod_fits
 
-/-- The kernel accepts the round peg and the plate; no motion takes the peg of diameter 12.02 through
-the square hole, however it turns, tilts and moves sideways on the way. -/
+/-- The kernel accepts the round peg and the plate; no motion takes the peg of diameter 12.02
+through the square hole, however it turns, tilts and moves sideways on the way. -/
 @[cad_proves bigRod, cad_proves window]
 theorem rod_no_motion : ∃ s t, bigRod = .ok s ∧ window = .ok t ∧ s.no = none ∧ t.no = none ∧
     ¬ MovesThrough 2 s.regular t.regular punch.regular :=
