@@ -847,6 +847,7 @@ behaviour	`#cad t` in a file that imports `CadView`	cad-numbers
 behaviour	A solid that leancad refuses has its error at the smallest refused part	cad-numbers
 behaviour	An engine asks Lake before each import that leads to the CAD library	lake-build
 behaviour	Approximate values of `#cad` have a warning	cad-approximate
+behaviour	Threads, pipes along a path and solids with a smooth outline	cad-approximate
 behaviour	A document's CAD worker	engine-workers
 behaviour	The supervisor of a CAD worker	engine-workers
 behaviour	Workspace trust and the CAD worker	workspace-trust
