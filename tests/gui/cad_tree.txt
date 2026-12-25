@@ -60,6 +60,17 @@ expect dirty = false
 expect 240000 cadrows ~ two ✓✓: theorem
 wait 500
 shot cad_tree_saved.png
+# from header to header by keys: the volume of an open row stands whole under its header
+mouse click @row:two
+key Down
+key Right
+expect cadrows ~ *#cad bore (open)
+wait 500
+shot cad_tree_long_words.png
+key Left
+key Up
+key Left
+expect cadrows !~ two (open)
 mouse press @ribbon.cadLeanText
 mouse release @ribbon.cadLeanText
 expect cadlayout ~ leantext=true
