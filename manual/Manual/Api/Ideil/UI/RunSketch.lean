@@ -42,6 +42,8 @@ tag := "api-Ideil.UI.RunSketch-defs"
 
 {apiDecl Ideil.UI.State.sketchFresh?}
 
+{apiDecl Ideil.UI.State.tryWriteSource}
+
 {apiDecl Ideil.UI.State.writeSource}
 
 {apiDecl Ideil.UI.State.sketchDragBack}

@@ -36,6 +36,8 @@ tag := "api-Ideil.UI.Folding-types"
 
 {apiDecl Ideil.UI.FoldRow}
 
+{apiDecl Ideil.UI.RowPress}
+
 {apiDecl Ideil.UI.Folding}
 
 # Definitions
@@ -65,9 +67,15 @@ tag := "api-Ideil.UI.Folding-defs"
 
 {apiDecl Ideil.UI.Folding.rowIdx?}
 
+{apiDecl Ideil.UI.Folding.wholeRows}
+
+{apiDecl Ideil.UI.Folding.rowsIn}
+
 {apiDecl Ideil.UI.Folding.moveFolds}
 
 {apiDecl Ideil.UI.Folding.moveRows}
+
+{apiDecl Ideil.UI.Folding.dropUndated}
 
 {apiDecl Ideil.UI.Folding.afterText}
 
