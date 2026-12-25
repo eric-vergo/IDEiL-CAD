@@ -161,6 +161,11 @@ The buttons above the picture have a key and a command each:
 {cmd}[CAD: Fit View] and {cmd}[CAD: Fit Selection] set the scale. {cmd}[CAD: Refresh View] asks
 again for a picture that failed.
 
+*A part of many bodies.* The bodies appear one after the other, and a sign in the picture says how
+many are there. {menu}[Stop] in the sign ({cmd}[CAD: Stop Drawing]) ends the work: the bodies that
+are drawn stay, and the row below says what is missing. {cmd}[CAD: Refresh View] goes on with the
+rest. The operation *Keep Bodies* leaves fewer bodies to draw.
+
 *The picture is always approximate.* The rows below the picture say how the view draws the solid:
 
 * Usually the graphics processor (GPU) draws triangles near the solid. If a face has no triangles,
@@ -333,7 +338,8 @@ purple also where the part hides it. For a change of an earlier feature the pict
 the part. The file, its undo and its marks do not change. If leancad refuses the values, the form
 gives the reason and {menu}[OK] is off. If there is no preview, for example because it took too
 long, the form says so and {menu}[OK] works. {menu}[OK] waits for the preview for three seconds at
-most; then it writes, and the row says what is wrong.
+most; then it writes, and the row says what is wrong. The bodies of a split appear one after the
+other. {menu}[OK] does not wait for them, and the drawing goes on in the picture of the part.
 
 *Steps that do nothing.* If a cut misses the part, or a solid that is joined lies inside it, the
 form says so, and {menu}[OK] writes it all the same. The row then says `removes nothing` or

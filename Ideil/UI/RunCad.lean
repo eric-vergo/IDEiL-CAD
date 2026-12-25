@@ -65,6 +65,8 @@ inductive Action where
   | fitSelection
   /-- Ask the CAD worker again for what failed, and again in a folder trusted since. -/
   | refresh
+  /-- End the drawing under way; what is drawn stays. -/
+  | stop
   deriving Repr, BEq, Inhabited
 
 /-- The toolbar: (column offset from `l.text.x`, label, action). -/
@@ -73,6 +75,12 @@ def buttons : Array (Nat × String × Action) :=
     (22, "[Iso]", .view .iso), (28, "[Fit]", .fit), (34, "[Refresh]", .refresh),
     (44, "[Back]", .view .back), (51, "[Left]", .view .left), (58, "[Bottom]", .view .bottom),
     (67, "[Fit Selection]", .fitSelection)]
+
+/-- The toolbar of the view `p`: while the user can stop a drawing, `[Stop]` stands in the place of
+`[Refresh]`. -/
+def buttonsOf (p : Cad.Pane) : Array (Nat × String × Action) :=
+  if p.inLayout then #[] else if !p.canStop then buttons else
+  buttons.map fun (x, t, a) => if a == .refresh then (x, "[Stop]", .stop) else (x, t, a)
 
 /-- The rows at the top of the area: the toolbar and the solids. The picture of the CAD layout has
 none, because the ribbon and the rows of the text stand for them. -/
@@ -129,8 +137,8 @@ def squarePt (g : Cad.Pane.Geom) : Nat × Nat × Nat :=
 
 /-- The toolbar button of the view `p` under a cell. -/
 def buttonAt (l : Layout) (p : Cad.Pane) (col row : Nat) : Option Action :=
-  if p.inLayout || row != l.text.y || col < l.text.x || l.text.h == 0 then none else
-  (buttons.find? fun (bx, label, _) =>
+  if row != l.text.y || col < l.text.x || l.text.h == 0 then none else
+  ((buttonsOf p).find? fun (bx, label, _) =>
     l.text.x + bx ≤ col && col < l.text.x + bx + label.length && bx + label.length ≤ l.text.w).map
       (·.2.2)
 
@@ -254,6 +262,27 @@ def beginLines (p : Cad.Pane) : Array String :=
   #["This part has no solid yet. Begin with one of these:",
     "The ribbon has them too, and Lean Text shows the file."]
 
+/-- The most names of missing bodies in the status. -/
+def missingNames : Nat := 3
+
+/-- What the view says after a drawing that ended before it was whole (`Cad.Pane.halted?`): how much
+is there, what goes on with it, and which bodies are missing. -/
+def haltedText? (p : Cad.Pane) : Option String := do
+  let why ← p.halted?
+  let own := p.scene.filter fun o => o.version == p.version && some o.decl == p.pick
+  let lead := if why == Cad.Pane.stoppedDrawing then "Stopped" else "This took too long"
+  let some sc := own | return s!"{lead}: nothing is drawn yet. Refresh View begins again."
+  let names := (sc.scene.bodies.filter (·.state == .coming)).map (·.shown)
+  if names.isEmpty then
+    return s!"{lead}: the picture stays coarse. Refresh View tries again to make it finer."
+  let n := sc.scene.bodies.size
+  let rest := names.size - missingNames
+  let some_ := (names.extract 0 missingNames).toList ++
+    (if names.size ≤ missingNames then [] else
+      [if rest == 1 then "one more" else s!"{rest} more"])
+  return s!"{lead}: {n - names.size} of {n} bodies are drawn. Refresh View goes on with the rest; \
+    Keep Bodies leaves fewer to draw. Missing: {Cad.listText some_}."
+
 /-- The view's status, in its own words (never the worker's): a closed document tab or out of date
 first when it is, then the solid by its place (`solidPlace`), then what is shown or awaited; or that
 the command it was opened from gave no solid. -/
@@ -274,6 +303,7 @@ def statusText (p : Cad.Pane) : String :=
   if let some t := p.sketchText? then
     -- the text follows a drag, so the numbers on the screen are those of the source
     (if p.sketch.drag?.isSome then "" else lead) ++ who ++ t else
+  if let some t := haltedText? p then lead ++ t else
   let body := match p.waitingText? with
     | some w =>
       if p.pictureAfter > 0 && !p.gpuWanted && p.shownPicture?.isNone then
@@ -304,9 +334,9 @@ def statusText (p : Cad.Pane) : String :=
 /-- Why the newest request for the solid shown failed, in the CAD worker's words, and why it refuses
 the sketch shown. -/
 def failedWords (p : Cad.Pane) : List String :=
-  let mine := p.failed.filter fun (a, _) => a.version == p.version && match a with
+  let mine := p.failed.filter fun (a, why) => a.version == p.version && match a with
     | .list _ => true
-    | .scene _ d _ => p.pick == some d
+    | .scene _ d _ => p.pick == some d && !Cad.Pane.isHalt why  -- (`haltedText?` says it)
     | .sketch _ d => p.pick == some d
     | .links .. | .loft .. | .drag .. | .features _ | .state .. | .picks .. | .edit ..
     | .step .. | .print .. | .printSave .. => false
@@ -334,9 +364,9 @@ def shortLabel (p : Cad.Pane) : String :=
 the text as it is, nothing is selected, awaited or failed, and the worker states how far the drawing
 can be from the solid. -/
 def plainly (p : Cad.Pane) : Bool :=
-  !p.outOfDate && !p.srcGone && p.restricted.isNone && p.noneAt.isNone && p.sketchText?.isNone &&
-  p.partText?.isNone && p.waitingText?.isNone && p.parts.upTo?.isNone && p.gpuRefused?.isNone &&
-  p.gpuShown?.any (!·.marksCut) && p.shownScene?.any (·.scene.deviation > 0)
+  !p.outOfDate && !p.srcGone && p.restricted.isNone && p.halted?.isNone && p.noneAt.isNone &&
+  p.sketchText?.isNone && p.partText?.isNone && p.waitingText?.isNone && p.parts.upTo?.isNone &&
+  p.gpuRefused?.isNone && p.gpuShown?.any (!·.marksCut) && p.shownScene?.any (·.scene.deviation > 0)
 
 /-- What the view says when a face of the solid shown has no triangles, so that the picture has a
 hole where the solid has none. It is empty when every face is drawn, and for a scene of edges alone,
@@ -604,6 +634,13 @@ def cadSceneMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl 
     (msg : Cad.SceneMsg) : State × Array Cmd :=
   s.cadAnswer src sid n fun p =>
     if version != p.version || p.sceneOf? != some decl then p else
+    let p := { p with waitFrom? := p.waitFrom?.map fun _ => s.nowMs }
+    -- a scene that comes whole just after Stop is no stopped one
+    let whole := msg.scene.coming == 0
+    let p := if whole then { p with failed := p.failed.filter fun f => !Cad.Pane.isHalt f.2 } else p
+    -- the bodies that are drawn stay until the finer scene has all of them
+    if msg.scene.coming > 0 && p.scene.any fun o => o.version == version && o.decl == decl &&
+        o.scene.coming == 0 && o.divisions < msg.divisions then p else
     let sc := msg.scene.hiding p.hidden
     let id := p.scenes + 1
     -- a finer scene of the same text has the same parts at the same places, once all bodies are
@@ -715,10 +752,21 @@ CPU only when the pass does not draw the scene). -/
 def cadGpuNoted (s : State) (src : System.FilePath) (note : Cad.GpuNote) : State :=
   s.modifyCad src fun p => ({ p with gpu := some note } : Cad.Pane).refreshOverlay
 
+/-- Ends the drawing under way in the active CAD view, or in the one beside the active tab. The
+bodies that are drawn stay (`Cad.Pane.halt`). -/
+def cadStop (s : State) : State × Array Cmd :=
+  let tab := if s.cur.kind.isCad then some s.cur else s.otherCur?.filter (·.kind.isCad)
+  match tab.bind fun d => d.kind.cadSrc?.map (·, d.cad) with
+  | none => s.say "Not a CAD view"
+  | some (src, p) =>
+    if !(p.next? matches some (.scene ..)) then s.say "Nothing is being drawn" else
+    (s.modifyCad src fun p => (p.halt Cad.Pane.stoppedDrawing).refreshOverlay, #[.redraw])
+
 /-- The action `a` on the active CAD view. -/
 def cadAct (s : State) (a : RunCad.Action) : State × Array Cmd :=
   if !s.cur.kind.isCad then s.say "Not a CAD view" else
   if s.cur.cad.restricted.isSome && a != .refresh then (s, #[]) else
+  if a == .stop then s.cadStop else
   (s.modifyDoc fun d =>
     let p := d.cad
     let box := p.viewBox?
@@ -734,8 +782,11 @@ def cadAct (s : State) (a : RunCad.Action) : State × Array Cmd :=
         | some b => { p with camera := p.camera.fit b, manualFrame := true }
         | none => p
       | .refresh =>
+        -- (after a drawing that ended early, what is drawn stays, and the rest is asked for)
+        if p.halted?.isSome && !p.outOfDate then { p with failed := #[] } else
         -- Refill the worker's scene cache as well after a timeout or restart.
         { p with failed := #[], restricted := none, scene := none, picture := none }
+      | .stop => p
     { d with cad := p.refreshOverlay }, #[.redraw])
 
 /-- Shows the solid `i` of the active CAD view's list. -/
@@ -820,6 +871,7 @@ def handle (c : Command) (s : State) : Option (State × Array Cmd) :=
   | .cadBottom => some (s.cadAct (.view .bottom))
   | .cadFit => some (s.cadAct .fit)
   | .cadRefresh => some (s.cadAct .refresh)
+  | .cadStop => some s.cadStop
   | .toggleSpaceMouse =>
     let on := !(s.spaceMouseChoice.orElse fun _ => s.configSaved.spaceMouse).getD true
     let choice := if on then "on" else "off"

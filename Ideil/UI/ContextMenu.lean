@@ -243,7 +243,7 @@ def forCad (part : Bool) (isGui : Bool := true) (loft? : Option Cad.LoftData := 
         (.cadFront, "Front View"), (.cadBack, "Back View"), (.cadLeft, "Left View"),
         (.cadRight, "Right View"), (.cadFit, "Fit View")]))
     (rows #[(.cadSketchMode, "Sketch Mode"), (.cadShowWhole, "Show the Whole Part"),
-      (.cadRefresh, "Refresh View"),
+      (.cadRefresh, "Refresh View"), (.cadStop, "Stop Drawing"),
       (.palette, "Command Palette…")])
 
 /-- The New File…, New Folder…, Rename… and Delete… rows of the tree for `p`. `dir` is the

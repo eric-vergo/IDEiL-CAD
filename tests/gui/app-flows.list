@@ -32,6 +32,7 @@ cad-form
 cad-preview
 cad-ring
 cad-bodies
+cad-progress
 cad-print
 cad-controller
 cad-sketch

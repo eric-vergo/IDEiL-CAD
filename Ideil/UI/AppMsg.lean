@@ -333,6 +333,8 @@ inductive AppMsg where
   /-- The scene of the solid `decl` at `version`, read and decoded. -/
   | cadSceneRead (src : System.FilePath) (sid n version : Nat) (decl : Lean.Name)
       (scene : Cad.SceneMsg)
+  /-- The worker has no new body for the scene of `decl` at `version` yet, and goes on. -/
+  | cadSceneWaits (src : System.FilePath) (sid n version : Nat) (decl : Lean.Name)
   /-- A picture, its bytes in the picture store under `pic.key`. -/
   | cadPictured (src : System.FilePath) (sid n : Nat) (pic : Cad.Picture)
   /-- Which source text made the parts of the scene that `links` names. -/

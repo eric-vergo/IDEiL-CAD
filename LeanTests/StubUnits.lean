@@ -28,6 +28,7 @@ import LeanTests.CadPick
 import LeanTests.CadPicture
 import LeanTests.CadPointer
 import LeanTests.CadPreview
+import LeanTests.CadProgress
 import LeanTests.CadPrint
 import LeanTests.CadSave
 import LeanTests.CadScene
@@ -613,6 +614,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.FormPicks.run ck  -- edges and faces by name, and what answers a refusal
   LeanTests.CadForm.run ck  -- the form of an operation: keys, pointer and picks
   LeanTests.CadPreview.run ck  -- the preview of an operation in the picture
+  LeanTests.CadProgress.run ck  -- a part whose bodies come one after the other: Stop, limit, OK
   LeanTests.CadInput.run ck  -- the CAD view's camera, layers, colours and worker messages
   LeanTests.CadFrame.run ck  -- a CAD picture's frame against its pixels; a refused solid
   LeanTests.BundledLibs.run ck  -- the libraries that come with the app: list, folders, rules

@@ -761,6 +761,7 @@ def updateCore (s : State) (e : Event) (fuel : Nat := 1) : State × Array Cmd :=
   -- the CAD worker's answers for a CAD view
   | .app (.cadListed p sid n v ss) => s.cadListedMsg p sid n v ss
   | .app (.cadSceneRead p sid n v d sc) => s.cadSceneMsg p sid n v d sc
+  | .app (.cadSceneWaits p sid n _ _) => s.cadAnswer p sid n id  -- it asks again
   | .app (.cadPictured p sid n pic) => s.cadPicturedMsg p sid n pic
   | .app (.cadLinked p sid n v d ls) => s.cadLinkedMsg p sid n v d ls
   | .app (.cadLofted p sid n d) => s.cadLoftedMsg p sid n d

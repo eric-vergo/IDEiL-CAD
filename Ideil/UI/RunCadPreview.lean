@@ -212,7 +212,7 @@ call. Without a form that wants a preview there is no trial. -/
 def trialFollow (s : State) : State × Array Cmd := Id.run do
   let some f := s.form?.filter (·.spec.previews)
     | return (if s.trial?.isSome then { s with trial? := none } else s, #[])
-  let open_ := f.problem?.isNone && f.previewNow? == some .working
+  let open_ := f.problem?.isNone && f.previewNow? matches some .working | some (.drawing ..)
   let tab? := s.allDocs.find? fun d => d.kind == .text && d.doc.path == f.src
   let (some p, some tab) := (s.paneOf? f.src, tab?)
     | let s := { s with trial? := none }
@@ -304,7 +304,12 @@ private def splitMarks? (s : State) (sc : Cad.Shape) : Option (Array (Cad.Part �
 /-- The worker of the trial gave the scene `msg` of `decl`: it becomes the picture. -/
 private def trialScene (s : State) (t : Cad.Trial) (p : Cad.Pane) (decl : Lean.Name)
     (msg : Cad.SceneMsg) : State × Array Cmd :=
-  if !msg.scene.hasTriangles then s.trialEnd (.idle nothingText) else
+  let (n, coming) := (msg.scene.bodies.size, msg.scene.coming)
+  -- the time counts from the last body
+  let s := if coming > 0 then s.modifyTrial ({ · with limitFrom := s.nowMs }) else s
+  -- the bodies that are drawn stay until the finer scene has all of them
+  if coming > 0 && t.shown?.any (·.scene.scene.coming == 0) then (s, #[]) else
+  if coming == 0 && !msg.scene.hasTriangles then s.trialEnd (.idle nothingText) else
   let id := p.scenes + 1
   let scene : Cad.SceneData :=
     -- (a body that is hidden in the view stays so)
@@ -317,6 +322,10 @@ private def trialScene (s : State) (t : Cad.Trial) (p : Cad.Pane) (decl : Lean.N
   let split? := s.splitMarks? msg.scene
   let shown? := some
     { scene, marks := split?.getD msg.marks, same := split?.isNone && msg.same : Cad.Tried }
+  if coming > 0 then
+    let s := s.modifyTrial fun t =>
+      { (if t.shown?.isNone then t.step "first" s.nowMs else t) with shown? }
+    s.formPreview ((t.aim?.map (·.form)).getD 0) (.drawing (n - coming) n) else
   if msg.divisions ≥ Cad.settledDivisions then
     let s := s.modifyTrial ({ ·.step "settled" s.nowMs with shown? })
     s.trialEnd s.trialWord
@@ -336,6 +345,9 @@ private def trialFailed (s : State) (t : Cad.Trial) (ask : Cad.Ask) (why : Strin
     (restricted : Bool) : State × Array Cmd :=
   let words := RunCad.shownWords why
   if restricted then s.trialEnd (.unfinished words) true else
+  if Cad.Pane.isHalt why then
+    s.trialEnd (if t.shown?.any (·.scene.scene.coming == 0) then s.trialWord else
+      .unfinished Cad.Trial.lateBodyText) true else
   if t.shown?.isSome && ask matches .state .. then s.trialJudged t .notChecked else
   match ask with
   | .scene .. =>
@@ -369,7 +381,8 @@ An answer about an older text only ends the wait for it. -/
 def trialMsg? (s : State) (m : AppMsg) : Option (State × Array Cmd) := do
   let t ← s.trial?
   let (sid, n) ← match m with
-    | .cadListed _ sid n .. | .cadSceneRead _ sid n .. | .cadStated _ sid n ..
+    | .cadListed _ sid n .. | .cadSceneRead _ sid n .. | .cadSceneWaits _ sid n ..
+    | .cadStated _ sid n ..
     | .cadFailed _ sid n .. => some (sid, n)
     | _ => none
   if sid == 0 || sid != t.sid then none
@@ -387,6 +400,7 @@ def trialMsg? (s : State) (m : AppMsg) : Option (State × Array Cmd) := do
     else (s, #[.redraw])
   | .cadSceneRead _ _ _ v d sc =>
     if v != t.version || t.stage != .shape then (s, #[]) else s.trialScene t p d sc
+  | .cadSceneWaits .. => (s.modifyTrial ({ · with limitFrom := s.nowMs }), #[])
   | .cadStated _ _ _ v _ b =>
     if v != t.version || t.stage != .shape then (s, #[]) else
     if t.shown?.isSome then s.trialJudged t b else s.trialState t p b

@@ -503,6 +503,10 @@ structure Pane where
   asking : Option Nat := none
   /-- What the session waits for before the document is elaborated, in words (`loadingText?`). -/
   loading : Option String := none
+  /-- Since when the view waits for a scene or for its next body (`State.nowMs`), if it does. -/
+  waitFrom? : Option Nat := none
+  /-- The seconds since `waitFrom?`, as the view says them. -/
+  waitSecs : Nat := 0
   /-- The number of scenes taken (`SceneData.id`). -/
   scenes : Nat := 0
   /-- What the GUI's 3D pass did with a scene of the view, the last it reported. -/
@@ -671,6 +675,23 @@ def shownPicks? (p : Pane) : Option Ideil.Core.Cad.PartPicks := do
     none
   return x.picks
 
+/-- Why a scene failed that the user stopped. -/
+def stoppedDrawing : String := "the drawing was stopped"
+
+/-- Why a scene failed that took too long. -/
+def lateDrawing : String := "the drawing took too long"
+
+/-- True for a scene that ended before it was whole (`stoppedDrawing`, `lateDrawing`), and not by a
+refusal. -/
+def isHalt (why : String) : Bool := why == stoppedDrawing || why == lateDrawing
+
+/-- Why the drawing of the solid picked ended before it was whole, when it did (`isHalt`). Nothing
+more is computed for the picture until Refresh View or another text. -/
+def halted? (p : Pane) : Option String :=
+  p.failed.findSome? fun (a, why) => match a with
+    | .scene v d _ => if v == p.version && p.pick == some d && isHalt why then some why else none
+    | _ => none
+
 /-- The text above the sketch picked, as a hash. -/
 def aboveSketch (p : Pane) : UInt64 :=
   let line := ((p.pick.bind p.parts.find?).map (·.span.start.line)).getD 0
@@ -700,7 +721,7 @@ def nextFeature? (p : Pane) (state : Bool) : Option Ask := do
 /-- True while the worker is still to say the state of the feature `decl` for the text that the view
 has read. -/
 def awaitsState (p : Pane) (decl : Lean.Name) : Bool :=
-  p.restricted.isNone && p.wantFeatures && p.listed == some p.version &&
+  p.restricted.isNone && p.halted?.isNone && p.wantFeatures && p.listed == some p.version &&
     p.parts.lacksState p.version decl && (p.failure? (.state p.version decl)).isNone
 
 /-- What is known of the feature `decl` now: `outOfDate` also while the text was edited since. -/
@@ -743,14 +764,18 @@ def nextShown? (p : Pane) : Option Ask := do
     if p.shownScene?.isSome && p.sketch.behind? == some p.sketch.above then none
     let a := Ask.scene p.version e settledDivisions
     if open_ a then return a else none
+  -- a drawing that ended early is not begun again by what else the view wants to know
+  if p.halted?.isSome then return ← p.nextFeature? false
   let own := p.scene.filter fun s => s.version == p.version && s.decl == d
   -- the rest of the bodies of the scene shown come before a finer one
   if let some s := own.filter (·.scene.coming > 0) then
     let a := Ask.scene p.version d s.divisions
     if open_ a then return a
   let have_ := own.map (·.divisions)
-  -- the rows say what the features are before the picture gets finer
-  if have_.isSome then
+  -- the rows say what the features are before the picture gets finer; the finer picture of several
+  -- bodies comes first, because a state that takes too long ends the worker with their boundaries
+  let several := own.any (·.scene.bodies.size > 1)
+  if have_.isSome && !(several && have_.any (· < settledDivisions)) then
     if let some a := p.nextFeature? false <|> p.nextFeature? true then return a
   -- after a coarse scene that failed, a finer one is not asked for
   let steps := p.load.steps.takeWhile fun n => open_ (.scene p.version d n)
@@ -787,7 +812,16 @@ states of those that are wanted. -/
 def next? (p : Pane) : Option Ask :=
   p.nextShown? <|> do
     if p.restricted.isSome || p.version == 0 then none
-    p.nextFeature? false <|> p.nextFeature? true
+    p.nextFeature? false <|> if p.halted?.isSome then none else p.nextFeature? true
+
+/-- `p` with the drawing under way ended for `why`. The bodies that are drawn stay. -/
+def halt (p : Pane) (why : String) : Pane :=
+  match p.next? with
+  | some a@(.scene v d _) =>
+    let own := p.scene.any fun o => o.version == v && o.decl == d
+    { p with failed := p.failed.push (a, why), scene := if own then p.scene else none
+             picture := if own then p.picture else none, waitFrom? := none, waitSecs := 0 }
+  | _ => p
 
 /-- `p` asking for everything again about its text, under its next version. What it shows until the
 answers come is out of date (`outOfDate`). -/
@@ -809,15 +843,37 @@ def loadingText? (ms : Nat) (count? : Option Nat) (mathlib : Bool) : Option Stri
     let what := if mathlib then "Mathlib and the other imports" else "the imports"
     some s!"loading {what}{of_}… {time}. The first time this can take minutes."
 
+/-- The seconds after which the view says how long it waits for a scene, and offers to stop. -/
+def drawingAfter : Nat := 2
+
+/-- What the sign in the picture says while a scene is being made that the user can stop: how many
+of its bodies are drawn, or that none is yet. It is `none` for the first seconds of a wait
+(`drawingAfter`) and for a scene that is there and only gets finer. -/
+def drawingText? (p : Pane) : Option String := do
+  let .scene v d _ ← p.next? | none
+  match p.scene.filter fun o => o.version == v && o.decl == d with
+  | none =>
+    if p.waitSecs < drawingAfter then none
+    return s!"Working out the part: {p.waitSecs} s"
+  | some o =>
+    let (n, left) := (o.scene.bodies.size, o.scene.coming)
+    if left == 0 then none
+    let time := if p.waitSecs < drawingAfter then "" else s!", {p.waitSecs} s since the last"
+    return s!"Drawing: {n - left} of {n} bodies{time}"
+
+/-- True while the user can stop a scene that is being made (`drawingText?`). -/
+def canStop (p : Pane) : Bool := (drawingText? p).isSome
+
 /-- What the view waits for, in words, or `none`. -/
 def waitingText? (p : Pane) : Option String :=
   match p.next? with
   | some (.list _) => some (p.loading.getD "reading the document's solids…")
   | some (.scene ..) =>
+    let time := if p.waitSecs < drawingAfter then "" else s!" {p.waitSecs} s"
     match (p.scene.filter (·.version == p.version)).map (·.scene) with
     | some sh => if sh.coming == 0 then some "computing the edges…" else
-        some s!"drawing the bodies… {sh.bodies.size - sh.coming} of {sh.bodies.size}"
-    | none => some "computing the edges…"
+        some s!"drawing the bodies… {sh.bodies.size - sh.coming} of {sh.bodies.size}{time}"
+    | none => some s!"computing the edges…{time}"
   | some (.sketch ..) => some "solving the sketch…"
   | some (.edit ..) =>
     if p.writing?.any (·.use == .keep) then none else some "changing the part…"

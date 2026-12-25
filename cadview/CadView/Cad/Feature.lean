@@ -2,6 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
+import CadView.Cad.SeveralView
 import CadView.Cad.Source
 
 /-!
@@ -1123,10 +1124,13 @@ where
     | .ok o =>
       if let some why := o.record.refused? then return .notEvaluated why
       let r := o.record
+      -- (the picture of a part of several bodies has evaluated it, with the boundaries)
+      let kept? ← if r.bodies then SeveralView.evaluated? o.env opts r else pure none
+      let part := kept?.getD (evalBodies o.env opts r.decl r.result id)
       let found : Except String
           (Except (String × String)
             (ShapeMark × Array String × Option Brep × Array Overlap)) :=
-        if r.bodies then evalBodies o.env opts r.decl r.result fun b =>
+        if r.bodies then part.map fun b =>
           (bodiesMarkOf o.clear b).map fun (m, names) => (m, names, none, overlapping b)
         else if r.built then
           evalBuilt o.env opts r.decl r.result fun b => do

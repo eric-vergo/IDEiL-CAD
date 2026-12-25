@@ -23,6 +23,10 @@ a body by the key of its recipe (`CadView.Scene.Body.key`).
 
 namespace CadView.Scene
 
+/-- What the writer answers in place of a scene while it does not know yet which bodies the part
+has. The view asks again. -/
+def workingText : String := "the bodies of this part are still being worked out"
+
 /-- The key of a body whose recipe the writer does not tell apart: it is drawn each time. -/
 def noKey : UInt64 × UInt64 := (0, 0)
 
