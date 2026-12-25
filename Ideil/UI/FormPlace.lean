@@ -3,6 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.UI.Form.Geo
+import Ideil.UI.FormEdit
 import Ideil.UI.FormHost
 import Ideil.UI.PxRows
 import Ideil.UI.RunCad
@@ -45,8 +46,10 @@ def formPlace? (s : State) (l : Layout := layout s) : Option Form.Place := do
     return { x := r.x + formMargin, y := r.y + formMargin, w, h, clip := r }
 
 /-- The active tab of `t` with the room below a row that the form `f` wants in the layout `l`. The
-row stays the one that has the form; at first it is that of the definition edited, else the selected
-one, else the last. -/
+row stays the one that has the form; at first it is that of the definition edited. For a new feature
+it is the row behind which the feature is written: that of the feature named in the form
+(`FormEdit.afterId`), else that of the last feature. For another form it is the selected row, else
+the last. -/
 private def formRoom (t : State) (l : Layout) (f : Form) : State := Id.run do
   let some c := l.px.bind (PxRows.column? t l) | return t
   let rows := t.cur.fold.rows
@@ -54,8 +57,16 @@ private def formRoom (t : State) (l : Layout) (f : Form) : State := Id.run do
   -- (a row has the name that the text writes, which can be the end of the whole one)
   let own? := f.target?.bind fun d => rows.findIdx? fun r =>
     !r.key.isEmpty && (r.key == d || d.endsWith s!".{r.key}")
-  let i := (((t.blockRow?.orElse fun _ => own?).orElse fun _ => t.selectedRow?).getD
-    (rows.size - 1))
+  let new? := if !f.spec.fields.any (·.id == FormEdit.afterId) then none else
+    let after := f.values.text FormEdit.afterId
+    let names := (((t.allDocs.find? (·.kind == .cad f.src)).bind (·.cad.parts.list?)).map
+      (·.features.map (·.name))).getD #[]
+    (Array.range rows.size).findRev? fun i =>
+      let key := rows[i]!.key
+      if after.isEmpty then names.contains key else
+        !key.isEmpty && (key == after || after.endsWith s!".{key}")
+  let i := ((((t.blockRow?.orElse fun _ => own?).orElse fun _ => new?).orElse
+    fun _ => t.selectedRow?).getD (rows.size - 1))
   let w := c.w - min c.w 12
   let new := t.setRowBlock (some (i, PxForm.height t f w + 2 * PxRows.gap))
   -- the same room: the scroll stays the user's

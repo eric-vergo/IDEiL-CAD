@@ -1213,6 +1213,11 @@ tag := "commands-cad"
   * {kbd}[Cmd-/]
   * app only
   * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Insert After This Step…]
+  * {menu}[Part ▸ Insert After This Step…]
+  * —
+  * app only
+  * {ref "cad-order"}[The Order of a Part]
 * * {cmd}[Part: Move Feature Up]
   * {menu}[Part ▸ Move Feature Up]
   * {kbd}[Option-Up]
@@ -1837,6 +1842,7 @@ menu of the terminal has the same menus and entries, without the app-only entrie
   * {menu}[Edit Feature…]: {cmd}[Part: Edit Feature…]
   * {menu}[Rename Feature…]: {cmd}[Part: Rename Feature…]
   * {menu}[Suppress or Unsuppress Feature]: {cmd}[Part: Suppress or Unsuppress Feature]
+  * {menu}[Insert After This Step…]: {cmd}[Part: Insert After This Step…]
   * {menu}[Move Feature Up]: {cmd}[Part: Move Feature Up]
   * {menu}[Move Feature Down]: {cmd}[Part: Move Feature Down]
   * {menu}[Delete Feature]: {cmd}[Part: Delete Feature]

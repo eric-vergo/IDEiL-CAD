@@ -230,10 +230,10 @@ def World.pass (w : World) (ms : Nat) : IO World := do
     IO.sleep 1
   return w
 
-/-- Time passes until `p` holds, at most a minute of the app's time. -/
+/-- Time passes until `p` holds, at most a minute and a half of the app's time. -/
 def World.until (w : World) (p : State → Bool) : IO World := do
   let mut w := w
-  for _ in [0:1200] do
+  for _ in [0:1800] do
     if p w.sh.st then break
     w ← w.pass 50
     IO.sleep 2

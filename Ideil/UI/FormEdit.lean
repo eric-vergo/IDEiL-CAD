@@ -245,11 +245,15 @@ def edit (fs : Features) (o : Op) (target? : Option String) (vs : Form.Values) :
       if j ≥ i then throw s!"{t} can only lie on a face of a part that stands above it"
     return .change (whole (some i)) make
   | none =>
-    -- below the row where the form was opened, and below what the feature uses
+    -- at the end, or below the feature named
     let after? ← resolve (vs.text afterId)
     let onto? := plane?.bind fun p => (feature? fs p.decl).toOption
     let at_ := [after?, input?, other?, sketch?, onto?].filterMap id |>.foldl max 0
     let at_ := read.foldl (init := at_) fun k (_, j) => max k j
+    if let some a := after? then
+      if at_ > a then
+        throw s!"{(fs.features[at_]?.map (·.name)).getD ""} stands below {vs.text afterId}, so a \
+          feature after {vs.text afterId} cannot use it"
     let last := at_ + 1 ≥ fs.features.size || (vs.text afterId).isEmpty
     return .insert make (vs.text nameId).trimAscii.toString (if last then "" else whole (some at_))
       .all

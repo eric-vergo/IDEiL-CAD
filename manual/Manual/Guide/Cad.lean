@@ -301,8 +301,8 @@ file is then a row at the left, and the picture stands beside the rows. An empty
 for the first solid in its picture.
 
 *A new solid.* Press {menu}[Block], {menu}[Cylinder], {menu}[Cone], {menu}[Ball] or {menu}[Ring] in
-the ribbon, or use the {menu}[Part] menu. A form opens below the selected row, with values to begin
-with and a free name. The field {menu}[Result] says what becomes of the solid: a new one, or joined
+the ribbon, or use the {menu}[Part] menu. A form opens below the last row, with values to begin
+with and a free name. The new feature goes to the end of the part. The field {menu}[Result] says what becomes of the solid: a new one, or joined
 to, cut from, or kept in common with another feature, which the next field names. To name it, press
 its row or one of its faces in the picture. {menu}[Join], {menu}[Cut] and {menu}[Common] do the same
 with two features that are there.
@@ -333,6 +333,9 @@ menu, and on keys while the row is closed and selected.
 * * Give a new name, also where the feature is used
   * {cmd}[Part: Rename Feature…]
   * {kbd}[F2]
+* * Add a feature directly below this one
+  * {cmd}[Part: Insert After This Step…]
+  * the menu of the row
 * * Move up or down in the part
   * {cmd}[Part: Move Feature Up], {cmd}[Part: Move Feature Down]
   * {kbd}[Option] and an arrow key, or drag the row
@@ -559,8 +562,12 @@ tag := "cad-order"
 
 Each feature can use the features above it, and no feature below it.
 
-*A feature in the middle.* Select a row, and then add the new feature. It goes directly below that
-row. If it changes the feature of the row, the features below then use the new one.
+*A feature in the middle.* A new feature goes to the end of the part. To put one in the middle,
+right-click a row and use {menu}[Insert After This Step…], or select the row and use
+{cmd}[Part: Insert After This Step…]. Then choose the operation from the list. The form opens below
+that row, and the feature goes directly below it. If it changes the feature of the row, the features
+below then use the new one. A feature in the middle cannot use a feature below it: the form then
+says why, and does not write.
 
 *Move a feature.* Drag a row by its header. A thick line shows where the feature lands, and the
 message line says it. {kbd}[Esc] leaves the feature where it is. {cmd}[Part: Move Feature Up] and

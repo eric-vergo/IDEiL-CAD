@@ -159,6 +159,12 @@ def cadFeatureHere? (s : State) : Except String (System.FilePath × Features × 
     | throw "The text cursor stands in no feature of the part"
   return (src, f, x)
 
+/-- Shows the solid of a `#cad` command again in the view `src`. The whole of it comes into the
+picture, unless the user has moved the camera. -/
+def cadWholeShown (s : State) (src : System.FilePath) : State :=
+  (s.cadShowPart src none).modifyCad src fun p =>
+    if p.manualFrame || p.picksSketch then p else { p with fitted := false }
+
 /-- Shows the solid of a `#cad` command again. -/
 def cadShowWhole (s : State) : State × Array Cmd :=
   let src := s.cur.kind.cadSrc?.getD s.cur.doc.path
@@ -166,7 +172,7 @@ def cadShowWhole (s : State) : State × Array Cmd :=
   | none => s.say noViewText
   | some p =>
     if p.parts.upTo?.isNone then s.say "The CAD view shows the whole part" else
-    (s.cadShowPart src none, #[.redraw])
+    (s.cadWholeShown src, #[.redraw])
 
 /-- Selects in the view `src` the faces that the text of the feature `decl` made, in the place of
 the selection before; with `reveal` the text of the feature is brought into view in the group beside

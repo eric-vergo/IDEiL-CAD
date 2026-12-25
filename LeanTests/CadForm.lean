@@ -398,6 +398,26 @@ private def rows (check : Check) (s0 : State) : IO Unit := do
   let wrong := typed (key one [.ctrl 'a']) "0"
   check "cad form: the row gives the room for one more line"
     ((box wrong).h > (box one).h && there wrong "form.ok") s!"{(box one).h} {(box wrong).h}"
+  let small := settle (evs s [.resize s.cols s.rows]).1
+  let low := match small.pxGeom with
+    | some g => settle { small with pxGeom := some { g with winH := 420 } }
+    | none => small
+  -- (as in the window, a point of the form stands for no cell)
+  let turned (s : State) (n : Nat) : State := (List.range n).foldl (init := s) fun s _ =>
+    settle (evs s [.mouse { ev .wheelDown with
+      amount := 100, col := s.cols, row := s.rows, pt := some (spot s "form") }]).1
+  let far := turned low 4
+  check "cad form: in a low window the wheel over it brings its last line into view"
+    (!there low "form.ok" && there far "form.ok") s!"{repr (box low)} {repr (box far)}"
+  let tabbed := key low [.tab, .tab, .tab]
+  check "cad form: in a low window Tab brings a field below the edge into view"
+    (tabbed.form?.any fun f => match f.focus with
+      | .at i _ => (f.spec.fields[i]?).any fun d => (PxTargets.targets tabbed).any fun (n, _) =>
+          n.startsWith "form." && n.endsWith s!":{d.id}"
+      | _ => true) ""
+  let longer := typed (key far [.ctrl 'a']) "0"
+  check "cad form: a line more or less does not take the rows back to its header"
+    ((PxTargets.find? longer "form").all (·.y ≤ (box far).y)) s!"{repr (box longer)}"
   let done := key one [.enter]
   check "cad form: OK takes the block away"
     (done.form?.isNone && room done == 0 && room one > 0 &&

@@ -62,29 +62,36 @@ def shownBy (fs : Features) : Array Nat :=
   (fs.commands.filter (·.kind == .shown)).flatMap (·.features)
 
 /-- The sketch that a new form begins with: the feature `sel?` when it is one, else the last sketch
-that nothing uses yet, else the last. True when nothing uses it. -/
-def firstSketch? (fs : Features) (sel? : Option Nat) : Option (Nat × Bool) :=
+that nothing uses yet, else the last, all of the first `stop` features. True when nothing uses
+it. -/
+def firstSketch? (fs : Features) (sel? : Option Nat) (stop : Nat := fs.features.size) :
+    Option (Nat × Bool) :=
   let isSketch (i : Nat) : Bool := (fs.features[i]?).any (·.kind == .sketch)
   let free (i : Nat) : Bool := !fs.features.any (·.uses.contains i)
-  let all := (Array.range fs.features.size).filter isSketch
+  let all := (Array.range stop).filter isSketch
   match sel?.filter isSketch with
   | some i => some (i, true)
   | none => match all.findRev? free with
     | some i => some (i, true)
     | none => all.back?.map ((·, false))
 
-/-- The values that a new form of `o` begins with, beside those of the table: a solid is joined to
-the feature `sel?`, or to the part shown; two features are the part shown and `sel?`. `sel?` is the
-feature of the selected row. A form with a sketch begins with that of `firstSketch?`; without one a
-split begins with a plane, and a hole with a typed place. -/
-def firstValues (fs : Features) (o : Op) (sel? : Option Nat) : Array (String × Cad.Value) :=
+/-- The values that a new form of `o` begins with, beside those of the table. A solid is joined to
+the part shown, whatever row is selected; two features are the part shown and `sel?`, the feature of
+the selected row. For a feature that goes below the feature `after?`, the part is that of this
+feature, and nothing below it is taken. A form with a sketch begins with that of `firstSketch?`;
+without one a split begins with a plane, and a hole with a typed place. -/
+def firstValues (fs : Features) (o : Op) (sel? : Option Nat) (after? : Option Nat := none) :
+    Array (String × Cad.Value) :=
+  let above := Array.range (after?.elim fs.features.size (· + 1))
   let solid (i : Nat) : Bool := (fs.features[i]?).any (·.shows)
   let nameOf (i : Nat) : String := (fs.features[i]?.map (·.name)).getD ""
   let name (i : Nat) : Cad.Value := .names #[nameOf i]
-  let sketch? := firstSketch? fs sel?
+  let sel? := sel?.filter above.contains
+  let sketch? := firstSketch? fs sel? above.size
   let sel? := sel?.filter solid
-  let last? := (Array.range fs.features.size).findRev? solid
-  let shown? := ((shownBy fs).findRev? solid).orElse fun _ => last?
+  let last? := above.findRev? solid
+  let shown? := if after?.isSome then last? else
+    ((shownBy fs).findRev? solid).orElse fun _ => last?
   let asks := o.fields.any (·.kind == .sketch)
   let free (i : Nat) : Bool := !fs.features.any (·.uses.contains i)
   let bodies (i : Nat) : Bool := (fs.features[i]?).any (·.kind == .bodies)
@@ -96,7 +103,7 @@ def firstValues (fs : Features) (o : Op) (sel? : Option Nat) : Array (String × 
       else if o.id == "hole" then #[("at", .chosen "typed")]
       else if o.fields.any (·.id == "from") then #[("from", .chosen "typed")] else #[]
   -- a loft goes through the sketches that nothing uses yet
-  let drawn := (Array.range fs.features.size).filter fun i =>
+  let drawn := above.filter fun i =>
     (fs.features[i]?).any (·.kind == .sketch) && free i
   let sketched := if o.id == "loft" && drawn.size ≥ 2 then
     sketched ++ #[("sketches", .names (drawn.map nameOf))] else sketched
@@ -106,9 +113,8 @@ def firstValues (fs : Features) (o : Op) (sel? : Option Nat) : Array (String × 
     let alone (i : Nat) : Bool := solid i && !bodies i && free i && some i != shown?
     let tool? := if o.id == "mirror" || !shown?.any (solid ·) then none else
       (sel?.filter alone).orElse fun _ =>
-        if sel?.isSome && sel? != shown? then none else
-          (Array.range fs.features.size).findRev? alone
-    let input? := if tool?.isSome then shown? else sel?.orElse fun _ => shown?
+        if sel?.isSome && sel? != shown? then none else above.findRev? alone
+    let input? := shown?
     let what := if input?.any bodies then #[("what", .chosen "bodies")] ++
         (if o.id == "mirror" then #[("keeps", .chosen "apart")] else #[])
       else if o.id == "mirror" then #[] else
@@ -119,10 +125,10 @@ def firstValues (fs : Features) (o : Op) (sel? : Option Nat) : Array (String × 
     what ++ tool ++ (input?.map fun i => ("input", name i)).toArray
   else sketched ++ match o.shape with
   | .makes =>
-    match sel?.orElse fun _ => shown? with
+    match shown? with
     | some i => #[("result", .chosen "join"), ("input", name i)]
     | none => #[("result", .chosen "new")]
-  | .changes => match sel?.orElse fun _ => shown? with
+  | .changes => match shown? with
     | some i => #[("input", name i)]
     | none => #[]
   | .joins _ => match shown?, sel? with
@@ -181,18 +187,19 @@ def fitted (fs : Features) (bodies : Array String) (o : Op) (spec : Form.Spec) :
 
 /-- The form of a new feature by the operation `o` in a document with the features `fs`, the
 feature `sel?` being that of the selected row and `bodies` those of the part shown: what it asks,
-its first values, and the names in use. -/
-def newForm (fs : Features) (o : Op) (sel? : Option Nat) (bodies : Array String := #[]) :
-    Form.Spec × Form.Values × Array String :=
+its first values, and the names in use. The feature goes to the end of the part, or below the
+feature `after?`, which it then changes. -/
+def newForm (fs : Features) (o : Op) (sel? : Option Nat) (bodies : Array String := #[])
+    (after? : Option Nat := none) : Form.Spec × Form.Values × Array String :=
   let taken := FormEdit.taken fs
   let spec := fitted fs bodies o (Form.ofOp o previews)
-  let after := (sel?.bind (fs.features[·]?)).map (·.decl.toString)
+  let after := (after?.bind (fs.features[·]?)).map (·.decl.toString)
   let spec := { spec with fields := spec.fields ++ #[
     { id := FormEdit.nameId, label := "Name", kind := .name
       init := .text (FormEdit.freeName taken o.stem) },
     { id := FormEdit.afterId, label := "", kind := .name, optional := true
       init := .text (after.getD ""), shown := fun _ => false }] }
-  (spec, formValues o (firstValues fs o sel?), taken)
+  (spec, formValues o (firstValues fs o sel? after?), taken)
 
 /-- The form of the feature `f` of `fs` with the values of its text, or why it has none. `bodies`
 are those of the part shown. -/
@@ -335,14 +342,29 @@ def openOperation (s : State) (id : String) : State × Array Cmd :=
     let drawn? := (s.cadPane? src).bind (sketchDrawn? fs)
     let s := if id == "sketch" || (s.cadPane? src).any (·.picksSketch) then s.planesInView src
       else s
+    let after? := s.partAfter?.bind fun d => fs.features.findIdx? (·.decl.toString == d)
+    let s := { s with partAfter? := none }
     let (spec, values, taken) := newForm fs o (drawn?.orElse fun _ => s.featureAimed? fs)
-      (s.bodyNames src)
+      (s.bodyNames src) after?
     -- (a hole on the one face that is selected)
     let onFace := id == "hole" && drawn?.isNone && (s.cadPane? src).any fun p =>
       p.sel.shown.size == 1 && p.sel.shown[0]? matches some (.face _)
     let values := if !onFace then values else
       (values.filter (·.1 != "at")).push ("at", .choice "typed")
     s.openForm spec src none values taken
+
+/-- Opens the form of the operation `id` for a feature that goes below the one called `after`. -/
+def insertOperation (s : State) (id after : String) : State × Array Cmd :=
+  { s with partAfter? := some after }.openOperation id
+
+/-- Asks for the operation of a new feature that goes below the one that the command is about. -/
+def insertAfter (s : State) : State × Array Cmd :=
+  s.onFeature .cadInsertAfter fun s _ _ f =>
+    let items : Array PickItem := Cad.Ops.table.map fun o =>
+      { label := o.title, action := .cadInsert o.id f.decl.toString }
+    let q := ({ mode := .symbols, symbols := items, gui := s.isGui,
+                titleOverride? := some s!"Insert after {f.name}" } : QuickPickState).refresh
+    ({ s with overlay := some (.quickPick q), hover? := none, completion? := none }, #[.redraw])
 
 /-- The code of the feature `f` opened in the text, with `why` in the message line. -/
 private def openCode (s : State) (f : Feature) (why : String) : State × Array Cmd :=
@@ -452,7 +474,7 @@ shown up to there already. -/
 def showUpToFeature (s : State) : State × Array Cmd :=
   s.onFeature .cadShowUpTo fun s src _ f =>
     if ((s.cadPane? src).bind (·.parts.upTo?)) == some f.decl then
-      ((s.cadShowPart src none).withMessage "The whole part", #[.redraw]) else
+      ((s.cadWholeShown src).withMessage "The whole part", #[.redraw]) else
     match noShape? f with
     | some why => s.say why
     | none => ((s.cadShowPart src (some f.decl)).withMessage s!"The part up to {f.name}",
@@ -542,8 +564,8 @@ private def partShown (s : State) : State := Id.run do
   return (s.sketchTool src .run).1
 
 /-- The form `f` of a new feature after a change of the text to the features `fs`: when its name is
-in use now (as after Apply), it gets a free one and goes after the selected row, and the features
-that it has not picked are those of a new form. -/
+in use now (as after Apply), it gets a free one, and the features that it has not picked are those
+of a new form. One that went below a feature goes below the one just written. -/
 private def formRenewed (s : State) (f : Form) (fs : Features) (gen? : Option (Nat × Nat)) :
     Form := Id.run do
   let taken := FormEdit.taken fs
@@ -551,7 +573,9 @@ private def formRenewed (s : State) (f : Form) (fs : Features) (gen? : Option (N
   let name := f.values.text FormEdit.nameId
   let some o := Cad.Ops.find? f.spec.op | return f
   if !taken.contains name then return f
-  let (spec, first, _) := newForm fs o (s.featureAimed? fs) (s.bodyNames f.src)
+  let after? := if (f.values.text FormEdit.afterId).isEmpty then none else
+    fs.features.findIdx? (·.name == name)
+  let (spec, first, _) := newForm fs o (s.featureAimed? fs) (s.bodyNames f.src) after?
   let own := #[FormEdit.nameId, FormEdit.afterId]
   let values := f.values.map fun (id, v) =>
     let init := (spec.fields.find? (·.id == id)).map (·.init)
@@ -603,7 +627,7 @@ def partFollow (run : Command → State → State × Array Cmd) (s old : State) 
       | .mouse m => m.kind == .press
       | _ => false
     if (pressed && old.partWait?.isSome) || s.partSrc? != some src then
-      s := { s with partWait? := none }
+      s := { s with partWait? := none, partAfter? := none }
     else if (s.cadFeaturesNow? src).isSome then
       let (t, cs) := run c { s with partWait? := none, message := "" }
       s := t
@@ -623,6 +647,7 @@ def handle (c : Command) (s : State) : Option (State × Array Cmd) :=
   | .cadSketchPlane => some s.sketchPlane
   | .cadFeatureRename => some s.renameFeature
   | .cadFeatureSuppress => some s.suppressFeature
+  | .cadInsertAfter => some s.insertAfter
   | .cadFeatureUp => some (s.moveFeature false)
   | .cadFeatureDown => some (s.moveFeature true)
   | .cadFeatureDelete => some (s.deleteFeature false)

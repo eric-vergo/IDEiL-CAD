@@ -549,8 +549,14 @@ def formMouse (s : State) (m : Mouse) : State × Option (State × Array Cmd) :=
     | .press =>
       if m.button == .left then (s, some (s.formPress F t x m)) else (s, some (s, #[]))
     | .wheelUp | .wheelDown =>
-      -- the rows scroll with a form that shows all its fields
-      if F.sheet.scrollMax F.place == 0 && s.formHost? matches some (.row _) then (s, none) else
+      -- the rows scroll with a form that shows all its fields: its points stand for no cell of the
+      -- text, so the editor does not get the event
+      if let (0, some (.row other)) := (F.sheet.scrollMax F.place, s.formHost?) then
+        let t := if other then s.swapped else s
+        let (d, t) := t.wheelRows (.editor t.activeGroup) m Wheel.unitsPerPt
+        let t := t.scrollByPt d
+        (s, some (if other then t.swapped else t, #[]))
+      else
       let (d, s) := s.wheelRows .form m Wheel.unitsPerPt
       let most := F.sheet.scrollMax F.place
       let at_ : Int := min f.scroll most
@@ -614,16 +620,35 @@ private def formMarks (s : State) (f : Form) : State :=
           picked := found.map (·.1), shown := found.map (·.2) ++ ofBodies, scene := sc.id,
           version := sc.version, text := sc.text, linked := sc.links?.isSome } }
 
+/-- The place with the keys in the form of `F`, in the points of its fields. -/
+private def focusBox? (F : PxForm.Frame) : Option (PxForm.Target × PxRect) := do
+  let .at i k := F.form.focus | none
+  F.sheet.body.find? fun (t, _) => match t with
+    | .text a b => a == i && b == k
+    | .check a | .choice a | .box a => a == i
+    | _ => false
+
+/-- `s` with its rows scrolled so that the place with the keys is on screen, when a row has the form
+and the form is higher than the view. It can be that the header of the row is then out of sight. -/
+private def formRowsFollow (s : State) : State := Id.run do
+  let some (.row other) := s.formHost? | return s.formInView
+  let s := if (PxForm.frame? s).isSome then s else s.formInView
+  let some F := PxForm.frame? s | return s
+  let some (_, r) := focusBox? F | return s
+  let top := PxForm.bodyTop F.form F.sheet F.place + r.y
+  let c := F.place.clip
+  let over := top + r.h + 8 - (c.y + c.h : Int)
+  let d := if top - 8 < c.y then top - 8 - c.y else if over > 0 then over else 0
+  if d == 0 then return s
+  let t := (if other then s.swapped else s).scrollByPt d
+  return if other then t.swapped else t
+
 /-- The fields of the form in the frame `F` scrolled so that the place with the keys shows, and its
 text so that the caret does. -/
 private def formReveal (s : State) (F : PxForm.Frame) : Form := Id.run do
   let mut f := { F.form with reveal := false }
   let .at i k := f.focus | return f
-  let target? := F.sheet.body.find? fun (t, _) => match t with
-    | .text a b => a == i && b == k
-    | .check a | .choice a | .box a => a == i
-    | _ => false
-  let some (t, r) := target? | return f
+  let some (t, r) := focusBox? F | return f
   if t matches .text .. then
     let (_, room) := PxForm.textRoom s f i k r
     f := f.mapText f.focus (·.scrolled (s.uiMetrics.widthPt PxForm.textSize 400) room)
@@ -688,7 +713,7 @@ def formFollow (s old : State) : State × Array Cmd := Id.run do
     s := { s with form? := some f }.formMarks f
   s := s.formBlock
   if f.reveal then
-    s := s.formInView
+    s := s.formRowsFollow
     if let some F := PxForm.frame? s then s := { s with form? := some (s.formReveal F) }
   return (s, #[])
 
