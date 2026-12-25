@@ -127,8 +127,8 @@ def raised : Res Solid := do return (← seven).renoted fun n => { n with mark :
 
 /-- Eight holes, whose angles are exact, and a block as large as they reach: the copies are exact,
 and the scan cannot tell that nothing was lost on the way. -/
-def around : Res Solid := do
+def aroundOne : Res Solid := do
   let some b := (← bolts).extent | refuse .invalid "no box"
   return block (vec 0 0 0) (vec 1 1 (.ofRat b.hi.2.2))
 
-#cad around
+#cad aroundOne

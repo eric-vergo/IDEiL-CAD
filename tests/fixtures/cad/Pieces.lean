@@ -145,8 +145,8 @@ def row (width : Rat) : CadView.Cad.BodyRow where
   name := "body"
   value? := some (.approximate, .of 185193)
   bounds := .found { lo := 185193 - width, hi := 185193 + width, reached := false, cells := 1,
-    about := .recipe, mark := .exact, unsure := false, checking := false } false
+    «about» := .recipe, mark := .exact, unsure := false, checking := false } false
 
 #eval (row 2000000).told.volume
 #eval (row 9000).told.volume
-#eval CadView.Cad.bodiesText #[row 2000000, row 2000000] (.apart .exact)
+#eval CadView.Cad.bodiesText #[row 2000000, row 2000000] .apart
