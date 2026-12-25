@@ -77,6 +77,10 @@ tag := "api-Ideil.Core.CadOps-defs"
 
 {apiDecl Ideil.Core.Cad.listTerm}
 
+{apiDecl Ideil.Core.Cad.FieldKind.words}
+
+{apiDecl Ideil.Core.Cad.inBrackets?}
+
 {apiDecl Ideil.Core.Cad.Value.term}
 
 {apiDecl Ideil.Core.Cad.Ops.placing}
