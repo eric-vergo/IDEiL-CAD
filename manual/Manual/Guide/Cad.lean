@@ -583,8 +583,8 @@ theorems about them.
 tag := "cad-step"
 %%%
 
-leancad writes a solid as a STEP file for other CAD programs. {cmd}[File: Export STEP…] does this for
-the part in the CAD view. To have Lean write the file, add these lines at the end of the file of
+leancad writes a solid as a STEP file for other CAD programs. {cmd}[File: Export STEP…] does this
+for the part in the CAD view. To have Lean write the file, add these lines at the end of the file of
 {ref "cad-first"}[the first part]:
 
 ```
