@@ -139,7 +139,7 @@ def Shape.outline (s : Shape) (f : FacePart) (dir : Vec3) : Array FloatArray := 
   let mut sides : Std.HashMap UInt64 (Vec3 × Vec3 × Option Bool) := ∅
   for t in [f.firstTri:f.firstTri + f.triCount] do
     let (a, b, c) := corners s t
-    -- (the normals of the surface: those of a thin triangle are lost in the rounding of its corners)
+    -- (by the normals of the surface: that of a thin triangle is lost in the rounding)
     let n := (Array.range 3).foldl (init := (⟨0, 0, 0⟩ : Vec3)) fun n i => V.add n (normal s t i)
     let away := V.dot n dir > 1e-4 * V.norm n * V.norm dir
     for (p, q) in [(a, b), (b, c), (c, a)] do

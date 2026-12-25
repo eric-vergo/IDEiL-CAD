@@ -332,7 +332,7 @@ def value (s : State) (scr : Screen) (key : String) : String :=
         refined={b2s (p.shownPicture?.any (·.size > Cad.previewSize))} ms={s.nowMs}"
   -- the document of the first CAD view, in whichever tab it is
   | ["cadsource"] =>
-    let d? := do
+    let d? : Option EditorDoc := do
       let v ← s.allDocs.find? (·.kind.isCad)
       s.allDocs.find? fun d => d.kind == .text && d.doc.path == v.cad.src
     match d? with
