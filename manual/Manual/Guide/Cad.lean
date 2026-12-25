@@ -335,7 +335,7 @@ to the last step before it, and a line below the picture names the step that is 
 part is shown again when that step works.
 
 *The commands of a row.* They are in the menu of the right button on the row, in the {menu}[Part]
-menu, and on keys while the row is closed and selected.
+menu, and on keys after a click on the row or on one of its faces.
 
 :::table +header
 * * To do this

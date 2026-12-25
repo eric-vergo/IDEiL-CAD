@@ -66,7 +66,7 @@ and the command row says whether the behaviour is tested.
 | `toggleFold` | Toggle Fold | none | `CodeFolding: folds: a click on the chevron folds` | none | none | none |
 | `foldAll` | Fold All (in a tab shown as rows, Close All Rows) | none | `CodeFolding: folds: Fold All and Unfold All` | none | none | none |
 | `unfoldAll` | Unfold All (in a tab shown as rows, Open All Rows) | none | `CodeFolding: folds: Fold All and Unfold All` | none | none | none |
-| `toggleRows` | Lean Text / Rows (a Lean file as closed rows with headers, or as plain text; one document and one undo history) | none | `CodeFolding: rows: all closed at first, no code on screen`; `CodeFolding: rows: the Lean text is the same document, with every line` | none | none | none |
+| `toggleRows` | Lean Text / Rows (a Lean file as closed rows with headers, or as plain text; one document and one undo history) | none | `CodeFolding: rows: all closed at first, no code on screen`; `CodeFolding: rows: the Lean text is the same document, with every line`; `HeaderKeys: header keys: random clicks and keys give the text of a plain tab, or change nothing` | none | none | none |
 | `duplicateLine` | Duplicate Line | `Unit: lines: duplicate line copies the cursor line below` | none | `26_line_ops_home` | none | none |
 | `moveLineUp` | Move Line Up | `Unit: lines: Alt-Down and Alt-Up move the cursor line`; `Unit: move first line up is a no-op` | none | `26_line_ops_home` | none | none |
 | `moveLineDown` | Move Line Down | `Unit: lines: Alt-Down and Alt-Up move the cursor line`; `Unit: move block is one undo step` | none | `26_line_ops_home` | none | none |

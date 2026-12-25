@@ -221,7 +221,8 @@ def scratchSub (s : State) (l : Layout) : Nat :=
 
 /-- The cell `(row, col)` of the editor's caret in layout `l`, or `none` when the editor shows no
 caret: the wheel scrolled it out of view, or the active tab has no text caret (the theme editor,
-the welcome page, an image, a Markdown preview, a web page, the library). The column is the width
+the welcome page, an image, a Markdown preview, a web page, the library), or the keyboard is with
+the header of a row (`State.atHeader`). The column is the width
 of the line from `scrollCol` to the caret, through the display map (`State.editorCellOff?`, shared
 with `cellOf`). In a diff tab the caret is on the right half. -/
 def editorCaret? (s : State) (l : Layout) : Option (Nat × Nat) :=
@@ -231,7 +232,7 @@ def editorCaret? (s : State) (l : Layout) : Option (Nat × Nat) :=
     | none => none
   let cursor := if !s.cur.kind.isDiff then cursor else
     cursor.bind fun (y, x) => let x := x + t.w / 2 + 1; if x < t.x + t.w then some (y, x) else none
-  if s.cur.kind.hasTextCaret then cursor else none
+  if s.cur.kind.hasTextCaret && !s.atHeader then cursor else none
 
 /-- True if typed text goes to the text of the editor: the editor has the focus, no overlay (a
 dialog, the quick pick, the inline name input of the Explorer) is open, the key reference is not
@@ -376,7 +377,7 @@ line shown there. -/
 def afterTextCursor? (s : State) (l : Layout) : Option (Nat × Nat) := do
   let n := s.textRowsAfter l
   if s.pxGeom.isNone || n == 0 || s.overlay.isSome || s.mode != .normal then none
-  if s.focus == .panel || s.cur.kind != .text then none
+  if s.focus == .panel || s.cur.kind != .text || s.atHeader then none
   let t := l.text
   let (cx, ry) ← s.editorCellOff? (t.h + n) s.buf.cur
   if ry < t.h || cx > t.w then none

@@ -11,7 +11,9 @@ expect 60000 cadrows ~ foot: join: block 5 × 5 × 2 | built
 wait 800
 shot cad_mishaps_step_whole.png
 mouse click @row:r
-expect cadrows ~ *r
+expect cadrows ~ *r (open)
+# (from the header into the text)
+key Enter
 key End
 type -9
 expect 120000 cadrows ~ | refused

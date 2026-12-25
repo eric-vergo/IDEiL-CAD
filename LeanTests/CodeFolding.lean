@@ -340,9 +340,9 @@ def walk (check : Check) (rows : Bool) (seed : UInt64) (runs steps : Nat) : IO U
       now := now + 2000
       s := (evs s [.tick now, e]).1
       plain := (evs plain [.tick now, e]).1
-      -- (a caret that stands for a closed row is at the head of the row)
+      -- (a caret that stands for a row is at the head of the row)
       let same := s.buf.lines == plain.buf.lines &&
-        (s.caretHidden || s.buf.cur == plain.buf.cur) &&
+        (s.atHeader || s.buf.cur == plain.buf.cur) &&
         s.undo.past.length == plain.undo.past.length &&
         s.undo.future.length == plain.undo.future.length &&
         (s.anchor == plain.anchor || (rows && !cutsRow s))
@@ -389,7 +389,7 @@ def rowClicks (check : Check) : IO Unit := do
   check "rows: a click opens the row and shows its code"
     (drawn a == ["/-- Feature 1 of the part. -/", "def part1 : Solid :=", lines[head + 1]!, ""] &&
       a.buf.cur == ⟨head, 0⟩ && a.selectedRow? == some 2) s!"{drawn a} {repr a.buf.cur}"
-  let b := typed (evs a [.key .endKey {}, .key .enter {}]).1 "-- new"
+  let b := typed (evs a [.key .enter {}, .key .endKey {}, .key .enter {}]).1 "-- new"
   check "rows: the code of an open row is edited in place"
     (b.buf.getLine (head + 1) == "  -- new" && b.buf.lineCount == lines.size + 1 &&
       (b.cur.fold.rows.filter (·.isOpen)).size == 1) s!"{b.buf.getLine (head + 1)}"
@@ -402,8 +402,8 @@ def rowClicks (check : Check) : IO Unit := do
     ((c.cur.fold.rows.filter (·.isOpen)).map (·.key) == #["part2"] && c.selectedRow? == some 2 &&
       c.caretHidden) ""
   let d := typed c "z"
-  check "rows: a key at a closed row changes nothing and opens it"
-    (d.buf.lines == c.buf.lines && !d.caretHidden && d.undo.past.length == c.undo.past.length) ""
+  check "rows: a letter at a closed row changes nothing and opens nothing"
+    (d.buf.lines == c.buf.lines && d.caretHidden && d.undo.past.length == c.undo.past.length) ""
   let u := (cmd (cmd (PixelHitPath.run1 c .foldAll) .undo).1 .undo).1
   check "rows: undo goes over the same document" (u.buf.lines == s0.buf.lines) ""
   let text := PixelHitPath.run1 c .toggleRows
@@ -420,8 +420,8 @@ def rowClicks (check : Check) : IO Unit := do
   let k3 := (keys k2 [.right]).1
   check "rows: Right opens the row" (!k3.caretHidden && k3.selectedRow? == some 2) ""
   let k4 := (keys k3 [.down, .down, .down, .up]).1
-  check "rows: Down leaves an open row for the next header" (k4.selectedRow? == some 2 ||
-    k4.selectedRow? == some 3) s!"{repr k4.selectedRow?}"
+  check "rows: from the header of an open row Down goes to the next header"
+    (k4.selectedRow? == some 4 && k4.atHeader) s!"{repr k4.selectedRow?}"
   -- the ways into closed code open it
   let target := (lines.idxOf? "def part9 : Solid :=").getD 0
   let g := (s.setCursorAt ⟨target, 4⟩).ensureVisible
@@ -445,7 +445,7 @@ def rowClicks (check : Check) : IO Unit := do
     (w.cur.fold.rows.size == s.cur.fold.rows.size + 1 && w.cur.fold.rows.all (!·.isOpen) &&
       (broken? w).isNone) s!"{broken? w}"
   -- an open comment takes the rows after it, and gives them back closed
-  let o := typed (evs a [.key .home {}]).1 "/-"
+  let o := typed (evs a [.key .enter {}, .key .home {}]).1 "/-"
   let o := (evs o [.key .backspace {}, .key .backspace {}]).1
   check "rows: a comment opened and taken back leaves the closed rows closed"
     ((o.cur.fold.rows.filter (·.isOpen)).map (·.key) == #["part1"])

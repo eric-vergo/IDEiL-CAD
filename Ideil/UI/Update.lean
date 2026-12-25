@@ -67,7 +67,14 @@ def baseKey (s : State) (k : Key) : State × Array Cmd :=
 /-- Undo a go-to-line preview: the cursor goes back to where the quick pick opened. -/
 def restorePreview (s : State) (q : QuickPickState) : State :=
   match q.previewOrigin? with
-  | some o => if s.buf.cur == o then s else (s.setBuf (s.buf.setCursor o)).setAnchor none
+  | some o => if s.buf.cur == o then s else
+    let s := (s.setBuf (s.buf.setCursor o)).setAnchor none
+    -- (the start of a row is where its header puts the caret)
+    match s.selectedRow? with
+    | some i =>
+      let atHead := s.cur.fold.rows[i]?.any (⟨·.found.head, 0⟩ == o)
+      if s.caretHidden || atHead then s.selectRow i else s
+    | none => s
   | none => s
 
 /-- Shows the go-to-line target when the user types (`:` in quick open, or Ctrl-G). -/
@@ -121,7 +128,8 @@ def quickPickAccept (s : State) (q : QuickPickState) : State × Array Cmd :=
       let s0 := { s0 with nav := s0.nav.push ⟨s0.doc.path, q.previewOrigin?.getD s0.buf.cur⟩,
                           centerJump := true }
       ((s0.setBuf (s0.buf.setCursor p)).modifyDoc fun d =>
-        { d with anchor := none, undo := d.undo.breakGroup },
+        { d with anchor := none, undo := d.undo.breakGroup,
+                 fold := { d.fold with parked? := none } },
        #[])
     | _ => (s0.restorePreview q, #[])
 
@@ -281,10 +289,11 @@ def commandKey (s : State) (k : Key) (m : Mods) : State × Array Cmd :=
                 message := s!"{s.shellKey "Ctrl-K"} was pressed; waiting for the second key" },
         #[])
     else
-    -- the theme editor tab and its picker, an image tab, a Markdown preview
-    match s.featureRowKey Command.run k m <|> s.themeEditorKey k m <|> s.imageSourceKey k m <|>
-      s.imageKey k m <|> s.mdKey k m <|>
-        s.cadLayerKey Command.run k m <|> s.cadKey k m with
+    -- the header of a row, the theme editor tab and its picker, an image tab, a Markdown preview
+    match s.featureRowKey Command.run k m <|> s.headerKey k m <|> s.themeEditorKey k m <|>
+      s.imageSourceKey k m <|> s.imageKey k m <|> s.mdKey k m <|>
+        s.cadLayerKey Command.run k m <|> s.cadKey k m <|>
+        s.featureFaceKey Command.run k m with
     | some r => r
     | none =>
     match s.welcomeKey Command.run k m with  -- Enter / Esc on the Welcome tab
@@ -496,6 +505,7 @@ def replaceBefore (s : State) (n : Nat) : State × Array Cmd := Id.run do
   if s.editorTakesText then
     let s0 := { s with mode := .normal, centerJump := false, completion? := none,
                        hover? := none }.clearMessage.setOverwriteArmed false
+    if s.onHeader && !s.readOnly then return s0.say s0.headerText
     let s1 := (s0.modifyDoc fun d => { d with undo := d.undo.breakGroup }).setAnchor none
     let p := s1.buf.cur
     let (s2, cmds) := s1.editDelete fun b => b.deleteRange ⟨p.line, p.col - min n p.col⟩ p
@@ -871,6 +881,10 @@ def update (s : State) (e : Event) : State × Array Cmd :=
   let (s', cmds) := let (s'', c) := ThemeCheck.kick s'; (s'', cmds ++ c)
   -- a CAD result in the message line goes with the tab, the text and the check that it is of
   let s' := s'.settleQuote
+  -- the words of an open row that its header has no room for, below it
+  let s' := s'.fitResults
+  -- a caret that left the header of its row is in the code
+  let s' := s'.settleHeader
   -- a selection of closed rows that are not all on screen says so
   let s' := s'.noteSelection s
   -- the recent messages stay for Notifications: Show Recent Messages after the line is cleared

@@ -45,6 +45,9 @@ structure RowView where
   /-- True if the selection has a part of the row: typing or Delete would change it. The painters
   mark such a row more strongly than that of the caret. -/
   inSelection : Bool := false
+  /-- True if the keyboard is with the header (`State.atHeader`) in the editor that has the focus:
+  the painters draw a ring around the header. -/
+  focused : Bool := false
   /-- What the header shows, complete: a part without a fact has the text's own words. -/
   header : RowHeader
   /-- The lines under the header, one for each screen row. -/
@@ -145,6 +148,24 @@ def rowCheck (s : State) : Nat → String :=
     | .unconfirmed _ | .noProject _ => all "not confirmed"
     | _ => all ""
 
+/-- `s` with the results of the `#cad` commands in `Folding.results`, in both editor groups: a
+result that the header of an open row has no room for is shown under it. -/
+def fitResults (s : State) : State :=
+  let one (s : State) : State := Id.run do
+    if !s.asRows then return s
+    let f := s.cur.fold
+    let mut out := #[]
+    if s.diagnostics.any fun d => d.severity == .info && isCadResult d then
+      for (d, own) in (s.shownDiags s.cur s.diagnostics).zip s.diagnostics do
+        if d.severity == .info && isCadResult own then
+          if let some i := f.rowIdx? d.start.line then
+            if let some x := RowView.resultParts? d.message then
+              if f.rows[i]?.any (·.isOpen) then out := out.push (i, x)
+    if out == f.results then return s
+    return s.modifyFold fun f => ({ f with results := out } : Folding).remap
+  let s := one s
+  if s.isSplit then (one s.swapped).swapped else s
+
 /-- The rows of the CAD layout on a screen of `h` rows, from the top. Empty for a tab shown as plain
 text. -/
 def rowsShown (s : State) (h : Nat) : Array RowView := Id.run do
@@ -186,12 +207,14 @@ def rowsShown (s : State) (h : Nat) : Array RowView := Id.run do
         | .header k => k
         | _ => 1
       let inSelection := from_ ≤ i && i < to
+      let header := RowView.withResult (RowView.headerOf row x? s.cur.editGen)
+        ((results.find? (·.1 == i)).map (·.2))
       out := out.push
         { idx := i, row, from_ := r, to := r + 1, cut, goesOn := false, inSelection
           selected := inSelection || sel? == some i, check := check row.last, ticked := s.ticked row
-          header := RowView.withResult (RowView.headerOf row x? s.cur.editGen)
-            ((results.find? (·.1 == i)).map (·.2))
-          notes := f.notesOf row x?, errors, warnings, hasSorry := bySorry || row.found.hasSorry }
+          focused := sel? == some i && s.focus == .editor && s.atHeader
+          header := if (f.tailOf? i).isSome then { header with detail := "" } else header
+          notes := f.notesOf i row x?, errors, warnings, hasSorry := bySorry || row.found.hasSorry }
   -- the last one goes on when the row below the screen is its own
   if let some b := out.back? then
     if b.to ≥ h then

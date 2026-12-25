@@ -58,6 +58,8 @@ tag := "api-Ideil.UI.RunFeatureOps-defs"
 
 {apiDecl Ideil.UI.State.featureRowKey}
 
+{apiDecl Ideil.UI.State.featureFaceKey}
+
 {apiDecl Ideil.UI.State.featureRowMouse}
 
 {apiDecl Ideil.UI.State.partFollow}

@@ -161,9 +161,8 @@ private def takeBack (s : State) (src : System.FilePath) (h : Cad.SketchHold) :
     State × Array Cmd :=
   if !h.wrote then (s, #[]) else
   let back (s : State) : State × Array Cmd :=
-    let (s', c) := s.doUndo
-    -- (a caret that stands for a closed row stays there: the undo is a part of the drag)
-    let s' := if s.caretHidden then s'.stand else s'
+    -- (no row opens: the undo is a part of the drag)
+    let (s', c) := s.undoQuiet
     (s'.modifyDoc fun d => { d with undo := { d.undo with future := [] } }, c)
   match s.onTabs src (pure <| back ·) with
   | .ok r => r

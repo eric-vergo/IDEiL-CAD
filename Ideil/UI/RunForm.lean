@@ -191,7 +191,8 @@ def openForm (s : State) (spec : Form.Spec) (src : System.FilePath)
   -- (the values of one form are never taken for those of the form before it)
   let gen := (s.form?.map (·.gen + 1)).getD 0
   let (s, c) := match s.form? with
-    | some f => s.closeForm.formCancel f
+    -- (without the room of the old form, so that the new one goes to its own row)
+    | some f => s.closeForm.formBlock.formCancel f
     | none => (s, #[])
   let chosen : Form.Values := Id.run do
     let some p := s.formPane? src | return #[]

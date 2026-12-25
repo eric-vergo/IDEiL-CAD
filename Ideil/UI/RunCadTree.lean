@@ -5,7 +5,6 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 import Ideil.Core.CadOps
 import Ideil.UI.Form.Basic
 import Ideil.UI.Ribbon
-import Ideil.UI.RowHeaders
 import Ideil.UI.RunCadFeatures
 
 /-!
@@ -246,7 +245,7 @@ def onTree (s : State) (f : State → State) : State :=
 the first command there. The caret stays at `p`. -/
 private def openOnlyRow (p : Core.Pos) (s : State) : State :=
   if s.cur.fold.rows.size > 1 || !s.asRows then s else
-  let s := s.openRow 0
+  let s := s.enterRow 0
   s.setBuf (s.buf.setCursor p)
 
 /-- The text shown as rows, or as plain text while *Lean Text* is on. -/
@@ -263,17 +262,6 @@ private def treeMode (s : State) : State :=
     return { s with cadLayout := { s.cadLayout with kept? := some kept } }
   | none => s
 
-/-- The rows of the commands of `d` that show something, each with the volume in the result of its
-`#cad` command, which is empty without one. -/
-private def volumes (d : EditorDoc) : Array (String × String) := Id.run do
-  let mut out := #[]
-  for r in d.fold.rows do
-    if r.found.kind != .hash then continue
-    let result? := d.diagnostics.find? fun x =>
-      x.severity == .info && isCadResult x && r.holds x.start.line
-    out := out.push (r.key, ((result?.bind (RowView.resultParts? ·.message)).map (·.1)).getD "")
-  return out
-
 /-- The features of the text shown given to its rows, when something came since. While the view has
 an older text, the rows keep what they show, and `RowView.headerOf` says that it is out of date. -/
 private def treeFacts (s : State) : State := Id.run do
@@ -282,8 +270,7 @@ private def treeFacts (s : State) : State := Id.run do
   let some p := s.cadPane? d.doc.path | return s
   let some (uid, gen) := p.srcGen | return s
   if uid != d.uid then return s
-  let results := volumes d
-  let now := some (uid, gen, p.version, p.parts.stamp, hash results)
+  let now := some (uid, gen, p.version, p.parts.stamp)
   if s.cadLayout.tree.facts? == now then return s
   let some fs := p.parts.of? p.version | return s
   let inPart (d' : String) : Bool := (shownBy fs).any fun j => (restsOn fs j).any fun i =>
@@ -298,8 +285,7 @@ private def treeFacts (s : State) : State := Id.run do
       | some x => #[s!"The picture shows the part up to here: {x.step} is refused."]
       | none => if inPart d' then #["The picture shows the part up to here."] else
           #["The picture shows only this: it is a part of its own."])
-  let s := s.setRowFacts d.doc.path (facts fs (p.parts.stateOf p.version) gen said ++
-    results.map fun (key, value) => { key, header := { detail := value } })
+  let s := s.setRowFacts d.doc.path (facts fs (p.parts.stateOf p.version) gen said)
   let tree := { s.cadLayout.tree with facts? := now }
   return { s with cadLayout := { s.cadLayout with tree } }
 

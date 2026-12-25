@@ -22,7 +22,7 @@ The ranges are read from the text when a command needs them (`FoldRanges.ranges`
 ones are kept (`Folding.folds`).
 
 `State.foldMouse` takes a press on the chevron of the gutter, on the mark `⋯` after the head of a
-closed fold, and on the header of a row.
+closed fold, and on the header of a row. `State.headerKey` takes the keys of the header.
 -/
 
 namespace Ideil.UI
@@ -76,6 +76,24 @@ def foldMark? (s : State) (l : Nat) : Option Nat :=
   if len < s.scrollCol then none else
   let x := (s.lineMap l).toDisplay len + 1
   if x + 3 ≤ (layout s).text.w then some x else none
+
+/-- A key while the keyboard is with the header of a row (`State.onHeader`): Up and Down go to the
+header of the next row, Left closes the row and Right opens it, Enter goes into its code. Esc in the
+code goes back to the header, and it ends a selection of rows. Other keys are for `plainKey`, which
+changes no text from a header. `none` for a key that is not one of these. -/
+def headerKey (s : State) (k : Key) (m : Mods) : Option (State × Array Cmd) := do
+  if !s.asRows || s.focus != .editor || s.mode != .normal || m != {} then none
+  let i ← s.selectedRow?
+  if k == .esc && (s.picksRows || (!s.atHeader && s.selection?.isNone)) then
+    return ((s.modifyDoc fun d => { d with abbrev? := none }).selectRow i |>.clearMessage, #[])
+  if !s.atHeader then none
+  match k with
+  | .up => return (s.selectRow (i - 1), #[])
+  | .down => return (s.selectRow (min (i + 1) (s.cur.fold.rows.size - 1)), #[])
+  | .left => return (s.closeRow i, #[])
+  | .right => return ((s.openRow i).revealRow i, #[])
+  | .enter => return ((s.enterRow i).revealRow i, #[])
+  | _ => none
 
 /-- A left press on something that folds (see the module docstring), or `none`. -/
 def foldMouse (s : State) (m : Mouse) : Option (State × Array Cmd) := do

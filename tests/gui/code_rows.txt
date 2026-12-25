@@ -1,5 +1,6 @@
 # A Lean file as rows, and folded code (samples/PlateWithHoles.lean, copied): every row is closed at first,
-# a click on a header opens it, the code is edited in place, undo goes back, and the Lean text is the same document.
+# a click on a header opens it, no key changes the code from there, Enter goes into the code, which is edited in
+# place, undo goes back, and the Lean text is the same document.
 resize 1200 900 pt
 wait 300
 expect tab = PlateWithHoles.lean
@@ -12,6 +13,20 @@ expect line = def plate : Solid :=
 expect screen ~ cylinder (vec 1 1 (-1))
 expect screen !~ decide +kernel
 shot rows_one_open.png
+# the keyboard is with the header
+key Delete
+key Backspace
+key C-a
+type flange
+key C-x
+expect dirty = false
+key Down
+wait 300
+shot rows_next_header.png
+key Up
+key Enter
+wait 300
+shot rows_in_code.png
 key End
 key Enter
 type -- a new line
