@@ -12,7 +12,7 @@ mouse drag @row:plate
 wait 500
 shot cad_reorder_dragged.png
 mouse release @row:plate
-expect 60000 cadrows ~ *pin: cylinder, radius 4 | built / plate
+expect 60000 cadrows ~ *pin: cylinder, radius 4, height 20 | built / plate
 expect 60000 cad ~ stale=false
 wait 1500
 shot cad_reorder_moved.png

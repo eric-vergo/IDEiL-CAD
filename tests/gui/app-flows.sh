@@ -1446,8 +1446,8 @@ LEAN
       printf '%s\n' 'import CadView' 'open LeanKernel Solid' '' \
         'def plate : Res Solid := feature do return block (vec 0 0 0) (vec 60 40 6)' '' \
         'def drill : Res Solid := feature do return cylinder (vec 8 8 (-1)) (vec 8 8 7) 3' '' \
-        'def holes : Res Solid := feature do' '  return (← plate).cutAlong (← drill) (vec 1 0 0) 14 3 (distance2 := 12) (count2 := 2)' '' \
-        'def eased : Res Solid := feature do' '  return (← holes).filletedOn [.edge "drill.side2" "plate.top"] 1' '' \
+        'def holes : Res Solid := feature do' '  (← plate).cutAlong (← drill) (vec 1 0 0) 14 3 (distance2 := 12) (count2 := 2)' '' \
+        'def eased : Res Solid := feature do' '  (← holes).filletedOn [.edge "holes.2.wall" "plate.top"] 1' '' \
         '#cad eased' > "$w/Grid.lean"
       GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-900} run cad_copies "$w/flange" "$e" "$w/flange" || ok=0
       GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_mirror "$w/bracket" "$e" "$w/Bracket.lean" || ok=0

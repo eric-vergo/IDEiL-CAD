@@ -393,6 +393,16 @@ def copyFailures (env : Environment) : IO (Array String) := do
   -- a control that is not there ends the run; what failed before it is told too
   let within (text : String) (t : T Unit) : IO Unit := do
     try within (links := true) env text t catch e => out.modify (·.push (toString e))
+  -- a file that shows only a sketch: the picture leaves it for the preview, and shows the part
+  within (flange.replace "#cad disc" "#sketch mouth") do
+    let sketch : T Bool := return (← LeanTests.LoftMode.pane).picksSketch
+    let before ← sketch
+    command (.cadOperation "loft")
+    check "a form leaves the sketch that a command shows" (before && !(← sketch))
+    fill "result" (.choice "new")
+    ok
+    check "and the picture shows the loft"
+      (!(← sketch) && (← LeanTests.LoftMode.pane).pick.isSome)
   within flange do
     modify fun w => { w with st := (w.st.switchTab 0).1 }
     command .cadLayout

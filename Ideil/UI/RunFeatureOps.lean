@@ -301,14 +301,24 @@ private def importSketches (s : State) (src : System.FilePath) (fs : Features) (
 private def bodyNames (s : State) (src : System.FilePath) : Array String :=
   (s.cadBodyRows src).map (·.name)
 
-/-- `s` with the view of `src` as the form of a new sketch needs it: an open sketch is left, and a
-view without a solid shows the base planes from a corner. -/
+/-- `s` with the view of `src` as a form of the part needs it: an open sketch is left, and a view
+without a solid shows the base planes from a corner. -/
 private def planesInView (s : State) (src : System.FilePath) : State :=
   let s := if (s.cadPane? src).any (·.picksSketch) then (s.sketchFinish src).1 else s
   s.modifyCad src fun p =>
     if p.sceneOf?.isSome || p.shownScene?.isSome then p else
     { p with camera := { p.camera.standard .iso with target := ⟨0, 0, 0⟩, half := 40 }
              fitted := false }
+
+/-- The sketch that the view `p` shows, by its place among the features `fs`: a feature, or the one
+that the `#sketch` command shown names. -/
+private def sketchDrawn? (fs : Features) (p : Cad.Pane) : Option Nat := do
+  if !p.picksSketch then none
+  fs.features.findIdx? (some ·.decl == p.pick) <|> do
+    let line ← (← p.solids.find? (some ·.decl == p.pick)).line?
+    let c ← fs.commands.find? fun c =>
+      c.kind == .shown && c.span.start.line ≤ line && line ≤ c.span.stop.line
+    c.features[0]?
 
 /-- Opens the form of a new feature by the operation of the table called `id`. -/
 def openOperation (s : State) (id : String) : State × Array Cmd :=
@@ -319,12 +329,9 @@ def openOperation (s : State) (id : String) : State × Array Cmd :=
       o.fields.any (·.kind matches .sketch | .sketches)
     if sketches && !s.knowsSketches src fs then s.importSketches src fs id else
     -- (the sketch that is open is the one meant, and the picture shows the part again)
-    let drawn? : Option Nat := do
-      let p ← s.cadPane? src
-      if !p.picksSketch then none
-      fs.features.findIdx? (some ·.decl == p.pick)
-    let s := if id == "sketch" then s.planesInView src else
-      if drawn?.isSome then (s.sketchFinish src).1 else s
+    let drawn? := (s.cadPane? src).bind (sketchDrawn? fs)
+    let s := if id == "sketch" || (s.cadPane? src).any (·.picksSketch) then s.planesInView src
+      else s
     let (spec, values, taken) := newForm fs o (drawn?.orElse fun _ => s.featureAimed? fs)
       (s.bodyNames src)
     -- (a hole on the one face that is selected)
@@ -371,7 +378,9 @@ def editFeature (s : State) : State × Array Cmd :=
   s.onFeature .cadFeatureEdit fun s src fs f =>
     if f.kind == .sketch && !f.broken then s.openSketch src f else
     match editForm fs f (s.bodyNames src) with
-    | .ok (spec, values) => s.openForm spec src (some f.decl.toString) values
+    | .ok (spec, values) =>
+      let s := if (s.cadPane? src).any (·.picksSketch) then s.planesInView src else s
+      s.openForm spec src (some f.decl.toString) values
     | .error why => s.openCode f s!"{f.name} {why}, so its code is open"
 
 /-! ### Changes without a form -/

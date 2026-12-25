@@ -24,5 +24,6 @@ expect 60000 cadrows ~ *holes
 expect 120000 cad ~ stale=false
 wait 4000
 shot cad_grid_after.png
+expect 60000 cadrows ~ eased: fillet
 expect cadrows !~ refused
 quit

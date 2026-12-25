@@ -422,7 +422,7 @@ def solidOfLine (p : Cad.Pane) (l : Nat) : Option Lean.Name :=
 /-- `p` with the solid to show of its list: the one of the `#cad` command it was opened from
 (`solidOfLine`), and none when that command gave none (`Cad.Pane.noneAt`). When the view was opened
 from no command (a comment can speak of `#cad`), or its text no longer has one on that line: the
-one shown, else the first. -/
+one shown, else the first solid, else the first sketch. -/
 def picked (p : Cad.Pane) : Cad.Pane :=
   let byLine := p.pickLine.bind (solidOfLine p)
   let noneAt := if byLine.isSome || p.listed.isNone then none else p.pickLine.filter fun l =>
@@ -432,7 +432,8 @@ def picked (p : Cad.Pane) : Cad.Pane :=
   let p := { p with parts := { p.parts with upTo? } }
   let pick := if noneAt.isSome then none else
     byLine <|> upTo? <|>
-      (p.pick.filter fun d => p.solids.any (·.decl == d)) <|> (p.solids[0]?.map (·.decl))
+      (p.pick.filter fun d => p.solids.any (·.decl == d)) <|>
+        (((p.solids.find? (!·.sketch)) <|> p.solids[0]?).map (·.decl))
   ({ p with pick, noneAt, fitted := p.fitted && pick == p.pick } : Cad.Pane).refreshOverlay
 
 end RunCad
