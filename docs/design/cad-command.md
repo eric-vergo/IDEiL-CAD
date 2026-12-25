@@ -1078,8 +1078,8 @@ out.
 `#cad` takes a part of several bodies: a term of type `LeanKernel.Bodies` or `LeanKernel.Res
 LeanKernel.Bodies`. The first line adds the bodies up, and each body has a line of its own:
 
-    27 bodies, volume 216, exact, not proved
-      cube.x1.inside.y1.inside.z1.inside: 8, exact, not proved
+    4 bodies, volume 64, exact, not proved
+      cube.x1.inside.y1.inside: 16, exact, not proved
       …
 
 The message has each name on one line. A name that is empty, or that has a colon, a comma, a quote or
@@ -1097,7 +1097,9 @@ how many have none.
 Lean's kernel looks at the names and recipes of all bodies at once (`Measure.bindBodies`), so the
 splits and copies before them are worked out once. It works out a split where boxes tell on which
 side of the tool each body is. Where a boundary has to tell, the bodies are not confirmed, and their
-values are approximate.
+values are approximate. The same holds where the check needs more than `Measure.maxFuel`: one body
+asked about one plane takes about a tenth of that, so a cube cut by three planes in turn, which asks
+seven times, is just past the limit.
 
 leancad looks at boxes, and where they do not tell at the boundary, to see which bodies a tool goes
 through. `Bodies.split` marks what it makes of a body as no more exact than the boundaries that it
@@ -1579,9 +1581,9 @@ matter of the lane `cad`.
   - `Patterns.lean`: copies round an axis at angles with square roots, exact; at others, rounded or
     approximate; places of copies taken without their mark, or with a mark that the file wrote,
     and what a file makes of the numbers of rounded copies, approximate;
-  - `Pieces.lean`: a cube split in six directions by one profile into 27 bodies, and four of them kept,
-    exact; the same with a rounded number, a rounded axis, a mark taken off, or a rounded tool that only
-    touches a body, nowhere exact;
+  - `Pieces.lean`: a cube split from two sides in one feature, and some of its bodies kept, exact; with
+    a rounded number, a rounded axis, a mark taken off, or a rounded tool that only touches a body,
+    nowhere exact; 27 bodies of a profile whose pieces hold each other, by the marks of their recipes;
   - `AllowedList.lean`: each function of `allowed` that takes a solid or a body keeps its mark; parts
     that keep the trust and parts that lose it; no frame or axis read from a boundary is trusted;
   - `Weaker.lean`: one `#cad` for each other entry of the weakening list, each giving the

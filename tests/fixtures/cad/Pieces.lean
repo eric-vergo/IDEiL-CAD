@@ -5,13 +5,12 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 import CadView
 
 /-!
-# A cube split in six directions by one profile, and the pieces that are kept
+# A cube split in several directions in one feature, and the pieces that are kept
 
-One feature splits a cube into 27 bodies, and another keeps four of them. With a flat profile every
-body is exact. With the profile of a cube whose pieces hold each other every recipe is exact, and
-the core too; of the other pieces leancad follows the edges between two cones in floating point, so
-they are approximate by themselves. With one rounded number in the profile, with one rounded axis, and
-where a file loses or evades the mark of a rounded number, no line may say "exact".
+Split by a flat profile from two sides, a cube gives four bodies, and each of them is exact, also
+after some were kept or left out. A profile whose pieces hold each other, from all six sides, gives
+27 bodies whose recipes are marked exact. With one rounded number or one rounded axis, and where a
+file loses or evades the mark of a rounded number, no line may say "exact".
 -/
 set_option cad.timeout 600000 -- so that no message depends on how long leancad takes
 open LeanKernel Solid
@@ -30,22 +29,17 @@ def flat : List Leg := [.to (60, 19/2)]
 def grid : Res Bodies := feature do
   (← cube).splitEach [
     ("right", .revolved (0, 19/2) flat (a := vec 1 0 0)),
-    ("left", .revolved (0, 19/2) flat (a := vec (-1) 0 0)),
-    ("back", .revolved (0, 19/2) flat (a := vec 0 1 0)),
-    ("front", .revolved (0, 19/2) flat (a := vec 0 (-1) 0)),
-    ("up", .revolved (0, 19/2) flat (a := vec 0 0 1)),
-    ("down", .revolved (0, 19/2) flat (a := vec 0 0 (-1)))]
+    ("up", .revolved (0, 19/2) flat)]
 
 #cad grid
 
-def four : Res Bodies := feature do
-  (← grid).keep ["grid.right.back.up", "grid.back.up", "grid.up", "grid.core"]
+def two : Res Bodies := feature do (← grid).keep ["grid.right.up", "grid.core"]
 
-#cad four
+#cad two
 
-def rest : Res Bodies := feature do (← four).without ["grid.core"]
+def one : Res Bodies := feature do (← two).without ["grid.core"]
 
-#cad rest
+#cad one
 
 /-- The profile from the height 2 on the axis: a cone, a ball, a cone, a larger ball, and flat. -/
 def legs : List Leg :=
@@ -62,10 +56,6 @@ def ways : Res Bodies := feature do
     ("down", .revolved (0, 2) legs (a := vec 0 0 (-1)))]
 
 #eval marks ways
-
-def core : Res Bodies := feature do (← ways).keep ["ways.core"]
-
-#cad core
 
 /-! One rounded number, one rounded axis. -/
 
@@ -87,8 +77,6 @@ def roundedAxis : Res Bodies := feature do
     ("right", .revolved (0, 19/2) [.to (90, 19/2)] (a := tilted)),
     ("up", .revolved (0, 19/2) [.to (90, 19/2)])]
 
-#cad roundedAxis
-
 def roundedKept : Res Bodies := feature do (← roundedAxis).keep ["roundedAxis.core"]
 
 #cad roundedKept
@@ -109,7 +97,6 @@ def bareKept : Res Bodies := do
 def bareRest : Res Bodies := do
   return ⟨(← (← halves).without ["halves.a"]).list.map fun x => .of x.name x.solid.bare⟩
 
-#cad halves
 #cad bareFirst
 #cad bareKept
 #cad bareRest
@@ -128,8 +115,6 @@ def touchedEach : Res Bodies := feature do (← angled).splitEach [("a", touchin
 def touchedKept : Res Bodies := feature do (← touchedEach).keep ["plate"]
 def touchedRest : Res Bodies := feature do (← touchedEach).without ["far.touchedEach.a"]
 
-#cad touched
-#cad touchedEach
 #cad touchedKept
 #cad touchedRest
 

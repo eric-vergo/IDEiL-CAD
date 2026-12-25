@@ -1472,7 +1472,7 @@ if lane cad || lane cadvalues; then  # the #cad command of the library cadview (
 #   sketched/     a solid that the sketcher makes, in the private lean with the sketcher's modules;
 #   Approximate.lean  threads, pipes and smooth outlines: approximate in every line, and the refusals
 #   Bodies.lean   a part of several bodies: the sum, a line for each body, their labels, colors and refusals
-#   Pieces.lean   a cube split by one profile from six sides, and four pieces kept: exact, and with one rounded number not
+#   Pieces.lean   a cube split from several sides in one feature, and pieces kept: exact, and with one rounded number not
 #   Patterns.lean copies of tools and bodies: exact where every angle is, and weaker for a place taken without its mark
 #   ClosedForms.lean  reads closed forms back and compares what they stand for with the value: a family
 #                 made in the program, the values of round parts, and each one in the messages of this
@@ -1568,7 +1568,7 @@ cad_fixture Weaker "cad: each function of the weakening list, and floating point
 fi
 cad_fixture Bodies "cad: a part of several bodies: the sum under the weakest label, each body under the label that it has alone, colors and refusals"
 cad_fixture Patterns "cad: parts with copies: exact where every angle is, rounded where the kernel marks one so, approximate where a file takes the places without their marks"
-cad_fixture Pieces "cad: a cube split by one profile from six sides and the pieces kept are exact; with a rounded number, axis or tool nowhere"
+cad_fixture Pieces "cad: a cube split from two sides in one feature and the pieces kept are exact; with a rounded number, axis or tool nowhere"
 # The private compiler waits for the volumes of shapes in floating point; in the engines they come by
 # themselves in a later run of the command.
 (cd "$cd_" && LEAN_PATH="$plain_path" "$plain_lean" --json Approximate.lean) >"$out/cad-Approximate.raw" 2>&1
