@@ -23,13 +23,18 @@ namespace LeanTests.FeatureForms
 
 open Lean Elab
 open Ideil.UI Ideil.UI.FormEdit
-open Ideil.Core.Cad (Features Make Ops Value)
+open Ideil.Core
+open Ideil.Core.Cad (Features Make Value)
 open LeanTests.FeatureWrite (variants set)
 open LeanTests.LoftMode (has)
 open CadView.Cad
 
 /-- What stands above the feature that is tried. -/
 def before : String := "open LeanKernel Solid
+
+def picks : List EdgePick := [.edge \"base.top\" \"base.left\"]
+
+def some_ : List String := [\"top.inside\"]
 
 def base : Res Solid := feature do return block (vec 0 0 0) (vec 4 2 1)
 
@@ -48,12 +53,6 @@ def foot : Sketch := open Sketch.Build in sketch do
 def mouth : Sketch := open Sketch.Build in sketch do
   let o ← point \"O\"
   fix o 0 0
-
-def picks : List EdgePick := [.edge \"base.top\" \"base.left\"]
-
-def some_ : List String := [\"top.inside\"]
-
-noncomputable section
 
 "
 
@@ -94,7 +93,7 @@ def byForm (st : Command.State) (text param : String) :
   | .error why => return .error why
   | .ok (spec, values) =>
     let form := Form.start spec "part.lean" values none (some "t") (FormEdit.taken fs)
-    let some o := Ops.find? spec.op | return .error "there is no operation"
+    let some o := Cad.Ops.find? spec.op | return .error "there is no operation"
     let go (vs : Form.Values) : IO (Except String String) := do
       match FormEdit.edit fs o (some "t") vs with
       | .error why => return .error why
@@ -162,7 +161,7 @@ that have a form. -/
 def added (env : Environment) : IO (Array String × Array (String × String)) := do
   let mut bad := #[]
   let mut shown := #[]
-  for o in Ops.table do
+  for o in Cad.Ops.table do
     if o.id == "sketch" then continue
     let mut seen : Array String := #[]
     for text in ← bodies env o do
@@ -260,8 +259,8 @@ def byHand (env : Environment) : IO (Array String) := do
       -- OK without a change writes nothing, and with one every other argument stays
       match results[0]? with
       | some (_, .ok new) => if new != text then bad := bad.push s!"{code} became {new}"
-      | r => bad := bad.push s!"{code}: OK is refused: {(r.map fun (_, x) =>
-          match x with | .error e => e | .ok t => t).getD ""}"
+      | some (_, .error why) => bad := bad.push s!"{code}: OK is refused: {why}"
+      | none => bad := bad.push s!"{code}: nothing was tried"
       for (what, new) in results do
         let .ok new := new | continue
         for word in ["(only := ", "[\"top.inside\"", "some_", "\"top.outside\"]", " false",

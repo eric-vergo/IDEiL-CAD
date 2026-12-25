@@ -335,12 +335,14 @@ private def treeStates (s : State) : State := Id.run do
       | none =>
         (fs.features.filter (·.theorems.any (·.line?.any r.holds))).map (·.decl)
   -- (an open form offers the bodies of the feature that it changes)
-  let input? := do
+  let input? : Option Feature := do
     let f ← s.form?
     if f.src != d.doc.path || !f.spec.fields.any (·.kind matches .pick .body _ _ _) then none
     let p ← (f.values.picks "input")[0]?
-    fs.features.find? fun x => x.name == p.label || x.decl.toString == p.label
-  let decls := decls ++ ((input?.map (·.decl)).filter (!decls.contains ·)).toArray
+    fs.features.find? fun x : Feature => x.name == p.label || x.decl.toString == p.label
+  let decls := match input? with
+    | some x => if decls.contains x.decl then decls else decls.push x.decl
+    | none => decls
   return s.cadWantStates d.doc.path decls
 
 /-- The row selected and the parts selected in the picture brought together: the one that the user
