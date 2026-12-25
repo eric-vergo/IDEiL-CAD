@@ -58,6 +58,7 @@ def filled (o : Op) : Array (String × Value) := o.fields.filterMap fun f =>
     | .body _ => some (.names #["top.inside", "top.outside"])
     | .edges => some (.text "[.edge \"base.top\" \"base.left\"]")
     | .faces => some (.text "[.face \"base.top\"]")
+    | .plane => some (.text ".xz")
     | .sketch => some (.text "plan")
     | .texts => some (.text "3, 2-2")
     | _ => none).map (f.id, ·)
@@ -218,8 +219,8 @@ def failures (env : Environment) : IO (Array String) := do
     rest
     let on ← text
     check "a sketch on a face stands below the part" (has on
-      "def plan : Sketch := open Sketch.Build in " ++
-      "sketch (plane := .face base (.face \"base.top\")) do"
+      ("def plan : Sketch := open Sketch.Build in " ++
+        "sketch (plane := .face base (.face \"base.top\")) do")
       && (← errors env on) == 0)
     let m ← answerTo (.features (← pane).version)
     modify fun w => { w with st := (update w.st (.app m)).1 }
