@@ -51,7 +51,8 @@ end State
 
 namespace RunCadPrint
 
-/-- `File: Export for Printing…` (see the module docstring). -/
+/-- `File: Export for Printing…` (see the module docstring). `RunFeatureOps.handle` runs it, so that
+a form with values that are not written is asked about first. -/
 def exportPrint (s : State) : State × Array Cmd :=
   if let some why := Ribbon.needs? s .cadExportPrint then s.say why else
   let src? := (s.cur.kind.cadSrc?).orElse fun _ => s.otherCur?.bind (·.kind.cadSrc?)
@@ -68,12 +69,6 @@ def exportPrint (s : State) : State × Array Cmd :=
           (src.fileStem.getD "part")) src (target? := some decl.toString)
     | _, _ => s.say "Not exported: the solid is not drawn yet. Try again when it is"
   | _, _ => s.say "Export for Printing needs a CAD view with a solid"
-
-/-- The command of the export. -/
-def handle (c : Command) (s : State) : Option (State × Array Cmd) :=
-  match c with
-  | .cadExportPrint => some (exportPrint s)
-  | _ => none
 
 end RunCadPrint
 

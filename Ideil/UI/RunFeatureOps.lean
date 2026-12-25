@@ -3,6 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.UI.RunCadBodies
+import Ideil.UI.RunCadPrint
 import Ideil.UI.RunForm
 import Ideil.UI.RunSketch
 
@@ -437,6 +438,7 @@ def dropForm (s : State) : State × Array Cmd :=
   | some (.cadOperation id) => s.openOperation id
   | some .cadFeatureEdit => s.editFeature
   | some .cadSketchPlane => s.sketchPlane
+  | some .cadExportPrint => RunCadPrint.exportPrint s
   | _ => (s.closeForm, #[.redraw])
 
 /-! ### Changes without a form -/
@@ -753,6 +755,7 @@ def handle (c : Command) (s : State) : Option (State × Array Cmd) :=
   | .cadFeatureReconnect => some (s.deleteFeature true)
   | .cadShowUpTo => some s.showUpToFeature
   | .cadFormDrop => some s.dropForm
+  | .cadExportPrint => some (s.oneForm c RunCadPrint.exportPrint)
   | _ => none
 
 end RunFeatureOps
