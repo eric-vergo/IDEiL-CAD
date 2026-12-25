@@ -1,7 +1,7 @@
 # The form of an operation
 
-A form asks for the values of a CAD operation: a radius, the edges to round, a name. It is built
-from data, and it gives values back. It never writes to a document.
+A form asks for the values of a CAD operation: a radius, the edges to round, a name. It is built from
+data, and it gives values back. It never writes to a document by itself.
 
 ## Data
 
@@ -12,10 +12,13 @@ check that may read the other fields, and a rule for when it is shown. `Form.ofO
 (`Ideil/UI/FormOp.lean`) makes the form of an entry of the table of operations
 (`Ideil/Core/CadOps.lean`), so a new entry of the table needs no code of its own.
 
-`Form.Answer` is what comes back: the operation, the document, the document's tab and edit
-generation when the form opened, and the value of every field, or none after Cancel.
-`State.formAnswered` (`Ideil/UI/FormAnswer.lean`) is the one place that gets it. Whoever writes must
-compare the generation with the document's own, and write nothing when they differ.
+`Form.Answer` is what comes back: the operation, the document, the document's tab and edit generation
+when the form opened, and the value of every field, or none after Cancel. `State.formAnswered`
+(`Ideil/UI/FormAnswer.lean`) is the one place that gets it. `State.formEdit` (`Ideil/UI/FormEdit.lean`)
+makes the values of an operation of the table a change of a feature, for OK and for the preview alike,
+and `State.writeFeature` asks the writer for it. An answer that was given to another text is refused.
+The form waits for the change (`Form.writing?`): it closes when the change is made, and stays with the
+reason when it is refused.
 
 A thing picked (`Form.Picked`) carries names: those of the face, or for an edge those of each face
 that meets in it, with its place among the parts of the same names and their number. Its `ref?`
@@ -33,11 +36,39 @@ a red sentence under its field. OK does nothing while there is either, and goes 
 
 ## The preview
 
-With `Spec.previews` a form counts the changes of its values in `Form.gen`. `State.formPreview`
-takes the word of the preview for one generation, and drops a word for an older one. A refusal turns
-OK off and shows the reason. While the preview is being made, the first OK waits for it and a second
-one does not. A preview that was given up does not stop OK. The state line says each time that
-nothing is written yet.
+With `Spec.previews` the picture shows what OK would make while the form is open. Nothing is written
+for it: the document, its undo history, its error marks, its file and the infoview stay as they are,
+and so does what its CAD view knows of it.
+
+The values are tried when they stand still for 250 ms (`Cad.Trial.pauseMs`; at once after a choice or
+a pick) and `Form.problem?` finds nothing wrong (`Ideil/UI/RunCadPreview.lean`):
+
+1. The CAD worker of the document computes the edits of the change, as for OK (`State.formEdit`,
+   `State.writeFeature` with `EditUse.keep`).
+2. The text with those edits (`State.tentative?`), up to its last `#cad` command, goes to a CAD worker
+   that does previews only (`Ideil/UI/App/CadPreview.lean`). It evaluates the text as `#cad` does,
+   with every guard: the trust of the folder, `sorry`, axioms, unsafe code.
+3. Its coarse scene is shown, then the settled one, of the end of the part, also when an earlier
+   feature is changed. `Cad.Diff.of` compares them with the scene of the document: what is
+   added is green, what is cut away is purple, also the edges of material that is gone.
+
+`Form.gen` counts the changes of the values. A trial is about one generation of the values and one of
+the document; when either moves on, what is shown goes at once, and answers for the older text are
+dropped. The picture under a preview says that it is one and that nothing is written. It shows no
+volume, no label and no mark of a proof. A click in it picks parts of the solid of the document, and
+what is picked is drawn as lines.
+
+`State.formPreview` gives the form the word of the preview for one generation:
+
+* built: the state line says so. The first OK waits for the preview, and a second one does not;
+* refused by the kernel, by Lean or by the writer: the reason is shown and OK is off;
+* given up, with a sentence, and OK works: the trial took longer than 10 seconds
+  (`Cad.Trial.limitMs`), a worker ended, trust refuses the folder, the GPU's 3D pass does not draw the
+  scene, the view is not open, nothing is left of the solid, or the part was refused before the change too.
+
+There is one worker for previews in the app. It starts with the form, so that it has read the imports
+when the first values come, and it ends with the form and after a trial that was given up for its
+time. A document's own worker is never ended for a preview.
 
 ## Keys, pointer and picks
 

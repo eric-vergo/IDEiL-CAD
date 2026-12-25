@@ -7,6 +7,7 @@ import SketchView.Source
 import SketchView.Record
 import SketchView.Text
 import SketchView.Command
+import SketchView.Keep
 import SketchView.View
 
 /-!
@@ -19,5 +20,6 @@ sketch what is fixed, free or in conflict, at the statements concerned.
 * `SketchView.Record`: the record that each `#sketch` leaves.
 * `SketchView.Text`: the state of a sketch in words.
 * `SketchView.Command`: the command.
+* `SketchView.Keep`: the choices that keep a sketch as it is drawn.
 * `SketchView.View`: the entry points of IDEiL's CAD worker.
 -/

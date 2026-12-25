@@ -3,13 +3,15 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.UI.CadPane
-import Ideil.UI.SketchEdit
+import Ideil.UI.SketchDraw
+import Ideil.UI.SketchPlane
 
 /-!
 # A sketch on the screen: its curves, what is under the pointer, and its words
 
-A sketch lies in the plane `z = 0`. The view draws it through its camera, so it can be seen from any
-side; the places that a gesture writes come from the line of sight through the pointer.
+A sketch lies in a plane of space (`Ideil.UI.Cad.Frame`). The view draws it through its camera, so
+it can be seen from any side; the places that a gesture writes come from the line of sight through
+the pointer.
 
 ## Main definitions
 
@@ -26,19 +28,14 @@ side; the places that a gesture writes come from the line of sight through the p
 
 namespace Ideil.UI.Cad
 
-/-- The place of the plane `z = 0` that the camera `c` sees at the place `(u, v)` of the view.
-`none` when the plane is seen from its edge. -/
-def onPlane? (c : Camera) (u v : Float) : Option (Float × Float) := do
-  let r := c.ray u v
-  guard (r.dir.z.abs > 0.05)
-  let t := -r.origin.z / r.dir.z
-  let (x, y) := (r.origin.x + t * r.dir.x, r.origin.y + t * r.dir.y)
-  guard (x.isFinite && y.isFinite)
-  return (x, y)
+/-- The place of the plane `f` that the camera `c` sees at the place `(u, v)` of the view. `none`
+when the plane is seen from its edge. -/
+def onPlane? (f : Frame) (c : Camera) (u v : Float) : Option (Float × Float) :=
+  (f.hit? (c.ray u v)).map (·.1)
 
-/-- The window point of the place `(x, y)` of the sketch's plane. -/
-def screenOf (c : Camera) (g : Pane.Geom) (p : Float × Float) : Float × Float :=
-  let (u, v) := c.project ⟨p.1, p.2, 0⟩
+/-- The window point of the place `p` of the plane `f`. -/
+def screenOf (f : Frame) (c : Camera) (g : Pane.Geom) (p : Float × Float) : Float × Float :=
+  let (u, v) := c.project (f.point p)
   g.ofView u v
 
 /-- The points of the entity `i` in the sketch's plane, joined by straight lines on the screen: one
@@ -114,21 +111,21 @@ def SketchData.under? (d : SketchData) (c : Camera) (g : Pane.Geom) (at_ : Float
   for (e, i) in d.entities.zipIdx do
     if e.kind != .point then continue
     let some p := d.at? i | continue
-    let q := screenOf c g p
+    let q := screenOf d.frame c g p
     let far := ((q.1 - at_.1) ^ 2 + (q.2 - at_.2) ^ 2).sqrt
     if far ≤ pointReach && best.all (far < ·.2) then best := some (i, far)
   if best.isSome || pointsOnly then return best.map (·.1)
   for (e, i) in d.entities.zipIdx do
     if e.kind == .point then continue
-    let line := (d.curve i (c.half * 4)).map (screenOf c g)
+    let line := (d.curve i (c.half * 4)).map (screenOf d.frame c g)
     for k in [1:line.size] do
       let far := distanceTo at_ line[k - 1]! line[k]!
       if far ≤ curveReach && best.all (far < ·.2) then best := some (i, far)
   return best.map (·.1)
 
-/-- The box of the finite points and circles of `d`, a unit square about the origin when it has
-none. -/
-def SketchData.box (d : SketchData) : Box := Id.run do
+/-- The box in space of the finite points and circles of `d`. `none` when it has nothing but a
+point. -/
+def SketchData.box? (d : SketchData) : Option Box := Id.run do
   let mut lo := (1e300, 1e300)
   let mut hi := (-1e300, -1e300)
   for i in [0:d.entities.size] do
@@ -136,14 +133,48 @@ def SketchData.box (d : SketchData) : Box := Id.run do
     for (x, y) in d.curve i do
       lo := (min lo.1 x, min lo.2 y)
       hi := (max hi.1 x, max hi.2 y)
-  if lo.1 > hi.1 then return { lo := ⟨-1, -1, 0⟩, hi := ⟨1, 1, 0⟩ }
-  if hi.1 - lo.1 + (hi.2 - lo.2) == 0 then
-    return { lo := ⟨lo.1 - 1, lo.2 - 1, 0⟩, hi := ⟨hi.1 + 1, hi.2 + 1, 0⟩ }
-  return { lo := ⟨lo.1, lo.2, 0⟩, hi := ⟨hi.1, hi.2, 0⟩ }
+  if lo.1 > hi.1 || hi.1 - lo.1 + (hi.2 - lo.2) == 0 then return none
+  let ps := #[lo, (hi.1, lo.2), hi, (lo.1, hi.2)].map d.frame.point
+  let low := ps.foldl (init := ps[0]!) fun a p => ⟨min a.x p.x, min a.y p.y, min a.z p.z⟩
+  let high := ps.foldl (init := ps[0]!) fun a p => ⟨max a.x p.x, max a.y p.y, max a.z p.z⟩
+  return some { lo := low, hi := high }
+
+/-- How far a view shows an empty plane to each side of its origin, in the units of the part. -/
+def emptyReach : Float := 30
+
+/-- The box of `d`, or of the empty plane round its origin. -/
+def SketchData.box (d : SketchData) : Box :=
+  d.box?.getD <|
+    let s := d.frame.square emptyReach
+    let low := s.foldl (init := s[0]!) fun a p => ⟨min a.x p.x, min a.y p.y, min a.z p.z⟩
+    let high := s.foldl (init := s[0]!) fun a p => ⟨max a.x p.x, max a.y p.y, max a.z p.z⟩
+    { lo := low, hi := high }
+
+/-- The smallest box that holds `a` and `b`. -/
+def Box.with (a b : Box) : Box :=
+  { lo := ⟨min a.lo.x b.lo.x, min a.lo.y b.lo.y, min a.lo.z b.lo.z⟩
+    hi := ⟨max a.hi.x b.hi.x, max a.hi.y b.hi.y, max a.hi.z b.hi.z⟩ }
+
+/-- The box that a view of the sketch `d` shows, with the part behind it. -/
+def Pane.sketchBox (p : Pane) (d : SketchData) : Box :=
+  match p.shownScene?, d.box? with
+  | some sc, some b => sc.scene.box.with b
+  | some sc, none => sc.scene.box
+  | none, _ => d.box
+
+/-- How far the squares of the base planes reach in the view. -/
+def Pane.planeReach (p : Pane) : Float :=
+  Cad.planeReach (p.shownScene?.map (·.scene.box)) p.camera.half
+
+/-- The camera `c` square at the plane of `d`, with the sketch and the part behind it in view under
+the row of tools. -/
+def Pane.cameraAt (p : Pane) (d : SketchData) : Camera :=
+  let c := (p.camera.square d.frame).fit (p.sketchBox d)
+  { c with half := c.half * 1.15 }
 
 /-- The box of what the view `p` shows: the scene of a solid, or a sketch. -/
 def Pane.viewBox? (p : Pane) : Option Box :=
-  if p.picksSketch then p.sketch.data?.map (·.box) else p.shownScene?.map (·.scene.box)
+  if p.picksSketch then p.sketch.data?.map p.sketchBox else p.shownScene?.map (·.scene.box)
 
 /-! ## Words -/
 
@@ -164,8 +195,12 @@ def SketchData.freedomText (d : SketchData) : String :=
 def SketchData.summary (d : SketchData) : String :=
   let clash := d.constraints.foldl (fun n c => if c.state == .conflict then n + 1 else n) 0
   if clash > 0 then s!"{clash} {if clash == 1 then "constraint" else "constraints"} in conflict"
-  else if d.refusal.isEmpty then "the sketch is solved"
-  else d.freedomText
+  else
+    let state := if d.refusal.isEmpty then "the sketch is solved" else d.freedomText
+    if !d.crossed.isEmpty then s!"{state}; {d.crossed}" else
+    let n := d.opens.size
+    if n == 0 then state
+    else s!"{state}; {n} open {if n == 1 then "chain" else "chains"}"
 
 /-- What a tool waits for, in words. -/
 def SketchPane.toolText (p : SketchPane) : String :=
@@ -176,8 +211,10 @@ def SketchPane.toolText (p : SketchPane) : String :=
   | .draw .segment =>
     if p.draft.isEmpty then "Draw a segment: click its first point. " else "Click its other point. "
   | .run =>
-    if p.draft.isEmpty then "Draw segments: click the first point. "
-    else "Click the next point; the first point or Enter ends the run. "
+    if !p.draft.isEmpty then
+      "Click the next point; the first point closes the chain, and Enter or Esc ends it. "
+    else if p.chain?.isSome then "Click the next point: the chain goes on. Esc starts elsewhere. "
+    else "Draw segments: click the first point. "
   | .draw .circle =>
     if p.draft.isEmpty then "Draw a circle: click its centre. " else "Click a place on the circle. "
   | .draw .arc =>
@@ -185,6 +222,14 @@ def SketchPane.toolText (p : SketchPane) : String :=
     | 0 => "Draw an arc: click its centre. "
     | 1 => "Click its start. "
     | _ => "Click its end (counter-clockwise from the start). "
+  | .arc3 =>
+    match p.draft.size + (if p.draft.isEmpty && p.chain?.isSome then 1 else 0) with
+    | 0 => "Draw an arc through three points: click its start. "
+    | 1 => "Click the end of the arc. "
+    | _ => "Click a place on the arc. "
+  | .rectangle =>
+    if p.draft.isEmpty then "Draw a rectangle: click a corner. " else "Click the opposite corner. "
+  | .take => "Click an edge of the part behind: the sketch takes it as a line to hold on to. "
 
 /-- The status of the view `p` while it shows a sketch: the last gesture's words, the tool, what is
 pointed at or selected, and the state of the sketch. `none` when it shows none. -/
@@ -230,9 +275,16 @@ def SketchData.numbered? (d : SketchData) (picked : Array Nat) : Option Nat :=
     | #[k] => some k
     | _ => none
 
+/-- The constraints of the list: all but those that come with an edge taken from the part. -/
+def SketchData.listed (d : SketchData) : Array Nat :=
+  (Array.range d.constraints.size).filter fun k =>
+    let es := d.constraints[k]!.entities
+    es.isEmpty || !es.all fun i => (d.entities[i]?).any (·.taken)
+
 /-- The rows of the constraint list: the place of the constraint, its text, and its state. -/
 def SketchData.rows (d : SketchData) : Array (Nat × String × SketchState) :=
-  d.constraints.zipIdx.map fun (c, k) =>
+  d.listed.map fun k =>
+    let c := d.constraints[k]!
     (k, c.text ++ (if c.state == .conflict then " (in conflict)"
       else if c.repeats then " (repeats the others)" else ""), c.state)
 
@@ -257,10 +309,10 @@ def rowsAt (r : Nat × Nat × Nat × Nat) (n : Nat) : Option (Nat × Nat × Nat 
 /-- The constraint whose row is at the window point `(px, py)`. -/
 def SketchData.rowUnder? (d : SketchData) (r : Nat × Nat × Nat × Nat) (px py : Float) :
     Option Nat := do
-  let (x, y, w, n) ← rowsAt r d.constraints.size
+  let (x, y, w, n) ← rowsAt r d.listed.size
   guard (px ≥ x.toFloat && px < (x + w).toFloat && py ≥ y.toFloat)
   let k := ((py - y.toFloat) / rowHeight.toFloat).floor.toUInt64.toNat
   guard (k < n)
-  return k
+  d.listed[k]?
 
 end Ideil.UI.Cad

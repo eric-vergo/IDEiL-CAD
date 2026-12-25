@@ -32,9 +32,20 @@ namespace State
 def wantsCadView (d : EditorDoc) : Bool :=
   d.kind == .text && d.lang == .lean && !d.untitled && !d.isBlank && d.doc.loadError.isNone
 
-/-- The CAD layout in order after an event (see the module docstring), with `.docSwitched` when the
-tabs changed. `s` itself when the layout is off or in order. -/
-def arrangeCad (s : State) : State × Array Cmd :=
+/-- Each CAD view of `s` told whether it is the picture of the CAD layout. -/
+def tellViews (s : State) : State :=
+  let on := s.cadLayout.on
+  let wrong (d : EditorDoc) : Bool := d.kind.isCad && d.cad.inLayout != on
+  if !s.allDocs.any wrong then s else
+  s.allDocs.foldl (init := s) fun s d =>
+    match d.kind.cadSrc? with
+    | some src => if wrong d then s.modifyCad src ({ · with inLayout := on }) else s
+    | none => s
+
+/-- The columns of the CAD layout in order after an event (see the module docstring), with
+`.docSwitched` when the tabs changed. `s` itself when the layout is off or in order. The first
+picture of a part is seen from a corner. -/
+private def arrangeColumns (s : State) : State × Array Cmd :=
   if !s.cadLayout.on then (s, #[]) else
   let s? := s.cadColumns?
   let t := s?.getD s
@@ -42,12 +53,19 @@ def arrangeCad (s : State) : State × Array Cmd :=
   let text := l.docs.getD l.active default
   if wantsCadView text && !t.allDocs.any (·.kind == .cad text.doc.path) then
     let r := r?.getD { docs := #[] }
-    let t := t.withSides l (some { r with docs := r.docs.push (newCadView text) })
+    let v := newCadView text
+    let v := { v with cad := { v.cad with camera := v.cad.camera.standard .iso } }
+    let t := t.withSides l (some { r with docs := r.docs.push v })
       (t.activeGroup == 1)
     ((t.cadColumns?.getD t).clampScroll, #[.docSwitched, .redraw])
   else match s? with
     | some t => (t.clampScroll, #[.docSwitched, .redraw])
     | none => (s, #[])
+
+/-- The CAD layout in order after an event (`arrangeColumns`), and each view told of it. -/
+def arrangeCad (s : State) : State × Array Cmd :=
+  let (s, c) := s.arrangeColumns
+  (s.tellViews, c)
 
 /-- `s` with the CAD layout on, if the session of the folder asks for it and the window can draw it.
 -/
@@ -69,7 +87,7 @@ namespace RunCadLayout
 /-- `View: CAD Layout`. -/
 def switch (s : State) : State × Array Cmd :=
   if let some k := s.cadLayout.kept? then
-    let s := s.leaveCadLayout.keepRows fun d => k.rows.contains d.uid
+    let s := (s.leaveCadLayout.keepRows k).tellViews
     (s.clampScroll.ensureVisible.withMessage "CAD layout off", #[.docSwitched, .redraw])
   else if s.pxGeom.isNone then
     s.say "The CAD layout needs the window of IDEiL: the terminal shows no 3D picture"
@@ -87,7 +105,8 @@ def leanText (s : State) : State × Array Cmd :=
   let (s, c) := s.focusGroup 0
   (s.clampScroll, c.push .redraw)
 
-/-- The overflow menu of the ribbon: the entries that do not fit, below its button. -/
+/-- The overflow menu of the ribbon, below its button: the entries that do not fit, then those that
+only the menu has. -/
 def more (s : State) : State × Array Cmd :=
   let l := layout s
   let (shown, rest) := PxRibbon.row s l
@@ -100,10 +119,10 @@ def more (s : State) : State × Array Cmd :=
 
 /-! ### New Part -/
 
-/-- The text of a new part: the import that gives `#cad`, the names of the kernel in scope, and no
-feature. -/
+/-- The text of a new part: the imports that give `#cad` and sketches, the names of the kernel in
+scope, and no feature. -/
 def partText : String :=
-  "import CadView\n\n/-!\n# A part\n-/\n\nopen LeanKernel Solid\n"
+  "import CadView\nimport SketchView\n\n/-!\n# A part\n-/\n\nopen LeanKernel Solid\n"
 
 /-- The title of the question for the name. -/
 def partPrompt : String := "New part: its name (a path; Enter makes the file, Esc cancels)"

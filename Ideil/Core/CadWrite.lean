@@ -97,11 +97,13 @@ def textBetween (lines : Array String) (a b : Pos) : String :=
   "\n".intercalate ((List.range' a.line (b.line + 1 - a.line)).map part)
 
 /-- Why the edits `es` are not edits of the lines `lines`, when they are not: a place is outside,
-two overlap or are out of order, the text there is another one, or they are too many. -/
+two overlap or are out of order, two insert at one place, the text there is another one, or they are
+too many. -/
 def editsRefusal? (lines : Array String) (es : Array SourceEdit) : Option String := Id.run do
   if es.size > maxSourceEdits || es.foldl (fun n e => n + e.newText.utf8ByteSize) 0 > maxSourceBytes
     then return some "the change of the text is too large"
   let mut last : Pos := ⟨0, 0⟩
+  let mut inserted? : Option Pos := none
   for e in es do
     let inside (p : Pos) : Bool := (lines[p.line]?).any fun l =>
       p.col ≤ (if l.endsWith "\r" then l.length - 1 else l.length)
@@ -110,6 +112,10 @@ def editsRefusal? (lines : Array String) (es : Array SourceEdit) : Option String
       return some "the change is not in the text of the document"
     if textBetween lines e.start e.stop != e.oldText then
       return some "the text of the document is another one than the change was made for"
+    if e.start == e.stop then
+      -- (which of the two texts comes first would be a guess)
+      if inserted? == some e.start then return some "the change writes twice at one place"
+      inserted? := some e.start
     last := e.stop
   return none
 

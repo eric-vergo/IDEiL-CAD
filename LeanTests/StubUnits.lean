@@ -26,6 +26,7 @@ import LeanTests.CadLoad
 import LeanTests.CadMesh
 import LeanTests.CadPick
 import LeanTests.CadPointer
+import LeanTests.CadPreview
 import LeanTests.CadScene
 import LeanTests.CadSelect
 import LeanTests.CadTree
@@ -36,6 +37,7 @@ import LeanTests.CellPagesPixel
 import LeanTests.CheckedWords
 import LeanTests.CheckerSource
 import LeanTests.ChromePolish
+import LeanTests.ClosedRows
 import LeanTests.CodeFolding
 import LeanTests.CodeSiteStatements
 import LeanTests.CodeSiteUi
@@ -55,6 +57,8 @@ import LeanTests.EngineItemSwitch
 import LeanTests.EngineStartMessages
 import LeanTests.FarJump
 import LeanTests.FeatureGaps
+import LeanTests.FeatureJson
+import LeanTests.FeatureOps
 import LeanTests.FeatureWrite
 import LeanTests.FileIconsDrawn
 import LeanTests.FindAndSearch
@@ -181,6 +185,7 @@ import LeanTests.SketchDrag
 import LeanTests.SketchFeatures
 import LeanTests.SketchFile
 import LeanTests.SketchMode
+import LeanTests.SketchPlanes
 import LeanTests.SketchRefusals
 import LeanTests.SketchSolids
 import LeanTests.SketchSolve
@@ -559,6 +564,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.HiddenBarSignals.run ck  -- a search's end and a stale site, with the bar hidden
   LeanTests.ProcSample.run ck  -- a gone worker sampled without ps; a session's tree ended
   LeanTests.ProcSample.liveness ck  -- the process probe and the removals that rest on it
+  LeanTests.ClosedRows.run ck  -- selections and edits over closed rows, what a header says
   LeanTests.CodeFolding.run ck  -- folded lines and rows against plain models and a plain tab
   EditDiff.run ck  -- the editor against a model of its text (differential)
   TexMacrosTest.run ck  -- a project's TeX macros in the editor's formulas
@@ -595,6 +601,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.CadSelect.run ck  -- a selected part after an edit: followed or given up
   LeanTests.CadPointer.run ck  -- mouse and trackpad in the CAD view; the selection and its source
   LeanTests.CadForm.run ck  -- the form of an operation: keys, pointer and picks
+  LeanTests.CadPreview.run ck  -- the preview of an operation in the picture
   LeanTests.CadInput.run ck  -- the CAD view's camera, layers, colours and worker messages
   LeanTests.CadFrame.run ck  -- a CAD picture's frame against its pixels; a refused solid
   LeanTests.BundledLibs.run ck  -- the libraries that come with the app: list, folders, rules
@@ -607,10 +614,13 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.SketchStates.run ck  -- what is fixed, free or in conflict in a sketch; places
   LeanTests.SketchFile.run ck  -- `#sketch` in a file, the worker's answers, the time of a move
   LeanTests.SketchMode.run ck  -- sketch mode: gestures, drags, the frame
+  LeanTests.SketchPlanes.run ck  -- the planes of sketches: text, frames, the pointer
   LeanTests.FeatureWrite.run ck  -- the features of a part: made, changed, undone; the table
   LeanTests.LoftMode.run ck  -- the kind of a loft: the ring, the menu, the text, the undo
   LeanTests.PartRows.run ck  -- the part up to a feature, the states, the linked selection
+  LeanTests.FeatureJson.run ck  -- the features of a part as JSON, as the CAD worker derives it
   LeanTests.CadTree.run ck  -- the rows of the CAD layout and its picture: one selection, the states
+  LeanTests.FeatureOps.run ck  -- a part made by clicks: forms, rows, keys, the undo
   LeanTests.CadLayoutUI.run ck  -- the CAD layout: on and off, its ribbon, New Part, Export STEP
   LeanTests.SketchFeatures.run ck  -- sketches as features: planes, turns, holes, cuts
   LeanTests.SketchSolids.run ck  -- sketches to solids to exact volumes

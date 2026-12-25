@@ -54,6 +54,8 @@ tag := "api-Ideil.UI.PxRibbon-defs"
 
 {apiDecl Ideil.UI.PxRibbon.actionAt?}
 
+{apiDecl Ideil.UI.PxRibbon.entryOps}
+
 {apiDecl Ideil.UI.PxRibbon.ops}
 
 {apiDecl Ideil.UI.PxRibbon.formulaMasks}

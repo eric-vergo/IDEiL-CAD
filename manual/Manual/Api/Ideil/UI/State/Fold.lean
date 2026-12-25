@@ -36,6 +36,10 @@ tag := "api-Ideil.UI.State.Fold-defs"
 
 {apiDecl Ideil.UI.State.parkAt}
 
+{apiDecl Ideil.UI.EditorDoc.stand}
+
+{apiDecl Ideil.UI.State.stand}
+
 {apiDecl Ideil.UI.State.landed}
 
 {apiDecl Ideil.UI.State.lineBeside}
@@ -60,7 +64,17 @@ tag := "api-Ideil.UI.State.Fold-defs"
 
 {apiDecl Ideil.UI.State.openParked}
 
+{apiDecl Ideil.UI.State.atCaret}
+
+{apiDecl Ideil.UI.State.hiddenSelectionText}
+
+{apiDecl Ideil.UI.State.noteSelection}
+
 {apiDecl Ideil.UI.State.setRowMode}
+
+{apiDecl Ideil.UI.State.headerPress?}
+
+{apiDecl Ideil.UI.State.clickRow}
 
 {apiDecl Ideil.UI.State.setRowFacts}
 

@@ -2,6 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
+import Ideil.Core.CadOps
 import Ideil.UI.CadReady
 import Ideil.UI.CadLoftKind
 import Ideil.UI.CadSketchKind
@@ -287,6 +288,19 @@ inductive Command where
   -- The parts of a CAD view (`RunCadSelect`).
   /-- CAD: Reveal Source of Selection. -/
   | cadRevealSource
+  -- The features of a part (`RunFeatureOps`).
+  /-- Opens the form of a new feature by the operation `id` of `Ideil.Core.Cad.Ops.table`. -/
+  | cadOperation (id : String)
+  /-- Part: Edit Feature… -/
+  | cadFeatureEdit
+  /-- Part: Rename Feature… -/
+  | cadFeatureRename
+  /-- Part: Suppress or Unsuppress Feature. -/
+  | cadFeatureSuppress
+  /-- Part: Delete Feature. -/
+  | cadFeatureDelete
+  /-- Part: Delete Feature and Reconnect. Those that use the feature take its input. -/
+  | cadFeatureReconnect
   /-- CAD: Show the Part up to This Feature. -/
   | cadShowUpTo
   /-- CAD: Show the Whole Part. -/
@@ -326,6 +340,12 @@ inductive Command where
   | cadSketchDelete
   /-- Sketch: Change Number. -/
   | cadSketchDimension
+  /-- Sketch: Mark or Unmark as Construction. -/
+  | cadSketchMark
+  /-- Sketch: Change Plane… -/
+  | cadSketchPlane
+  /-- Sketch: Finish Sketch. -/
+  | cadSketchFinish
   -- The split editor (`RunSplit`): split right, join, focus a group, move the active tab to the
   -- other group, open the active tab to the side.
   /-- View: Split Editor Right. -/
@@ -588,13 +608,13 @@ def all : Array Command := #[
   cadRing 0, cadRing 1, cadRing 2,
   cadSketchMode, cadSketchTool .select, cadSketchTool (.draw .point), cadSketchTool (.draw .line),
   cadSketchTool (.draw .segment), cadSketchTool .run, cadSketchTool (.draw .circle),
-  cadSketchTool (.draw .arc),
+  cadSketchTool (.draw .arc), cadSketchTool .arc3, cadSketchTool .rectangle, cadSketchTool .take,
   cadConstrain .fix, cadConstrain .coincident, cadConstrain .distance, cadConstrain .distanceTo,
   cadConstrain .radius, cadConstrain .angle, cadConstrain .parallel, cadConstrain .perpendicular,
   cadConstrain .horizontal, cadConstrain .vertical, cadConstrain .equalLength,
   cadConstrain .equalRadius, cadConstrain .onLine, cadConstrain .onCircle, cadConstrain .tangent,
   cadConstrain .touches,
-  cadSketchDelete, cadSketchDimension,
+  cadSketchDelete, cadSketchDimension, cadSketchMark, cadSketchPlane, cadSketchFinish,
   splitEditor, joinEditors, focusGroup1, focusGroup2, focusOtherGroup, moveTabToOther, openToSide,
   restoreSession,
   openUrlInWebView, closeWebView,
@@ -623,7 +643,9 @@ def all : Array Command := #[
   blueprintScaffold, blueprintMigrateComparator,
   workspaceSymbols,
   toggleStatusBar, webOpenBrowser, panelTabsMore,
-  cadLayout, cadLeanText, cadNewPart, cadExportStep, cadRibbonMore]
+  cadLayout, cadLeanText, cadNewPart, cadExportStep, cadRibbonMore,
+  cadFeatureEdit, cadFeatureRename, cadFeatureSuppress, cadFeatureDelete, cadFeatureReconnect]
+  ++ Core.Cad.Ops.table.map fun o => cadOperation o.id
 
 /-- True if the command acts on the parts selected in a CAD view. -/
 def isCadSelect : Command → Bool
@@ -637,7 +659,14 @@ def isCadRing : Command → Bool
 
 /-- True if the command is one of sketch mode. -/
 def isCadSketch : Command → Bool
-  | cadSketchMode | cadSketchTool _ | cadConstrain _ | cadSketchDelete | cadSketchDimension => true
+  | cadSketchMode | cadSketchTool _ | cadConstrain _ | cadSketchDelete | cadSketchDimension
+  | cadSketchMark | cadSketchPlane | cadSketchFinish => true
+  | _ => false
+
+/-- True if the command makes or changes a feature of a part. -/
+def isCadFeature : Command → Bool
+  | cadOperation _ | cadFeatureEdit | cadFeatureRename | cadFeatureSuppress | cadFeatureDelete
+  | cadFeatureReconnect => true
   | _ => false
 
 /-- True if the command is one of the CAD layout. -/
@@ -663,7 +692,7 @@ def guiOnly : Command → Bool
   | cadLoft _ => true
   | cadHideBody | cadOnlyBody | cadAllBodies | cadBodies | cadBodyColor => true
   | cadShowUpTo | cadShowWhole | cadSelectFeature => true
-  | c => c.isCadSelect || c.isCadRing || c.isCadSketch || c.isCadLayout
+  | c => c.isCadSelect || c.isCadRing || c.isCadSketch || c.isCadLayout || c.isCadFeature
 
 /-- True if the palette never lists the command: an internal step of a prompt, or a command of the
 CAD view that is not complete yet (`Cad.Ready`). -/
@@ -807,6 +836,12 @@ def title : Command → String
   | cadShowWhole => "CAD: Show the Whole Part"
   | cadSelectFeature => "CAD: Select This Feature in the View"
   | cadRevealSource => "CAD: Reveal Source of Selection"
+  | cadOperation id => s!"Part: {((Core.Cad.Ops.find? id).map (·.title)).getD id}…"
+  | cadFeatureEdit => "Part: Edit Feature…"
+  | cadFeatureRename => "Part: Rename Feature…"
+  | cadFeatureSuppress => "Part: Suppress or Unsuppress Feature"
+  | cadFeatureDelete => "Part: Delete Feature"
+  | cadFeatureReconnect => "Part: Delete Feature and Reconnect"
   | cadRevealInView => "CAD: Select What the Source Here Makes"
   | cadClearSelection => "CAD: Clear Selection"
   | cadSelectNext => "CAD: Select Next Part under the Pointer"
@@ -821,9 +856,15 @@ def title : Command → String
   | cadSketchTool .select => "Sketch: Select"
   | cadSketchTool (.draw k) => s!"Sketch: Draw {k.word}"
   | cadSketchTool .run => "Sketch: Draw Run of Segments"
+  | cadSketchTool .arc3 => "Sketch: Draw Arc through Three Points"
+  | cadSketchTool .rectangle => "Sketch: Draw Rectangle"
+  | cadSketchTool .take => "Sketch: Take Edge of the Part"
   | cadConstrain k => s!"Sketch: Constrain {k.word}"
   | cadSketchDelete => "Sketch: Delete Selection"
   | cadSketchDimension => "Sketch: Change Number"
+  | cadSketchMark => "Sketch: Mark or Unmark as Construction"
+  | cadSketchPlane => "Sketch: Change Plane…"
+  | cadSketchFinish => "Sketch: Finish Sketch"
   | cadLayout => "View: CAD Layout"
   | cadLeanText => "CAD: Lean Text"
   | cadNewPart => "File: New Part…"
@@ -908,7 +949,8 @@ def title : Command → String
 /-- The stable name of the command for `~/.config/ideil-cad/commands`. It is its constructor name
 (`save`, `openThemeEditor`), from `Repr` (`Ideil.UI.Command.save`). A command with arguments
 (`setLanguage "Lean 4"`) keeps only its name. The commands of the CAD view with an argument have a
-name for each (`cadRing1`, `cadSketchSelect`, `cadDrawPoint`, `cadConstrainFix`, `cadLoftSmooth`).
+name for each (`cadRing1`, `cadSketchSelect`, `cadDrawPoint`, `cadConstrainFix`, `cadLoftSmooth`,
+`cadBlock`).
 The name is unique over `all` (a unit test fixes this). -/
 def key (c : Command) : String :=
   let last (r : String) : String :=
@@ -918,9 +960,13 @@ def key (c : Command) : String :=
   | cadRing i => s!"cadRing{i.val + 1}"
   | cadSketchTool .select => "cadSketchSelect"
   | cadSketchTool .run => "cadDrawRun"
+  | cadSketchTool .arc3 => "cadDrawArc3"
+  | cadSketchTool .rectangle => "cadDrawRectangle"
+  | cadSketchTool .take => "cadSketchTake"
   | cadSketchTool (.draw k) => "cadDraw" ++ (last (repr k).pretty).capitalize
   | cadLoft k => "cadLoft" ++ (last (repr k).pretty).capitalize
   | cadConstrain k => "cadConstrain" ++ (last (repr k).pretty).capitalize
+  | cadOperation id => "cad" ++ id.capitalize
   | _ => last (repr c).pretty
 
 /-- The command of `key` in `all` (`none`: unknown or not listable). -/

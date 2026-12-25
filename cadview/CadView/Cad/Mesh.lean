@@ -26,9 +26,13 @@ outward (`CadView.Cad.Mesh.Crossing`). `CadView.Cad.Mesh.sceneOf` writes the res
 * The budget: a chord is within `δ / 4` of its arc, a chord in a face's chart has a bound of at
   most `δ / 8`, and a triangle a bound of at most `δ / 4`. A face's bound is its largest triangle
   bound plus twice the largest of its edges' chord and chart bounds; it is at most `δ`.
-* A face without a chart gets no triangles. The message names its kind. An edge of a curve that
-  is not sampled with a bound (a traced curve among them) uses a fallback polyline, and
-  the faces along it get no triangles. A scene with such a part states no bound (deviation 0).
+* A curve that leancad follows in floating point, as that of two tori, and an edge whose ends it
+  placed approximately are sampled as closely (`CadView.Cad.Mesh.Followed`), and the faces along
+  them are cut into triangles. But nothing bounds how far leancad's points are from the curve, so
+  such an edge has no bound (`unbounded?`), and neither has the scene (deviation 0).
+* A face without a chart gets no triangles. The message names its kind. An edge that is not
+  sampled at all uses a fallback polyline, and the faces along it get no triangles. A scene with
+  such a part states no bound either.
 * A requested deviation that is not a finite number above 0 draws only fallback polylines.
   The message says why. An unresolved arc is omitted.
 
@@ -101,7 +105,8 @@ structure MeshFace where
   sheet : Except String Sheet
   /-- The largest bound of a triangle (`Chart.quad`). -/
   triBound : Float := 0
-  /-- The face's bound: `triBound` plus twice the largest chord and chart bound of its edges. -/
+  /-- The face's bound: `triBound` plus twice the largest chord and chart bound of its edges. It
+  says nothing where an edge has no bound (`MeshEdge.chord`). -/
   bound : Float := 0
   deriving Inhabited
 
@@ -116,7 +121,28 @@ structure MeshEdge where
   chord : Except String Float
   /-- The largest bound of a chord in the charts of the edge's faces. -/
   seg : Float := 0
+  /-- Whether the points are close enough together for the faces along the edge to be cut into
+  triangles. An edge can have such points and no bound (`unbounded?`). -/
+  sampled : Bool := true
   deriving Inhabited
+
+/-- The points `line` of an edge's polyline, as indices into `points`, with the point `id` put in
+where it lies between two of them, on the edge's surfaces `on` and no further than `tol` from the
+chord. leancad splits an edge only where it knows the place exactly, so a vertex that is placed
+approximately can lie within another edge of its face, which is pinched there. -/
+def withVertex (points : Array F3) (on : Array Held) (tol : Float) (line : Array Nat) (id : Nat) :
+    Array Nat := Id.run do
+  let p := points[id]!
+  let near := 1e-7 * (1 + len p)
+  if line.contains id || on.any (fun s => !((s.away p).abs ≤ near)) then return line
+  for q in [1:line.size] do
+    let (a, b) := (points[line[q - 1]!]!, points[line[q]!]!)
+    let d := b - a
+    let t := V3.dot (p - a) d / V3.dot d d
+    if t > 0 && t < 1 && len (p - a) > near && len (p - b) > near &&
+        len (p - (a + V3.smul t d)) ≤ tol then
+      return line.extract 0 q ++ #[id] ++ line.extract q line.size
+  return line
 
 /-- A boundary's triangles and polylines, with their bounds (see the module docstring). -/
 structure Mesh where
@@ -187,7 +213,8 @@ def edgesOnly (b : Brep) (δ : Float) (why : String) : Mesh := Id.run do
     let ps := trailOf e
     let ids := (Array.range ps.size).map (m.points.size + ·)
     m := { m with points := m.points ++ ps,
-                  edges := m.edges.push { index := i, points := ids, chord := .error "no faces" } }
+                  edges := m.edges.push { index := i, points := ids, chord := .error "no faces",
+                                            sampled := false } }
   return m
 
 /-- Whether `δ` may be a requested deviation: a finite number above 0. -/
@@ -276,15 +303,23 @@ def tessellateWithin (b : Brep) (δ : Float) (available : Scene.Caps) : Except S
   -- The vertices of the boundary, as points.
   let mut points : Array F3 := #[]
   let mut endPoint : Std.HashMap Nat Nat := {}
+  -- Two vertices at one place that one face comes to, as where it is pinched, are one point.
+  let mut placed : Std.HashMap (UInt64 × UInt64 × UInt64) (List (Nat × List Nat)) := {}
   for (p, ends) in b.vertices faces.toList do
-    points := points.push (← Patch.position p)
-    for n in ends do endPoint := endPoint.insert n (points.size - 1)
+    let p ← Patch.position p
+    let near := ends.flatMap fun n => (along[n / 2]!).toList
+    let key := ((p.x + 0).toBits, (p.y + 0).toBits, (p.z + 0).toBits)
+    let there := placed.getD key []
+    let id := ((there.find? fun (_, fs) => fs.any near.contains).map (·.1)).getD points.size
+    if id == points.size then points := points.push p
+    placed := placed.insert key ((id, near) :: there)
+    for n in ends do endPoint := endPoint.insert n id
   -- The edges, each sampled once.
   let mut edges : Array MeshEdge := #[]
   for i in [0:b.edges.length] do
     let e := b.edges[i]!
     let limit := min room.points (room.fileBytes / Scene.pointBytes)
-    let sampled : Except String (Array F3 × Float × Float) := do
+    let sampled : Except String (Array F3 × Option Float × Float) := do
       let p ← paths[i]!
       let cs := along[i]!.filterMap fun k => (charts[k]!).toOption
       match p.sample cs edgeTol segTol limit with
@@ -310,7 +345,11 @@ def tessellateWithin (b : Brep) (δ : Float) (available : Scene.Caps) : Except S
         | none =>
           points := points.push ps[q]!
           ids := ids.push (points.size - 1)
-      edges := edges.push { index := i, points := ids, chord := .ok (chord + off), seg }
+      let chord : Except String Float := match unbounded? e, chord with
+        | some why, _ => .error why
+        | none, some chord => .ok (chord + off)
+        | none, none => .error "an edge with no bound"
+      edges := edges.push { index := i, points := ids, chord, seg }
     | .error why =>
       if limit < 65537 && paths[i]!.toOption.isSome then throw budgetError
       let _ ← spend room 0 0 (trailLimit e)
@@ -318,7 +357,26 @@ def tessellateWithin (b : Brep) (δ : Float) (available : Scene.Caps) : Except S
       room ← spend room 0 0 ps.size
       let ids := (Array.range ps.size).map (points.size + ·)
       points := points ++ ps
-      edges := edges.push { index := i, points := ids, chord := .error why }
+      edges := edges.push { index := i, points := ids, chord := .error why, sampled := false }
+  -- The vertices at the ends of edges with no bound, within the other edges of their faces, and the
+  -- faces that are pinched at them.
+  let mut pinched : Array Bool := faces.map fun _ => false
+  if edges.any (·.chord matches .error _) then
+    let mut loose : Array (Array Nat) := faces.map fun _ => #[]
+    for e in edges do
+      if e.sampled && e.chord matches .error _ then
+        for k in along[e.index]! do
+          loose := loose.modify k (· ++ #[e.points[0]!, e.points.back!])
+    for i in [0:edges.size] do
+      let e := edges[i]!
+      if !e.sampled then continue
+      let on := along[i]!.map fun k => faces[k]!.surf.held
+      let mut line := e.points
+      for k in along[i]! do
+        for id in loose[k]! do line := withVertex points on edgeTol line id
+      if line.size != e.points.size then
+        edges := edges.set! i { e with points := line }
+        for k in along[i]! do pinched := pinched.set! k true
   -- The faces.
   let mut out : Array MeshFace := #[]
   for k in [0:faces.size] do
@@ -330,24 +388,32 @@ def tessellateWithin (b : Brep) (δ : Float) (available : Scene.Caps) : Except S
         wholeGrid c points triTol faceCap
       else
         let mut loops : Array (Array Nat) := #[]
+        -- Whether an edge is only close to the surface.
+        let mut rough := false
         for l in f.loops do
           let mut ids : Array Nat := #[]
           for ce in l do
             let some i := ce.number b | throw "an edge of it is not among the boundary's edges"
             let me := edges[i]!
-            if let .error why := me.chord then throw s!"an edge of it is {why}"
+            if !me.sampled then
+              let why := match me.chord with | .error why => why | .ok _ => "not sampled"
+              throw s!"an edge of it is {why}"
+            rough := rough || me.chord matches .error _
             let ps := if ce.fwd then me.points else me.points.reverse
             ids := ids ++ ps.pop
           loops := loops.push ids
+        -- leancad's loop goes past such a vertex on one edge, and through it on others.
+        if pinched[k]! then loops := loops.flatMap simpleLoops
         if let .patch patch := c.shape then
           let mut lo := 1 / (0 : Float)
           let mut hi := -lo
+          let near := if rough then 1e-7 else 1e-12
           for loop in loops do
             for i in loop do
               let p := points[i]!
               let uv := c.param p
               let drift := len (p - c.point uv)
-              if !(drift ≤ 1e-12 * (1 + len p)) then
+              if !(drift ≤ near * (1 + len p)) then
                 throw "its trim is outside the chart"
               if (f.surf matches .saddle ..) && max uv.u.abs uv.v.abs > 1 + 1e-12 then
                 throw "its trim is outside the saddle"
@@ -436,11 +502,21 @@ def Mesh.message (m : Mesh) : String :=
     let missing := m.faces.filterMap fun f => match f.sheet with
       | .error why => some s!"a face of kind {f.kind} has no triangles: {why}"
       | .ok _ => none
-    let rough := m.edges.filterMap fun e => match e.chord with
+    -- The edges with one reason are named together.
+    let rough := m.edges.foldl (init := (#[] : Array (String × Bool × Array Nat))) fun acc e =>
+      match e.chord with
       | .error why =>
-        let note := if e.points.size < 2 then "is omitted" else "is drawn without a bound"
-        some s!"edge {e.index} {note}: {why}"
-      | .ok _ => none
+        let out := e.points.size < 2
+        match acc.findIdx? fun (w, o, _) => w == why && o == out with
+        | some k => acc.modify k fun (w, o, l) => (w, o, l.push e.index)
+        | none => acc.push (why, out, #[e.index])
+      | .ok _ => acc
+    let rough := rough.map fun (why, out, l) =>
+      let note := if out then "omitted" else "drawn without a bound"
+      if l.size == 1 then s!"edge {l[0]!} is {note}: {why}" else
+        let named := ", ".intercalate ((l.toList.take 8).map toString)
+        let more := if l.size > 8 then s!" and {l.size - 8} more" else ""
+        s!"edges {named}{more} are {note}: {why}"
     let head := "No bound on this drawing is stated; every part is labeled approximate."
     let refused := match m.refusal with
       | some r => s!" The faces are not drawn: {r}."

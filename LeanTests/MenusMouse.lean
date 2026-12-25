@@ -105,6 +105,7 @@ def exempt : Array (Command × String) := #[
   (.toggleMathPreview, "palette (an experimental setting)"),
   (.toggleSpaceMouse, "palette (a CAD setting)"),
   (.cadSelectFeature, "palette"),
+  (.cadFeatureReconnect, "palette; the button of the dialog that Delete Feature opens"),
   (.cadLoftKind, "palette; Quick Fix… at the call has the same choices"),
   (.toggleSmoothScrolling, "palette (a setting, as VS Code's editor.smoothScrolling)"),
   (.trustManage, "palette; the restricted-mode banner's Trust…"),
@@ -124,15 +125,18 @@ def exempt : Array (Command × String) := #[
     if (c.isCadSelect || c.isCadSketch || c matches .cadLoft _) && !ctxCommands.contains c then
       some (c, "palette, in a CAD view") else none
 
+/-- The menus of the terminal's `≡` menu: those that have an entry for it. -/
+private def tuiMenus : List String := ((MenuTree.topItems false).map (·.title)).toList
+
 private def part1 (check : Check) : IO Unit := do
   -- 1. the bar and the tree
-  check "bar: IDEiL, File, Edit, View, Go, Lean, Git, Blueprint, Terminal, Window, Help"
+  check "bar: IDEiL, File, Edit, View, Go, Lean, Part, Git, Blueprint, Terminal, Window, Help"
     (Menu.menus.map (·.1) ==
-        #["IDEiL", "File", "Edit", "View", "Go", "Lean", "Git", "Blueprint", "Terminal", "Window",
-          "Help"]) s!"{Menu.menus.map (·.1)}"
+        #["IDEiL", "File", "Edit", "View", "Go", "Lean", "Part", "Git", "Blueprint", "Terminal",
+          "Window", "Help"]) s!"{Menu.menus.map (·.1)}"
   check "tree: the command menus in bar order"
       (MenuTree.names ==
-        #["File", "Edit", "View", "Go", "Lean", "Git", "Blueprint", "Terminal", "Help"]) ""
+        #["File", "Edit", "View", "Go", "Lean", "Part", "Git", "Blueprint", "Terminal", "Help"]) ""
   check
       "Lean = Build Project, Cancel Build, Restart Engine | Quick Fix…, Show Hover, Rename \
             Symbol | Comparator: Audit, Compare With… | Scratchpad"
@@ -209,8 +213,9 @@ private def part1 (check : Check) : IO Unit := do
   check "≡ rows run their command"
       ((MenuTree.items false "Git").map (·.action) ==
         #[.command .gitCommit, .command .gitStash, .command .gitRefresh, .command .gitDiffHead]) ""
-  check "≡ top level: one submenu row per menu"
-      (MenuTree.topItems.map (·.action) == MenuTree.names.map (.submenu ·)) ""
+  check "≡ top level: one submenu row per menu; Part has nothing for the terminal"
+      ((MenuTree.topItems true).map (·.action) == MenuTree.names.map (.submenu ·) &&
+        (MenuTree.topItems false).map (·.title) == MenuTree.names.filter (· != "Part")) ""
   -- the encoded bar: ids are indices, the new menus' commands resolve
   let idOf (c : Command) : Nat := (Menu.flat.findIdx? (·.cmd == some c)).getD 0
   check
@@ -281,7 +286,7 @@ private def part2 (check : Check) : IO Unit := do
       (scr.rowText 0)
   let (m1, _) := evs t (click 6 0)
   check "≡ press: the menu names on rows 1..9 at x 6, width 11, from the bar"
-      (menuTitles m1 == MenuTree.names.toList && menuRect m1 == ⟨6, 1, 11, 9⟩ &&
+      (menuTitles m1 == tuiMenus && menuRect m1 == ⟨6, 1, 11, 9⟩ &&
     ((menu? m1).map (·.«from»)) == some .commandBar && (menu? m1).any (·.parent?.isNone))
     s!"{repr (menuRect m1)} {menuTitles m1}"
   let scr1 := render m1 120 40
@@ -346,7 +351,7 @@ private def part2 (check : Check) : IO Unit := do
       (k3.overlay.isNone && c3k.contains .restartEngine) s!"{repr c3k}"
   let (k4, _) := keys k2 [.left]
   check "keys: Left goes back to the parent level with Lean selected"
-      (menuTitles k4 == MenuTree.names.toList && menuSel k4 == 4 &&
+      (menuTitles k4 == tuiMenus && menuSel k4 == 4 &&
         (menu? k4).any (·.parent?.isNone)) ""
   let (k5, _) := keys k2 [.right]
   check "keys: Right on a plain row: the next menu (Git)"
@@ -357,7 +362,7 @@ private def part2 (check : Check) : IO Unit := do
   check "keys: Esc closes everything" (k6.overlay.isNone) ""
   let (k7, _) := keys m1 [.left]
   check "keys: Left on the top level is swallowed (the cursor stays)"
-      (menuTitles k7 == MenuTree.names.toList && k7.buf.cur == t.buf.cur) ""
+      (menuTitles k7 == tuiMenus && k7.buf.cur == t.buf.cur) ""
   let (k8, _) := keys k2 [.endKey]
   check "keys: End selects the last row (Scratchpad)" (menuSel k8 == 8) s!"{menuSel k8}"
   let (k9, _) := keys m1 [.enter]

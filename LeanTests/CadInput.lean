@@ -131,7 +131,7 @@ def at_ (kind : MouseKind) (p : Nat × Nat) (button : MouseButton := .left) : Mo
 
 /-- The checks of the dispatcher over the open view `s`. -/
 def layers (check : Check) (s : State) : IO Unit := do
-  let some r := RunCad.picturePt? (layout s) (RunCad.deviceRows s.cur.cad)
+  let some r := RunCad.picturePt? (layout s) s.cur.cad
     | check "cad input: the view has a picture" false ""
   let mid := (r.x + r.w / 2, r.y + r.h / 2)
   let out := (0, 0)
@@ -245,7 +245,7 @@ def commands (check : Check) (s : State) : IO Unit := do
       (of (·.isCadRing)).all (·.hidden != Ready.ring) &&
       (of (·.isCadSketch)).all (·.hidden != Ready.sketch) &&
       (of (·.isCadSelect)).size == 5 && (of (·.isCadRing)).size == 3 &&
-      (of (·.isCadSketch)).size == 10 + ConstraintKind.all.size) ""
+      (of (·.isCadSketch)).size == 16 + ConstraintKind.all.size) ""
   let parts := of fun c => (c.isCadSelect || c.isCadRing || c.isCadSketch) && c.hidden
   check "cad input: a command that is not complete changes nothing in the view"
     (parts.all fun c =>

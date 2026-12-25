@@ -3,7 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.UI.App.Commands
-import Ideil.UI.App.Cad
+import Ideil.UI.App.CadPreview
 import Ideil.UI.Composition
 
 /-!
@@ -168,6 +168,7 @@ def applyEvents (hooks : Hooks) (pf : Platform) (sh : Shell) (evs : Array Event)
     | .resize .. => sh := { sh with prev := none, needFrame := true }; noteCause "resize"
     | e => sh := { sh with needFrame := true }; noteCause (eventTag e)
     let (st, cmds) := update sh.st e
+    noteTakenCopy st e
     -- a Markdown preview re-renders on the tick its debounce ends
     if e matches .tick _ && sh.st.allDocs.any (·.md.dueAt.isSome) then
       sh :=
@@ -272,7 +273,7 @@ def afterTick (hooks : Hooks) (pf : Platform) (sh : Shell) (pollMs : Nat := 0) :
   -- image tabs waiting for their file's probe get one; a closed tab's probe stops
   sh ← syncImageProbes sh
   -- CAD views: their sessions, their texts and their next requests to the CAD worker
-  sh ← App.Cad.sync sh
+  sh ← App.CadPreview.sync (← App.Cad.sync sh)
   -- the copy writes that ended: `backupsOn` follows them, a failure is said once
   sh ← noteCopyResults sh
   sh ← syncRecovery sh now

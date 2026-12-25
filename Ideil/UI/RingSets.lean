@@ -100,7 +100,13 @@ def face (c : Command) : String × String :=
   | .cadSketchTool .run => ("sketch-run", "Run of Segments")
   | .cadSketchTool (.draw .circle) => ("sketch-circle", "Circle")
   | .cadSketchTool (.draw .arc) => ("sketch-arc", "Arc")
+  | .cadSketchTool .arc3 => ("sketch-arc-points", "Arc through 3 Points")
+  | .cadSketchTool .rectangle => ("sketch-rectangle", "Rectangle")
+  | .cadSketchTool .take => ("sketch-take", "Take Edge")
   | .cadSketchDimension => ("sketch-dimension", "Dimension")
+  | .cadSketchMark => ("sketch-construction", "Construction")
+  | .cadSketchPlane => ("sketch-plane", "Plane")
+  | .cadSketchFinish => ("check", "Finish Sketch")
   | .cadSketchDelete => ("trash", "Delete")
   | .cadConstrain k => constraintFace k
   | .cadLoft k => (loftIcon k, k.word)
@@ -113,6 +119,9 @@ def face (c : Command) : String × String :=
   | .cadNewPart => ("part-new", "New Part")
   | .cadExportStep => ("part-export", "Export STEP")
   | .cadRibbonMore => ("ellipsis", "More")
+  | .cadOperation id => match Core.Cad.Ops.find? id with
+    | some o => (o.icon, o.title)
+    | none => ("circle-large", id)
   | c => ("circle-large", ((c.title.splitOn ": ").getLastD c.title))
 
 /-- The place of a ring with the command `c`. -/
@@ -130,7 +139,7 @@ def default (i : Fin 3) : Array Command :=
   | 0 => #[.cadTop, .cadRight, .cadIso, .cadBack, .cadBottom, .cadFront, .cadFit, .cadLeft]
   | 1 => #[.cadFitSelection, .cadRevealSource, .cadSelectNext, .cadRevealInView,
            .cadClearSelection, .cadRefresh, .cadViewSide, .palette]
-  | 2 => #[.cadSketchMode, .cadSketchTool (.draw .segment), .cadSketchTool (.draw .circle),
+  | 2 => #[.cadSketchMode, .cadSketchTool .run, .cadSketchTool (.draw .circle),
            .cadSketchTool (.draw .arc), .cadSketchTool (.draw .point), .cadSketchDimension,
            .cadSketchDelete, .cadSketchTool .select]
 

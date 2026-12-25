@@ -179,6 +179,7 @@ def builtOf : Ideil.Core.Cad.Built → Ideil.Core.Cad.Built
     .refused (Ideil.Term.Screen.safeText why) (Ideil.Term.Screen.safeText op) origin?
   | .notEvaluated why => .notEvaluated (Ideil.Term.Screen.safeText why)
   | .built mark bodies => .built mark (bodies.map Ideil.Term.Screen.safeText)
+  | .sketched st n why => .sketched st n (Ideil.Term.Screen.safeText why)
   | b => b
 
 /-- The checked sketch `d` as the view keeps it, its texts visible-safe. -/
@@ -186,11 +187,15 @@ def sketchOf (d : Ideil.Engine.Protocol.CadSketchData) : Cad.SketchData :=
   { version := d.version, decl := d.decl, freedom := d.freedom, exact := d.exact,
     refusal := Ideil.Term.Screen.safeText d.refusal, insert? := d.insert?,
     values := ⟨d.values.map Float.ofBits⟩, outlines := d.outlines,
+    opens := d.opens, crossed := Ideil.Term.Screen.safeText d.crossed,
+    keep := d.keep,
+    plane? := d.plane?.map rangeOf,
+    frame := (Cad.Frame.ofBits? d.frame).getD {}, placed := (Cad.Frame.ofBits? d.frame).isSome,
     entities := d.entities.map fun e =>
       { kind := kindOf e.kind, name := Ideil.Term.Screen.safeText e.name, var := e.var,
         points := e.points, ccw := e.ccw, state := stateOf e.state,
         range? := e.range?.map rangeOf, construction := e.construction,
-        marked? := e.marked?.map rangeOf },
+        marked? := e.marked?.map rangeOf, taken := e.taken },
     constraints := d.constraints.map fun c =>
       { text := Ideil.Term.Screen.safeText c.text, entities := c.entities, state := stateOf c.state,
         repeats := c.repeats, range? := c.range?.map rangeOf,
@@ -320,7 +325,9 @@ def answer (live : CadLive) (a : Cad.Ask) (n : Nat) : IO Event := do
       return .app (.cadStated src sid n v d (builtOf b))
   | .edit v serial e =>
     match ← s.edits e with
-    | .error e => fail e
+    | .error e =>
+      -- (a worker that ended has refused nothing)
+      fail (if (← s.running.get).isNone || e == staleText then RunCad.lostLead ++ e else e)
     | .ok es => if es.version != v then fail staleText else
       return .app (.cadEdits src sid n serial { es with
         title := Ideil.Term.Screen.safeText es.title, note := Ideil.Term.Screen.safeText es.note })
@@ -460,8 +467,10 @@ def sync (sh : Shell) : IO Shell := do
     sh := { sh with jobs := sh.jobs.push t }
   return { sh with cadLive := lives }
 
-/-- Closes the session of each open CAD view of `sh`, which ends their workers. -/
+/-- Closes the session of each open CAD view of `sh`, and that of a preview, which ends their
+workers. -/
 def closeAll (sh : Shell) : IO Unit := do
+  if let some l := sh.cadTrial? then l.session.close
   for l in sh.cadLive do l.session.close
 
 end Ideil.UI.App.Cad

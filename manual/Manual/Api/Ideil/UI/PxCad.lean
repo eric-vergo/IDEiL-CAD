@@ -44,7 +44,9 @@ tag := "api-Ideil.UI.PxCad-defs"
 
 {apiDecl Ideil.UI.PxCad.groupOps}
 
-{apiDecl Ideil.UI.PxCad.beginOps}
+{apiDecl Ideil.UI.PxCad.noteTargets}
+
+{apiDecl Ideil.UI.PxCad.noteTip?}
 
 {apiDecl Ideil.UI.PxCad.ops}
 

@@ -163,8 +163,9 @@ again for a picture that failed.
 
 *The picture is always approximate.* The rows below the picture say how the view draws the solid:
 
-* Usually the graphics processor (GPU) draws triangles near the solid. A note can name faces that
-  have no triangles. You cannot select such a face, but you can select its edges.
+* Usually the graphics processor (GPU) draws triangles near the solid. If a face has no triangles,
+  the rows say that it is missing in the picture, with its name, although the solid has it. You
+  cannot select such a face, but you can select its edges.
 * Without triangles or without the GPU, the CAD worker calculates a picture. It has `z` up, so the
   top view then shows only the edges.
 
@@ -183,6 +184,35 @@ IDEiL itself contains a part of the library of the CAD view. In a project with i
 library, the embedded engine ({env}`IDEIL_ENGINE`=`embedded`) does not check a file whose imports go
 to that copy. It says so. This is also true when you add such an import, or when you go to such a
 file in a different tab. The supervised engine, the default, checks it.
+
+# The CAD Layout
+%%%
+tag := "cad-layout"
+%%%
+
+{cmd}[View: CAD Layout] shows the part at the left and its picture at the right, with a ribbon of
+tools above. The same command gives the ordinary window back. {cmd}[File: New Part…] makes a new
+file in this layout.
+
+The first picture of a part is from a corner. {menu}[More] at the end of the ribbon has the views
+and tools that have no button. The line below the picture says that the picture is approximate. Keep
+the pointer on it to see how the picture was made.
+
+The file is the list of features. Each definition, `#cad` command and theorem is a row, in the order
+of the text:
+
+* A row of a feature has its name, its operation, its numbers and its state. The states are from the
+  CAD worker: built, rounded, approximate, refused with the reason, not evaluated, or out of date.
+  Keep the pointer on a row that has no room for its words to see all of them.
+* *Built* says that leancad made the solid. It does not say that anything about it is proved.
+* A row of a `#cad` command has the volume and its label.
+* A row of a theorem has the tick of the editor's margin when IDEiL's check accepted it, and beside
+  it the state of the part that it is about.
+
+A click on a row opens its Lean text, and its faces become bright in the picture. Another click
+closes the row. You can edit the text in the open row. A click on a face in the picture selects the
+row of its feature, and the row stays closed. {cmd}[View: Lean Text / Rows] shows the whole file as
+text.
 
 # From a Face to the Text, and Back
 %%%
@@ -223,8 +253,8 @@ def halves : Res Bodies := feature do (← cube).split (halfSpace (vec 0 0 1) 2)
 ```
 
 The infoview shows the volumes added together, then each body with its name, its volume and the
-words beside its number. The words beside the sum are the weakest of them. In the view, each body has its
-own color. The bodies come one after the other, and the status says how many are there.
+words beside its number. The words beside the sum are the weakest of them. In the view, each body
+has its own color. The bodies come one after the other, and the status says how many are there.
 
 Select a face, or move the pointer to it. These commands then operate on its body:
 
@@ -236,8 +266,8 @@ Select a face, or move the pointer to it. These commands then operate on its bod
 {cmd}[CAD: Show or Hide a Body…] opens a list of the bodies. A hidden body is hidden only in this
 view. The file does not change, and the volumes stay the same.
 
-{cmd}[File: Export STEP…] writes the bodies that the view shows into one file. Each is a solid with the
-name of its body. The dialog says how many bodies the file has.
+{cmd}[File: Export STEP…] writes the bodies that the view shows into one file. Each is a solid with
+the name of its body. The dialog says how many bodies the file has.
 
 You can also write the colors yourself, as a name or as six hexadecimal digits:
 
@@ -260,6 +290,73 @@ these steps. The text does not change, and the view keeps its direction.
 The view shows this step also after an edit, until you select another solid or delete the step. A
 function has no shape, and the status bar says so. A step that uses `sorry` or an axiom has no
 picture, for the same reason that `#cad` gives.
+
+# Solids by Clicks
+%%%
+tag := "cad-features"
+%%%
+
+A part can be made without writing Lean. Turn on {cmd}[View: CAD Layout]. Each definition of the
+file is then a row at the left, and the picture stands beside the rows. An empty part has buttons
+for the first solid in its picture.
+
+*A new solid.* Press {menu}[Block], {menu}[Cylinder], {menu}[Cone], {menu}[Ball] or {menu}[Ring] in
+the ribbon, or use the {menu}[Part] menu. A form opens below the selected row, with values to begin
+with and a free name. The field {menu}[Result] says what becomes of the solid: a new one, or joined
+to, cut from, or kept in common with another feature, which the next field names. To name it, press
+its row or one of its faces in the picture. {menu}[Join], {menu}[Cut] and {menu}[Common] do the same
+with two features that are there.
+
+*OK and Cancel.* The file does not change before you press {menu}[OK]. Then the definition is
+written and the line `#cad` shows it, as one change that one undo takes back. The new row is
+selected and stays closed. The picture then shows the whole part from the same direction, unless you
+have moved the view yourself. {menu}[Cancel] or {kbd}[Esc] closes the form and writes nothing. If
+the change is refused, the form stays open and says why.
+
+*The preview.* While the form is open, the picture shows what {menu}[OK] would make, a moment after
+your last key. What is added is green, and what is cut away is purple. A cut has its outline in
+purple also where the part hides it. For a change of an earlier feature the picture shows the end of
+the part. The file, its undo and its marks do not change. If leancad refuses the values, the form
+gives the reason and {menu}[OK] is off. If there is no preview, for example because it took too
+long, the form says so and {menu}[OK] works.
+
+*The commands of a row.* They are in the menu of the right button on the row, in the {menu}[Part]
+menu, and on keys while the row is closed and selected.
+
+:::table +header
+* * To do this
+  * Command
+  * On a row
+* * Change the values
+  * {cmd}[Part: Edit Feature…]
+  * double click, or {kbd}[Shift] and {kbd}[Enter]
+* * Give a new name, also where the feature is used
+  * {cmd}[Part: Rename Feature…]
+  * {kbd}[F2]
+* * Delete
+  * {cmd}[Part: Delete Feature]
+  * {kbd}[Delete]
+* * Switch off, or on again
+  * {cmd}[Part: Suppress or Unsuppress Feature]
+  * {kbd}[Cmd] and {kbd}[/]
+* * Show the part up to here, or the full part again
+  * {cmd}[CAD: Show the Part up to This Feature]
+  * {kbd}[Cmd] and {kbd}[Enter]
+:::
+
+*Values that are computed.* A dimension can be an expression. If the text of a feature has an
+argument that is not a plain value, the form shows it as text, and you can edit it. A definition
+that no form knows opens its code, and the message line says why. No form rewrites such code.
+
+*Delete.* If other features use the one that you delete, a question names them and offers
+{cmd}[Part: Delete Feature and Reconnect]: they then take the input of the deleted feature. A
+feature without a single input is not deleted while others use it.
+
+*Switch off.* This needs a version of leancad that can switch a feature off. With an older one the
+row says so, and nothing changes.
+
+*Edits while a form is open.* If you change the text of the same feature, the form takes the new
+values and keeps those that you changed in it. If the feature is gone, the form closes.
 
 # Rings
 %%%
@@ -323,7 +420,20 @@ def triangle : Sketch := sketch do
 constraints that repeat the others, and those that are in a conflict. A `place` line says where the
 view draws a free point. It is not a constraint.
 
-{cmd}[CAD: Sketch Mode] shows the sketch from above.
+{cmd}[CAD: Sketch Mode] shows the sketch, square to its plane.
+
+*A new sketch by clicks.* In the CAD layout, {cmd}[Part: Sketch…] shows three planes in the picture:
+XY, XZ and YZ. Click one of them, or a flat face of the part. The form has a distance from it and a
+turn by quarters. Two arrows, x and y, show how the sketch will lie. OK writes the sketch as a row
+of the part and opens it. If the file has no `import SketchView`, the command adds it.
+
+A sketch on a face follows the face when the part changes. The part stays visible behind the
+sketch, dimmed. {cmd}[Sketch: Take Edge of the Part] takes one of its straight or round edges as a
+fixed line or circle, to which you can add constraints.
+
+A double click on the row of a sketch opens it again. {cmd}[Sketch: Change Plane…] moves it to
+another plane. {cmd}[Sketch: Finish Sketch] goes back to the part. The row says if the sketch is
+fully defined, free or in conflict.
 
 :::shot "cad-sketch" "A triangle in sketch mode, with its constraints in a list at the left"
 The point A is fixed. The other two corners are free.
@@ -356,18 +466,26 @@ ring of the right button has the same commands.
   takes the full drag back, and {kbd}[Esc] stops it. The picture is approximate during the drag.
   When you release the button, the exact solver reads the new text.
 * *Draw* with {cmd}[Sketch: Draw Point], {cmd}[Sketch: Draw Line], {cmd}[Sketch: Draw Segment],
-  {cmd}[Sketch: Draw Run of Segments], {cmd}[Sketch: Draw Circle] or {cmd}[Sketch: Draw Arc]. Then
-  click the places. A click on a point uses that point. A run of segments ends at a point of the
-  sketch, at its first point, with {kbd}[Enter], or with a double click.
+  {cmd}[Sketch: Draw Run of Segments], {cmd}[Sketch: Draw Rectangle], {cmd}[Sketch: Draw Circle],
+  {cmd}[Sketch: Draw Arc] (centre, start and end) or {cmd}[Sketch: Draw Arc through Three Points]
+  (start, end and a place between them). Then click the places. A click on a point uses that point.
+  A run of segments ends at a point of the sketch, at its first point, with {kbd}[Enter], with
+  {kbd}[Esc], or with a double click. The next run or arc goes on from its end.
+* *Construction*: {cmd}[Sketch: Mark or Unmark as Construction] sets or clears the mark of what is
+  selected. Construction is drawn in dashes and is no edge of the outline.
 * *Constrain* the selection. The row below the picture names the constraints that agree with it, and
   each has a command. For a length, a radius or an angle, type a number such as `5`, `1/3` or
   `√2 + 1`. {cmd}[Sketch: Change Number] changes it.
 * *Delete* with {kbd}[Delete] or {cmd}[Sketch: Delete Selection]. This also deletes the statements
   that use a deleted part, and the view says how many.
 
-Each change is an edit of the file. {kbd}[Esc] stops the drag, then removes the points that you
-placed, then the tool, then the selection. It does not close the view. The view can show a sketch
-that is not a `sketch do` block of the file, but it cannot change it. The view then says why.
+What is closed is shaded. A chain that is open is no error: the row below the picture says how many
+there are, and an open chain can cut a part.
+
+Each change is an edit of the file. {kbd}[Esc] stops the drag, then ends what you draw (a run that
+has a segment is written), then the tool, then the selection. It does not close the view. The view
+can show a sketch that is not a `sketch do` block of the file, but it cannot change it. The view
+then says why.
 
 # Lofts
 %%%
@@ -454,6 +572,44 @@ leancad gives bounds on the volume of a loft, but no exact volume and no area. F
 proof covers the bounds. It does not cover a loft with a tilted outline, a loft with an end that
 leans, or a loft that is joined to a solid. {ref "cad-numbers"}[The Words Beside a Number] has the
 word for each case.
+
+# Threads, Pipes and Smooth Outlines
+%%%
+tag := "workspace-approximate"
+%%%
+
+Some shapes have no exact form in leancad: a thread, a pipe along a path, and a solid with a smooth
+outline. leancad computes them in floating point. They are always marked *approximate*.
+
+```
+import CadView
+open LeanKernel Solid
+def head : Res Solid := feature do return block (vec (-8) (-8) (-6)) (vec 8 8 0)
+def bolt : Res Loft.Built := feature do return (← head) ∪ (← Approx.thread 10 (3 / 2) 20)
+#cad bolt
+```
+
+* `Approx.thread diameter pitch length` is a thread from the plane upward. Add `(hand := .left)` for
+  a left-hand thread. Add `(side := .inside)` for the shape to cut from a plate, and `(clearance :=
+  1 / 20)` for a loose fit.
+* `Approx.pipe path radius` is a bar along a path, and `(wall := 1)` makes it hollow. The path
+  `.bent points 8` rounds each corner with the radius 8. The path `.through points` is a smooth
+  curve through the points.
+* `Approx.extruded points lo hi` goes from one height to another. Its outline is a smooth closed
+  curve through the points. `Approx.revolved points (degrees := 270)` turns such an outline about
+  the axis.
+
+You can join these shapes to solids and cut them out of solids. The result is approximate, also
+where the solid was exact. You can also put the shape beside a solid, as a body of its own:
+`((← plate).bodies "plate").beside "wire" (← wire)`. Then the solid does not change, and you can
+still export it exactly. Its volume has the word "approximate" in the message for this part. Write
+`#cad plate` to see the exact volume.
+
+The volume of such a shape has the word "approximate". leancad shows it only when two different
+computations of it agree. leancad gives no bound on it and no area.
+
+You cannot round, shell, draft or split such a shape. Do that to the solids first, and then join
+them. If a thread or a pipe would cross itself, leancad refuses it and names a size that fits.
 
 # Sets of Mathlib
 %%%

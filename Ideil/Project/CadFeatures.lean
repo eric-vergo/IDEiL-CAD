@@ -93,6 +93,7 @@ def Session.state (s : Session) (decl : Lean.Name) : IO (Except String (Nat × B
         | .refused why op origin? => .refused (shortened why) (shortened op) origin?
         | .notEvaluated why => .notEvaluated (shortened why)
         | .built mark bodies => .built mark ((bodies.extract 0 maxFeatures).map shortened)
+        | .sketched st n why => .sketched st n (shortened why)
         | b => b)
     | _ => .error "the CAD worker gave another answer"
 

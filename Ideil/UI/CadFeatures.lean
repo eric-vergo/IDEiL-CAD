@@ -53,7 +53,8 @@ structure Parts where
   wanted : Array Lean.Name := #[]
   /-- The feature up to which the part is shown, in the place of the solid of a `#cad` command. -/
   upTo? : Option Lean.Name := none
-  /-- How many answers came. Whoever keeps what it made from the list and the states compares it. -/
+  /-- How many answers came, and how often `upTo?` was chosen. Whoever keeps what it made from the
+  list and the states compares it. -/
   stamp : Nat := 0
   deriving Repr, Inhabited
 
@@ -76,11 +77,11 @@ def stateOf (p : Parts) (version : Nat) (decl : Lean.Name) : Built :=
     | some k => if k.version == version then k.built else .outOfDate
 
 /-- The feature whose state is to be asked for next at `version`: that of the feature shown first,
-then the wanted ones in their order. A feature without a shape of its own has no state. -/
+then the wanted ones in their order. A feature that is no solid, loft or sketch has no state. -/
 def nextState? (p : Parts) (version : Nat) : Option Lean.Name := do
   let f ← p.of? version
   (p.upTo?.toArray ++ p.wanted).find? fun d =>
-    f.features.any (fun x => x.decl == d && x.shows && !x.broken) &&
+    f.features.any (fun x => x.decl == d && (x.shows || x.kind == .sketch) && !x.broken) &&
       !p.states.any fun k => k.decl == d && k.version == version
 
 /-- `p` with the state `built` of `decl` at `version`. -/

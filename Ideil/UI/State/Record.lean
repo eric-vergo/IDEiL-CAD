@@ -3,6 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.UI.CadLayoutState
+import Ideil.UI.CadPreview
 import Ideil.UI.ContextMenu
 import Ideil.UI.Dialog
 import Ideil.UI.Form.Basic
@@ -764,6 +765,16 @@ structure State where
   /-- The answer of the last form that closed or was applied, until something takes it
   (`State.formAnswered`). -/
   formAnswer? : Option Form.Answer := none
+  -- The preview of the form in the picture (`Ideil/UI/RunCadPreview.lean`)
+  /-- What OK would make of the open form, and what of it the picture shows. -/
+  trial? : Option Cad.Trial := none
+  -- The features of a part (`Ideil/UI/RunFeatureOps.lean`)
+  /-- A command on the features of the document that waits until its text is read. The next key or
+  press drops it. -/
+  partWait? : Option (System.FilePath × Command) := none
+  /-- A feature that was written and that the picture is to show, by its whole name, as soon as the
+  text of the document is read. -/
+  partNew? : Option (System.FilePath × String) := none
   -- The CAD layout (`Ideil/UI/RunCadLayout.lean`)
   /-- The CAD layout of the window, and the ordinary window kept while it is on. -/
   cadLayout : CadLayout := {}

@@ -3,7 +3,8 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.Core.CadOps
-import Ideil.UI.RunForm
+import Ideil.UI.Form.Basic
+import Ideil.UI.SketchPlane
 
 /-!
 # The form of an operation of the table
@@ -19,7 +20,7 @@ table's own, which `Ideil.Core.Cad.Op.make` reads.
 
 namespace Ideil.UI
 
-open Ideil.Core (Cad.Op Cad.Ops.find?)
+open Ideil.Core (Cad.Op)
 
 namespace Form
 
@@ -32,6 +33,27 @@ def selectorText (ps : Array Picked) : String :=
     " ".intercalate (word :: (p.names.map fun ns => (ns[0]?.getD "").quote).toList)
   s!"[{", ".intercalate (ps.map one).toList}]"
 
+/-- The plane picked, as the sketch language writes it: `.xz`, or `.face slab (.face "slab.top")`;
+or why the source cannot tell it. -/
+def sketchPlane (p : Picked) : Except String String := do
+  if p.decl.isEmpty then return s!".{p.label.toLower}"
+  let names := p.names[0]?.getD #[]
+  if names.isEmpty then throw "This face has no name, so the source cannot tell it"
+  if p.place.2 > 1 then
+    throw s!"The part has {p.place.2} faces called {names[0]!}, so the source cannot tell this one"
+  return Cad.PlaneText.ofFace p.decl names
+
+/-- The plane that the source writes as the values of the form of a sketch, or `none` when it is
+written in another way. -/
+def ofSketchPlane? (text : String) : Option (Array (String × Value)) := do
+  let t := Cad.PlaneText.ofText text
+  let plane ← match t.basePlane? with
+    | some b => some { named .plane b.title with decl := "" }
+    | none => do
+      let (part, names) ← t.onFace?
+      some { kind := .plane, names := #[names], label := names[0]?.getD "", decl := part }
+  return #[("plane", .picks #[plane]), ("offset", .text t.offset), ("turn", .choice s!"{t.turn}")]
+
 /-- The value `v` as a value of the table. -/
 def opValue : Value → Core.Cad.Value
   | .text t => .text t.trimAscii.toString
@@ -42,8 +64,8 @@ def opValue : Value → Core.Cad.Value
     match (ps[0]?).map Picked.kind with
     | none | some .feature | some .body => .names (ps.map (·.label))
     | some .edges | some .faces => .text (selectorText ps)
-    | some .plane => .text (if ps.all (·.ref?.isNone) then (ps[0]?.map (·.label)).getD ""
-        else selectorText ps)
+    | some .plane => .text (if ps.all (·.decl.isEmpty) then
+        ((ps[0]?.map fun p => s!".{p.label.toLower}")).getD "" else selectorText ps)
     | some .sketch | some .axis => .text ((ps[0]?.map (·.label)).getD "")
 
 /-- The values `vs` as values of the table. -/
@@ -51,12 +73,12 @@ def opValues (vs : Values) : Array (String × Core.Cad.Value) :=
   vs.map fun (id, v) => (id, opValue v)
 
 /-- A value of the table as a value of a form. The names of features come back as things picked. -/
-private def ofOpValue : Core.Cad.Value → Value
+def ofOpValue : Core.Cad.Value → Value
   | .text t => .text t
   | .triple x y z => .vector #[x, y, z]
   | .chosen id => .choice id
   | .flag on => .flag on
-  | .names ns => .picks (ns.map (RunForm.named .feature))
+  | .names ns => .picks (ns.map (named .feature))
 
 /-- The sentence `why` of the table without the label before it. -/
 private def sentence (label why : String) : String :=
@@ -70,7 +92,7 @@ private def sentence (label why : String) : String :=
 
 /-- The coordinate axes, or the coordinate planes, as things picked. -/
 private def offers (kind : PickKind) (names : Array String) : Array Picked :=
-  names.map fun n => { RunForm.named kind n with decl := "" }
+  names.map fun n => { named kind n with decl := "" }
 
 /-- The kind of a field of the table, and its value when the table gives none. -/
 private def kindOf (d : Core.Cad.Field) : FieldKind × Value :=
@@ -84,6 +106,7 @@ private def kindOf (d : Core.Cad.Field) : FieldKind × Value :=
     (.choice (os.map fun o => (o.id, o.title)), .choice ((os[0]?.map (·.id)).getD ""))
   | .check => (.check, .flag false)
   | .name => (.name, .text "")
+  | .term | .texts => (.term, .text "")
   | .feature many => pick .feature many
   | .body many => pick .body many
   | .edges => pick .edges true
@@ -92,10 +115,22 @@ private def kindOf (d : Core.Cad.Field) : FieldKind × Value :=
   | .axis => pick .axis false (offers .axis #["X", "Y", "Z"])
   | .plane => pick .plane false (offers .plane #["XY", "XZ", "YZ"])
 
+/-- The value `v` of the table as the value of a field of the kind `k`. In a field for things
+picked, an axis or a plane of the coordinates (`.z`, `.xy`) is the offer with its name (`Z`,
+`XY`). -/
+def initOf (k : FieldKind) (v : Core.Cad.Value) : Value :=
+  match k, v with
+  | .pick what _ _ os, .text t =>
+    let word := (t.dropPrefix ".").toString.toUpper
+    .picks ((os.find? (·.label == word)).elim (if t.isEmpty then #[] else #[named what t])
+      (#[·]))
+  | .pick what .., .names ns => .picks (ns.map (named what))
+  | _, _ => ofOpValue v
+
 /-- The field of a form for the field `d` of the table. -/
 def ofOpField (d : Core.Cad.Field) : Field :=
   let (kind, empty) := kindOf d
-  { id := d.id, label := d.label, kind, init := (d.default?.map ofOpValue).getD empty
+  { id := d.id, label := d.label, kind, init := (d.default?.map (initOf kind)).getD empty
     optional := d.check == .optional
     note := if d.note.isEmpty || d.note.endsWith "." then d.note else d.note ++ "."
     check := fun vs =>
@@ -109,14 +144,5 @@ def ofOp (o : Cad.Op) (previews : Bool := false) : Spec :=
     fields := o.fields.map ofOpField, previews }
 
 end Form
-
-/-- Opens the form of the operation of the table called `id` for the document of the active tab. -/
-def State.openOperation (s : State) (id : String) : State × Array Cmd :=
-  let src? := s.cur.kind.cadSrc?.orElse fun _ =>
-    if s.cur.kind == .text then some s.cur.doc.path else none
-  match Cad.Ops.find? id, src? with
-  | none, _ => s.say s!"There is no operation {id}"
-  | _, none => s.say "Open a document or its CAD view first"
-  | some o, some src => s.openForm (Form.ofOp o) src
 
 end Ideil.UI

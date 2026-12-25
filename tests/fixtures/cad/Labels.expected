@@ -6,7 +6,7 @@
 35:6-35:55 info: volume 1, exact, not proved⏎area 6, exact, not proved⏎boundary 6 plane faces, 12 edges, 8 vertices: exact, not proved⏎Exact, not proved: closed forms from leancad's exact arithmetic, each with a decimal rounded to 6 places. No proof checks them.
 41:6-41:11 warning: Not exact here, so the values of this solid are approximate: leancad writes no exact curve for the crossing of a torus (about (0, 0, 0) along (0, 0, 1/4), 2 and 1/2) and a torus (about (2, 0, 0) along (0, 1/4, 0), 2 and 1/2), so its tracer decides in floating point whether and where they meet.
 41:6-41:11 info: volume about 19.739209, approximate⏎area about 78.956835, approximate⏎boundary 2 torus faces, 0 edges, 0 vertices: approximate⏎Approximate: the warnings say why.
-43:6-43:15 error: #cad needs a solid (LeanKernel.Solid or LeanKernel.Res LeanKernel.Solid), a part of several bodies (LeanKernel.Bodies or LeanKernel.Res LeanKernel.Bodies) or a loft (LeanKernel.Res LeanKernel.Loft, LeanKernel.Loft.Built), not a term of type⏎  Nat
+43:6-43:15 error: #cad needs a solid (LeanKernel.Solid or LeanKernel.Res LeanKernel.Solid), a part of several bodies (LeanKernel.Bodies or LeanKernel.Res LeanKernel.Bodies) or a loft (LeanKernel.Res LeanKernel.Loft, LeanKernel.Loft.Built or LeanKernel.Res LeanKernel.Loft.Built), not a term of type⏎  Nat
 50:9-50:29 warning: declaration uses `sorry`
 57:3-57:25 error: cad_proves: the statement of not_about_it does not mention cubeAndBall, so it is not about that solid
 60:3-60:25 error: cad_proves: the statement of about_the_rings does not mention cubeAndBall, so it is not about that solid

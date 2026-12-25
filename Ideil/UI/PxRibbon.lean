@@ -14,8 +14,9 @@ A band under the title bar, across the window (`PxLayout.ribbon`), with the entr
 entry that is on is filled, one that needs something is dim, and the one under the pointer has the
 hover colour of the lists.
 
-Where the window has no room for every entry, the last entries go into the menu of an overflow
-button at the end of the row (`places`). The band stands for no cell of the grid. A press on an
+The last entry is the overflow button. Its menu has the commands without a place in the band
+(`Ribbon.moreCommands`), and before them the last entries where the window has no room for every
+entry (`places`). The band stands for no cell of the grid. A press on an
 entry is its command (`actionAt?`), and a press beside the entries does nothing.
 
 The named targets are `ribbon.<key>` with the key of the command (`Command.key`), and
@@ -33,7 +34,7 @@ def font : Nat := 11
 def iconSize : Nat := 18
 
 /-- The room at each side of a name in its entry. -/
-def pad : Nat := 7
+def pad : Nat := 6
 
 /-- The least width of an entry. -/
 def minW : Nat := 46
@@ -51,8 +52,8 @@ def margin : Nat := 8
 def widthOf (m : UiMetrics) (name : String) : Nat := max minW (m.widthPt font 400 name + 2 * pad)
 
 /-- The entries that the band `r` shows with their boxes, and those that go into the overflow menu.
-They stand in the middle of the band. When the last entries do not fit, the room for the overflow
-button is kept. -/
+They stand in the middle of the band with the overflow button after them, for which the room is
+kept. -/
 def places (m : UiMetrics) (r : PxRect) (bs : Array Ribbon.Button) :
     Array (Ribbon.Button × PxRect) × Array Ribbon.Button := Id.run do
   if r.isEmpty then return (#[], #[])
@@ -67,8 +68,8 @@ def places (m : UiMetrics) (r : PxRect) (bs : Array Ribbon.Button) :
     let w := widthOf m (RingSets.face bs[i].command).2
     boxes := boxes.push ⟨x, y, w, entryH⟩
     x := x + w
-  if x ≤ stop then
-    let dx := (stop - x) / 2
+  if x + gapW + more ≤ stop then
+    let dx := (stop - x - gapW - more) / 2
     return (bs.zip (boxes.map fun b => { b with x := b.x + dx }), #[])
   let n := (boxes.findIdx? fun b => b.x + b.w + gapW + more > stop).getD boxes.size
   return ((bs.extract 0 n).zip boxes, bs.extract n bs.size)
@@ -87,7 +88,7 @@ def row (s : State) (l : Layout := layout s) :
   | some p =>
     if p.ribbon.isEmpty then (#[], #[]) else
     let (ps, rest) := places s.uiMetrics p.ribbon (Ribbon.buttons s)
-    if rest.isEmpty then (ps, rest) else
+    let rest := rest ++ Ribbon.moreButtons s
     (ps.push ({ command := .cadRibbonMore, first := true }, moreBox s.uiMetrics p.ribbon ps), rest)
 
 /-- The layer of the band in the GUI hit map: a point on it stands for no cell. -/
@@ -103,37 +104,42 @@ def actionAt? (s : State) (l : Layout) (x y : Nat) : Option Command := do
   if !p.ribbon.contains x y || s.overlay.isSome || s.mode != .normal then none
   ((row s l).1.find? (·.2.contains x y)).map (·.1.command)
 
+/-- The painter of the entry `b` in its box `bx`. -/
+def entryOps (s : State) (b : Ribbon.Button) (bx : PxRect) : Array ChromeOp := Id.run do
+  let m := s.uiMetrics
+  let c := PxRing.inks s.theme
+  let fg := s.theme.editor.fg
+  let (icon, name) := RingSets.face b.command
+  let mut out : Array ChromeOp := #[]
+  let over := s.overlay.isNone && s.hoverPt.any fun (x, y) => bx.contains x y
+  if b.on then out := out.push (.rect bx.x bx.y bx.w bx.h c.mark VsM.radiusSmall)
+  else if over then out := out.push (.rect bx.x bx.y bx.w bx.h fg VsM.radiusSmall 28)
+  let ink := if b.on then c.markInk else fg
+  let alpha := if b.needs?.isSome then 110 else 255
+  let ix := bx.x + (bx.w - iconSize) / 2
+  let iy := bx.y + 5
+  match RingIcons.icon? icon with
+  | some _ =>
+    let dpi := (PxRing.ctx s).dpi
+    out := out ++ RingIcons.ops icon (ix * 100 : Nat) (iy * 100 : Nat) iconSize dpi ink alpha
+  | none => if m.icons then
+      out := out.push (.icon (Codicon.cp icon) (ix + 1) (iy + 1) (iconSize - 2) ink alpha)
+  let tw := m.widthPt font 400 name
+  return out.push
+    (.text (bx.x + (bx.w - min bx.w tw) / 2) (iy + iconSize + 3) name font ink 400 alpha)
+
 /-- The painter of the band. -/
 def ops (s : State) (l : Layout := layout s) : Array ChromeOp := Id.run do
   let some p := l.px | return #[]
   if p.ribbon.isEmpty then return #[]
-  let th := s.theme
-  let m := s.uiMetrics
-  let c := PxRing.inks th
-  let dpi := (PxRing.ctx s).dpi
-  let fg := th.editor.fg
   let mut out : Array ChromeOp := #[]
   let mut lead := true
   for (b, bx) in (row s l).1 do
-    let (icon, name) := RingSets.face b.command
     if b.first && !lead then
-      out := out.push (.rect (bx.x - gapW / 2 - 1) (bx.y + 6) 1 (bx.h - 12) th.borderLine)
+      out := out.push
+        (.rect (bx.x - gapW / 2 - 1) (bx.y + 6) 1 (bx.h - 12) s.theme.borderLine)
     lead := false
-    let over := s.overlay.isNone && s.hoverPt.any fun (x, y) => bx.contains x y
-    if b.on then out := out.push (.rect bx.x bx.y bx.w bx.h c.mark VsM.radiusSmall)
-    else if over then out := out.push (.rect bx.x bx.y bx.w bx.h fg VsM.radiusSmall 28)
-    let ink := if b.on then c.markInk else fg
-    let alpha := if b.needs?.isSome then 110 else 255
-    let ix := bx.x + (bx.w - iconSize) / 2
-    let iy := bx.y + 5
-    match RingIcons.icon? icon with
-    | some _ =>
-      out := out ++ RingIcons.ops icon (ix * 100 : Nat) (iy * 100 : Nat) iconSize dpi ink alpha
-    | none => if m.icons then
-        out := out.push (.icon (Codicon.cp icon) (ix + 1) (iy + 1) (iconSize - 2) ink alpha)
-    let tw := m.widthPt font 400 name
-    out := out.push
-      (.text (bx.x + (bx.w - min bx.w tw) / 2) (iy + iconSize + 3) name font ink 400 alpha)
+    out := out ++ entryOps s b bx
   return out
 
 /-- The masks of the icons that `ops` draws, for the shell: one `FormulaDraw` without ops, nothing

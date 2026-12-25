@@ -292,6 +292,10 @@ structure SceneMsg where
   scene : Shape
   /-- See `SceneData.divisions`. -/
   divisions : Nat := settledDivisions
+  /-- For a preview: what it adds and cuts away (`Diff.of`). -/
+  marks : Array (Part × Mark) := #[]
+  /-- For a preview: true when it changes nothing. -/
+  same : Bool := false
   deriving Inhabited
 
 instance : BEq SceneMsg where
@@ -404,6 +408,9 @@ structure Pane where
   listed : Option Nat := none
   /-- The solid shown. -/
   pick : Option Lean.Name := none
+  /-- True while the view is the picture of the CAD layout: the ribbon has its buttons, and the rows
+  of the text have its solids. -/
+  inLayout : Bool := false
   /-- The controller status shown with the label of this tab. -/
   controller : Ndof.Status := .absent
   /-- Wait for this tick in milliseconds before requesting another CPU picture. -/
@@ -478,8 +485,22 @@ def way (p : Pane) : Array UInt64 := pictureWay p.camera
 /-- Why the request `a` failed, when it did. -/
 def failure? (p : Pane) (a : Ask) : Option String := (p.failed.find? (·.1 == a)).map (·.2)
 
-/-- The scene shown: the last one, when it is of the solid picked. -/
-def shownScene? (p : Pane) : Option SceneData := p.scene.filter (some ·.decl == p.pick)
+/-- True when what is picked is a sketch: that of a `#sketch` command, or a feature. -/
+def picksSketch (p : Pane) : Bool :=
+  (p.solids.any fun d => d.sketch && p.pick == some d.decl) ||
+    ((p.parts.upTo?.filter (some · == p.pick)).bind p.parts.find?).any (·.kind == .sketch)
+
+/-- The last solid above the sketch picked, which is seen behind it. -/
+def behind? (p : Pane) : Option Lean.Name := do
+  let f ← p.parts.list?
+  let i ← f.features.findIdx? (some ·.decl == p.pick)
+  return (← (f.features.extract 0 i).findRev? fun x => x.shows && !x.broken).decl
+
+/-- The solid whose scene is shown: the one picked, or the one behind the sketch picked. -/
+def sceneOf? (p : Pane) : Option Lean.Name := if p.picksSketch then p.behind? else p.pick
+
+/-- The scene shown: the last one, when it is of the solid to show. -/
+def shownScene? (p : Pane) : Option SceneData := p.scene.filter (some ·.decl == p.sceneOf?)
 
 /-- The scene shown when it has triangles: the one the 3D pass draws, unless it refused it. -/
 def meshScene? (p : Pane) : Option SceneData := p.shownScene?.filter (·.scene.hasTriangles)
@@ -520,6 +541,8 @@ def shownPicture? (p : Pane) : Option Picture := do
 or the project before it changed), or of the view's version while the document was edited since and
 the view waits to take its new text (`dueAt`). -/
 def outOfDate (p : Pane) : Bool :=
+  -- (the part behind a sketch is of the text above it, which a change of the sketch leaves)
+  if p.picksSketch then p.dueAt.isSome || p.sketch.data?.any (·.version != p.version) else
   p.dueAt.isSome || (p.shownPicture?.any (·.version != p.version)) ||
     (p.shownScene?.any (·.version != p.version))
 
@@ -568,8 +591,14 @@ def shownLinks? (p : Pane) : Option Links := do
   let sc ← p.shownScene?
   p.links.filter fun l => !l.sceneHash.isEmpty && l.sceneHash == sc.scene.sceneHash
 
-/-- True when the solid picked is a sketch. -/
-def picksSketch (p : Pane) : Bool := p.solids.any fun d => d.sketch && p.pick == some d.decl
+/-- The text above the sketch picked, as a hash. -/
+def aboveSketch (p : Pane) : UInt64 :=
+  let line := ((p.pick.bind p.parts.find?).map (·.span.start.line)).getD 0
+  hash (((p.text.splitOn "\n").take line))
+
+/-- `p` with the hash of the text above the sketch picked. -/
+def ofAbove (p : Pane) : Pane :=
+  if p.picksSketch then { p with sketch := { p.sketch with above := p.aboveSketch } } else p
 
 /-- True when the kinds of a loft are asked for: the document speaks of lofts. -/
 def asksLoft (p : Pane) : Bool := (p.text.splitOn "Loft").length > 1
@@ -615,9 +644,14 @@ def nextShown? (p : Pane) : Option Ask := do
     if !open_ a then none
     return a
   let d ← p.pick
-  if p.picksSketch then
-    if p.sketch.data?.any fun s => s.version == p.version && s.decl == d then none
+  if p.picksSketch && !(p.sketch.data?.any fun s => s.version == p.version && s.decl == d) then
     let a := Ask.sketch p.version d
+    if open_ a then return a else none
+  if p.picksSketch then
+    -- the part behind the sketch, again when the text above the sketch is another one
+    let e ← p.behind?
+    if p.shownScene?.isSome && p.sketch.behind? == some p.sketch.above then none
+    let a := Ask.scene p.version e settledDivisions
     if open_ a then return a else none
   let own := p.scene.filter fun s => s.version == p.version && s.decl == d
   -- the rest of the bodies of the scene shown come before a finer one
@@ -689,7 +723,8 @@ def waitingText? (p : Pane) : Option String :=
         some s!"drawing the bodies… {sh.bodies.size - sh.coming} of {sh.bodies.size}"
     | none => some "computing the edges…"
   | some (.sketch ..) => some "solving the sketch…"
-  | some (.edit ..) => some "changing the part…"
+  | some (.edit ..) =>
+    if p.writing?.any (·.use == .keep) then none else some "changing the part…"
   | some (.step ..) => some "writing the STEP file and checking it…"
   | some (.links ..) | some (.loft ..) | some (.drag ..) | some (.features _)
   | some (.state ..) => none

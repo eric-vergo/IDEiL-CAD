@@ -46,12 +46,20 @@ inductive Mark where
   | pointed
   /-- Selected. -/
   | selected
+  /-- In a preview: a face or an edge that the change adds. -/
+  | added
+  /-- In a preview: where the change cuts material away. -/
+  | cut
   deriving Repr, BEq, Inhabited
 
-/-- The colour of a mark: orange, strong for `selected` and lighter for `pointed`. -/
+/-- The colour of a mark: orange, strong for `selected` and lighter for `pointed`; in a preview
+green for `added` and purple for `cut`, which also those tell apart who do not see red and green
+well. -/
 def Mark.color : Mark → Ideil.Term.Color
   | .pointed => .rgb 0xDB 0x74 0x28
   | .selected => .rgb 0xD0 0x50 0x00
+  | .added => .rgb 0x2E 0xA0 0x4E
+  | .cut => .rgb 0xC4 0x2B 0x78
 
 /-- The colour of a state: green, blue, red. -/
 def SketchState.color : SketchState → Ideil.Term.Color

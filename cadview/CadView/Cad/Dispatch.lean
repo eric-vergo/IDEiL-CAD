@@ -174,7 +174,10 @@ def bodiesType (result : Bool) : Expr :=
 /-- The type of a loft, or of the result of an operation that makes one when `result` is true, or
 of a loft with solids when `built` is true. -/
 def loftTypeOf (result : Bool) (built : Bool := false) : Expr :=
-  if built then .const ``Loft.Built [] else if result then Measure.loftType else .const ``Loft []
+  if !built then if result then Measure.loftType else .const ``Loft []
+  else if result then
+    mkApp2 (.const ``Except [0, 0]) (.const ``Refusal []) (.const ``Loft.Built [])
+  else .const ``Loft.Built []
 
 -- Refuse to read the value of `decl` as one of the type `ty` when it is declared with another.
 private def declaredAs (env : Environment) (decl : Name) (ty : Expr) : Except String Unit :=
@@ -222,13 +225,18 @@ opaque evalLoft {α : Type} (env : Environment) (opts : Options) (decl : Name) (
 
 /-- As `evalWithUnsafe`, for a loft with solids. -/
 unsafe def evalBuiltUnsafe {α : Type} (env : Environment) (opts : Options)
-    (decl : Name) (f : Loft.Built → α) : Except String α := do
-  declaredAs env decl (loftTypeOf false true)
-  return f (← env.evalConst Loft.Built opts decl)
+    (decl : Name) (result : Bool) (f : Loft.Built → α) : Except String α := do
+  declaredAs env decl (loftTypeOf result true)
+  if result then
+    return f (match ← env.evalConst (Res Loft.Built) opts decl with
+      | .ok b => b
+      | .error why => .refused why)
+  else return f (← env.evalConst Loft.Built opts decl)
 
-/-- As `evalWith`, for a definition `decl` that is a loft with solids. -/
+/-- As `evalWith`, for a definition `decl` that is a loft with solids or the result of an operation
+with one, whose refusal is a refused recipe. -/
 @[implemented_by evalBuiltUnsafe]
-opaque evalBuilt {α : Type} (env : Environment) (opts : Options) (decl : Name)
+opaque evalBuilt {α : Type} (env : Environment) (opts : Options) (decl : Name) (result : Bool)
     (f : Loft.Built → α) : Except String α
 
 /-- The value of the definition `decl` of `env`, the arguments of a loft. -/
@@ -391,12 +399,14 @@ def Record.type (r : Record) : Expr :=
   if r.loft then loftTypeOf r.result r.built
   else if r.bodies then bodiesType r.result else solidType r.result
 
-/-- Whether `ty` is the type of a loft with solids. -/
-def isBuilt (ty : Expr) : MetaM Bool := isDefEq ty (loftTypeOf false true)
+/-- Whether `ty` is the type of a loft with solids, or of the result of an operation with one. -/
+def isBuilt (ty : Expr) : MetaM Bool :=
+  isDefEq ty (loftTypeOf false true) <||> isDefEq ty (loftTypeOf true true)
 
 /-- Whether `ty` is the type of a loft, with `true` for the result of an operation. -/
 def loftKind? (ty : Expr) : MetaM (Option Bool) := do
-  if ← isBuilt ty then return some false
+  if ← isDefEq ty (loftTypeOf false true) then return some false
+  if ← isDefEq ty (loftTypeOf true true) then return some true
   if ← isDefEq ty (loftTypeOf false) then return some false
   if ← isDefEq ty (loftTypeOf true) then return some true
   return none
@@ -1184,14 +1194,15 @@ private def startLoft (session : Measure.Session) (whole : Piece) (decl : Name) 
     Measure.calculateBounds session (bound?.map (·.question)) (fun _ => return match recipe? with
       | some r => Measure.loftBounds r.loft
       | none =>
-        match if built then evalBuilt env opts decl Measure.builtBounds
+        match if built then evalBuilt env opts decl whole.result Measure.builtBounds
           else evalLoft env opts decl whole.result Measure.loftBounds with
         | .ok a => a
         | .error e => .error s!"#cad could not evaluate this loft: {e}") limit
   return { key, task, bound := .error .origin, confirmed := bound?.isSome }
 
--- What the command says of the loft `whole`: the bounds on its volume, or why leancad refuses it.
-private def reportLoft (whole : Piece) (trees : Array InfoTree)
+-- What the command says of the loft `whole`, `built` for a recipe with solids or another such
+-- shape: the bounds on its volume, or why leancad refuses it.
+private def reportLoft (whole : Piece) (built : Bool) (trees : Array InfoTree)
     (bounds : Bounds) : TermElabM Unit := do
   let compilation := cad.compilation.get (← getOptions)
   match bounds with
@@ -1199,10 +1210,14 @@ private def reportLoft (whole : Piece) (trees : Array InfoTree)
     logInfoAt whole.stx (boundsAloneText a confirmed "leancad gives no exact volume and no area \
       for a loft." compilation)
   | .running =>
-    logWarningAt whole.stx "leancad has not finished this loft yet: it is still being measured, \
-      and its number appears here by itself when the computation has ended."
+    let kind := if built then "shape" else "loft"
+    logWarningAt whole.stx s!"leancad has not finished this {kind} yet: it is still being \
+      measured, and its number appears here by itself when the computation has ended."
   | .none why =>
-    if why.startsWith Measure.loftRefused then
+    if why.startsWith Measure.approximateWords then
+      logInfoAt whole.stx (why ++ atBuildText compilation)
+    else if why.startsWith Measure.noVolumeWords then logWarningAt whole.stx why
+    else if why.startsWith "leancad refused " then
       logErrorAt ((← loftCall? trees whole).getD whole.stx) why
     else logErrorAt whole.stx s!"There are no bounds on the volume of this loft: {why}."
   | .off => logErrorAt whole.stx "There is no number to show: leancad gives only bounds on the \
@@ -1640,18 +1655,20 @@ private def reportBodies (session : Measure.Session) (env : Environment) (whole 
     discard <| publish session prior false
     return
   -- the reports of the bodies, then the bounds, both beside each other
+  -- (a body in floating point has its line of the message from the task that keeps the bodies)
   let missing := Refusal.mk .unsupported "its recipe is too large for #cad" [] none none
-  let measured ← parts.mapM fun (_, recipe?) => match recipe? with
+  let measured ← parts.mapM fun (_, recipe?, _) => match recipe? with
     | some recipe => Measure.bodyTask session first recipe
     | none => pure (.pure (.ok (.failed missing)))
   let live := (← session.status) == .live && session.lease.tool.isSome
   let cut := splits whole.expr s
-  let bound ← bindBodies session whole first (← checkBy deadline patient) parts cut <|
+  let bound ← bindBodies session whole first (← checkBy deadline patient)
+      (parts.map fun (name, recipe?, _) => (name, recipe?)) cut <|
     if live then .ok () else .error .origin
   let each := max leastBounds (2 * limit / parts.size)
   let build := if live then session.lease.build else ⟨Array.replicate 32 0⟩
   let mut within : Array (Option (Task Measure.BoundsAnswer)) := #[]
-  for ((_, recipe?), b) in parts.zip bound do
+  for ((_, recipe?, _), b) in parts.zip bound do
     let some bytes := recipe?.bind (Measure.proposedFor? build first true ·)
       | within := within.push none
         continue
@@ -1671,7 +1688,19 @@ private def reportBodies (session : Measure.Session) (env : Environment) (whole 
   let mut pending : List (Task Unit) := []
   let mut verified := false
   for i in [0:parts.size] do
-    let (name, recipe?) := parts[i]!
+    let (name, recipe?, line?) := parts[i]!
+    if let some line := line? then
+      let row : BodyRow ← match ← awaitFor line (← left) (some session) with
+        | some line => pure { name, why := line }
+        | none =>
+          pending := line.map (sync := true) (fun _ => ()) :: pending
+          pure { name, waiting := hosted
+                 why := if hosted then "approximate, being measured"
+                   else "approximate, not measured in time" }
+      if (← session.status) == .stale then return
+      rows := rows.push { row with inFloats := true }
+      notes := notes.push {}
+      continue
     let asked := bound[i]?.getD (.error .data)
     let outcome? ← awaitFor measured[i]! (← left) (some session)
     let bounds ← match within[i]! with
@@ -1707,7 +1736,7 @@ private def reportBodies (session : Measure.Session) (env : Environment) (whole 
       let (row, note) ← bodyRow whole depth s angles name sel bounds
       rows := rows.push row
       notes := notes.push note
-  notes := Array.zipWith (as := notes) (bs := parts) fun n (_, recipe?) =>
+  notes := Array.zipWith (as := notes) (bs := parts) fun n (_, recipe?, _) =>
     match recipe?.bind (Measure.solidOf? true) with
     | some solid => { n with remarks := solid.remarks.toArray }
     | none => n
@@ -1819,8 +1848,8 @@ private partial def runCad (host : Measure.Host) (stx : Syntax) (before : Enviro
   let some result ← (match loft? <|> bodies? with | some r => pure (some r) | none => solidKind? ty)
     | throwErrorAt t "#cad needs a solid (LeanKernel.Solid or LeanKernel.Res LeanKernel.Solid), a \
         part of several bodies (LeanKernel.Bodies or LeanKernel.Res LeanKernel.Bodies) or \
-        a loft (LeanKernel.Res LeanKernel.Loft, LeanKernel.Loft.Built), not a term of \
-        type{indentExpr ty}"
+        a loft (LeanKernel.Res LeanKernel.Loft, LeanKernel.Loft.Built or \
+        LeanKernel.Res LeanKernel.Loft.Built), not a term of type{indentExpr ty}"
   if e.hasMVar || e.hasFVar then
     throwErrorAt t "#cad needs a closed term: this one depends on variables or holes"
   let some range := t.getRange? | throwErrorAt t "#cad needs a term with a place in the source"
@@ -1873,9 +1902,9 @@ private partial def runCad (host : Measure.Host) (stx : Syntax) (before : Enviro
     let rounds := !s.complete || ownFloats env e budget ||
       s.hits.any fun (w, _) => w.unmarked && w.why != floatWhy
     let bounds := bounds.knowing #[] rounds
-    reportLoft whole trees bounds
+    reportLoft whole built trees bounds
     if ← publish session prior (bounds matches .found _ true) then
-      reportLoft whole trees bounds.weak
+      reportLoft whole built trees bounds.weak
       discard <| publish session prior false
     return
   if bodies?.isSome then

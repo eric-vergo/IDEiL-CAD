@@ -476,8 +476,10 @@ def editorCols (s : State) : Nat := let l := layout s; l.gutter.w + l.text.w
 /-- True if the goals pane is really drawn (it must have enough width). -/
 def goalsVisible (s : State) : Bool := (layout s).infoview.w > 0
 
-/-- Columns of the text area (without the gutter). -/
-def textCols (s : State) : Nat := (layout s).text.w
+/-- Columns of the text area (without the gutter). In the cards of a tab shown as rows, a line ends
+three cells before the right end, inside the border. -/
+def textCols (s : State) : Nat :=
+  (layout s).text.w - (if s.cur.fold.rowsOn && s.pxGeom.isSome then 3 else 0)
 
 /-- True if the active document has unsaved changes. -/
 def dirty (s : State) : Bool := s.doc.dirty
@@ -523,9 +525,10 @@ def scrollToCaretRow (s : State) : State := Id.run do
     t := t + 1
   return s.setTopRow t 0
 
-/-- Scrolls so that the cursor is visible. A fold or a row that hides it opens (`revealCaret`). -/
+/-- Scrolls so that the cursor is visible. A fold or a row that hides it opens (`revealCaret`), and
+a selection has whole closed rows (`wholeSelection`). -/
 def ensureVisible (s : State) : State :=
-  let s := s.revealCaret
+  let s := s.revealCaret.wholeSelection
   let folded := s.folded
   let s := if folded then s.scrollToCaretRow else s
   let p := s.buf.cur

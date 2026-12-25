@@ -5,9 +5,9 @@ the same program as the document's main worker, on the shared runtime, so the ke
 with the app (`LeanKernel`, with `CadView`: `docs/design/bundled-libraries.md`) runs natively in it,
 and it elaborates the same text. It answers eleven requests: the list of the document's solids, the
 scene of one solid, leancad's picture of one solid, which source text made each face of a scene, a
-sketch, the numbers of a sketch while a point is dragged, the kinds that a loft can have, the
-features of the part, the state of one feature (`docs/design/cad-features.md`), the edits of the
-text that change the features, and the STEP file of one solid.
+sketch, the numbers of a sketch while a point is dragged, the kinds that a loft can have, the features
+of the part, the state of one feature (`docs/design/cad-features.md`), the edits of the text that change
+the features, and the STEP file of one solid.
 leancad's computations cannot be stopped, so the worker never bounds them itself; its supervisor, on
 the side of the GUI, ends the whole process when an answer would be stale or late, and starts a new one for the next request. The main
 worker is never touched.
@@ -15,10 +15,10 @@ worker is never touched.
 The code:
 
 - `Ideil/Engine/CadAnswer.lean`: the worker's answers; `Ideil/Engine/LinksAnswer.lean`,
-  `Ideil/Engine/SketchAnswer.lean`, `Ideil/Engine/LoftAnswer.lean` and
-  `Ideil/Engine/WriteAnswer.lean`: those about the source text, about a sketch, about the kinds of a
-  loft and about changes of features; `Ideil/Engine/FeatureAnswer.lean`: those about the features;
-  `Ideil/Engine/StepAnswer.lean`: the STEP file;
+  `Ideil/Engine/SketchAnswer.lean`, `Ideil/Engine/LoftAnswer.lean` and `Ideil/Engine/WriteAnswer.lean`:
+  those about the source text, about a sketch, about the kinds of a loft and about changes of features;
+  `Ideil/Engine/FeatureAnswer.lean`: those about the features; `Ideil/Engine/StepAnswer.lean`: the
+  STEP file;
 - `Ideil/Engine/Worker.lean` (`Args.cad`, `--cad`), `Ideil/Engine/Protocol.lean` (`Req.cadSolids`,
   `Req.cadScene`, `Req.cadPicture`, `Req.cadLinks`, `Req.cadSketch`, `Req.cadDrag`, `Req.cadLoft`,
   `Req.cadFeatures`, `Req.cadState`, `Req.cadEdit`, `Req.cadStep` and their answers),
@@ -237,6 +237,16 @@ the gate's refusal before any process starts. **Stop Trusting** ends the CAD wor
 trust now refuses, and so ends its worker, also one that is still starting ("Closed while it starts"
 above). A quit closes every session and removes the folder of the
 files (`CadWorker.closeAll`).
+
+## The worker of a preview
+
+The preview of an operation has a session of its own (`Ideil.UI.App.CadPreview.sync`), the same as
+that of a CAD view: the same gate before the start and before each text, the same evaluation, and the
+same checks of what it answers. `stopRefused` and `closeAll` end it like the others. The app has at
+most one. It opens with the form, ends with it, and does nothing but previews, so a value that is
+typed anew never ends the worker of the document. A request about an older value gets 400 ms to end by
+itself before `Session.update` ends the worker for it (`Cad.Trial.graceMs`). See
+`docs/design/form.md`, "The preview".
 
 ## The files
 

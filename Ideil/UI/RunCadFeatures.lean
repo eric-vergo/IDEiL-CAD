@@ -23,7 +23,7 @@ those whose rows are on the screen, one by one. The rows of the CAD layout
 ## Main definitions
 
 * `Ideil.UI.State.cadWantStates`, `Ideil.UI.State.cadFeatureState`.
-* `Ideil.UI.State.cadShowUpTo`, `Ideil.UI.State.cadShowWhole`, `Ideil.UI.State.cadSelectFeature`.
+* `Ideil.UI.State.cadShowPart`, `Ideil.UI.State.cadShowWhole`, `Ideil.UI.State.cadSelectFeature`.
 * `Ideil.UI.RunCadFeatures.handle`: the commands.
 
 ## References
@@ -49,12 +49,11 @@ def noViewText : String := "No CAD view of this file is open (CAD: Open CAD View
 def noShape? (f : Feature) : Option String :=
   if f.broken then some s!"{f.name} has an error, so there is no shape to show" else
   match f.kind with
-  | .solid | .loft => none
+  | .solid | .loft | .sketch => none
   | .function =>
     some s!"{f.name} is a function: only a feature that calls it has a shape"
   | .group => some s!"{f.name} holds several solids: only one solid can be shown alone"
   | .bodies => some s!"{f.name} gives several bodies, and the CAD view shows one solid"
-  | .sketch => some s!"{f.name} is a sketch: its #sketch command shows it"
 
 end RunCadFeatures
 
@@ -117,13 +116,17 @@ def cadStatedMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl
 `#cad` command. The camera stays. -/
 def cadShowPart (s : State) (src : System.FilePath) (decl? : Option Lean.Name) : State :=
   s.modifyCad src fun p =>
-    let parts := { p.parts with upTo? := decl? }
+    let parts := { p.parts with upTo? := decl?, stamp := p.parts.stamp + 1 }
     if decl?.isSome && decl? == p.pick then { p with parts } else
     let fitted := p.fitted
     let q := RunCad.picked { p with
       parts, pick := none, pickLine := none, noneAt := none, scene := none, picture := none
       links := none, loft := none, sketch := {}, sel := {} }
-    { q with fitted }
+    if !q.picksSketch then { q with fitted } else
+    -- (a sketch is seen square, and the camera of the part comes back after it)
+    let before? := if p.picksSketch then p.sketch.before? else if p.fitted then some p.camera
+      else none
+    ({ q with fitted := false, sketch := { q.sketch with before? } } : Cad.Pane).ofAbove
 
 /-- The feature that made the face selected last in the view `src`. -/
 def cadFeatureOfSelection? (s : State) (src : System.FilePath) : Option Nat := do
@@ -151,17 +154,6 @@ def cadFeatureHere? (s : State) : Except String (System.FilePath × Features × 
   let some x := (Cad.featureAt? f s.buf.cur.line).bind (f.features[·]?)
     | throw "The text cursor stands in no feature of the part"
   return (src, f, x)
-
-/-- Shows the part up to the feature at the cursor, or the one that made the selection. -/
-def cadShowUpTo (s : State) : State × Array Cmd :=
-  match s.cadFeatureHere? with
-  | .error why => s.say why
-  | .ok (src, _, x) =>
-    match noShape? x with
-    | some why => s.say why
-    | none =>
-      let s := s.cadShowPart src (some x.decl)
-      ({ s with message := s!"The part up to {x.name}" }, #[.redraw])
 
 /-- Shows the solid of a `#cad` command again. -/
 def cadShowWhole (s : State) : State × Array Cmd :=
@@ -195,7 +187,6 @@ namespace RunCadFeatures
 /-- The commands of the features. -/
 def handle (c : Command) (s : State) : Option (State × Array Cmd) :=
   match c with
-  | .cadShowUpTo => some s.cadShowUpTo
   | .cadShowWhole => some s.cadShowWhole
   | .cadSelectFeature => some <|
     match s.cadFeatureHere?.bind fun (src, _, x) => s.cadSelectFeature src x.decl with

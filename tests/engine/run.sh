@@ -1470,6 +1470,7 @@ if lane cad || lane cadvalues; then  # the #cad command of the library cadview (
 #                 and set back), declarations exported under a symbol (one under the symbol of a
 #                 definition of the file that imports it);
 #   sketched/     a solid that the sketcher makes, in the private lean with the sketcher's modules;
+#   Approximate.lean  threads, pipes and smooth outlines: approximate in every line, and the refusals
 #   Bodies.lean   a part of several bodies: the sum, a line for each body, their labels, colors and refusals
 #   Patterns.lean copies of tools and bodies: exact where every angle is, and weaker for a place taken without its mark
 #   ClosedForms.lean  reads closed forms back and compares what they stand for with the value: a family
@@ -1566,6 +1567,14 @@ cad_fixture Weaker "cad: each function of the weakening list, and floating point
 fi
 cad_fixture Bodies "cad: a part of several bodies: the sum under the weakest label, each body under the label that it has alone, colors and refusals"
 cad_fixture Patterns "cad: parts with copies: exact where every angle is, rounded where the kernel marks one so, approximate where a file takes the places without their marks"
+# The private compiler waits for the volumes of shapes in floating point; in the engines they come by
+# themselves in a later run of the command.
+(cd "$cd_" && LEAN_PATH="$plain_path" "$plain_lean" --json Approximate.lean) >"$out/cad-Approximate.raw" 2>&1
+/usr/bin/jq -r '"\(.pos.line):\(.pos.column + 1) \(if .severity == "information" then "info"
+  else .severity end): \(.data | gsub("\n"; "⏎") | sub("⏎+$"; ""))"' "$out/cad-Approximate.raw" 2>&1 \
+  | LC_ALL=C sort >"$out/cad-Approximate.diags"
+check "cad: threads, pipes and smooth outlines: a volume with the word approximate, beside an exact body, and refusals" \
+  "$root/tests/fixtures/cad/Approximate.expected" "$out/cad-Approximate.diags"
 cad_fixture VolumeBounds "cad: a reported volume outside its bounds or negative shows an error and no value; a box or a surface given by hand weakens the label"
 # The whole messages for lofts, in both workers: LoftWords.expected has the words of the theorem.
 for e in supervised builtin; do
@@ -2088,6 +2097,8 @@ else
   scan_rule NumberForms "CAD number controls passed" "failed" '("0·√2", .flat ⟨[(2, 0)]⟩)' '("0·√2", raw)'
   # the walk over leancad's functions; the wrong copy leaves out the reason of one of them
   scan_rule KernelFunctions "CAD kernel function controls passed" "LeanKernel.Solid.turn" '[``Solid.turn]' '[]'
+  # a walk that goes on through what the scan leaves out comes from a wrapper to all that makes a boundary
+  scan_rule KernelFunctions "CAD kernel function controls passed" "LeanKernel.Brep.corners" '!leftOut n k && ' ""
   rm -rf "$dt_"
 fi
 fi  # cadscan
@@ -2235,8 +2246,8 @@ expect_line "cadworker: a requested mesh that exceeds the budget is refused" \
   "^error: the requested deviation would exceed the scene budget" "$out/cadw-plate.out"
 cp "$root/samples/TracedCurve.lean" "$cw/docs/"
 cadrun slant "$cw/docs/TracedCurve.lean" list scene:2
-expect_line "cadworker: a traced cut names the face that has no triangles and states no bound" \
-  "^scene .*meshed=false deviation=0\.000000 .*kind torus has no triangles.*traced curve.*placed approximately" "$out/cadw-slant.out"
+expect_line "cadworker: a traced cut has triangles on every face and states no bound" \
+  "^scene .*meshed=true deviation=0\.000000 .*No bound on this drawing is stated.*traced curve" "$out/cadw-slant.out"
 printf 'import CadView\nopen LeanKernel Solid\n#cad halfSpace (vec 1 0 0) 0\n' >"$cw/docs/Endless.lean"
 cadrun endless "$cw/docs/Endless.lean" list picture:0:0,0,-1,0,1,0:64
 expect_line "cadworker: a picture of an open part is refused" \

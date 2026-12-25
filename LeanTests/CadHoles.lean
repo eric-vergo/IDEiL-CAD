@@ -19,6 +19,8 @@ and the polygon is cut into triangles.
   that corners which lie on one line do so only up to rounding. No triangle is flat or turned over,
   their areas add up to the area of the region, and each side belongs to two triangles, or to one
   along the outline and the holes.
+* **Pinches**: holes that touch the outline at a corner, and outlines that come to one place twice,
+  pass the same checks.
 -/
 
 namespace LeanTests.CadHoles
@@ -145,6 +147,9 @@ def fault? (outer : Array P2) (holes : Array (Array P2)) : Option String := Id.r
     (outer.map f).foldl max (-1e308) - (outer.map f).foldl min 1e308
   let w := size (·.u) + size (·.v)
   let eps := 1e-13 * w * w
+  -- Corners at one place are the same corner.
+  let own := pts.map fun p => (pts.findIdx? (· == p)).getD 0
+  loops := loops.map (·.map (own[·]!))
   let some poly := bridge pts loops[0]! (loops.extract 1 loops.size) eps
     | return some "a hole is not joined"
   let some tris := earClip pts poly eps | return some "no ear left"
@@ -182,9 +187,31 @@ def polygons (check : Check) : IO Unit := do
     check s!"cad holes: grids of holes with {sides} corners, turned in the plane" faults.isEmpty
       s!"{faults.size} faults: {faults.toList.take 3}"
 
+/-- Regions whose boundary comes to one place twice, as a face does where more than two surfaces
+meet: what each is, its outline, and its holes. -/
+def pinched : List (String × Array P2 × Array (Array P2)) :=
+  let square : Array P2 := #[⟨0, 0⟩, ⟨4, 0⟩, ⟨4, 4⟩, ⟨0, 4⟩]
+  [("a hole that touches a corner", square, #[#[⟨0, 0⟩, ⟨1, 2⟩, ⟨2, 1⟩]]),
+   ("a hole that touches a corner on its other side", square, #[#[⟨4, 4⟩, ⟨3, 2⟩, ⟨2, 3⟩]]),
+   ("two holes that touch one corner", square,
+     #[#[⟨0, 0⟩, ⟨1, 3⟩, ⟨1.25, 2⟩], #[⟨0, 0⟩, ⟨2, 1.25⟩, ⟨3, 1⟩]]),
+   ("a hole that touches two corners", square, #[#[⟨0, 0⟩, ⟨1.5, 2.5⟩, ⟨4, 4⟩, ⟨2.5, 1.5⟩]]),
+   ("an outline of two parts that meet at a point",
+     #[⟨0, 0⟩, ⟨2, -1⟩, ⟨2, 1⟩, ⟨0, 0⟩, ⟨-2, 1⟩, ⟨-2, -1⟩], #[]),
+   ("an outline that goes round a hole at its corner",
+     #[⟨0, 0⟩, ⟨1, 2⟩, ⟨2, 1⟩, ⟨0, 0⟩, ⟨4, 0⟩, ⟨4, 4⟩, ⟨0, 4⟩], #[])]
+
+/-- The checks of the regions that are pinched. -/
+def pinches (check : Check) : IO Unit := do
+  for (what, outer, holes) in pinched do
+    let faults := [0, 0.3, 1.1, CadView.Cad.Mesh.pi / 2, 2.5].filterMap fun θ =>
+      (fault? (outer.map (turned θ)) (holes.map (·.map (turned θ)))).map (θ, ·)
+    check s!"cad holes: {what}" faults.isEmpty s!"{faults}"
+
 /-- The checks of this module. -/
 def run (check : Check) : IO Unit := do
   polygons check
+  pinches check
   plates check
 
 end LeanTests.CadHoles

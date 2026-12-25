@@ -152,7 +152,7 @@ def staleCases (check : Check) : IO Unit := do
   let r := { r with docs := r.docs.modify 0 fun d => { d with buf := Buffer.ofString "x y\n" } }
   let r := r.setSearch fun st => { st with query := "x", replacement := "z" }
   let hit : SearchHit := { path := a, pos := ⟨0, 0⟩, len := 1, text := "x y" }
-  let (r2, _, _, _) := r.replaceInBufs #[(0, #[hit])] "z"
+  let (r2, _) := r.replaceInBufs #[(0, #[hit])] "z"
   check "verdicts: Replace in Files in a tab that is not shown makes its report out of date"
     (r2.docs[0]!.editGen > g0 && r2.tabCheck? 0 == some .outdated)
     s!"{r2.docs[0]!.editGen} {repr (r2.tabCheck? 0)} {r2.docs[0]!.buf.lines}"
@@ -506,8 +506,8 @@ def boardRules (check : Check) : IO Unit := do
       (({ two with active := 1 }).verdictOf two.docs[0]!).engine == some (.seen, 0))
     s!"{repr (two.verdictOf two.docs[0]!).engine} {repr (two.verdictOf two.docs[1]!).engine}"
 
-/-- Results of `#cad` with the labels that `CadView.Cad.reportText` gives them, and those of parts of
-several bodies in each form of the first line (`CadView.Cad.totalText`). -/
+/-- Results of `#cad` with the labels that `CadView.Cad.reportText` gives them, and those of parts
+of several bodies in each form of the first line (`CadView.Cad.totalText`). -/
 def cadResults : Array String :=
   #["volume 24, exact, not proved\narea 52, exact, not proved",
     "volume about 0.181985, approximate\narea about 3.1, approximate",
