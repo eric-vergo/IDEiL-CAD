@@ -69,8 +69,8 @@ def logoPath : IO System.FilePath := do
     "ideil-manual: .lake/build/art/logo.png not found (lake build ideil-art-logo in the root, \
       or set IDEIL_MANUAL_LOGO)"
 
-/-- The public repository that holds IDEiL's source and its issues. -/
-def repositoryUrl : String := "https://github.com/eric-vergo/IDEIL"
+/-- The public repository that holds IDEiL-CAD's source and its issues. -/
+def repositoryUrl : String := "https://github.com/eric-vergo/IDEiL-CAD"
 
 /-- The source address used when `IDEIL_MANUAL_SOURCE_URL` is unset: the repository's `main`
 branch. -/
