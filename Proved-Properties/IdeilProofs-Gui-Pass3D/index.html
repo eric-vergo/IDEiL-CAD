@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proved Properties: IdeilProofs.Gui.Pass3D</title>
+<link rel="stylesheet" href="../chapter.css"></head><body><main>
+<p class="nav"><a href="../../index.html">The IDEiL Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
+<h1 id="proved-IdeilProofs___Gui___Pass3D">Module <code>IdeilProofs.<wbr>Gui.<wbr>Pass3D</code></h1>
+<p class="src">source <code>proofs/<wbr>IdeilProofs/<wbr>Gui/<wbr>Pass3D.<wbr>lean</code></p>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><strong>The encoding of the commands of the 3D pass</strong></p><p>These are properties of <code>IdeilGui.<wbr>Pass3D.<wbr>encode</code>, the bytes of the commands of the 3D pass that the GUI sends to the C side, and of <code>IdeilGui.<wbr>Pass3D.<wbr>decode</code>, which reads them back in Lean. The statements are about the words: a float travels as the bits of a 32-bit float, so a NaN with a payload and a negative zero come back as the same words.</p>
+<p>The encoder writes the bytes that the spec <code>Cmd.<wbr>bytes</code> gives, one command after the other. The decoder gives back the commands of those bytes, when the counts of every upload and of every draw&#x27;s spans fit their words (<code>Cmd.<wbr>Fits</code>). It is not proved that the C side (<code>c/<wbr>ideil_<wbr>gui_<wbr>pass3d.<wbr>c</code>) reads the bytes as <code>decode</code> does. This agreement is read from the source, and the test program <code>ideil-pass3d-test</code> draws with the bytes that <code>encode</code> writes.</p>
+<p>The model of the C side&#x27;s checks (<code>Model.<wbr>run</code>) accepts a draw that is well formed, and a draw that it accepts has no span past the mesh.</p>
+<p><strong>Main statements</strong></p>
+<ul><li><code>IdeilProofs.<wbr>Gui.<wbr>Pass3D.<wbr>encode_<wbr>data</code>: the bytes of <code>encode</code> are those of <code>Cmd.<wbr>bytes</code>, in order.</li><li><code>IdeilProofs.<wbr>Gui.<wbr>Pass3D.<wbr>decode_<wbr>encode</code>: <code>decode</code> gives back the commands that <code>encode</code> wrote.</li><li><code>IdeilProofs.<wbr>Gui.<wbr>Pass3D.<wbr>run_<wbr>draw_<wbr>done</code>: the model accepts a draw whose mesh is held, whose target is a 3D target, whose width is from 0 to 64 and whose spans fit the mesh.</li><li><code>IdeilProofs.<wbr>Gui.<wbr>Pass3D.<wbr>span_<wbr>le_<wbr>of_<wbr>run_<wbr>draw_<wbr>done</code>: every span of an accepted draw ends within the mesh.</li></ul></div>
+<section class="thm" id="IdeilProofs___Gui___Pass3D___encode_data"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Gui.<wbr>Pass3D.<wbr>encode_<wbr>data</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Gui.Pass3D.encode_data (cs : Array IdeilGui.Pass3D.Cmd) :
+  Array.toList (ByteArray.data (IdeilGui.Pass3D.encode cs)) =
+    List.flatMap IdeilGui.Pass3D.Cmd.bytes (Array.toList cs)</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Gui/Pass3D.lean:84</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The bytes of <code>encode cs</code> are the bytes <code>Cmd.<wbr>bytes</code> of each command of <code>cs</code>, in order: <code>(encode cs).data.<wbr>toList = cs.<wbr>toList.<wbr>flatMap Cmd.<wbr>bytes</code>.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Quot.<wbr>sound</code>. About: <code>IdeilGui.<wbr>Pass3D</code>.</p></section>
+<section class="thm" id="IdeilProofs___Gui___Pass3D___decode_encode"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Gui.<wbr>Pass3D.<wbr>decode_<wbr>encode</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Gui.Pass3D.decode_encode (cs : Array IdeilGui.Pass3D.Cmd)
+  (h : ∀ (c : IdeilGui.Pass3D.Cmd), c ∈ cs → IdeilGui.Pass3D.Cmd.Fits c) :
+  IdeilGui.Pass3D.decode (IdeilGui.Pass3D.encode cs) = Option.some cs</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Gui/Pass3D.lean:237</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>For every array of commands <code>cs</code> whose uploads have fewer than <code>2 ^ 32</code> records in each of their arrays, and whose draws have fewer than <code>2 ^ 32</code> spans of each kind (<code>∀ c ∈ cs, c.<wbr>Fits</code>), <code>decode (encode cs) = some cs</code>.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Quot.<wbr>sound</code>. About: <code>IdeilGui.<wbr>Pass3D</code>.</p></section>
+<section class="thm" id="IdeilProofs___Gui___Pass3D___fits_example"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Gui.<wbr>Pass3D.<wbr>fits_<wbr>example</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Gui.Pass3D.fits_example (d : IdeilGui.Pass3D.Draw)
+  (hf : Array.size (IdeilGui.Pass3D.Draw.faces d) ≤ IdeilGui.Pass3D.maxSpans)
+  (he : Array.size (IdeilGui.Pass3D.Draw.edges d) ≤ IdeilGui.Pass3D.maxSpans)
+  (c : IdeilGui.Pass3D.Cmd) :
+  c ∈
+      #[IdeilGui.Pass3D.Cmd.upload 1
+          { verts := #[Inhabited.default], tris := #[Inhabited.default],
+            points := #[Inhabited.default, Inhabited.default], segs := #[0] },
+        IdeilGui.Pass3D.Cmd.free 1, IdeilGui.Pass3D.Cmd.draw d] →
+    IdeilGui.Pass3D.Cmd.Fits c</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Gui/Pass3D.lean:249</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The hypothesis of <code>decode_<wbr>encode</code> can be met: an upload of a mesh with one vertex, one triangle, two points and one segment fits, and so does every free and every draw with at most <code>maxSpans</code> spans of each kind.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>IdeilGui.<wbr>Pass3D</code>.</p></section>
+<section class="thm" id="IdeilProofs___Gui___Pass3D___run_draw_done"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Gui.<wbr>Pass3D.<wbr>run_<wbr>draw_<wbr>done</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Gui.Pass3D.run_draw_done (st : IdeilGui.Pass3D.Model) (d : IdeilGui.Pass3D.Draw)
+  (m : IdeilGui.Pass3D.HeldMesh) (hr : IdeilGui.Pass3D.Model.ready st = Bool.true)
+  (hm :
+    Array.find? (fun x =&gt; IdeilGui.Pass3D.HeldMesh.id x == IdeilGui.Pass3D.Draw.mesh d)
+        (IdeilGui.Pass3D.Model.meshes st) =
+      Option.some m)
+  (ht : IdeilGui.Pass3D.Draw.target d ∈ IdeilGui.Pass3D.Model.targets st)
+  (hw :
+    Float32.ofBits (IdeilGui.Pass3D.Style.width (IdeilGui.Pass3D.Draw.style d)) ≥ 0 ∧
+      Float32.ofBits (IdeilGui.Pass3D.Style.width (IdeilGui.Pass3D.Draw.style d)) ≤ 64)
+  (hf :
+    IdeilGui.Pass3D.spansFit (IdeilGui.Pass3D.Draw.faces d) (IdeilGui.Pass3D.HeldMesh.tris m) =
+      Bool.true)
+  (he :
+    IdeilGui.Pass3D.spansFit (IdeilGui.Pass3D.Draw.edges d) (IdeilGui.Pass3D.HeldMesh.segs m) =
+      Bool.true) :
+  IdeilGui.Pass3D.Model.run st (IdeilGui.Pass3D.Cmd.draw d) = (IdeilGui.Pass3D.Answer.done, st)</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Gui/Pass3D.lean:261</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>A model <code>st</code> whose pass is available accepts the draw <code>d</code> and stays as it is, when it holds the mesh <code>m</code> of <code>d</code>, the target of <code>d</code> is one of its 3D targets, the edge width of <code>d</code> is from 0 to 64, and the face spans and the edge spans of <code>d</code> fit the triangles and the segments of <code>m</code> (<code>spansFit</code>).</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>IdeilGui.<wbr>Pass3D</code>.</p></section>
+<section class="thm" id="IdeilProofs___Gui___Pass3D___span_le_of_run_draw_done"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Gui.<wbr>Pass3D.<wbr>span_<wbr>le_<wbr>of_<wbr>run_<wbr>draw_<wbr>done</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Gui.Pass3D.span_le_of_run_draw_done (st : IdeilGui.Pass3D.Model)
+  (d : IdeilGui.Pass3D.Draw)
+  (h :
+    Prod.fst (IdeilGui.Pass3D.Model.run st (IdeilGui.Pass3D.Cmd.draw d)) =
+      IdeilGui.Pass3D.Answer.done) :
+  ∃ m,
+    m ∈ IdeilGui.Pass3D.Model.meshes st ∧
+      IdeilGui.Pass3D.HeldMesh.id m = IdeilGui.Pass3D.Draw.mesh d ∧
+        (∀ (s : IdeilGui.Pass3D.Span),
+            s ∈ IdeilGui.Pass3D.Draw.faces d →
+              UInt32.toNat (IdeilGui.Pass3D.Span.first s) +
+                  UInt32.toNat (IdeilGui.Pass3D.Span.count s) ≤
+                IdeilGui.Pass3D.HeldMesh.tris m) ∧
+          ∀ (s : IdeilGui.Pass3D.Span),
+            s ∈ IdeilGui.Pass3D.Draw.edges d →
+              UInt32.toNat (IdeilGui.Pass3D.Span.first s) +
+                  UInt32.toNat (IdeilGui.Pass3D.Span.count s) ≤
+                IdeilGui.Pass3D.HeldMesh.segs m</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Gui/Pass3D.lean:283</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>When the model <code>st</code> accepts the draw <code>d</code>, it holds a mesh <code>m</code> with the id that <code>d</code> names, and every face span of <code>d</code> ends within the triangles of <code>m</code> and every edge span within its segments: <code>first + count</code>, as natural numbers, is at most their number.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>IdeilGui.<wbr>Pass3D</code>.</p></section>
+<p class="nav"><a href="../IdeilProofs-Gui-Mouse/index.html">← <code>IdeilProofs.<wbr>Gui.<wbr>Mouse</code></a> · <a href="../IdeilProofs-Gui-Prim/index.html"><code>IdeilProofs.<wbr>Gui.<wbr>Prim</code> →</a></p>
+</main><footer>IDEiL 0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25) (site, tree 4fce7bd7f815571a136889cabc8fec7a584499a2)</footer></body></html>

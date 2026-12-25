@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proved Properties: IdeilProofs.Project.Recovery</title>
+<link rel="stylesheet" href="../chapter.css"></head><body><main>
+<p class="nav"><a href="../../index.html">The IDEiL Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
+<h1 id="proved-IdeilProofs___Project___Recovery">Module <code>IdeilProofs.<wbr>Project.<wbr>Recovery</code></h1>
+<p class="src">source <code>proofs/<wbr>IdeilProofs/<wbr>Project/<wbr>Recovery.<wbr>lean</code></p>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><strong>Recovery copy places</strong></p><p>These are properties of <code>Ideil.<wbr>Project.<wbr>Recovery</code>: where IDEiL keeps recovery copies, and how it names a copy. The name of a copy is one path component. Thus, for each path of the file, <code>pathIn d canon</code> is directly in the recovery directory <code>d</code>. The app uses the recovery directory <code>Recovery.<wbr>dir</code>. This is an <code>IO</code> definition, and the statement is for all values that its calls return. The directory is one of these, and no other:</p>
+<ul><li>the override of the test mains;</li><li>if there is no override, <code>recover/</code> in the settings folder;</li><li>if there is no settings folder, <code>tempDirIn base</code> for the per-user temporary folder <code>base</code> (the folder <code>&lt;app folder&gt;-recover</code> in it, <code>Ideil.<wbr>AppIdentity.<wbr>folder</code>). This applies only when nothing is at that name, or when the item there passed the private-directory check.</li></ul>
+<p>The C side has these parts (<code>userTempDir</code>, <code>privateDir</code>, <code>Rt.<wbr>IO.<wbr>writePrivate</code>), and they are not proved here:</p>
+<ul><li>the per-user temporary folder is never the shared <code>/tmp</code>;</li><li><code>privateDir</code> checks what its name says;</li><li>the folder is created for the owner only;</li><li>a copy is never written through a link.</li></ul>
+<p><strong>Main statements</strong></p>
+<ul><li><code>IdeilProofs.<wbr>Project.<wbr>Recovery.<wbr>fileName_<wbr>one_<wbr>component</code>: the name of a copy is not empty, <code>.</code> or <code>..</code>, and it holds no <code>/</code>.</li><li><code>IdeilProofs.<wbr>Project.<wbr>Recovery.<wbr>dirFrom_<wbr>eq_<wbr>some_<wbr>iff</code>: the directory in the settings folder has priority.</li><li><code>IdeilProofs.<wbr>Project.<wbr>Recovery.<wbr>root_<wbr>some</code>: the possible locations of the recovery directory of the app.</li></ul></div>
+<section class="thm" id="IdeilProofs___Project___Recovery___fileName_one_component"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Project.<wbr>Recovery.<wbr>fileName_<wbr>one_<wbr>component</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Project.Recovery.fileName_one_component (canon : String) :
+  Ideil.Project.Recovery.fileName canon ≠ &quot;&quot; ∧
+    Ideil.Project.Recovery.fileName canon ≠ &quot;.&quot; ∧
+      Ideil.Project.Recovery.fileName canon ≠ &quot;..&quot; ∧
+        ¬&#x27;/&#x27; ∈ String.toList (Ideil.Project.Recovery.fileName canon)</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Project/Recovery.lean:66</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>For each canonical path, the name of the recovery copy is one path component. It is not empty, not <code>.</code> and not <code>..</code>, and it has no <code>/</code>. Thus <code>pathIn d canon</code> (<code>d / fileName canon</code>) is directly in <code>d</code>.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Project.<wbr>Recovery</code>.</p></section>
+<section class="thm" id="IdeilProofs___Project___Recovery___dirFrom_eq_some_iff"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Project.<wbr>Recovery.<wbr>dirFrom_<wbr>eq_<wbr>some_<wbr>iff</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Project.Recovery.dirFrom_eq_some_iff (home temp : Option System.FilePath)
+  (d : System.FilePath) :
+  Ideil.Project.Recovery.dirFrom home temp = Option.some d ↔
+    (∃ h, home = Option.some h ∧ d = h / { toString := &quot;recover&quot; }) ∨
+      home = Option.none ∧ temp = Option.some d</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Project/Recovery.lean:92</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>This is the choice of <code>root</code> when the override is not set. If there is a settings folder, the choice is <code>recover/</code> in that folder. If not, it is the answer from the side of the temporary folder (<code>temp</code>). There is no other choice.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Project.<wbr>Recovery</code>.</p></section>
+<section class="thm" id="IdeilProofs___Project___Recovery___root_some"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Project.<wbr>Recovery.<wbr>root_<wbr>some</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Project.Recovery.root_some (w w&#x27; : Void IO.RealWorld) (d : System.FilePath)
+  (h : Ideil.Project.Recovery.root w = EST.Out.ok (Option.some d) w&#x27;) :
+  (∃ w₁, ST.Ref.get Ideil.Project.Recovery.dirOverride w = EST.Out.ok (Option.some d) w₁) ∨
+    ∃ w₁,
+      ST.Ref.get Ideil.Project.Recovery.dirOverride w = EST.Out.ok Option.none w₁ ∧
+        ((∃ home w₂,
+            Ideil.Project.ConfigDir.dir w₁ = EST.Out.ok (Option.some home) w₂ ∧
+              d = home / { toString := &quot;recover&quot; }) ∨
+          ∃ w₂ base w₃ e w₄ pv w₅,
+            Ideil.Project.ConfigDir.dir w₁ = EST.Out.ok Option.none w₂ ∧
+              Ideil.Project.Recovery.userTempDir w₂ = EST.Out.ok (Option.some base) w₃ ∧
+                d = Ideil.Project.Recovery.tempDirIn base ∧
+                  Ideil.Rt.IO.fileExists d w₃ = EST.Out.ok e w₄ ∧
+                    Ideil.Project.Recovery.privateDir d Bool.false w₄ = EST.Out.ok pv w₅ ∧
+                      (e = Bool.false ∨ pv = Bool.true))</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Project/Recovery.lean:108</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The app&#x27;s recovery folder is <code>Recovery.<wbr>root</code> (each instance keeps its copies in a folder of its own inside it, <code>Recovery.<wbr>dir</code>). For all values that its calls return, it is one of the three directories below. Each call reads the world that the call before it left. The three directories are:</p>
+<ul><li>the override that the test mains set (<code>dirOverride</code>);</li><li>if there is no override, <code>recover/</code> in the settings folder (<code>ConfigDir.<wbr>dir</code>);</li><li>if there is no settings folder, <code>tempDirIn base</code> for the folder <code>base</code> that <code>userTempDir</code> gave. This applies only when <code>fileExists</code> found nothing at that name, or <code>privateDir</code> accepted the item there.</li></ul></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Project.<wbr>ConfigDir</code>, <code>Ideil.<wbr>Project.<wbr>Recovery</code>, <code>Ideil.<wbr>Rt.<wbr>IO</code>.</p></section>
+<p class="nav"><a href="../IdeilProofs-Project-OwnSource/index.html">← <code>IdeilProofs.<wbr>Project.<wbr>OwnSource</code></a> · <a href="../IdeilProofs-Project-Serve/index.html"><code>IdeilProofs.<wbr>Project.<wbr>Serve</code> →</a></p>
+</main><footer>IDEiL 0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25) (site, tree 4fce7bd7f815571a136889cabc8fec7a584499a2)</footer></body></html>

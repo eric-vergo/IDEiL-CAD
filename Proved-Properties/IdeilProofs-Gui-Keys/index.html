@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proved Properties: IdeilProofs.Gui.Keys</title>
+<link rel="stylesheet" href="../chapter.css"></head><body><main>
+<p class="nav"><a href="../../index.html">The IDEiL Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
+<h1 id="proved-IdeilProofs___Gui___Keys">Module <code>IdeilProofs.<wbr>Gui.<wbr>Keys</code></h1>
+<p class="src">source <code>proofs/<wbr>IdeilProofs/<wbr>Gui/<wbr>Keys.<wbr>lean</code></p>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><strong>The packed key words</strong></p><p>These are properties of <code>IdeilGui.<wbr>Keys.<wbr>decodeEvents</code>. This function changes the words that the C layer packs for each key and character event (the native view&#x27;s queue, <code>c/<wbr>ideil_<wbr>native_<wbr>queue.<wbr>c</code>) into editor events. The packer is in C. Thus <code>keyWord</code> and <code>charWord</code> model it here, with the same expressions over the same bits as the C code:</p>
+<ul><li>the code of a key in bits 0 to 15, or the code point of a character in bits 0 to 20 with bit 30;</li><li>the modifiers in bits 24 (Ctrl or Cmd), 25 (Shift), 26 (Alt) and 27 (Cmd).</li></ul>
+<p>The decoder gives a packed key as the key that <code>ofKeyCode</code> names, with the modifiers that were packed. It drops Shift on <code>=</code>, the zoom key. The decoder gives a packed character as typed text without Alt, because Option composes text on macOS. It gives a line feed as a typed line break and a tab as a typed tab, without modifiers. It gives nothing while Ctrl or Cmd is held, or for another control character.</p>
+<p>The proofs are by hand, over the bits of <code>UInt32</code>, because the rule of the package bans <code>bv_<wbr>decide</code>. It is not proved that the C code calculates what <code>keyWord</code> and <code>charWord</code> state. This agreement is read from the source.</p>
+<p><strong>Main statements</strong></p>
+<ul><li><code>IdeilProofs.<wbr>Gui.<wbr>Keys.<wbr>decode_<wbr>keyWord</code>: a packed key decodes to its key and modifiers.</li><li><code>IdeilProofs.<wbr>Gui.<wbr>Keys.<wbr>decode_<wbr>charWord</code>: a packed character decodes to typed text, a line feed to a typed line break and a tab to a typed tab.</li></ul></div>
+<section class="thm" id="IdeilProofs___Gui___Keys___decode_keyWord"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Gui.<wbr>Keys.<wbr>decode_<wbr>keyWord</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Gui.Keys.decode_keyWord (code : Nat) (hc : code &lt; 65536) (shift ctrl alt super : Bool) :
+  IdeilGui.Keys.decodeEvents #[IdeilProofs.Gui.Keys.keyWord code shift ctrl alt super] =
+    Option.toArray
+      (Option.map
+        (fun k =&gt;
+          Ideil.Term.Event.key k
+            { shift := shift &amp;&amp; code != 61, alt := alt, ctrl := ctrl || super, cmd := super })
+        (IdeilGui.Keys.ofKeyCode code (ctrl || super) alt))</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Gui/Keys.lean:92</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Take a packed key with a code below 2¹⁶ (the codes of GLFW stop at 348). It decodes to the key that <code>ofKeyCode</code> gives for its code and its Ctrl or Cmd and Alt bits. The event has each modifier that was packed, but Shift is dropped on <code>=</code> (Cmd-+ is Cmd-Shift-= on a US layout). A code that <code>ofKeyCode</code> does not name gives nothing.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>IdeilGui.<wbr>Keys</code>.</p></section>
+<section class="thm" id="IdeilProofs___Gui___Keys___decode_charWord"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Gui.<wbr>Keys.<wbr>decode_<wbr>charWord</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Gui.Keys.decode_charWord (cp : Nat) (hc : cp &lt; 2 ^ 21) (shift ctrl alt super : Bool) :
+  IdeilGui.Keys.decodeEvents #[IdeilProofs.Gui.Keys.charWord cp shift ctrl alt super] =
+    if (ctrl || super) = Bool.true then #[]
+    else
+      if cp = 10 then #[Ideil.Term.Event.typedBreak]
+      else
+        if cp = 9 then #[Ideil.Term.Event.typedTab]
+        else
+          if (Decidable.decide (32 ≤ cp) &amp;&amp; cp != 127) = Bool.true then
+            #[Ideil.Term.Event.key (Ideil.Term.Key.char (Char.ofNat cp)) { shift := shift }]
+          else #[]</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Gui/Keys.lean:118</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>A packed character with a code point below 2²¹ decodes as follows. While Ctrl or Cmd is held, it gives nothing (the key event gave the command). Else:</p>
+<ul><li>U+000A gives <code>Event.<wbr>typedBreak</code> and U+0009 gives <code>Event.<wbr>typedTab</code>, without modifiers: the view packs them only for a line break or a tab in text that came outside a key event;</li><li>another control character (below U+0020, and U+007F) gives nothing;</li><li>any other code point gives that character as typed text, with Shift as held and no other modifier.</li></ul></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>IdeilGui.<wbr>Keys</code>.</p></section>
+<p class="nav"><a href="../IdeilProofs-Gui-Compose/index.html">← <code>IdeilProofs.<wbr>Gui.<wbr>Compose</code></a> · <a href="../IdeilProofs-Gui-Lower/index.html"><code>IdeilProofs.<wbr>Gui.<wbr>Lower</code> →</a></p>
+</main><footer>IDEiL 0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25) (site, tree 4fce7bd7f815571a136889cabc8fec7a584499a2)</footer></body></html>

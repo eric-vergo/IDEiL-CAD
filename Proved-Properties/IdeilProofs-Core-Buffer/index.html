@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proved Properties: IdeilProofs.Core.Buffer</title>
+<link rel="stylesheet" href="../chapter.css"></head><body><main>
+<p class="nav"><a href="../../index.html">The IDEiL Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
+<h1 id="proved-IdeilProofs___Core___Buffer">Module <code>IdeilProofs.<wbr>Core.<wbr>Buffer</code></h1>
+<p class="src">source <code>proofs/<wbr>IdeilProofs/<wbr>Core/<wbr>Buffer.<wbr>lean</code></p>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><strong>The text buffer</strong></p><p>These are properties of the operations of the text buffer, <code>Ideil.<wbr>Core.<wbr>Buffer</code>:</p>
+<ul><li>The invariant of the buffer (<code>Valid</code>) is true for the default buffer and for <code>Buffer.<wbr>ofString</code>. The invariant is that the buffer has at least one line and that its stored cursor is in range.</li><li>Each edit and each cursor movement keeps the invariant, from each buffer that has a line.</li><li>The edits change the line count by the correct number.</li><li>Three sequences give back the lines. The first is the insertion of a character, and then the deletion of the character before the cursor. The second is a split of the line at the cursor, and then a join. The third is an insertion, and then the deletion of the inserted range.</li></ul>
+<p>These are the operations of the buffer itself. The Enter and Backspace keys of the editor run <code>Ideil.<wbr>Edit.<wbr>Indent.<wbr>insertNewline</code> and <code>Ideil.<wbr>Edit.<wbr>Indent.<wbr>backspace</code>. These functions add auto-indent, drop the spaces after the cursor, and delete to 2-column stops. Their properties are in <code>IdeilProofs.<wbr>Edit.<wbr>Indent</code>, proved from the properties here. No shipped program runs the plain split of the buffer at the cursor (<code>Buffer.<wbr>insertNewline</code>), and this module states nothing about it.</p>
+<p>For the insertion of text with line breaks (<code>insertText</code>), the invariant and the line count are proved. Its round trip with <code>deleteRange</code> is proved for text without a line break (<code>insertInline</code>, which <code>insertText</code> runs for such text). It is not proved that <code>ofString</code> and <code>toString</code> are inverse. That proof needs facts about <code>String.<wbr>splitOn</code> and the byte scan of <code>splitLines</code> that core Lean does not supply.</p>
+<p><strong>Main statements</strong></p>
+<ul><li><code>IdeilProofs.<wbr>Core.<wbr>Buffer.<wbr>clamp_<wbr>line_<wbr>lt</code>: a clamped position is on an existing line.</li><li><code>IdeilProofs.<wbr>Core.<wbr>Buffer.<wbr>clamp_<wbr>clamp</code>: a clamp two times is the same as a clamp one time.</li><li><code>IdeilProofs.<wbr>Core.<wbr>Buffer.<wbr>valid_<wbr>ofString</code>: a buffer read from text is valid.</li><li><code>IdeilProofs.<wbr>Core.<wbr>Buffer.<wbr>valid_<wbr>insertText</code>, <code>valid_<wbr>insertInline</code>, <code>valid_<wbr>insertChar</code>, <code>valid_<wbr>backspace</code>, <code>valid_<wbr>delete</code>, <code>valid_<wbr>deleteRange</code>: each edit leaves a valid buffer.</li><li><code>IdeilProofs.<wbr>Core.<wbr>Buffer.<wbr>valid_<wbr>move</code>: each cursor movement leaves a valid buffer.</li><li><code>IdeilProofs.<wbr>Core.<wbr>Buffer.<wbr>lineCount_<wbr>insertInline</code>, <code>lineCount_<wbr>insertText</code>: the line count after an insertion.</li><li><code>IdeilProofs.<wbr>Core.<wbr>Buffer.<wbr>insertChar_<wbr>backspace</code>: the insertion of a character, and then the backspace of the buffer, gives back the lines and the cursor.</li><li><code>IdeilProofs.<wbr>Core.<wbr>Buffer.<wbr>backspace_<wbr>split</code>: a split at the cursor makes a new line. The backspace of the buffer at the start of this line joins the two parts again.</li><li><code>IdeilProofs.<wbr>Core.<wbr>Buffer.<wbr>insertInline_<wbr>deleteRange</code>: the deletion of the range that was inserted directly before gives back the lines.</li></ul></div>
+<section class="thm" id="IdeilProofs___Core___Buffer___clamp_line_lt"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Buffer.<wbr>clamp_<wbr>line_<wbr>lt</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Buffer.clamp_line_lt (b : Ideil.Core.Buffer) (p : Ideil.Core.Pos)
+  (h : Array.size (Ideil.Core.Buffer.lines b) ≥ 1) :
+  Ideil.Core.Pos.line (Ideil.Core.Buffer.clamp b p) &lt; Ideil.Core.Buffer.lineCount b</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Buffer.lean:58</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>In a buffer that has at least one line, a clamped position is on a line of the buffer.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Buffer</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___Buffer___clamp_clamp"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Buffer.<wbr>clamp_<wbr>clamp</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Buffer.clamp_clamp (b : Ideil.Core.Buffer) (p : Ideil.Core.Pos)
+  (h : Array.size (Ideil.Core.Buffer.lines b) ≥ 1) :
+  Ideil.Core.Buffer.clamp b (Ideil.Core.Buffer.clamp b p) = Ideil.Core.Buffer.clamp b p</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Buffer.lean:64</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>In a buffer that has at least one line, a clamp two times is the same as a clamp one time.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Buffer</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___Buffer___cur_bounds"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Buffer.<wbr>cur_<wbr>bounds</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Buffer.cur_bounds (b : Ideil.Core.Buffer)
+  (h : 1 ≤ Array.size (Ideil.Core.Buffer.lines b)) :
+  Ideil.Core.Pos.line (Ideil.Core.Buffer.cur b) &lt; Array.size (Ideil.Core.Buffer.lines b) ∧
+    Ideil.Core.Pos.col (Ideil.Core.Buffer.cur b) ≤
+      String.length (Ideil.Core.Buffer.getLine b (Ideil.Core.Pos.line (Ideil.Core.Buffer.cur b)))</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Buffer.lean:80</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>In a buffer of at least one line, the clamped cursor is on one of the lines. Its column is at most the length of that line.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Buffer</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___Buffer___clamp_of_le"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Buffer.<wbr>clamp_<wbr>of_<wbr>le</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Buffer.clamp_of_le (b : Ideil.Core.Buffer) (p : Ideil.Core.Pos)
+  (hl : Ideil.Core.Pos.line p &lt; Array.size (Ideil.Core.Buffer.lines b))
+  (hc :
+    Ideil.Core.Pos.col p ≤ String.length (Ideil.Core.Buffer.getLine b (Ideil.Core.Pos.line p))) :
+  Ideil.Core.Buffer.clamp b p = p</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Buffer.lean:97</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>A clamp does not change a position that is already in range.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Buffer</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___Buffer___insertInline_def"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Buffer.<wbr>insertInline_<wbr>def</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Buffer.insertInline_def (b : Ideil.Core.Buffer) (t : String) :
+  Ideil.Core.Buffer.insertInline b t =
+    Ideil.Core.Buffer.setCursor
+      {
+        lines :=
+          Array.set! (Ideil.Core.Buffer.lines b) (Ideil.Core.Pos.line (Ideil.Core.Buffer.cur b))
+            (String.ofList
+                  (List.take (Ideil.Core.Pos.col (Ideil.Core.Buffer.cur b))
+                    (String.toList
+                      (Ideil.Core.Buffer.getLine b
+                        (Ideil.Core.Pos.line (Ideil.Core.Buffer.cur b))))) ++
+                t ++
+              String.ofList
+                (List.drop (Ideil.Core.Pos.col (Ideil.Core.Buffer.cur b))
+                  (String.toList
+                    (Ideil.Core.Buffer.getLine b
+                      (Ideil.Core.Pos.line (Ideil.Core.Buffer.cur b)))))),
+        cursor := Ideil.Core.Buffer.cursor b, goalCol := Ideil.Core.Buffer.goalCol b,
+        hint := Ideil.Core.Buffer.hint b }
+      { line := Ideil.Core.Pos.line (Ideil.Core.Buffer.cur b),
+        col := Ideil.Core.Pos.col (Ideil.Core.Buffer.cur b) + String.length t }</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Buffer.lean:109</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>An insertion without a line break, written with lists of characters. The definition cuts the line with <code>Text.<wbr>splitAtCol</code>.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Buffer</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___Buffer___backspace_def"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Buffer.<wbr>backspace_<wbr>def</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Buffer.backspace_def (b : Ideil.Core.Buffer) :
+  Ideil.Core.Buffer.backspace b =
+    have p := Ideil.Core.Buffer.cur b;
+    if Ideil.Core.Pos.col p &gt; 0 then
+      have cs := String.toList (Ideil.Core.Buffer.getLine b (Ideil.Core.Pos.line p));
+      have s :=
+        String.ofList
+          (List.take (Ideil.Core.Pos.col p - 1) cs ++ List.drop (Ideil.Core.Pos.col p) cs);
+      Ideil.Core.Buffer.setCursor
+        { lines := Array.set! (Ideil.Core.Buffer.lines b) (Ideil.Core.Pos.line p) s,
+          cursor := Ideil.Core.Buffer.cursor b, goalCol := Ideil.Core.Buffer.goalCol b,
+          hint := Ideil.Core.Buffer.hint b }
+        { line := Ideil.Core.Pos.line p, col := Ideil.Core.Pos.col p - 1 }
+    else
+      if Ideil.Core.Pos.line p &gt; 0 then
+        have prev := Ideil.Core.Buffer.getLine b (Ideil.Core.Pos.line p - 1);
+        have joined := prev ++ Ideil.Core.Buffer.getLine b (Ideil.Core.Pos.line p);
+        Ideil.Core.Buffer.setCursor
+          {
+            lines :=
+              Array.set!
+                (Array.eraseIdxIfInBounds (Ideil.Core.Buffer.lines b) (Ideil.Core.Pos.line p))
+                (Ideil.Core.Pos.line p - 1) joined,
+            cursor := Ideil.Core.Buffer.cursor b, goalCol := Ideil.Core.Buffer.goalCol b,
+            hint := Ideil.Core.Buffer.hint b }
+          { line := Ideil.Core.Pos.line p - 1, col := Ideil.Core.Buffer.lineLen prev }
+      else Ideil.Core.Buffer.setCursor b p</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Buffer.lean:121</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Backspace, written with lists of characters. The definition cuts the line with <code>Text.<wbr>takeCol</code> and <code>Text.<wbr>dropCol</code> (<code>IdeilProofs.<wbr>Core.<wbr>Text.<wbr>takeCol_<wbr>eq</code>, <code>dropCol_<wbr>eq</code>).</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Buffer</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___Buffer___delete_def"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Buffer.<wbr>delete_<wbr>def</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Buffer.delete_def (b : Ideil.Core.Buffer) :
+  Ideil.Core.Buffer.delete b =
+    have p := Ideil.Core.Buffer.cur b;
+    have line := Ideil.Core.Buffer.getLine b (Ideil.Core.Pos.line p);
+    if Ideil.Core.Pos.col p &lt; Ideil.Core.Buffer.lineLen line then
+      have cs := String.toList line;
+      have s :=
+        String.ofList
+          (List.take (Ideil.Core.Pos.col p) cs ++ List.drop (Ideil.Core.Pos.col p + 1) cs);
+      Ideil.Core.Buffer.setCursor
+        { lines := Array.set! (Ideil.Core.Buffer.lines b) (Ideil.Core.Pos.line p) s,
+          cursor := Ideil.Core.Buffer.cursor b, goalCol := Ideil.Core.Buffer.goalCol b,
+          hint := Ideil.Core.Buffer.hint b }
+        p
+    else
+      if Ideil.Core.Pos.line p + 1 &lt; Ideil.Core.Buffer.lineCount b then
+        have joined := line ++ Ideil.Core.Buffer.getLine b (Ideil.Core.Pos.line p + 1);
+        Ideil.Core.Buffer.setCursor
+          {
+            lines :=
+              Array.set!
+                (Array.eraseIdxIfInBounds (Ideil.Core.Buffer.lines b) (Ideil.Core.Pos.line p + 1))
+                (Ideil.Core.Pos.line p) joined,
+            cursor := Ideil.Core.Buffer.cursor b, goalCol := Ideil.Core.Buffer.goalCol b,
+            hint := Ideil.Core.Buffer.hint b }
+          p
+      else Ideil.Core.Buffer.setCursor b p</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Buffer.lean:142</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Delete, written with lists of characters. The definition cuts the line with <code>Text.<wbr>takeCol</code> and <code>Text.<wbr>dropCol</code>.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Buffer</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___Buffer___deleteRange_def"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Buffer.<wbr>deleteRange_<wbr>def</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Buffer.deleteRange_def (b : Ideil.Core.Buffer) (a c : Ideil.Core.Pos) :
+  Ideil.Core.Buffer.deleteRange b a c =
+    IdeilProofs.Core.Buffer.deleteRange_def.match_1 (fun x =&gt; Ideil.Core.Buffer)
+      (Ideil.Core.Buffer.ordered b a c) fun a c =&gt;
+      if (a == c) = Bool.true then Ideil.Core.Buffer.setCursor b a
+      else
+        have l :=
+          String.ofList
+            (List.take (Ideil.Core.Pos.col a)
+              (String.toList (Ideil.Core.Buffer.getLine b (Ideil.Core.Pos.line a))));
+        have r :=
+          String.ofList
+            (List.drop (Ideil.Core.Pos.col c)
+              (String.toList (Ideil.Core.Buffer.getLine b (Ideil.Core.Pos.line c))));
+        have before := Array.extract (Ideil.Core.Buffer.lines b) 0 (Ideil.Core.Pos.line a);
+        have after := Array.extract (Ideil.Core.Buffer.lines b) (Ideil.Core.Pos.line c + 1);
+        Ideil.Core.Buffer.setCursor
+          { lines := before ++ #[l ++ r] ++ after, cursor := Ideil.Core.Buffer.cursor b,
+            goalCol := Ideil.Core.Buffer.goalCol b, hint := Ideil.Core.Buffer.hint b }
+          a</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Buffer.lean:163</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The deletion of a range, written with lists of characters. The definition cuts the two lines with <code>Text.<wbr>splitAtCol</code>.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Buffer</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___Buffer___cur_insertChar"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Buffer.<wbr>cur_<wbr>insertChar</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Buffer.cur_insertChar (b : Ideil.Core.Buffer) (c : Char)
+  (h : 1 ≤ Array.size (Ideil.Core.Buffer.lines b)) :
+  Ideil.Core.Buffer.cur (Ideil.Core.Buffer.insertChar b c) =
+    { line := Ideil.Core.Pos.line (Ideil.Core.Buffer.cur b),
+      col := Ideil.Core.Pos.col (Ideil.Core.Buffer.cur b) + 1 }</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Buffer.lean:179</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>In a buffer that has at least one line, the insertion of a character at the cursor moves the cursor one column to the right.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Buffer</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___Buffer___getLine_insertChar"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Buffer.<wbr>getLine_<wbr>insertChar</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Buffer.getLine_insertChar (b : Ideil.Core.Buffer) (c : Char)
+  (h : 1 ≤ Array.size (Ideil.Core.Buffer.lines b)) :
+  Ideil.Core.Buffer.getLine (Ideil.Core.Buffer.insertChar b c)
+      (Ideil.Core.Pos.line (Ideil.Core.Buffer.cur b)) =
+    String.ofList
+          (List.take (Ideil.Core.Pos.col (Ideil.Core.Buffer.cur b))
+            (String.toList
+              (Ideil.Core.Buffer.getLine b (Ideil.Core.Pos.line (Ideil.Core.Buffer.cur b))))) ++
+        String.singleton c ++
+      String.ofList
+        (List.drop (Ideil.Core.Pos.col (Ideil.Core.Buffer.cur b))
+          (String.toList
+            (Ideil.Core.Buffer.getLine b (Ideil.Core.Pos.line (Ideil.Core.Buffer.cur b)))))</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Buffer.lean:200</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>In a buffer that has at least one line, insert a character <code>c</code> at the cursor. Then the line of the cursor is the text before the cursor, <code>c</code>, and the text after the cursor.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Buffer</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___Buffer___valid_ofString"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Buffer.<wbr>valid_<wbr>ofString</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Buffer.valid_ofString (s : String) :
+  IdeilProofs.Core.Buffer.Valid (Ideil.Core.Buffer.ofString s)</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Buffer.lean:270</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>A buffer read from any text is valid. The default buffer is also valid, because <code>Buffer.<wbr>ofString &quot;&quot;</code> is equal to it.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Buffer</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___Buffer___valid_setCursor"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Buffer.<wbr>valid_<wbr>setCursor</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Buffer.valid_setCursor (b : Ideil.Core.Buffer) (p : Ideil.Core.Pos)
+  (h : 1 ≤ Array.size (Ideil.Core.Buffer.lines b)) :
+  IdeilProofs.Core.Buffer.Valid (Ideil.Core.Buffer.setCursor b p)</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Buffer.lean:281</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>If a buffer has a line, then a change of its cursor gives a valid buffer.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Buffer</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___Buffer___valid_insertInline"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Buffer.<wbr>valid_<wbr>insertInline</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Buffer.valid_insertInline (b : Ideil.Core.Buffer) (t : String)
+  (h : 1 ≤ Array.size (Ideil.Core.Buffer.lines b)) :
+  IdeilProofs.Core.Buffer.Valid (Ideil.Core.Buffer.insertInline b t)</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Buffer.lean:289</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>In a buffer that has a line, the insertion of text without a line break gives a valid buffer.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Buffer</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___Buffer___valid_insertChar"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Buffer.<wbr>valid_<wbr>insertChar</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Buffer.valid_insertChar (b : Ideil.Core.Buffer) (c : Char)
+  (h : 1 ≤ Array.size (Ideil.Core.Buffer.lines b)) :
+  IdeilProofs.Core.Buffer.Valid (Ideil.Core.Buffer.insertChar b c)</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Buffer.lean:295</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>In a buffer that has a line, the insertion of a typed character gives a valid buffer.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Buffer</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___Buffer___valid_insertText"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Buffer.<wbr>valid_<wbr>insertText</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Buffer.valid_insertText (b : Ideil.Core.Buffer) (t : String)
+  (h : IdeilProofs.Core.Buffer.Valid b) :
+  IdeilProofs.Core.Buffer.Valid (Ideil.Core.Buffer.insertText b t)</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Buffer.lean:303</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The insertion of any text in a valid buffer, line breaks included (a paste), gives a valid buffer. The hypothesis is that the buffer is valid, not only that it has a line. The reason is that the definition returns the buffer unchanged when <code>String.<wbr>splitOn</code> gives no piece. This never occurs, but core Lean does not prove it.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Buffer</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___Buffer___valid_backspace"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Buffer.<wbr>valid_<wbr>backspace</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Buffer.valid_backspace (b : Ideil.Core.Buffer)
+  (h : 1 ≤ Array.size (Ideil.Core.Buffer.lines b)) :
+  IdeilProofs.Core.Buffer.Valid (Ideil.Core.Buffer.backspace b)</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Buffer.lean:315</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>In a buffer that has a line, Backspace gives a valid buffer, also when it joins two lines.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Buffer</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___Buffer___valid_delete"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Buffer.<wbr>valid_<wbr>delete</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Buffer.valid_delete (b : Ideil.Core.Buffer)
+  (h : 1 ≤ Array.size (Ideil.Core.Buffer.lines b)) :
+  IdeilProofs.Core.Buffer.Valid (Ideil.Core.Buffer.delete b)</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Buffer.lean:329</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>In a buffer that has a line, Delete gives a valid buffer, also when it joins two lines.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Buffer</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___Buffer___valid_deleteRange"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Buffer.<wbr>valid_<wbr>deleteRange</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Buffer.valid_deleteRange (b : Ideil.Core.Buffer) (a c : Ideil.Core.Pos)
+  (h : 1 ≤ Array.size (Ideil.Core.Buffer.lines b)) :
+  IdeilProofs.Core.Buffer.Valid (Ideil.Core.Buffer.deleteRange b a c)</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Buffer.lean:345</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>In a buffer that has a line, the deletion of any range gives a valid buffer. The ends of the range can have any value, because the deletion clamps them first.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Buffer</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___Buffer___valid_move"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Buffer.<wbr>valid_<wbr>move</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Buffer.valid_move (b : Ideil.Core.Buffer) (n page : Nat)
+  (h : 1 ≤ Array.size (Ideil.Core.Buffer.lines b)) :
+  IdeilProofs.Core.Buffer.Valid (Ideil.Core.Buffer.moveLeft b) ∧
+    IdeilProofs.Core.Buffer.Valid (Ideil.Core.Buffer.moveRight b) ∧
+      IdeilProofs.Core.Buffer.Valid (Ideil.Core.Buffer.moveUp b n) ∧
+        IdeilProofs.Core.Buffer.Valid (Ideil.Core.Buffer.moveDown b n) ∧
+          IdeilProofs.Core.Buffer.Valid (Ideil.Core.Buffer.moveHome b) ∧
+            IdeilProofs.Core.Buffer.Valid (Ideil.Core.Buffer.moveEnd b) ∧
+              IdeilProofs.Core.Buffer.Valid (Ideil.Core.Buffer.pageUp b page) ∧
+                IdeilProofs.Core.Buffer.Valid (Ideil.Core.Buffer.pageDown b page) ∧
+                  IdeilProofs.Core.Buffer.Valid (Ideil.Core.Buffer.moveDocStart b) ∧
+                    IdeilProofs.Core.Buffer.Valid (Ideil.Core.Buffer.moveDocEnd b) ∧
+                      IdeilProofs.Core.Buffer.Valid (Ideil.Core.Buffer.wordLeft b) ∧
+                        IdeilProofs.Core.Buffer.Valid (Ideil.Core.Buffer.wordRight b)</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Buffer.lean:398</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>In a buffer that has a line, each cursor movement gives a valid buffer. The movements are by character, word, line and page, and to the ends of the line and of the document.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Buffer</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___Buffer___lineCount_insertInline"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Buffer.<wbr>lineCount_<wbr>insertInline</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Buffer.lineCount_insertInline (b : Ideil.Core.Buffer) (t : String) :
+  Ideil.Core.Buffer.lineCount (Ideil.Core.Buffer.insertInline b t) = Ideil.Core.Buffer.lineCount b</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Buffer.lean:420</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The insertion of text without a line break does not change the line count.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Buffer</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___Buffer___lineCount_insertText"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Buffer.<wbr>lineCount_<wbr>insertText</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Buffer.lineCount_insertText (b : Ideil.Core.Buffer) (t : String)
+  (h : 1 ≤ Array.size (Ideil.Core.Buffer.lines b)) :
+  Ideil.Core.Buffer.lineCount (Ideil.Core.Buffer.insertText b t) =
+    Ideil.Core.Buffer.lineCount b + (List.length (String.splitOn t &quot;\n&quot;) - 1)</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Buffer.lean:426</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>In a buffer that has a line, the insertion of text <code>t</code> adds one line for each line break in <code>t</code>. This is the number of pieces of <code>t</code> between its line breaks, minus one.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Buffer</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___Buffer___insertChar_backspace"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Buffer.<wbr>insertChar_<wbr>backspace</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Buffer.insertChar_backspace (b : Ideil.Core.Buffer) (c : Char)
+  (h : 1 ≤ Array.size (Ideil.Core.Buffer.lines b)) :
+  Ideil.Core.Buffer.lines (Ideil.Core.Buffer.backspace (Ideil.Core.Buffer.insertChar b c)) =
+      Ideil.Core.Buffer.lines b ∧
+    Ideil.Core.Buffer.cur (Ideil.Core.Buffer.backspace (Ideil.Core.Buffer.insertChar b c)) =
+      Ideil.Core.Buffer.cur b</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Buffer.lean:446</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>In a buffer that has a line, insert a character at the cursor (<code>Buffer.<wbr>insertChar</code>). Then delete the character before the cursor (<code>Buffer.<wbr>backspace</code>). This gives back the lines and the cursor. The Backspace key of the editor runs <code>Indent.<wbr>backspace</code>. That function agrees with this one, but it can differ after a space in the leading spaces (<code>IdeilProofs.<wbr>Edit.<wbr>Indent.<wbr>insertChar_<wbr>backspace</code>).</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Buffer</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___Buffer___backspace_split"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Buffer.<wbr>backspace_<wbr>split</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Buffer.backspace_split (b : Ideil.Core.Buffer)
+  (h : 1 ≤ Array.size (Ideil.Core.Buffer.lines b)) :
+  have cs :=
+    String.toList (Ideil.Core.Buffer.getLine b (Ideil.Core.Pos.line (Ideil.Core.Buffer.cur b)));
+  have split :=
+    Ideil.Core.Buffer.setCursor
+      {
+        lines :=
+          Array.extract (Ideil.Core.Buffer.lines b) 0
+                (Ideil.Core.Pos.line (Ideil.Core.Buffer.cur b)) ++
+              #[String.ofList (List.take (Ideil.Core.Pos.col (Ideil.Core.Buffer.cur b)) cs),
+                String.ofList (List.drop (Ideil.Core.Pos.col (Ideil.Core.Buffer.cur b)) cs)] ++
+            Array.extract (Ideil.Core.Buffer.lines b)
+              (Ideil.Core.Pos.line (Ideil.Core.Buffer.cur b) + 1),
+        cursor := Ideil.Core.Buffer.cursor b, goalCol := Ideil.Core.Buffer.goalCol b,
+        hint := Ideil.Core.Buffer.hint b }
+      { line := Ideil.Core.Pos.line (Ideil.Core.Buffer.cur b) + 1, col := 0 };
+  Ideil.Core.Buffer.lines (Ideil.Core.Buffer.backspace split) = Ideil.Core.Buffer.lines b ∧
+    Ideil.Core.Buffer.cur (Ideil.Core.Buffer.backspace split) = Ideil.Core.Buffer.cur b</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Buffer.lean:514</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>In a buffer that has a line, the backspace of the buffer joins the two parts of a split at the cursor again. The split buffer has these lines, with the cursor at the start of the second part:</p>
+<ul><li>the lines before the line of the cursor;</li><li>the text of that line up to the cursor;</li><li>the rest of that line;</li><li>the lines after it.</li></ul>
+<p>The backspace gives back the lines and the cursor. The Backspace key of the editor at column 0 is this backspace. Its Enter key gives such a buffer when it adds no indentation and drops no space (<code>IdeilProofs.<wbr>Edit.<wbr>Indent.<wbr>insertNewline_<wbr>backspace</code>).</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Buffer</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___Buffer___insertInline_deleteRange"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Buffer.<wbr>insertInline_<wbr>deleteRange</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Buffer.insertInline_deleteRange (b : Ideil.Core.Buffer) (t : String)
+  (h : 1 ≤ Array.size (Ideil.Core.Buffer.lines b)) :
+  Ideil.Core.Buffer.lines
+      (Ideil.Core.Buffer.deleteRange (Ideil.Core.Buffer.insertInline b t) (Ideil.Core.Buffer.cur b)
+        (Ideil.Core.Buffer.cur (Ideil.Core.Buffer.insertInline b t))) =
+    Ideil.Core.Buffer.lines b</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Buffer.lean:568</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>In a buffer that has a line, insert text without a line break. Then delete the range that the insertion filled, from the old cursor to the new cursor. This gives back the lines.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Buffer</code>.</p></section>
+<p class="nav"><a href="../IdeilProofs-Core-Color/index.html"><code>IdeilProofs.<wbr>Core.<wbr>Color</code> →</a></p>
+</main><footer>IDEiL 0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25) (site, tree 4fce7bd7f815571a136889cabc8fec7a584499a2)</footer></body></html>

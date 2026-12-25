@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proved Properties: IdeilProofs.Gui.Mouse</title>
+<link rel="stylesheet" href="../chapter.css"></head><body><main>
+<p class="nav"><a href="../../index.html">The IDEiL Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
+<h1 id="proved-IdeilProofs___Gui___Mouse">Module <code>IdeilProofs.<wbr>Gui.<wbr>Mouse</code></h1>
+<p class="src">source <code>proofs/<wbr>IdeilProofs/<wbr>Gui/<wbr>Mouse.<wbr>lean</code></p>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><strong>The packed mouse words</strong></p><p>These are properties of <code>IdeilGui.<wbr>Mouse.<wbr>decode</code>. This function changes the words that the C layer packs for each mouse event (the native view&#x27;s queue, <code>c/<wbr>ideil_<wbr>native_<wbr>pointer.<wbr>c</code>, and <code>c/<wbr>ideil_<wbr>gui_<wbr>words.<wbr>c</code>) into editor events. The packer is in C. Thus <code>header</code> models it here, with the same expression over the same bits as the C code (<code>kind | button &lt;&lt; 3 | mousemods(m) | amount &lt;&lt; 8</code>). The modifiers are as <code>mousemods</code> sets them, and each field is in its range. The results are these:</p>
+<ul><li>The decoder gives back each field that the C side packed. These are the kind, the button (none for a motion), the modifiers, the wheel size, and the cell that holds the pointer.</li><li>The two words of one scroll event over the two axes become one event on the larger axis. The size on the other axis goes in <code>cross</code>.</li><li>The decoder takes out a &quot;pointer left&quot; word and reports it.</li></ul>
+<p>The proofs are by hand, over the bits of <code>UInt32</code>, because the rule of the package bans <code>bv_<wbr>decide</code>. It is not proved that the C code calculates what <code>header</code> states. This agreement is read from the source. The floating-point size that the C side rounds (<code>hund</code>) is an input of the model.</p>
+<p><strong>Main statements</strong></p>
+<ul><li><code>IdeilProofs.<wbr>Gui.<wbr>Mouse.<wbr>decode_<wbr>header</code>: one packed event decodes to its fields.</li><li><code>IdeilProofs.<wbr>Gui.<wbr>Mouse.<wbr>decode_<wbr>pair</code>: a scroll event over the two axes decodes to one event on the larger axis.</li><li><code>IdeilProofs.<wbr>Gui.<wbr>Mouse.<wbr>takeLeft_<wbr>left</code>: a &quot;pointer left&quot; word is removed and reported.</li></ul></div>
+<section class="thm" id="IdeilProofs___Gui___Mouse___decode_header"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Gui.<wbr>Mouse.<wbr>decode_<wbr>header</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Gui.Mouse.decode_header (k b amt x y : UInt32) (s c a : Bool) (hk : UInt32.toNat k &lt; 8)
+  (hb : UInt32.toNat b &lt; 4) (ha : UInt32.toNat amt &lt; 65536) (cw ch : Nat)
+  (kind : Ideil.Term.MouseKind) (hkind : IdeilGui.Mouse.kindOf k = Option.some kind) :
+  IdeilGui.Mouse.decode cw ch #[IdeilProofs.Gui.Mouse.header k b s c a amt, x, y] =
+    #[{ kind := kind,
+        button := if k = 5 then Ideil.Term.MouseButton.none else IdeilGui.Mouse.buttonOf b,
+        col := UInt32.toNat x / Max.max cw 1, row := UInt32.toNat y / Max.max ch 1,
+        mods := { shift := s, alt := a, ctrl := c },
+        amount := if k = 3 ∨ k = 4 ∨ k = 6 ∨ k = 7 then UInt32.toNat amt else 0 }]</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Gui/Mouse.lean:124</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>One packed event decodes to one editor event. The packed event is its header and the <code>x</code>, <code>y</code> of the pointer in canvas pixels. The editor event has these values that were packed:</p>
+<ul><li>the kind;</li><li>the button (none for a motion, kind 5);</li><li>the modifiers;</li><li>the wheel size (for the four wheel kinds).</li></ul>
+<p>The event is at the cell that holds the pointer. The fields are in their ranges (kind below 8, button below 4, size below 2¹⁶), as the C side packs them.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>IdeilGui.<wbr>Mouse</code>.</p></section>
+<section class="thm" id="IdeilProofs___Gui___Mouse___decode_pair"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Gui.<wbr>Mouse.<wbr>decode_<wbr>pair</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Gui.Mouse.decode_pair (kv kh av ah x y : UInt32) (s c a : Bool) (hv : kv = 3 ∨ kv = 4)
+  (hh : kh = 6 ∨ kh = 7) (hav : UInt32.toNat av &lt; 65536) (hah : UInt32.toNat ah &lt; 65536)
+  (cw ch : Nat) (kindV kindH : Ideil.Term.MouseKind)
+  (hkv : IdeilGui.Mouse.kindOf kv = Option.some kindV)
+  (hkh : IdeilGui.Mouse.kindOf kh = Option.some kindH) :
+  IdeilGui.Mouse.decode cw ch
+      #[IdeilProofs.Gui.Mouse.header kv 3 s c a av, x, y,
+        IdeilProofs.Gui.Mouse.header kh 3 s c a ah ||| IdeilGui.Mouse.pairBit, x, y] =
+    have ev := fun kind amount cross =&gt;
+      { kind := kind, col := UInt32.toNat x / Max.max cw 1, row := UInt32.toNat y / Max.max ch 1,
+        mods := { shift := s, alt := a, ctrl := c }, amount := amount, cross := cross };
+    #[if UInt32.toNat ah &gt; UInt32.toNat av then ev kindH (UInt32.toNat ah) (UInt32.toNat av)
+      else ev kindV (UInt32.toNat av) (UInt32.toNat ah)]</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Gui/Mouse.lean:140</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Take the two words of one scroll event that moved the two axes. These are the vertical word, and then the horizontal word with <code>pairBit</code>, as <code>ideil_<wbr>gui_<wbr>drain_<wbr>wheel</code> packs them. They decode to one event. The event is on the horizontal axis if that axis moved further, and on the vertical axis if not. The size on the other axis goes in <code>cross</code>.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>IdeilGui.<wbr>Mouse</code>.</p></section>
+<section class="thm" id="IdeilProofs___Gui___Mouse___takeLeft_left"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Gui.<wbr>Mouse.<wbr>takeLeft_<wbr>left</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Gui.Mouse.takeLeft_left :
+  IdeilGui.Mouse.takeLeft
+      #[IdeilProofs.Gui.Mouse.header 5 3 Bool.false Bool.false Bool.false 0 |||
+          IdeilGui.Mouse.leftBit,
+        0, 0] =
+    (#[], Bool.true)</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Gui/Mouse.lean:174</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>When the window moved under a pointer that did not move, the C side packs a word (kind 5 with <code>leftBit</code>, no modifiers or position). The decoder takes this word out of the batch and reports it.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>IdeilGui.<wbr>Mouse</code>.</p></section>
+<p class="nav"><a href="../IdeilProofs-Gui-MaskStore/index.html">← <code>IdeilProofs.<wbr>Gui.<wbr>MaskStore</code></a> · <a href="../IdeilProofs-Gui-Pass3D/index.html"><code>IdeilProofs.<wbr>Gui.<wbr>Pass3D</code> →</a></p>
+</main><footer>IDEiL 0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25) (site, tree 4fce7bd7f815571a136889cabc8fec7a584499a2)</footer></body></html>

@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html><head><base href="./../../"/><meta charset="utf-8"/><meta name="viewport" content="height=device-height, width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1"/><title>Blueprints and Web Tabs</title><script src="toc-resize-preload.js"></script><script src="theme-preload.js"></script><link rel="stylesheet" href="book.css"/><link rel="stylesheet" href="verso-vars.css"/><script defer="defer" src="-verso-search/elasticlunr.min.js"></script><script defer="defer" src="-verso-search/fuzzysort.min.js"></script><script defer="defer" src="-verso-search/search-index.js"></script><script type="module" src="-verso-search/search-init.js"></script><link rel="stylesheet" href="-verso-search/search-box.css"/><link rel="stylesheet" href="-verso-search/search-page.css"/><link rel="stylesheet" href="-verso-search/search-highlight.css"/><link rel="stylesheet" href="-verso-search/domain-display.css"/><script src="-verso-search/search-highlight.js" defer="defer"></script><script src="toc-resize.js" defer="defer"></script><script src="theme-toggle.js" defer="defer"></script><script src="-verso-data/katex/katex.js" defer="defer"></script><script src="-verso-data/katex/math.js" defer="defer"></script><script src="-verso-data/ideil-book-links.js"></script><script src="-verso-data/ideil-source-links.js"></script><script src="-verso-data/popper.min.js"></script><script src="-verso-data/verso-highlighted-code.js"></script><script src="-verso-data/tippy.umd.min.js"></script><link rel="stylesheet" href="-verso-data/pilean-figure.css"/><link rel="stylesheet" href="-verso-data/pilean-inline.css"/><link rel="stylesheet" href="-verso-data/pilean-motion.css"/><link rel="stylesheet" href="-verso-data/pilean-page.css"/><link rel="stylesheet" href="-verso-data/tippy-border.css"/><link rel="stylesheet" href="-verso-data/tippy.css"/><link rel="stylesheet" href="-verso-data/verso-docstring.css"/><link rel="stylesheet" href="-verso-data/verso-highlighted-code.css"/><link rel="stylesheet" href="-verso-data/verso-table.css"/><link rel="stylesheet" href="-verso-data/katex/katex.css"/><meta name="ideil-source-url" content="https://github.com/eric-vergo/IDEiL-CAD/blob/bb67b19ae948637a3767de036c1f845e4d3e7b30"/><link rel="stylesheet" href="-verso-data/ideil-manual.css"/></head><body><header><div class="header-logo-wrapper"><a href id="logo"><img src="-verso-data/ideil-logo.png"/></a></div><div class="header-title-wrapper"><a href class="header-title"><h1>IDEiL</h1></a></div></header><input type="checkbox" id="toggle-toc" aria-label="Table of contents" aria-controls="toc"/><label for="toggle-toc" id="toggle-toc-click"><span class="line line1"></span><span class="line line2"></span><span class="line line3"></span></label><div class="with-toc"><div class="toc-backdrop"></div><nav id="toc"><div class="first"><a href class="toc-title"><h1>IDEiL</h1></a><div class="split-tocs"><div class="split-toc book"><div class="title"><label for="--verso-manual-toc-----bookRoot" class="toggle-split-toc"><input type="checkbox" class="toggle-split-toc" id="--verso-manual-toc-----bookRoot" aria-labelledby="--verso-manual-title-----bookRoot"/></label><span id="--verso-manual-title-----bookRoot" class>Table of Contents</span></div><table><tr class="current numbered"><td class="num">1.</td><td><a href="User-Guide/#user-guide">User Guide</a></td></tr><tr class="numbered"><td class="num">2.</td><td><a href="Architecture/#architecture">Architecture</a></td></tr><tr class="numbered"><td class="num">3.</td><td><a href="API-Reference/#api-reference">API Reference</a></td></tr><tr class="numbered"><td class="num">4.</td><td><a href="Proved-Properties/#proved-properties">Proved Properties</a></td></tr><tr class="numbered"><td class="num">5.</td><td><a href="Figures-of-Proved-Statements/#proved-pictures">Figures of Proved Statements</a></td></tr><tr class="numbered"><td class="num">6.</td><td><a href="Workspace-is-R___3/#workspace-is-real-space">Workspace is R^3</a></td></tr><tr class="numbered"><td class="num">7.</td><td><a href="Non-Lean-Surface/#non-lean-surface">Non-Lean Surface</a></td></tr><tr class="unnumbered"><td class="num"></td><td><a href="Figures/#The-IDEiL-Manual--Figures">Figures</a></td></tr><tr class="numbered"><td class="num">8.</td><td><a href="This-Build/#this-build">This Build</a></td></tr><tr class="numbered"><td class="num">9.</td><td><a href="Licences/#licences">Licenses</a></td></tr></table></div><div class="split-toc"><div class="title"><label for="--verso-manual-toc-user-guide" class="toggle-split-toc"><input type="checkbox" class="toggle-split-toc" id="--verso-manual-toc-user-guide" aria-labelledby="--verso-manual-title-user-guide" checked="checked"/></label><span class="number">1.</span> <span id="--verso-manual-title-user-guide" class><a href="User-Guide/#user-guide">User Guide</a></span></div><table><tr class="numbered"><td class="num">1.1.</td><td><a href="User-Guide/IDEiL-at-a-Glance/#overview">IDEiL at a Glance</a></td></tr><tr class="numbered"><td class="num">1.2.</td><td><a href="User-Guide/Getting-Started/#getting-started">Getting Started</a></td></tr><tr class="numbered"><td class="num">1.3.</td><td><a href="User-Guide/The-Window/#window">The Window</a></td></tr><tr class="numbered"><td class="num">1.4.</td><td><a href="User-Guide/Files-Tabs-and-Editor-Groups/#files">Files, Tabs and Editor Groups</a></td></tr><tr class="numbered"><td class="num">1.5.</td><td><a href="User-Guide/Opening-Projects-You-Did-Not-Write/#guide-hostile-projects">Opening Projects You Did Not Write</a></td></tr><tr class="numbered"><td class="num">1.6.</td><td><a href="User-Guide/Editing-Text/#editing">Editing Text</a></td></tr><tr class="numbered"><td class="num">1.7.</td><td><a href="User-Guide/Search-and-Replace/#search">Search and Replace</a></td></tr><tr class="numbered"><td class="num">1.8.</td><td><a href="User-Guide/Working-with-Lean/#lean">Working with Lean</a></td></tr><tr class="numbered"><td class="num">1.9.</td><td><a href="User-Guide/The-Infoview/#infoview">The Infoview</a></td></tr><tr class="numbered"><td class="num">1.10.</td><td><a href="User-Guide/Math-Preview/#math">Math Preview</a></td></tr><tr class="current numbered"><td class="num">1.11.</td><td><a href="User-Guide/Blueprints-and-Web-Tabs/#blueprint">Blueprints and Web Tabs</a></td></tr><tr class="numbered"><td class="num">1.12.</td><td><a href="User-Guide/Computer-Aided-Design/#cad">Computer-Aided Design</a></td></tr><tr class="numbered"><td class="num">1.13.</td><td><a href="User-Guide/Known-Limits-of-the-CAD-Workspace/#cad-limits">Known Limits of the CAD Workspace</a></td></tr><tr class="numbered"><td class="num">1.14.</td><td><a href="User-Guide/What-IDEiL___s-Marks-Mean-and-Do-Not-Mean/#marks">What IDEiL's Marks Mean and Do Not Mean</a></td></tr><tr class="numbered"><td class="num">1.15.</td><td><a href="User-Guide/Markdown/#markdown">Markdown</a></td></tr><tr class="numbered"><td class="num">1.16.</td><td><a href="User-Guide/Source-Control/#git">Source Control</a></td></tr><tr class="numbered"><td class="num">1.17.</td><td><a href="User-Guide/The-Terminal-Panel/#terminal-panel">The Terminal Panel</a></td></tr><tr class="numbered"><td class="num">1.18.</td><td><a href="User-Guide/Themes/#themes">Themes</a></td></tr><tr class="numbered"><td class="num">1.19.</td><td><a href="User-Guide/Settings-and-Files/#settings">Settings and Files</a></td></tr><tr class="numbered"><td class="num">1.20.</td><td><a href="User-Guide/The-Terminal-Editor/#tui">The Terminal Editor</a></td></tr><tr class="numbered"><td class="num">1.21.</td><td><a href="User-Guide/The-macOS-App/#mac-app">The macOS App</a></td></tr><tr class="numbered"><td class="num">1.22.</td><td><a href="User-Guide/Reading-IDEiLs-Own-Source/#own-source">Reading IDEiL's Own Source</a></td></tr><tr class="numbered"><td class="num">1.23.</td><td><a href="User-Guide/Troubleshooting/#troubleshooting">Troubleshooting</a></td></tr><tr class="numbered"><td class="num">1.24.</td><td><a href="User-Guide/Key-Reference/#key-reference">Key Reference</a></td></tr><tr class="numbered"><td class="num">1.25.</td><td><a href="User-Guide/Command-Reference/#command-reference">Command Reference</a></td></tr><tr class="numbered"><td class="num">1.26.</td><td><a href="User-Guide/Environment-Variables/#environment">Environment Variables</a></td></tr></table></div><div class="split-toc"><div class="title"><label for="--verso-manual-toc-blueprint" class="toggle-split-toc"><input type="checkbox" class="toggle-split-toc" id="--verso-manual-toc-blueprint" aria-labelledby="--verso-manual-title-blueprint" checked="checked"/></label><span class="number">1.11.</span> <span id="--verso-manual-title-blueprint" class="current"><a href="User-Guide/Blueprints-and-Web-Tabs/#blueprint">Blueprints and Web Tabs</a></span></div><table><tr class="numbered"><td class="num">1.11.1.</td><td><a href="User-Guide/Blueprints-and-Web-Tabs/#blueprint-open">Opening the Blueprint</a></td></tr><tr class="numbered"><td class="num">1.11.2.</td><td><a href="User-Guide/Blueprints-and-Web-Tabs/#blueprint-freshness">Keeping the Blueprint Fresh</a></td></tr><tr class="numbered"><td class="num">1.11.3.</td><td><a href="User-Guide/Blueprints-and-Web-Tabs/#blueprint-navigation">From Code to Blueprint and Back</a></td></tr><tr class="numbered"><td class="num">1.11.4.</td><td><a href="User-Guide/Blueprints-and-Web-Tabs/#blueprint-ready">Ready to Prove</a></td></tr><tr class="numbered"><td class="num">1.11.5.</td><td><a href="User-Guide/Blueprints-and-Web-Tabs/#blueprint-stats">Project Stats</a></td></tr><tr class="numbered"><td class="num">1.11.6.</td><td><a href="User-Guide/Blueprints-and-Web-Tabs/#blueprint-from-code">Blueprints from Code</a></td></tr><tr class="numbered"><td class="num">1.11.7.</td><td><a href="User-Guide/Blueprints-and-Web-Tabs/#web-tabs">Web Tabs</a></td></tr></table></div></div></div><div class="last"><ul id="meta-links"><li><a href="https://github.com/eric-vergo/IDEiL-CAD/blob/bb67b19ae948637a3767de036c1f845e4d3e7b30">Source Code</a></li></ul><div class="theme-toggle" role="radiogroup" aria-label="Color theme" data-verso-theme-toggle hidden="hidden"><button type="button" role="radio" aria-checked="false" data-theme-choice="light" title="Light theme">☀ Light</button><button type="button" role="radio" aria-checked="false" data-theme-choice="dark" title="Dark theme">☾ Dark</button><button type="button" role="radio" aria-checked="false" data-theme-choice="auto" title="Follow the system's color scheme">Auto</button></div></div></nav><div class="toc-resize-handle"></div><main><div class="content-wrapper"><nav class="prev-next-buttons"><a class="local-button active" href="User-Guide/Math-Preview/#math" rel="prev" title="1.10. Math Preview"><span class="arrow">←</span><span class="where">1.10. Math Preview</span></a><a class="local-button active" href="User-Guide/Computer-Aided-Design/#cad" rel="next" title="1.12. Computer-Aided Design"><span class="where">1.12. Computer-Aided Design</span><span class="arrow">→</span></a></nav><section><h1 id="blueprint">1.11. Blueprints and Web Tabs<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=blueprint&amp;canonical=1" title="Permalink">🔗</a></span></h1><p>A <strong>blueprint</strong> is the mathematical companion of a formalization. It is a document with these parts:</p><ul><li><p>the definitions, statements and proofs in ordinary mathematical language</p></li><li><p>their dependency graph</p></li><li><p>for each node, a link to the Lean declaration that formalizes it.</p></li></ul><p>IDEiL works with blueprints written in Verso with
+<a href="https://github.com/leanprover/verso-blueprint">VersoBlueprint</a>. It builds the site with <code>lake exe
+vbp build</code> and serves it from the editor itself. It shows the site in a tab next to your code, with
+links in the two directions.</p><p>A project has a Verso blueprint when it has a <code>BlueprintMain.lean</code> or a <code>VbpMain.lean</code>, or
+VersoBlueprint in its dependencies. A <code>blueprint/</code> folder alone is not a Verso blueprint. Some
+<code>blueprint/</code> folders use the layout of
+<a href="https://github.com/PatrickMassot/leanblueprint">leanblueprint</a>: a <code>src/web.tex</code>, <code>src/plastex.cfg</code>
+or <code>src/content.tex</code>, or TeX with <code>\lean{…}</code> macros. Such a folder is a <strong>LaTeX blueprint</strong>. IDEiL
+recognizes it but does not build it. Its Blueprint commands open the site generated from the build
+of the project instead (<a href="User-Guide/Blueprints-and-Web-Tabs/#blueprint-generated-site">A Site for Any Project</a>).</p><p>The same web tabs show this manual, documentation pages and all other web pages.</p><section><h2 id="blueprint-open">1.11.1. Opening the Blueprint<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=blueprint-open&amp;canonical=1" title="Permalink">🔗</a></span></h2><p><span class="ideil-cmd">Blueprint: Open</span> shows the blueprint of the project in a web tab. <span class="ideil-menu">Blueprint ▸ Open</span>,
+the Blueprint button of the activity bar, and a click on <code>▤ blueprint</code> in the status bar (when the
+bar is shown) do the same. The command does one of these:</p><ul><li><p>If the site is built and up to date, it opens immediately. Lake and <code>vbp</code> do not run at all.</p></li><li><p>If the site is built but the sources changed after the build, the existing site opens
+immediately. A small banner on the page says that it is stale, and a rebuild starts in the
+background (see below).</p></li><li><p>If the site was never built, IDEiL builds it first, with the output in the Build tab of the
+panel. It opens the site when the build is complete.</p></li></ul><p>IDEiL itself serves the site, only on your machine (<code>http://127.0.0.1:&lt;port&gt;/&lt;token&gt;/</code>). The token
+is a random string that changes each time IDEiL starts to serve the site, so other web pages cannot
+find it. No other program must run. The blueprint and this manual can be open at the same time. When
+you open the blueprint again, IDEiL uses the same tab.</p><figure id="shot-blueprint" class="pilean-figure pilean-figure-has-dark" data-lean-decl="IdeilManual.Figures.Shots.blueprintTab"><div class="pilean-figure-frame"><div class="pilean-figure-stack"><img class="pilean-backdrop-img pilean-figure-light" src="shots/blueprint-light.png" alt="A Verso blueprint open in a tab, numbered: 1 the tab, 2 back, forward and reload, 3 the Lean code switch." decoding="async"/><img class="pilean-backdrop-img pilean-figure-dark" src="shots/blueprint-dark.png" alt="A Verso blueprint open in a tab, numbered: 1 the tab, 2 back, forward and reload, 3 the Lean code switch." decoding="async"/><div class="pilean-figure-over" aria-hidden="true"><img class="pilean-figure-img pilean-figure-light" src="-verso-data/pilean-figures/Manual/Figures/Shots/IdeilManual.Figures.Shots.blueprintTab.svg" alt title="Generated by IdeilManual.Figures.Shots.blueprintTab (Manual/Figures/Shots.lean:276)" width="1440" height="900" decoding="async"/><img class="pilean-figure-img pilean-figure-dark" src="-verso-data/pilean-figures/Manual/Figures/Shots/IdeilManual.Figures.Shots.blueprintTab-dark.svg" alt title="Generated by IdeilManual.Figures.Shots.blueprintTab (Manual/Figures/Shots.lean:276)" width="1440" height="900" decoding="async"/></div></div></div><figcaption class="pilean-figure-caption" id="shot-blueprint-caption"><span class="pilean-figure-number">Figure 11</span><span class="pilean-figure-text"><p>A blueprint open in a web tab. The navigation of the site is on the left of the page. The slim row
+with the history buttons and Lean is above it.</p></span><span class="pilean-figure-source"><span class="pilean-source-item"><span class="pilean-source-key">Source</span><code class="pilean-decl">IdeilManual.Figures.Shots.blueprintTab</code><a class="ideil-src-app" href="ideil:source/manual/Manual/Figures/Shots.lean:276:1" title="Open the source in IDEiL (read-only)">manual/Manual/Figures/Shots.lean:276</a><span class="ideil-src-text" data-path="manual/Manual/Figures/Shots.lean" data-line="276">manual/Manual/Figures/Shots.lean:276</span></span><span class="pilean-source-item"><span class="pilean-source-key">Fingerprint</span><code class="pilean-fingerprint" title="7e72ba7102921baa1d4fdb029e5e2585827d74b27a2b5f6232086bd64a3d33b1">7e72ba7102921baa1d4fdb029e5e2585827d74b27a2b5f6232086bd64a3d33b1</code></span><span class="pilean-source-item"><span class="pilean-source-key">Page</span><a class="pilean-page-link" href="Figures/IdeilManual.Figures.Shots.blueprintTab/#figure-page-IdeilManual___Figures___Shots___blueprintTab">code, standing and provenance</a></span></span></figcaption></figure><div class="ideil-legend"><ol start="1"><li><p>The site of the blueprint in a tab.</p></li><li><p>Back, forward and reload.</p></li><li><p>Show the Lean code beside the text.</p></li></ol></div><p><span class="ideil-cmd">Blueprint: Build and Serve</span> runs the preview server of VersoBlueprint itself instead
+(<code>lake exe vbp build --serve</code>), with its output in the Build tab. <span class="ideil-cmd">Blueprint: Open in Web View</span>
+and <span class="ideil-cmd">Blueprint: Open in Browser</span> show the served site in a web tab or in your web browser. If
+no server runs, they start the server first. <span class="ideil-cmd">Blueprint: Stop Server</span> ends the server.</p><p>In the terminal editor, the blueprint opens in a small viewer window when you work at the Mac.
+Otherwise, it opens in your browser (for example, over SSH). See <a href="User-Guide/The-Terminal-Editor/#tui-web">Web Pages</a>.</p></section><section><h2 id="blueprint-freshness">1.11.2. Keeping the Blueprint Fresh<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=blueprint-freshness&amp;canonical=1" title="Permalink">🔗</a></span></h2><p>IDEiL makes a fingerprint of all that a blueprint build depends on:</p><ul><li><p>the toolchain and the manifest (the version of each dependency)</p></li><li><p>the lakefiles and the generator</p></li><li><p>each Lean file of the project that the blueprint imports, with one fingerprint for each chapter.</p></li></ul><p>IDEiL compares the fingerprint with the fingerprint that the site was built from. The result tells
+if the site is <strong>fresh</strong> or <strong>stale</strong>, and which chapters changed. For a project that did not change,
+the check reads no file at all.</p><p>The blueprint item of the status bar shows the result: <code>fresh</code>, <code>stale: Cayley, Main</code> (the chapters
+that changed), or <code>building</code>. When the bar is hidden, a stale site puts the number of stale chapters
+on the Blueprint button of the activity bar. The hover of the button gives the state. No badge means
+that the check found nothing stale.</p><dl><dt>Rebuild on save</dt><dd><p>While the blueprint is open, a save of a Lean or Lake file starts a new check two seconds later. A
+different save starts the wait again. If the blueprint is stale, IDEiL builds it again.</p><p>IDEiL keeps a save during a build and checks it when the build ends. Builds never overlap.
+<span class="ideil-cmd">Blueprint: Toggle Rebuild on Save</span> sets this function to off and on. IDEiL saves the choice
+(<code>blueprintAutoRebuild</code>).</p></dd><dt>After a rebuild</dt><dd><p>Each blueprint tab whose page changed reloads and keeps its scroll position. IDEiL does not
+change the pages that did not change. A failed rebuild keeps the old site and says
+<code>rebuild failed</code>.</p></dd><dt>By hand</dt><dd><p><span class="ideil-cmd">Blueprint: Build</span> builds when the site is stale, and does nothing when it is fresh.
+<span class="ideil-cmd">Blueprint: Rebuild (force)</span> always builds. <span class="ideil-cmd">Build: Cancel</span> stops a build. While the
+site is stale or building, a click on the status item opens a menu. The menu has the stale
+chapters, <span class="ideil-menu">Rebuild Now</span>, <span class="ideil-menu">Rebuild (force)</span>, <span class="ideil-menu">Cancel Build</span>, <span class="ideil-menu">Open</span> and
+the rebuild-on-save switch.</p></dd><dt>Fast rebuilds</dt><dd><p>If the VersoBlueprint of the project can do it, IDEiL keeps one <strong>resident</strong> build session for each
+project and sends each rebuild to it. Thus a change to the prose of one chapter builds again in a
+few seconds. A full build can take half a minute. IDEiL prepares the chapter that you edit before
+you build.</p><p>The output is the same as the output of a full build. With a VersoBlueprint that has no resident
+mode, each rebuild runs <code>vbp build</code>. A session holds the environments of the blueprint in memory
+(some gigabytes for a large project). Thus it ends after 20 minutes without a build. The next
+build starts a new session.</p></dd></dl></section><section><h2 id="blueprint-navigation">1.11.3. From Code to Blueprint and Back<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=blueprint-navigation&amp;canonical=1" title="Permalink">🔗</a></span></h2><dl><dt>Reveal in Blueprint</dt><dd><p><span class="ideil-cmd">Blueprint: Reveal in Blueprint</span> opens the blueprint at the node of the declaration at the
+cursor. This is the innermost declaration of the outline, with its namespaces, or the name under
+the cursor. The command is also in the context menu of the text.</p></dd><dt>From a node to its declaration</dt><dd><p>The Lean link of each node opens its declaration in the editor. When the editor is split, it opens
+the declaration in the other editor group, so the blueprint stays visible. A link to a source
+position opens that place.</p><p>A <code>lean:</code> link acts only when you click it. A page cannot follow one automatically. Such a link
+acts only on files in the project and its packages. A link to a path outside them does nothing.</p></dd><dt>From the dependency graph</dt><dd><p>A click on a node of the <strong>Dependency Graph</strong> page opens the view of the node over the graph. The
+view shows the informal statement of the node on the left. It shows its Lean declarations on the
+right, with their source, hovers and status. A node without a statement shows only its Lean side,
+at full width. Its links go to the nodes that it uses and to the nodes that use it.</p><p>The address of the page names the open node. Thus the <strong>Lean</strong> button of the web tab opens the
+declaration of that node, and its <strong>open in editor</strong> link also does this. The border of a node shows
+the status of its statement, and its fill shows the status of its proof. The colors follow the
+light or dark appearance of the page. The legend of the graph and the <strong>Blueprint Summary</strong> page use
+the same colors.</p><p>The generator lays out and draws the graph when it builds the site, not in the page. It draws
+each view in each of the four directions: top to bottom, bottom to top, left to right, and right
+to left. It uses a layered layout written in Lean. Thus the page shows its first drawing when it
+loads, and it needs no layout program, graph library or WebAssembly.</p><p>These controls are available:</p><ul><li><p>The wheel zooms about the pointer.</p></li><li><p>A drag pans, and two fingers pinch.</p></li><li><p>A double click zooms in.</p></li><li><p>When the drawing has the focus, <code>+</code> and <code>-</code> zoom, the arrow keys pan, and <code>0</code> goes back to the
+first view. In the first view, <code>0</code> shows the whole drawing.</p></li><li><p><strong>Graph options</strong> changes the direction. It also selects if separate parts of the graph are
+packed side by side.</p></li></ul><p>A large graph starts at the smallest size at which you can read its labels. The <strong>neighbourhood</strong> of
+a node (the nodes in one to three hops of it) also has its own drawing. The site leaves out the
+neighbourhoods of more than 150 nodes.</p><p>It draws no more of them after they use 192 MiB in total. Thus, on a very large project, some
+neighbourhoods are not drawn. The page then tells you this in a notice under the controls. Or it
+shows the drawing of the other direction, if that drawing exists.</p><p>The design notes of PILean describe the algorithms and their measured comparison with the <code>dot</code>
+of Graphviz, in the section "Graph layout"
+(&lt;https://github.com/eric-vergo/PILean/blob/main/docs/DESIGN.md&gt;). The algorithms are cycle
+removal, network-simplex layers, crossing reduction, coordinates, edge routes and packing. The
+manual of the verso-blueprint fork has the table for blueprint graphs, in "How the graph is laid
+out" (&lt;https://github.com/eric-vergo/verso-blueprint/blob/v4.36.0/doc/MANUAL.md&gt;).</p></dd><dt>Chapter pages</dt><dd><p>On a site built with the side-by-side layout of VersoBlueprint, each node shows its statement on
+the left and its Lean declarations on the right. Each node has its own thin divider between the
+two columns, as tall as the node. There is space between one node and the next.</p><p>In a narrow tab, the columns are stacked instead. <strong>Proof [show]</strong> opens the prose proof and the
+Lean proof together. A node with only a Lean proof keeps its own <strong>Lean proof [show]</strong>. The node
+that a link brought you to has a tint.</p></dd><dt>Figures</dt><dd><p>Some sites show pictures from PILean (the <code>pilean-verso</code> package of PILean). Such a site draws
+each figure in the light or dark style of the page. While the theme control of the page is on
+<strong>Auto</strong>, this style follows the theme of IDEiL.</p><p>The <strong>Source</strong> and <strong>Theorem</strong> names under a figure open the declaration that made the picture and the
+theorem linked to it. The theorem is a statement about the figure for you to read, not a
+certificate of the picture. An image tab can show one of the generated pictures of the site. Its
+bottom row then shows the same declaration (see the status bar section of the window chapter).</p></dd></dl><p>The VersoBlueprint of the project must write these links into its pages. With a site from a
+VersoBlueprint that does not write them, Reveal still finds nodes through the manifest of the site.</p></section><section><h2 id="blueprint-ready">1.11.4. Ready to Prove<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=blueprint-ready&amp;canonical=1" title="Permalink">🔗</a></span></h2><p><span class="ideil-cmd">Blueprint: Ready to Prove</span> opens the <strong>Ready to Prove</strong> page of the blueprint, if the site has
+one. This page lists the nodes whose dependencies are all done, so that you can work on them next.</p></section><section><h2 id="blueprint-stats">1.11.5. Project Stats<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=blueprint-stats&amp;canonical=1" title="Permalink">🔗</a></span></h2><p>In a project that you do not know, read the <strong>Project Stats</strong> page first. This one page tells you what
+the project is and gives its headline result. It tells how far along and how large the project is,
+if it builds, and what its Lean code depends on. Each sentence on the page says what was examined,
+and no more. <a href="User-Guide/What-IDEiL___s-Marks-Mean-and-Do-Not-Mean/#marks">What IDEiL's Marks Mean and Do Not Mean</a> explains the words.</p><p>Each site that the VersoBlueprint of the project generates has this page when that VersoBlueprint is
+the fork of IDEiL. An upstream VersoBlueprint has no such page. The page is the last entry of the
+table of contents of the site, after the dependency graph and the summary. The table of contents is
+the bar on the left of the page. There is no IDEiL menu entry for it, because it is part of the
+site. It ends with a link to the <strong>Blueprint Summary</strong>, which has the detailed breakdown.</p><p>The generator calculates the numbers when it builds the site. It uses the files of the project and
+the Lean environment that the blueprint is generated from. IDEiL calculates none of them. It builds
+and serves the site as it does all other pages.</p><section><h3 id="blueprint-stats-sections">1.11.5.1. What the Page Shows<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=blueprint-stats-sections&amp;canonical=1" title="Permalink">🔗</a></span></h3><dl><dt>Identity</dt><dd><ul><li><p>The name and description of the project: the first heading and the first paragraph of prose of
+its README. The README can have no heading, or a heading that names no project (such as
+"Readme"). Then the name is the title of the blueprint, or else the name of the Lake package.</p></li><li><p>Its license: the license file at the root of the project. The page names it by its SPDX
+identifier when the generator knows the text (<code>Apache-2.0</code> for Rokicki's constant). Otherwise
+it says <strong>No license file</strong>.</p></li><li><p>The Lean version from <code>lean-toolchain</code>.</p></li><li><p>The packages that the project needs directly. Each has the revision that its lakefile asks
+for and the commit that <code>lake-manifest.json</code> locks (<code>mathlib v4.36.0 · fc4f59e</code>).</p></li><li><p>Then the sentence "This page reports on one build, made with Lean v4.36.0 and the package
+revisions above. No other toolchain or revision was checked.". A site made from a port of a
+project reports on the port.</p></li><li><p>The links of the sidebar of the site, such as the repository.</p></li></ul></dd><dt>Headline result</dt><dd><p>The main theorems, from the Comparator challenge of the project
+(<a href="User-Guide/Blueprints-and-Web-Tabs/#blueprint-stats-headline">below</a>). A project without a challenge gets one line instead of
+the card. The line says that a challenge adds one.</p></dd><dt>How far along</dt><dd><p>Three sentences, then a bar:</p><ul><li><p>How many nodes are theorems and how many are definitions (<code>58 nodes: 46 theorems, 12
+    definitions</code>).</p></li><li><p>How many of each are <strong>Lean complete</strong> (<code>46 of 46 theorems, 12 of 12 definitions</code>). This means
+that the Lean declarations of the node, with all that they use, contain no <code>sorry</code>. A
+definition is never called proved. The count says nothing about axioms or about a second
+checker.</p></li><li><p>How many nodes have an informal statement, followed by "No tool has checked any of them
+against the Lean statements". A site without statements says "Informal statements: none. Every
+node shows its Lean code alone."</p></li></ul><p>The bar shows the nodes by the status that the dependency graph fills them with, with the count of
+each. The statuses are <strong>Lean complete, dependencies too</strong>, <strong>Lean complete, a dependency is not</strong>,
+<strong>Lean code incomplete</strong>, <strong>ready to formalize</strong> and <strong>not ready</strong>. Then comes a link to <strong>Ready to
+Prove</strong> with its count, when the site has that page. Last comes a table with one row for each
+chapter, in the order of the chapters.</p></dd><dt>How big</dt><dd><ul><li><p>The Lean files under the root of the project (outside <code>.lake</code>) and their lines, split into
+code, comment and blank lines. Docstrings and nested block comments count as comment. A last
+line without a final newline counts, so the total can be one more than <code>wc -l</code> gives.</p></li><li><p>The declarations of the modules of the project itself, by kind, without the declarations that
+Lean generates. The kinds are theorems, definitions, instances, structures, classes, inductive
+types, axioms and opaque constants.</p></li><li><p>The nodes of the blueprint by kind, and the chapters that have nodes. The dependencies between
+nodes, split into uses in statements and uses in proofs.</p></li></ul></dd><dt>Does it build</dt><dd><ul><li><p>How many of the Lean files are compiled. A file is compiled if the site imports it, so that its
+module is in the environment that the blueprint is generated from. A file is also compiled if a
+different target of the project builds it. Lake then wrote its <code>.olean</code> into the build folder of
+the project.</p></li><li><p>The Lean declarations of the nodes that have a <code>sorry</code> of their own.</p></li><li><p>By name, the Lean files on disk that are in no build. These are often files that the lakefile
+does not include by mistake.</p></li></ul><p><strong>Compiled</strong> means that the build output is there, not that it is current.</p></dd><dt>What the Lean code rests on</dt><dd><p>The nodes whose Lean declarations depend on more than the three standard axioms of Lean:</p><ul><li><p>a <code>sorry</code> of their own</p></li><li><p>a <code>sorry</code> through a declaration that they use</p></li><li><p>an axiom other than <code>propext</code>, <code>Classical.choice</code> and <code>Quot.sound</code></p></li><li><p>the result of compiled code (<code>native_decide</code>).</p></li></ul><p>Then come the Lean names that nodes refer to but that do not exist, and the references to labels
+that no node has. Each row gives its count and links its nodes. The axioms are the axioms that
+<code>#print axioms</code> reports for each declaration. The page puts them into kinds as the node view
+does (<a href="User-Guide/Blueprints-and-Web-Tabs/#blueprint-navigation">From the dependency graph</a>).</p></dd><dt>What this page reports, and what it does not</dt><dd><p>Seven short entries:</p><ol start="1"><li><p>what <strong>Lean complete</strong> means</p></li><li><p>what is drawn green</p></li><li><p>the kernel replay and the check mark on a node</p></li><li><p>the axioms</p></li><li><p>the <strong>Lean statement proved</strong> of the headline</p></li><li><p>the one build that the page is about</p></li><li><p>what no tool checks: that a Lean statement says what an informal statement, a docstring or a
+manuscript says.</p></li></ol><p>The notes in other parts of the site link here (<strong>What this means</strong>). In IDEiL, the entry <strong>More in
+the viewer's guide</strong> opens <a href="User-Guide/What-IDEiL___s-Marks-Mean-and-Do-Not-Mean/#marks">the manual's page on the marks</a>.</p></dd></dl><p>The bars use the status colors of the dependency graph. Each status also has its own pattern and
+its count in text, so color is never the only signal. The page follows the light or dark appearance
+of the site and fits the width of a phone. Its bars, patterns and counts are plain HTML and CSS and
+need no script. The page has the common scripts of the site (search, the theme switch), as all
+other pages do.</p></section><section><h3 id="blueprint-stats-headline">1.11.5.2. The Headline and the Comparator Challenge<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=blueprint-stats-headline&amp;canonical=1" title="Permalink">🔗</a></span></h3><p>The Project Stats page has one headline band for each <strong>Comparator challenge</strong> of the project. The
+title of each band is the name of its challenge. A challenge is the convention that
+<code>lake comparator</code> checks. A <strong>challenge module</strong> states each main theorem with <code>sorry</code>, together
+with each definition that its statement needs. A <strong>solution module</strong> declares the same theorems with
+the same statements and proves them. A reader then must read only the few lines of the challenge to
+know which Lean statement was proved.</p><p>For each theorem, a band shows these items in this order:</p><ol start="1"><li><p>the verdict</p></li><li><p>the Lean statement as the challenge writes it</p></li><li><p>the axioms of the proof of the solution</p></li><li><p>the docstring of the challenge, under the caption "Docstring in the challenge (not checked
+against the Lean statement)"</p></li><li><p>the claim of the author about a paper, when the project has one
+(<a href="User-Guide/What-IDEiL___s-Marks-Mean-and-Do-Not-Mean/#marks-claims">Saying Which Result a Declaration Is Meant to State</a>).</p></li></ol><p>On a written blueprint, a link "This site's Theorem 6.1" goes to the node of the theorem. The number
+is the number of the blueprint itself.</p><p>Next to "Lean statement proved", the axioms line says "Axioms of the solution's proof", with "no
+axioms" or "the standard axioms of Lean's logic only". Next to all other verdicts, it says "Axioms
+of the solution's proof, as the build reports them, not confirmed by the kernel checkers", with
+"none reported" or "only the standard axioms of Lean's logic reported". Thus nobody reads it as a
+finding. The verdicts:</p><dl><dt>Lean statement proved</dt><dd><p>All of these conditions are true:</p><ul><li><p>The solution has the same Lean statement.</p></li><li><p>Its proof uses no <code>sorry</code>, directly or through what it uses.</p></li><li><p>It uses no axiom that the challenge does not permit (the <code>permitted_axioms</code> of the
+<code>comparator.json</code> of the challenge).</p></li><li><p>The kernel replay checked the theorem with each constant that it depends on. These constants are
+in the project, in its dependencies and in the library of Lean itself. The two checkers of the
+replay, <code>con-leche</code> and <code>con-ron</code>, accepted it.</p></li></ul><p>A line under the verdict names the two checkers.</p></dd><dt>Not accepted: a kernel checker rejected this build</dt><dd><p>The three conditions are true, and the kernel replay rejected the build: one checker or the two
+rejected it, and neither accepted. The card shows the messages of the checkers in the error
+color. The messages name the declaration. The card also says that the replay covers the whole
+build. A checker stops at the first declaration that it rejects. Thus the rejection applies to
+each theorem judged on the site, also one whose proof does not use the rejected declaration.</p></dd><dt>Not accepted: the two kernel checkers disagree on this build</dt><dd><p>One checker accepted the build, and the other rejected it. That counts as a rejection. The card
+tells which checker accepted and which rejected, and it shows the message of the checker that
+rejected.</p></dd><dt>Same Lean statement as the challenge; not checked by the kernel replay; it rests on an axiom …</dt><dd><p>The three conditions are true as the compiled files report. But the theorem depends on an axiom
+outside the three standard axioms of Lean, which the verdict names. The two checkers decline an
+export that uses such an axiom. Thus the theorem is not exported and not checked, and it is not
+shown as proved. This is also true when the challenge permits the axiom. The replay still checks
+the other parts of the project.</p></dd><dt>Same Lean statement as the challenge; no sorry; permitted axioms …</dt><dd><p>The full text is one of these:</p><ul><li><p>"Same Lean statement as the challenge; no sorry; permitted axioms: as the compiled files
+report, with no verdict of a kernel replay", when a replay started and was stopped (at a limit
+of time or memory, or on an error)</p></li><li><p>"…, not replayed by a kernel", when there was no replay. Possible reasons: the Lean of the
+project includes no <code>con-leche</code> or <code>con-ron</code>, or the export is over its size limit. Or the
+replay is set to off, the site was built without a replay, or the replay did not cover the
+theorem.</p></li></ul><p>The line under the verdict gives the reason.</p></dd><dt>Not a theorem in the challenge</dt><dd><p>The challenge declares a judged name as a definition. Only a theorem is judged as proved.</p></dd><dt>Same Lean statement as the challenge; the proof uses sorry</dt><dd><p>The statement is the same, but the proof is not complete.</p></dd><dt>Same Lean statement as the challenge; the proof rests on an axiom …</dt><dd><p>The statement is the same and there is no <code>sorry</code>, but the proof uses an axiom that is not
+permitted. The verdict names the axiom.</p></dd><dt>Lean statement differs from the challenge</dt><dd><p>The theorem of the solution, or a definition of the challenge that its type uses, is not
+declared in the same way. The card names the first declaration that is different.</p></dd><dt>Not in the solution</dt><dd><p>The solution declares no theorem with that name.</p></dd></dl><p>The page lists the definitions that the challenge introduces under the theorems. It marks each as
+the same or not. When IDEiL cannot make a comparison, the card gives the reason and lists the
+theorems without a verdict. The reasons are these:</p><ul><li><p>The challenge was not compiled, or was compiled from a different source.</p></li><li><p>A module that the proof uses changed after the build, or it is not known if the build matches
+it. This module is the solution module, or a module of the project that the challenge or the
+solution imports, directly or not: "Not compared: a module the proof uses changed since the build
+(Demo.Basic in Demo/Basic.lean); build it again after an edit."</p></li><li><p>The environment of the site does not have the solution.</p></li><li><p><code>comparator.json</code> is not valid.</p></li><li><p>The compiled modules were not loaded for the replay. For example, the compiled file of a module is
+in two folders of the search path. Or a replay stopped at a limit before it loaded them.</p></li></ul><p>Each band judges its own challenge. One challenge can be proved while a different challenge is not
+compared.</p><p>Under the cards, the page tells you what the comparison is.</p><p>"Compared by this site's generator from
+the compiled modules of this build, which it does not rebuild in a sandbox as lake comparator does.
+The comparison runs no kernel: a verdict says "proved" only when a kernel replay accepted the
+theorem with everything it depends on."</p><p>The band <strong>Kernel replay</strong> below the headline gives these items:</p><ul><li><p>The result of the replay. Next to a source that changed after the build, or that is not known to
+match it, the result is "Accepted for the compiled build, not for the sources shown: …". It has
+the mark ◌, no check mark, and it is not in the success color.</p></li><li><p>The answer of each checker (<code>con-leche</code> and <code>con-ron</code>), each with its Lean version and the first
+digits of the SHA-256 of its program file.</p></li><li><p>The message of a checker that rejected the build.</p></li><li><p>How many constants were checked and where they come from (the project, each dependency, the
+library of Lean itself).</p></li><li><p>The declarations checked, the declarations left out with the reason, and the declarations that
+depend on an axiom and thus were not checked.</p></li><li><p>What a replay accepts on trust.</p></li></ul><p>A replay accepts these items on trust:</p><ul><li><p>the export, which the generator writes from the modules that it loaded</p></li><li><p><code>con-leche</code>, a checker written in Lean, with the Lean compiler and runtime that it is built with</p></li><li><p><code>con-ron</code>, a checker written in Rust, with the Rust compiler and the memory allocator that it is
+built with</p></li><li><p>the elaborator of Lean, for the step from the source to the compiled module.</p></li></ul><p>The two checkers come with the Lean of the project. <code>con-ron</code> is a second implementation of the
+design of <code>con-leche</code>. Thus the pair protects against a fault of one implementation or its tools,
+but not against a flaw of the shared design.</p><p>The replay runs during the generation of the site, at a low priority. One process loads the compiled
+modules. It writes the declarations, with all that they depend on, to a file. Then each checker
+checks that file, from its own built-in prelude.</p><p>The replay accepts only when the two checkers accept. Together they have a time limit. Each checker
+has a memory limit (a quarter of the memory of the Mac), and the file has a size limit. If a replay
+stops at a limit, the site tells you this, with the limit. It never says "proved".</p><p>A project that uses a large part of Mathlib has tens of thousands of constants to check. For
+Rokicki's constant (59,220 constants), the checkers took 14 s and 17 s on an M2 Ultra. The worker
+that loads and exports took about half a minute. The replay does not check an unchanged project two
+times. The file is written again. When it is byte for byte the file that the two checkers accepted
+before, the checkers do not run, and the page tells you this.</p><p>IDEiL passes no checker setting from its own environment to the generator. Thus the environment that
+IDEiL started with cannot select the programs whose acceptance a site reports. While IDEiL generates
+a site from code, the message line tells what the replay does.</p><p>Build: Cancel stops the generation with its replay. For a site that IDEiL generates from code, IDEiL
+keeps the record of accepted checks with the generated site. For a blueprint that IDEiL builds, it
+keeps the record in the cache of IDEiL itself. It never keeps the record in the project, because
+then a project can bring a record with it.</p><p><code>lake comparator</code> builds the project from its sources in a sandbox. Run it before you rely on a
+result. Neither tool compares the Lean statement with the theorem of a paper. A reader must do that
+(<a href="User-Guide/What-IDEiL___s-Marks-Mean-and-Do-Not-Mean/#marks">What IDEiL's Marks Mean and Do Not Mean</a>).</p><p>A project gets a band for each challenge that it has in the one layout that the generator accepts.
+Each challenge is a folder <code>Comparator/&lt;Name&gt;/</code> with three files: <code>Challenge.lean</code>, <code>Solution.lean</code>
+and <code>comparator.json</code>. The modules are <code>Comparator.&lt;Name&gt;.Challenge</code> and
+<code>Comparator.&lt;Name&gt;.Solution</code>.</p><p>The chapter "Comparator challenges" of the manual of the fork gives the rules of the layout. The
+rules are about the name of a challenge, the files and the fields of <code>comparator.json</code>. The
+generator checks these rules before it builds anything, and refuses a project that breaks one. IDEiL
+does not parse <code>comparator.json</code> itself.</p><p>The generator refuses a project in the single-challenge layout (<code>Comparator/Challenge.lean</code>,
+<code>Comparator/Solution.lean</code> and a <code>comparator.json</code> at the root). The message line of IDEiL then
+names rule L1 and the palette command <span class="ideil-cmd">Blueprint: Migrate Comparator Layout…</span>. That command
+runs the migration of the generator itself (<code>lake exe vbp comparator-migrate --name Main</code>) in two
+steps:</p><ol start="1"><li><p>Its dry run, which changes nothing. A dialog shows its list of moves, with
+<code>[Move Files] [Cancel]</code> and Cancel selected.</p></li><li><p>Only after <strong>Move Files</strong>, the moves themselves. They put the challenge into <code>Comparator/Main/</code>.
+They put the new module names into the Lean files and the <code>lakefile.toml</code> of the project. You
+must change a <a class="ideil-src-app" href="ideil:source/lakefile.lean:1:1" title="Open the source in IDEiL (read-only)"><code>lakefile.lean</code></a><span class="ideil-src-text" data-path="lakefile.lean" data-line="1"><code>lakefile.lean</code></span> yourself.</p></li></ol><p>IDEiL moves nothing in a project without that confirmation. The command is off in restricted mode.</p><p>A project gets its bands when it has these three things:</p><ul><li><p>The challenge folders, in that layout.</p></li><li><p>A library of its own for each challenge in the lakefile. Nothing imports the challenge (it
+declares the same names as the solution), so no other target builds it. <code>lake exe vbp build</code>
+builds it before the site, and thus each blueprint build in IDEiL builds it.</p></li><li><p>An import of the solution in the blueprint, so that the environment that the site is generated
+from has its declarations. A chapter that presents the main theorem can import it. The
+generator reads the challenge from its compiled module, without an import.</p></li></ul><p>For example, the Rokicki project has one challenge in <code>Comparator/Main/</code>, with these libraries in
+its <code>lakefile.toml</code>. Its band shows <code>rho_irrational</code>, <strong>Lean statement proved</strong>, on the three standard
+axioms:</p><pre>[[lean_lib]]
+name = "Comparator"
+roots = ["Comparator.Main.Solution"]
+
+[[lean_lib]]
+name = "ComparatorChallenge"
+roots = ["Comparator.Main.Challenge"]
+</pre><p>Next to Project Stats, the site has a <strong>Comparator</strong> page, which is an index of the challenges. It
+also has one page for each challenge (<code>Comparator/&lt;Name&gt;/</code>) with these items:</p><ul><li><p>the band exactly as Project Stats shows it</p></li><li><p>the two files in full, and its <code>comparator.json</code></p></li><li><p>links to Project Stats and to the neighbourhood of the challenge in the graph</p></li><li><p>a section "What this means" and the repository links.</p></li></ul><p>These pages come from the same statistics as Project Stats. A "proved" about a challenge is only
+ever the page of the site itself. IDEiL calculates no verdict of its own.</p></section><section><h3 id="blueprint-stats-off">1.11.5.3. Turning the Page Off or Moving It<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=blueprint-stats-off&amp;canonical=1" title="Permalink">🔗</a></span></h3><p>If a project does not want the page, it passes <code>(statsPage := false)</code> to <code>blueprintMain</code> or
+<code>blueprintMainWithPreviewData</code> in its generator file (<code>BlueprintMain.lean</code> or <code>VbpMain.lean</code>). The
+next build leaves the page out of the site and out of its table of contents. The generator also
+accepts the flag <code>--no-stats-page</code>, and <code>lake exe vbp build --no-stats-page</code> passes it on. The
+builds of IDEiL do not add the flag.</p><p>Thus, for these builds, use the option in the generator file. To put the page in a different part of
+the document, write <code>{blueprint_stats}</code> at that position. The generator then does not add a second
+page. TeX and PDF output never has the page.</p></section><section><h3 id="blueprint-stats-nogit">1.11.5.4. No Version-Control Data<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=blueprint-stats-nogit&amp;canonical=1" title="Permalink">🔗</a></span></h3><p>The page has no git data at all: no commits, contributors, dates or activity. Its paths are
+relative to the root of the project. Thus two builds of the same files give the same page. The
+builds of IDEiL depend on this. They run <code>vbp build --reproducible</code>, which also leaves the build
+time and the git metadata out of the other pages of the site. The revisions in the identity come
+from <code>lake-manifest.json</code>, a file of the project, not from git.</p></section><section><h3 id="blueprint-stats-fresh">1.11.5.5. When the Numbers Change<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=blueprint-stats-fresh&amp;canonical=1" title="Permalink">🔗</a></span></h3><p>The page shows the project as it was at the last build. Each time the generator runs, it reads the
+README, the license file and the Lean files on disk. Thus a rebuild uses the edits to them, also
+when no Lean module imports them. When the site has the page, the freshness check of IDEiL
+(<a href="User-Guide/Blueprints-and-Web-Tabs/#blueprint-freshness">Keeping the Blueprint Fresh</a>) also counts these files. After an edit to
+one of these files, the site is <strong>stale</strong> and the status item names <code>Project Stats</code>:</p><ul><li><p>the README or the license</p></li><li><p>a <code>comparator.json</code> or a file under <code>Comparator/</code></p></li><li><p>a Lean file that nothing imports.</p></li></ul></section></section><section><h2 id="blueprint-from-code">1.11.6. Blueprints from Code<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=blueprint-from-code&amp;canonical=1" title="Permalink">🔗</a></span></h2><p>A project without a blueprint still has its declarations and their dependencies.
+<span class="ideil-cmd">Blueprint: Extract from Code</span> reads them from the build of the project. It reads each theorem,
+definition, structure, class and instance of the modules of the project itself. For each, it reads
+these items:</p><ul><li><p>its signature and docstring</p></li><li><p>if it is proved, has a <code>sorry</code>, depends on a <code>sorry</code> or uses other axioms</p></li><li><p>which declarations of the project it uses.</p></li></ul><p>The message line then gives the counts, for example
+<code>Auto-blueprint: 805 declarations, 3679 dependencies in 47 modules</code>. It also tells you when some
+modules of the project are not built yet.</p><ul><li><p>The command writes nothing into the project and builds nothing. Build the project first
+(<span class="ideil-cmd">Lean: Build Project (lake build)</span>). The command lists modules without build output as not
+built.</p></li><li><p>To read the build, the command loads the modules of the project, which runs the code of the
+project. Thus it works only in a folder that you trust (<a href="User-Guide/Files-Tabs-and-Editor-Groups/#workspace-trust">Workspace Trust</a>).
+In restricted mode, the command opens the trust prompt instead, and runs after you select <strong>Trust</strong>.</p></li><li><p>For a project on a different Lean version, the command uses the <code>lean</code> of that version, which
+must be installed (through elan).</p></li><li><p>IDEiL keeps the data in the cache folder (<a href="User-Guide/Settings-and-Files/#caches">Caches</a>), with one file for each module.
+Thus a second run reads only the modules that were built again after the first run.</p></li><li><p><strong>Proved</strong> needs a build that is up to date. The command asks Lake about the build, in the project
+and in its packages. If you edited a file and did not build it, the declarations that rest on it
+have no status <strong>proved</strong>. This also applies to a package that the project takes from a folder
+(<code>path = "…"</code>). The message line names the modules and the command to use, for example
+<code>lake build My.Module</code>.</p></li></ul><section><h3 id="blueprint-generated-site">1.11.6.1. A Site for Any Project<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=blueprint-generated-site&amp;canonical=1" title="Permalink">🔗</a></span></h3><p>In a project without a Verso blueprint, <span class="ideil-cmd">Blueprint: Open</span> opens a blueprint site generated
+from the build of the project. The site shows the declarations above, drawn by the verso-blueprint
+generator. The first time, the command reads the build and generates the site. The message line
+tells you this. While the kernel replay of the generator runs, the message line tells what the
+replay does. Later, the command shows the site immediately.</p><p>After the generation, the message line ends with the outcome of the replay. Some sources changed
+after the build, or are not known to match it. For such a source, the message line gives an
+acceptance in the words of the site: "both checkers accepted the compiled build (N constants), not
+the sources". It never gives a bare acceptance.</p><p>If the message does not fit (a narrow terminal, a short window), it shows "Blueprint generated;
+kernel replay: sources changed since the build — only the compiled build was accepted (N
+constants)", with the qualification first. <span class="ideil-cmd">Notifications: Show Recent Messages</span> shows the full
+message. <span class="ideil-cmd">Build: Cancel</span> stops a running generation with its replay. <span class="ideil-cmd">Blueprint: Open Site
+Generated from Code</span> opens the generated site in all projects, also in a project with a Verso
+blueprint.</p><ul><li><p><strong>Home</strong> tells what the site covers and lists the modules that are not built yet.</p></li><li><p>There is one chapter for each module. It starts with the docstrings of the module. IDEiL shows
+HTML-like text in them as written. It typesets <code>$…$</code>, <code>$$…$$</code> and the <code>$`…`</code> and
+<code>$$`…`</code> of Verso.</p></li><li><p>There is one node for each declaration. Theorems are theorems, and all other declarations are
+definitions. Nothing has a number. The title of a node is its kind and the name of its
+declaration (<code>Theorem Project.main_theorem</code>). A number such as "Theorem 2.28" can be mistaken
+for the number of a result in the paper of the project.</p></li><li><p>Each node shows its Lean side: the signature, the docstring (as Markdown), and the source
+(folded). The source is highlighted, with a hover on each constant (its signature and docstring).
+The node also shows a <strong>Neighbourhood</strong> link, its status mark, and where the declaration is defined.
+When the project is a GitHub checkout, that place is a link to GitHub. The status mark tells if
+its Lean code has no <code>sorry</code> (<a href="User-Guide/What-IDEiL___s-Marks-Mean-and-Do-Not-Mean/#marks-site">On a Generated Site</a>). Local variables have no
+hover, and there are no tactic states, because these need a new elaboration of the file.</p></li><li><p>The project can have an <strong>informal statement</strong> for a declaration. The site then shows it next to its
+Lean side, as on a written blueprint. It shows it in its card and in the node view of the graph.
+Its formulas are typeset, its proof is below it, and its title is bold. IDEiL takes it from the
+first place that has one, in this order:</p><ol start="1"><li><p>a built Verso blueprint of the project</p></li><li><p>the TeX of a leanblueprint folder: the environment whose <code>\lean{…}</code> names the declaration.
+Each formula uses the <code>\newcommand</code> macros of the folder.</p></li><li><p>a LeanArchitect <code>@[blueprint (statement := /-- … -/)]</code> attribute on the declaration</p></li><li><p>a docstring with math (<code>$…$</code>).</p></li></ol></li><li><p>Under the statement, a label names that source (for example "From the docstring"). A statement
+that the author wrote in a Verso blueprint has no label. Nothing compares the informal statement
+with the Lean statement. A
+declaration without an informal statement shows Lean at full width. After the generation, the
+message line counts the statements for each source.</p></li><li><p>The generator typesets the formulas of the informal statement when it builds the site. It leaves
+a formula that it does not accept to the KaTeX script of the page. The docstring of a declaration
+in the formal column of the node view stays as TeX for the KaTeX script of the site. This script
+renders it in the page from the folder of the site, and nothing is downloaded from other places.
+Thus a theorem whose docstring is also its informal statement shows its formulas two times in the
+node view. The site shows the text of the project as text. HTML in it does not run, and links go
+only to web and mail addresses.</p></li><li><p><strong>Dependency Graph</strong>: the nodes in one box for each module, colored as on all blueprints, laid out
+and drawn when the site is generated (<a href="User-Guide/Blueprints-and-Web-Tabs/#blueprint-navigation">From the dependency graph</a>). A
+click opens the node view, with the declarations that it uses and that use it, and the axioms that
+it depends on. With more than 300 declarations, the graph opens on the module view.
+<strong>Neighbourhood</strong> is in the node view and on the card of each declaration. It shows only the
+declaration, what it uses and what uses it, at one to three hops (the <strong>Hops</strong> list).</p></li><li><p>The search box finds declarations by name, modules by name, and words of the docstrings.</p></li><li><p><strong>Blueprint Summary</strong> and <strong>Project Stats</strong> (<a href="User-Guide/Blueprints-and-Web-Tabs/#blueprint-stats">Project Stats</a>), as on a Verso
+blueprint.</p></li><li><p>A project with Comparator challenges gets a headline band for each, compared as on a Verso
+blueprint. The generation then takes longer, because the generator loads the solutions from the
+build. Before it generates, IDEiL runs the layout check of the generator on the Comparator files
+of the project. A project that does not obey the layout stops there. The message line names the
+first rule that it breaks and how many problems there are. The lines of the generator are in the
+Build panel. For the single-challenge layout, it names rule L1 and the migration command of the
+fork as text. A written Verso blueprint whose <code>vbp build</code> the generator refuses for the same
+reason gets the same message line.</p></li><li><p>Then IDEiL builds each challenge module (<code>lake build</code> of <code>Comparator.&lt;Name&gt;.Challenge</code>). Thus a
+band always compares a challenge built from its current source. When no challenge builds, no band
+is compared. Each band then says "Not compared: the challenge module has not been built
+(&lt;module&gt;: &lt;why&gt;).", and the message line after the generation ends with "; the headline was not
+compared (…)". When some challenges build, each challenge is compared, and the generator holds
+each to its source. A challenge that did not build shows "not compared" on its own band, and the
+message line says "not built, so not compared on its band: …". Without a challenge, there is no
+band. When the comparison cannot be made, the band gives the reason.</p></li><li><p>The site leaves the challenge modules out of its chapters and counts, because their <code>sorry</code>s are
+there by design. It counts their solutions. The front page lists each challenge module as
+skipped, "a Comparator challenge, sorry by design".</p></li><li><p>The <code>lean:</code> links open the declaration in the editor. The <code>Lean</code> button of the toolbar lists the
+declarations of the page (read again each time that the site is built again).
+<span class="ideil-cmd">Blueprint: Reveal in Blueprint</span> goes from the cursor to the node.</p></li></ul><p>The site follows the build. When a Lake build ends while the site is shown, IDEiL checks the site. A
+module can be built again. Or the README, the license, or a Lean file that the Project Stats page
+counts can change. Then these things occur:</p><ul><li><p>The page gets the <strong>out of date</strong> banner.</p></li><li><p>IDEiL generates the site again from the changed modules.</p></li><li><p>The open pages reload where they were.</p></li></ul><p>The site is also out of date in these cases:</p><ul><li><p>You save a source file or a Lake file of the project, or of a package that the project takes from
+a folder (<code>path = "…"</code>). A site made before the next build shows no check mark on what rests on
+that file. <strong>Home</strong> then lists the modules to build.</p></li><li><p>A file that its informal statements were read from changes. This can be a leanblueprint TeX
+file, as soon as you save it. It can also be the manifest, the HTML cache or the front page of a
+Verso blueprint.</p></li><li><p>While the site is shown, IDEiL checks a saved file of the project that is not a Lean file two
+seconds after the last save. Examples are a TeX statement, the README and the license. IDEiL
+also checks the Comparator challenges of the project in this way, because no build of the
+default targets builds them again.</p></li><li><p>The generator changes (an update of the app, or the VersoBlueprint of the project built again).</p></li></ul><p>The banner then says "the informal statements' source changed: &lt;file&gt;" or "the site generator
+changed". A stale site opened with <span class="ideil-cmd">Blueprint: Open</span> shows the regenerating banner on its
+pages. The exception is a site that a different generator wrote, or a site without a record of its
+generation. Its words and marks can obey the rules of a different generator for <strong>proved</strong>. Thus
+IDEiL does not show it until it generates it again. The answer of a check generates the site again
+in the background only while the site is shown.</p><p><span class="ideil-cmd">Blueprint: Build</span> generates the site again from the changed modules. <span class="ideil-cmd">Blueprint: Rebuild
+(force)</span> generates it from all modules. <span class="ideil-cmd">Blueprint: Build and Serve</span> serves it, and generates
+it first if there is none.</p><p>Two generations of one project never run at the same time. The second waits for the first. A Rebuild
+(force) during a generation says "Blueprint: Rebuild (force) runs once the running generation ends".
+It then runs forced, also when the running generation failed.</p><p>A generation can find a different generation of the same site that runs, in this window or in a
+different IDEiL. It then shows "Blueprint: waiting for another generation of this site (process N
+(program)); Build: Cancel stops waiting" and starts when the other generation ends. <span class="ideil-cmd">Build:
+Cancel</span> (<span class="ideil-menu">Lean ▸ Cancel Build</span>) stops the wait ("Blueprint: stopped waiting for the other
+generation; this site was not generated").</p><p>A generation ended by a kill, a crash or a quit never blocks the next one. <code>ideil-engine
+--code-site</code> prints the same wait on its error output. A folder can be a path package of a Lake
+workspace, such as a library of a project kept in its own folder. Such a folder shows the generated
+site of the workspace.</p><p>A project with a LaTeX blueprint (leanblueprint) gets the same generated site. Its Blueprint
+commands first say <code>This project has a LaTeX blueprint (leanblueprint); IDEiL does not build it</code>,
+and no <code>lake exe vbp</code> runs. In a restricted folder, the trust prompt comes first and says the same.</p><p>IDEiL writes nothing into the project. The site is in the cache folder (<a href="User-Guide/Settings-and-Files/#caches">Caches</a>),
+next to the declarations that it was drawn from. The generation reads the build of the project,
+which runs the code of the project. Thus, like the site of a Verso blueprint, IDEiL generates and
+shows it only in a folder that you trust (<a href="User-Guide/Files-Tabs-and-Editor-Groups/#workspace-trust">Workspace Trust</a>). In restricted
+mode, <span class="ideil-cmd">Blueprint: Open</span> opens the trust prompt first.</p><p>The generator is the <code>vbp</code> of the verso-blueprint fork (its <code>code-site</code> command), and the app
+includes one. IDEiL uses the first of these generators that it finds:</p><ol start="1"><li><p>the generator that <a href="User-Guide/Environment-Variables/#environment"><code>IDEIL_BLUEPRINT_GENERATOR</code></a> names</p></li><li><p>its own generator</p></li><li><p>the VersoBlueprint build of the project itself.</p></li></ol><p>Without a generator, the message line tells you this. The generator of the app runs on the Lean
+toolchain that IDEiL itself uses (4.36.0). It runs after the runtime of that toolchain passed the
+check that the engine worker makes. If it does not pass, the message line tells what is wrong.</p><p>The generator lays out and draws the dependency graph itself, so you install nothing else for it.
+Each generation writes the site into an empty folder, which then replaces the earlier folder. Thus
+nothing of an earlier site stays in it. For example, a page of a module that is gone, or a drawing
+of a graph that changed, does not stay.</p></section><section><h3 id="blueprint-create-from-code">1.11.6.2. Creating a Blueprint from Code<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=blueprint-create-from-code&amp;canonical=1" title="Permalink">🔗</a></span></h3><p><span class="ideil-cmd">Blueprint: Create from Code</span> makes the generated site into your own Verso blueprint, which
+you can then continue by hand. It writes a new folder <code>blueprint/</code> next to the library of the
+project. If that name is in use, a dialog asks if it can use <code>blueprint-2/</code> instead. Cancel writes
+nothing, and the command never replaces anything that exists. The folder has these parts:</p><ul><li><p>One chapter for each module and one node for each declaration. The Lean side of a node is linked
+(<code>(lean := …)</code>), with the declarations that its statement and proof use (<code>(uses := …)</code>).</p></li><li><p>The text of a node is the informal statement that the generated site found, or else the
+docstring, or else nothing. A node without text stays empty for you to write. Until then, the new
+site counts it as a node without an informal statement ("Informal statements: 19 of 51 nodes have
+one"). Each theorem gets a proof block, with the proof that the site found or "Proof to be
+written.".</p></li><li><p>The dependency graph and the summary pages. The command leaves out private declarations. It also
+leaves out a module whose name cannot be written in an <code>import</code> line. The README of the folder
+lists such a module.</p></li><li><p>Its own Lake package. <code>lakefile.toml</code> names the project as a dependency by path. It also names the
+verso-blueprint, verso and subverso forks at the revisions that the generator of IDEiL is built
+from. <code>lake-manifest.json</code> takes the dependencies of the project itself (Mathlib and the
+others) from where the project keeps them. Thus a build of the blueprint uses the build of the
+project.</p></li><li><p><code>BlueprintMain.lean</code>, which <code>lake exe vbp build</code> runs.</p></li></ul><p>The lakefile names the folder of the project as the project that the site reports on
+(<code>weak.verso.blueprint.projectRoot = ".."</code>). Thus the Project Stats page of the new site shows the
+license, sources and Comparator headline of the project, not those of the blueprint folder. If the
+project brings its own older VersoBlueprint, that VersoBlueprint ignores the option, and the page
+reports on the blueprint folder.</p><p>The command writes the text of the project (names, docstrings, statements, TeX) as text. This text
+cannot change the structure of the generated files. When the folder is written, its
+<code>BlueprintMain.lean</code> opens. The Blueprint commands act on the open folder. Thus, to build the new
+blueprint, open the new folder (<span class="ideil-menu">File ▸ Open Folder…</span>). <span class="ideil-cmd">Blueprint: Build</span> there builds
+the new blueprint.</p><p>The first build downloads the forks, unless the project already has them. <span class="ideil-cmd">Blueprint: Open</span>
+opens it. The command changes nothing outside the new folder. To undo the command, delete the
+folder. The command needs the generated site (<span class="ideil-cmd">Blueprint: Open Site Generated from Code</span> first)
+and a folder that you trust (<a href="User-Guide/Files-Tabs-and-Editor-Groups/#workspace-trust">Workspace Trust</a>). <code>ideil-engine
+--create-blueprint DIR [--folder NAME]</code> does the same from a terminal.</p></section></section><section><h2 id="web-tabs">1.11.7. Web Tabs<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=web-tabs&amp;canonical=1" title="Permalink">🔗</a></span></h2><p>A web tab holds a web page in the app. The page can be a blueprint, this manual
+(<span class="ideil-menu">Help ▸ Documentation</span>), a documentation page (<span class="ideil-cmd">Go: Open Documentation</span>), or an
+address that you give to <span class="ideil-cmd">View: Open URL in Web View…</span>. A path opens as a local file, and a
+bare host name gets <code>https://</code>.</p><p>On the pages of IDEiL itself (this manual, the bundled books, a blueprint, a site generated from
+code), the row above the page is slim. It has <code>◀</code> <code>▶</code> <code>⟳</code> on the left and <strong>Lean</strong> on the right, with
+no address and no breadcrumbs. <strong>Open in Browser</strong> and <strong>Detach</strong> are then in the <span class="ideil-menu">View</span> menu
+(<span class="ideil-menu">Open Web Page in Browser</span>, <span class="ideil-menu">Move Web Page to New Window</span>), in the palette and in the
+right-click menu of the tab. All other pages, and a page of IDEiL's own sites that did not load,
+have the full toolbar with the address. Thus you always see where a page from outside comes from.
+The full toolbar has these parts:</p><dl><dt><code>◀</code> <code>▶</code> <code>⟳</code></dt><dd><p>Back, forward (dimmed when there is no history) and reload.</p></dd><dt>The address</dt><dd><p>Where the page is. A page of the sites of IDEiL itself can show the full toolbar when it did not
+load. Such a page shows only its path in the site: <code>/</code> for the first page, <code>/Chapter-One/</code>,
+<code>/Dependency-Graph/#node=…</code>. Its escapes are decoded (<code>/It's ü dir/</code>, not
+<code>/It%27s%20%C3%BC%20dir/</code>). The query after <code>?</code> stays as it is.</p><p>A part that decodes to an invisible control character, or to a character that reverses the
+direction of the text, also stays as it is. The messages (<strong>Opening …</strong>, <strong>Cannot load …</strong>, <strong>Blueprint
+served at /</strong>) name these pages in the same way. All other pages show their whole address
+(<code>https://…</code>, <code>file:///…</code>). After a failed load, the address has a warning sign, and reload tries
+again. <strong>Open in Browser</strong> always uses the full address of the page.</p></dd><dt>Lean</dt><dd><p>Opens the Lean declaration that the blueprint page documents. This is the node that the address
+points to (after <span class="ideil-cmd">Blueprint: Reveal in Blueprint</span> or a link to a node), or else the nodes of
+the page. One declaration opens immediately.</p><p>A pick lists more than one, and <span class="ideil-kbd"><kbd class="ideil-chord"><kbd>Enter</kbd></kbd></span> opens the selected one. Some pages document no
+declaration: the dependency graph, the index, a page of a different site. On such a page, the
+button is dimmed and its tooltip tells you this. The Lean link of each node also opens its
+declaration.</p></dd><dt>Open in Browser</dt><dd><p>Opens the page in your web browser (<span class="ideil-cmd">View: Open Web Page in Browser</span>, also on the menu of
+the tab).</p></dd><dt>⧉ Detach</dt><dd><p>Moves the page into its own window (<span class="ideil-cmd">View: Move Web Page to New Window</span>). The page keeps its
+state. The <span class="ideil-menu">Dock</span> button of the window (<span class="ideil-cmd">View: Dock Web Page</span>) puts it back into the
+focused editor group. When you close the window, the tab closes.</p></dd></dl><p>A link to a different site opens in your web browser, so the tab stays on its pages. The same is
+true for a script or a refresh of a page that goes to a different site. It is also true for a page
+that asks for a new window. The <code>lean:</code> links of a page and its links to other sites act only when
+you click them.</p><p>IDEiL acts on such a link only immediately after you press in that page, one link for each press.
+From one tab, it opens at most three pages of other sites in ten seconds. After that, a message says
+that it ignored the remaining links. The script of a page cannot open your browser or move the
+editor itself.</p><p>What a link can do depends on where its page comes from:</p><ul><li><p><strong>Open in Scratchpad</strong> acts only on the pages of the books that come with IDEiL
+(<a href="User-Guide/Working-with-Lean/#scratchpad">The Scratchpad</a>).</p></li><li><p><code>lean:</code> links open a declaration or a source file. They act on the pages of IDEiL itself: this
+manual, the bundled books, a blueprint site and a site generated from code.</p></li><li><p>On all other pages, an internet page or a local file, neither link acts, and the message tells you
+this: "Only IDEiL's own pages (its manual and books, a blueprint site) can open files: this page's
+link was ignored".</p></li></ul><p>IDEiL opens only <code>http</code>, <code>https</code> and <code>mailto</code> addresses outside IDEiL. It refuses all other
+addresses ("Not opened: a vnc: address (only http, https and mailto addresses are opened outside
+IDEiL)"). A pressed <code>mailto:</code> link, also one with a target, opens in your mail application
+("Opening mailto:… in the browser"), and the tab shows its page again. A <code>mailto:</code> navigation of a
+page script without a press does nothing. If a page tries to load a different kind of address in
+the tab, IDEiL refuses it, and the tab shows its page again ("The page tried to load a data: address
+in the tab; only http and https pages load there"). IDEiL does this after the load starts: when the
+load starts, when the first content of the page arrives, or at the latest when the load ends. Thus
+the other page can show for a moment, and its scripts can run in that moment. The title of the
+other page does not become the title of the tab.</p><p>The pages that IDEiL serves itself (this manual, the books, blueprint sites) run only their own
+scripts. These are the scripts in their files and the inline scripts of the head of a page. An
+inline script in a different part of the page runs only when its text is that of one of those
+scripts. IDEiL follows a redirect of the address that you opened. A local file can link to other
+local files. What IDEiL opens outside itself (<span class="ideil-menu">Open in Browser</span>, a link to a different site,
+a mail link) is only an <code>http</code>, <code>https</code> or <code>mailto</code> address.</p><p>When the page has the focus, <span class="ideil-kbd"><kbd class="ideil-chord"><kbd>Cmd</kbd><kbd>C</kbd></kbd></span>, <span class="ideil-kbd"><kbd class="ideil-chord"><kbd>Cmd</kbd><kbd>V</kbd></kbd></span>, <span class="ideil-kbd"><kbd class="ideil-chord"><kbd>Cmd</kbd><kbd>A</kbd></kbd></span> and <span class="ideil-kbd"><kbd class="ideil-chord"><kbd>Cmd</kbd><kbd>F</kbd></kbd></span> (find in
+the page) work on the page. <span class="ideil-kbd"><kbd class="ideil-chord"><kbd>Cmd</kbd><kbd>W</kbd></kbd></span>, <span class="ideil-kbd"><kbd class="ideil-chord"><kbd>Cmd</kbd><kbd>Q</kbd></kbd></span> and the other menu keys still go to IDEiL.
+<span class="ideil-cmd">View: Close Web View</span> (or <span class="ideil-kbd"><kbd class="ideil-chord"><kbd>Cmd</kbd><kbd>W</kbd></kbd></span>) closes the tab.</p><p>You can show two web tabs side by side in the two editor groups. Pages follow the light or dark
+appearance of the app where they can, as this manual and blueprints do.</p></section></section><footer class="ideil-build">IDEiL <span class="ideil-identity"><!--ideil-identity-->0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25)<!--/ideil-identity--></span> · <a href="This-Build/">This build</a> · <a href="https://github.com/eric-vergo/IDEiL-CAD">Source</a> · <a href="https://github.com/eric-vergo/IDEiL-CAD/issues">Issues</a></footer><nav class="prev-next-buttons"><a class="local-button active" href="User-Guide/Math-Preview/#math" rel="prev" title="1.10. Math Preview"><span class="arrow">←</span><span class="where">1.10. Math Preview</span></a><a class="local-button active" href="User-Guide/Computer-Aided-Design/#cad" rel="next" title="1.12. Computer-Aided Design"><span class="where">1.12. Computer-Aided Design</span><span class="arrow">→</span></a></nav></div></main></div></body></html>

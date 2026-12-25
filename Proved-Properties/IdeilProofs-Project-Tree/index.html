@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proved Properties: IdeilProofs.Project.Tree</title>
+<link rel="stylesheet" href="../chapter.css"></head><body><main>
+<p class="nav"><a href="../../index.html">The IDEiL Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
+<h1 id="proved-IdeilProofs___Project___Tree">Module <code>IdeilProofs.<wbr>Project.<wbr>Tree</code></h1>
+<p class="src">source <code>proofs/<wbr>IdeilProofs/<wbr>Project/<wbr>Tree.<wbr>lean</code></p>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><strong>Workspace walks and symbolic links</strong></p><p>These are properties of <code>Ideil.<wbr>Project.<wbr>Tree.<wbr>walkEntry</code>. Each workspace walk (Go to File, Find and Replace in Files, the sorry scan) uses this decision for each entry of a listed directory:</p>
+<ul><li>A walk goes into an entry as into a real directory only if <code>lstat</code> reports a directory. <code>lstat</code> never follows a link.</li><li>A walk follows a link into a directory, or lists a link, only on two conditions. The real path of the link must be in the real path of the workspace (<code>insideReal</code>). It must not be in a <code>.git</code> folder there (<code>underGit</code>). This real path has each link along it resolved, and the walk reads it directly after that <code>lstat</code>.</li></ul>
+<p>The statements are about the <code>IO</code> definition, for all values that the system calls return. Each call is in the world that the call before it left. The C side is responsible for what <code>lstat</code>, <code>stat</code> and <code>realpath(3)</code> do.</p>
+<p>These statements are about one entry, not about the whole walk (<code>walkWith</code>, which is <code>partial</code> and not proved here). Thus these facts are not covered:</p>
+<ul><li>each real directory is walked one time, and thus a link cycle stops;</li><li>the limits on files and depth;</li><li>the walk skips an entry named <code>.git</code> before it asks <code>walkEntry</code> about it;</li><li>what occurs below a followed link.</li></ul>
+<p>The <code>.git</code> rule proved here is the rule about links. The walk does not follow or list a link whose real path is in a <code>.git</code> folder of the workspace. The walk follows a link after the real tree. It lists the items below the link through the path of the link itself. Thus, if the target of a link changes between the check and that later walk, the walk does not check the link again.</p>
+<p><code>Ideil.<wbr>Rt.<wbr>IO.<wbr>removeAll</code>, the permanent delete, is a C call (<code>sysRemoveTree</code>). Thus its rule is the responsibility of the C side, and it is not proved here. The rule is that a link at any location in the tree is unlinked, and that nothing behind the link is touched.</p>
+<p><strong>Main statements</strong></p>
+<ul><li><code>IdeilProofs.<wbr>Project.<wbr>Tree.<wbr>walkEntry_<wbr>descend</code>: a walk goes into an entry as into a real directory only if it is an <code>lstat</code> directory.</li><li><code>IdeilProofs.<wbr>Project.<wbr>Tree.<wbr>walkEntry_<wbr>follow</code>: a walk follows a link into a directory only if the real path of the link is in the workspace. That real path must also not be in a <code>.git</code> folder there.</li><li><code>IdeilProofs.<wbr>Project.<wbr>Tree.<wbr>walkEntry_<wbr>list</code>: a listed entry is an <code>lstat</code> file, or a link whose real path is in the workspace, and not in a <code>.git</code> folder there.</li><li><code>IdeilProofs.<wbr>Project.<wbr>Tree.<wbr>underGit_<wbr>iff</code>: &quot;in a <code>.git</code> folder&quot; means that a component below the real path of the workspace is <code>.git</code>.</li><li><code>IdeilProofs.<wbr>Project.<wbr>Tree.<wbr>insideReal_<wbr>iff</code>: &quot;inside&quot; means the real path of the workspace itself, or a path below it. A sibling with the same prefix is outside.</li></ul></div>
+<section class="thm" id="IdeilProofs___Project___Tree___walkEntry_descend"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Project.<wbr>Tree.<wbr>walkEntry_<wbr>descend</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Project.Tree.walkEntry_descend (rootReal : String) (p : System.FilePath)
+  (w w&#x27; : Void IO.RealWorld)
+  (h : Ideil.Project.Tree.walkEntry rootReal p w = EST.Out.ok Ideil.Project.Tree.WalkEntry.dir w&#x27;) :
+  ∃ st w₁,
+    Ideil.Rt.IO.lstat p w = EST.Out.ok st w₁ ∧ Ideil.Rt.IO.Stat.kind st = Ideil.Rt.IO.Kind.dir</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Project/Tree.lean:119</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>A walk goes into the entry <code>p</code> as a real directory only when <code>lstat p</code> reports a directory. <code>lstat</code> does not follow a link.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Project.<wbr>Tree</code>, <code>Ideil.<wbr>Rt.<wbr>IO</code>.</p></section>
+<section class="thm" id="IdeilProofs___Project___Tree___walkEntry_follow"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Project.<wbr>Tree.<wbr>walkEntry_<wbr>follow</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Project.Tree.walkEntry_follow (rootReal real : String) (p : System.FilePath)
+  (w w&#x27; : Void IO.RealWorld)
+  (h :
+    Ideil.Project.Tree.walkEntry rootReal p w =
+      EST.Out.ok (Ideil.Project.Tree.WalkEntry.linkDir real) w&#x27;) :
+  ∃ st w₁,
+    Ideil.Rt.IO.lstat p w = EST.Out.ok st w₁ ∧
+      Ideil.Rt.IO.Stat.kind st = Ideil.Rt.IO.Kind.link ∧
+        ∃ w₂,
+          Ideil.Project.ConfigDir.realPath? (System.FilePath.toString p) w₁ =
+              EST.Out.ok (Option.some real) w₂ ∧
+            Ideil.Project.Tree.insideReal rootReal real = Bool.true ∧
+              Ideil.Project.Tree.underGit rootReal real = Bool.false</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Project/Tree.lean:133</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>A walk follows the entry <code>p</code> into the directory <code>real</code> only when <code>lstat p</code> reports a link with these properties. The real path of the link (<code>ConfigDir.<wbr>realPath?</code>, with each link along it resolved) is read directly after that <code>lstat</code>. This real path is <code>real</code>, and it is in the real path of the workspace (<code>insideReal</code>). It is not in a <code>.git</code> folder there (<code>underGit</code>).</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Project.<wbr>ConfigDir</code>, <code>Ideil.<wbr>Project.<wbr>Tree</code>, <code>Ideil.<wbr>Rt.<wbr>IO</code>.</p></section>
+<section class="thm" id="IdeilProofs___Project___Tree___walkEntry_list"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Project.<wbr>Tree.<wbr>walkEntry_<wbr>list</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Project.Tree.walkEntry_list (rootReal : String) (p : System.FilePath)
+  (w w&#x27; : Void IO.RealWorld)
+  (h :
+    Ideil.Project.Tree.walkEntry rootReal p w = EST.Out.ok Ideil.Project.Tree.WalkEntry.file w&#x27;) :
+  ∃ st w₁,
+    Ideil.Rt.IO.lstat p w = EST.Out.ok st w₁ ∧
+      (Ideil.Rt.IO.Stat.kind st = Ideil.Rt.IO.Kind.file ∨
+        Ideil.Rt.IO.Stat.kind st = Ideil.Rt.IO.Kind.link ∧
+          ∃ real w₂,
+            Ideil.Project.ConfigDir.realPath? (System.FilePath.toString p) w₁ =
+                EST.Out.ok (Option.some real) w₂ ∧
+              Ideil.Project.Tree.insideReal rootReal real = Bool.true ∧
+                Ideil.Project.Tree.underGit rootReal real = Bool.false)</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Project/Tree.lean:152</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>A walk lists the entry <code>p</code> only when <code>lstat p</code> reports a file or a link. For a link, the real path (<code>ConfigDir.<wbr>realPath?</code>) is read directly after that <code>lstat</code>. This real path is in the real path of the workspace (<code>insideReal</code>), and not in a <code>.git</code> folder there (<code>underGit</code>).</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Project.<wbr>ConfigDir</code>, <code>Ideil.<wbr>Project.<wbr>Tree</code>, <code>Ideil.<wbr>Rt.<wbr>IO</code>.</p></section>
+<section class="thm" id="IdeilProofs___Project___Tree___insideReal_iff"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Project.<wbr>Tree.<wbr>insideReal_<wbr>iff</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Project.Tree.insideReal_iff (rootReal real : String) :
+  Ideil.Project.Tree.insideReal rootReal real = Bool.true ↔
+    real = rootReal ∨ String.startsWith real (Ideil.Core.Path.withSlash rootReal) = Bool.true</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Project/Tree.lean:168</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><code>insideReal</code> is true for the real path of the workspace itself and for a path below it. It is not true for other paths. Thus a sibling folder whose name starts with the name of the workspace is outside.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Path</code>, <code>Ideil.<wbr>Project.<wbr>Tree</code>.</p></section>
+<section class="thm" id="IdeilProofs___Project___Tree___underGit_iff"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Project.<wbr>Tree.<wbr>underGit_<wbr>iff</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Project.Tree.underGit_iff (rootReal real : String) :
+  Ideil.Project.Tree.underGit rootReal real = Bool.true ↔
+    real ≠ rootReal ∧
+      &quot;.git&quot; ∈
+        String.splitOn
+          (String.Slice.toString
+            (String.drop real (String.length (Ideil.Core.Path.withSlash rootReal))))
+          &quot;/&quot;</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Project/Tree.lean:176</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><code>underGit</code> is true for a real path exactly when two conditions are true. The path is not the real path of the workspace. One of its components after the real path of the workspace and a slash is <code>.git</code>.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Path</code>, <code>Ideil.<wbr>Project.<wbr>Tree</code>.</p></section>
+<p class="nav"><a href="../IdeilProofs-Project-ThemeFile/index.html">← <code>IdeilProofs.<wbr>Project.<wbr>ThemeFile</code></a> · <a href="../IdeilProofs-Project-Workspace/index.html"><code>IdeilProofs.<wbr>Project.<wbr>Workspace</code> →</a></p>
+</main><footer>IDEiL 0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25) (site, tree 4fce7bd7f815571a136889cabc8fec7a584499a2)</footer></body></html>

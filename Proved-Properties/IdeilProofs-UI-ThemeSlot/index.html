@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proved Properties: IdeilProofs.UI.ThemeSlot</title>
+<link rel="stylesheet" href="../chapter.css"></head><body><main>
+<p class="nav"><a href="../../index.html">The IDEiL Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
+<h1 id="proved-IdeilProofs___UI___ThemeSlot">Module <code>IdeilProofs.<wbr>UI.<wbr>ThemeSlot</code></h1>
+<p class="src">source <code>proofs/<wbr>IdeilProofs/<wbr>UI/<wbr>ThemeSlot.<wbr>lean</code></p>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><strong>The theme slot table</strong></p><p>These are properties of the table of <code>Ideil.<wbr>UI.<wbr>ThemeSlot</code>, checked over each slot:</p>
+<ul><li>No slot is in a virtual tab of the theme designer. The palette and the Check page hold no slot of their own.</li><li>Each slot whose foreground is drawn on the surfaces of other slots names a surface. Thus the contrast checks of the designer always have a background to measure that foreground against.</li></ul>
+<p><strong>Main statements</strong></p>
+<ul><li><code>IdeilProofs.<wbr>UI.<wbr>ThemeSlot.<wbr>tab_<wbr>not_<wbr>virtual</code>: each slot is on a real tab.</li><li><code>IdeilProofs.<wbr>UI.<wbr>ThemeSlot.<wbr>surface_<wbr>of_<wbr>usesFg</code>: a foreground drawn on other surfaces names a surface.</li></ul></div>
+<section class="thm" id="IdeilProofs___UI___ThemeSlot___tab_not_virtual"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>UI.<wbr>ThemeSlot.<wbr>tab_<wbr>not_<wbr>virtual</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.UI.ThemeSlot.tab_not_virtual (sl : Ideil.UI.ThemeSlot) :
+  Ideil.UI.ThemeSlot.Tab.isVirtual (Ideil.UI.ThemeSlot.tab sl) = Bool.false</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/ThemeSlot.lean:29</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>No slot is in a virtual tab of the theme designer (the palette, the Check page).</p></div><p class="meta">Axioms: <code>propext</code>. About: <code>Ideil.<wbr>UI.<wbr>ThemeSlot</code>.</p></section>
+<section class="thm" id="IdeilProofs___UI___ThemeSlot___surface_of_usesFg"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>UI.<wbr>ThemeSlot.<wbr>surface_<wbr>of_<wbr>usesFg</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.UI.ThemeSlot.surface_of_usesFg (sl : Ideil.UI.ThemeSlot)
+  (h : Ideil.UI.ThemeSlot.Paints.usesFg (Ideil.UI.ThemeSlot.paints sl) = Bool.true)
+  (hb : Ideil.UI.ThemeSlot.Paints.usesBg (Ideil.UI.ThemeSlot.paints sl) = Bool.false) :
+  Option.isSome (Ideil.UI.ThemeSlot.surface sl) = Bool.true</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/ThemeSlot.lean:34</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Take a slot whose foreground is drawn and whose background is not drawn. That is, it paints text or a mark on the surfaces of other slots. This slot names the surface that it is drawn on.</p></div><p class="meta">Axioms: <code>propext</code>. About: <code>Ideil.<wbr>UI.<wbr>ThemeSlot</code>.</p></section>
+<p class="nav"><a href="../IdeilProofs-UI-ThemeRules/index.html">← <code>IdeilProofs.<wbr>UI.<wbr>ThemeRules</code></a> · <a href="../IdeilProofs-UI-TrustPolicy/index.html"><code>IdeilProofs.<wbr>UI.<wbr>TrustPolicy</code> →</a></p>
+</main><footer>IDEiL 0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25) (site, tree 4fce7bd7f815571a136889cabc8fec7a584499a2)</footer></body></html>

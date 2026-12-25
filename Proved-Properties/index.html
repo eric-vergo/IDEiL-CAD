@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proved Properties</title>
+<link rel="stylesheet" href="chapter.css"></head><body><main>
+<p class="nav"><a href="../index.html">The IDEiL Manual</a></p>
+<h1 id="proved-properties">Proved Properties</h1>
+<div class="origin"><p>The publish script wrote this page and the pages of each group from the verdict of a sealed proofs run. The published site carries no claim of a release. It lists the 320 theorems of the verdict, in 55 groups. The page of each group shows the statement of each theorem as Lean printed it, and its docstring. Comparisons between the published and packaged group pages exclude the build footer. The package check includes the footer.</p><p>Only the pages in the folder Proved-Properties/ of this manual come from the verdict. The other pages of the manual are documentation, not checked claims. Another page can show a link with the same name that goes to a different page.</p></div>
+<p>IDEiL has theorems about its own code. They are properties of its definitions, stated and proved in Lean about those definitions as the source of IDEiL defines them. The reach gate (<code>lake exe ideil-reach check</code>) checks each statement against what the shipped programs run:</p>
+<ul><li>Most theorems are about definitions that a shipped program runs.</li><li>Some theorems are about a definition of IDEiL that no shipped program refers to. Examples are a fold that is written in <code>proofs/</code>, and a property of the drawing of the GUI that no program calculates. <code>LeanTests/<wbr>Reach/<wbr>Allow.<wbr>lean</code> names each of these theorems, with the reason.</li><li>Some theorems are lemmas about the operations of Lean itself on strings, lists, arrays and characters that the code of IDEiL uses.</li></ul>
+<p>The README of the repository gives the number of each kind. The gate makes sure that these numbers agree with the list of theorems (<code>lake exe ideil-reach counts --check</code>).</p>
+<p>The theorems are in a separate Lake package, <code>proofs/</code>. This package requires IDEiL, and IDEiL never imports it. Thus the build of the app does not include them, and the modules of IDEiL itself hold no theorems. This chapter lists all 320 public theorems, in 55 groups. The lemmas that the proofs share (<code>IdeilProofs.<wbr>Support</code>) and private lemmas are checked in the same way, but are not listed.</p>
+<p>A theorem covers what its statement says about the logical value of the definition. The app runs that definition compiled. In compiled code, native implementations replace parts of the library of core Lean, and IDEiL trusts these implementations here. No theorem is about a constant of IDEiL that compiled code replaces (<code>implemented_<wbr>by</code>, <code>extern</code> on a definition, <code>csimp</code>, a <code>partial</code> definition). The gate refuses such a theorem. Outside the toolchain, the gate refuses each <code>export</code>, in IDEiL and in the packages that it uses. It refuses each <code>csimp</code> lemma, except those of one module of leancad (<code>LeanKernel.<wbr>Quick</code>), which the check lists with their reasons. Each of these lets compiled code run an operation of Lean in place of a function of that module, and Lean&#x27;s kernel checked that the two are equal. The gate also refuses each <code>implemented_<wbr>by</code>, except the constructor index that the compiler makes and the replacements that the check lists with their reasons. The check pins the code of each of these replacements and of each <code>unsafe</code> declaration, and the lemmas and the functions of the listed rewrites. An <code>extern</code> must bind an <code>opaque</code> to a C function that a file under <code>c/</code> defines, and the check keeps a closed list of these bindings. Thus IDEiL trusts the compiled code of the toolchain, the C code and the listed replacements, and no theorem reaches one of these replacements. The compiler runs a recursive definition from a copy of its equations that Lean makes, and IDEiL trusts this copy as part of the toolchain. For code in C, the statement is about a Lean model of the C expression. Code can read the disk or serve requests. For such code, the statement is about a model of the disk or of the state of the server, as each group says.</p>
+<p>The code of IDEiL calls the string and array operations of Lean itself. For these calls, a theorem is about the definitions of Lean for the operations. The running app uses the C implementations of the same operations in the runtime instead. For example, take the theorems about the cut of a line at a column (<code>Text.<wbr>splitAtCol</code>) and about <code>String.<wbr>extract</code>. They are about the model of Lean for those operations, not about the C code that runs. That the two agree is a promise of Lean, not a theorem here. The check on the real path is the differential editor test (<code>LeanTests/<wbr>EditDiff.<wbr>lean</code>). This test runs the editor through the compiled operations and compares each step with a model that uses lists of characters.</p>
+<p>The <code>proofs</code> stage of the test gate of IDEiL (<code>scripts/<wbr>proofs-check.<wbr>sh</code>) checks the theorems on each run:</p>
+<ul><li>The stage runs in a sealed build (<code>scripts/<wbr>sealed-build.<wbr>sh</code>). For each run, the script makes a new private directory. It writes only the tracked sources of the checked libraries into it, each file from its git blob. It accepts only Lean sources, the C sources of <code>c/</code> and a short list of files. It refuses a build folder, a hidden file and a compiled file, so the commit cannot bring its own build output. The script makes the build folders itself, and they are empty. It puts each package that IDEiL requires there at its pinned revision, from the git objects of the package. Each program runs there with a clean environment and the pinned toolchain. Before a program of the toolchain runs, the script compares each file of the toolchain with its pinned digest (<code>scripts/<wbr>toolchain-pins.<wbr>txt</code>). Before and after the build, no folder on the search path of Lean other than the toolchain&#x27;s has an entry with the name of a module root of the toolchain (<code>Init</code>, <code>Std</code>, <code>Lean</code>, <code>Lake</code>), so these modules come only from the toolchain.</li><li>Before Lake runs, the stage compares the lakefiles of the packages that IDEiL requires with their pinned digests.</li><li>The stage builds the checker before it builds code of IDEiL, and it runs a copy of the checker that it keeps outside the tree.</li><li>Lake names the source file of each module that it builds. Before the build, the checker reads those files with the parser of the Lean toolchain. Each node of each command must have a kind on a closed list. A file with a different node must be pinned by its digest. Each regular initializer must make a reference or match a pinned initializer of the CAD compiler plugin. The stage fails when a name of a checked module is also in another source folder, or when a symbolic link is on the path to a checked file.</li><li>The package and the product programs are built in the sealed directory, with warnings as errors. The script then writes the SHA-256 of each built file into a seal manifest.</li><li>The release script (<code>scripts/<wbr>release-build.<wbr>sh</code>) makes the app bundle in three phases. First, a sandbox runs the steps that this check does not read: the pictures, the manual, the books and the generator. These steps can write only to their own folder. They can read their own folder, the Lean toolchains and the system, but not the other files of the home folder, the shared temporary folder or other volumes. Then the sealed build runs. Then trusted scripts put the bundle together from the sealed programs. A trusted script removes the pages of this chapter that the sandboxed manual build made. It then writes each page of this chapter from the verdict of the sealed build. Each statement as Lean printed it in the process of the verdict is in a box under the caption &quot;Statement, as Lean printed it&quot;. The docstrings are in a different box under the caption &quot;Description by the authors. Not checked.&quot; As its last step, the release script compares each program of the bundle with its digest in the seal manifest, and each page of this chapter with the pages that the verdict gives, in the bundle and in the disk image. It prints the result of this final verification. In the app, Help ▸ Proved Properties opens this chapter as an ordinary page of the manual. The app makes no claim of its own about these pages, and the code of the app is not in the trusted base of the check. In a release, the first page of this chapter names the source tree of the release and gives the commands that check these pages against the verdict. The pages of each group are the same as those of the published chapter for the same source tree.</li><li>The check says nothing about the generator library and the other data of the bundle, except this chapter. The other pages of the manual are documentation, not checked claims. It says nothing about what the engine processes do with the code of a project. The tests of the gate run on the build of the developer, not on the sealed build. Only the release gives the guarantee of the check, because the gate runs near tests that have no sandbox.</li><li>The process that gives the verdict reads only the data of the built modules. It runs no code of these modules. It makes all checks first. Only when no check failed, it prints the statements, with the tables of the <code>Init</code> modules of the toolchain alone, and writes the chapter.</li><li>Each declaration of the built modules is exported with all that it uses. Then con-leche, the second checker of the editor of IDEiL, checks it in its own process. Thus no proof stands only on the word of the process that elaborated it.</li><li>The axioms of each declaration are read from the built environment, as <code>#print axioms</code> reads them. They are compared with an allow-list of the three standard axioms of Lean: <code>propext</code>, <code>Classical.<wbr>choice</code> and <code>Quot.<wbr>sound</code>. Thus this step fails on a <code>sorry</code>, which rests on the axiom <code>sorryAx</code>. It also fails on an axiom declared in the package. It also fails on a proof by <code>native_<wbr>decide</code>, which declares an axiom that trusts the compiled code that evaluated the statement.</li><li>The sources are also scanned, examples included. The stage fails on <code>sorry</code>, <code>native_<wbr>decide</code>, <code>bv_<wbr>decide</code>, the options that hide a <code>sorry</code> or skip the kernel, and metaprograms that add declarations. It also fails on a theorem without a docstring.</li><li>The texture caches of the GUI change only through operations. Each change is a value of a closed type of operations (<code>IdeilGui.<wbr>CacheState.<wbr>Op</code> and <code>IdeilGui.<wbr>CacheState.<wbr>OpGet</code>). The function <code>run</code> or <code>runGet</code> carries out the operation. The stage fails when the theorem of <code>run</code> or of <code>runGet</code> does not have exactly this statement: for each operation and each state, the view after the operation is the view before it, or it has a larger generation.</li><li>The stage reads each declaration of the two builds of the GUI. It fails when a declaration breaks a rule of the caches. The constructor of the state must be private. The reference that holds the caches must have the exact private name of <code>IdeilGui.<wbr>Caches.<wbr>state</code>, and no other constant can have its name. The reference must start as <code>IO.<wbr>mkRef {}</code> exactly. Each use of the reference must be in its module, and in one of three forms, with the standard instances of <code>IO</code>. A read gives the state to a function that only applies the listed projections to it. A write is <code>modify</code> with <code>run op</code>, or <code>modifyGet</code> with <code>runGet op</code>. The fields of an operation must be plain data, so an operation cannot hold a state or a function. Outside the module of the state, a declaration can use only the type, <code>run</code>, <code>runGet</code> and the projections. Only the initializer of the reference can use the starting state. Outside that module, only the reference, its initializer and the proof that its type has a value can have a type that holds a state. No Lean code outside the toolchain can cast a value to or from a state. Near the state, no declaration can have compiled code of its own, and no <code>unsafe</code> declaration can name the state. The module of the state and the module of the reference must hold exactly the declarations of two lists in the check. Code with compiled code of its own cannot use a type of the content of the caches. The stage also scans the C files for the name of the reference. It does not read C code in other ways. It does not compare the compiled code with a new compilation of the declarations.</li></ul>
+<p>Each entry shows the statement of the theorem, which is what it proves, and its docstring. The docstring says the same in words, and tells where the property stops. Where the two are different, the statement is what the kernel checked. <em>About</em> names the modules of IDEiL whose definitions the statement mentions. The chapter is generated from the package (<code>bash scripts/<wbr>proofs-check.<wbr>sh --update</code>). New pure code is written so that properties like these can be proved about it (<code>docs/<wbr>STYLE.<wbr>md</code>, &quot;Pure code&quot;).</p>
+<h2><a href="IdeilProofs-Core-Buffer/index.html#proved-IdeilProofs___Core___Buffer"><code>IdeilProofs.<wbr>Core.<wbr>Buffer</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The text buffer</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-Core-Buffer/index.html#IdeilProofs___Core___Buffer___clamp_line_lt"><code>clamp_<wbr>line_<wbr>lt</code></a></li>
+<li><a href="IdeilProofs-Core-Buffer/index.html#IdeilProofs___Core___Buffer___clamp_clamp"><code>clamp_<wbr>clamp</code></a></li>
+<li><a href="IdeilProofs-Core-Buffer/index.html#IdeilProofs___Core___Buffer___cur_bounds"><code>cur_<wbr>bounds</code></a></li>
+<li><a href="IdeilProofs-Core-Buffer/index.html#IdeilProofs___Core___Buffer___clamp_of_le"><code>clamp_<wbr>of_<wbr>le</code></a></li>
+<li><a href="IdeilProofs-Core-Buffer/index.html#IdeilProofs___Core___Buffer___insertInline_def"><code>insertInline_<wbr>def</code></a></li>
+<li><a href="IdeilProofs-Core-Buffer/index.html#IdeilProofs___Core___Buffer___backspace_def"><code>backspace_<wbr>def</code></a></li>
+<li><a href="IdeilProofs-Core-Buffer/index.html#IdeilProofs___Core___Buffer___delete_def"><code>delete_<wbr>def</code></a></li>
+<li><a href="IdeilProofs-Core-Buffer/index.html#IdeilProofs___Core___Buffer___deleteRange_def"><code>deleteRange_<wbr>def</code></a></li>
+<li><a href="IdeilProofs-Core-Buffer/index.html#IdeilProofs___Core___Buffer___cur_insertChar"><code>cur_<wbr>insertChar</code></a></li>
+<li><a href="IdeilProofs-Core-Buffer/index.html#IdeilProofs___Core___Buffer___getLine_insertChar"><code>getLine_<wbr>insertChar</code></a></li>
+<li><a href="IdeilProofs-Core-Buffer/index.html#IdeilProofs___Core___Buffer___valid_ofString"><code>valid_<wbr>ofString</code></a></li>
+<li><a href="IdeilProofs-Core-Buffer/index.html#IdeilProofs___Core___Buffer___valid_setCursor"><code>valid_<wbr>setCursor</code></a></li>
+<li><a href="IdeilProofs-Core-Buffer/index.html#IdeilProofs___Core___Buffer___valid_insertInline"><code>valid_<wbr>insertInline</code></a></li>
+<li><a href="IdeilProofs-Core-Buffer/index.html#IdeilProofs___Core___Buffer___valid_insertChar"><code>valid_<wbr>insertChar</code></a></li>
+<li><a href="IdeilProofs-Core-Buffer/index.html#IdeilProofs___Core___Buffer___valid_insertText"><code>valid_<wbr>insertText</code></a></li>
+<li><a href="IdeilProofs-Core-Buffer/index.html#IdeilProofs___Core___Buffer___valid_backspace"><code>valid_<wbr>backspace</code></a></li>
+<li><a href="IdeilProofs-Core-Buffer/index.html#IdeilProofs___Core___Buffer___valid_delete"><code>valid_<wbr>delete</code></a></li>
+<li><a href="IdeilProofs-Core-Buffer/index.html#IdeilProofs___Core___Buffer___valid_deleteRange"><code>valid_<wbr>deleteRange</code></a></li>
+<li><a href="IdeilProofs-Core-Buffer/index.html#IdeilProofs___Core___Buffer___valid_move"><code>valid_<wbr>move</code></a></li>
+<li><a href="IdeilProofs-Core-Buffer/index.html#IdeilProofs___Core___Buffer___lineCount_insertInline"><code>lineCount_<wbr>insertInline</code></a></li>
+<li><a href="IdeilProofs-Core-Buffer/index.html#IdeilProofs___Core___Buffer___lineCount_insertText"><code>lineCount_<wbr>insertText</code></a></li>
+<li><a href="IdeilProofs-Core-Buffer/index.html#IdeilProofs___Core___Buffer___insertChar_backspace"><code>insertChar_<wbr>backspace</code></a></li>
+<li><a href="IdeilProofs-Core-Buffer/index.html#IdeilProofs___Core___Buffer___backspace_split"><code>backspace_<wbr>split</code></a></li>
+<li><a href="IdeilProofs-Core-Buffer/index.html#IdeilProofs___Core___Buffer___insertInline_deleteRange"><code>insertInline_<wbr>deleteRange</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-Core-Color/index.html#proved-IdeilProofs___Core___Color"><code>IdeilProofs.<wbr>Core.<wbr>Color</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The contrast solver and hex colors</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-Core-Color/index.html#IdeilProofs___Core___Color___solveL_ok_meets"><code>solveL_<wbr>ok_<wbr>meets</code></a></li>
+<li><a href="IdeilProofs-Core-Color/index.html#IdeilProofs___Core___Color___solveL_ok_colour"><code>solveL_<wbr>ok_<wbr>colour</code></a></li>
+<li><a href="IdeilProofs-Core-Color/index.html#IdeilProofs___Core___Color___solveL_unreachable"><code>solveL_<wbr>unreachable</code></a></li>
+<li><a href="IdeilProofs-Core-Color/index.html#IdeilProofs___Core___Color___hex_toList"><code>hex_<wbr>toList</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-Core-Document/index.html#proved-IdeilProofs___Core___Document"><code>IdeilProofs.<wbr>Core.<wbr>Document</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Exact layouts and uniform document projections</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-Core-Document/index.html#IdeilProofs___Core___Document___unsaved_eq_false_iff"><code>unsaved_<wbr>eq_<wbr>false_<wbr>iff</code></a></li>
+<li><a href="IdeilProofs-Core-Document/index.html#IdeilProofs___Core___Document___encode_eq_of_unsaved_eq_false"><code>encode_<wbr>eq_<wbr>of_<wbr>unsaved_<wbr>eq_<wbr>false</code></a></li>
+<li><a href="IdeilProofs-Core-Document/index.html#IdeilProofs___Core___Document___engineText_eq_of_unsaved_eq_false"><code>engineText_<wbr>eq_<wbr>of_<wbr>unsaved_<wbr>eq_<wbr>false</code></a></li>
+<li><a href="IdeilProofs-Core-Document/index.html#IdeilProofs___Core___Document___saved_baseline"><code>saved_<wbr>baseline</code></a></li>
+<li><a href="IdeilProofs-Core-Document/index.html#IdeilProofs___Core___Document___saved_unsaved"><code>saved_<wbr>unsaved</code></a></li>
+<li><a href="IdeilProofs-Core-Document/index.html#IdeilProofs___Core___Document___doc_baseline"><code>doc_<wbr>baseline</code></a></li>
+<li><a href="IdeilProofs-Core-Document/index.html#IdeilProofs___Core___Document___doc_unsaved"><code>doc_<wbr>unsaved</code></a></li>
+<li><a href="IdeilProofs-Core-Document/index.html#IdeilProofs___Core___Document___reload"><code>reload</code></a></li>
+<li><a href="IdeilProofs-Core-Document/index.html#IdeilProofs___Core___Document___repair"><code>repair</code></a></li>
+<li><a href="IdeilProofs-Core-Document/index.html#IdeilProofs___Core___Document___clean"><code>clean</code></a></li>
+<li><a href="IdeilProofs-Core-Document/index.html#IdeilProofs___Core___Document___write"><code>write</code></a></li>
+<li><a href="IdeilProofs-Core-Document/index.html#IdeilProofs___Core___Document___roundTrip"><code>roundTrip</code></a></li>
+<li><a href="IdeilProofs-Core-Document/index.html#IdeilProofs___Core___Document___edit"><code>edit</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-Core-FileState/index.html#proved-IdeilProofs___Core___FileState"><code>IdeilProofs.<wbr>Core.<wbr>FileState</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The saved file and the live comparison</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-Core-FileState/index.html#IdeilProofs___Core___FileState___line"><code>line</code></a></li>
+<li><a href="IdeilProofs-Core-FileState/index.html#IdeilProofs___Core___FileState___preference_update"><code>preference_<wbr>update</code></a></li>
+<li><a href="IdeilProofs-Core-FileState/index.html#IdeilProofs___Core___FileState___preference"><code>preference</code></a></li>
+<li><a href="IdeilProofs-Core-FileState/index.html#IdeilProofs___Core___FileState___loadValid"><code>loadValid</code></a></li>
+<li><a href="IdeilProofs-Core-FileState/index.html#IdeilProofs___Core___FileState___rebuildValid"><code>rebuildValid</code></a></li>
+<li><a href="IdeilProofs-Core-FileState/index.html#IdeilProofs___Core___FileState___acknowledged"><code>acknowledged</code></a></li>
+<li><a href="IdeilProofs-Core-FileState/index.html#IdeilProofs___Core___FileState___comparison"><code>comparison</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-Core-Invisible/index.html#proved-IdeilProofs___Core___Invisible"><code>IdeilProofs.<wbr>Core.<wbr>Invisible</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Bidirectional and invisible characters</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-Core-Invisible/index.html#IdeilProofs___Core___Invisible___isFlagged_iff"><code>isFlagged_<wbr>iff</code></a></li>
+<li><a href="IdeilProofs-Core-Invisible/index.html#IdeilProofs___Core___Invisible___markerOf_not_flagged"><code>markerOf_<wbr>not_<wbr>flagged</code></a></li>
+<li><a href="IdeilProofs-Core-Invisible/index.html#IdeilProofs___Core___Invisible___controlShown_safe"><code>controlShown_<wbr>safe</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-Core-LineDiff/index.html#proved-IdeilProofs___Core___LineDiff"><code>IdeilProofs.<wbr>Core.<wbr>LineDiff</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>What changed between two versions of a document&#x27;s lines</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-Core-LineDiff/index.html#IdeilProofs___Core___LineDiff___preFrom_spec"><code>preFrom_<wbr>spec</code></a></li>
+<li><a href="IdeilProofs-Core-LineDiff/index.html#IdeilProofs___Core___LineDiff___sufFrom_spec"><code>sufFrom_<wbr>spec</code></a></li>
+<li><a href="IdeilProofs-Core-LineDiff/index.html#IdeilProofs___Core___LineDiff___extract_eq_of"><code>extract_<wbr>eq_<wbr>of</code></a></li>
+<li><a href="IdeilProofs-Core-LineDiff/index.html#IdeilProofs___Core___LineDiff___of_valid"><code>of_<wbr>valid</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-Core-SaveCheck/index.html#proved-IdeilProofs___Core___SaveCheck"><code>IdeilProofs.<wbr>Core.<wbr>SaveCheck</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>A save never writes over a file it has not seen</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-Core-SaveCheck/index.html#IdeilProofs___Core___SaveCheck___decide_writes_iff"><code>decide_<wbr>writes_<wbr>iff</code></a></li>
+<li><a href="IdeilProofs-Core-SaveCheck/index.html#IdeilProofs___Core___SaveCheck___decide_create_iff"><code>decide_<wbr>create_<wbr>iff</code></a></li>
+<li><a href="IdeilProofs-Core-SaveCheck/index.html#IdeilProofs___Core___SaveCheck___decide_replace"><code>decide_<wbr>replace</code></a></li>
+<li><a href="IdeilProofs-Core-SaveCheck/index.html#IdeilProofs___Core___SaveCheck___decide_absent_file"><code>decide_<wbr>absent_<wbr>file</code></a></li>
+<li><a href="IdeilProofs-Core-SaveCheck/index.html#IdeilProofs___Core___SaveCheck___decide_other"><code>decide_<wbr>other</code></a></li>
+<li><a href="IdeilProofs-Core-SaveCheck/index.html#IdeilProofs___Core___SaveCheck___decide_ofFound"><code>decide_<wbr>ofFound</code></a></li>
+<li><a href="IdeilProofs-Core-SaveCheck/index.html#IdeilProofs___Core___SaveCheck___disk_keep_file"><code>disk_<wbr>keep_<wbr>file</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-Core-SavedTab/index.html#proved-IdeilProofs___Core___SavedTab"><code>IdeilProofs.<wbr>Core.<wbr>SavedTab</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The tab&#x27;s modification state and the last publication</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-Core-SavedTab/index.html#IdeilProofs___Core___SavedTab___absent"><code>absent</code></a></li>
+<li><a href="IdeilProofs-Core-SavedTab/index.html#IdeilProofs___Core___SavedTab___savedText"><code>savedText</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-Core-Separators/index.html#proved-IdeilProofs___Core___Separators"><code>IdeilProofs.<wbr>Core.<wbr>Separators</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Changes to physical line ends</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-Core-Separators/index.html#IdeilProofs___Core___Separators___length_values"><code>length_<wbr>values</code></a></li>
+<li><a href="IdeilProofs-Core-Separators/index.html#IdeilProofs___Core___Separators___append_values"><code>append_<wbr>values</code></a></li>
+<li><a href="IdeilProofs-Core-Separators/index.html#IdeilProofs___Core___Separators___slice_values"><code>slice_<wbr>values</code></a></li>
+<li><a href="IdeilProofs-Core-Separators/index.html#IdeilProofs___Core___Separators___splice_values"><code>splice_<wbr>values</code></a></li>
+<li><a href="IdeilProofs-Core-Separators/index.html#IdeilProofs___Core___Separators___splice_inverse"><code>splice_<wbr>inverse</code></a></li>
+<li><a href="IdeilProofs-Core-Separators/index.html#IdeilProofs___Core___Separators___transaction"><code>transaction</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-Core-Text/index.html#proved-IdeilProofs___Core___Text"><code>IdeilProofs.<wbr>Core.<wbr>Text</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The cut of a line at a column</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-Core-Text/index.html#IdeilProofs___Core___Text___byteSize_ofList"><code>byteSize_<wbr>ofList</code></a></li>
+<li><a href="IdeilProofs-Core-Text/index.html#IdeilProofs___Core___Text___all_one_of_length"><code>all_<wbr>one_<wbr>of_<wbr>length</code></a></li>
+<li><a href="IdeilProofs-Core-Text/index.html#IdeilProofs___Core___Text___go____ascii"><code>go₂_<wbr>ascii</code></a></li>
+<li><a href="IdeilProofs-Core-Text/index.html#IdeilProofs___Core___Text___go____ascii-next"><code>go₁_<wbr>ascii</code></a></li>
+<li><a href="IdeilProofs-Core-Text/index.html#IdeilProofs___Core___Text___ascii_of"><code>ascii_<wbr>of</code></a></li>
+<li><a href="IdeilProofs-Core-Text/index.html#IdeilProofs___Core___Text___extract_prefix"><code>extract_<wbr>prefix</code></a></li>
+<li><a href="IdeilProofs-Core-Text/index.html#IdeilProofs___Core___Text___extract_suffix"><code>extract_<wbr>suffix</code></a></li>
+<li><a href="IdeilProofs-Core-Text/index.html#IdeilProofs___Core___Text___posOfColWith_none_splits"><code>posOfColWith_<wbr>none_<wbr>splits</code></a></li>
+<li><a href="IdeilProofs-Core-Text/index.html#IdeilProofs___Core___Text___posOfCol_hint"><code>posOfCol_<wbr>hint</code></a></li>
+<li><a href="IdeilProofs-Core-Text/index.html#IdeilProofs___Core___Text___posOfCol_splits"><code>posOfCol_<wbr>splits</code></a></li>
+<li><a href="IdeilProofs-Core-Text/index.html#IdeilProofs___Core___Text___posOfCol_eq"><code>posOfCol_<wbr>eq</code></a></li>
+<li><a href="IdeilProofs-Core-Text/index.html#IdeilProofs___Core___Text___window_hint"><code>window_<wbr>hint</code></a></li>
+<li><a href="IdeilProofs-Core-Text/index.html#IdeilProofs___Core___Text___window_eq_of_not_ascii"><code>window_<wbr>eq_<wbr>of_<wbr>not_<wbr>ascii</code></a></li>
+<li><a href="IdeilProofs-Core-Text/index.html#IdeilProofs___Core___Text___splitAtCol_eq"><code>splitAtCol_<wbr>eq</code></a></li>
+<li><a href="IdeilProofs-Core-Text/index.html#IdeilProofs___Core___Text___takeCol_eq"><code>takeCol_<wbr>eq</code></a></li>
+<li><a href="IdeilProofs-Core-Text/index.html#IdeilProofs___Core___Text___dropCol_eq"><code>dropCol_<wbr>eq</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-Core-Undo/index.html#proved-IdeilProofs___Core___Undo"><code>IdeilProofs.<wbr>Core.<wbr>Undo</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The undo history</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-Core-Undo/index.html#IdeilProofs___Core___Undo___extract_three"><code>extract_<wbr>three</code></a></li>
+<li><a href="IdeilProofs-Core-Undo/index.html#IdeilProofs___Core___Undo___apply_eq"><code>apply_<wbr>eq</code></a></li>
+<li><a href="IdeilProofs-Core-Undo/index.html#IdeilProofs___Core___Undo___apply_inverse"><code>apply_<wbr>inverse</code></a></li>
+<li><a href="IdeilProofs-Core-Undo/index.html#IdeilProofs___Core___Undo___apply_back"><code>apply_<wbr>back</code></a></li>
+<li><a href="IdeilProofs-Core-Undo/index.html#IdeilProofs___Core___Undo___apply_congr"><code>apply_<wbr>congr</code></a></li>
+<li><a href="IdeilProofs-Core-Undo/index.html#IdeilProofs___Core___Undo___applyAll_invertAll"><code>applyAll_<wbr>invertAll</code></a></li>
+<li><a href="IdeilProofs-Core-Undo/index.html#IdeilProofs___Core___Undo___restore_reverse"><code>restore_<wbr>reverse</code></a></li>
+<li><a href="IdeilProofs-Core-Undo/index.html#IdeilProofs___Core___Undo___keepWithin_cons"><code>keepWithin_<wbr>cons</code></a></li>
+<li><a href="IdeilProofs-Core-Undo/index.html#IdeilProofs___Core___Undo___keepWithin_go_length_le"><code>keepWithin_<wbr>go_<wbr>length_<wbr>le</code></a></li>
+<li><a href="IdeilProofs-Core-Undo/index.html#IdeilProofs___Core___Undo___keepWithin_share"><code>keepWithin_<wbr>share</code></a></li>
+<li><a href="IdeilProofs-Core-Undo/index.html#IdeilProofs___Core___Undo___keepWithin_length_le"><code>keepWithin_<wbr>length_<wbr>le</code></a></li>
+<li><a href="IdeilProofs-Core-Undo/index.html#IdeilProofs___Core___Undo___keepWithin_prefix"><code>keepWithin_<wbr>prefix</code></a></li>
+<li><a href="IdeilProofs-Core-Undo/index.html#IdeilProofs___Core___Undo___keepWithin_lines"><code>keepWithin_<wbr>lines</code></a></li>
+<li><a href="IdeilProofs-Core-Undo/index.html#IdeilProofs___Core___Undo___undo_record"><code>undo_<wbr>record</code></a></li>
+<li><a href="IdeilProofs-Core-Undo/index.html#IdeilProofs___Core___Undo___undo_recordGrouped"><code>undo_<wbr>recordGrouped</code></a></li>
+<li><a href="IdeilProofs-Core-Undo/index.html#IdeilProofs___Core___Undo___redo_undo"><code>redo_<wbr>undo</code></a></li>
+<li><a href="IdeilProofs-Core-Undo/index.html#IdeilProofs___Core___Undo___undo_redo"><code>undo_<wbr>redo</code></a></li>
+<li><a href="IdeilProofs-Core-Undo/index.html#IdeilProofs___Core___Undo___redo_record"><code>redo_<wbr>record</code></a></li>
+<li><a href="IdeilProofs-Core-Undo/index.html#IdeilProofs___Core___Undo___undo_eq_none_iff"><code>undo_<wbr>eq_<wbr>none_<wbr>iff</code></a></li>
+<li><a href="IdeilProofs-Core-Undo/index.html#IdeilProofs___Core___Undo___bounded_record"><code>bounded_<wbr>record</code></a></li>
+<li><a href="IdeilProofs-Core-Undo/index.html#IdeilProofs___Core___Undo___bounded_recordGrouped"><code>bounded_<wbr>recordGrouped</code></a></li>
+<li><a href="IdeilProofs-Core-Undo/index.html#IdeilProofs___Core___Undo___bounded_undo"><code>bounded_<wbr>undo</code></a></li>
+<li><a href="IdeilProofs-Core-Undo/index.html#IdeilProofs___Core___Undo___bounded_redo"><code>bounded_<wbr>redo</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-Edit-Indent/index.html#proved-IdeilProofs___Edit___Indent"><code>IdeilProofs.<wbr>Edit.<wbr>Indent</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Enter and Backspace in the editor</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-Edit-Indent/index.html#IdeilProofs___Edit___Indent___backspace_def"><code>backspace_<wbr>def</code></a></li>
+<li><a href="IdeilProofs-Edit-Indent/index.html#IdeilProofs___Edit___Indent___sliceOpensBlock_eq"><code>sliceOpensBlock_<wbr>eq</code></a></li>
+<li><a href="IdeilProofs-Edit-Indent/index.html#IdeilProofs___Edit___Indent___opensBlock_def"><code>opensBlock_<wbr>def</code></a></li>
+<li><a href="IdeilProofs-Edit-Indent/index.html#IdeilProofs___Edit___Indent___newlineIndent_def"><code>newlineIndent_<wbr>def</code></a></li>
+<li><a href="IdeilProofs-Edit-Indent/index.html#IdeilProofs___Edit___Indent___insertNewline_def"><code>insertNewline_<wbr>def</code></a></li>
+<li><a href="IdeilProofs-Edit-Indent/index.html#IdeilProofs___Edit___Indent___valid_insertNewline"><code>valid_<wbr>insertNewline</code></a></li>
+<li><a href="IdeilProofs-Edit-Indent/index.html#IdeilProofs___Edit___Indent___lineCount_insertNewline"><code>lineCount_<wbr>insertNewline</code></a></li>
+<li><a href="IdeilProofs-Edit-Indent/index.html#IdeilProofs___Edit___Indent___valid_backspace"><code>valid_<wbr>backspace</code></a></li>
+<li><a href="IdeilProofs-Edit-Indent/index.html#IdeilProofs___Edit___Indent___cur_insertNewline"><code>cur_<wbr>insertNewline</code></a></li>
+<li><a href="IdeilProofs-Edit-Indent/index.html#IdeilProofs___Edit___Indent___insertNewline_eq"><code>insertNewline_<wbr>eq</code></a></li>
+<li><a href="IdeilProofs-Edit-Indent/index.html#IdeilProofs___Edit___Indent___insertNewline_backspace"><code>insertNewline_<wbr>backspace</code></a></li>
+<li><a href="IdeilProofs-Edit-Indent/index.html#IdeilProofs___Edit___Indent___insertChar_backspace"><code>insertChar_<wbr>backspace</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-Gui-Atlas/index.html#proved-IdeilProofs___Gui___Atlas"><code>IdeilProofs.<wbr>Gui.<wbr>Atlas</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The glyph atlas&#x27;s packer</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-Gui-Atlas/index.html#IdeilProofs___Gui___Atlas___place_inside"><code>place_<wbr>inside</code></a></li>
+<li><a href="IdeilProofs-Gui-Atlas/index.html#IdeilProofs___Gui___Atlas___place_pairwise"><code>place_<wbr>pairwise</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-Gui-Caches/index.html#proved-IdeilProofs___Gui___Caches"><code>IdeilProofs.<wbr>Gui.<wbr>Caches</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The generation of the caches&#x27; view</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-Gui-Caches/index.html#IdeilProofs___Gui___Caches___glyphs_view"><code>glyphs_<wbr>view</code></a></li>
+<li><a href="IdeilProofs-Gui-Caches/index.html#IdeilProofs___Gui___Caches___clearAtlas_view"><code>clearAtlas_<wbr>view</code></a></li>
+<li><a href="IdeilProofs-Gui-Caches/index.html#IdeilProofs___Gui___Caches___freeDropped_view"><code>freeDropped_<wbr>view</code></a></li>
+<li><a href="IdeilProofs-Gui-Caches/index.html#IdeilProofs___Gui___Caches___picturePut_view"><code>picturePut_<wbr>view</code></a></li>
+<li><a href="IdeilProofs-Gui-Caches/index.html#IdeilProofs___Gui___Caches___maskPut_view"><code>maskPut_<wbr>view</code></a></li>
+<li><a href="IdeilProofs-Gui-Caches/index.html#IdeilProofs___Gui___Caches___targetPut_view"><code>targetPut_<wbr>view</code></a></li>
+<li><a href="IdeilProofs-Gui-Caches/index.html#IdeilProofs___Gui___Caches___pictureDrop_view"><code>pictureDrop_<wbr>view</code></a></li>
+<li><a href="IdeilProofs-Gui-Caches/index.html#IdeilProofs___Gui___Caches___metricsPut_view"><code>metricsPut_<wbr>view</code></a></li>
+<li><a href="IdeilProofs-Gui-Caches/index.html#IdeilProofs___Gui___Caches___setMono_view"><code>setMono_<wbr>view</code></a></li>
+<li><a href="IdeilProofs-Gui-Caches/index.html#IdeilProofs___Gui___Caches___setIcons_view"><code>setIcons_<wbr>view</code></a></li>
+<li><a href="IdeilProofs-Gui-Caches/index.html#IdeilProofs___Gui___Caches___touch_view"><code>touch_<wbr>view</code></a></li>
+<li><a href="IdeilProofs-Gui-Caches/index.html#IdeilProofs___Gui___Caches___maskNoBytes_view"><code>maskNoBytes_<wbr>view</code></a></li>
+<li><a href="IdeilProofs-Gui-Caches/index.html#IdeilProofs___Gui___Caches___maskHas_view"><code>maskHas_<wbr>view</code></a></li>
+<li><a href="IdeilProofs-Gui-Caches/index.html#IdeilProofs___Gui___Caches___pictureHas_view"><code>pictureHas_<wbr>view</code></a></li>
+<li><a href="IdeilProofs-Gui-Caches/index.html#IdeilProofs___Gui___Caches___touchAll_view"><code>touchAll_<wbr>view</code></a></li>
+<li><a href="IdeilProofs-Gui-Caches/index.html#IdeilProofs___Gui___Caches___run_view"><code>run_<wbr>view</code></a></li>
+<li><a href="IdeilProofs-Gui-Caches/index.html#IdeilProofs___Gui___Caches___runGet_view"><code>runGet_<wbr>view</code></a></li>
+<li><a href="IdeilProofs-Gui-Caches/index.html#IdeilProofs___Gui___Caches___run_touchAll_view"><code>run_<wbr>touchAll_<wbr>view</code></a></li>
+<li><a href="IdeilProofs-Gui-Caches/index.html#IdeilProofs___Gui___Caches___valid_of_change"><code>valid_<wbr>of_<wbr>change</code></a></li>
+<li><a href="IdeilProofs-Gui-Caches/index.html#IdeilProofs___Gui___Caches___valid_of_run"><code>valid_<wbr>of_<wbr>run</code></a></li>
+<li><a href="IdeilProofs-Gui-Caches/index.html#IdeilProofs___Gui___Caches___valid_of_runGet"><code>valid_<wbr>of_<wbr>runGet</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-Gui-Compose/index.html#proved-IdeilProofs___Gui___Compose"><code>IdeilProofs.<wbr>Gui.<wbr>Compose</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The input method&#x27;s messages</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-Gui-Compose/index.html#IdeilProofs___Gui___Compose___decode_marked"><code>decode_<wbr>marked</code></a></li>
+<li><a href="IdeilProofs-Gui-Compose/index.html#IdeilProofs___Gui___Compose___decode_taken"><code>decode_<wbr>taken</code></a></li>
+<li><a href="IdeilProofs-Gui-Compose/index.html#IdeilProofs___Gui___Compose___decode_plain"><code>decode_<wbr>plain</code></a></li>
+<li><a href="IdeilProofs-Gui-Compose/index.html#IdeilProofs___Gui___Compose___decode_replace"><code>decode_<wbr>replace</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-Gui-Keys/index.html#proved-IdeilProofs___Gui___Keys"><code>IdeilProofs.<wbr>Gui.<wbr>Keys</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The packed key words</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-Gui-Keys/index.html#IdeilProofs___Gui___Keys___decode_keyWord"><code>decode_<wbr>keyWord</code></a></li>
+<li><a href="IdeilProofs-Gui-Keys/index.html#IdeilProofs___Gui___Keys___decode_charWord"><code>decode_<wbr>charWord</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-Gui-Lower/index.html#proved-IdeilProofs___Gui___Lower"><code>IdeilProofs.<wbr>Gui.<wbr>Lower</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Device pixels and the clips of a lowered frame</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-Gui-Lower/index.html#IdeilProofs___Gui___Lower___snap_mono"><code>snap_<wbr>mono</code></a></li>
+<li><a href="IdeilProofs-Gui-Lower/index.html#IdeilProofs___Gui___Lower___snap_add"><code>snap_<wbr>add</code></a></li>
+<li><a href="IdeilProofs-Gui-Lower/index.html#IdeilProofs___Gui___Lower___snap_mul"><code>snap_<wbr>mul</code></a></li>
+<li><a href="IdeilProofs-Gui-Lower/index.html#IdeilProofs___Gui___Lower___snapH_mono"><code>snapH_<wbr>mono</code></a></li>
+<li><a href="IdeilProofs-Gui-Lower/index.html#IdeilProofs___Gui___Lower___lowerChrome_balanced"><code>lowerChrome_<wbr>balanced</code></a></li>
+<li><a href="IdeilProofs-Gui-Lower/index.html#IdeilProofs___Gui___Lower___parts_balanced"><code>parts_<wbr>balanced</code></a></li>
+<li><a href="IdeilProofs-Gui-Lower/index.html#IdeilProofs___Gui___Lower___valid_empty"><code>valid_<wbr>empty</code></a></li>
+<li><a href="IdeilProofs-Gui-Lower/index.html#IdeilProofs___Gui___Lower___frame_bytes"><code>frame_<wbr>bytes</code></a></li>
+<li><a href="IdeilProofs-Gui-Lower/index.html#IdeilProofs___Gui___Lower___frame_valid"><code>frame_<wbr>valid</code></a></li>
+<li><a href="IdeilProofs-Gui-Lower/index.html#IdeilProofs___Gui___Lower___valid_of_gen_lt"><code>valid_<wbr>of_<wbr>gen_<wbr>lt</code></a></li>
+<li><a href="IdeilProofs-Gui-Lower/index.html#IdeilProofs___Gui___Lower___push_valid"><code>push_<wbr>valid</code></a></li>
+<li><a href="IdeilProofs-Gui-Lower/index.html#IdeilProofs___Gui___Lower___chromeClear_valid"><code>chromeClear_<wbr>valid</code></a></li>
+<li><a href="IdeilProofs-Gui-Lower/index.html#IdeilProofs___Gui___Lower___deco_valid"><code>deco_<wbr>valid</code></a></li>
+<li><a href="IdeilProofs-Gui-Lower/index.html#IdeilProofs___Gui___Lower___decoClear_valid"><code>decoClear_<wbr>valid</code></a></li>
+<li><a href="IdeilProofs-Gui-Lower/index.html#IdeilProofs___Gui___Lower___setImages_valid"><code>setImages_<wbr>valid</code></a></li>
+<li><a href="IdeilProofs-Gui-Lower/index.html#IdeilProofs___Gui___Lower___valid_of_layers"><code>valid_<wbr>of_<wbr>layers</code></a></li>
+<li><a href="IdeilProofs-Gui-Lower/index.html#IdeilProofs___Gui___Lower___drawn_valid"><code>drawn_<wbr>valid</code></a></li>
+<li><a href="IdeilProofs-Gui-Lower/index.html#IdeilProofs___Gui___Lower___frame_balanced"><code>frame_<wbr>balanced</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-Gui-MaskStore/index.html#proved-IdeilProofs___Gui___MaskStore"><code>IdeilProofs.<wbr>Gui.<wbr>MaskStore</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The texture stores&#x27; caps</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-Gui-MaskStore/index.html#IdeilProofs___Gui___MaskStore___put_bytes_le"><code>put_<wbr>bytes_<wbr>le</code></a></li>
+<li><a href="IdeilProofs-Gui-MaskStore/index.html#IdeilProofs___Gui___MaskStore___put_size_le"><code>put_<wbr>size_<wbr>le</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-Gui-Mouse/index.html#proved-IdeilProofs___Gui___Mouse"><code>IdeilProofs.<wbr>Gui.<wbr>Mouse</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The packed mouse words</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-Gui-Mouse/index.html#IdeilProofs___Gui___Mouse___decode_header"><code>decode_<wbr>header</code></a></li>
+<li><a href="IdeilProofs-Gui-Mouse/index.html#IdeilProofs___Gui___Mouse___decode_pair"><code>decode_<wbr>pair</code></a></li>
+<li><a href="IdeilProofs-Gui-Mouse/index.html#IdeilProofs___Gui___Mouse___takeLeft_left"><code>takeLeft_<wbr>left</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-Gui-Pass3D/index.html#proved-IdeilProofs___Gui___Pass3D"><code>IdeilProofs.<wbr>Gui.<wbr>Pass3D</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The encoding of the commands of the 3D pass</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-Gui-Pass3D/index.html#IdeilProofs___Gui___Pass3D___encode_data"><code>encode_<wbr>data</code></a></li>
+<li><a href="IdeilProofs-Gui-Pass3D/index.html#IdeilProofs___Gui___Pass3D___decode_encode"><code>decode_<wbr>encode</code></a></li>
+<li><a href="IdeilProofs-Gui-Pass3D/index.html#IdeilProofs___Gui___Pass3D___fits_example"><code>fits_<wbr>example</code></a></li>
+<li><a href="IdeilProofs-Gui-Pass3D/index.html#IdeilProofs___Gui___Pass3D___run_draw_done"><code>run_<wbr>draw_<wbr>done</code></a></li>
+<li><a href="IdeilProofs-Gui-Pass3D/index.html#IdeilProofs___Gui___Pass3D___span_le_of_run_draw_done"><code>span_<wbr>le_<wbr>of_<wbr>run_<wbr>draw_<wbr>done</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-Gui-Prim/index.html#proved-IdeilProofs___Gui___Prim"><code>IdeilProofs.<wbr>Gui.<wbr>Prim</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The encoding of the frame&#x27;s primitives</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-Gui-Prim/index.html#IdeilProofs___Gui___Prim___encode_data"><code>encode_<wbr>data</code></a></li>
+<li><a href="IdeilProofs-Gui-Prim/index.html#IdeilProofs___Gui___Prim___decode_encode"><code>decode_<wbr>encode</code></a></li>
+<li><a href="IdeilProofs-Gui-Prim/index.html#IdeilProofs___Gui___Prim___balanced_append"><code>balanced_<wbr>append</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-Project-BlueprintAnchors/index.html#proved-IdeilProofs___Project___BlueprintAnchors"><code>IdeilProofs.<wbr>Project.<wbr>BlueprintAnchors</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Source links of blueprint pages</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-Project-BlueprintAnchors/index.html#IdeilProofs___Project___BlueprintAnchors___sourceRelOk_join"><code>sourceRelOk_<wbr>join</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-Project-Git/index.html#proved-IdeilProofs___Project___Git"><code>IdeilProofs.<wbr>Project.<wbr>Git</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Git calls</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-Project-Git/index.html#IdeilProofs___Project___Git___guardedArgs_fsmonitor"><code>guardedArgs_<wbr>fsmonitor</code></a></li>
+<li><a href="IdeilProofs-Project-Git/index.html#IdeilProofs___Project___Git___guardedArgs_filters"><code>guardedArgs_<wbr>filters</code></a></li>
+<li><a href="IdeilProofs-Project-Git/index.html#IdeilProofs___Project___Git___guardedArgs_textconv"><code>guardedArgs_<wbr>textconv</code></a></li>
+<li><a href="IdeilProofs-Project-Git/index.html#IdeilProofs___Project___Git___guardedArgs_bad_filter"><code>guardedArgs_<wbr>bad_<wbr>filter</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-Project-Ignore/index.html#proved-IdeilProofs___Project___Ignore"><code>IdeilProofs.<wbr>Project.<wbr>Ignore</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Glob matching of <code>.gitignore</code> names</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-Project-Ignore/index.html#IdeilProofs___Project___Ignore___globName_eq_ref"><code>globName_<wbr>eq_<wbr>ref</code></a></li>
+<li><a href="IdeilProofs-Project-Ignore/index.html#IdeilProofs___Project___Ignore___globStart_length"><code>globStart_<wbr>length</code></a></li>
+<li><a href="IdeilProofs-Project-Ignore/index.html#IdeilProofs___Project___Ignore___globStep_length"><code>globStep_<wbr>length</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-Project-OwnSource/index.html#proved-IdeilProofs___Project___OwnSource"><code>IdeilProofs.<wbr>Project.<wbr>OwnSource</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Links into IDEiL&#x27;s own source</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-Project-OwnSource/index.html#IdeilProofs___Project___OwnSource___relOk_join"><code>relOk_<wbr>join</code></a></li>
+<li><a href="IdeilProofs-Project-OwnSource/index.html#IdeilProofs___Project___OwnSource___resolve_within"><code>resolve_<wbr>within</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-Project-Recovery/index.html#proved-IdeilProofs___Project___Recovery"><code>IdeilProofs.<wbr>Project.<wbr>Recovery</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Recovery copy places</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-Project-Recovery/index.html#IdeilProofs___Project___Recovery___fileName_one_component"><code>fileName_<wbr>one_<wbr>component</code></a></li>
+<li><a href="IdeilProofs-Project-Recovery/index.html#IdeilProofs___Project___Recovery___dirFrom_eq_some_iff"><code>dirFrom_<wbr>eq_<wbr>some_<wbr>iff</code></a></li>
+<li><a href="IdeilProofs-Project-Recovery/index.html#IdeilProofs___Project___Recovery___root_some"><code>root_<wbr>some</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-Project-Serve/index.html#proved-IdeilProofs___Project___Serve"><code>IdeilProofs.<wbr>Project.<wbr>Serve</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The static site server</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-Project-Serve/index.html#IdeilProofs___Project___Serve___resolvePath_no_dotdot"><code>resolvePath_<wbr>no_<wbr>dotdot</code></a></li>
+<li><a href="IdeilProofs-Project-Serve/index.html#IdeilProofs___Project___Serve___resolvePath_segments"><code>resolvePath_<wbr>segments</code></a></li>
+<li><a href="IdeilProofs-Project-Serve/index.html#IdeilProofs___Project___Serve___resolvePath_nul"><code>resolvePath_<wbr>nul</code></a></li>
+<li><a href="IdeilProofs-Project-Serve/index.html#IdeilProofs___Project___Serve___respond_reads_inside"><code>respond_<wbr>reads_<wbr>inside</code></a></li>
+<li><a href="IdeilProofs-Project-Serve/index.html#IdeilProofs___Project___Serve___respond_unadmitted"><code>respond_<wbr>unadmitted</code></a></li>
+<li><a href="IdeilProofs-Project-Serve/index.html#IdeilProofs___Project___Serve___stripToken_empty"><code>stripToken_<wbr>empty</code></a></li>
+<li><a href="IdeilProofs-Project-Serve/index.html#IdeilProofs___Project___Serve___encodeSegment_wellEncoded"><code>encodeSegment_<wbr>wellEncoded</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-Project-ThemeFile/index.html#proved-IdeilProofs___Project___ThemeFile"><code>IdeilProofs.<wbr>Project.<wbr>ThemeFile</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Theme names in theme files</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-Project-ThemeFile/index.html#IdeilProofs___Project___ThemeFile___cleanName_no_hostile"><code>cleanName_<wbr>no_<wbr>hostile</code></a></li>
+<li><a href="IdeilProofs-Project-ThemeFile/index.html#IdeilProofs___Project___ThemeFile___cleanName_length_le"><code>cleanName_<wbr>length_<wbr>le</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-Project-Tree/index.html#proved-IdeilProofs___Project___Tree"><code>IdeilProofs.<wbr>Project.<wbr>Tree</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Workspace walks and symbolic links</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-Project-Tree/index.html#IdeilProofs___Project___Tree___walkEntry_descend"><code>walkEntry_<wbr>descend</code></a></li>
+<li><a href="IdeilProofs-Project-Tree/index.html#IdeilProofs___Project___Tree___walkEntry_follow"><code>walkEntry_<wbr>follow</code></a></li>
+<li><a href="IdeilProofs-Project-Tree/index.html#IdeilProofs___Project___Tree___walkEntry_list"><code>walkEntry_<wbr>list</code></a></li>
+<li><a href="IdeilProofs-Project-Tree/index.html#IdeilProofs___Project___Tree___insideReal_iff"><code>insideReal_<wbr>iff</code></a></li>
+<li><a href="IdeilProofs-Project-Tree/index.html#IdeilProofs___Project___Tree___underGit_iff"><code>underGit_<wbr>iff</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-Project-Workspace/index.html#proved-IdeilProofs___Project___Workspace"><code>IdeilProofs.<wbr>Project.<wbr>Workspace</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Toolchain names</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-Project-Workspace/index.html#IdeilProofs___Project___Workspace___toolchainDir_one_component"><code>toolchainDir_<wbr>one_<wbr>component</code></a></li>
+<li><a href="IdeilProofs-Project-Workspace/index.html#IdeilProofs___Project___Workspace___parseToolchain_no_dot"><code>parseToolchain_<wbr>no_<wbr>dot</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-Term-ColorQuery/index.html#proved-IdeilProofs___Term___ColorQuery"><code>IdeilProofs.<wbr>Term.<wbr>ColorQuery</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The color answers of the terminal</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-Term-ColorQuery/index.html#IdeilProofs___Term___ColorQuery___reply_color_bounds"><code>reply_<wbr>color_<wbr>bounds</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-Term-Encode/index.html#proved-IdeilProofs___Term___Encode"><code>IdeilProofs.<wbr>Term.<wbr>Encode</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Text pasted into the terminal</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-Term-Encode/index.html#IdeilProofs___Term___Encode___pasteChar____keep"><code>pasteChar?_<wbr>keep</code></a></li>
+<li><a href="IdeilProofs-Term-Encode/index.html#IdeilProofs___Term___Encode___pasteChar____clean"><code>pasteChar?_<wbr>clean</code></a></li>
+<li><a href="IdeilProofs-Term-Encode/index.html#IdeilProofs___Term___Encode___pasteChar____clean_bracketed"><code>pasteChar?_<wbr>clean_<wbr>bracketed</code></a></li>
+<li><a href="IdeilProofs-Term-Encode/index.html#IdeilProofs___Term___Encode___pasteText_toList"><code>pasteText_<wbr>toList</code></a></li>
+<li><a href="IdeilProofs-Term-Encode/index.html#IdeilProofs___Term___Encode___pasteText_noControl"><code>pasteText_<wbr>noControl</code></a></li>
+<li><a href="IdeilProofs-Term-Encode/index.html#IdeilProofs___Term___Encode___pasteText_clean"><code>pasteText_<wbr>clean</code></a></li>
+<li><a href="IdeilProofs-Term-Encode/index.html#IdeilProofs___Term___Encode___pasteText_bracketed_clean"><code>pasteText_<wbr>bracketed_<wbr>clean</code></a></li>
+<li><a href="IdeilProofs-Term-Encode/index.html#IdeilProofs___Term___Encode___pasteLineEnds_clean"><code>pasteLineEnds_<wbr>clean</code></a></li>
+<li><a href="IdeilProofs-Term-Encode/index.html#IdeilProofs___Term___Encode___paste_bracketed"><code>paste_<wbr>bracketed</code></a></li>
+<li><a href="IdeilProofs-Term-Encode/index.html#IdeilProofs___Term___Encode___paste_plain"><code>paste_<wbr>plain</code></a></li>
+<li><a href="IdeilProofs-Term-Encode/index.html#IdeilProofs___Term___Encode___pasteLineEnds_pasteText_clean"><code>pasteLineEnds_<wbr>pasteText_<wbr>clean</code></a></li>
+<li><a href="IdeilProofs-Term-Encode/index.html#IdeilProofs___Term___Encode___key_paste"><code>key_<wbr>paste</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-Term-Screen/index.html#proved-IdeilProofs___Term___Screen"><code>IdeilProofs.<wbr>Term.<wbr>Screen</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Terminal cells and moved chrome</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-Term-Screen/index.html#IdeilProofs___Term___Screen___safeChar_safe"><code>safeChar_<wbr>safe</code></a></li>
+<li><a href="IdeilProofs-Term-Screen/index.html#IdeilProofs___Term___Screen___safeChar_blank"><code>safeChar_<wbr>blank</code></a></li>
+<li><a href="IdeilProofs-Term-Screen/index.html#IdeilProofs___Term___Screen___translate_zero"><code>translate_<wbr>zero</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-UI-BackupText/index.html#proved-IdeilProofs___UI___BackupText"><code>IdeilProofs.<wbr>UI.<wbr>BackupText</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Reading recovery copies back</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-UI-BackupText/index.html#IdeilProofs___UI___BackupText___decode_valid"><code>decode_<wbr>valid</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-UI-Chrome/index.html#proved-IdeilProofs___UI___Chrome"><code>IdeilProofs.<wbr>UI.<wbr>Chrome</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The double tick beside a declaration</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-UI-Chrome/index.html#IdeilProofs___UI___Chrome___declMark_proved"><code>declMark_<wbr>proved</code></a></li>
+<li><a href="IdeilProofs-UI-Chrome/index.html#IdeilProofs___UI___Chrome___Separate___recoveryVerified_requires_acceptance"><code>Separate.<wbr>recoveryVerified_<wbr>requires_<wbr>acceptance</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-UI-Composition/index.html#proved-IdeilProofs___UI___Composition"><code>IdeilProofs.<wbr>UI.<wbr>Composition</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>What the native view receives for the input method</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-UI-Composition/index.html#IdeilProofs___UI___Composition___push____none_due"><code>push?_<wbr>none_<wbr>due</code></a></li>
+<li><a href="IdeilProofs-UI-Composition/index.html#IdeilProofs___UI___Composition___push____unchanged"><code>push?_<wbr>unchanged</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-UI-Library/index.html#proved-IdeilProofs___UI___Library"><code>IdeilProofs.<wbr>UI.<wbr>Library</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The Library page</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-UI-Library/index.html#IdeilProofs___UI___Library___actions_get_only"><code>actions_<wbr>get_<wbr>only</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-UI-QuitRule/index.html#proved-IdeilProofs___UI___QuitRule"><code>IdeilProofs.<wbr>UI.<wbr>QuitRule</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The quit rule</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-UI-QuitRule/index.html#IdeilProofs___UI___QuitRule___has_ofItems"><code>has_<wbr>ofItems</code></a></li>
+<li><a href="IdeilProofs-UI-QuitRule/index.html#IdeilProofs___UI___QuitRule___has_union"><code>has_<wbr>union</code></a></li>
+<li><a href="IdeilProofs-UI-QuitRule/index.html#IdeilProofs___UI___QuitRule___mem_mustName"><code>mem_<wbr>mustName</code></a></li>
+<li><a href="IdeilProofs-UI-QuitRule/index.html#IdeilProofs___UI___QuitRule___mem_removes"><code>mem_<wbr>removes</code></a></li>
+<li><a href="IdeilProofs-UI-QuitRule/index.html#IdeilProofs___UI___QuitRule___mem_keeps"><code>mem_<wbr>keeps</code></a></li>
+<li><a href="IdeilProofs-UI-QuitRule/index.html#IdeilProofs___UI___QuitRule___not_mem_keeps_of_mem_removes"><code>not_<wbr>mem_<wbr>keeps_<wbr>of_<wbr>mem_<wbr>removes</code></a></li>
+<li><a href="IdeilProofs-UI-QuitRule/index.html#IdeilProofs___UI___QuitRule___named_or_kept"><code>named_<wbr>or_<wbr>kept</code></a></li>
+<li><a href="IdeilProofs-UI-QuitRule/index.html#IdeilProofs___UI___QuitRule___listed_perm"><code>listed_<wbr>perm</code></a></li>
+<li><a href="IdeilProofs-UI-QuitRule/index.html#IdeilProofs___UI___QuitRule___listed_input_first"><code>listed_<wbr>input_<wbr>first</code></a></li>
+<li><a href="IdeilProofs-UI-QuitRule/index.html#IdeilProofs___UI___QuitRule___quitNamedNow_has"><code>quitNamedNow_<wbr>has</code></a></li>
+<li><a href="IdeilProofs-UI-QuitRule/index.html#IdeilProofs___UI___QuitRule___uncopiedQuit_has"><code>uncopiedQuit_<wbr>has</code></a></li>
+<li><a href="IdeilProofs-UI-QuitRule/index.html#IdeilProofs___UI___QuitRule___quitDialog_of_tab"><code>quitDialog_<wbr>of_<wbr>tab</code></a></li>
+<li><a href="IdeilProofs-UI-QuitRule/index.html#IdeilProofs___UI___QuitRule___quitDialog_inputOnly"><code>quitDialog_<wbr>inputOnly</code></a></li>
+<li><a href="IdeilProofs-UI-QuitRule/index.html#IdeilProofs___UI___QuitRule___quitCommand_record_dialog"><code>quitCommand_<wbr>record_<wbr>dialog</code></a></li>
+<li><a href="IdeilProofs-UI-QuitRule/index.html#IdeilProofs___UI___QuitRule___composingEntries_mustName"><code>composingEntries_<wbr>mustName</code></a></li>
+<li><a href="IdeilProofs-UI-QuitRule/index.html#IdeilProofs___UI___QuitRule___composingEntries_current"><code>composingEntries_<wbr>current</code></a></li>
+<li><a href="IdeilProofs-UI-QuitRule/index.html#IdeilProofs___UI___QuitRule___rowsApart_spec"><code>rowsApart_<wbr>spec</code></a></li>
+<li><a href="IdeilProofs-UI-QuitRule/index.html#IdeilProofs___UI___QuitRule___fitRows_apart"><code>fitRows_<wbr>apart</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-UI-RowScroll/index.html#proved-IdeilProofs___UI___RowScroll"><code>IdeilProofs.<wbr>UI.<wbr>RowScroll</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Scroll positions over rows</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-UI-RowScroll/index.html#IdeilProofs___UI___RowScroll___ofPos_sub_lt"><code>ofPos_<wbr>sub_<wbr>lt</code></a></li>
+<li><a href="IdeilProofs-UI-RowScroll/index.html#IdeilProofs___UI___RowScroll___pos_ofPos"><code>pos_<wbr>ofPos</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-UI-RunBlueprintFresh/index.html#proved-IdeilProofs___UI___RunBlueprintFresh"><code>IdeilProofs.<wbr>UI.<wbr>RunBlueprintFresh</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The script string escaper</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-UI-RunBlueprintFresh/index.html#IdeilProofs___UI___RunBlueprintFresh___jsStr_reads_back"><code>jsStr_<wbr>reads_<wbr>back</code></a></li>
+<li><a href="IdeilProofs-UI-RunBlueprintFresh/index.html#IdeilProofs___UI___RunBlueprintFresh___jsStr_no_break"><code>jsStr_<wbr>no_<wbr>break</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-UI-SmoothScroll/index.html#proved-IdeilProofs___UI___SmoothScroll"><code>IdeilProofs.<wbr>UI.<wbr>SmoothScroll</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The ease of smooth scroll</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-UI-SmoothScroll/index.html#IdeilProofs___UI___SmoothScroll___pos_done"><code>pos_<wbr>done</code></a></li>
+<li><a href="IdeilProofs-UI-SmoothScroll/index.html#IdeilProofs___UI___SmoothScroll___pos_start"><code>pos_<wbr>start</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-UI-ThemeRecipe/index.html#proved-IdeilProofs___UI___ThemeRecipe"><code>IdeilProofs.<wbr>UI.<wbr>ThemeRecipe</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The Fix command of the theme designer</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-UI-ThemeRecipe/index.html#IdeilProofs___UI___ThemeRecipe___setInk_rest"><code>setInk_<wbr>rest</code></a></li>
+<li><a href="IdeilProofs-UI-ThemeRecipe/index.html#IdeilProofs___UI___ThemeRecipe___setInk_override_self"><code>setInk_<wbr>override_<wbr>self</code></a></li>
+<li><a href="IdeilProofs-UI-ThemeRecipe/index.html#IdeilProofs___UI___ThemeRecipe___setInk_override_of_ne"><code>setInk_<wbr>override_<wbr>of_<wbr>ne</code></a></li>
+<li><a href="IdeilProofs-UI-ThemeRecipe/index.html#IdeilProofs___UI___ThemeRecipe___fixOn_pinned"><code>fixOn_<wbr>pinned</code></a></li>
+<li><a href="IdeilProofs-UI-ThemeRecipe/index.html#IdeilProofs___UI___ThemeRecipe___fixOn_fixed"><code>fixOn_<wbr>fixed</code></a></li>
+<li><a href="IdeilProofs-UI-ThemeRecipe/index.html#IdeilProofs___UI___ThemeRecipe___fixOn_keeps_pins"><code>fixOn_<wbr>keeps_<wbr>pins</code></a></li>
+<li><a href="IdeilProofs-UI-ThemeRecipe/index.html#IdeilProofs___UI___ThemeRecipe___fixJointOn_pinned"><code>fixJointOn_<wbr>pinned</code></a></li>
+<li><a href="IdeilProofs-UI-ThemeRecipe/index.html#IdeilProofs___UI___ThemeRecipe___fixJointOn_fixed"><code>fixJointOn_<wbr>fixed</code></a></li>
+<li><a href="IdeilProofs-UI-ThemeRecipe/index.html#IdeilProofs___UI___ThemeRecipe___fixJointOn_keeps_pins"><code>fixJointOn_<wbr>keeps_<wbr>pins</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-UI-ThemeRules/index.html#proved-IdeilProofs___UI___ThemeRules"><code>IdeilProofs.<wbr>UI.<wbr>ThemeRules</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Theme modes and mode-dependent rules</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-UI-ThemeRules/index.html#IdeilProofs___UI___ThemeRules___other_other"><code>other_<wbr>other</code></a></li>
+<li><a href="IdeilProofs-UI-ThemeRules/index.html#IdeilProofs___UI___ThemeRules___inMode_ne_dual"><code>inMode_<wbr>ne_<wbr>dual</code></a></li>
+<li><a href="IdeilProofs-UI-ThemeRules/index.html#IdeilProofs___UI___ThemeRules___inMode_inMode"><code>inMode_<wbr>inMode</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-UI-ThemeSlot/index.html#proved-IdeilProofs___UI___ThemeSlot"><code>IdeilProofs.<wbr>UI.<wbr>ThemeSlot</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The theme slot table</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-UI-ThemeSlot/index.html#IdeilProofs___UI___ThemeSlot___tab_not_virtual"><code>tab_<wbr>not_<wbr>virtual</code></a></li>
+<li><a href="IdeilProofs-UI-ThemeSlot/index.html#IdeilProofs___UI___ThemeSlot___surface_of_usesFg"><code>surface_<wbr>of_<wbr>usesFg</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-UI-TrustPolicy/index.html#proved-IdeilProofs___UI___TrustPolicy"><code>IdeilProofs.<wbr>UI.<wbr>TrustPolicy</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Workspace trust</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-UI-TrustPolicy/index.html#IdeilProofs___UI___TrustPolicy___allowed_restricted_iff"><code>allowed_<wbr>restricted_<wbr>iff</code></a></li>
+<li><a href="IdeilProofs-UI-TrustPolicy/index.html#IdeilProofs___UI___TrustPolicy___runsFolderCode_iff"><code>runsFolderCode_<wbr>iff</code></a></li>
+<li><a href="IdeilProofs-UI-TrustPolicy/index.html#IdeilProofs___UI___TrustPolicy___allowed_restricted_serveSite"><code>allowed_<wbr>restricted_<wbr>serveSite</code></a></li>
+<li><a href="IdeilProofs-UI-TrustPolicy/index.html#IdeilProofs___UI___TrustPolicy___permits_unchecked"><code>permits_<wbr>unchecked</code></a></li>
+<li><a href="IdeilProofs-UI-TrustPolicy/index.html#IdeilProofs___UI___TrustPolicy___coversOne_iff"><code>coversOne_<wbr>iff</code></a></li>
+<li><a href="IdeilProofs-UI-TrustPolicy/index.html#IdeilProofs___UI___TrustPolicy___decide_store"><code>decide_<wbr>store</code></a></li>
+<li><a href="IdeilProofs-UI-TrustPolicy/index.html#IdeilProofs___UI___TrustPolicy___remembers_iff"><code>remembers_<wbr>iff</code></a></li>
+<li><a href="IdeilProofs-UI-TrustPolicy/index.html#IdeilProofs___UI___TrustPolicy___mode_off_iff"><code>mode_<wbr>off_<wbr>iff</code></a></li>
+<li><a href="IdeilProofs-UI-TrustPolicy/index.html#IdeilProofs___UI___TrustPolicy___mode_product_ne_off"><code>mode_<wbr>product_<wbr>ne_<wbr>off</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-UI-WebPolicy/index.html#proved-IdeilProofs___UI___WebPolicy"><code>IdeilProofs.<wbr>UI.<wbr>WebPolicy</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The gate of the web tabs</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-UI-WebPolicy/index.html#IdeilProofs___UI___WebPolicy___admit_allow_recent"><code>admit_<wbr>allow_<wbr>recent</code></a></li>
+<li><a href="IdeilProofs-UI-WebPolicy/index.html#IdeilProofs___UI___WebPolicy___admit_uses_press"><code>admit_<wbr>uses_<wbr>press</code></a></li>
+<li><a href="IdeilProofs-UI-WebPolicy/index.html#IdeilProofs___UI___WebPolicy___bounded_empty"><code>bounded_<wbr>empty</code></a></li>
+<li><a href="IdeilProofs-UI-WebPolicy/index.html#IdeilProofs___UI___WebPolicy___bounded_press"><code>bounded_<wbr>press</code></a></li>
+<li><a href="IdeilProofs-UI-WebPolicy/index.html#IdeilProofs___UI___WebPolicy___admit_opens_bounded"><code>admit_<wbr>opens_<wbr>bounded</code></a></li>
+<li><a href="IdeilProofs-UI-WebPolicy/index.html#IdeilProofs___UI___WebPolicy___allows_scratch_book"><code>allows_<wbr>scratch_<wbr>book</code></a></li>
+<li><a href="IdeilProofs-UI-WebPolicy/index.html#IdeilProofs___UI___WebPolicy___allows_elsewhere"><code>allows_<wbr>elsewhere</code></a></li>
+<li><a href="IdeilProofs-UI-WebPolicy/index.html#IdeilProofs___UI___WebPolicy___under____eq_some"><code>under?_<wbr>eq_<wbr>some</code></a></li>
+<li><a href="IdeilProofs-UI-WebPolicy/index.html#IdeilProofs___UI___WebPolicy___of_book"><code>of_<wbr>book</code></a></li>
+<li><a href="IdeilProofs-UI-WebPolicy/index.html#IdeilProofs___UI___WebPolicy___decodePart_safe"><code>decodePart_<wbr>safe</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-UI-Wheel/index.html#proved-IdeilProofs___UI___Wheel"><code>IdeilProofs.<wbr>UI.<wbr>Wheel</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The distance of the wheel</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-UI-Wheel/index.html#IdeilProofs___UI___Wheel___advance_total"><code>advance_<wbr>total</code></a></li>
+<li><a href="IdeilProofs-UI-Wheel/index.html#IdeilProofs___UI___Wheel___advance_remainder_lt"><code>advance_<wbr>remainder_<wbr>lt</code></a></li>
+<li><a href="IdeilProofs-UI-Wheel/index.html#IdeilProofs___UI___Wheel___take_total"><code>take_<wbr>total</code></a></li>
+<li><a href="IdeilProofs-UI-Wheel/index.html#IdeilProofs___UI___Wheel___wheelRun_total"><code>wheelRun_<wbr>total</code></a></li>
+<li><a href="IdeilProofs-UI-Wheel/index.html#IdeilProofs___UI___Wheel___distance_notch"><code>distance_<wbr>notch</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-Gui-Ndof-Bits/index.html#proved-IdeilProofs___Gui___Ndof___Bits"><code>IdeilProofs.<wbr>Gui.<wbr>Ndof.<wbr>Bits</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Signed and unsigned controller fields</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-Gui-Ndof-Bits/index.html#IdeilProofs___Gui___Ndof___Bits___round_trip"><code>round_<wbr>trip</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-UI-EngineBridge-Kernel/index.html#proved-IdeilProofs___UI___EngineBridge___Kernel"><code>IdeilProofs.<wbr>UI.<wbr>EngineBridge.<wbr>Kernel</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The saved file&#x27;s re-check: when it starts</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-UI-EngineBridge-Kernel/index.html#IdeilProofs___UI___EngineBridge___Kernel___recheckStep_check_iff"><code>recheckStep_<wbr>check_<wbr>iff</code></a></li>
+<li><a href="IdeilProofs-UI-EngineBridge-Kernel/index.html#IdeilProofs___UI___EngineBridge___Kernel___recheckStep_supersede_iff"><code>recheckStep_<wbr>supersede_<wbr>iff</code></a></li>
+<li><a href="IdeilProofs-UI-EngineBridge-Kernel/index.html#IdeilProofs___UI___EngineBridge___Kernel___recheckStep_unsaved"><code>recheckStep_<wbr>unsaved</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-UI-Layout-Cells/index.html#proved-IdeilProofs___UI___Layout___Cells"><code>IdeilProofs.<wbr>UI.<wbr>Layout.<wbr>Cells</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The split of the editor in cells</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-UI-Layout-Cells/index.html#IdeilProofs___UI___Layout___Cells___place_split_columns"><code>place_<wbr>split_<wbr>columns</code></a></li>
+<li><a href="IdeilProofs-UI-Layout-Cells/index.html#IdeilProofs___UI___Layout___Cells___place_split_gutter"><code>place_<wbr>split_<wbr>gutter</code></a></li>
+<li><a href="IdeilProofs-UI-Layout-Cells/index.html#IdeilProofs___UI___Layout___Cells___place_split_text_disjoint"><code>place_<wbr>split_<wbr>text_<wbr>disjoint</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-UI-Layout-Rect/index.html#proved-IdeilProofs___UI___Layout___Rect"><code>IdeilProofs.<wbr>UI.<wbr>Layout.<wbr>Rect</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Rectangles</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-UI-Layout-Rect/index.html#IdeilProofs___UI___Layout___Rect___contains_iff"><code>contains_<wbr>iff</code></a></li>
+<li><a href="IdeilProofs-UI-Layout-Rect/index.html#IdeilProofs___UI___Layout___Rect___contains_of_isEmpty"><code>contains_<wbr>of_<wbr>isEmpty</code></a></li>
+<li><a href="IdeilProofs-UI-Layout-Rect/index.html#IdeilProofs___UI___Layout___Rect___pxContains_iff"><code>pxContains_<wbr>iff</code></a></li>
+<li><a href="IdeilProofs-UI-Layout-Rect/index.html#IdeilProofs___UI___Layout___Rect___pxContains_of_isEmpty"><code>pxContains_<wbr>of_<wbr>isEmpty</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-UI-Layout-SplitView/index.html#proved-IdeilProofs___UI___Layout___SplitView"><code>IdeilProofs.<wbr>UI.<wbr>Layout.<wbr>SplitView</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The split view</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-UI-Layout-SplitView/index.html#IdeilProofs___UI___Layout___SplitView___clampSize_mem"><code>clampSize_<wbr>mem</code></a></li>
+<li><a href="IdeilProofs-UI-Layout-SplitView/index.html#IdeilProofs___UI___Layout___SplitView___layout_inLimits"><code>layout_<wbr>inLimits</code></a></li>
+<li><a href="IdeilProofs-UI-Layout-SplitView/index.html#IdeilProofs___UI___Layout___SplitView___layout_contentSize"><code>layout_<wbr>contentSize</code></a></li>
+<li><a href="IdeilProofs-UI-Layout-SplitView/index.html#IdeilProofs___UI___Layout___SplitView___layout_layout_proportional"><code>layout_<wbr>layout_<wbr>proportional</code></a></li>
+<li><a href="IdeilProofs-UI-Layout-SplitView/index.html#IdeilProofs___UI___Layout___SplitView___laidOut_inLimits"><code>laidOut_<wbr>inLimits</code></a></li>
+<li><a href="IdeilProofs-UI-Layout-SplitView/index.html#IdeilProofs___UI___Layout___SplitView___laidOut_contentSize"><code>laidOut_<wbr>contentSize</code></a></li>
+<li><a href="IdeilProofs-UI-Layout-SplitView/index.html#IdeilProofs___UI___Layout___SplitView___proportionalOf_proportioned"><code>proportionalOf_<wbr>proportioned</code></a></li>
+<li><a href="IdeilProofs-UI-Layout-SplitView/index.html#IdeilProofs___UI___Layout___SplitView___groups_inLimits"><code>groups_<wbr>inLimits</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-UI-State-Layout/index.html#proved-IdeilProofs___UI___State___Layout"><code>IdeilProofs.<wbr>UI.<wbr>State.<wbr>Layout</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The scroll position of the editor</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-UI-State-Layout/index.html#IdeilProofs___UI___State___Layout___scrollByPt_normal"><code>scrollByPt_<wbr>normal</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-UI-State-TabCheck/index.html#proved-IdeilProofs___UI___State___TabCheck"><code>IdeilProofs.<wbr>UI.<wbr>State.<wbr>TabCheck</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The double tick of a tab</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-UI-State-TabCheck/index.html#IdeilProofs___UI___State___TabCheck___notFollowed_engine"><code>notFollowed_<wbr>engine</code></a></li>
+<li><a href="IdeilProofs-UI-State-TabCheck/index.html#IdeilProofs___UI___State___TabCheck___follows_of_ready"><code>follows_<wbr>of_<wbr>ready</code></a></li>
+<li><a href="IdeilProofs-UI-State-TabCheck/index.html#IdeilProofs___UI___State___TabCheck___engine_of_finishedAt"><code>engine_<wbr>of_<wbr>finishedAt</code></a></li>
+<li><a href="IdeilProofs-UI-State-TabCheck/index.html#IdeilProofs___UI___State___TabCheck___tabCheck____passed"><code>tabCheck?_<wbr>passed</code></a></li>
+</ul>
+<h2><a href="IdeilProofs-UI-View-StatusBar/index.html#proved-IdeilProofs___UI___View___StatusBar"><code>IdeilProofs.<wbr>UI.<wbr>View.<wbr>StatusBar</code></a></h2>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The tick of the status bar&#x27;s check item</p></div>
+<ul class="thms">
+<li><a href="IdeilProofs-UI-View-StatusBar/index.html#IdeilProofs___UI___View___StatusBar___checkForm_asIs_tick"><code>checkForm_<wbr>asIs_<wbr>tick</code></a></li>
+<li><a href="IdeilProofs-UI-View-StatusBar/index.html#IdeilProofs___UI___View___StatusBar___checkForm_asIs_partlyJudged"><code>checkForm_<wbr>asIs_<wbr>partlyJudged</code></a></li>
+</ul>
+</main><footer>IDEiL 0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25) (site, tree 4fce7bd7f815571a136889cabc8fec7a584499a2)</footer></body></html>

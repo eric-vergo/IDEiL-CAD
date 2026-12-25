@@ -1,0 +1,91 @@
+/* Released under Apache 2.0 license as described in the file LICENSE.
+   Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic) */
+/* The stylesheet of a figure's page (`pageCss`). */
+.pilean-figure-page { max-width: 100%; overflow-wrap: anywhere; }
+.pilean-figure-page-anchor, .pilean-figure-page-anchor:target {
+  position: absolute; width: 0; height: 0; overflow: hidden; scroll-margin-top: 12rem;
+  margin: 0 !important; padding: 0 !important; border: 0 !important; outline: none !important;
+  background: none !important; box-shadow: none !important; animation: none !important;
+}
+.pilean-figure-page li, .pilean-figure-page summary {
+  font-family: var(--verso-text-font-family, inherit); line-height: 1.45;
+}
+.pilean-page-picture { margin: 1rem 0 0.5rem; }
+.pilean-page-h { font-size: 1.15em; margin: 1.6rem 0 0.5rem; }
+.pilean-page-files, .pilean-page-uses, .pilean-page-more-list, .pilean-page-external-list,
+.pilean-page-prov-files {
+  margin: 0.3rem 0; padding-left: 1.2rem;
+}
+.pilean-page-files li, .pilean-page-uses li { margin: 0.15rem 0; }
+.pilean-page-download, .pilean-page-use { display: inline-block; min-height: 24px; }
+.pilean-page-number { font-weight: 600; margin: 1rem 0 0.2rem; }
+.pilean-page-caption-text { margin: 0 0 0.6rem; max-width: 44rem; }
+.pilean-page-standing { border-left: 3px solid var(--pilean-rule); padding-left: 0.9rem; }
+.pilean-page-standing.pilean-standing-partial,
+.pilean-page-standing.pilean-standing-conditional { border-left-style: dashed; }
+.pilean-standing-partial .pilean-standing-words,
+.pilean-standing-conditional .pilean-standing-words,
+.pilean-source-partial, .pilean-source-conditional, .pilean-source-unchecked {
+  font-style: italic;
+}
+.pilean-standing-words, .pilean-standing-trusted { font-weight: 600; }
+.pilean-standing-lead { font-weight: 600; }
+.pilean-establish-steps { max-width: 44rem; padding-left: 1.2rem; }
+.pilean-standing-scope, .pilean-page-note, .pilean-page-via, .pilean-page-axioms,
+.pilean-page-cut { color: var(--pilean-muted); font-size: 0.92em; max-width: 44rem; }
+.pilean-page-decl { margin: 0.9rem 0 1.2rem; min-width: 0; }
+.pilean-page-decl-title { font-size: 1em; margin: 0 0 0.35rem; font-weight: 600; }
+.pilean-page-decl-title .pilean-repo-link, .pilean-page-decl-title .pilean-place {
+  font-weight: normal; font-size: 0.88em; color: var(--pilean-muted);
+}
+.pilean-page-kind {
+  font-size: 0.78em; letter-spacing: 0.04em; text-transform: uppercase;
+  color: var(--pilean-faint); font-weight: normal;
+}
+.pilean-page-code, .pilean-page-plain {
+  max-width: 100%; overflow-x: auto; border: 1px solid var(--pilean-rule);
+  border-radius: 6px; background: var(--pilean-surface); padding: 0.6rem 0.8rem; margin: 0;
+}
+.pilean-page-code pre, .pilean-page-code .hl.lean.block { margin: 0; white-space: pre; }
+.pilean-page-plain code { white-space: pre; }
+.pilean-page-module { color: var(--pilean-faint); font-size: 0.88em; }
+.pilean-page-more summary { cursor: pointer; min-height: 24px; }
+.pilean-page-code-fold > summary {
+  cursor: pointer; min-height: 24px; padding: 0.2rem 0; font-weight: 600;
+}
+.pilean-figure-page summary:focus-visible {
+  outline: 3px solid var(--pilean-focus, #2563eb); outline-offset: 2px; border-radius: 3px;
+}
+.pilean-page-facts {
+  display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.2rem 0.9rem;
+  margin: 0.4rem 0; font-size: 0.9em;
+}
+.pilean-page-facts dt { color: var(--pilean-faint); }
+.pilean-page-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.pilean-page-facts code { overflow-wrap: anywhere; word-break: break-all; }
+.pilean-page-prov-file { margin: 0.6rem 0; }
+@media (max-width: 600px) {
+  .pilean-page-facts { grid-template-columns: minmax(0, 1fr); }
+  .pilean-page-facts dd { margin-bottom: 0.3rem; }
+}
+.pilean-motion-words { max-width: 44rem; }
+.pilean-motion-unchecked { border-left: 3px solid var(--pilean-rule); padding-left: 0.6rem; }
+.pilean-motion-steps-wrap { max-width: 100%; overflow-x: auto; margin: 0.5rem 0 1rem; }
+.pilean-motion-steps { border-collapse: collapse; font-size: 0.92em; }
+.pilean-motion-steps caption {
+  caption-side: top; text-align: left; color: var(--pilean-muted); padding-bottom: 0.3rem;
+}
+.pilean-motion-steps th, .pilean-motion-steps td {
+  border-bottom: 1px solid var(--pilean-rule); padding: 0.3rem 0.7rem 0.3rem 0;
+  text-align: left; vertical-align: top;
+}
+.pilean-motion-steps tbody th { font-weight: normal; white-space: nowrap; }
+.pilean-motion-moves { margin: 0; padding-left: 1rem; }
+.pilean-motion-crossfade { font-style: italic; }
+.pilean-motion-panel { font-weight: 600; }
+.pilean-page-motion-keys {
+  list-style: none; margin: 0.5rem 0 1rem; padding: 0; display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(var(--pilean-still-col), 100%), 1fr));
+  gap: 0.75rem; align-items: start;
+}
+.pilean-page-motion-key { margin: 0; min-width: 0; text-align: center; }

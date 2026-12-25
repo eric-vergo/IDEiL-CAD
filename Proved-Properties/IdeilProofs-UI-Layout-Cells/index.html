@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proved Properties: IdeilProofs.UI.Layout.Cells</title>
+<link rel="stylesheet" href="../chapter.css"></head><body><main>
+<p class="nav"><a href="../../index.html">The IDEiL Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
+<h1 id="proved-IdeilProofs___UI___Layout___Cells">Module <code>IdeilProofs.<wbr>UI.<wbr>Layout.<wbr>Cells</code></h1>
+<p class="src">source <code>proofs/<wbr>IdeilProofs/<wbr>UI/<wbr>Layout/<wbr>Cells.<wbr>lean</code></p>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><strong>The split of the editor in cells</strong></p><p>These are properties of <code>Ideil.<wbr>UI.<wbr>Layout.<wbr>place</code>. This function places each rectangle of the grid of the terminal after the pane sizes are decided. The properties are for the editor split into two groups:</p>
+<ul><li>The left group, the border column and the right group tile the columns of the editor from left to right. No column is shared.</li><li>In each group, the gutter and the text area tile the columns of the group, when the gutter fits in the group.</li><li>No cell is in the text areas of the two groups. No cell of the text area <code>text</code> is on the border.</li></ul>
+<p>The sizes that <code>place</code> gets are hypotheses. The width <code>rw</code> of the right group (from <code>cellGroups</code>) is at least the border column and at most the width of the editor.</p>
+<p><strong>Main statements</strong></p>
+<ul><li><code>IdeilProofs.<wbr>UI.<wbr>Layout.<wbr>Cells.<wbr>place_<wbr>split_<wbr>columns</code>: the tab bars of the groups and the border tile the columns of the editor.</li><li><code>IdeilProofs.<wbr>UI.<wbr>Layout.<wbr>Cells.<wbr>place_<wbr>split_<wbr>gutter</code>: in each group, the gutter and the text area tile the group, when the gutter fits.</li><li><code>IdeilProofs.<wbr>UI.<wbr>Layout.<wbr>Cells.<wbr>place_<wbr>split_<wbr>text_<wbr>disjoint</code>: no cell is in the two text areas, and no cell of <code>text</code> is on the border.</li></ul></div>
+<section class="thm" id="IdeilProofs___UI___Layout___Cells___place_split_columns"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>UI.<wbr>Layout.<wbr>Cells.<wbr>place_<wbr>split_<wbr>columns</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.UI.Layout.Cells.place_split_columns
+  (cols rows sideW infoW rw tabH bcH panelH findH gc gc2 : Nat) (ar : Bool) (h1 : 1 ≤ rw)
+  (h2 : rw ≤ cols - sideW - infoW) :
+  have l :=
+    Ideil.UI.Layout.place cols rows sideW infoW (Option.some (rw, ar)) tabH bcH panelH findH gc gc2;
+  have left := if ar = Bool.true then Ideil.UI.Layout.tabBar2 l else Ideil.UI.Layout.tabBar l;
+  have right := if ar = Bool.true then Ideil.UI.Layout.tabBar l else Ideil.UI.Layout.tabBar2 l;
+  Ideil.UI.Rect.x left = sideW ∧
+    Ideil.UI.Rect.x left + Ideil.UI.Rect.w left = Ideil.UI.Rect.x (Ideil.UI.Layout.splitBorder l) ∧
+      Ideil.UI.Rect.w (Ideil.UI.Layout.splitBorder l) = 1 ∧
+        Ideil.UI.Rect.x right = Ideil.UI.Rect.x (Ideil.UI.Layout.splitBorder l) + 1 ∧
+          Ideil.UI.Rect.x right + Ideil.UI.Rect.w right = sideW + (cols - sideW - infoW)</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/Layout/Cells.lean:44</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Take the split editor (<code>split = some (rw, activeRight)</code>), with <code>1 ≤ rw</code> and <code>rw</code> at most the width of the editor. The tab bar of the left group starts at the left edge of the editor (after the side bar). It stops where the one-column border starts. The tab bar of the right group starts after the border, and it stops at the right edge of the editor (before the infoview). The active group is <code>tabBar</code>, and the other group is <code>tabBar2</code>. Thus <code>activeRight</code> sets which one is on the left.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>UI.<wbr>Layout.<wbr>Cells</code>.</p></section>
+<section class="thm" id="IdeilProofs___UI___Layout___Cells___place_split_gutter"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>UI.<wbr>Layout.<wbr>Cells.<wbr>place_<wbr>split_<wbr>gutter</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.UI.Layout.Cells.place_split_gutter
+  (cols rows sideW infoW rw tabH bcH panelH findH gc gc2 : Nat) (ar : Bool) :
+  have l :=
+    Ideil.UI.Layout.place cols rows sideW infoW (Option.some (rw, ar)) tabH bcH panelH findH gc gc2;
+  Ideil.UI.Rect.x (Ideil.UI.Layout.gutter l) = Ideil.UI.Rect.x (Ideil.UI.Layout.tabBar l) ∧
+    Ideil.UI.Rect.x (Ideil.UI.Layout.gutter l) + Ideil.UI.Rect.w (Ideil.UI.Layout.gutter l) =
+        Ideil.UI.Rect.x (Ideil.UI.Layout.text l) ∧
+      (Ideil.UI.Rect.w (Ideil.UI.Layout.gutter l) ≤ Ideil.UI.Rect.w (Ideil.UI.Layout.tabBar l) →
+          Ideil.UI.Rect.x (Ideil.UI.Layout.text l) + Ideil.UI.Rect.w (Ideil.UI.Layout.text l) =
+            Ideil.UI.Rect.x (Ideil.UI.Layout.tabBar l) +
+              Ideil.UI.Rect.w (Ideil.UI.Layout.tabBar l)) ∧
+        Ideil.UI.Rect.x (Ideil.UI.Layout.gutter2 l) = Ideil.UI.Rect.x (Ideil.UI.Layout.tabBar2 l) ∧
+          Ideil.UI.Rect.x (Ideil.UI.Layout.gutter2 l) +
+                Ideil.UI.Rect.w (Ideil.UI.Layout.gutter2 l) =
+              Ideil.UI.Rect.x (Ideil.UI.Layout.text2 l) ∧
+            (Ideil.UI.Rect.w (Ideil.UI.Layout.gutter2 l) ≤
+                  Ideil.UI.Rect.w (Ideil.UI.Layout.tabBar2 l) →
+                Ideil.UI.Rect.x (Ideil.UI.Layout.text2 l) +
+                    Ideil.UI.Rect.w (Ideil.UI.Layout.text2 l) =
+                  Ideil.UI.Rect.x (Ideil.UI.Layout.tabBar2 l) +
+                    Ideil.UI.Rect.w (Ideil.UI.Layout.tabBar2 l)) ∧
+              Ideil.UI.Rect.y (Ideil.UI.Layout.gutter l) = tabH + bcH ∧
+                Ideil.UI.Rect.y (Ideil.UI.Layout.text l) = tabH + bcH ∧
+                  Ideil.UI.Rect.y (Ideil.UI.Layout.gutter2 l) = tabH + bcH ∧
+                    Ideil.UI.Rect.y (Ideil.UI.Layout.text2 l) = tabH + bcH</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/Layout/Cells.lean:57</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>In each group of the split editor, the gutter starts at the left edge of the group. The text area starts where the gutter stops. When the gutter fits in the group, the text area stops at the right edge of the group. The gutter and the text area start on the row below the tab bar and the breadcrumbs.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>UI.<wbr>Layout.<wbr>Cells</code>.</p></section>
+<section class="thm" id="IdeilProofs___UI___Layout___Cells___place_split_text_disjoint"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>UI.<wbr>Layout.<wbr>Cells.<wbr>place_<wbr>split_<wbr>text_<wbr>disjoint</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.UI.Layout.Cells.place_split_text_disjoint
+  (cols rows sideW infoW rw tabH bcH panelH findH gc gc2 : Nat) (ar : Bool) (h1 : 1 ≤ rw)
+  (h2 : rw ≤ cols - sideW - infoW) (col row : Nat) :
+  have l :=
+    Ideil.UI.Layout.place cols rows sideW infoW (Option.some (rw, ar)) tabH bcH panelH findH gc gc2;
+  Ideil.UI.Rect.contains (Ideil.UI.Layout.text l) col row = Bool.true →
+    Ideil.UI.Rect.contains (Ideil.UI.Layout.text2 l) col row = Bool.false ∧
+      Ideil.UI.Rect.contains (Ideil.UI.Layout.splitBorder l) col row = Bool.false</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/Layout/Cells.lean:71</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Take the split editor, with <code>1 ≤ rw</code> and <code>rw</code> at most the width of the editor. Then no cell of the text area of <code>text</code> is in <code>text2</code> or on the border column. Thus a press in that text area is in one group only.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>UI.<wbr>Layout.<wbr>Cells</code>, <code>Ideil.<wbr>UI.<wbr>Layout.<wbr>Rect</code>.</p></section>
+<p class="nav"><a href="../IdeilProofs-UI-EngineBridge-Kernel/index.html">← <code>IdeilProofs.<wbr>UI.<wbr>EngineBridge.<wbr>Kernel</code></a> · <a href="../IdeilProofs-UI-Layout-Rect/index.html"><code>IdeilProofs.<wbr>UI.<wbr>Layout.<wbr>Rect</code> →</a></p>
+</main><footer>IDEiL 0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25) (site, tree 4fce7bd7f815571a136889cabc8fec7a584499a2)</footer></body></html>

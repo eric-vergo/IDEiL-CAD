@@ -1,0 +1,46 @@
+#window 1440 900
+#cell 700 1800 197 48
+#tile 113 3 84 44 843 87
+#tile 28 3 84 44 249 87
+card:title 0 0 1440 32
+card:activity 4 32 44 864
+card:sidebar 48 32 196 864
+card:editor 248 32 1188 864
+tile:editor 843 87 588 808
+tile:editor2 249 87 588 808
+split.sash 840 32 4 864
+activity:explorer 4 32 44 44
+activity:search 4 76 44 44
+activity:scm 4 120 44 44
+activity:blueprint 4 164 44 44
+activity:docs 4 208 44 44
+activity:settings 4 852 44 44
+side.title 48 33 196 35
+side.action:newFile 158 39 22 22
+side.action:newFolder 184 39 22 22
+side.action:refresh 210 39 22 22
+tree:odd-sums 49 68 194 28
+tree:Basic.lean 49 96 194 22
+tree:Lemmas.lean 49 118 194 22
+tree:README.md 49 140 194 22
+section:outline 49 845 194 28
+sash:outline 48 843 196 4
+tab:Preview:_README.md 843 33 190 32
+tab.close:Preview:_README.md 1009 39 20 20
+tabs.split 1381 38 22 22
+tabs.more 1407 38 22 22
+tab:2:README.md 249 33 135 32
+tab.close:2:README.md 360 39 20 20
+tabs.split2 788 38 22 22
+tabs.more2 814 38 22 22
+crumb:0 863 65 159 22
+crumb:2:0 269 65 99 22
+crumb:2:1 384 65 85 22
+sash:sidebar 244 32 4 864
+title.menu 88 5 22 22
+title.back 114 5 22 22
+title.forward 138 5 22 22
+title.sidebar 1354 5 22 22
+title.panel 1380 5 22 22
+title.infoview 1406 5 22 22
+title.centre 446 5 547 22

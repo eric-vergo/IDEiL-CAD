@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html><head><base href="./../../"/><meta charset="utf-8"/><meta name="viewport" content="height=device-height, width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1"/><title>Build, bundle and gate scripts</title><script src="toc-resize-preload.js"></script><script src="theme-preload.js"></script><link rel="stylesheet" href="book.css"/><link rel="stylesheet" href="verso-vars.css"/><script defer="defer" src="-verso-search/elasticlunr.min.js"></script><script defer="defer" src="-verso-search/fuzzysort.min.js"></script><script defer="defer" src="-verso-search/search-index.js"></script><script type="module" src="-verso-search/search-init.js"></script><link rel="stylesheet" href="-verso-search/search-box.css"/><link rel="stylesheet" href="-verso-search/search-page.css"/><link rel="stylesheet" href="-verso-search/search-highlight.css"/><link rel="stylesheet" href="-verso-search/domain-display.css"/><script src="-verso-search/search-highlight.js" defer="defer"></script><script src="toc-resize.js" defer="defer"></script><script src="theme-toggle.js" defer="defer"></script><script src="-verso-data/katex/katex.js" defer="defer"></script><script src="-verso-data/katex/math.js" defer="defer"></script><script src="-verso-data/ideil-book-links.js"></script><script src="-verso-data/ideil-source-links.js"></script><script src="-verso-data/popper.min.js"></script><script src="-verso-data/verso-highlighted-code.js"></script><script src="-verso-data/tippy.umd.min.js"></script><link rel="stylesheet" href="-verso-data/pilean-figure.css"/><link rel="stylesheet" href="-verso-data/pilean-inline.css"/><link rel="stylesheet" href="-verso-data/pilean-motion.css"/><link rel="stylesheet" href="-verso-data/pilean-page.css"/><link rel="stylesheet" href="-verso-data/tippy-border.css"/><link rel="stylesheet" href="-verso-data/tippy.css"/><link rel="stylesheet" href="-verso-data/verso-docstring.css"/><link rel="stylesheet" href="-verso-data/verso-highlighted-code.css"/><link rel="stylesheet" href="-verso-data/verso-table.css"/><link rel="stylesheet" href="-verso-data/katex/katex.css"/><meta name="ideil-source-url" content="https://github.com/eric-vergo/IDEiL-CAD/blob/bb67b19ae948637a3767de036c1f845e4d3e7b30"/><link rel="stylesheet" href="-verso-data/ideil-manual.css"/></head><body><header><div class="header-logo-wrapper"><a href id="logo"><img src="-verso-data/ideil-logo.png"/></a></div><div class="header-title-wrapper"><a href class="header-title"><h1>IDEiL</h1></a></div></header><input type="checkbox" id="toggle-toc" aria-label="Table of contents" aria-controls="toc"/><label for="toggle-toc" id="toggle-toc-click"><span class="line line1"></span><span class="line line2"></span><span class="line line3"></span></label><div class="with-toc"><div class="toc-backdrop"></div><nav id="toc"><div class="first"><a href class="toc-title"><h1>IDEiL</h1></a><div class="split-tocs"><div class="split-toc book"><div class="title"><label for="--verso-manual-toc-----bookRoot" class="toggle-split-toc"><input type="checkbox" class="toggle-split-toc" id="--verso-manual-toc-----bookRoot" aria-labelledby="--verso-manual-title-----bookRoot"/></label><span id="--verso-manual-title-----bookRoot" class>Table of Contents</span></div><table><tr class="numbered"><td class="num">1.</td><td><a href="User-Guide/#user-guide">User Guide</a></td></tr><tr class="numbered"><td class="num">2.</td><td><a href="Architecture/#architecture">Architecture</a></td></tr><tr class="numbered"><td class="num">3.</td><td><a href="API-Reference/#api-reference">API Reference</a></td></tr><tr class="numbered"><td class="num">4.</td><td><a href="Proved-Properties/#proved-properties">Proved Properties</a></td></tr><tr class="numbered"><td class="num">5.</td><td><a href="Figures-of-Proved-Statements/#proved-pictures">Figures of Proved Statements</a></td></tr><tr class="numbered"><td class="num">6.</td><td><a href="Workspace-is-R___3/#workspace-is-real-space">Workspace is R^3</a></td></tr><tr class="current numbered"><td class="num">7.</td><td><a href="Non-Lean-Surface/#non-lean-surface">Non-Lean Surface</a></td></tr><tr class="unnumbered"><td class="num"></td><td><a href="Figures/#The-IDEiL-Manual--Figures">Figures</a></td></tr><tr class="numbered"><td class="num">8.</td><td><a href="This-Build/#this-build">This Build</a></td></tr><tr class="numbered"><td class="num">9.</td><td><a href="Licences/#licences">Licenses</a></td></tr></table></div><div class="split-toc"><div class="title"><label for="--verso-manual-toc-non-lean-surface" class="toggle-split-toc"><input type="checkbox" class="toggle-split-toc" id="--verso-manual-toc-non-lean-surface" aria-labelledby="--verso-manual-title-non-lean-surface" checked="checked"/></label><span class="number">7.</span> <span id="--verso-manual-title-non-lean-surface" class><a href="Non-Lean-Surface/#non-lean-surface">Non-Lean Surface</a></span></div><table><tr class="numbered"><td class="num">7.1.</td><td><a href="Non-Lean-Surface/Terminal-and-system-shims-C/#non-lean-terminal-and-system-shims-c">Terminal and system shims (C)</a></td></tr><tr class="numbered"><td class="num">7.2.</td><td><a href="Non-Lean-Surface/Test-only-native-code-C/#non-lean-test-only-native-code-c">Test-only native code (C)</a></td></tr><tr class="numbered"><td class="num">7.3.</td><td><a href="Non-Lean-Surface/GUI-drawing-interface-C-Metal/#non-lean-gui-drawing-interface-c-metal">GUI drawing interface (C, Metal)</a></td></tr><tr class="numbered"><td class="num">7.4.</td><td><a href="Non-Lean-Surface/GUI-drawing-interface-Objective-C-Metal/#non-lean-gui-drawing-interface-objective-c-metal">GUI drawing interface (Objective-C, Metal)</a></td></tr><tr class="numbered"><td class="num">7.5.</td><td><a href="Non-Lean-Surface/GUI-shims-C/#non-lean-gui-shims-c">GUI shims (C)</a></td></tr><tr class="current numbered"><td class="num">7.6.</td><td><a href="Non-Lean-Surface/Build-bundle-and-gate-scripts/#non-lean-build-bundle-and-gate-scripts">Build, bundle and gate scripts</a></td></tr><tr class="numbered"><td class="num">7.7.</td><td><a href="Non-Lean-Surface/GUI-shims-C-CoreFoundation/#non-lean-gui-shims-c-corefoundation">GUI shims (C, CoreFoundation)</a></td></tr><tr class="numbered"><td class="num">7.8.</td><td><a href="Non-Lean-Surface/GUI-shims-Objective-C-AppKit-and-WebKit/#non-lean-gui-shims-objective-c-appkit-and-webkit">GUI shims (Objective-C, AppKit and WebKit)</a></td></tr><tr class="numbered"><td class="num">7.9.</td><td><a href="Non-Lean-Surface/Test-only-native-code-Objective-C/#non-lean-test-only-native-code-objective-c">Test-only native code (Objective-C)</a></td></tr><tr class="numbered"><td class="num">7.10.</td><td><a href="Non-Lean-Surface/macOS-app-shell/#non-lean-macos-app-shell">macOS app shell</a></td></tr><tr class="numbered"><td class="num">7.11.</td><td><a href="Non-Lean-Surface/Generators/#non-lean-generators">Generators</a></td></tr><tr class="numbered"><td class="num">7.12.</td><td><a href="Non-Lean-Surface/Test-suites-and-harness/#non-lean-test-suites-and-harness">Test suites and harness</a></td></tr><tr class="numbered"><td class="num">7.13.</td><td><a href="Non-Lean-Surface/QA-and-review-tools/#non-lean-qa-and-review-tools">QA and review tools</a></td></tr><tr class="numbered"><td class="num">7.14.</td><td><a href="Non-Lean-Surface/Test-only-native-code-Swift/#non-lean-test-only-native-code-swift">Test-only native code (Swift)</a></td></tr><tr class="numbered"><td class="num">7.15.</td><td><a href="Non-Lean-Surface/Test-data/#non-lean-test-data">Test data</a></td></tr><tr class="numbered"><td class="num">7.16.</td><td><a href="Non-Lean-Surface/Vendored-third-party/#non-lean-vendored-third-party">Vendored third-party</a></td></tr><tr class="numbered"><td class="num">7.17.</td><td><a href="Non-Lean-Surface/Documentation/#non-lean-documentation">Documentation</a></td></tr><tr class="numbered"><td class="num">7.18.</td><td><a href="Non-Lean-Surface/Manual/#non-lean-manual">Manual</a></td></tr><tr class="numbered"><td class="num">7.19.</td><td><a href="Non-Lean-Surface/Configuration/#non-lean-configuration">Configuration</a></td></tr></table></div><div class="split-toc"><div class="title"><span class="no-toggle"></span><span class="number">7.6.</span> <span id="--verso-manual-title-non-lean-build-bundle-and-gate-scripts" class="current"><a href="Non-Lean-Surface/Build-bundle-and-gate-scripts/#non-lean-build-bundle-and-gate-scripts">Build, bundle and gate scripts</a></span></div></div></div></div><div class="last"><ul id="meta-links"><li><a href="https://github.com/eric-vergo/IDEiL-CAD/blob/bb67b19ae948637a3767de036c1f845e4d3e7b30">Source Code</a></li></ul><div class="theme-toggle" role="radiogroup" aria-label="Color theme" data-verso-theme-toggle hidden="hidden"><button type="button" role="radio" aria-checked="false" data-theme-choice="light" title="Light theme">☀ Light</button><button type="button" role="radio" aria-checked="false" data-theme-choice="dark" title="Dark theme">☾ Dark</button><button type="button" role="radio" aria-checked="false" data-theme-choice="auto" title="Follow the system's color scheme">Auto</button></div></div></nav><div class="toc-resize-handle"></div><main><div class="content-wrapper"><nav class="prev-next-buttons"><a class="local-button active" href="Non-Lean-Surface/GUI-shims-C/#non-lean-gui-shims-c" rel="prev" title="7.5. GUI shims (C)"><span class="arrow">←</span><span class="where">7.5. GUI shims (C)</span></a><a class="local-button active" href="Non-Lean-Surface/GUI-shims-C-CoreFoundation/#non-lean-gui-shims-c-corefoundation" rel="next" title="7.7. GUI shims (C, CoreFoundation)"><span class="where">7.7. GUI shims (C, CoreFoundation)</span><span class="arrow">→</span></a></nav><section><h1 id="non-lean-build-bundle-and-gate-scripts">7.6. Build, bundle and gate scripts<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=non-lean-build-bundle-and-gate-scripts&amp;canonical=1" title="Permalink">🔗</a></span></h1><dl><dt><code>scripts/books-build.sh</code> (code)</dt><dd><p>The script builds offline the Lean books that IDEiL bundles (the Language Reference, Theorem
+Proving in Lean). It uses the forks of verso and subverso. It uses pinned shallow sources,
+patched copies, the Open in Scratchpad links (<code>ideil-book-links</code>) and offline checks. It refuses
+a copied source that has a symbolic link where the setup removes or writes (<code>--selftest</code>). It
+reuses output that is still current.</p><p>Why not Lean: Shell, not Lean: the script controls git, lake and the generators of the books on
+third-party trees. It must run without a built IDEiL. Its JSON and text edits use the standard
+library of Python.</p><p>License: Apache-2.0. The file defines <code>pin</code>, <code>fork_pins</code>, <code>fingerprint</code>, <code>setup_print</code>,
+<code>fetch_src</code>, <code>patch_manifest</code>, <code>edit</code>, <code>packages</code>, <code>source_links</code>, <code>selftest_links</code>, <code>setup</code>,
+<code>generate</code>, <code>check</code>.</p></dd><dt><code>scripts/generator-build.sh</code> (code)</dt><dd><p>The script builds offline the blueprint site generator that IDEiL supplies. This is the Lake
+package generator/: the vbp of verso-blueprint as a library on the shared runtime of the
+toolchain. The script fills each package that <code>generator/lake-manifest.json</code> pins from a checkout
+that is already on the machine. These checkouts are <code>IDEIL_GENERATOR_SOURCES</code>, the main checkout,
+the checkout of the manual and this checkout. Others are the clones beside it of the forks and
+PILean, and the test projects. Only with --fetch does the script use the URL of the package.</p><p>Then Lake builds the generator, with git limited to local transports and no cache downloads. The
+script records a hash of the inputs of the library (manifest, lakefile, toolchain) beside it. The
+option --check compares that record with the inputs. The option --fresh builds when they are
+different. The gate and <code>qa.sh --quick</code> use --fresh as a stage.</p><p>Why not Lean: Shell, not Lean: the script controls git and lake over third-party checkouts, and
+must run before any IDEiL binary exists. It reads the manifest with the standard library of
+Python.</p><p>License: Apache-2.0. The file defines <code>inputs_hash</code>, <code>check_stamp</code>, <code>packages</code>, <code>candidates</code>,
+<code>at_rev</code>, <code>fill</code>, <code>slim_slides</code>.</p></dd><dt><code>scripts/dmg-layout.py</code> (code)</dt><dd><p>Writer of the window layout of the disk image: the <code>.DS_Store</code> of the volume. It contains a buddy
+allocator, a DSDB and one B-tree leaf. It holds icon positions, window bounds with each bar off,
+and icon-view options. It also holds the classic alias record of the background picture, made
+from the mounted image, never a home path.</p><p>Why not Lean: Python, not Lean: byte packing with struct and plistlib from the standard library.
+The bundle step runs it with no build.</p><p>License: Apache-2.0. The file defines <code>LayoutError</code>, <code>AliasTarget</code>, <code>Layout</code>, <code>alias_target</code>,
+<code>hfs_local_seconds</code>, <code>hfs_hires</code>, <code>mac_roman</code>, <code>pascal</code>, <code>tag</code>, <code>utf16_counted</code>, <code>alias_record</code>,
+<code>bplist</code>, <code>window_records</code>, <code>check_layout</code>, <code>records</code>, <code>encode_record</code>, <code>free_blocks</code>,
+<code>ds_store</code>, <code>write_file</code>, <code>pair</code>, <code>item</code>, <code>main</code>.</p></dd><dt><code>scripts/dmg-layout-read.py</code> (code)</dt><dd><p>Independent reader of the <code>.DS_Store</code> of the disk image. It parses the file with a bounds check
+on each read, and rejects truncated, oversized or inconsistent files. It compares the file with
+the expected layout. With a mounted image, it also checks the CNIDs of the alias.</p><p>Why not Lean: Python, not Lean: byte parsing with the standard library. The check of the bundle
+step and the test run it with no build.</p><p>License: Apache-2.0. The file defines <code>StoreError</code>, <code>Bytes</code>, <code>read_allocator</code>, <code>block</code>,
+<code>read_record</code>, <code>read_tree</code>, <code>read_alias</code>, <code>utf16_tag</code>, <code>plist</code>, <code>jsonable</code>, <code>read_store</code>,
+<code>tiling_problems</code>, <code>bounds</code>, <code>alias_problems</code>, <code>same</code>, <code>problems</code>, <code>summary</code>, <code>pair</code>, <code>item</code>,
+<code>main</code>.</p></dd><dt><code>scripts/dmg-build.sh</code> (code)</dt><dd><p>The script builds the disk image of IDEiL without Finder. It takes the picture that the release
+made (--background), or makes the art for the version of the build (<code>ideil-art dmg</code>) as a Retina
+TIFF. It attaches a read-write HFS+ image of volume IDEiL under <code>/tmp</code> with -nobrowse
+-noautoopen. It adds the hidden picture and the volume icon, the custom-icon bit and the layout
+(<code>scripts/dmg-layout.py</code>). Then it makes the compressed image and its .sha256.</p><p>The <code>check</code> command attaches the supplied image read-only. It checks the items, the link, the
+picture, the volume icon and the signature of the app. It also checks the layout, read back with
+<code>scripts/dmg-layout-read.py</code>. A trap detaches each image on each exit.</p><p>Why not Lean: Shell, not Lean: it controls hdiutil, tiffutil, chflags, xattr, codesign and the
+Python tools in the bundle step, before any IDEiL binary is used.</p><p>License: Apache-2.0. The file defines <code>cleanup</code>, <code>die</code>, <code>usage</code>, <code>scratch</code>, <code>attach</code>, <code>detach</code>,
+<code>attached</code>, <code>detach_rw</code>, <code>hidden</code>, <code>custom_icon_bit</code>, <code>set_custom_icon_bit</code>, <code>volume_problems</code>,
+<code>check_image</code>, <code>build_image</code>, <code>interrupted</code>.</p></dd><dt><code>scripts/accept.sh</code> (code)</dt><dd><p>The full acceptance of a package for this checkout, in the fastest valid order. It does one
+build, all lock-free checks at the same time, the short locked real-input tail, and the
+crash-dump check. It gives one table.</p><p>Why not Lean: Shell, not Lean: it is the suite runner around lake and the other test runners.</p><p>License: Apache-2.0. The file defines <code>row</code>, <code>want</code>, <code>skip</code>, <code>only_needs_bundles</code>,
+<code>check_only_bundles</code>, <code>verdict</code>, <code>handover</code>, <code>accept_selftest</code>, <code>now</code>, <code>reused</code>, <code>summary</code>,
+<code>watchnote</code>, <code>job</code>, <code>add_rows</code>, <code>tjob</code>.</p></dd><dt><code>scripts/api-coverage.sh</code> (code)</dt><dd><p>The generator and gate of the API reference. It makes one manual page for each production module
+from <code>ideil-doc-check --tsv</code>, in a scratch directory. It compares these pages with the committed
+pages. Thus a new or renamed module or public declaration cannot be missing.</p><p>Why not Lean: Shell, not Lean: it chains lake, the doc-check dump and the --help of the built
+programs into an embedded python3. The python3 code writes Verso source text, like
+<code>scripts/docs-reference.sh</code>.</p><p>License: Apache-2.0.</p></dd><dt><code>scripts/bootstrap.sh</code> (code)</dt><dd><p>The script installs the base of IDEiL: the Lean toolchain, the test tools and the vendored kernel
+checker.</p><p>Why not Lean: Shell, not Lean: it runs before any part of IDEiL can be built, and only controls
+installers (elan, pip, npm, curl, git).</p><p>License: Apache-2.0.</p></dd><dt><code>scripts/brand-check.sh</code> (code)</dt><dd><p>Brand gate: the product is "IDEiL" in all text that a person reads.</p><p>Why not Lean: Shell, not Lean: it is a gate that must run without a build. It is a pipe from git
+grep into one perl program.</p><p>License: Apache-2.0. The file defines <code>check</code>, <code>selftest</code>.</p></dd><dt><code>scripts/bundle-app.sh</code> (code)</dt><dd><p>The script builds <code>dist/IDEiL-CAD.app</code> (macOS, Apple Silicon; the name from
+<code>scripts/release-data.py</code> bundle-name): the editor's window as a double-clickable app. The
+assembly is <code>scripts/release-build.sh</code> --bundle, which the script runs exactly once, before it
+sources a file: the untrusted steps in the sandbox, the sealed build, and the assembly by trusted
+scripts with the final check. The product's programs come only from the sealed build. With
+--flavour test or --test, the programs come from the checkout's .lake, in <code>dist/test</code>/; the claim
+does not cover the test build.</p><p>The script also runs the checks of the test bundle (--test, --test-only) and the provenance check
+(--provenance-only); in this checkout it refuses the copy to <code>/Applications</code> (--install) and the
+disk image (--dmg), which would install the app as IDEiL.app. Only these test paths start again
+under <code>scripts/crashpad-off.sh</code>, with the whole command line.</p><p>Why not Lean: Shell, not Lean: it controls lake, codesign, hdiutil, open and cp to assemble a
+bundle. It must work before any IDEiL binary exists.</p><p>License: Apache-2.0. The file defines <code>unstamped_pages</code>, <code>licence_problems</code>, <code>books_problems</code>,
+<code>provenance_check</code>, <code>manifest_field</code>, <code>generator_problems</code>, <code>slide_font_problems</code>.</p></dd><dt><code>scripts/crashdump-check.sh</code> (code)</dt><dd><p>Crash-dump guard: it fails if a test run left new crash dumps in a Crashpad folder, and it names
+them. By default, the folder is the folder of VS Code.</p><p>Why not Lean: Shell, not Lean: it wraps any test command. It examines the crash folders of the OS
+with find, stat, strings and awk, with no IDEiL built.</p><p>License: Apache-2.0. The file defines <code>dirs</code>, <code>list</code>, <code>inspect</code>, <code>compare</code>, <code>selftest</code>.</p></dd><dt><code>scripts/crashpad-off.sh</code> (code)</dt><dd><p>Each test entry script sources this file first. The file executes the script again, detached from
+an inherited crash handler (the Crashpad of VS Code). Thus test children that abort write no 1-2
+GiB dumps.</p><p>Why not Lean: Shell, not Lean: the calling shell scripts source it, and it replaces their process
+before anything runs.</p><p>License: Apache-2.0.</p></dd><dt><code>scripts/crashpad_off.py</code> (code)</dt><dd><p>Detaches this process from an inherited crash handler, then calls exec. Thus each process that it
+starts is also detached.</p><p>Why not Lean: Python because it uses ctypes to call the Mach task exception-port APIs before
+exec. This method has no build and uses no Lean binding.</p><p>License: Apache-2.0. The file defines <code>_libc_task</code>, <code>detach</code>, <code>QuietCrashes</code>, <code>inherited</code>.</p></dd><dt><code>scripts/notice-check.py</code> (code)</dt><dd><p>The script checks the LeAnTeX credit in the manual and the About panel. It reads the list text.
+In the manual, the same item must link to the license.</p><p>Why not Lean: Python, not Lean: the build scripts use the standard HTML parser without a browser.</p><p>License: Apache-2.0. The file defines <code>Notices</code>.</p></dd><dt><code>scripts/docs-build.sh</code> (code)</dt><dd><p>The script builds the IDEiL manual and checks it (the docs gate). It builds the highlighted
+sources of the quoted modules. It elaborates again each page that uses checked roles, if what the
+page reads changed. Then it builds the manual, runs the role checks and builds the site. It
+compares the style sheets, the scripts and the loads of the site with the record
+<code>scripts/site-assets.txt</code>.</p><p>Why not Lean: Shell, not Lean: it controls lake, shasum and grep over the generated site, and
+must run without a built IDEiL.</p><p>License: Apache-2.0. The file defines <code>generator_problems</code>, <code>example_messages</code>, <code>selftest</code>,
+<code>fingerprint</code>, <code>hl_modules</code>, <code>hl_stamp</code>, <code>checking_pages</code>, <code>checks_stamp</code>, <code>shown_figures</code>,
+<code>figure_audit</code>, <code>figure_statements</code>, <code>verso_manual_alias</code>, <code>highlight</code>, <code>role_checks</code>,
+<code>audit_folder</code>, <code>audit_here</code>, <code>audit_lines</code>, <code>manifest_lines</code>, <code>in_sandbox</code>, <code>site_record</code>,
+<code>diff_texts</code>, <code>generate</code>, <code>audit_libs</code>, <code>standing_words</code>, <code>audit_lib_args</code>.</p></dd><dt><code>scripts/figure-audit.sh</code> (code)</dt><dd><p>The script prepares the compiled files of the manual's figures for PILean's audit. It copies the
+compiled files of this Lean into new folders (APFS clones), leaves out a module that two build
+folders hold with different bytes, and prints the folders. For a reader in a new clone, it builds
+the module of the figures, makes the copies and prints the command that starts the audit. It
+never starts the audit.</p><p>Why not Lean: Shell, not Lean: it runs Lake and copies files of the build folders before any
+program of this checkout is trusted, and a reader must be able to read it in one sitting.</p><p>License: Apache-2.0. The file defines <code>header</code>, <code>copy_folders</code>, <code>manifest_folders</code>, <code>new_out</code>,
+<code>toolchain_header</code>, <code>selftest</code>.</p></dd><dt><code>manual/figure-statements.txt</code> (data)</dt><dd><p>The record of the statements of the manual's linked figures: for each figure, a hash of the
+statement of each linked theorem and of each definition that the statement pins.
+<code>scripts/docs-build.sh</code> compares it with what <code>manual/tests/FigureStatements.lean</code> prints and
+stops on a difference, so a change to a figure is a difference in a tracked file.</p><p>Why not Lean: Data, not Lean: it is a record that the build compares with what the Lean modules
+give, so it must not be made by them.</p><p>License: Apache-2.0.</p></dd><dt><code>manual/figure-audit.txt</code> (data)</dt><dd><p>The record of the audit of PILean for the figures of the manual: for each figure, the line of the
+audit with the label of the figure. <code>scripts/docs-build.sh</code> runs the audit and compares its lines
+with the record. In the sandbox of a release the audit cannot run. There the script compares the
+manifest of figures of the site and the pages with the record.</p><p>Why not Lean: Data, not Lean: it is a record that the build compares with what the audit program
+prints, so it must not be made by the build.</p><p>License: Apache-2.0.</p></dd><dt><code>scripts/site-assets.txt</code> (data)</dt><dd><p>The record of the style sheets, the scripts and the loads of the manual's site: the SHA-256 of
+each file that is not a page, a data file, a picture or a text, of each inline script and style,
+of the fixed text of each data script and of the order of the loads of each kind of page, and the
+text of each tag with an event handler or of a meta element. It is in the trusted base.
+<code>scripts/release-data.py figures</code> requires that the site of a release has only these.
+<code>scripts/docs-build.sh</code> compares each build of the manual with the record and writes it again
+with <code>--site-assets</code>.</p><p>Why not Lean: Data, not Lean: it is a record that the release compares with what phase A wrote,
+so it must not be made by the build.</p><p>License: Apache-2.0.</p></dd><dt><code>scripts/docs-ratchet.py</code> (code)</dt><dd><p>The ratchet of the manual on plain names. For each chapter, it counts the spans in backticks that
+can be a checked role ({file}, {env}, {cfun}, {api}, {name}). The chapters of
+<code>manual/ratchet.tsv</code> must not get more of them. The script has a self-test.</p><p>Why not Lean: Python, not Lean: it is a gate over the sources of the manual, git and two Markdown
+tables, run without a build. The tools of the repository are Python and shell.</p><p>License: Apache-2.0. The file defines <code>read</code>, <code>table_cells</code>, <code>unquote</code>, <code>env_registry</code>,
+<code>ledger_functions</code>, <code>tracked_paths</code>, <code>api_modules</code>, <code>declarations</code>, <code>suffix_index</code>, <code>Registries</code>,
+<code>prose_spans</code>, <code>chapters</code>, <code>count</code>, <code>load_ratchet</code>, <code>save_ratchet</code>, <code>run</code>, <code>selftest</code>,
+<code>update_rows</code>, <code>main</code>.</p></dd><dt><code>scripts/docs-coverage.sh</code> (code)</dt><dd><p>The coverage gate of the manual. Each feature of <code>docs/FEATURES.md</code> must be documented in a
+section of the manual, and the generated reference chapters must be current.</p><p>Why not Lean: Shell, not Lean: it is a gate that chains python3 and <code>scripts/docs-reference.sh</code>
+over the sources, and must run without a build of IDEiL.</p><p>License: Apache-2.0.</p></dd><dt><code>scripts/docs-publish.sh</code> (code)</dt><dd><p>The script publishes the IDEiL manual to GitHub Pages, on the branch gh-pages. It refuses a
+working tree with changes or untracked files, and a HEAD that is not <code>origin/main</code>. It runs
+<code>scripts/docs-build.sh</code>, refuses a site with an address from the server's root, a file: address
+or a path of this machine, and commits the site with .nojekyll in a temporary worktree of
+gh-pages. It stamps that copy with the build identity (<code>scripts/identity.sh</code>), so the foot of
+each page names the commit. Then it pushes the commit as a fast-forward, starts the workflow
+<code>.github/workflows/pages.yml</code>, which deploys the site, and waits for its result; --no-push stops
+before the push.</p><p>Why not Lean: Shell, not Lean: it controls git, <code>scripts/docs-build.sh</code> and grep over the
+generated site, and must run without a built IDEiL.</p><p>License: Apache-2.0. The file defines <code>free_slot</code>, <code>cleanup</code>, <code>newest_run</code>.</p></dd><dt><code>scripts/docs-reference.sh</code> (code)</dt><dd><p>The script generates the Key Reference and Command Reference chapters of the manual from the
+registry of IDEiL. Thus the tables cannot become different from the code.</p><p>Why not Lean: Shell, not Lean: it builds the dump with lake and gives it to an embedded python3
+that writes the chapters. The generator must run when the Lean sources that it documents are
+fresh from the build.</p><p>License: Apache-2.0.</p></dd><dt><code>scripts/docs-shots.sh</code> (code)</dt><dd><p>The script makes the screenshots of the manual (<code>manual/static/shots</code>/) again with the scripted
+GUI.</p><p>Why not Lean: Shell, not Lean: it controls the built app from outside through gui-drive.sh,
+attaches the image with hdiutil and resizes the pictures with sips.</p><p>License: Apache-2.0.</p></dd><dt><code>scripts/env.sh</code> (code)</dt><dd><p>Source this file to put the Lean toolchain on PATH. The toolchain is the one that the
+lean-toolchain of this checkout names. The script finds it by name in the folder of elan, and
+puts it first on PATH without a question to elan. Thus no suite depends on <code>elan default</code>.
+home-isolate.sh sources this file. <code>ideil_toolchain_dir</code> finds another installed toolchain by
+name.</p><p>Why not Lean: Shell, not Lean: it sets the environment variables of the calling shell, and only a
+sourced file can do that. This must occur before a Lean program can be found.</p><p>License: Apache-2.0. The file defines <code>ideil_toolchain_dir</code>, <code>ideil_drop_elan_bins</code>.</p></dd><dt><code>scripts/feature-coverage.py</code> (code)</dt><dd><p>Checker that keeps <code>docs/FEATURES.md</code> (the matrix of features by test layer) complete and honest.</p><p>Why not Lean: Python because it does text processing over Markdown tables, Lean test sources and
+shell scripts with the standard library. The gate must run without a build.</p><p>License: Apache-2.0. The file defines <code>join_string_gaps</code>, <code>read</code>, <code>load_registry</code>, <code>strip_code</code>,
+<code>split_row</code>, <code>load_matrix</code>, <code>name_words</code>, <code>unit_name_error</code>, <code>launch</code>, <code>python_calls</code>,
+<code>shell_lines</code>, <code>shell_words</code>, <code>registered_lines</code>, <code>shell_commands</code>, <code>runner_closure</code>,
+<code>run_error</code>, <code>selftest_runners</code>, <code>selftest</code>, <code>split_refs</code>, <code>Tests</code>, <code>asserting</code>, <code>check_cells</code>,
+<code>check_matrix</code>, <code>harness_tokens</code>, <code>scan_lean_checks</code>, <code>cmd_refs_in</code>, <code>suggest</code>, <code>missing</code>,
+<code>main</code>.</p></dd><dt><code>scripts/feature-coverage.sh</code> (code)</dt><dd><p>The feature-coverage gate. Each row of <code>docs/FEATURES.md</code> must have the tests that its layers
+claim. lake builds the dump, and <code>scripts/feature-coverage.py</code> checks it.</p><p>Why not Lean: Shell, not Lean: it builds the dump with lake and gives it to
+<code>scripts/feature-coverage.py</code>, which does the text processing of the Markdown matrix.</p><p>License: Apache-2.0.</p></dd><dt><code>scripts/fuzz-long.sh</code> (code)</dt><dd><p>The long fuzz run, on request. It runs ideil-fuzz (<code>LeanTests/FuzzMain.lean</code>) with new random
+seeds and longer inputs until the time is up, and prints each seed. It shrinks each input that
+fails, and writes it to <code>tests/fixtures/fuzz/&lt;target&gt;</code>/ as a regression case.</p><p>Why not Lean: Shell, not Lean: it builds the executable and starts it with crash dumps off
+(<code>scripts/crashpad-off.sh</code>).</p><p>License: Apache-2.0.</p></dd><dt><code>scripts/native-check.sh</code> (code)</dt><dd><p>Tests that exist, run on checked copies of their programs: the C layer compiled with the address
+and the undefined-behaviour checker of the system's clang. It fails on any report, and when a run
+changed the ordinary build.</p><p>Why not Lean: Shell, not Lean: it is the suite runner around the test programs, which it runs
+under a scratch home.</p><p>License: Apache-2.0. The file defines <code>reports_in</code>, <code>plants</code>, <code>sums</code>, <code>run</code>.</p></dd><dt><code>scripts/gui-drive.sh</code> (code)</dt><dd><p>The script runs ideil-gui under a step script (<code>IDEIL_GUI_SCRIPT</code>, <code>IdeilGui/Script.lean</code>,
+<code>docs/QA-GUI.md</code>). It prints the PNG that each <code>shot</code> step wrote. When the app exits 0 before all
+<code>expect</code> steps run, the run fails and the output names the steps that did not run. The app's
+TMPDIR is the run's own folder (the scratch home's tmp/) unless the caller names one. A work
+folder that the script made itself, and its <code>.run</code> folder, are removed when the run passes; a
+failed run keeps them and names them (<code>GUI_DRIVE_MADE</code> records each, for the gate's check).
+<code>--selftest</code> checks this with a flow that closes the app early.</p><p>Why not Lean: Shell, not Lean: it builds and starts the app, stops it after a timeout and
+collects its shots. It controls the app from outside, as a black box.</p><p>License: Apache-2.0.</p></dd><dt><code>scripts/gui-lock.sh</code> (code)</dt><dd><p>The GUI real-input lock <code>/tmp/ideil-gui.lock</code>. It permits one holder at a time for each action
+that activates an app, posts real input or uses the frontmost window. It has a holder record, the
+detection of a stale lock, a bounded wait and a re-entrant run.</p><p>Why not Lean: Shell, not Lean: it is part of the test runners. mkdir is the atomic step, and
+older worktrees also use it.</p><p>License: Apache-2.0. The file defines <code>field</code>, <code>started</code>, <code>holder</code>, <code>stale</code>, <code>try_take</code>,
+<code>release</code>, <code>acquire</code>.</p></dd><dt><code>scripts/gui-regress.sh</code> (code)</dt><dd><p>GUI regression tests for fixes that must have the real app window (scripted input through
+<code>scripts/gui-drive.sh</code>, <code>docs/QA-GUI.md</code>). The tests do pixel checks on the window shots.</p><p>Why not Lean: Shell, not Lean: it controls the built app from outside through gui-drive.sh and
+calls the Python pixel probes, as a black-box regression run.</p><p>License: Apache-2.0. The file defines <code>isnum</code>, <code>run</code>, <code>flow</code>.</p></dd><dt><code>scripts/gui-session-check.sh</code> (code)</dt><dd><p>Session restore by mouse: two ideil-gui runs on the same folder through <code>scripts/gui-drive.sh</code>.
+<code>scripts/gui-smoke.sh</code> runs this check.</p><p>Why not Lean: Shell, not Lean: it runs the built app two times from outside and examines the
+session file that the app left.</p><p>License: Apache-2.0. The file defines <code>fail</code>, <code>check_file</code>.</p></dd><dt><code>scripts/gui-smoke.sh</code> (code)</dt><dd><p>GUI smoke test (macOS with a display): ideil-gui under the step scripts of <code>tests/gui</code> through
+<code>scripts/gui-drive.sh</code>, with full-window shots and their checks. Each flow is a parallel job of
+background instances.</p><p>Why not Lean: Shell, not Lean: it is the suite runner around the built app, which it controls
+from outside through gui-drive.sh. It also calls the other scripted GUI checks.</p><p>License: Apache-2.0. The file defines <code>fakebp_track</code>, <code>fakebp_alive</code>, <code>fakebp_stop_pids</code>,
+<code>fakebp_stop</code>, <code>gui_smoke_cleanup</code>, <code>flow</code>, <code>wk_workers</code>.</p></dd><dt><code>scripts/home-leak-check.sh</code> (code)</dt><dd><p>The script runs a test executable with a temporary HOME, and fails if the executable wrote
+anything there.</p><p>Why not Lean: Shell, not Lean: the script runs another program from outside under a different
+HOME. Then it examines the files that the program left (mktemp, find).</p><p>License: Apache-2.0.</p></dd><dt><code>scripts/home-isolate.sh</code> (code)</dt><dd><p>Each script that starts IDEiL or a test executable sources this file. HOME and
+<code>CFFIXED_USER_HOME</code> become a scratch directory for each run. <code>ELAN_HOME</code>, the Python user base
+and the Playwright browsers continue to name the real ones. ZDOTDIR names the scratch directory,
+and every other variable that names the real home is cleared, so a shell that a suite starts
+reads no start-up file of the real home. Thus no test or QA run can write the real home.</p><p>Why not Lean: Shell, not Lean: it sets the environment of the calling shell before a program
+starts, and only a sourced file can do that.</p><p>License: Apache-2.0. The file defines <code>ideil_home_done</code>, <code>ideil_home_reexec</code>.</p></dd><dt><code>scripts/app_identity.py</code> (code)</dt><dd><p>The app's identity on the side of the scripts: the name, bundle, bundle id, executable, folder
+name and About line, read from <code>Ideil/Core/AppIdentity.lean</code> by exact patterns and printed (get).
+check-source fails when <code>mac/Info.plist</code> or the release's fixed key set disagrees with the module
+or takes the installed IDEiL's names, when <code>mac/Credits.html</code> lacks the About line, and when the
+code names the installed IDEiL's settings folder, cache folder or identifier, or the app's Lean
+code holds a string with its bundle or folder (a short list of files names them on purpose, each
+with its reason); check-bundle checks a built bundle, and <code>scripts/bundle-app.sh</code> runs it on
+every bundle it assembles; a self-test plants faults in fake checkouts and bundles.</p><p>Why not Lean: Python, not Lean: the bundle scripts and the gate call it before anything is built,
+and it reads property lists (plistlib).</p><p>License: Apache-2.0. The file defines <code>Bad</code>, <code>read_module</code>, <code>load_plist</code>, <code>release_plist</code>,
+<code>plist_problems</code>, <code>strings</code>, <code>source_problems</code>, <code>scanned_files</code>, <code>old_name_problems</code>,
+<code>bundle_problems</code>, <code>report</code>, <code>fake_root</code>, <code>plant</code>, <code>fake_bundle</code>, <code>selftest</code>, <code>main</code>.</p></dd><dt><code>scripts/home_guard.py</code> (code)</dt><dd><p>Home guard. Before an acceptance run, it records the real settings folders of this app and of
+IDEiL (~<code>/.config/ideil-cad</code>, ~<code>/.config/ideil</code>; the names read from
+<code>Ideil/Core/AppIdentity.lean</code> through <code>scripts/app_identity.py</code>) and ~<code>/Library/*/*ideil*</code>
+(names, sizes, mtimes, hashes). After the run, it fails on any change and names the path. A
+self-test plants a write in each app's settings folder and a cache folder of this app in a fake
+home.</p><p>Why not Lean: Python, not Lean: it runs around the test suites before anything is built, and must
+work when the Lean build is broken.</p><p>License: Apache-2.0. The file defines <code>config_dirs</code>, <code>guard_home</code>, <code>roots</code>, <code>digest</code>, <code>entry</code>,
+<code>scan</code>, <code>diff</code>, <code>snapshot</code>, <code>compare</code>, <code>selftest</code>, <code>main</code>.</p></dd><dt><code>scripts/home_isolate.py</code> (code)</dt><dd><p>The Python side of home-isolate.sh. Before the pty and QA suites start anything, they set HOME to
+a scratch directory for each run. They also name the workspace trust of the suites. They put the
+toolchain of the checkout first on PATH (the twin of env.sh). They point ZDOTDIR at the scratch
+directory and clear every other variable that names the real home (<code>scrub</code>). They check that the
+engine library of the checkout is not older than its sources, offline, before a test starts
+workers on it.</p><p>Why not Lean: Python, not Lean: the pty and QA suites are Python, and must set the environment of
+their own process before they start anything.</p><p>License: Apache-2.0. The file defines <code>names_home</code>, <code>harness_path</code>, <code>scrub</code>, <code>isolate</code>,
+<code>toolchain_name</code>, <code>toolchain_dir</code>, <code>drop_elan_bins</code>, <code>pin_toolchain</code>, <code>trust</code>, <code>start_time</code>,
+<code>remove_own</code>, <code>processes</code>, <code>users_of</code>, <code>group_of</code>, <code>release</code>, <code>holder_alive</code>, <code>sweep</code>,
+<code>selftest</code>, <code>missing_packages</code>, <code>engine_lib_why</code>, <code>main</code>, <code>home_root</code>.</p></dd><dt><code>scripts/identity.sh</code> (code)</dt><dd><p>The build identity of a bundle: commit, source hash, input manifest hash, toolchain and date. The
+script supplies the source with its manifest (the names from the NUL-separated output of git,
+refused when a name has a blank, a control character or a <code>.</code>, <code>..</code> or <code>.git</code> part), and writes
+the stamp into the identity slot of the binaries. It puts the identity into HTML pages, sets the
+Source links of a manual to the build commit (main for a dirty tree) through
+<code>scripts/release-data.py</code>, and verifies the manifest.</p><p>Why not Lean: Shell, not Lean: it runs when <code>scripts/bundle-app.sh</code> assembles the bundle, on
+files that git lists and on the bytes of built binaries. The byte patch and the hashing are a few
+lines of python3.</p><p>License: Apache-2.0. The file defines <code>usage</code>, <code>dirty</code>, <code>identity_of</code>, <code>link_ref</code>, <code>source_url</code>,
+<code>copy_source</code>, <code>entries</code>.</p></dd><dt><code>scripts/cad-delivery.py</code> (code)</dt><dd><p>Signs the CAD measurement program and plugins in dependency order. Checks their inputs, the
+compiled pins in the command and hosts, and the installed files against the build records.</p><p>Why not Lean: Python drives the system tools and reads Mach-O files and link responses between
+Lake builds. No program under inspection has to run.</p><p>License: Apache-2.0. The file defines <code>release</code>, <code>require</code>, <code>regular</code>, <code>pin</code>, <code>encoded</code>, <code>write</code>,
+<code>profile</code>, <code>signature</code>, <code>derivative</code>, <code>libraries</code>, <code>exports</code>, <code>plugin</code>, <code>response</code>, <code>objects</code>,
+<code>initializers</code>, <code>evidence</code>, <code>helper_link</code>, <code>plugin_link</code>, <code>check_modules</code>, <code>tools</code>, <code>records</code>,
+<code>hosts</code>, <code>host_link</code>, <code>finalize</code>, <code>installed</code>, <code>main</code>.</p></dd><dt><code>scripts/build-manifest.py</code> (code)</dt><dd><p>The build manifests of a bundle. BUILD-INPUTS.json lists the flavour, the selected components,
+the source, the toolchain, the Lake packages pinned by git, vendored dependencies, compilers, SDK
+and settings. BUILD-OUTPUTS.json lists the hash of each file, and the tree hash of the manual. In
+Mach-O files, the hash is of the normalized file, with the signature cut off and the identity
+slot reset. A universal, 32-bit or malformed Mach-O file, and a file with bytes after its
+signature, is refused. The script also reads the flags and the entitlements of a signature. The
+script compares the manifests with a bundle. It also makes sure that no binary holds a <code>/Users</code>/
+path except the paths of the toolchain itself, and writes and checks the relative links to the
+worker of the bundle, and to the folder of the libraries that come with the app, beside the
+terminal editor.</p><p>Why not Lean: Python, not Lean: it runs when <code>scripts/bundle-app.sh</code> assembles the bundle, before
+a binary of the build can run. It reads git, the compilers and the bytes of the binaries.</p><p>License: Apache-2.0. The file defines <code>sha256_bytes</code>, <code>sha256_file</code>, <code>mapped</code>, <code>run</code>,
+<code>tree_hash</code>, <code>macho_load_commands</code>, <code>signature_info</code>, <code>flag_names</code>, <code>reset_slot</code>, <code>normal_macho</code>,
+<code>stamped_slot</code>, <code>editor_problems</code>, <code>codesign_problem</code>, <code>file_entry</code>, <code>file_entry_bytes</code>,
+<code>toolchain_dir</code>, <code>sdk_of</code>, <code>lake_packages</code>, <code>generator_packages</code>, <code>components</code>,
+<code>component_problems</code>, <code>inputs</code>, <code>write_json</code>, <code>value_problems</code>, <code>extras</code>, <code>bundle_files</code>,
+<code>outputs_doc</code>, <code>outputs</code>, <code>identity_of</code>, <code>check</code>, <code>report</code>, <code>beside_problems</code>, <code>beside</code>,
+<code>user_strings</code>, <code>allowed_strings</code>, <code>paths</code>, <code>selftest</code>, <code>fake_macho</code>, <code>argparse_ns</code>, <code>quiet</code>,
+<code>raises</code>, <code>main</code>, <code>compile_sdk</code>, <code>build_settings</code>.</p></dd><dt><code>scripts/layer-check.sh</code> (code)</dt><dd><p>Layer gate. The production Lean modules import only downward in the layer table
+<code>scripts/layers.txt</code>, and the UI core imports nothing of the <code>Lean</code> library.</p><p>Why not Lean: Shell, not Lean: it is a gate that must run without a build. The work is in
+<code>scripts/layer_check.py</code>.</p><p>License: Apache-2.0.</p></dd><dt><code>scripts/layer_check.py</code> (code)</dt><dd><p>Layer gate: the import graph of the production Lean modules (IDEiL's own and those of the Lake
+packages of this repository that the table names) against the layer table. It finds upward
+imports, cycles between layers, modules without a layer and forbidden imports of the UI core. It
+finds imports from outside its allowed prefixes in a Lake package of its own that the table marks
+isolated (sketch/, sketch-proofs/, cadview/), where one library of the package can have a row of
+its own. It compares the result with <code>lean --deps-json</code>.</p><p>Why not Lean: Python, not Lean: it is a gate that must run before a build and without a build,
+over plain source text.</p><p>License: Apache-2.0. The file defines <code>strip_comments</code>, <code>tokens</code>, <code>parse_header</code>, <code>Table</code>,
+<code>parse_table</code>, <code>reach</code>, <code>module_files</code>, <code>read_graph</code>, <code>lean_graph</code>, <code>match_score</code>, <code>assign</code>,
+<code>layer_cycles</code>, <code>forbidden</code>, <code>check</code>, <code>isolated_graph</code>, <code>check_isolated</code>, <code>load</code>, <code>cross_check</code>,
+<code>selftest</code>, <code>main</code>.</p></dd><dt><code>scripts/mac-drive.js</code> (code)</dt><dd><p>Helper for <code>scripts/mac-drive.sh</code> (JXA: <code>osascript -l JavaScript mac-drive.js &lt;cmd&gt; ...</code>). It
+gives window queries and real mouse and keyboard events for the IDEiL app. The query commands are
+window, webwindow, frontpid, display, screens and visible. The input commands are click, tap,
+drag, move, wheel, key, type, edgedrag and release. The key command holds the modifier keys for
+60 ms around the key, so the key event carries them. Coordinates are screen points.</p><p>Why not Lean: JXA because it reaches Quartz (CGEvent, CGWindowList) through the Objective-C
+bridge. The system Python has no Quartz module, and AppleScript cannot right-click or drag.</p><p>License: Apache-2.0. The file defines <code>env</code>, <code>sleepMs</code>, <code>refuse</code>, <code>allWindows</code>, <code>frames</code>,
+<code>guardFront</code>, <code>guardPt</code>, <code>emit</code>, <code>post</code>, <code>displaySig</code>, <code>screenRects</code>, <code>postDrag</code>, <code>passive</code>,
+<code>guardTop</code>, <code>release</code>, <code>speedFn</code>, <code>edgeDrag</code>, <code>scroll</code>, <code>keyEv</code>, <code>chordOk</code>, <code>run</code>, <code>main</code>.</p></dd><dt><code>scripts/mac-drive.sh</code> (code)</dt><dd><p>The script controls the real IDEiL app with real input (<code>docs/QA-GUI.md</code>).</p><p>Why not Lean: Shell, not Lean: it controls osascript, screencapture and ps to watch and control
+the app from outside. It must work with any build of the app, installed or not.</p><p>License: Apache-2.0. The file defines <code>die</code>, <code>jxa</code>, <code>ev</code>, <code>ideil_pid</code>, <code>checkout_of</code>,
+<code>path_rule</code>, <code>build_path</code>, <code>rule_selftest</code>, <code>edge_target</code>, <code>need_pid</code>, <code>window</code>, <code>geometry_file</code>,
+<code>targets_file</code>, <code>content_origin</code>, <code>target</code>, <code>cell_tiles</code>, <code>cell</code>, <code>keycode</code>, <code>lettercode</code>,
+<code>shiftcode</code>, <code>key</code>, <code>under_lock</code>, <code>zone_point</code>, <code>screens</code>, <code>on_a_screen</code>, <code>edgedrag</code>.</p></dd><dt><code>scripts/mac-menu-check.sh</code> (code)</dt><dd><p>Menu-bar check of the test bundle (<code>dist/test/IDEiL-CAD.app</code>) on a copy of ok.lean. It examines
+the menus of the menu bar through System Events, View &gt; Toggle Sidebar, and File &gt; Save to the
+disk. Then it uses Quit.</p><p>Why not Lean: Shell, not Lean: it starts the bundled app with open, and controls its real menu
+bar from outside (System Events through mac-drive.sh).</p><p>License: Apache-2.0. The file defines <code>app_pids</code>, <code>step</code>.</p></dd><dt><code>scripts/mac-smoke.sh</code> (code)</dt><dd><p>The morning smoke test on the Mac, one command for a person. It does an environment check,
+<code>lake build --wfail</code>, the TUI under the harness, gui-smoke, bundle-app --test and mathlib-check.
+It times each step, then gives a <code>PASS/FAIL/SKIP</code> table.</p><p>Why not Lean: Shell, not Lean: it is the suite runner that chains lake, the harness, the other
+scripts and the built app. It must work when a build is broken.</p><p>License: Apache-2.0. The file defines <code>now</code>, <code>record</code>, <code>elapsed</code>, <code>have</code>, <code>section</code>, <code>free</code>,
+<code>locked</code>, <code>step</code>, <code>reuse</code>, <code>last_passed</code>, <code>reuse_bundle</code>, <code>mac_selftest</code>.</p></dd><dt><code>scripts/mac-window-shot.sh</code> (code)</dt><dd><p>The script captures only the IDEiL window (<code>screencapture -l &lt;window id&gt;</code>). If the terminal does
+not have the Screen Recording permission, it gives a clear message.</p><p>Why not Lean: Shell, not Lean: it is a thin wrapper over mac-drive.sh (osascript, screencapture)
+that watches the app from outside.</p><p>License: Apache-2.0.</p></dd><dt><code>scripts/mathlib-check.sh</code> (code)</dt><dd><p>The dependency-project check with real Mathlib (macOS, or anywhere the cache host is reachable).</p><p>Why not Lean: Shell, not Lean: it controls lake, the engine and the Node harness around a Mathlib
+project and times them, from outside the app.</p><p>License: Apache-2.0. The file defines <code>now</code>, <code>since</code>, <code>say</code>, <code>det</code>, <code>fail</code>, <code>dump</code>, <code>rss_mb</code>,
+<code>open_file</code>, <code>no_import_error</code>.</p></dd><dt><code>scripts/par.py</code> (code)</dt><dd><p>The script runs a list of shell jobs on N workers, with one log for each job, and reports them in
+list order. Under load, it runs fewer jobs at the same time. It runs at most a few heavy jobs
+together, and late jobs last. The process group of each job ends with the job. The engine suite
+can run in serial shards checked against its unit inventory.</p><p>Why not Lean: Python, not Lean: a small process pool for the shell test runners (bash 3.2 on
+macOS has no <code>wait -n</code>).</p><p>License: Apache-2.0. The file defines <code>default_jobs</code>, <code>slot_count</code>, <code>try_slot</code>, <code>give_slot</code>,
+<code>heavy_cap</code>, <code>load_avg</code>, <code>end_group</code>, <code>Reaper</code>, <code>allowed_jobs</code>, <code>read_jobs</code>, <code>EngineSuite</code>,
+<code>engine</code>, <code>main</code>.</p></dd><dt><code>scripts/trace-stats.py</code> (code)</dt><dd><p>The reader of the frame trace. It changes an <code>IDEIL_GUI_TRACE</code>=1 log into the figures of the
+parity metrics, for the two versions of the C line. The figures are live-resize pace and layout,
+scroll distance and rate, and input to swap. Others are the wait from an idle wake to the
+dispatch of the event, frame work, the frames that acquired a drawable and, apart, those the
+screen showed, and the pace of the display link (the share of frames scheduled on tick, and the
+quiet of the link after the last frame). The figures are of scheduling: the stamps are when the
+present call returned, not when a frame was shown. The script has a self-test.</p><p>Why not Lean: Python, not Lean: a test tool that reads logs from outside the app, run without a
+build. No part of it is supplied in the app.</p><p>License: Apache-2.0. The file defines <code>parse</code>, <code>num</code>, <code>frames</code>, <code>pct</code>, <code>summary</code>, <code>bursts</code>,
+<code>pacing</code>, <code>link</code>, <code>drawable</code>, <code>presented</code>, <code>input_latency</code>, <code>position</code>, <code>has_pane</code>, <code>wheel</code>,
+<code>resize</code>, <code>stats</code>, <code>selftest</code>, <code>main</code>.</p></dd><dt><code>scripts/preflight.sh</code> (code)</dt><dd><p>IDEiL preflight. It checks that this machine can build, test, start and examine IDEiL. It makes
+the Mathlib test project that the Mathlib checks use. It tries each function in the order that a
+build, a test run and a manual inspection use it. Thus permission prompts and problems of the
+environment show at this time.</p><p>Why not Lean: Shell, not Lean: it examines the machine itself (elan, lake, git, pmset, screen
+capture, sockets), and must run before any part of IDEiL is built.</p><p>License: Apache-2.0. The file defines <code>ok</code>, <code>warn</code>, <code>bad</code>, <code>section</code>, <code>have</code>.</p></dd><dt><code>scripts/purity-check.sh</code> (code)</dt><dd><p>The purity gate. Runtime IO under Ideil/ must be on the allow list. Each C / Objective-C file
+must be under 100 lines and built with -Werror. The gate also runs the ledger and documentation
+checks of <code>scripts/purity-doc.py</code>.</p><p>Why not Lean: Shell, not Lean: it greps the sources and the ledger, and must run without a build.</p><p>License: Apache-2.0.</p></dd><dt><code>scripts/qa.sh</code> (code)</dt><dd><p>IDEiL QA gate: the build, unit tests, GUI stub tests, the purity ledger, the style gate, the
+feature matrix and PTY tests (editor, scenarios, stress).</p><p>Why not Lean: Shell, not Lean: it is the suite runner around lake, the test binaries, pytest and
+the other gates.</p><p>License: Apache-2.0. The file defines <code>preflight_tools</code>, <code>tools_selftest</code>, <code>run_bounded</code>,
+<code>stage</code>, <code>first_failures</code>, <code>tstage</code>.</p></dd><dt><code>scripts/tree-stamp.sh</code> (code)</dt><dd><p>Result stamps with the tree state as the key. Thus a check that passed on exactly this tree does
+not run a second time.</p><p>Why not Lean: Shell, not Lean: it combines git and shasum output for the shell test runners.</p><p>License: Apache-2.0. The file defines <code>key</code>.</p></dd><dt><code>scripts/trust-suites-check.py</code> (code)</dt><dd><p>Trust gate. Each script that starts IDEiL must use the workspace trust of the suites
+(<code>scripts/home-isolate.sh</code>, <code>home_isolate.py</code>, or a launcher that uses them). Each Lean test main
+must set it. The count of migrated suites must be equal to the count of suites.</p><p>Why not Lean: Python, not Lean: a gate over plain source text that must run without a build.</p><p>License: Apache-2.0. The file defines <code>code_lines</code>, <code>launchers</code>, <code>through</code>, <code>test_mains</code>,
+<code>main_ok</code>, <code>check</code>, <code>selftest</code>, <code>main</code>.</p></dd><dt><code>scripts/gen-registry.py</code> (code)</dt><dd><p>The shared lists that many branches add to. The script writes the imports of the stub suite from
+its unit lines (<code>LeanTests/StubUnits.lean</code>). It checks the union-merged lists: no line or key is
+kept two times, and each listed GUI flow has its arm. Each list must also have its merge rule in
+.gitattributes. In a self-test, two scratch branches append to each list and merge.</p><p>Why not Lean: Python, not Lean: a gate over plain source text and git that must run without a
+build.</p><p>License: Apache-2.0. The file defines <code>read</code>, <code>decls</code>, <code>parse_stub</code>, <code>unit_name</code>, <code>stub_imports</code>,
+<code>render_stub</code>, <code>check_stub</code>, <code>write_stub</code>, <code>list_lines</code>, <code>check_flows</code>, <code>keyed</code>, <code>ledger_rows</code>,
+<code>table_rows</code>, <code>check_all</code>, <code>check_attributes</code>, <code>git</code>, <code>append</code>, <code>selftest</code>, <code>main</code>.</p></dd><dt><code>scripts/fresh-binary.sh</code> (code)</dt><dd><p>Stale-binary guard of the test drivers. A binary of the build of the checkout is fresh when the
+trace of Lake says that no rebuild of its target is necessary. Another binary (a copy, or the
+binary of a bundle) is fresh when it has the content of a fresh GUI build. That is, it has the
+same normalized sha256, at any time. The program of a bundle is also fresh when its bundle was
+built from the sources of the checkout as they are now (its source manifest and its output
+manifest).</p><p>The script caches a fresh verdict by the time of the binary and by each source that the build can
+read and that git diff does not report: the commit, the diff, the content of the untracked source
+files and of the ignored ones at the top of the checkout and in the folders that hold its tracked
+sources (outside the .lake folders), the content of the files that the index marks
+assume-unchanged or skip-worktree, and the revision, diff, untracked sources and marked files of
+each package in <code>.lake/packages</code>. An edit in a package folder that is not a git checkout does not
+change the key. It caches the hash of a binary by its path, size and time. <code>GUI_DRIVE_STALE_OK</code>=1
+runs a stale binary on purpose.</p><p>Why not Lean: Shell, not Lean: it runs before the app that it checks, from the drivers, which are
+shell scripts.</p><p>License: Apache-2.0. The file defines <code>lake_fresh</code>, <code>normal</code>, <code>verdict</code>, <code>key</code>, <code>check</code>,
+<code>selftest</code>, <code>bundle_fresh</code>, <code>untracked</code>, <code>ignored</code>, <code>marked</code>, <code>tree_state</code>.</p></dd><dt><code>scripts/gate-slot.py</code> (code)</dt><dd><p>Machine-wide gate places under <code>/tmp/ideil-gate</code>. At most two heavy runs (a whole suite, qa.sh,
+the full manual build) can run at the same time across all checkouts. The commands are take, free
+and status.</p><p>Why not Lean: Python, not Lean: a gate helper that must run without a build, from any checkout.</p><p>License: Apache-2.0. The file defines <code>owner</code>, <code>drop_stale</code>, <code>main</code>, <code>selftest</code>.</p></dd><dt><code>scripts/build-lock.sh</code> (code)</dt><dd><p>The build lock of a build tree: a folder in the git folder of the checkout, made with mkdir. One
+holder at a time writes the build folders of the tree (a build or a gate) or clones them for a
+new worktree. The commands are run (one command in a process group of its own, under the lock
+until no process of the group is left; a signal ends the whole group, with KILL after a grace or
+at a second signal), take and free (the lock for a sequence of commands; free needs the token
+that take printed, or the process that the lock was taken for), status, break (the one way to
+remove a lock that another holder took, only when that holder is gone) and the self-test. A
+waiter does not remove the lock of a holder that is gone: it reports it and stops.</p><p>Why not Lean: Shell, not Lean: it wraps builds and clones of any checkout and must run without a
+build.</p><p>License: Apache-2.0. The file defines <code>die</code>, <code>started</code>, <code>lives</code>, <code>group_lives</code>, <code>field</code>,
+<code>new_token</code>, <code>hold_signals</code>, <code>state</code>, <code>settled</code>, <code>alive_word</code>, <code>holder</code>, <code>write_record</code>,
+<code>try_take</code>, <code>release</code>, <code>gone_report</code>, <code>acquire</code>, <code>set_tree</code>, <code>leader_runs</code>, <code>term_group</code>,
+<code>kill_group</code>, <code>kill_due</code>, <code>wait_group</code>, <code>end_group</code>, <code>cmd_run</code>, <code>take_abort</code>, <code>cmd_take</code>,
+<code>cmd_free</code>, <code>cmd_status</code>, <code>cmd_break</code>, <code>selftest</code>.</p></dd><dt><code>scripts/cad-distribution.sh</code> (code)</dt><dd><p>Stages a private compiler and Lake in a new directory. Checks both plugin link maps, imported
+libraries and symbols against the local build.</p><p>Why not Lean: Shell runs the system object and image tools and stages the programs before the
+compiler entry can start.</p><p>License: Apache-2.0. The file defines <code>check_plugin</code>.</p></dd><dt><code>scripts/cad-worktree.sh</code> (code)</dt><dd><p>Makes and removes the worktrees of this repository and of the kernel checkout (leancad). A new
+worktree gets APFS clones of the build folders of its build tree and of the ignored folders that
+tests need, when the build tree has them (two lists at the top of the script), made under the
+build lock (<code>scripts/build-lock.sh</code>); a signal while it waits for the lock ends the wait and
+removes the new worktree. Then a check finds each of these folders and makes sure that each
+package folder is at the revision and the URL of its manifest. A worktree made from another
+commit than the one its build tree is at when the lock is taken gets a warning that its cloned
+folders are out of date for what differs. The removal refuses a worktree with changes that are
+not committed or with commits that no other branch has. It deletes a merged branch of this
+repository (unless told to keep it) and keeps a merged branch of the kernel checkout (unless told
+to delete it). The self-test runs these cases on scratch repositories.</p><p>Why not Lean: Shell, not Lean: it drives git and cp on checkouts before anything in the new
+worktree is built.</p><p>License: Apache-2.0. The file defines <code>die</code>, <code>usage</code>, <code>main_checkout</code>, <code>set_repo</code>, <code>free_lock</code>,
+<code>drop_new</code>, <code>stop_add</code>, <code>warn_base</code>, <code>packages</code>, <code>manifest_dir</code>, <code>is_extra</code>, <code>check_tree</code>,
+<code>cmd_add</code>, <code>cmd_remove</code>, <code>selftest</code>.</p></dd><dt><code>scripts/gate.sh</code> (code)</dt><dd><p>The one gate that a change runs before it lands. It does the build with warnings as errors
+(always with the test programs that its own steps run and do not build themselves; with
+--no-build it refuses to start when Lake would build one of them, or of --targets, again, by the
+hashes of their inputs), and the change's own tests with the units that pin recorded values. It
+runs the full stub suite in four shards at the same time, each with a TMPDIR of its own that must
+hold no temporary folder and no file of one process (a stderr log, a geometry file) at its end,
+and test mains that end on a failed check or an error, which must leave none either. It runs the
+change's own tests each with a private TMPDIR. After them, no folder that <code>scripts/gui-drive.sh</code>
+made for them is left, and those private folders hold no temporary folder and no file of one
+process; the shared per-user temporary folder is not read, because another checkout's run can
+write there at the same time. It runs each fast static and documentation check of
+<code>qa.sh --quick</code>, and the proofs (in a sealed build) each time; the source scan of the proofs
+comes first, before any build, and a fault of it ends the gate. It also builds and checks the
+sketch-proofs package each time. A gate that is told to stop ends each program of its steps by
+its id, and no other.</p><p>On request, it runs the guards of the digests and the manual build. The summary names the
+<code>qa.sh --quick</code> stages that did not run, and has one PASS or FAIL line. A self-test makes sure
+that the gate names each <code>qa.sh</code> stage.</p><p>Why not Lean: Shell, not Lean: it runs the build and the other gates as commands.</p><p>License: Apache-2.0. The file defines <code>step</code>, <code>cover</code>, <code>gate_targets</code>, <code>stale_programs</code>,
+<code>stub_suite</code>, <code>tmp_left</code>, <code>left_after</code>, <code>tmp_leak</code>, <code>qa_stages</code>, <code>not_run</code>, <code>summary</code>,
+<code>main_branch</code>, <code>claim_logs</code>, <code>start</code>, <code>beside</code>, <code>joined</code>, <code>under</code>, <code>stop_steps</code>.</p></dd><dt><code>scripts/sketch-proofs.sh</code> (code)</dt><dd><p>The package sketch-proofs/ (what the sketcher's exact checker proves over the real numbers).
+<code>fill</code> makes its package folder from what is on this machine: a copy of the built leancad of this
+checkout, a git clone of it for leancad's proofs, and links to Mathlib and the packages it needs
+in a store beside the main checkout. It makes the folder of the store once, from the built
+packages of the proofs in the leancad checkout beside this one, and takes its write permission
+away. It compares each revision with the manifest first, and holds the build lock of the tree
+that it copies from. <code>check</code> compares the folder with the manifest and makes sure that Lake would
+not build Mathlib. <code>gate</code> runs the check, builds the library, refuses a warning in its own files,
+and runs the axiom check, which also compares the statements with their record. <code>record</code> writes
+that record. The self-test runs these cases on stand-in repositories.</p><p>Why not Lean: Shell, not Lean: it drives git, cp and Lake before anything in the package is
+built.</p><p>License: Apache-2.0. The file defines <code>die</code>, <code>usage</code>, <code>main_checkout</code>, <code>store_dir</code>, <code>pins</code>,
+<code>linked</code>, <code>source_of</code>, <code>strayed</code>, <code>fault</code>, <code>make_store</code>, <code>copy_packages</code>, <code>fill</code>, <code>check</code>,
+<code>lake_in</code>, <code>built</code>, <code>axioms</code>, <code>gate</code>, <code>record</code>, <code>selftest</code>.</p></dd><dt><code>scripts/space.sh</code> (code)</dt><dd><p>The package space/ (the theorems about the space of the CAD view, and sets of Mathlib in <code>#cad</code>).
+<code>fill</code>, <code>check</code>, <code>gate</code> and <code>record</code> are the commands of <code>scripts/sketch-proofs.sh</code>, run for this
+package. <code>marks</code> exports the theorems with all that they use, has con-leche and con-ron check the
+export, and writes their verdicts. <code>selftest</code> checks that a statement that says less, another
+definition and a goal with a theorem make the check fail.</p><p>Why not Lean: Shell, not Lean: it drives Lake and the checkers of the toolchain.</p><p>License: Apache-2.0. The file defines <code>lake_in</code>, <code>changed</code>.</p></dd><dt><code>scripts/merge-marker-check.py</code> (code)</dt><dd><p>Merge-marker gate: no tracked text file can hold the opening or closing marker line of an
+unresolved merge. A self-test plants a conflict in a scratch repository.</p><p>Why not Lean: Python, not Lean: a gate over plain source text that must run without a build.</p><p>License: Apache-2.0. The file defines <code>tracked</code>, <code>scan</code>, <code>selftest</code>, <code>main</code>.</p></dd><dt><code>scripts/release-tree.sh</code> (code)</dt><dd><p>The tree that is published: the files of the commit <code>HEAD</code>, each written from its blob
+(<code>scripts/tree-export.py</code>), into an empty folder. No attribute, filter or conversion of the
+checkout changes a file, and an attribute that would change one fails the export. The script
+refuses a commit that tracks a path that <code>.gitignore</code> ignores. It never exports an untracked
+file.</p><p>Why not Lean: Shell, not Lean: it runs git and the export on the checkout, and must work without
+a build.</p><p>License: Apache-2.0.</p></dd><dt><code>scripts/release-build.sh</code> (code)</dt><dd><p>The script makes a release in three phases, or assembles a bundle for bundle-app.sh (--bundle).
+Before a release, it makes the published tree as one commit with a reproducible hash. Phase A
+runs each untrusted step (the release check, the art, the manual, the books, the generator) in
+the sandbox of <code>scripts/phase-a.sb</code>, in a copy: of the exported commit for a release, of the
+checkout's tracked files and build folders for a bundle. Then <code>scripts/release-data.py</code> copies
+the output of phase A into the private folder of phase C, with its manifest. Phase B is the
+sealed build of the commit.</p><p>Phase C uses only trusted scripts and system tools: the proofs stage, the check of the Proved
+Properties chapter against the verdict and its first page written from the verdict
+(<code>scripts/proved-pages.py</code>), the audit of the manual's figures by the sealed audit program of
+PILean on the compiled files of the two builds (a release whose audit fails is not assembled),
+the assembly from the sealed programs and the checked data, the signature with the hardened
+runtime, and <code>ideil --verify-build</code> on a copy in the sandbox. The last step that touches the
+artifacts is the final check: each program against the normalized digest in the seal and its
+signature flags and entitlements, the data against the manifest of phase A, the chapter against
+the verdict (also with the reader's command that the chapter's first page gives), and the same
+check in the disk image. It keeps the manifest of phase A with its logs, prints the --final-check
+command and runs it once after its clean-up. The --final-check command runs only in a checkout
+that has the commit checked out, with the trusted files and <code>manual/proved-chapter.json</code> of the
+commit. With --log FILE first, the whole output also goes into a new file (made exclusively:
+anything at that path, a link, a FIFO or a folder, is refused and not opened), and the exit
+status stays that of the run. --trusted-digest COMMIT prints the digest of the trusted base, the
+first step of a reader; with the commit checked out it also requires the trusted files of the
+work tree to be the commit's. Every git call runs with no replace objects and no grafts. It
+pushes and installs nothing.</p><p>Why not Lean: Shell, not Lean: it runs git, the sandbox, the sealed build, codesign and hdiutil
+around a checkout that has no build yet.</p><p>License: Apache-2.0. The file defines <code>clean_start</code>, <code>trusted_base</code>, <code>usage</code>, <code>fail</code>, <code>step</code>,
+<code>clean_git</code>, <code>size_hash</code>, <code>sha</code>, <code>normal</code>, <code>seal_line</code>, <code>pa_run</code>, <code>take</code>, <code>final_check</code>,
+<code>finish</code>, <code>sign_one</code>, <code>selftest</code>, <code>scratch_git</code>, <code>repo_git</code>, <code>blob_id</code>, <code>checkout_is</code>,
+<code>recheck_release</code>, <code>main</code>, <code>pa_bundle_tree</code>, <code>pa_bundle_setup</code>, <code>audit_args</code>, <code>figures_same</code>,
+<code>figures_stage</code>, <code>take_libs</code>.</p></dd><dt><code>scripts/release-check.sh</code> (code)</dt><dd><p>The entry point of the release check. It checks an exported tree, or the tracked files of this
+checkout as they will be published (<code>--tracked</code>). With <code>--tracked</code>, a tracked path that
+<code>.gitignore</code> ignores is also a finding.</p><p>Why not Lean: Shell, not Lean: an entry point for a check that must run on an exported tree
+without a build.</p><p>License: Apache-2.0. The file defines <code>tracked_list</code>, <code>list_selftest</code>, <code>ignored_tracked</code>,
+<code>ignored_selftest</code>, <code>trusted_changes</code>.</p></dd><dt><code>scripts/release_check.py</code> (code)</dt><dd><p>Release check. A published tree must not contain machine paths, session and branch names, or work
+identifiers. It also must not contain short work tags in names and texts, workflow words or
+history wording. Mail addresses outside the example domains and words of matters that are not
+public are also refused.</p><p>Paths that do not exist and files over 1 MiB are also refused. The tree must contain README,
+LICENSE and SECURITY.md. The check has an allow-list and a self-test of planted faults.</p><p>Why not Lean: Python, not Lean: a check over plain files that must run on an exported tree
+without a build.</p><p>License: Apache-2.0. The file defines <code>rot</code>, <code>files</code>, <code>text_of</code>, <code>lean_prose</code>, <code>tag_hits</code>,
+<code>prose_of</code>, <code>line_hits</code>, <code>ref_exists</code>, <code>scan</code>, <code>allow_rows</code>, <code>check</code>, <code>selftest</code>, <code>main</code>.</p></dd><dt><code>scripts/retry_rule.py</code> (code)</dt><dd><p>The retry rule of the test runners. A check that failed beside other work runs once more alone.
+When that run passes, the check is RETRIED (a counted pass) only if <code>scripts/timing-bound.txt</code>
+marks it, and FLAKY (a failure, its first log kept) otherwise. The self-test runs planted checks
+through par.py and the pty runner, and holds every function of LeanTests to reading no clock
+outside the support module unless <code>scripts/clock-allow.txt</code> names it with a reason, every
+function a timing unit reaches to reading none, a measured time's text to no comparison, no file
+outside the support module to an instance that names a measured-time type, and unsafe,
+<code>implemented_by</code> or extern code to the files of <code>scripts/native-allow.txt</code>, with planted units:
+the fast first line over the source text. It also requires the reach stages of <code>scripts/gate.sh</code>
+and <code>scripts/qa.sh</code> to run the clock rule on the built environment (<code>ideil-reach clocks</code>,
+<code>LeanTests/Reach/Clocks.lean</code>), which is the one that decides.</p><p>Why not Lean: Python, not Lean: it runs around <code>scripts/par.py</code> and the shell runners before
+anything is built.</p><p>License: Apache-2.0. The file defines <code>read_list</code>, <code>reason_for</code>, <code>verdict</code>, <code>abnormal_end</code>,
+<code>read_jobs</code>, <code>read_summary</code>, <code>first_copy</code>, <code>failed_checks</code>, <code>rerun</code>, <code>selftest</code>,
+<code>pty_rows_bound</code>, <code>lean_strip</code>, <code>lean_defs</code>, <code>lean_timing_units</code>, <code>lean_resolve</code>, <code>lean_reached</code>,
+<code>quoted_name</code>, <code>read_clock_allow</code>, <code>seen_files</code>, <code>read_native_allow</code>,
+<code>lean_instances_and_native</code>, <code>lean_clocks_outside_support</code>, <code>selftest_timing_stages</code>,
+<code>selftest_pty</code>, <code>main</code>, <code>lean_qualified</code>.</p></dd><dt><code>scripts/release-allow.txt</code> (data)</dt><dd><p>The allow-list of the release check. Each accepted hit has a rule, a path glob and an expression.
+The reason is above each group.</p><p>Why not Lean: Data read by the release check.</p><p>License: Apache-2.0.</p></dd><dt><code>scripts/gui-flow-check.py</code> (code)</dt><dd><p>GUI flow gate. These rules apply to the scripted GUI flows (<code>tests/gui/*.txt</code>, and the step lines
+that the runners print). No flow aims at a window position. Each flow that acts has an <code>expect</code>,
+and no <code>expect</code> pattern holds a sequence of spaces. A <code>*_mouse.txt</code> flow has no <code>key</code> or <code>type</code>
+step. <code>scripts/docs-shots.sh</code> without names takes no mouse-only flow.</p><p>An allow-list names the few exceptions, with reasons.</p><p>Why not Lean: Python, not Lean: a gate over plain text that must run without a build.</p><p>License: Apache-2.0. The file defines <code>flow_errors</code>, <code>embed_errors</code>, <code>runs_inline</code>,
+<code>body_script_errors</code>, <code>source_line_errors</code>, <code>pinned_source_errors</code>, <code>web_fixture_errors</code>,
+<code>docs_shots_errors</code>, <code>check</code>, <code>selftest</code>, <code>main</code>.</p></dd><dt><code>scripts/product-check.sh</code> (code)</dt><dd><p>The product build obeys no test hook (SECURITY S-12). <code>static</code> looks in a product bundle or
+binary for four types of names. These are the name of a hook variable, a symbol of
+Ideil.Rt.TestBuild, a symbol that only the C test objects define, and the initializer of a module
+of a library that comes with the app (lakefile.lean's <code>bundledLibs</code>), which the app offers as a
+plugin; the plugins and the separate measuring program each have an exact initializer list, and
+the editor's programs may link exactly the modules of the CAD scene format (the layer <code>Scene</code> of
+<code>scripts/layers.txt</code>), whose sources must declare no initializer, option, syntax category,
+environment extension, attribute, export or extern. The names of the hook variables come from
+<code>Ideil/Rt/TestBuild.lean</code>, from the getenv calls of the C test objects and from the names that
+the compiled test objects hold; those names and the symbols are read from <code>scripts/c-symbols.txt</code>
+(not from a build folder). It must find none (with a self-test on the test build and on a planted
+object). <code>--source ROOT</code> reads the names from the release checkout. <code>names</code> compares each
+<code>IDEIL_*</code> variable that the sources of the product name with the environment page of the manual.</p><p>Each variable must be documented and must not be a test hook, and <code>names</code> does the same check on
+the strings of the binaries. <code>built</code> runs the self-tests and both checks on the programs and
+libraries of this checkout. <code>launch</code> starts the product once under the GUI lock with each hook
+set. It expects that the product obeys none, and quits it by its pid. <code>--control</code> does the same
+on a test bundle, hidden, and expects that the bundle obeys them.</p><p>Why not Lean: Shell, not Lean: it examines built binaries with strings and nm, and starts the
+bundle as a black box.</p><p>License: Apache-2.0. The file defines <code>hook_names</code>, <code>documented_names</code>, <code>source_names</code>,
+<code>names_check</code>, <code>names_selftest</code>, <code>hook_sources</code>, <code>hook_symbols</code>, <code>bundled_roots</code>, <code>module_of</code>,
+<code>scene_patterns</code>, <code>admitted_module</code>, <code>scene_sources</code>, <code>scene_source_check</code>, <code>check_binary</code>,
+<code>binaries_of</code>, <code>static_check</code>, <code>static_selftest</code>, <code>built_check</code>, <code>launch_probe</code>,
+<code>launch_isolate</code>, <code>launch_mode</code>.</p></dd><dt><code>scripts/c-symbols.txt</code> (data)</dt><dd><p>The symbols that each object built from c/ imports and defines, as <code>nm</code> prints them, and the
+names of the <code>IDEIL_</code> variables that its bytes hold as text. The reach gate
+(<code>lake exe ideil-reach check</code>, <code>LeanTests/Reach/CObjects.lean</code>) compares the built objects with
+this record. Thus a new call out of the C layer, or a new variable name, fails until it is
+recorded; <code>scripts/product-check.sh</code> reads the test hooks' names from it.
+<code>lake exe ideil-reach c-record</code> writes the file again.</p><p>Why not Lean: Data, not Lean: one line for each symbol, so that the additions of two branches
+merge.</p><p>License: Apache-2.0.</p></dd><dt><code>scripts/dependency-pins.txt</code> (data)</dt><dd><p>The SHA-256 digests of the lakefiles and manifests of the packages that IDEiL requires, as the
+sealed build puts them at their pinned revisions. Lake runs a package's lakefile when it loads
+the workspace, so <code>scripts/sealed-build.sh</code> compares the digests before it runs Lake.
+<code>bash scripts/proofs-check.sh --dependency-pins</code> prints the lines for a deliberate change of a
+pin.</p><p>Why not Lean: Data, not Lean: one digest and path for each line, read by a shell script before
+any Lean program can run.</p><p>License: Apache-2.0.</p></dd><dt><code>scripts/trusted-base.txt</code> (data)</dt><dd><p>The files of the trusted base of the proofs check and of the release: the sources and the build
+of the check itself, the sealed build, every script, profile and pin file that phases B and C of
+the release run or read, the lakefiles and the C code, which the check cannot judge, and
+<code>scripts/fetch-packages.sh</code>, which a reader runs before the check. A reader compares its digest
+(<code>release-build.sh --trusted-digest &lt;commit&gt;</code>) with the one the release publishes before running
+any other script. Its header names the trust outside the repository and the untrusted, sandboxed
+phase A, and its <code>#tool</code> lines name each system tool that phases B and C and
+<code>scripts/fetch-packages.sh</code> run. <code>bash scripts/release-check.sh --tracked</code> prints the files of
+the list that a branch changed, and the release refuses a script of the list that is not the
+release commit's.</p><p>Why not Lean: Data, not Lean: one path for each line, read by a shell script.</p><p>License: Apache-2.0.</p></dd><dt><code>scripts/release-lib.sh</code> (code)</dt><dd><p>Functions that the sealed build, the proofs gate and the release share: private folders, the
+checks of a sealed root (owned by the account, not writable by others, not a symbolic link), the
+bounded removal of a sealed directory (directly under its root, its name, its marker, no link
+followed), the result file of the sealed build, the proofs stage that the gate and the release
+both run (the module names read NUL-separated), the sandbox of phase A and the check that reports
+a process of phase A that stays.</p><p>Why not Lean: Shell, not Lean: the scripts that source it run before any IDEiL program exists.</p><p>License: Apache-2.0. The file defines <code>rl_user_tmp</code>, <code>rl_plain_path</code>, <code>rl_root_ok</code>,
+<code>rl_private_dir</code>, <code>rl_marker</code>, <code>rl_started</code>, <code>rl_bounded_remove</code>, <code>rl_stale_sweep</code>,
+<code>rl_result_new</code>, <code>rl_result_get</code>, <code>rl_result_drop</code>, <code>rl_proofs_stage</code>, <code>rl_proof_modules</code>,
+<code>rl_sandboxed</code>, <code>rl_left_processes</code>.</p></dd><dt><code>scripts/tree-export.py</code> (code)</dt><dd><p>The export of tracked files that the sealed build and the published tree read. With a commit,
+each file comes from its blob (<code>git cat-file --batch</code>), so no attribute, filter, end-of-line
+conversion, <code>export-ignore</code> or <code>export-subst</code> applies. In the working folder, each file is read
+from the disk and its blob id is compared with the index and HEAD, and the export gets the label
+committed, staged-modified or worktree-modified.</p><p>An attribute that would make a checkout differ from the blobs, on an exported path, is a fault.
+So is a path with an empty, <code>.</code>, <code>..</code> or <code>.git</code> part, a NUL, a backslash or a control character,
+and two paths that are one name on this file system; each file is written only under the
+destination, with no link followed. With <code>--build-inputs</code> (the sealed build) every exported path
+must also pass the build-input rule: no build folder (<code>.lake</code>, <code>build</code>, <code>lake-packages</code> in any
+letter case), hidden name or compiled file anywhere, and only Lean sources, the sources directly
+in <code>c/</code> and a short list of files; <code>inputs-check</code> applies the refusals to a pinned package's
+checkout. The self-test plants a filter and <code>export-subst</code> through the configuration,
+<code>export-ignore</code>, <code>assume-unchanged</code>, <code>skip-worktree</code>, a staged edit, a symbolic link and crafted
+trees with <code>..</code> and such names.</p><p>Why not Lean: Python, not Lean: it runs before any build, in the sealed build and the release,
+and reads the binary stream of git.</p><p>License: Apache-2.0. The file defines <code>git</code>, <code>selected</code>, <code>entries</code>, <code>blob_id</code>, <code>cat_blobs</code>,
+<code>attr_faults</code>, <code>path_fault</code>, <code>fold</code>, <code>path_faults</code>, <code>write</code>, <code>export</code>, <code>selftest</code>, <code>main</code>,
+<code>input_fault</code>, <code>input_faults</code>, <code>inputs_check</code>.</p></dd><dt><code>scripts/release-data.py</code> (code)</dt><dd><p>The trusted handling of untrusted bytes in the release. It copies the output of phase A into the
+private folder of phase C: only files and folders, plain names, no link, no setuid bit, one hard
+link, bounded counts and sizes; it writes a JSON manifest and checks a folder against it. It
+compares the programs of a bundle with the seal and their signatures with a fixed policy (the
+final check), rewrites only the pages that the manifest lists outside the Proved Properties
+chapter (the identity, the Source links), checks the version (and that the sealed build compiled
+the same), the toolchain name and the identity, writes Info.plist from a fixed key set, removes
+the release's trees through folder descriptors without following a link, compares the output of
+the audit of PILean for the figures of the manual with the two records of the commit, the
+manifest of figures of the site and the files of the site (<code>figures</code>: it reads the output by the
+grammar of the audit, it requires each form in which the renderer shows a label whole and refuses
+the classes of a label in all other places of all files, it reads each page as plain tags of a
+list of elements and attributes, it refuses an inline script or style, it requires each style
+sheet, script, font and load of the site to be a line of the record <code>scripts/site-assets.txt</code> and
+each data file of the scripts to have its form, and it takes an output only with the layout of
+figure records that <code>AUDIT_LAYOUT</code> gives), writes the words of PILean for a label of the audit of
+the release into the pages of the figures (<code>mark-audited</code>), compares its words with those of the
+pinned PILean (<code>standing-words</code>), prints the record of the style sheets and the scripts of a site
+(<code>site-assets</code>), puts together the folders of compiled files that the audit reads from the sealed
+build and from the copies of phase A (<code>audit-libs</code>: no link, one name for each file, only the
+allowed names, bounded counts and sizes), and lints each script of phases B and C: it starts only
+programs on the list of the trusted base (no eval, no program from a variable but checked command
+arrays; Python's process starts read from its syntax tree, also in a here-document quoted as
+&lt;&lt;'PY'), and runs no string as code in the forms the lint reads (no trap string, no shell or
+python3 with -c, also through a wrapper or in a Python list, python3 only with -I and -S, no awk
+program that runs a command or calls a function outside a closed list, no source of a computed
+path, no unquoted here-document with a command substitution, no set -a, no unset of a function,
+closed compiler options, no Python alias of os or subprocess and no exec or eval). It reads every
+command word after quote removal and in each case arm, refuses the builtins that run code (eval,
+let, enable, mapfile and others), holds assignments in front of a command and env's to a closed
+set of names, the variables used in arithmetic to values that are digits, git to the
+configuration values, subcommands and options the scripts use, and the variables a trusted path
+starts from to fixed assignments. The lint refuses the forms it knows; it is a pattern check, not
+a parser of bash or Python, and its self-test lists forms known to pass it. What a release runs
+is fixed by the trusted-base digest and by review.</p><p>Why not Lean: Python, not Lean: it runs in the trusted phases of the release, before any program
+of the release can run, as the system Python without site packages.</p><p>License: Apache-2.0. The file defines <code>_bm</code>, <code>Refused</code>, <code>name_fault</code>, <code>walk</code>, <code>read_file</code>,
+<code>entry_of</code>, <code>scan</code>, <code>write_new</code>, <code>take</code>, <code>write_dir</code>, <code>load_manifest</code>, <code>compare</code>, <code>read_seal</code>,
+<code>signing_policy</code>, <code>signature_problems</code>, <code>final</code>, <code>rewrite_listed</code>, <code>rewrite_file</code>,
+<code>stamp_identity</code>, <code>source_url</code>, <code>srclinks</code>, <code>check_version</code>, <code>check_toolchain</code>, <code>check_identity</code>,
+<code>plist_doc</code>, <code>make_plist</code>, <code>make_entitlements</code>, <code>trusted_tools</code>, <code>shell_commands</code>, <code>strip_text</code>,
+<code>tool_problems</code>, <code>selftest</code>, <code>deep</code>, <code>raises_os</code>, <code>main</code>, <code>run</code>, <code>usage</code>, <code>clear_user_flags</code>,
+<code>remove_entry</code>, <code>remove</code>, <code>sealed_version</code>, <code>segment_command</code>, <code>substitutions</code>, <code>orig_token</code>,
+<code>without_selftests</code>, <code>call_tokens</code>, <code>command_vars</code>, <code>in_case_pattern</code>, <code>toolchain_program</code>,
+<code>python_problems</code>, <code>shell_option_words</code>, <code>form_problems</code>, <code>sed_program_ok</code>, <code>literal</code>,
+<code>trusted_path</code>, <code>launched</code>, <code>trusted_names</code>, <code>unquoted</code>, <code>assignments</code>, <code>arith_problems</code>,
+<code>anchor_problems</code>, <code>git_problems</code>, <code>awk_problems</code>, <code>defined_functions</code>, <code>shell_state_problems</code>,
+<code>NotRun</code>, <code>NotCompared</code>, <code>read_bounded</code>, <code>shown</code>, <code>claim_tokens</code>, <code>references_read</code>,
+<code>free_part_fault</code>, <code>standing_words_fault</code>, <code>audit_body_ok</code>, <code>audit_lines</code>, <code>audit_read</code>,
+<code>record_lines</code>, <code>statement_lines</code>, <code>manifest_figures</code>, <code>page_figures</code>, <code>figure_problems</code>,
+<code>figures</code>, <code>module_of</code>, <code>read_sealed</code>, <code>audit_libs</code>, <code>figures_selftest</code>, <code>raises</code>, <code>json_object</code>,
+<code>json_constant</code>, <code>asset_record</code>, <code>page_pattern</code>, <code>page_allowed</code>, <code>address_page</code>, <code>xref_fault</code>,
+<code>index_fault</code>, <code>record_lines_of</code>, <code>sha256_text</code>, <code>accepts</code>, <code>site_address</code>, <code>href_fault</code>,
+<code>data_claims</code>, <code>markup_fault</code>, <code>svg_fault</code>, <code>site_file_fault</code>, <code>site_loads_problems</code>,
+<code>site_assets</code>, <code>config_fault</code>, <code>sources_fault</code>, <code>audited_text</code>, <code>mark_audited</code>, <code>words_problems</code>,
+<code>figure_modules</code>, <code>figure_pins</code>, <code>lean_lib_plugins</code>, <code>lean_libs_problems</code>.</p></dd><dt><code>scripts/proved-pages.py</code> (code)</dt><dd><p>The Proved Properties chapter of the bundled and the published manual, written from the verdict
+of a sealed build (<code>proved-chapter.json</code>: each theorem, its statement as Lean printed it, its
+docstring and axioms). It removes the chapter folder that the manual's build made, in any letter
+case and without following a link, and writes the first page and one page per group: static HTML,
+every value escaped, invisible characters shown, a docstring through a small Markdown subset of
+its own, each statement in its own box under a caption only the script writes, the authors' texts
+in a separate box marked as theirs and not checked (headings demoted, code tagged, the script's
+captions prefixed), anchors as Verso gives them (checked against the built manual), a place to
+break after each dot, underscore and slash of a name, no script, one style sheet of its own. It
+also compares every file and folder of a chapter with the pages the verdict gives. The first page
+of a release says that the app makes no claim of its own about the pages, names the source tree
+of the release, and gives the reader's own check: this script's comparison of the app's chapter
+with the committed chapter file, and the proofs check of that file. Every page has a build
+footer. Except for this footer, the pages of each group match the chapter published for the same
+source tree.</p><p>Why not Lean: Python, not Lean: phase C of the release runs no program of the repository; it
+writes static pages from JSON with the standard library.</p><p>License: Apache-2.0. The file defines <code>Refused</code>, <code>slug</code>, <code>page_of</code>, <code>shown</code>, <code>code</code>, <code>inline</code>,
+<code>markdown</code>, <code>need</code>, <code>load</code>, <code>page</code>, <code>first_page</code>, <code>group_page</code>, <code>build_footer</code>, <code>pages_of</code>,
+<code>write_tree</code>, <code>_rd</code>, <code>install</code>, <code>tree_of</code>, <code>same</code>, <code>selftest</code>, <code>plant</code>, <code>read_all</code>, <code>main</code>,
+<code>app_identity</code>, <code>run</code>, <code>usage</code>, <code>neutral</code>, <code>authors_box</code>, <code>anchors_of</code>, <code>anchors</code>, <code>case_twins</code>.</p></dd><dt><code>scripts/site-browser-check.py</code> (code)</dt><dd><p>The check of a built manual in WebKit and in Chromium, a step of a release. It serves the site on
+a free port of this machine and opens each page in a window as wide as a phone (390 points): no
+page is wider than the window. It also writes a word into the search box of the first page, at
+two widths, and waits for the results. It lists each page that fails with the text that is too
+wide. Without the package or a browser it stops with the exit status 2.</p><p>Why not Lean: Python, not Lean: the interface of the browsers is the package Playwright.</p><p>License: Apache-2.0. The file defines <code>Quiet</code>, <code>Server</code>, <code>pages_of</code>, <code>widths</code>, <code>search</code>, <code>main</code>.</p></dd><dt><code>scripts/phase-a.sb</code> (code)</dt><dd><p>The sandbox profile of the untrusted steps of the release (<code>/usr/bin/sandbox-exec -f</code>): writes
+only in the folders that the release names (the tree of phase A, and for a bundle the build
+folders of the checkout), the terminal devices and <code>/dev/null</code>; writes to the sealed root, the
+toolchain, the folder of phase C and the trusted scripts are denied after those rules. Reads of
+the home are denied, except the Lean toolchains and the named folders. Each mach service is
+denied except four that the honest steps need, each with its reason. No network, Apple events,
+signals to other processes, launchd jobs, sysctl writes, system sockets or setuid programs.</p><p>Why not Lean: A sandbox profile, not Lean: macOS reads it in its own language (SBPL) before the
+untrusted step starts.</p><p>License: Apache-2.0.</p></dd><dt><code>scripts/toolchain-pins.txt</code> (data)</dt><dd><p>The SHA-256 of each file of the pinned Lean toolchain. <code>scripts/sealed-build.sh</code> compares each
+file of the toolchain folder with it before it runs any of them; a difference names the file.
+<code>bash scripts/sealed-build.sh toolchain-pins --print</code> writes the lines for a deliberate update
+(<code>docs/design/proofs-package.md</code>, "Pins").</p><p>Why not Lean: Data, not Lean: one digest and path for each line, read by a shell script before
+any Lean program can run.</p><p>License: Apache-2.0.</p></dd><dt><code>scripts/verdict-plants.py</code> (code)</dt><dd><p>Planted faults for the checks of the marks. The script puts one old behavior at a time into a
+scratch copy of the checkout. Examples are a board merged and never replaced, and an engine that
+gives no answer and keeps its statement. Others are settings told apart only by time, and the
+settings of a project read only from its own folder.</p><p>The script builds the copy and runs the verdict oracle, the currency units and the settings
+units. On request, it also runs the terminal ground tests. A stub check must catch each plant.
+<code>check</code> compares the text of each plant with the source.</p><p>Why not Lean: Python, not Lean: it edits Lean sources as text and builds the copy with Lake. A
+Lean program of that same tree cannot do this to itself.</p><p>License: Apache-2.0. The file defines <code>fail</code>, <code>tracked</code>, <code>make_copy</code>, <code>plant</code>, <code>check</code>,
+<code>run_plant</code>, <code>main</code>.</p></dd><dt><code>scripts/toolchain-suites-check.py</code> (code)</dt><dd><p>Toolchain gate: no suite can use the toolchain that <code>elan default</code> names. The gate refuses a bare
+<code>lean</code> / <code>lake</code> outside the toolchain setup (env.sh, home-isolate.sh, <code>home_isolate.py</code>). It also
+refuses one in a script under a scratch HOME, including the command of a stage runner or of
+<code>bash -c</code>. It refuses a bare <code>elan</code>, and the proxies of elan before the pinned toolchain on PATH.
+It refuses a fixture or a project made by a script without a lean-toolchain.</p><p>It probes the setup under a fake elan whose default is another toolchain. It refuses
+<code>elan default</code> in any script, and runs the toolchain step of the bootstrap under a scratch
+<code>ELAN_HOME</code>. It runs the proofs gate under recording elan proxies with the toolchain missing. It
+makes sure that qa.sh stops when env.sh fails. It makes sure that the nested Lake packages
+(proofs/, manual/, sketch/ and cadview/, which the checkout requires by path, and sketch-proofs/,
+which requires sketch/ by path) pin the toolchain of the checkout and shared git revisions, also
+those of another package in the same repository, in their manifests and in the <code>rev</code> of each
+requirement of a <code>lakefile.toml</code>.</p><p>Why not Lean: Python, not Lean: a gate over plain source text and four shell probes, which must
+run without a build.</p><p>License: Apache-2.0. The file defines <code>strip_comment</code>, <code>code_lines</code>, <code>bare_calls</code>,
+<code>scratch_findings</code>, <code>scripts</code>, <code>script_findings</code>, <code>fixture_findings</code>, <code>nested_findings</code>,
+<code>repository</code>, <code>toml_requires</code>, <code>default_findings</code>, <code>write</code>, <code>setup_findings</code>,
+<code>fail_closed_findings</code>, <code>gate_findings</code>, <code>check</code>, <code>selftest</code>, <code>main</code>.</p></dd><dt><code>scripts/elan-default-check.sh</code> (code)</dt><dd><p>The proof that the suites do not depend on <code>elan default</code>. The script makes a scratch <code>ELAN_HOME</code>
+whose default is the 4.36.0-rc2 toolchain. Its toolchains are links to the installed toolchains,
+in read-only folders. qa.sh --quick and the engine suite run under it. Nothing under the real
+<code>ELAN_HOME</code> must change.</p><p>Why not Lean: Shell, not Lean: it prepares a scratch elan folder and runs the shell suite runners
+under it.</p><p>License: Apache-2.0. The file defines <code>dirname_of</code>, <code>cleanup</code>, <code>under</code>.</p></dd><dt><code>scripts/purity-doc.py</code> (code)</dt><dd><p>The ledger, documentation and self-test checks of the purity gate, and the Non-Lean Surface
+chapter of the manual. <code>scripts/purity-check.sh</code> calls it.</p><p>Why not Lean: Python because the parsing is text processing with the standard library: the <code>ast</code>
+of Python itself, the C / shell / JavaScript definitions, and this Markdown table. The gate must
+run without a build.</p><p>License: Apache-2.0. The file defines <code>words</code>, <code>leading_comment</code>, <code>header_problems</code>,
+<code>trailing_comment</code>, <code>is_comment_end</code>, <code>comment_above</code>, <code>run_comment</code>, <code>names_for</code>, <code>documented</code>,
+<code>c_definitions</code>, <code>sh_definitions</code>, <code>js_definitions</code>, <code>swift_definitions</code>, <code>py_problems</code>,
+<code>file_problems</code>, <code>count_functions</code>, <code>top_level_names</code>, <code>listed_names</code>, <code>ledger_rows</code>, <code>matches</code>,
+<code>tracked_non_lean</code>, <code>code_files</code>, <code>header_text</code>, <code>cut_short</code>, <code>ledger_problems</code>, <code>esc</code>, <code>wrap</code>,
+<code>chapter_text</code>, <code>chapter</code>, <code>totals</code>, <code>selftest</code>, <code>main</code>.</p></dd><dt><code>scripts/style-check.py</code> (code)</dt><dd><p>The checker of the style gate for the Lean files of IDEiL (<code>docs/STYLE.md</code>). It checks the
+header, the module docstring, 100 columns, no ticket references in comments, whitespace rules,
+and that a folder tree is removed only with Ideil.Rt.IO.removeAll (in every file). It gives the
+report for each rule and style-pass package, the enforced paths, the safe mechanical fixes and
+the rule explanations. It has a self-test.</p><p>Why not Lean: Python because the gate must run in a second without a build. It must have a
+scanner that tells the comments of Lean from its string literals, and this is text processing
+with the standard library.</p><p>License: Apache-2.0. The file defines <code>rot</code>, <code>scan</code>, <code>Violation</code>, <code>line_starts</code>,
+<code>header_attempt</code>, <code>check_header</code>, <code>check_module_doc</code>, <code>check_text</code>, <code>shell_slash</code>,
+<code>removal_extra</code>, <code>fix_safe</code>, <code>glob_re</code>, <code>under</code>, <code>group_of</code>, <code>lean_files</code>, <code>enforced_entries</code>,
+<code>read</code>, <code>doc_rows</code>, <code>select</code>, <code>collect</code>, <code>report</code>, <code>parse_sels</code>, <code>main</code>, <code>code_tokens</code>,
+<code>selftest</code>.</p></dd><dt><code>scripts/style-check.sh</code> (code)</dt><dd><p>The entry point of the style gate (the <code>style</code> stage of qa.sh). It runs <code>scripts/style-check.py</code>
+with the same arguments.</p><p>Why not Lean: Shell, not Lean: qa.sh and the gates call this entry point. The Python file next to
+it does the checks, and runs without a build.</p><p>License: Apache-2.0.</p></dd><dt><code>scripts/style-enforced.txt</code> (config)</dt><dd><p>The paths where the style gate and ideil-doc-check fail instead of only a report. Each line has
+one directory, glob or file. The style pass adds a line when it completes each package.</p><p>Why not Lean: A list that <code>scripts/style-check.py</code> and <code>LeanTests/DocCheck.lean</code> read.</p><p>License: Apache-2.0.</p></dd><dt><code>scripts/clock-allow.txt</code> (config)</dt><dd><p>The declarations of LeanTests that read a clock or sleep outside the support module of the timing
+units, each with its reason (a deadline that ends a wait, a time printed for a reader, the
+present time handed to the shell's loop, a time limit that a test sets on a probe or a wait, code
+of IDEiL that the declaration calls and that reaches a clock, the poll step of a wait, a pause
+before a file's next write, a stand-in that answers late). No row holds a bound on a measured
+time: such a bound goes through the timing discipline.</p><p>Why not Lean: A list that the clock rule on the built environment (<code>lake exe ideil-reach clocks</code>)
+and <code>scripts/retry_rule.py</code> read.</p><p>License: Apache-2.0.</p></dd><dt><code>scripts/native-allow.txt</code> (config)</dt><dd><p>The files of LeanTests that may hold unsafe, <code>implemented_by</code>, extern or csimp code, each with
+its reason; a file named there names no measured time.</p><p>Why not Lean: A list that the clock rule on the built environment (<code>lake exe ideil-reach clocks</code>)
+and <code>scripts/retry_rule.py</code> read.</p><p>License: Apache-2.0.</p></dd><dt><code>scripts/timing-bound.txt</code> (config)</dt><dd><p>The checks whose pass on a retry counts: each asserts a duration, a rate or a CPU budget. Each
+row has the runner, a check glob and the reason.</p><p>Why not Lean: A list that <code>scripts/retry_rule.py</code> reads.</p><p>License: Apache-2.0.</p></dd><dt><code>scripts/brand-allow.txt</code> (config)</dt><dd><p>The allow list of the brand gate: files and occurrences where the old spelling stays, each with
+its reason.</p><p>Why not Lean: A list that <code>scripts/brand-check.sh</code> reads.</p><p>License: Apache-2.0.</p></dd><dt><code>scripts/layers.txt</code> (config)</dt><dd><p>The layer table. It lists the layers with the bottom layer first, the layers that each layer can
+import, and the modules of each layer. It also lists the accepted exceptions with their reasons,
+what the UI core must not import, the production sources of the cadview package, whose scene
+format is a layer on Lean's core library only, and the Lake packages of their own whose imports
+are limited to given prefixes.</p><p>Why not Lean: A table that <code>scripts/layer_check.py</code> reads.</p><p>License: Apache-2.0.</p></dd><dt><code>scripts/reference-shots.sh</code> (code)</dt><dd><p>The reference state for the chrome shots (the base of the golden images). It runs ideil-gui on a
+new copy of <code>tests/fixtures/review</code> (folder argument, <code>Review/Basic.lean</code> open), Dark 2026
+(<code>IDEIL_THEME</code>=off), with the engine off. The window is 1440 x 900 points (the
+<code>resize 1440 900 pt</code> of the script), under a mouse-only step script. The script prints the PNGs
+that it wrote.</p><p>Why not Lean: Shell, not Lean: it prepares a copy of a project, and controls the built app from
+outside through gui-drive.sh.</p><p>License: Apache-2.0. The file defines <code>collect_shots</code>.</p></dd><dt><code>scripts/watch.sh</code> (code)</dt><dd><p>Watch mode, the toggle of the user. It is off by default, and its state is in the ideil-watch
+file of the git common directory. It shows exactly one scripted GUI suite on the display, one
+flow at a time with a caption. Each flow is under the GUI lock and a machine-wide watch slot. All
+other suites stay hidden and parallel. The script has on / off / status, the want / drive / pace
+of the suites, the slot claim, the history and the self-test.</p><p>Why not Lean: Shell, not Lean: it is part of the shell test runners (par.py's jobs, gui-lock.sh,
+git, ps).</p><p>License: Apache-2.0. The file defines <code>statefile</code>, <code>slotdir</code>, <code>get</code>, <code>now_s</code>, <code>active</code>, <code>suite</code>,
+<code>put</code>, <code>record</code>, <code>started</code>, <code>slot_holder</code>, <code>claim</code>, <code>release</code>, <code>lockdir</code>, <code>lock_busy</code>, <code>front</code>,
+<code>pace_ms</code>, <code>pace</code>, <code>want</code>, <code>drive</code>, <code>status</code>, <code>selftest</code>.</p></dd><dt><code>scripts/fetch-packages.sh</code> (code)</dt><dd><p>Prepares the package folders that the proofs check reads, for a reader who checks a release from
+a new clone of the public repository. For each git package of lake-manifest.json it makes a new
+git repository with every object of the pinned revision and its history from the URL of the
+manifest, completes a partial clone that Lake made for the same URL and revision, keeps a full
+clone at that revision, and refuses any other folder. Then it checks the folders with the check
+of the sealed build (<code>scripts/sealed-build.sh packages</code>). It refuses a .lake or <code>.lake/packages</code>
+that is a symbolic link or resolves outside the checkout, and manifest text outside printable
+ASCII (it prints an escaped form), and its git runs with an empty environment but for fixed
+settings, no replace objects or grafts, and no program that a fetch could start (credential
+helpers, askpass). It is not part of the release, but it is in the trusted base: a reader runs it
+before the proofs check, so its digest is in the trusted-base digest that the reader compares
+first; it is the one script that the tool check lets fetch. The sealed build still checks the
+packages itself.</p><p>Why not Lean: Shell, not Lean: it runs git before any Lean package of the checkout is present.</p><p>License: Apache-2.0. The file defines <code>fpgit</code>, <code>packages</code>, <code>size</code>, <code>prepare</code>, <code>inside</code>,
+<code>prepare_all</code>, <code>checkout</code>, <code>selftest</code>, <code>main</code>.</p></dd><dt><code>scripts/proofs-check.sh</code> (code)</dt><dd><p>The proofs gate (stage <code>proofs</code> of <code>scripts/qa.sh</code>). It runs the sealed build
+(<code>scripts/sealed-build.sh</code>), so it never reads the build folders of the checkout: there the
+checker, which imports only the modules of Lean, is built first and copied out with its SHA-256;
+Lake names the source file of each module that the programs and the theorems import, and the
+checker reads those files with the parser of the Lean toolchain before the build; then the
+theorems, the program roots and the product programs are built and the verdict reads the built
+modules.</p><p>It reads the directory and the digest from the result file. Then the proofs stage that the
+release also runs (<code>scripts/release-lib.sh</code>): it compares the generated chapter and index with
+the committed ones, runs the self-test of the check on the planted faults in a copy of the sealed
+directory, and has con-leche check an export of the theorems, with the sealed engine. It removes
+the sealed directory only by the bounded removal.</p><p>Why not Lean: Shell, not Lean: it orders the sealed build, the self-test and the second check and
+compares files. The Lean program <code>proofs/ProofsCheck.lean</code> does the checks.</p><p>License: Apache-2.0. The file defines <code>main</code>, <code>drop_sealed</code>.</p></dd><dt><code>scripts/sealed-build.sh</code> (code)</dt><dd><p>The sealed build: a new private directory for each run under a root that the account owns, with
+only the tracked sources of the checked libraries (each file from its blob,
+<code>scripts/tree-export.py</code>), each pinned package at its revision from its git objects (checked by
+<code>git fsck</code>), and the toolchain, whose files must have the digests of
+<code>scripts/toolchain-pins.txt</code>. The export takes no build folder, hidden file or compiled file, and
+the script makes the build folders empty; no folder of Lean's search path but the toolchain's
+holds a name of a toolchain root, before and after the build, and no source at a source root is
+named like one. Every program there runs with a clean environment: the dependencies'
+configuration against their pins, the checker built first, Lake's answer for the source file of
+each checked module, the source scan, the build of the theorems, the program roots and the
+product programs, the check of their link inputs, the audit program of PILean with its pinned
+identity, the verdict, and a seal manifest with the SHA-256 of each built file and the normalized
+SHA-256 of each product file; then the directory is read-only.</p><p>It tells its caller the directory and the digest only in a result file that the caller made, and
+prefixes each line of a log that it shows. It also verifies a sealed directory for the release
+scripts, runs the self-test in a copy of it, runs the second check on it, puts pinned packages
+into a release checkout, prints the toolchain's pins, and tests its own rules.</p><p>Why not Lean: Shell, not Lean: it makes the directory and runs git, Lake and the checker before
+any IDEiL program exists.</p><p>License: Apache-2.0. The file defines <code>usage</code>, <code>say</code>, <code>die</code>, <code>report</code>, <code>cleangit</code>, <code>sha</code>,
+<code>toolchain_dir</code>, <code>toolchain_files</code>, <code>toolchain_check</code>, <code>toolchain_pins</code>, <code>materialize</code>,
+<code>sealed_env</code>, <code>shown</code>, <code>run</code>, <code>checker_ok</code>, <code>check</code>, <code>texport</code>, <code>export_tree</code>, <code>tree_digest</code>,
+<code>pins_checked</code>, <code>resolve</code>, <code>rsp_args</code>, <code>sdk_place_ok</code>, <code>link_sdk</code>, <code>link_check</code>, <code>write_seal</code>,
+<code>build</code>, <code>sealed_ok</code>, <code>verify</code>, <code>verify_products</code>, <code>adopt</code>, <code>selftest</code>, <code>recheck</code>,
+<code>recheck_here</code>, <code>rules_selftest</code>, <code>main</code>, <code>build_folders_fresh</code>, <code>toolchain_roots</code>,
+<code>searchpath_ok</code>, <code>root_named_sources</code>, <code>sdk_version</code>, <code>sdk_id</code>, <code>figure_audit_identity</code>,
+<code>figure_audit</code>, <code>lean_lib_files</code>, <code>judged</code>, <code>scan_alone</code>.</p></dd></dl></section><footer class="ideil-build">IDEiL <span class="ideil-identity"><!--ideil-identity-->0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25)<!--/ideil-identity--></span> · <a href="This-Build/">This build</a> · <a href="https://github.com/eric-vergo/IDEiL-CAD">Source</a> · <a href="https://github.com/eric-vergo/IDEiL-CAD/issues">Issues</a></footer><nav class="prev-next-buttons"><a class="local-button active" href="Non-Lean-Surface/GUI-shims-C/#non-lean-gui-shims-c" rel="prev" title="7.5. GUI shims (C)"><span class="arrow">←</span><span class="where">7.5. GUI shims (C)</span></a><a class="local-button active" href="Non-Lean-Surface/GUI-shims-C-CoreFoundation/#non-lean-gui-shims-c-corefoundation" rel="next" title="7.7. GUI shims (C, CoreFoundation)"><span class="where">7.7. GUI shims (C, CoreFoundation)</span><span class="arrow">→</span></a></nav></div></main></div></body></html>

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proved Properties: IdeilProofs.Core.SavedTab</title>
+<link rel="stylesheet" href="../chapter.css"></head><body><main>
+<p class="nav"><a href="../../index.html">The IDEiL Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
+<h1 id="proved-IdeilProofs___Core___SavedTab">Module <code>IdeilProofs.<wbr>Core.<wbr>SavedTab</code></h1>
+<p class="src">source <code>proofs/<wbr>IdeilProofs/<wbr>Core/<wbr>SavedTab.<wbr>lean</code></p>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><strong>The tab&#x27;s modification state and the last publication</strong></p><p>The reference remembers only strings and write ordering. It reads no tab fields. A successful completion means that the caller published exactly the frozen text for that key and serial. This assumption concerns IO. The invariant applies to every prefix, including edits in flight.</p></div>
+<section class="thm" id="IdeilProofs___Core___SavedTab___absent"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>SavedTab.<wbr>absent</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.SavedTab.absent :
+  Ideil.Core.Document.SavedTab.settledClean Option.none = Bool.false</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/SavedTab.lean:107</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>No read acknowledgment means no permission to start a saved-file check.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>SavedTab</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___SavedTab___savedText"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>SavedTab.<wbr>savedText</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.SavedTab.savedText (key : Ideil.Core.Document.TabKey) (text : String) (hide : Bool)
+  (events : List Ideil.Core.Document.SavedTab.Event) :
+  have t :=
+    List.foldl Ideil.Core.Document.SavedTab.step (Ideil.Core.Document.SavedTab.load key text hide)
+      events;
+  have r := List.foldl (IdeilProofs.Core.SavedTab.reference key) { text := text } events;
+  Ideil.Core.Document.SavedTab.key t = key ∧
+    Ideil.Core.Document.Baseline.text
+          (Ideil.Core.Document.FileImage.baseline
+            (Ideil.Core.Document.FileState.saved (Ideil.Core.Document.SavedTab.file t))) =
+        IdeilProofs.Core.SavedTab.Record.text r ∧
+      Ideil.Core.Document.Layout.lines
+            (Ideil.Core.Document.FileState.current (Ideil.Core.Document.SavedTab.file t)) =
+          Ideil.Core.Buffer.lines (Ideil.Core.Document.SavedTab.buf t) ∧
+        Ideil.Core.Document.Layout.finalNewline
+              (Ideil.Core.Document.FileState.current (Ideil.Core.Document.SavedTab.file t)) =
+            Ideil.Core.Document.SavedTab.finalNewline t ∧
+          IdeilProofs.Core.FileState.Valid (Ideil.Core.Document.SavedTab.file t) ∧
+            (Ideil.Core.Document.SavedTab.byteDirty t = Bool.false ↔
+                Ideil.Core.Document.Layout.payload
+                    (Ideil.Core.Document.FileState.current (Ideil.Core.Document.SavedTab.file t)) =
+                  Except.ok (IdeilProofs.Core.SavedTab.Record.text r)) ∧
+              (Ideil.Core.Document.SavedTab.settledClean (Option.some t) = Bool.true ↔
+                IdeilProofs.Core.SavedTab.Record.writing r = Option.none ∧
+                  IdeilProofs.Core.SavedTab.Record.failed r = Bool.false ∧
+                    Ideil.Core.Document.Layout.payload
+                        (Ideil.Core.Document.FileState.current
+                          (Ideil.Core.Document.SavedTab.file t)) =
+                      Except.ok (IdeilProofs.Core.SavedTab.Record.text r))</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/SavedTab.lean:111</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The saved bytes, live buffer, EOF view and comparison agree after every event trace. Only a settled, successful, byte-clean tab meets the publication prerequisite.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Document</code>, <code>Ideil.<wbr>Core.<wbr>SavedTab</code>.</p></section>
+<p class="nav"><a href="../IdeilProofs-Core-SaveCheck/index.html">← <code>IdeilProofs.<wbr>Core.<wbr>SaveCheck</code></a> · <a href="../IdeilProofs-Core-Separators/index.html"><code>IdeilProofs.<wbr>Core.<wbr>Separators</code> →</a></p>
+</main><footer>IDEiL 0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25) (site, tree 4fce7bd7f815571a136889cabc8fec7a584499a2)</footer></body></html>

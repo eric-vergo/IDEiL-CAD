@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proved Properties: IdeilProofs.UI.Composition</title>
+<link rel="stylesheet" href="../chapter.css"></head><body><main>
+<p class="nav"><a href="../../index.html">The IDEiL Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
+<h1 id="proved-IdeilProofs___UI___Composition">Module <code>IdeilProofs.<wbr>UI.<wbr>Composition</code></h1>
+<p class="src">source <code>proofs/<wbr>IdeilProofs/<wbr>UI/<wbr>Composition.<wbr>lean</code></p>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><strong>What the native view receives for the input method</strong></p><p>These are properties of <code>Ideil.<wbr>UI.<wbr>Composition.<wbr>push?</code>, the pure function that decides, for each frame, what the GUI gives the native view for its text input: the place of the candidate window, the text before the caret and whether this counts as a move of the caret. They cover the two cases that keep the view&#x27;s copy of the text safe: a frame without a place never names any text, and a frame in which nothing is due and nothing changed gives the view nothing. They do not cover what the view does with a push, nor how <code>Shell</code> computes the arguments.</p>
+<p><strong>Main statements</strong></p>
+<ul><li><code>IdeilProofs.<wbr>UI.<wbr>Composition.<wbr>push?_<wbr>none_<wbr>due</code>: without a place, a due push gives the last place (or the default one) with the empty text, counted as a move.</li><li><code>IdeilProofs.<wbr>UI.<wbr>Composition.<wbr>push?_<wbr>unchanged</code>: without a place and nothing due, and with a place and the text that the view already has, nothing is given.</li></ul></div>
+<section class="thm" id="IdeilProofs___UI___Composition___push____none_due"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>UI.<wbr>Composition.<wbr>push?_<wbr>none_<wbr>due</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.UI.Composition.push?_none_due (before : String) (shown : Bool)
+  (last : Option (Nat × Nat × Nat × Nat × String)) :
+  Ideil.UI.Composition.push? Option.none before shown last Bool.true =
+    Option.some
+      ((Prod.fst (Option.getD last (0, 0, 1, 1, &quot;&quot;)),
+          Prod.fst (Prod.snd (Option.getD last (0, 0, 1, 1, &quot;&quot;))),
+          Prod.fst (Prod.snd (Prod.snd (Option.getD last (0, 0, 1, 1, &quot;&quot;)))),
+          Prod.fst (Prod.snd (Prod.snd (Prod.snd (Option.getD last (0, 0, 1, 1, &quot;&quot;))))), &quot;&quot;),
+        Bool.true)</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/Composition.lean:34</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Take a frame without a place for the candidate window and a push that is due. The view gets the place that it was given last (<code>(0, 0, 1, 1)</code> when it was given none), with the empty text, and the push counts as a move of the caret, whatever the text before the caret and <code>shown</code> are. So the view&#x27;s copy names no text and its range erases nothing. The property does not cover the case with a place.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>UI.<wbr>Composition</code>.</p></section>
+<section class="thm" id="IdeilProofs___UI___Composition___push____unchanged"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>UI.<wbr>Composition.<wbr>push?_<wbr>unchanged</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.UI.Composition.push?_unchanged (before : String) (shown : Bool)
+  (last : Option (Nat × Nat × Nat × Nat × String)) (x y w h : Nat) :
+  Ideil.UI.Composition.push? Option.none before shown last Bool.false = Option.none ∧
+    Ideil.UI.Composition.push? (Option.some (x, y, w, h)) before shown
+        (Option.some (x, y, w, h, before)) Bool.false =
+      Option.none</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/Composition.lean:44</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Take a frame in which no push is due and nothing changed: without a place, and with a place and the text before the caret that the view was given last. Nothing is given to the view. The property does not cover a frame with a place that differs from the last one, or one with a push due.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>UI.<wbr>Composition</code>.</p></section>
+<p class="nav"><a href="../IdeilProofs-UI-Chrome/index.html">← <code>IdeilProofs.<wbr>UI.<wbr>Chrome</code></a> · <a href="../IdeilProofs-UI-Library/index.html"><code>IdeilProofs.<wbr>UI.<wbr>Library</code> →</a></p>
+</main><footer>IDEiL 0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25) (site, tree 4fce7bd7f815571a136889cabc8fec7a584499a2)</footer></body></html>

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proved Properties: IdeilProofs.Core.Invisible</title>
+<link rel="stylesheet" href="../chapter.css"></head><body><main>
+<p class="nav"><a href="../../index.html">The IDEiL Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
+<h1 id="proved-IdeilProofs___Core___Invisible">Module <code>IdeilProofs.<wbr>Core.<wbr>Invisible</code></h1>
+<p class="src">source <code>proofs/<wbr>IdeilProofs/<wbr>Core/<wbr>Invisible.<wbr>lean</code></p>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><strong>Bidirectional and invisible characters</strong></p><p>These are properties of <code>Ideil.<wbr>Core.<wbr>Invisible</code>. This module defines the set of characters that both editors show as markers (Trojan Source). The set is exactly the listed code points. A marker is never itself in the set. Thus the marker that is drawn instead of such a character cannot reorder or hide text.</p>
+<p><strong>Main statements</strong></p>
+<ul><li><code>IdeilProofs.<wbr>Core.<wbr>Invisible.<wbr>isFlagged_<wbr>iff</code>: the flagged characters, by code point.</li><li><code>IdeilProofs.<wbr>Core.<wbr>Invisible.<wbr>markerOf_<wbr>not_<wbr>flagged</code>: what <code>markerOf</code> returns is never flagged.</li><li><code>IdeilProofs.<wbr>Core.<wbr>Invisible.<wbr>controlShown_<wbr>safe</code>: for a C0 control or DEL, the result of <code>controlShown</code> is not a control character and not flagged. It is a space only for a tab.</li></ul></div>
+<section class="thm" id="IdeilProofs___Core___Invisible___isFlagged_iff"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Invisible.<wbr>isFlagged_<wbr>iff</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Invisible.isFlagged_iff (c : Char) :
+  Ideil.Core.Invisible.isFlagged c = Bool.true ↔
+    Char.toNat c = 173 ∨
+      Char.toNat c = 847 ∨
+        Char.toNat c = 1564 ∨
+          Char.toNat c = 4447 ∨
+            Char.toNat c = 4448 ∨
+              Char.toNat c = 6068 ∨
+                Char.toNat c = 6069 ∨
+                  6155 ≤ Char.toNat c ∧ Char.toNat c ≤ 6159 ∨
+                    8203 ≤ Char.toNat c ∧ Char.toNat c ≤ 8207 ∨
+                      8232 ≤ Char.toNat c ∧ Char.toNat c ≤ 8238 ∨
+                        8288 ≤ Char.toNat c ∧ Char.toNat c ≤ 8292 ∨
+                          8294 ≤ Char.toNat c ∧ Char.toNat c ≤ 8303 ∨
+                            Char.toNat c = 12644 ∨
+                              65024 ≤ Char.toNat c ∧ Char.toNat c ≤ 65039 ∨
+                                Char.toNat c = 65279 ∨
+                                  Char.toNat c = 65440 ∨
+                                    917504 ≤ Char.toNat c ∧ Char.toNat c ≤ 917631 ∨
+                                      917760 ≤ Char.toNat c ∧ Char.toNat c ≤ 917999</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Invisible.lean:30</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The flagged characters are exactly U+00AD, U+034F, U+061C, U+115F, U+1160, U+17B4, U+17B5, U+180B–U+180F, U+200B–U+200F, U+2028–U+202E, U+2060–U+2064, U+2066–U+206F, U+3164, U+FE00–U+FE0F, U+FEFF, U+FFA0, U+E0000–U+E007F and U+E0100–U+E01EF.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Invisible</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___Invisible___markerOf_not_flagged"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Invisible.<wbr>markerOf_<wbr>not_<wbr>flagged</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Invisible.markerOf_not_flagged (c : Char) :
+  Ideil.Core.Invisible.isFlagged (Ideil.Core.Invisible.markerOf c) = Bool.false</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Invisible.lean:62</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>For each character <code>c</code>, <code>markerOf c</code> is not flagged. A flagged character becomes its marker (<code>⇄</code> or <code>▯</code>), and all other characters stay the same.</p></div><p class="meta">Axioms: <code>propext</code>. About: <code>Ideil.<wbr>Core.<wbr>Invisible</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___Invisible___controlShown_safe"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Invisible.<wbr>controlShown_<wbr>safe</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Invisible.controlShown_safe (c : Char)
+  (h : Char.toNat c &lt; 32 ∨ Char.toNat c = 127) :
+  have d := Ideil.Core.Invisible.controlShown c;
+  32 ≤ Char.toNat d ∧
+    Char.toNat d ≠ 127 ∧
+      ¬(128 ≤ Char.toNat d ∧ Char.toNat d &lt; 160) ∧
+        Ideil.Core.Invisible.isFlagged d = Bool.false ∧ (d = &#x27; &#x27; → c = &#x27;\t&#x27;)</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Invisible.lean:87</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Let <code>c</code> be a C0 control character or DEL. Then the glyph <code>controlShown c</code> is not a control character (below U+0020, DEL, or U+0080 to U+009F), and it is not flagged. If this glyph is a space, then <code>c</code> is a tab.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Invisible</code>.</p></section>
+<p class="nav"><a href="../IdeilProofs-Core-FileState/index.html">← <code>IdeilProofs.<wbr>Core.<wbr>FileState</code></a> · <a href="../IdeilProofs-Core-LineDiff/index.html"><code>IdeilProofs.<wbr>Core.<wbr>LineDiff</code> →</a></p>
+</main><footer>IDEiL 0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25) (site, tree 4fce7bd7f815571a136889cabc8fec7a584499a2)</footer></body></html>

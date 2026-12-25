@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proved Properties: IdeilProofs.Gui.Ndof.Bits</title>
+<link rel="stylesheet" href="../chapter.css"></head><body><main>
+<p class="nav"><a href="../../index.html">The IDEiL Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
+<h1 id="proved-IdeilProofs___Gui___Ndof___Bits">Module <code>IdeilProofs.<wbr>Gui.<wbr>Ndof.<wbr>Bits</code></h1>
+<p class="src">source <code>proofs/<wbr>IdeilProofs/<wbr>Gui/<wbr>Ndof/<wbr>Bits.<wbr>lean</code></p>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><strong>Signed and unsigned controller fields</strong></p><p>The extractor <code>IdeilGui.<wbr>Ndof.<wbr>bits</code> reads one field of an integer word. The field can start at any bit. The bits before it and after it can have any value. The signed range uses two&#x27;s complement. The statement concerns the word after byte assembly. It does not cover the report descriptor or the order of the bytes.</p>
+<p><strong>Main statements</strong></p>
+<ul><li><code>IdeilProofs.<wbr>Gui.<wbr>Ndof.<wbr>Bits.<wbr>round_<wbr>trip</code>: extraction after packing gives each value in range.</li></ul></div>
+<section class="thm" id="IdeilProofs___Gui___Ndof___Bits___round_trip"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Gui.<wbr>Ndof.<wbr>Bits.<wbr>round_<wbr>trip</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Gui.Ndof.Bits.round_trip (low high offset width : Nat) (signed : Bool) (value : Int) :
+  (if signed = Bool.true then -↑(2 ^ width) ≤ 2 * value ∧ 2 * value &lt; ↑(2 ^ width)
+    else 0 ≤ value ∧ value &lt; ↑(2 ^ width)) →
+    IdeilGui.Ndof.bits (IdeilProofs.Gui.Ndof.Bits.pack low high offset width value) offset width
+        signed =
+      value</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Gui/Ndof/Bits.lean:32</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>For every offset, width and choice of surrounding bits, <code>bits</code> reads the value that <code>pack</code> puts in the field if it fits the selected signed or unsigned range. This is a property of the integer word after byte assembly.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Quot.<wbr>sound</code>. About: <code>IdeilGui.<wbr>Ndof.<wbr>Bits</code>.</p></section>
+<p class="nav"><a href="../IdeilProofs-UI-Wheel/index.html">← <code>IdeilProofs.<wbr>UI.<wbr>Wheel</code></a> · <a href="../IdeilProofs-UI-EngineBridge-Kernel/index.html"><code>IdeilProofs.<wbr>UI.<wbr>EngineBridge.<wbr>Kernel</code> →</a></p>
+</main><footer>IDEiL 0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25) (site, tree 4fce7bd7f815571a136889cabc8fec7a584499a2)</footer></body></html>

@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html><head><base href="./../../"/><meta charset="utf-8"/><meta name="viewport" content="height=device-height, width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1"/><title>What IDEiL's Marks Mean and Do Not Mean</title><script src="toc-resize-preload.js"></script><script src="theme-preload.js"></script><link rel="stylesheet" href="book.css"/><link rel="stylesheet" href="verso-vars.css"/><script defer="defer" src="-verso-search/elasticlunr.min.js"></script><script defer="defer" src="-verso-search/fuzzysort.min.js"></script><script defer="defer" src="-verso-search/search-index.js"></script><script type="module" src="-verso-search/search-init.js"></script><link rel="stylesheet" href="-verso-search/search-box.css"/><link rel="stylesheet" href="-verso-search/search-page.css"/><link rel="stylesheet" href="-verso-search/search-highlight.css"/><link rel="stylesheet" href="-verso-search/domain-display.css"/><script src="-verso-search/search-highlight.js" defer="defer"></script><script src="toc-resize.js" defer="defer"></script><script src="theme-toggle.js" defer="defer"></script><script src="-verso-data/katex/katex.js" defer="defer"></script><script src="-verso-data/katex/math.js" defer="defer"></script><script src="-verso-data/ideil-book-links.js"></script><script src="-verso-data/ideil-source-links.js"></script><script src="-verso-data/popper.min.js"></script><script src="-verso-data/verso-highlighted-code.js"></script><script src="-verso-data/tippy.umd.min.js"></script><link rel="stylesheet" href="-verso-data/pilean-figure.css"/><link rel="stylesheet" href="-verso-data/pilean-inline.css"/><link rel="stylesheet" href="-verso-data/pilean-motion.css"/><link rel="stylesheet" href="-verso-data/pilean-page.css"/><link rel="stylesheet" href="-verso-data/tippy-border.css"/><link rel="stylesheet" href="-verso-data/tippy.css"/><link rel="stylesheet" href="-verso-data/verso-docstring.css"/><link rel="stylesheet" href="-verso-data/verso-highlighted-code.css"/><link rel="stylesheet" href="-verso-data/verso-table.css"/><link rel="stylesheet" href="-verso-data/katex/katex.css"/><meta name="ideil-source-url" content="https://github.com/eric-vergo/IDEiL-CAD/blob/bb67b19ae948637a3767de036c1f845e4d3e7b30"/><link rel="stylesheet" href="-verso-data/ideil-manual.css"/></head><body><header><div class="header-logo-wrapper"><a href id="logo"><img src="-verso-data/ideil-logo.png"/></a></div><div class="header-title-wrapper"><a href class="header-title"><h1>IDEiL</h1></a></div></header><input type="checkbox" id="toggle-toc" aria-label="Table of contents" aria-controls="toc"/><label for="toggle-toc" id="toggle-toc-click"><span class="line line1"></span><span class="line line2"></span><span class="line line3"></span></label><div class="with-toc"><div class="toc-backdrop"></div><nav id="toc"><div class="first"><a href class="toc-title"><h1>IDEiL</h1></a><div class="split-tocs"><div class="split-toc book"><div class="title"><label for="--verso-manual-toc-----bookRoot" class="toggle-split-toc"><input type="checkbox" class="toggle-split-toc" id="--verso-manual-toc-----bookRoot" aria-labelledby="--verso-manual-title-----bookRoot"/></label><span id="--verso-manual-title-----bookRoot" class>Table of Contents</span></div><table><tr class="current numbered"><td class="num">1.</td><td><a href="User-Guide/#user-guide">User Guide</a></td></tr><tr class="numbered"><td class="num">2.</td><td><a href="Architecture/#architecture">Architecture</a></td></tr><tr class="numbered"><td class="num">3.</td><td><a href="API-Reference/#api-reference">API Reference</a></td></tr><tr class="numbered"><td class="num">4.</td><td><a href="Proved-Properties/#proved-properties">Proved Properties</a></td></tr><tr class="numbered"><td class="num">5.</td><td><a href="Figures-of-Proved-Statements/#proved-pictures">Figures of Proved Statements</a></td></tr><tr class="numbered"><td class="num">6.</td><td><a href="Workspace-is-R___3/#workspace-is-real-space">Workspace is R^3</a></td></tr><tr class="numbered"><td class="num">7.</td><td><a href="Non-Lean-Surface/#non-lean-surface">Non-Lean Surface</a></td></tr><tr class="unnumbered"><td class="num"></td><td><a href="Figures/#The-IDEiL-Manual--Figures">Figures</a></td></tr><tr class="numbered"><td class="num">8.</td><td><a href="This-Build/#this-build">This Build</a></td></tr><tr class="numbered"><td class="num">9.</td><td><a href="Licences/#licences">Licenses</a></td></tr></table></div><div class="split-toc"><div class="title"><label for="--verso-manual-toc-user-guide" class="toggle-split-toc"><input type="checkbox" class="toggle-split-toc" id="--verso-manual-toc-user-guide" aria-labelledby="--verso-manual-title-user-guide" checked="checked"/></label><span class="number">1.</span> <span id="--verso-manual-title-user-guide" class><a href="User-Guide/#user-guide">User Guide</a></span></div><table><tr class="numbered"><td class="num">1.1.</td><td><a href="User-Guide/IDEiL-at-a-Glance/#overview">IDEiL at a Glance</a></td></tr><tr class="numbered"><td class="num">1.2.</td><td><a href="User-Guide/Getting-Started/#getting-started">Getting Started</a></td></tr><tr class="numbered"><td class="num">1.3.</td><td><a href="User-Guide/The-Window/#window">The Window</a></td></tr><tr class="numbered"><td class="num">1.4.</td><td><a href="User-Guide/Files-Tabs-and-Editor-Groups/#files">Files, Tabs and Editor Groups</a></td></tr><tr class="numbered"><td class="num">1.5.</td><td><a href="User-Guide/Opening-Projects-You-Did-Not-Write/#guide-hostile-projects">Opening Projects You Did Not Write</a></td></tr><tr class="numbered"><td class="num">1.6.</td><td><a href="User-Guide/Editing-Text/#editing">Editing Text</a></td></tr><tr class="numbered"><td class="num">1.7.</td><td><a href="User-Guide/Search-and-Replace/#search">Search and Replace</a></td></tr><tr class="numbered"><td class="num">1.8.</td><td><a href="User-Guide/Working-with-Lean/#lean">Working with Lean</a></td></tr><tr class="numbered"><td class="num">1.9.</td><td><a href="User-Guide/The-Infoview/#infoview">The Infoview</a></td></tr><tr class="numbered"><td class="num">1.10.</td><td><a href="User-Guide/Math-Preview/#math">Math Preview</a></td></tr><tr class="numbered"><td class="num">1.11.</td><td><a href="User-Guide/Blueprints-and-Web-Tabs/#blueprint">Blueprints and Web Tabs</a></td></tr><tr class="numbered"><td class="num">1.12.</td><td><a href="User-Guide/Computer-Aided-Design/#cad">Computer-Aided Design</a></td></tr><tr class="numbered"><td class="num">1.13.</td><td><a href="User-Guide/Known-Limits-of-the-CAD-Workspace/#cad-limits">Known Limits of the CAD Workspace</a></td></tr><tr class="current numbered"><td class="num">1.14.</td><td><a href="User-Guide/What-IDEiL___s-Marks-Mean-and-Do-Not-Mean/#marks">What IDEiL's Marks Mean and Do Not Mean</a></td></tr><tr class="numbered"><td class="num">1.15.</td><td><a href="User-Guide/Markdown/#markdown">Markdown</a></td></tr><tr class="numbered"><td class="num">1.16.</td><td><a href="User-Guide/Source-Control/#git">Source Control</a></td></tr><tr class="numbered"><td class="num">1.17.</td><td><a href="User-Guide/The-Terminal-Panel/#terminal-panel">The Terminal Panel</a></td></tr><tr class="numbered"><td class="num">1.18.</td><td><a href="User-Guide/Themes/#themes">Themes</a></td></tr><tr class="numbered"><td class="num">1.19.</td><td><a href="User-Guide/Settings-and-Files/#settings">Settings and Files</a></td></tr><tr class="numbered"><td class="num">1.20.</td><td><a href="User-Guide/The-Terminal-Editor/#tui">The Terminal Editor</a></td></tr><tr class="numbered"><td class="num">1.21.</td><td><a href="User-Guide/The-macOS-App/#mac-app">The macOS App</a></td></tr><tr class="numbered"><td class="num">1.22.</td><td><a href="User-Guide/Reading-IDEiLs-Own-Source/#own-source">Reading IDEiL's Own Source</a></td></tr><tr class="numbered"><td class="num">1.23.</td><td><a href="User-Guide/Troubleshooting/#troubleshooting">Troubleshooting</a></td></tr><tr class="numbered"><td class="num">1.24.</td><td><a href="User-Guide/Key-Reference/#key-reference">Key Reference</a></td></tr><tr class="numbered"><td class="num">1.25.</td><td><a href="User-Guide/Command-Reference/#command-reference">Command Reference</a></td></tr><tr class="numbered"><td class="num">1.26.</td><td><a href="User-Guide/Environment-Variables/#environment">Environment Variables</a></td></tr></table></div><div class="split-toc"><div class="title"><label for="--verso-manual-toc-marks" class="toggle-split-toc"><input type="checkbox" class="toggle-split-toc" id="--verso-manual-toc-marks" aria-labelledby="--verso-manual-title-marks" checked="checked"/></label><span class="number">1.14.</span> <span id="--verso-manual-title-marks" class="current"><a href="User-Guide/What-IDEiL___s-Marks-Mean-and-Do-Not-Mean/#marks">What IDEiL's Marks Mean and Do Not Mean</a></span></div><table><tr class="numbered"><td class="num">1.14.1.</td><td><a href="User-Guide/What-IDEiL___s-Marks-Mean-and-Do-Not-Mean/#marks-kinds">Seven Things That Are Not the Same</a></td></tr><tr class="numbered"><td class="num">1.14.2.</td><td><a href="User-Guide/What-IDEiL___s-Marks-Mean-and-Do-Not-Mean/#marks-axioms">Axioms</a></td></tr><tr class="numbered"><td class="num">1.14.3.</td><td><a href="User-Guide/What-IDEiL___s-Marks-Mean-and-Do-Not-Mean/#marks-editor">In the Editor</a></td></tr><tr class="numbered"><td class="num">1.14.4.</td><td><a href="User-Guide/What-IDEiL___s-Marks-Mean-and-Do-Not-Mean/#marks-known-limits">Known Limits</a></td></tr><tr class="numbered"><td class="num">1.14.5.</td><td><a href="User-Guide/What-IDEiL___s-Marks-Mean-and-Do-Not-Mean/#marks-site">On a Generated Site</a></td></tr><tr class="numbered"><td class="num">1.14.6.</td><td><a href="User-Guide/What-IDEiL___s-Marks-Mean-and-Do-Not-Mean/#marks-informal">Informal Text Beside a Lean Statement</a></td></tr><tr class="numbered"><td class="num">1.14.7.</td><td><a href="User-Guide/What-IDEiL___s-Marks-Mean-and-Do-Not-Mean/#marks-rely">Before You Rely on a Result</a></td></tr></table></div></div></div><div class="last"><ul id="meta-links"><li><a href="https://github.com/eric-vergo/IDEiL-CAD/blob/bb67b19ae948637a3767de036c1f845e4d3e7b30">Source Code</a></li></ul><div class="theme-toggle" role="radiogroup" aria-label="Color theme" data-verso-theme-toggle hidden="hidden"><button type="button" role="radio" aria-checked="false" data-theme-choice="light" title="Light theme">☀ Light</button><button type="button" role="radio" aria-checked="false" data-theme-choice="dark" title="Dark theme">☾ Dark</button><button type="button" role="radio" aria-checked="false" data-theme-choice="auto" title="Follow the system's color scheme">Auto</button></div></div></nav><div class="toc-resize-handle"></div><main><div class="content-wrapper"><nav class="prev-next-buttons"><a class="local-button active" href="User-Guide/Known-Limits-of-the-CAD-Workspace/#cad-limits" rel="prev" title="1.13. Known Limits of the CAD Workspace"><span class="arrow">←</span><span class="where">1.13. Known Limits of the CAD Workspace</span></a><a class="local-button active" href="User-Guide/Markdown/#markdown" rel="next" title="1.15. Markdown"><span class="where">1.15. Markdown</span><span class="arrow">→</span></a></nav><section><h1 id="marks">1.14. What IDEiL's Marks Mean and Do Not Mean<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=marks&amp;canonical=1" title="Permalink">🔗</a></span></h1><p>IDEiL shows marks such as a check mark in the editor or a green node on a blueprint site. The word
+<strong>proved</strong> on the front page of a project is also a mark. Each of these marks reports something that a
+program examined.</p><p>None of them says that a theorem of a paper is proved. This page tells you what each mark reports
+and what it accepts on trust. It also tells you what no tool in IDEiL checks. The generated sites
+link to this page from <strong>What this means</strong>.</p><p>The short version:</p><ul><li><p>A Lean check establishes a <strong>Lean statement</strong>: a term in the language of Lean.</p></li><li><p>A person decides if that statement says the same as a paper, a docstring or a blueprint. The
+person reads the two texts to decide. No tool compares them, and no mark in IDEiL depends on
+this decision.</p></li><li><p>Each mark is about one build: one Lean version and one set of dependency revisions.</p></li></ul><section><h2 id="marks-kinds">1.14.1. Seven Things That Are Not the Same<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=marks-kinds&amp;canonical=1" title="Permalink">🔗</a></span></h2><table class="tabular"><thead><tr><th><p>What</p></th><th><p>Established by</p></th><th><p>Takes on trust</p></th></tr></thead><tr><td><p>No errors</p></td><td><p>The elaborator of Lean reported no error for the text as it is.</p></td><td><p>The elaborator and each program that the file runs during its elaboration. A <code>sorry</code> is a
+warning, not an error.</p></td></tr><tr><td><p>Lean's kernel while the file is elaborated</p></td><td><p>The kernel type-checks each declaration that it gets during the elaboration of the file. The
+kernel is always on. IDEiL shows nothing of its own for this check, no mark and no status
+item, because IDEiL does not know which declarations the kernel saw.</p></td><td><p>The kernel and the process that it runs in. The code of the file itself, which can keep a
+declaration from the kernel. The compiled files of each import, which Lean loads and does not
+check again.</p></td></tr><tr><td><p>Accepted by a second checker</p></td><td><p>IDEiL exports the declarations of the file, with all that they use. con-leche checks the export
+(<code>check: con-leche ✓</code>). con-leche is a checker of the Lean toolchain, written in Lean. This
+re-check runs after each save. It also runs one time after a file opens or after its engine
+starts again. Each time, the tab must be shown and its changes saved. The re-check
+examines only a check of the saved text from the start of the file that uses no result of an
+earlier check. After an edit, the engine checks the file again only from the first change. A
+command before the change that reads the whole file can keep an earlier result. Thus, after a
+save, the engine checks the whole saved text again, next to its usual check. The usual check
+continues to show the goals and the marks while you type. Until the re-check ends, the tab
+shows <code>K⟳</code>, not <code>✓✓</code>. A later save stops a re-check that is not complete, and starts a new one.
+The re-check is an acceptance only when con-leche says that it accepted each declaration that
+IDEiL wrote into the export.</p></td><td><p>The exporter, which runs in the engine. The build of con-leche: its compiler, its runtime and
+its arithmetic library, which its own theorem does not cover. On a generated site, the
+checkers are the <code>con-leche</code> and the <code>con-ron</code> of the toolchain of the project. These are the
+programs found in the elan folder that the environment names. IDEiL does not compare them with
+a recorded hash, as it does for the checker of the editor.</p><p>The generator exports the declarations of the nodes of the site and the judged theorems. The
+export includes all that they use, in the project, in its dependencies and in the library of
+Lean itself. Each checker checks the export
+from its own built-in prelude during the generation of the site. The two checkers accept on
+trust the export, which the generator writes.</p></td></tr><tr><td><p>No <code>sorry</code></p></td><td><p><code>sorryAx</code> is not one of the axioms that the declaration depends on.</p></td><td><p>The compiled files, as above.</p></td></tr><tr><td><p>Which axioms</p></td><td><p>The list that Lean reports (<code>#print axioms</code>).</p></td><td><p>The compiled files, as above.</p></td></tr><tr><td><p>Same Lean statement as a challenge</p></td><td><p>The theorem of the solution and the definitions that it uses are the same terms as those of
+the challenge.</p></td><td><p>For the headline of a site: the compiled files of the build that the site was generated from.</p></td></tr><tr><td><p>The Lean statement says what the paper says</p></td><td><p>Only a reader.</p></td><td><p>Nothing here.</p></td></tr></table><p>Each row is weaker than it sounds in one way:</p><ul><li><p>A declaration without errors can use <code>sorry</code>.</p></li><li><p>A kernel checks only what it gets. A file can set the kernel to off for a declaration
+(<code>set_option debug.skipKernelTC true</code>). The second checker finds this, but the kernel does not.</p></li><li><p>The second checker accepts on trust the export that it gets.</p></li><li><p>Lean reads an axiom list from compiled files.</p></li><li><p>It is possible that a statement that is proved is not the statement that you think it is.</p></li></ul></section><section><h2 id="marks-axioms">1.14.2. Axioms<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=marks-axioms&amp;canonical=1" title="Permalink">🔗</a></span></h2><p>IDEiL and the sites put the axioms that a declaration depends on into four kinds:</p><dl><dt>The standard three</dt><dd><p><code>propext</code>, <code>Classical.choice</code> and <code>Quot.sound</code>: the axioms that ordinary mathematics in Lean
+uses.</p></dd><dt><code>sorryAx</code></dt><dd><p>A <code>sorry</code> in the declaration or in something that it uses. The proof is not complete.</p></dd><dt>The result of compiled code</dt><dd><p><code>native_decide</code> and <code>bv_decide</code> compile a computation and run it. Then they add an axiom that
+states its result, with the name <code>&lt;declaration&gt;._native.&lt;tactic&gt;.ax_&lt;n&gt;</code>. The proof then also
+trusts the compiler of Lean and the code that ran. (Lean 4.34 and earlier used the axioms
+<code>Lean.ofReduceBool</code> and <code>Lean.trustCompiler</code> for this. Lean 4.35 and 4.36 do not have them.)</p></dd><dt>Any other axiom</dt><dd><p>For example, an axiom that the project declares. All that is proved from it is true only if the
+axiom is true.</p></dd></dl><p>IDEiL never hides an axiom outside the standard three behind a check mark. On a site, the node gets
+a warning mark that names the axiom, and the headline does not say <strong>proved</strong>.</p></section><section><h2 id="marks-editor">1.14.3. In the Editor<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=marks-editor&amp;canonical=1" title="Permalink">🔗</a></span></h2><table class="tabular"><thead><tr><th><p>You see</p></th><th><p>It means</p></th><th><p>It does not mean</p></th></tr></thead><tr><td><p><code>idle</code> after the engine's name</p></td><td><p>The running engine says that it finished the file as it is now. The imports are as they were
+built when IDEiL last asked the engine. (The list after this table tells how long IDEiL can
+miss a change outside IDEiL.)</p></td><td><p>That the file has no errors.</p></td></tr><tr><td><p><code>–</code> (a dim dash) beside a theorem</p></td><td><p>The elaborator of Lean finished its proof without errors or <code>sorry</code>.</p></td><td><p>That con-leche accepted it. A file can keep a declaration from the kernel of Lean. The dash is
+not a tick.</p></td></tr><tr><td><p><code>✓✓</code> beside a theorem or a definition</p></td><td><p>A second checker accepted it in this version, with all that it uses. This is the re-check,
+which runs after each save and once after an open or engine restart. An error elsewhere in
+the file leaves the tab marked with its errors. An independent declaration can still earn
+this tick. This is the only tick. IDEiL shows it only while the
+engine says that it finished this text. Where the gutter is narrow, IDEiL draws it as a single
+tick. A definition without problems that no second checker examined has no mark. Each
+constant that the declaration introduced went into the export. A declaration with a constant
+that did not go into the export has <code>∅</code> instead.</p></td><td><p>Anything about what its statement means, or about what it defines.</p></td></tr><tr><td><p>A word beside a number of <code>#cad</code>, such as <code>guaranteed</code> or <code>exact, not proved</code></p></td><td><p>How far you can rely on the number. <a href="User-Guide/Computer-Aided-Design/#cad-numbers">The Words Beside a Number</a> has each
+word, what it rests on and what to do.</p></td><td><p>That the solid is the part that you need, or that the picture of the solid is exact.</p></td></tr><tr><td><p><code>∅</code> (dim) beside a declaration</p></td><td><p>con-leche accepted what the re-check gave it of this version. But this declaration holds
+something that con-leche never sees. This is one of these items: an <code>unsafe</code> declaration, the
+body of a <code>partial</code> definition, or an <code>example</code>. It can also be a declaration that Lean
+elaborated but whose constant Lean did not keep (a <code>recall</code>). Or it can be a command for which
+Lean kept no record of what it elaborated. The <code>example</code>
+can also be under <code>#guard_msgs in</code> or come from a macro. Then <code>∅</code> is at the command that made
+it.</p><p>A press says <strong>not judged by con-leche: an <code>unsafe</code> declaration is not in the export, so
+only Lean's own kernel can have checked it</strong>. It says the same for the body of a <code>partial</code>
+definition, an <code>example</code> and a declaration whose constant Lean did not keep. For a command that
+con-leche did not see, it says <strong>Lean kept no record of what this command elaborated</strong>.</p></td><td><p>That a second checker checked it, or that it is wrong. It is not a tick.</p></td></tr><tr><td><p><code>?</code> beside a declaration</p></td><td><p>It uses <code>sorry</code>, itself or through something that it uses.</p></td><td><p>That it is wrong.</p></td></tr><tr><td><p><code>check: con-leche ✓ 3066</code></p></td><td><p>The checker accepted the declarations of the file and what they use: 3066 declarations.</p></td><td><p>That the checker checked the imports that it did not need.</p></td></tr><tr><td><p><code>check: partly judged: con-leche accepted 4, 2 not judged</code></p></td><td><p>The checker accepted the declarations of the file that it got, and what they use. These are 4
+declarations of the file, in full. 2 items of the file are not in the export (<code>unsafe</code>
+declarations, bodies of <code>partial</code> definitions, <code>example</code>s).</p></td><td><p>That a second checker checked the whole file. There is no tick.</p></td></tr><tr><td><p><code>check: skipped: the file uses sorry</code></p></td><td><p>The checker declined the file because it uses a hole. No separate acceptance is on record.
+When Lean inserted a placeholder after an error, the reason is <code>error recovery</code>. A file can
+contain both kinds of placeholder.</p></td><td><p>That the proofs without <code>sorry</code> in the file are wrong.</p></td></tr><tr><td><p><code>check: partial · 1 declaration accepted · file declined (sorry)</code></p></td><td><p>The checker declined the file but accepted a separate export of a declaration together
+with its dependencies. Only declarations covered by that acceptance can get a double tick.</p></td><td><p>That the whole file passed, or that the checker accepted the hole or anything that uses it.</p></td></tr><tr><td><p><code>check: no answer: fuel exhausted: whnfCore</code>, <code>K-</code> on a tab</p></td><td><p>con-leche gave no answer. Here its fuel ran out on a proof (a deep <code>decide +kernel</code>
+computation) that the kernel of Lean accepted. IDEiL also shows this for a declined file (an
+axiom that con-leche does not accept) and for a run that ended without a verdict.</p></td><td><p>That the file is wrong. The file is not accepted and not rejected.</p></td></tr><tr><td><p><strong>Goals accomplished</strong></p></td><td><p>No goals stay at this point of the proof, as the elaborator of Lean sees it.</p></td><td><p>That the declaration of the theorem is complete.</p></td></tr><tr><td><p><code>–</code> (a dim dash) on a tab</p></td><td><p>The elaborator of Lean reported no errors or warnings for the text of the tab as it is now.
+The imports are as they were built when IDEiL last asked the engine of the file.
+(<a href="User-Guide/Files-Tabs-and-Editor-Groups/#files">Files, Tabs and Editor Groups</a> lists the states of a tab.)</p></td><td><p>That con-leche accepted this version. An unsaved file, and a file checked with the re-check
+set to off, never get more than this. It is not a tick.</p></td></tr><tr><td><p><code>✓✓</code> on a tab</p></td><td><p>No errors or warnings, the file is saved, and a second checker accepted this same version
+(the re-check). Only the tab in which you work can show it. This is the tab in front of the
+editor group that has the focus. IDEiL reads the engine of this tab all the time.</p></td><td><p>Anything about a different tab, an earlier text, or imports that were edited but not built
+again. (Lean itself still uses the built imports.) A file never shows it if it has an item that
+the re-check never sees. Such items are an <code>unsafe</code> declaration, the body of a <code>partial</code>
+definition, or an <code>example</code> wherever Lean elaborated it. The exception is an <code>example</code> that the
+code of a command elaborates, after which that code removes the record of Lean about it (Known
+Limits).</p></td></tr><tr><td><p><code>K∅</code> (dim) on a tab, or a closed eye in the GUI</p></td><td><p>No errors or warnings, and the file is saved. con-leche accepted the declarations of this same
+version that it got. The file holds items that con-leche never sees. The hover says <strong>con-leche
+accepted N declarations of this saved version; M items were not judged (…): not in the
+export, so only Lean's own kernel can have checked them</strong>. It names the first three items.
+If the file contains only <code>example : 1 = 1 := rfl</code>, there is no constant to check.
+The tab then shows a dash (<code>–</code>).</p></td><td><p>That a second checker checked the file as a whole. It is not a tick.</p></td></tr><tr><td><p><code>·</code> (a dim dot) on a tab</p></td><td><p>The tab is not in front, and it had no errors or warnings when it was last in front. It says
+only that. If the tab showed <code>✓✓</code>, <code>–</code>, <code>K⟳</code> or <code>K-</code>, it now shows only this one mark in the dim
+color. The reason is that nothing confirms a file while you do not look at it. The warning color
+of <code>K-</code> (the re-check gave no verdict) also goes, with its claim of a clean check. It comes back
+when the tab is shown.</p><p>A rejection by the re-check (<code>K✗</code>), errors and warnings stay on a
+hidden tab. <code>?</code>, <code>Δ</code>, <code>⊘</code> and <code>L?</code> also stay. The dot is immediately after the name. The
+larger dot of an unsaved tab is at the right edge of the tab, at the position of its close
+button. When you show the tab, IDEiL asks its engine again before it draws a tick. If nothing
+changed, the tick comes back immediately, without a new check of the file.</p></td><td><p>That the file is checked now, or that a second checker accepted it. A hidden tab never shows a
+tick. IDEiL still shows the errors and warnings of a hidden tab as counts.</p></td></tr><tr><td><p><code>·</code> on the tab in front, <code>[not confirmed: …]</code> after the engine's name</p></td><td><p>The engine finished the file without errors or warnings. But IDEiL cannot watch each input of
+that check, so IDEiL cannot tell you that the check is current. IDEiL watches the built files
+that the import read, the libraries that the engine loaded, and the settings of the project.
+The hover of the tab and the engine item give the reason. These are the causes:</p><ul><li><p>The engine did not read the header of the file.</p></li><li><p>The engine listed no imports for a check that it finished.</p></li><li><p>A library of the project changed after the engine loaded it.</p></li><li><p>The engine cannot find the built file of an import.</p></li><li><p>A settings file of the project is larger than 1 MiB, or all of them are larger than 8 MiB.</p></li><li><p>IDEiL cannot read a settings file. The file is a symbolic link, a directory or a different
+kind of file, or you have no permission to read it.</p></li><li><p>The project has more than 64 package folders.</p></li></ul><p>The engine item is in the warning color. The check item shows <code>- (not confirmed)</code> where it
+usually holds a tick. IDEiL shows errors and warnings, but no dash and no tick beside a
+declaration.</p></td><td><p>That the file is wrong. IDEiL does not know if a change made the check old.</p></td></tr><tr><td><p><code>⟳</code> on a tab</p></td><td><p>On the tab that you look at: Lean checks its file now. Or the check ended, and IDEiL still
+confirms what the check depends on (its imports, the answer of Lake). On all other tabs: the
+engine itself says that it checks the file, and IDEiL read this in the last second.</p></td><td><p>That anything is wrong, or that IDEiL checks a hidden file while you wait. A hidden tab whose
+check ended without a read says <code>?</code> or <code>Δ</code>, never <code>⟳</code>.</p></td></tr><tr><td><p><code>Δ</code> on a tab</p></td><td><p>Its text changed after its last check, while it was not shown. IDEiL checks it when the tab is
+shown.</p></td><td><p>That it has a problem.</p></td></tr><tr><td><p><code>?</code> on a tab</p></td><td><p>No running engine supports what the tab showed. IDEiL checks it again when the tab is shown.
+These are examples of the cause:</p><ul><li><p>An import was built again.</p></li><li><p>The <code>lean-toolchain</code> or the lakefile of the project changed.</p></li><li><p>Its engine ended, does not answer, or started again automatically.</p></li><li><p>Its second check was not complete when you left the tab.</p></li><li><p>IDEiL keeps no engine for it (as after a rename).</p></li><li><p>The same file is open in a different tab.</p></li></ul></td><td><p>That it has a problem.</p></td></tr><tr><td><p><code>[no project settings]</code> after the engine's name, <code>L?</code> on a tab (a question mark in the
+window)</p></td><td><p>Lake gave no answer for the file. An import is not built, or the lookup of Lake failed, was
+longer than its limit or was stopped. Thus the engine elaborated the file without the options
+that the project sets, and against the built files that it found. IDEiL shows the errors found
+in this way as errors. It shows nothing else: no dash and no tick on the tab or beside a
+declaration. The check item shows <code>- (no project settings)</code> where it usually holds a tick. The
+hover of the tab gives the reason of Lake. <span class="ideil-cmd">Lean: Restart Engine</span> asks Lake again. A build
+that IDEiL ran also asks Lake again automatically.</p></td><td><p>That the file is wrong, or that it is correct. With the options of the project itself, it is
+possible that Lean accepts what it refused here and refuses what it accepted here.</p></td></tr><tr><td><p><code>⟳ [awaiting Lake]</code> after the engine's name</p></td><td><p>The engine of the file started immediately with the settings that Lake gave before, for this
+file or for a different file of the project, and it finished. The answer of Lake for the state
+of now did not arrive yet. For example, an import can be edited and not built since then. Until
+the answer arrives, IDEiL shows the file as a file in the check. The tab says <code>⟳</code>. The errors
+that the engine found are in the list of problems. IDEiL shows no dash and no tick on the tab,
+beside a declaration or in the check item. If the answer is different, the engine starts again
+with it.</p><p>While the lookup of Lake itself
+runs, the engine is not started yet (as after a change of the settings of the project). The tab
+then says <code>⟳</code>, and nothing positive is beside a declaration, whatever the tab showed on its
+last visit.</p></td><td><p>That anything is wrong. It continues only for the time of one Lake lookup.</p></td></tr><tr><td><p><code>[leancad computing]</code> after the engine's name</p></td><td><p>Lean finished the file, but leancad still computes a solid in the process of the engine. The
+command of the solid waited for its limit (<code>cad.timeout</code>, 30 seconds if you do not set it, and
+at most 15 seconds before a first message) and gave a warning. The number then appears by itself
+when the computation is complete: you do not have to type or save. Or you deleted the command.
+In the supervised engine, <span class="ideil-cmd">Lean: Restart Engine</span> ends the computation, and IDEiL ends it
+when the file no longer has the command. In the embedded engine, the computation goes on until
+it is complete or until you quit the editor.</p></td><td><p>That a mark in the file is wrong or can change. It is a word about the work of the machine.</p></td></tr><tr><td><p><strong>Printed statements match</strong> in the Comparator audit</p></td><td><p>The two open files declare the same names with the same printed types, without <code>sorry</code> or an
+extra axiom (<a href="User-Guide/Working-with-Lean/#comparator">The Comparator Audit</a>).</p></td><td><p>That the terms are the same. Two different terms can print the same. It is an aid for drafts.</p></td></tr><tr><td><p><strong>matches</strong> in Verify This Build</p></td><td><p>The files of this copy of IDEiL are the ones that its build manifests list.</p></td><td><p>Anything about a Lean project.</p></td></tr></table><p>A re-check is about the saved file. With unsaved edits, the label shows <code>check: - (unsaved)</code>. The
+label keeps its <code>✓</code> only while the double tick of the tab can show for the same reason.</p><p>After an Undo back to the saved text, it shows <code>check: - (text changed)</code> until the next save. While
+the engine checks the file again or is stopped, it shows <code>check: - (not confirmed)</code>. The tick beside
+a declaration obeys the same rule. It goes away while Lean checks the file again, while a re-check
+runs, and when the file has unsaved edits.</p><p>A mark is the word of an engine that still serves the tab. No tab keeps a mark of its own. Each
+time IDEiL draws a mark, it takes the mark from what the engine of the file of the tab says at that
+time. That statement must be about that tab and about the exact lines that the engine got.</p><p>IDEiL draws a positive mark (the tick, the dash) only for the tab in which you work. IDEiL reads the
+engine of this tab all the time. In a split window, this is the tab in front of the group that has
+the focus. The tab shown in the other group shows <code>·</code> and no marks of that kind beside its
+declarations.</p><p>Beside a declaration, such a mark also needs a confirmation from the engine of a finished check
+after the tab was shown. This rule starts when you show a tab, restart its engine or stop the trust
+of its folder. Until the engine confirms again, the gutter shows only what was found wrong and the
+declarations that Lean still elaborates. It never shows a tick or a dash from the previous visit.
+While Lean checks again a file that you edited, the dash beside a declaration above the edit
+stays. The engine confirmed this visit, and the text up to that declaration did not change.</p><p>When that engine goes away or holds something else, the mark goes with it:</p><ul><li><p>You can rename the file or the folder of a tab in the Explorer. The tab then says <code>?</code> until it
+is shown and checked with its new name.</p></li><li><p>After <span class="ideil-cmd">Workspace: Manage Trust…</span> and <strong>Stop Trusting</strong>, each Lean tab of the folder shows
+<code>⊘</code>, the hidden ones also.</p></li><li><p>IDEiL can replace the worker of a file, because the worker became too large or did not stop. Then
+nothing that the previous worker said counts for the new worker. The tab shows <code>⟳</code>, and the ticks
+go away until the new worker checks the file and the second checker accepts it again.</p></li></ul><p>IDEiL shows the dim dash beside a declaration only while an engine checks the file or after it
+checked the file. It does not show the dash while the engine of the file is stopped, while the tab
+says <code>?</code>, or while the folder is restricted.</p><p>Some things change and nothing tells IDEiL. IDEiL finds them when it asks. Until it asks, a mark is
+the mark from before.</p><ul><li><p><strong>The tabs that are not in front</strong> show no tick. Thus nothing below can leave a wrong tick on them.
+IDEiL reads their engines one time each second. A hidden tab whose worker ended changes from <code>·</code>
+to <code>?</code> in about a second in the terminal UI.</p><p>In the window, it can take half a second more. The window draws a mark that changed, with nothing
+typed or moved, at most two times each second. IDEiL asks their engines about their imports only
+when a build that IDEiL ran ends. IDEiL finds all other changes when the tab is shown.</p></li><li><p><strong>A worker that no longer answers but does not end</strong> (it is stopped, or it hangs), after it
+finished the file that you look at. IDEiL finds this when it next asks about the imports and gets
+no answer for a second and a half. This occurs in about three and a half seconds. For a file whose
+first part of imports is large (below), it occurs in at most 31.5 seconds. The tab says <code>?</code>
+and "its engine does not answer". The engine item shows <code>○ (not answering)</code>, and the dashes
+beside its declarations go away.</p><p>This worker does not hold up the file that is shown next, or
+the second check of that file. If a re-check is out with that worker, IDEiL stops the re-check
+when a different tab asks for one. The re-check runs again when its own tab is shown. A worker
+that no longer answers while it still checks the file shows as a worker that checks.</p><p>If the worker stopped while its tab was not in front, nothing finds it until the tab is shown. A
+re-check of a different tab can then wait for it, for its 30 s limit, and up to ten minutes for
+a large export. To end the wait, run <span class="ideil-cmd">Lean: Restart Engine</span> on that tab, or close the tab.</p></li><li><p><strong>The settings of the project</strong>: <code>lean-toolchain</code>, the lakefile and <code>lake-manifest.json</code>. These are
+the files of the project and of each package of it on disk. Such a package can be a package that
+the project names by path, or a package cloned under <code>.lake/packages</code>. The file
+<code>.lake/package-overrides.json</code> of the project, which gives a package another folder, is one of
+the settings too. IDEiL finds a change in two seconds. It then checks the file that you look at
+again automatically, and it reads the settings of the project again. Each other tab of the
+project says <code>?</code> until you show it. This is also true when the change does not change the result
+of that file.</p></li><li><p><strong>An import built again outside IDEiL</strong>: IDEiL examines the imports of the file that you look at
+in two parts. The first part holds the modules of your project and of its dependencies outside
+<code>.lake/packages</code>. The second part holds the packages under <code>.lake/packages</code>, for example Mathlib.
+IDEiL measures how long each examination of a part takes. It keeps the shortest time of the last
+four examinations of that part. Before the next examination of the part, IDEiL waits 100 times
+that time. It waits at least two seconds and at most 30 seconds. Thus one slow examination does
+not make the wait longer. When you look at a different file, IDEiL measures again from the
+start. Thus the slow examinations of a large file do not make the wait of a small file longer.</p><p>While the wait is shorter than 30 seconds, the examinations of each part use about 1 % of one
+processor core. Two cases use more. After each of the first four examinations of a file that you
+look at, IDEiL waits only two seconds. When the examinations take different times, IDEiL uses
+the shortest time, so they use more by the difference.</p><p>At 30 seconds, IDEiL examines a part more frequently than the 1 % permits. Then the examinations
+of that part use the time of one examination in each 30 seconds. An examination of 1.5 seconds
+uses 5 % of one core, and a longer examination uses more. When one examination takes more than
+30 seconds, IDEiL starts the next examination when it ends.</p><p>In most projects, the first part is small, and IDEiL examines it every two seconds. Thus IDEiL
+finds a module of your project that <code>lake build</code> built again in at most two seconds and one
+examination. The first part is large when you open a Mathlib file in the Mathlib project itself.
+Then all 45,600 files of Mathlib are in the first part. IDEiL then waits as long for the first
+part as for the packages.</p><p>The wait for a part is 100 times the shortest of its last four examinations, plus one
+examination. For example, one examination of the packages of a file that imports all of Mathlib
+took 146 to 186 ms. This occurred on a machine with 24 cores at a load average of 6 to 12. IDEiL
+then found a changed package in 15 to 19 seconds and one examination. On a busier machine, an
+examination takes longer, and the wait grows with it, to at most 30 seconds.</p><p>IDEiL examines both parts at once when its window comes back to the front and when you save a
+file. It also does this when a build that IDEiL ran ends, and when <code>lake-manifest.json</code> or a
+lakefile changes. Thus, when you build in a terminal and then go back to IDEiL, IDEiL examines
+all imports at once. The window knows that it came back to the front only with its pixel chrome.
+<code>IDEIL_PX_CHROME=off</code> stops this. The terminal UI knows it only with mouse support on and from a
+terminal that sends focus reports. <code>IDEIL_NO_MOUSE=1</code> stops this. In tmux, set <code>focus-events on</code>.
+Without these, IDEiL finds the change at the next examination of its part.</p><p>A package also changes when you run <code>lake clean</code>, or remove files by hand or with <code>git clean</code>. A
+restore from a backup or a file sync can also change it. A different IDEiL window or the Lean
+server of a different editor can build the workspace. If such a change occurs while IDEiL stays
+in front and you save nothing, IDEiL finds it at the next examination of the packages. This
+occurs in at most 30 seconds and one examination.</p><p>Lean can check the file while a build still writes its imports. Then the check cannot load them.
+IDEiL watches what the check looked for. When the build writes it, IDEiL checks the file again
+automatically, with no Restart Engine. An imported source that you edit but do not build changes
+no mark. Lean itself still uses the built file. IDEiL watches each part of a built module that
+Lean reads, also the private part of a <code>module</code> file. IDEiL compares the time and size of each
+part. A module that you move to a different package, or take away, leaves its old built file. If
+you then write an import of it, the tab gets no tick: <code>L?</code> says that Lake names another file, or
+none. Restart Engine starts with the files that Lake names.
+<a href="User-Guide/What-IDEiL___s-Marks-Mean-and-Do-Not-Mean/#marks-known-limits">Known Limits</a> gives what IDEiL does not watch.</p></li><li><p><strong>A symbolic link on the path of the tab that you look at, with a new target</strong>: IDEiL examines the
+path again every 250 ms. It then checks the file that the tab now names. In the terminal UI, this
+occurs in about a third of a second (250 ms, plus a poll at most 50 ms later). In the window,
+IDEiL polls the bridge every 100 ms while input or frames are recent, and every 200 ms at other
+times.</p><p>Thus IDEiL finds the change in about 450 ms. It draws a mark that changed, with nothing
+typed or moved, at most half a second after that. These values come from the constants of the
+loops. They are not measured.</p></li><li><p><strong>A project on a different Lean version</strong>: the language server of that version checks it. There,
+IDEiL does not find a build made outside IDEiL, also for the file that you look at.</p></li></ul><p>One file has one tab. A file can be open already under a different spelling of its path. The path
+can go through a linked folder (as <code>/tmp/…</code> and <code>/private/tmp/…</code>). Or it can use a different letter
+case on a volume that ignores case. If you open such a file, IDEiL shows the tab that it has. This
+is also true from the command line or from a saved session.</p></section><section><h2 id="marks-known-limits">1.14.4. Known Limits<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=marks-known-limits&amp;canonical=1" title="Permalink">🔗</a></span></h2><p>These are the things that the marks above leave out. They do not change:</p><ul><li><p>The second checker declines the theorems of some projects. An example is a Mathlib project in
+<code>module</code> form, where the checker reports a non-standard axiom. The files of such a project stay at
+<code>K-</code> and never show <code>✓✓</code>. The reason is in the hover of the tab.</p></li><li><p>The second checker never sees an <code>unsafe</code> declaration, the body of a <code>partial</code> definition or an
+<code>example</code> (an <code>example</code> adds no constant). For a <code>partial</code> definition, it checks the opaque
+constant of its name. The body is a helper of the compiler, which IDEiL leaves out.
+IDEiL also leaves out the copy that the compiler makes of a recursive definition. The checker
+checks the definition itself, so IDEiL does not count the copy.</p><p>For some declarations, the code that runs is not the definition in the logic of Lean. These are a
+declaration whose compiled code an <code>@[implemented_by]</code> or <code>@[extern]</code> replaces, an <code>opaque</code>
+constant, and an <code>initialize</code>d reference. The checker checks their definitions in the logic of
+Lean, not the code that runs, which can be an <code>unsafe</code> function. Such a declaration keeps its
+tick.</p><p>IDEiL does not count commands that are not declarations (notation, macros, <code>initialize</code>,
+<code>run_cmd</code>) as declarations. The safe constants that they add are in the export.</p></li><li><p>IDEiL finds an <code>example</code> wherever Lean records that it elaborated one. This includes an <code>example</code>
+written in the file, under <code>#guard_msgs in</code>, <code>open … in</code> or <code>set_option … in</code>, or made by a macro
+or <code>macro_rules</code>. It also includes an <code>example</code> elaborated through <code>elabCommand</code> by <code>run_cmd</code>, an
+<code>elab</code> command or a tactic. IDEiL also counts a declaration that Lean elaborated but whose
+constant Lean did not keep (a <code>recall</code>, or a command that puts the environment back). It also
+counts a command for which Lean kept no record (information trees set to off).
+IDEiL cannot see an <code>example</code> that the code of a command itself (a command elaborator, <code>run_cmd</code>,
+a tactic) elaborates and then removes the record of. That code can remove the record in these
+ways:</p><ul><li><p>it sets information trees to off around the <code>example</code> (<code>withEnableInfoTree false</code>, or the same
+by hand)</p></li><li><p>it empties, replaces or puts back the information state of Lean or its whole saved state</p></li><li><p>it calls <code>elabCommandTopLevel</code> after the <code>example</code></p></li><li><p>it adds the declaration with <code>addDecl</code> and puts the environment back.</p></li></ul><p>A file that does this can show <code>✓✓</code>. The tick then covers each declaration that stayed in the
+environment of the file. It does not cover what that code checked and then discarded.</p></li><li><p>A project on a different Lean version runs on the language server of that version. Its strongest
+mark is the dash <code>–</code>, and it has no gutter marks. IDEiL does not find a build made outside
+IDEiL there. One server serves all files of the project. Thus, when only the worker of its file
+in the server ended, a hidden tab keeps its <code>·</code> until the tab is shown.</p></li><li><p>The embedded engine does not free the memory of the imports that it loads. Each file that it
+opens, each change of a header and each restart loads the imports again. Thus IDEiL limits the
+loads in one session (<code>IDEIL_EMBEDDED_MAX_IMPORTS</code>, default 4). After the fourth load, IDEiL
+opens a different file with the external engine. After the fifth load, it also moves the file
+that you look at to the external engine. The message line tells you this. There, the strongest
+mark is the dash <code>–</code>, and IDEiL does not find a build made outside IDEiL. This limit applies only
+when IDEiL uses the embedded engine: when you set <code>IDEIL_ENGINE=embedded</code>, or when IDEiL finds no
+worker next to its program. The terminal UI that you move away from the app finds no worker. A
+session on a Mathlib project with the embedded engine can get to this limit. To get the marks
+back, quit IDEiL and start it again. To change the limit, set <code>IDEIL_EMBEDDED_MAX_IMPORTS</code> before
+you start IDEiL. <code>0</code> means no limit.</p></li><li><p>The settings of a project are <code>lean-toolchain</code>, a lakefile and <code>lake-manifest.json</code>, also those of
+a package, and the <code>.lake/package-overrides.json</code> of the project. After each change of these
+settings, IDEiL confirms each tab of the project again when the tab is shown. This is also true
+when the change does not change the result of that file.</p></li><li><p>An imported source that you edit but do not build changes no mark.</p></li><li><p>IDEiL identifies imports by the modification time and size of each part that Lean reads, not by
+their contents. Thus IDEiL does not find a rebuilt import whose parts all keep the two values. A
+file written during or after the load of the import counts as changed. IDEiL assumes that the
+library of the toolchain itself does not change while IDEiL runs. This library is the files in the
+<code>lib/lean</code> folder of the toolchain. It does not include Mathlib or the packages of Mathlib. IDEiL
+does not watch it. The folder of a file decides this, not the name of its module. Thus IDEiL
+watches a module of your project with a name that starts with <code>Lean</code> or <code>Std</code>.</p></li><li><p>Lake can keep built files in its artifact cache. Then Lake does not put a module that it takes
+from the cache in the build folder of the project. Lake names the files in the cache, and the
+engines of IDEiL import the module from these files. IDEiL also watches the record that Lake
+writes for each build of the module. A new build puts new files in the cache, and Lake writes the
+record again. IDEiL then checks the file again with the new files. Each time that you open a file
+of such a project, IDEiL asks Lake for the files of the last build.</p></li><li><p>IDEiL does not watch the files that a check reads while Lean elaborates the file. Examples are a
+file that <code>include_str</code> reads and a file that an elaborator or a tactic of the project opens.
+IDEiL also does not watch what an <code>#eval</code>, <code>run_cmd</code> or <code>initialize</code> block reads when it runs.
+This is true in the file and in each imported module. IDEiL does not watch the environment
+variables of the engine. When one of these changes, IDEiL does not check the file again. The mark
+stays until the file, an import or the settings change, or until you run
+<span class="ideil-cmd">Lean: Restart Engine</span>. The engine runs the <code>initialize</code> block of an imported module one
+time, when it imports the module.</p></li><li><p>IDEiL identifies a file on disk by its modification time. IDEiL does not find a file replaced by
+a different file with the same time, to the nanosecond. Until the next look at the disk (about
+every two seconds), a tab still shows the mark from before. A file can change so that IDEiL can no
+longer read it (not UTF-8, too large). Its tab then keeps its text as unsaved changes, and the
+message line gives the reason.</p></li><li><p><strong>Saved</strong> means that Lean reads from the file on disk the text that the engine checked. Lean reads
+<code>\n</code> and <code>\r\n</code> as a line end, and the editor does the same, so a file with LF, CRLF or mixed
+line ends is the text of its tab. Lean does not read a CR with no LF after it as a line end,
+and the editor shows a line end there. The tab of a file with such a
+CR cannot show <code>✓✓</code>. The message line gives the reason and the solution
+(<a href="User-Guide/Files-Tabs-and-Editor-Groups/#line-endings">Line Endings</a>).</p></li><li><p>The scan of the settings of a project has these limits:</p><ul><li><p>It examines at most 64 package folders.</p></li><li><p>It reads the text of a file only when the file is not larger than 1 MiB.</p></li><li><p>It reads at most 8 MiB of text in total.</p></li><li><p>It does not read a symbolic link, a directory or a different kind of file, or a file that it
+cannot open (for example, a file without read permission).</p></li></ul><p>When the scan gets to a limit, it records the reason. IDEiL then shows <code>·</code> and no tick for each
+file of that project (see <code>·</code> above). For each file that it read, the scan compares a 64-bit hash
+of the text with the time and the size. This hash is not cryptographic, so it gives no protection
+against a pair of texts made to collide. The scan does not compare these files:</p><ul><li><p>a file that a Lean lakefile imports</p></li><li><p>a toolchain that elan selects for a project without a <code>lean-toolchain</code></p></li><li><p>a package that the lakefile names by a path that it calculates.</p></li></ul><p>IDEiL uses the answers of Lake that it keeps for a project again only while those files, with
+their texts, stay the same.</p></li><li><p>The second checker does not check again a file reloaded from disk. After a change made outside
+IDEiL, the file stays at the dash until you save it here or its engine starts again. In a tab that
+is not in front, IDEiL confirms the new text only when the tab is shown. The tab says <code>Δ</code> until
+then.</p></li><li><p>IDEiL does not use again an earlier acceptance of the same text. After an Undo back to text that
+the second checker accepted, the tab shows the dash until the next save. A file written again on
+disk with the exact text of its tab is also a reload. The tab shows the dash, and the tick comes
+back after the re-check (a save, or a new run of its engine).</p></li><li><p>The second checker checks the saved file and the imported declarations that the file uses. It
+runs in the process of the engine, which runs the macros and <code>run_cmd</code>s of the project. It does
+not check imported declarations that the file does not use. Thus it finds a declaration forged
+with the kernel set to off only when you save the file with the re-check on. The other cases are
+an unsaved file, the re-check set to off, or a different Lean version. In these cases, the dash
+claims only that the elaborator of Lean reported no errors, which is true of that text.</p></li><li><p>A deep computation can be too much for con-leche. A <code>decide +kernel</code> proof that the kernel of
+Lean accepts can exhaust its fuel. The file then says <strong>con-leche gave no answer</strong> and has no
+tick.</p></li><li><p>A declaration whose <code>sorry</code> follows an error in a different part of the file shows no mark. This
+is a heuristic: the error makes the elaborator use <code>sorryAx</code>. The tab shows the errors of the file
+in all cases.</p></li><li><p>Two tabs of one file can come into existence after the two are open. Causes are a link that is
+created or that gets a new target, or Save As onto a different spelling. The tabs do
+not share a buffer. The engine holds the text of the tab shown last. Only that tab can show a
+mark, and the other tab says <code>?</code>.</p></li><li><p>The Sorry Tracker is a text search. The Comparator audit compares printed types, not the bodies
+of definitions.</p></li><li><p>Re-checks run one at a time for the whole editor. A worker can stop while its tab is hidden and a
+re-check is out with it. IDEiL does not find that re-check before the tab is shown, and the
+re-check holds up the next one until its limit. To end the wait, run Restart Engine on that tab,
+or close the tab.</p></li></ul></section><section><h2 id="marks-site">1.14.5. On a Generated Site<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=marks-site&amp;canonical=1" title="Permalink">🔗</a></span></h2><p>The site of a blueprint shows a status for each node. The site that IDEiL generates for a project
+without a blueprint (<a href="User-Guide/Blueprints-and-Web-Tabs/#blueprint-generated-site">A Site for Any Project</a>) also does this.
+<strong>What this section says of the marks of a site is true for the sites of the generator with the
+two-checker replay.</strong> These are the sites that IDEiL generates from code with its bundled
+generator. They are also the written blueprints that a project builds with the VersoBlueprint of
+the fork at the revision that IDEiL pins.</p><p>A project can pin upstream verso-blueprint or a different revision (this includes the Lean 4.35
+revision of the fork). Such a project builds its site with that generator. The <strong>proved</strong>, the check
+marks and the green fills of that generator obey its own rules: one checker behind them, or no
+replay at all.</p><p>When IDEiL serves a site, it reads which generator wrote it from the Project Stats page of the site.
+It reads the schema of that page, which must be exactly 11, the schema of the generator that IDEiL
+includes. A site of an earlier revision of the fork has an earlier schema.</p><p>The page can have a different schema, or there can be no such page. Then the row above the page in
+the window of IDEiL says <strong>This site's
+marks come from the project's own generator (…); IDEiL has not checked them</strong>, with the reason. VS
+Code has no such row. The page is the record of the generator itself. IDEiL does not find a
+generator that writes a false page. A page opened in the system browser has no row.</p><p>The generator reads the status from the compiled files of the build. It also runs a <strong>kernel
+replay</strong>:</p><ol start="1"><li><p>It loads the compiled modules.</p></li><li><p>It exports the Lean declarations of the nodes of the site and the theorems that the headline
+judges. The export also includes each constant that these declarations depend on. Such a
+constant can be in the project, in its dependencies (Mathlib included) or in the library of Lean
+itself.</p></li><li><p>The two checkers of the project toolchain are <code>con-leche</code> and <code>con-ron</code>. Each checker checks all
+of the export again, from its own built-in prelude.</p></li></ol><p>A site says <strong>proved</strong>, and draws a check mark or a green fill, only for a declaration with these
+properties:</p><ul><li><p>the replay covers it</p></li><li><p>the two checkers accepted it</p></li><li><p>the replay found no axiom outside the three standard axioms of Lean under it.</p></li></ul><p>The generator does not export or check a declaration that depends on a different axiom.</p><p>The Project Stats page has a band <strong>Kernel replay</strong>. The band shows these items:</p><ul><li><p>the result of the replay</p></li><li><p>each checker, with its Lean version and the first digits of the SHA-256 of its program file</p></li><li><p>how many constants were checked, and where they come from</p></li><li><p>the declarations that were checked, and the declarations that were left out</p></li><li><p>what a replay accepts on trust.</p></li></ul><p>A replay accepts these items on trust:</p><ul><li><p>the export, as the generator writes it</p></li><li><p><code>con-leche</code> (written in Lean), with the Lean compiler and runtime that it is built with</p></li><li><p><code>con-ron</code> (written in Rust), with the Rust compiler and allocator that it is built with</p></li><li><p>the elaborator of Lean, for the step from the source to the compiled file.</p></li></ul><p><code>con-ron</code> is a second implementation of the design of <code>con-leche</code>. Thus, if that design has a
+flaw, a run of the two checkers does not find it. The replay does not check constants that no node
+and no judged theorem depends on.</p><dl><dt><code>✓</code> on a node</dt><dd><p>The Lean declarations of the node, with all that they use, contain no <code>sorry</code>. The kernel replay
+checked them with all that they depend on, and the two checkers accepted them. The tooltip of a
+theorem says <strong>Lean proof complete … checked again by con-leche and con-ron (Lean 4.36.0), with
+everything it depends on, and both accepted it</strong>. The tooltip of a definition says <strong>Lean
+definition complete</strong>. A definition is never called proved.</p></dd><dt><code>◇</code> on a node</dt><dd><p>No <code>sorry</code>, as the compiled files report, and no accepted replay supports it. The tooltip gives
+the reason:</p><ul><li><p>the Lean of the project includes neither checker</p></li><li><p>the replay did not finish in its time limit, or it went over its memory limit</p></li><li><p>the replay was set to off</p></li><li><p>the site was built without a replay</p></li><li><p>a module has compiled files in two places</p></li><li><p>the declaration is not in the compiled modules that were loaded.</p></li></ul></dd><dt><code>⊘</code> on a node</dt><dd><p>A kernel checker rejected the build, or the two checkers disagree on it. No node then keeps a
+check mark. A checker names the first declaration that it rejects. Thus nobody knows what other
+declarations it rejects. The problem can be in a dependency. A proof that depends on a declaration
+that the kernel never saw is rejected wherever that declaration is.</p></dd><dt><code>◌</code> on a node</dt><dd><p>A source changed after the build, or no build record tells which source was compiled. The source
+is the Lean source of the node, or the source of a module of the project that its module imports,
+directly or not. What the compiled files report, and what the replay checked, is about the modules
+as they were built. It is not about the sources as they are now. Thus IDEiL shows nothing about
+the node as checked.</p><p>The tooltip names the module that changed. If the solution of
+a Comparator challenge depends on such a module, the headline is <strong>Not compared</strong> and names the
+module. Build the project again after an edit.</p></dd><dt><strong>Lean complete</strong> on the Project Stats page</dt><dd><p>A count of nodes whose Lean code has no <code>sorry</code>, as the compiled files report it, with or
+without a replay. No count is called proved.</p></dd><dt><code>⚠</code> on a node without a <code>sorry</code></dt><dd><p>The Lean code depends on an axiom outside the standard three, or on the result of compiled code.
+The tooltip names it. The tooltip also says that the replay checks only what depends on the
+three standard axioms of Lean alone. Thus the replay did not check the node, and the node is
+never green. Its fill in the dependency graph is gray. One such node keeps the counts, bars and
+legends of the site gray, with a sentence that tells you this.</p></dd><dt><strong>Lean statement proved</strong> in the headline</dt><dd><p>The solution states the same Lean terms as the challenge that the band is about. It has no <code>sorry</code>
+and no axiom that the challenge does not permit (<a href="User-Guide/Blueprints-and-Web-Tabs/#blueprint-stats-headline">The Headline and
+the Comparator Challenge</a>). The two checkers of the kernel replay accepted the theorem of the
+solution with each constant that it depends on. These constants are in the project, in its
+dependencies and in the library of Lean itself. The comparison and the axioms come from the same
+loaded modules as the export that was checked.</p><p><code>lake comparator</code> does more. It builds the project from its sources in a sandbox. With
+<code>--paranoid</code>, it runs five more checkers (<code>leanchecker-paranoid</code>, <code>lean4lean</code>, <code>nanoda</code>,
+<code>con-leche</code>, <code>con-ron</code>). Run it, on Linux, before you rely on a result.</p></dd><dt><strong>Not accepted: a kernel checker rejected this build</strong> in the headline</dt><dd><p>The conditions of the comparison are met, and the replay rejected the build (one checker or the
+two). When one checker accepted and the other rejected, the headline says <strong>the two kernel
+checkers disagree on this build</strong>. The card shows the message of the checker that rejected the
+build, and the message names the declaration. A proof that depends on a declaration that the
+kernel never saw looks like this, in the project or in a dependency.</p></dd><dt><strong>Same Lean statement as the challenge; no sorry; permitted axioms …</strong> in the headline</dt><dd><p>The full text is one of these:</p><ul><li><p><strong>Same Lean statement as the challenge; no sorry; permitted axioms: as the compiled files
+report, with no verdict of a kernel replay</strong> (a replay started and was stopped)</p></li><li><p><strong>…, not replayed by a kernel</strong> (there was no replay).</p></li></ul><p>The conditions of the comparison are met, and no replay gave a verdict that covers the theorem.
+The line under it gives the reason. It is not <strong>proved</strong>.</p></dd><dt><strong>…; not checked by the kernel replay: it rests on an axiom …</strong> in the headline</dt><dd><p>The conditions of the comparison are met, as the compiled files report. But the theorem depends
+on an axiom outside the three standard axioms of Lean, which the verdict names. This is also
+true when the challenge permits the axiom. The two checkers decline an export that uses such an
+axiom. Thus the replay did not check the theorem, and it is not <strong>proved</strong>.</p></dd><dt><strong>Informal statements: 20 of 52 nodes have one</strong></dt><dd><p>A count of nodes with prose. After it comes <strong>No tool has checked any of them against the Lean
+statements</strong>, which is always true.</p></dd><dt>Numbers</dt><dd><p>A written blueprint numbers its statements as its author selected. A site generated from code
+numbers nothing. The names of its nodes are the names of their declarations. Thus no number there
+can be mistaken for the number of a result in a paper.</p></dd><dt><strong>This page reports on one build</strong></dt><dd><p>The Project Stats page names the Lean version and the dependency revisions under the name of the
+project. A port to a different Lean version, or the same project with different revisions, is a
+different build. A site made from a port says nothing about the original release.</p></dd><dt>The checkers a site names</dt><dd><p>The two checkers of the site are the <code>con-leche</code> and the <code>con-ron</code> of the toolchain of the
+project. IDEiL finds them in the installation of the project under elan. The environment that
+IDEiL started with decides the folder of elan (<code>ELAN_HOME</code>). IDEiL does not pin the checkers or
+compare them with a recorded hash, as it does for the second checker of the editor. If the
+toolchain in an elan folder holds different programs with those names, the site reports their
+answers. The Project Stats page names each checker with its Lean version and the first digits of
+the SHA-256 of its program file.</p></dd></dl></section><section><h2 id="marks-informal">1.14.6. Informal Text Beside a Lean Statement<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=marks-informal&amp;canonical=1" title="Permalink">🔗</a></span></h2><p>Informal text next to Lean code shows its source, unless the author of the page wrote it in the
+blueprint itself:</p><table class="tabular"><thead><tr><th><p>Label</p></th><th><p>Where the text comes from</p></th></tr></thead><tr><td><p>no label</p></td><td><p>a statement written in a Verso blueprint</p></td></tr><tr><td><p><strong>From the project's TeX blueprint</strong></p></td><td><p>the TeX of a <code>leanblueprint</code> folder</p></td></tr><tr><td><p><strong>From a blueprint attribute</strong></p></td><td><p>the docstring in a <code>@[blueprint]</code> attribute</p></td></tr><tr><td><p><strong>From the docstring</strong></p></td><td><p>the docstring of the declaration</p></td></tr><tr><td><p><strong>Docstring in the challenge</strong></p></td><td><p>the docstring of a theorem in the Comparator challenge</p></td></tr><tr><td><p><strong>Author's claim</strong></p></td><td><p>the <code>informal-claims.json</code> of the project</p></td></tr></table><p>No tool compares the informal text with the Lean statement. The explanation of the marks on the
+Project Stats page gives this sentence: <strong>No tool has checked that this text says the same as the
+Lean statement.</strong></p><section><h3 id="marks-claims">1.14.6.1. Saying Which Result a Declaration Is Meant to State<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=marks-claims&amp;canonical=1" title="Permalink">🔗</a></span></h3><p>A project can name the result of a paper that a declaration must state, with the number of the
+result in the paper. It does this in a file <code>informal-claims.json</code> at its root:</p><pre>{
+  "source": { "title": "…", "authors": "…", "version": "v2", "url": "https://…" },
+  "claims": [
+    { "declaration": "Project.main_theorem",
+      "reference": "Theorem 2.2",
+      "statement": "The informal statement, as plain text.",
+      "attestations": [
+        { "by": "A. Reader", "date": "2026-01-31", "note": "compared with v2" } ] }
+  ]
+}
+</pre><p>Only <code>declaration</code> is necessary. The site shows the claim under the caption <strong>Author's claim</strong> on the
+headline card, in the view of the node and on its chapter page. It shows the reference, the
+statement and the sentence that says that nothing checked it. This file is intentionally separate
+from the <code>comparator.json</code> of a challenge. That file configures a judgement that a tool makes, and
+no tool judges anything in a claim.</p><p>An <strong>attestation</strong> records that a named person says that they compared the claim with the Lean
+statement. The site shows it as <strong>Attested by A. Reader, 2026-01-31: compared with v2</strong>, followed by
+<strong>An attestation is a person's statement, not a check.</strong> IDEiL does not make sure who wrote it. No
+mark, color or count changes because of it. Without an attestation, the site says <strong>Nobody has
+recorded comparing it with the Lean statement.</strong></p></section></section><section><h2 id="marks-rely">1.14.7. Before You Rely on a Result<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=marks-rely&amp;canonical=1" title="Permalink">🔗</a></span></h2><ol start="1"><li><p>Read the Lean statement and each definition that it uses yourself. The headline card lists the
+definitions of the challenge for this.</p></li><li><p>Examine the axioms.</p></li><li><p>Examine the <strong>Kernel replay</strong> band: accepted or not, by which checkers, how many constants and
+from where.</p></li><li><p>On Linux, run <code>lake comparator</code> in the project (or <code>lake check</code> for a project without a
+challenge). These commands build from source in a sandbox.</p></li><li><p>Compare the Lean statement with the statement of the paper. No program does this step.</p></li></ol><p>When you open a project that you did not write, its code runs when it is built.
+<a href="User-Guide/Files-Tabs-and-Editor-Groups/#workspace-trust">Workspace Trust</a> is about that.</p></section></section><footer class="ideil-build">IDEiL <span class="ideil-identity"><!--ideil-identity-->0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25)<!--/ideil-identity--></span> · <a href="This-Build/">This build</a> · <a href="https://github.com/eric-vergo/IDEiL-CAD">Source</a> · <a href="https://github.com/eric-vergo/IDEiL-CAD/issues">Issues</a></footer><nav class="prev-next-buttons"><a class="local-button active" href="User-Guide/Known-Limits-of-the-CAD-Workspace/#cad-limits" rel="prev" title="1.13. Known Limits of the CAD Workspace"><span class="arrow">←</span><span class="where">1.13. Known Limits of the CAD Workspace</span></a><a class="local-button active" href="User-Guide/Markdown/#markdown" rel="next" title="1.15. Markdown"><span class="where">1.15. Markdown</span><span class="arrow">→</span></a></nav></div></main></div></body></html>

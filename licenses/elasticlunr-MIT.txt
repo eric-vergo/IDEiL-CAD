@@ -1,0 +1,13 @@
+elasticlunr 0.9.5 (the manual's search index), as Verso vendors it
+(vendored-js/elasticlunr/elasticlunr.js). Its notice, reproduced unchanged; the vendored copy
+carries no separate licence file:
+
+/**
+ * elasticlunr - http://weixsong.github.io
+ * Lightweight full-text search engine in Javascript for browser search and offline search. - 0.9.5
+ *
+ * Copyright (C) 2017 Oliver Nightingale
+ * Copyright (C) 2017 Wei Song
+ * MIT Licensed
+ * @license
+ */

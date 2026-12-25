@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proved Properties: IdeilProofs.Project.OwnSource</title>
+<link rel="stylesheet" href="../chapter.css"></head><body><main>
+<p class="nav"><a href="../../index.html">The IDEiL Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
+<h1 id="proved-IdeilProofs___Project___OwnSource">Module <code>IdeilProofs.<wbr>Project.<wbr>OwnSource</code></h1>
+<p class="src">source <code>proofs/<wbr>IdeilProofs/<wbr>Project/<wbr>OwnSource.<wbr>lean</code></p>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><strong>Links into IDEiL&#x27;s own source</strong></p><p>These are properties of <code>Ideil.<wbr>Project.<wbr>OwnSource</code>, which opens the file of an <code>ideil:source</code> link. The path must pass <code>relOk</code>: it is relative, it has no <code>..</code>, and it is a Lean, C or Objective-C file. IDEiL opens the file only when its real path is below the real path of the source tree. The statement about <code>resolve</code> is about its <code>IO</code> definition, for all values that the system calls return (<code>fileExists</code>, <code>realpath(3)</code> through <code>ConfigDir.<wbr>canonical</code>). The C library is responsible for what these calls do.</p>
+<p><strong>Main statements</strong></p>
+<ul><li><code>IdeilProofs.<wbr>Project.<wbr>OwnSource.<wbr>relOk_<wbr>join</code>: an accepted path joined to the tree is the tree, a <code>/</code> and the path, with no <code>..</code> component.</li><li><code>IdeilProofs.<wbr>Project.<wbr>OwnSource.<wbr>resolve_<wbr>within</code>: a file that <code>resolve</code> opens is <code>root / rel</code> for an accepted <code>rel</code>. Its real path starts with the real path of the tree and a <code>/</code>.</li></ul></div>
+<section class="thm" id="IdeilProofs___Project___OwnSource___relOk_join"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Project.<wbr>OwnSource.<wbr>relOk_<wbr>join</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Project.OwnSource.relOk_join (root : System.FilePath) (rel : String)
+  (hw : System.Platform.isWindows = Bool.false)
+  (h : Ideil.Project.OwnSource.relOk rel = Bool.true) :
+  System.FilePath.toString (root / { toString := rel }) =
+      System.FilePath.toString root ++ &quot;/&quot; ++ rel ∧
+    ¬&quot;..&quot; ∈ String.splitOn rel &quot;/&quot;</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Project/OwnSource.lean:33</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>On a platform with the separator <code>/</code> (macOS), take a path that <code>relOk</code> accepts. Joined to the source tree, it is the tree, a <code>/</code> and the path. The path has no <code>..</code> component.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Project.<wbr>OwnSource</code>.</p></section>
+<section class="thm" id="IdeilProofs___Project___OwnSource___resolve_within"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Project.<wbr>OwnSource.<wbr>resolve_<wbr>within</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Project.OwnSource.resolve_within (root : System.FilePath) (rel : String)
+  (p : System.FilePath) (w w&#x27; : Void IO.RealWorld)
+  (h : Ideil.Project.OwnSource.resolve root rel w = EST.Out.ok (Option.some p) w&#x27;) :
+  Ideil.Project.OwnSource.relOk rel = Bool.true ∧
+    p = root / { toString := rel } ∧
+      ∃ w₁ b w₂ q w₃,
+        Ideil.Rt.IO.fileExists p w = EST.Out.ok Bool.true w₁ ∧
+          Ideil.Project.ConfigDir.canonical (System.FilePath.toString root) w₁ = EST.Out.ok b w₂ ∧
+            Ideil.Project.ConfigDir.canonical (System.FilePath.toString p) w₂ = EST.Out.ok q w₃ ∧
+              String.startsWith q (Ideil.Core.Path.withSlash b) = Bool.true</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Project/OwnSource.lean:45</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>A file that <code>resolve root rel</code> opens is <code>root / rel</code>, for a path that <code>relOk</code> accepts and that <code>fileExists</code> found. Then <code>resolve</code> reads the real paths of the tree and of the file. Each read occurs in the world that the call before it left. The real path of the file starts with the real path of the tree, followed by a <code>/</code>. Thus a link in the tree to a location outside it is not opened.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Path</code>, <code>Ideil.<wbr>Project.<wbr>ConfigDir</code>, <code>Ideil.<wbr>Project.<wbr>OwnSource</code>, <code>Ideil.<wbr>Rt.<wbr>IO</code>.</p></section>
+<p class="nav"><a href="../IdeilProofs-Project-Ignore/index.html">← <code>IdeilProofs.<wbr>Project.<wbr>Ignore</code></a> · <a href="../IdeilProofs-Project-Recovery/index.html"><code>IdeilProofs.<wbr>Project.<wbr>Recovery</code> →</a></p>
+</main><footer>IDEiL 0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25) (site, tree 4fce7bd7f815571a136889cabc8fec7a584499a2)</footer></body></html>

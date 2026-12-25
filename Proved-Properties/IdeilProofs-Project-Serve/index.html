@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proved Properties: IdeilProofs.Project.Serve</title>
+<link rel="stylesheet" href="../chapter.css"></head><body><main>
+<p class="nav"><a href="../../index.html">The IDEiL Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
+<h1 id="proved-IdeilProofs___Project___Serve">Module <code>IdeilProofs.<wbr>Project.<wbr>Serve</code></h1>
+<p class="src">source <code>proofs/<wbr>IdeilProofs/<wbr>Project/<wbr>Serve.<wbr>lean</code></p>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><strong>The static site server</strong></p><p>These are properties of <code>Ideil.<wbr>Project.<wbr>Serve</code>, the in-process server of the manual and of the blueprint sites:</p>
+<ul><li>The path resolution of a request target gives only plain segments.</li><li>Take any file system that stands in for the disk. The server reads a file, and sends a file in its answer, only at a real path in the real path of a root that it serves. This is its root, or the root of a mounted site.</li><li>The server reads nothing for a request that it does not admit.</li><li>The path segments of a redirect are percent-encoded to unreserved characters and <code>%XX</code>.</li></ul>
+<p>The file system is a parameter of <code>respond</code> (<code>FS</code>). The theorems are true for each model of it, with links at any location. They do not cover two items. The first is that <code>FS.<wbr>disk.<wbr>realPath</code> is <code>realpath(3)</code> (the C library). The second is a link that is put into the real path between the check and the read. The server answers the second with a check that is outside these theorems: it opens the file of an answer one time, checks the path of the open file against the served roots, and reads only from that descriptor (<code>Ideil.<wbr>Project.<wbr>Serve.<wbr>openInside</code>, <code>FS.<wbr>answer</code>; tested in <code>LeanTests/<wbr>ServeHardening.<wbr>lean</code>).</p>
+<p><strong>Main statements</strong></p>
+<ul><li><code>IdeilProofs.<wbr>Project.<wbr>Serve.<wbr>resolvePath_<wbr>no_<wbr>dotdot</code>: a resolved file or directory has no <code>..</code> segment.</li><li><code>IdeilProofs.<wbr>Project.<wbr>Serve.<wbr>resolvePath_<wbr>segments</code>: no resolved segment is <code>..</code>, <code>.</code> or empty, and no resolved segment holds a backslash.</li><li><code>IdeilProofs.<wbr>Project.<wbr>Serve.<wbr>resolvePath_<wbr>nul</code>: the server refuses a target whose decoded path holds a NUL.</li><li><code>IdeilProofs.<wbr>Project.<wbr>Serve.<wbr>respond_<wbr>reads_<wbr>inside</code>: each file that <code>respond</code> reads, and the file whose bytes its answer sends, is at a real path in a root that the site serves.</li><li><code>IdeilProofs.<wbr>Project.<wbr>Serve.<wbr>respond_<wbr>unadmitted</code>: a request with a foreign <code>Host</code> or <code>Origin</code>, or a request sent cross-site, reads nothing.</li><li><code>IdeilProofs.<wbr>Project.<wbr>Serve.<wbr>stripToken_<wbr>empty</code>: without a token, the server serves no target.</li><li><code>IdeilProofs.<wbr>Project.<wbr>Serve.<wbr>encodeSegment_<wbr>wellEncoded</code>: <code>encodeSegment</code> writes only unreserved characters and <code>%XX</code> escapes.</li></ul></div>
+<section class="thm" id="IdeilProofs___Project___Serve___resolvePath_no_dotdot"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Project.<wbr>Serve.<wbr>resolvePath_<wbr>no_<wbr>dotdot</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Project.Serve.resolvePath_no_dotdot (t : String) (segs : List String) (dirSlash : Bool)
+  (h :
+    Ideil.Project.Serve.resolvePath t = Ideil.Project.Serve.Resolved.file segs ∨
+      Ideil.Project.Serve.resolvePath t = Ideil.Project.Serve.Resolved.dir segs dirSlash) :
+  ¬&quot;..&quot; ∈ segs</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Project/Serve.lean:54</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The path resolution of the server never gives a <code>..</code> segment. For each request target, a resolved file or directory has no <code>..</code> segment. This statement does not say that the file that the server opens is in its root. That is a property of <code>respond</code> over its file system (<code>respond_<wbr>reads_<wbr>inside</code>), not a property of the path alone.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Project.<wbr>Serve</code>.</p></section>
+<section class="thm" id="IdeilProofs___Project___Serve___resolvePath_segments"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Project.<wbr>Serve.<wbr>resolvePath_<wbr>segments</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Project.Serve.resolvePath_segments (t : String) (segs : List String) (dirSlash : Bool)
+  (h :
+    Ideil.Project.Serve.resolvePath t = Ideil.Project.Serve.Resolved.file segs ∨
+      Ideil.Project.Serve.resolvePath t = Ideil.Project.Serve.Resolved.dir segs dirSlash)
+  (x : String) : x ∈ segs → x ≠ &quot;..&quot; ∧ x ≠ &quot;.&quot; ∧ x ≠ &quot;&quot; ∧ ¬&#x27;\\&#x27; ∈ String.toList x</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Project/Serve.lean:75</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>No segment of a resolved file or directory is <code>..</code>, <code>.</code> or empty, and no segment holds a backslash. Thus the segments that <code>respond</code> joins under the root are plain names.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Project.<wbr>Serve</code>.</p></section>
+<section class="thm" id="IdeilProofs___Project___Serve___resolvePath_nul"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Project.<wbr>Serve.<wbr>resolvePath_<wbr>nul</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Project.Serve.resolvePath_nul (t p : String)
+  (hs :
+    String.startsWith (List.headD (String.splitOn (List.headD (String.splitOn t &quot;?&quot;) &quot;&quot;) &quot;#&quot;) &quot;&quot;)
+        &quot;/&quot; =
+      Bool.true)
+  (hd :
+    Ideil.Core.Url.percentDecode
+        (List.headD (String.splitOn (List.headD (String.splitOn t &quot;?&quot;) &quot;&quot;) &quot;#&quot;) &quot;&quot;) =
+      Option.some p)
+  (hn : String.contains p &#x27;\x00&#x27; = Bool.true) :
+  Ideil.Project.Serve.resolvePath t = Ideil.Project.Serve.Resolved.forbidden</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Project/Serve.lean:105</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The server refuses (<code>.forbidden</code>) a target whose path is absolute and whose percent-decoded form holds a NUL. The position of the NUL has no effect.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Url</code>, <code>Ideil.<wbr>Project.<wbr>Serve</code>.</p></section>
+<section class="thm" id="IdeilProofs___Project___Serve___respond_reads_inside"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Project.<wbr>Serve.<wbr>respond_<wbr>reads_<wbr>inside</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Project.Serve.respond_reads_inside (real : System.FilePath → Option System.FilePath)
+  (kind : System.FilePath → Option Ideil.Rt.IO.Kind) (bytes : System.FilePath → ByteArray)
+  (site : Ideil.Project.Serve.Site) (req : Ideil.Project.Serve.Request)
+  (log : List System.FilePath) :
+  ∃ reads,
+    Prod.snd
+          (StateT.run
+            (Ideil.Project.Serve.respond (IdeilProofs.Project.Serve.traceFS real kind bytes) site
+              req)
+            log) =
+        reads ++ log ∧
+      (∀ (p : System.FilePath),
+          p ∈ reads →
+            ∃ r,
+              r ∈ IdeilProofs.Project.Serve.servedRoots site ∧
+                Ideil.Project.Serve.inside r p = Bool.true) ∧
+        ∀ (p : System.FilePath),
+          Ideil.Project.Serve.Reply.file?
+                (Prod.fst
+                  (StateT.run
+                    (Ideil.Project.Serve.respond (IdeilProofs.Project.Serve.traceFS real kind bytes)
+                      site req)
+                    log)) =
+              Option.some p →
+            ∃ r,
+              r ∈ IdeilProofs.Project.Serve.servedRoots site ∧
+                Ideil.Project.Serve.inside r p = Bool.true</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Project/Serve.lean:236</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Take any file system and any request. The links of the file system can go to any location, thus <code>real</code> is any function. Then each file that <code>respond</code> reads (its size or its bytes) is at a real path in one of the roots that the site serves (<code>servedRoots</code>), and so is the file whose bytes the answer sends (<code>Reply.<wbr>file?</code>). These are its root and the roots of the mounted sites. The read occurs only after <code>locate</code> resolved the path and <code>inside</code> accepted it against the root that <code>mountOf</code> selected. This statement does not say from which mount a path below <code>/&lt;token&gt;/&lt;name&gt;/</code> reads.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Project.<wbr>Serve</code>.</p></section>
+<section class="thm" id="IdeilProofs___Project___Serve___respond_unadmitted"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Project.<wbr>Serve.<wbr>respond_<wbr>unadmitted</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Project.Serve.respond_unadmitted (real : System.FilePath → Option System.FilePath)
+  (kind : System.FilePath → Option Ideil.Rt.IO.Kind) (bytes : System.FilePath → ByteArray)
+  (site : Ideil.Project.Serve.Site) (req : Ideil.Project.Serve.Request) (log : List System.FilePath)
+  (h : Ideil.Project.Serve.admitted site req = Bool.false) :
+  Prod.snd
+      (StateT.run
+        (Ideil.Project.Serve.respond (IdeilProofs.Project.Serve.traceFS real kind bytes) site req)
+        log) =
+    log</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Project/Serve.lean:255</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>A request that the server does not admit reads nothing. Such a request has a <code>Host</code> other than the host of the server, a foreign <code>Origin</code>, or <code>Sec-Fetch-Site: cross-site</code>.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Project.<wbr>Serve</code>.</p></section>
+<section class="thm" id="IdeilProofs___Project___Serve___stripToken_empty"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Project.<wbr>Serve.<wbr>stripToken_<wbr>empty</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Project.Serve.stripToken_empty (target : String) :
+  Ideil.Project.Serve.stripToken &quot;&quot; target = Option.none</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Project/Serve.lean:263</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>A server without a token serves no target, because each path must start with the token.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Project.<wbr>Serve</code>.</p></section>
+<section class="thm" id="IdeilProofs___Project___Serve___encodeSegment_wellEncoded"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Project.<wbr>Serve.<wbr>encodeSegment_<wbr>wellEncoded</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Project.Serve.encodeSegment_wellEncoded (s : String) :
+  IdeilProofs.Project.Serve.wellEncoded (String.toList (Ideil.Project.Serve.encodeSegment s)) =
+    Bool.true</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Project/Serve.lean:344</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><code>encodeSegment</code> writes only unreserved characters and <code>%XX</code> escapes. Thus, for each name, a segment of a redirect holds no <code>/</code>, <code>?</code>, <code>#</code>, space or control character.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Project.<wbr>Serve</code>.</p></section>
+<p class="nav"><a href="../IdeilProofs-Project-Recovery/index.html">← <code>IdeilProofs.<wbr>Project.<wbr>Recovery</code></a> · <a href="../IdeilProofs-Project-ThemeFile/index.html"><code>IdeilProofs.<wbr>Project.<wbr>ThemeFile</code> →</a></p>
+</main><footer>IDEiL 0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25) (site, tree 4fce7bd7f815571a136889cabc8fec7a584499a2)</footer></body></html>

@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proved Properties: IdeilProofs.UI.QuitRule</title>
+<link rel="stylesheet" href="../chapter.css"></head><body><main>
+<p class="nav"><a href="../../index.html">The IDEiL Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
+<h1 id="proved-IdeilProofs___UI___QuitRule">Module <code>IdeilProofs.<wbr>UI.<wbr>QuitRule</code></h1>
+<p class="src">source <code>proofs/<wbr>IdeilProofs/<wbr>UI/<wbr>QuitRule.<wbr>lean</code></p>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><strong>The quit rule</strong></p><p>These are properties of the pure decision of a quit (<code>Ideil.<wbr>UI.<wbr>QuitRule</code>) and of the state functions that use it: the record of what a quit dialog named (<code>State.<wbr>quitNamedNow</code>, <code>State.<wbr>uncopiedQuit</code>), the dialog of the quit question (<code>State.<wbr>quitDialog</code>, <code>State.<wbr>quitCommand</code>) and the entries of a quit&#x27;s check (<code>composingEntries</code>). The shell&#x27;s check of every quit but a signal&#x27;s (<code>quitChecked</code>) asks <code>mustName</code> for the entries whose item the record does not name and whose copy is not current; when there is none, it removes the copies of <code>removes</code> and keeps the copies of <code>keeps</code>.</p>
+<p>The theorems are about these functions, on any entries, any record and any state. They do not cover the shell&#x27;s input and output, which are tested (<code>LeanTests/<wbr>QuitRule.<wbr>lean</code>, <code>LeanTests/<wbr>UnsavedWork.<wbr>lean</code>, the terminal and GUI quit tests), not proved: that the entries cover every unsaved item and say truly what each copy holds after the writes of the quit (<code>quitEntries</code>, <code>copyTrouble</code>); that the record is that of a dialog that the user answered; that two different items get different labels (<code>labels</code>); that the shell removes and keeps the copies these functions name; that a quit on a signal, which does not pass <code>quitChecked</code>, writes the copies at once; and that the view draws the dialog&#x27;s body.</p>
+<p><strong>Main statements</strong></p>
+<ul><li><code>IdeilProofs.<wbr>UI.<wbr>QuitRule.<wbr>named_<wbr>or_<wbr>kept</code>: when <code>mustName</code> gives no entry, each entry&#x27;s item is named by the record and among the copies removed, or its copy is current and its item among the copies kept.</li><li><code>IdeilProofs.<wbr>UI.<wbr>QuitRule.<wbr>mem_<wbr>removes</code>, <code>mem_<wbr>keeps</code>, <code>not_<wbr>mem_<wbr>keeps_<wbr>of_<wbr>mem_<wbr>removes</code>: the quit removes the copies of exactly the items that the record names, keeps the copies of exactly the others, and never both.</li><li><code>IdeilProofs.<wbr>UI.<wbr>QuitRule.<wbr>mem_<wbr>mustName</code>: the items that must be named are exactly those that the record does not name and whose copy is not current.</li><li><code>IdeilProofs.<wbr>UI.<wbr>QuitRule.<wbr>has_<wbr>ofItems</code>, <code>has_<wbr>union</code>: the record of a list names exactly the items of the list; a record with more items names what it named before and those items.</li><li><code>IdeilProofs.<wbr>UI.<wbr>QuitRule.<wbr>listed_<wbr>perm</code>, <code>listed_<wbr>input_<wbr>first</code>: the order of a dialog&#x27;s list is a permutation of the entries, with no tab before the Scratchpad&#x27;s input.</li><li><code>IdeilProofs.<wbr>UI.<wbr>QuitRule.<wbr>quitNamedNow_<wbr>has</code>: the record of the quit question names an item exactly when it is the item of a row of <code>State.<wbr>quitItems</code>.</li><li><code>IdeilProofs.<wbr>UI.<wbr>QuitRule.<wbr>quitDialog_<wbr>of_<wbr>tab</code>, <code>quitDialog_<wbr>inputOnly</code>, <code>quitCommand_<wbr>record_<wbr>dialog</code>: the quit question&#x27;s dialog offers Save All when a row is a tab and lists the names of exactly its rows, is the input&#x27;s <code>[Quit] [Cancel]</code> only when every row is the input, and the quit command makes the record and the dialog from the same rows.</li><li><code>IdeilProofs.<wbr>UI.<wbr>QuitRule.<wbr>uncopiedQuit_<wbr>has</code>: the dialog of the items without a copy adds exactly those items to the record.</li><li><code>IdeilProofs.<wbr>UI.<wbr>QuitRule.<wbr>rowsApart_<wbr>spec</code>, <code>fitRows_<wbr>apart</code>: two equal rows that <code>fitRows</code> gives a dialog&#x27;s list are rows of equal lines.</li><li><code>IdeilProofs.<wbr>UI.<wbr>QuitRule.<wbr>composingEntries_<wbr>mustName</code>, <code>composingEntries_<wbr>current</code>: a tab with text that the input method composes and that is not in the tab yet is given by <code>mustName</code> when the record does not name it, and each entry of the check whose copy is current is one of the entries given.</li></ul></div>
+<section class="thm" id="IdeilProofs___UI___QuitRule___has_ofItems"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>UI.<wbr>QuitRule.<wbr>has_<wbr>ofItems</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.UI.QuitRule.has_ofItems (is : Array Ideil.UI.QuitRule.Item)
+  (i : Ideil.UI.QuitRule.Item) :
+  Ideil.UI.QuitRule.Named.has (Ideil.UI.QuitRule.Named.ofItems is) i = Bool.true ↔ i ∈ is</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/QuitRule.lean:100</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The record of the items <code>is</code> (<code>Named.<wbr>ofItems</code>, from which each dialog makes its record) names the item <code>i</code> if and only if <code>i</code> is one of <code>is</code>.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>UI.<wbr>QuitRule</code>.</p></section>
+<section class="thm" id="IdeilProofs___UI___QuitRule___has_union"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>UI.<wbr>QuitRule.<wbr>has_<wbr>union</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.UI.QuitRule.has_union (n : Ideil.UI.QuitRule.Named) (es : Array Ideil.UI.QuitRule.Entry)
+  (i : Ideil.UI.QuitRule.Item) :
+  Ideil.UI.QuitRule.Named.has (Ideil.UI.QuitRule.Named.union n es) i = Bool.true ↔
+    Ideil.UI.QuitRule.Named.has n i = Bool.true ∨ ∃ e, e ∈ es ∧ Ideil.UI.QuitRule.Entry.item e = i</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/QuitRule.lean:118</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The record <code>n</code> with the items of the entries <code>es</code> added (<code>Named.<wbr>union</code>) names the item <code>i</code> if and only if <code>n</code> names it or it is the item of an entry of <code>es</code>.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>UI.<wbr>QuitRule</code>.</p></section>
+<section class="thm" id="IdeilProofs___UI___QuitRule___mem_mustName"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>UI.<wbr>QuitRule.<wbr>mem_<wbr>mustName</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.UI.QuitRule.mem_mustName (named : Ideil.UI.QuitRule.Named)
+  (es : Array Ideil.UI.QuitRule.Entry) (e : Ideil.UI.QuitRule.Entry) :
+  e ∈ Ideil.UI.QuitRule.mustName named es ↔
+    e ∈ es ∧
+      Ideil.UI.QuitRule.Named.has named (Ideil.UI.QuitRule.Entry.item e) = Bool.false ∧
+        Ideil.UI.QuitRule.Entry.copy e ≠ Ideil.UI.QuitRule.Copy.current</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/QuitRule.lean:167</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>An entry <code>e</code> must be named by the quit (<code>mustName</code>) if and only if it is one of the entries <code>es</code>, the record <code>named</code> does not name its item, and its copy is not current.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>UI.<wbr>QuitRule</code>.</p></section>
+<section class="thm" id="IdeilProofs___UI___QuitRule___mem_removes"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>UI.<wbr>QuitRule.<wbr>mem_<wbr>removes</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.UI.QuitRule.mem_removes (named : Ideil.UI.QuitRule.Named)
+  (es : Array Ideil.UI.QuitRule.Entry) (i : Ideil.UI.QuitRule.Item) :
+  i ∈ Ideil.UI.QuitRule.removes named es ↔
+    Ideil.UI.QuitRule.Named.has named i = Bool.true ∧
+      ∃ e, e ∈ es ∧ Ideil.UI.QuitRule.Entry.item e = i</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/QuitRule.lean:176</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The quit removes the copy of the item <code>i</code> (<code>removes</code>) if and only if the record <code>named</code> names <code>i</code> and <code>i</code> is the item of one of the entries <code>es</code>. No copy of an item that the record does not name is removed.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>UI.<wbr>QuitRule</code>.</p></section>
+<section class="thm" id="IdeilProofs___UI___QuitRule___mem_keeps"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>UI.<wbr>QuitRule.<wbr>mem_<wbr>keeps</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.UI.QuitRule.mem_keeps (named : Ideil.UI.QuitRule.Named)
+  (es : Array Ideil.UI.QuitRule.Entry) (i : Ideil.UI.QuitRule.Item) :
+  i ∈ Ideil.UI.QuitRule.keeps named es ↔
+    Ideil.UI.QuitRule.Named.has named i = Bool.false ∧
+      ∃ e, e ∈ es ∧ Ideil.UI.QuitRule.Entry.item e = i</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/QuitRule.lean:189</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The quit keeps the copy of the item <code>i</code> (<code>keeps</code>) if and only if the record <code>named</code> does not name <code>i</code> and <code>i</code> is the item of one of the entries <code>es</code>.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>UI.<wbr>QuitRule</code>.</p></section>
+<section class="thm" id="IdeilProofs___UI___QuitRule___not_mem_keeps_of_mem_removes"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>UI.<wbr>QuitRule.<wbr>not_<wbr>mem_<wbr>keeps_<wbr>of_<wbr>mem_<wbr>removes</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.UI.QuitRule.not_mem_keeps_of_mem_removes (named : Ideil.UI.QuitRule.Named)
+  (es es&#x27; : Array Ideil.UI.QuitRule.Entry) (i : Ideil.UI.QuitRule.Item)
+  (h : i ∈ Ideil.UI.QuitRule.removes named es) : ¬i ∈ Ideil.UI.QuitRule.keeps named es&#x27;</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/QuitRule.lean:203</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>With one record <code>named</code>, an item whose copy the quit removes for the entries <code>es</code> is not an item whose copy it keeps for the entries <code>es&#x27;</code>, whatever the two lists of entries are (the shell reads the entries twice).</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>UI.<wbr>QuitRule</code>.</p></section>
+<section class="thm" id="IdeilProofs___UI___QuitRule___named_or_kept"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>UI.<wbr>QuitRule.<wbr>named_<wbr>or_<wbr>kept</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.UI.QuitRule.named_or_kept (named : Ideil.UI.QuitRule.Named)
+  (es : Array Ideil.UI.QuitRule.Entry) (h : Ideil.UI.QuitRule.mustName named es = #[])
+  (e : Ideil.UI.QuitRule.Entry) (he : e ∈ es) :
+  Ideil.UI.QuitRule.Named.has named (Ideil.UI.QuitRule.Entry.item e) = Bool.true ∧
+      Ideil.UI.QuitRule.Entry.item e ∈ Ideil.UI.QuitRule.removes named es ∨
+    Ideil.UI.QuitRule.Entry.copy e = Ideil.UI.QuitRule.Copy.current ∧
+      Ideil.UI.QuitRule.Entry.item e ∈ Ideil.UI.QuitRule.keeps named es</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/QuitRule.lean:215</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>When <code>mustName named es</code> is empty, each entry <code>e</code> of <code>es</code> has its item named by the record <code>named</code> and among the items whose copies the quit removes (<code>removes</code>), or its copy is <code>current</code> and its item among those whose copies the quit keeps (<code>keeps</code>). It speaks of the entries it is given: that they cover every unsaved item and that a copy said to be current is current on the disk is the shell&#x27;s (<code>quitEntries</code>, <code>copyTrouble</code>), tested, not proved.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>UI.<wbr>QuitRule</code>.</p></section>
+<section class="thm" id="IdeilProofs___UI___QuitRule___listed_perm"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>UI.<wbr>QuitRule.<wbr>listed_<wbr>perm</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.UI.QuitRule.listed_perm (es : Array Ideil.UI.QuitRule.Entry) :
+  List.Perm (Array.toList (Ideil.UI.QuitRule.listed es)) (Array.toList es)</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/QuitRule.lean:230</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>A dialog lists the entries <code>es</code> in the order <code>listed es</code>: the same entries, each as many times as in <code>es</code> (a permutation of them).</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>UI.<wbr>QuitRule</code>.</p></section>
+<section class="thm" id="IdeilProofs___UI___QuitRule___listed_input_first"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>UI.<wbr>QuitRule.<wbr>listed_<wbr>input_<wbr>first</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.UI.QuitRule.listed_input_first (es : Array Ideil.UI.QuitRule.Entry) (i j : Nat)
+  (hi : i &lt; Array.size (Ideil.UI.QuitRule.listed es))
+  (hj : j &lt; Array.size (Ideil.UI.QuitRule.listed es)) (hij : i &lt; j)
+  (hin :
+    Ideil.UI.QuitRule.Entry.item (Ideil.UI.QuitRule.listed es)[j] = Ideil.UI.QuitRule.Item.input) :
+  Ideil.UI.QuitRule.Entry.item (Ideil.UI.QuitRule.listed es)[i] = Ideil.UI.QuitRule.Item.input</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/QuitRule.lean:254</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>In the order <code>listed es</code>, no entry of a tab comes before an entry of the Scratchpad&#x27;s input: when the entry at place <code>j</code> is the input&#x27;s, so is the entry at each earlier place <code>i</code>.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>UI.<wbr>QuitRule</code>.</p></section>
+<section class="thm" id="IdeilProofs___UI___QuitRule___quitNamedNow_has"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>UI.<wbr>QuitRule.<wbr>quitNamedNow_<wbr>has</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.UI.QuitRule.quitNamedNow_has (s : Ideil.UI.State) (unsaved : Bool)
+  (i : Ideil.UI.QuitRule.Item) :
+  Ideil.UI.QuitRule.Named.has (Ideil.UI.State.quitNamedNow s unsaved) i = Bool.true ↔
+    ∃ x, x ∈ Ideil.UI.State.quitItems s unsaved ∧ Prod.fst x = i</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/QuitRule.lean:268</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The record of the quit question (<code>State.<wbr>quitNamedNow</code>, which the quit command keeps while its dialog is open) names the item <code>i</code> if and only if <code>i</code> is the item of one of the rows that the question lists (<code>State.<wbr>quitItems</code>).</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>UI.<wbr>QuitRule</code>, <code>Ideil.<wbr>UI.<wbr>Reduce</code>.</p></section>
+<section class="thm" id="IdeilProofs___UI___QuitRule___uncopiedQuit_has"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>UI.<wbr>QuitRule.<wbr>uncopiedQuit_<wbr>has</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.UI.QuitRule.uncopiedQuit_has (s : Ideil.UI.State)
+  (missing : Array Ideil.UI.QuitRule.Entry) (i : Ideil.UI.QuitRule.Item) :
+  Ideil.UI.QuitRule.Named.has (Ideil.UI.State.quitNamed (Ideil.UI.State.uncopiedQuit s missing)) i =
+      Bool.true ↔
+    Ideil.UI.QuitRule.Named.has (Ideil.UI.State.quitNamed s) i = Bool.true ∨
+      ∃ e, e ∈ missing ∧ Ideil.UI.QuitRule.Entry.item e = i</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/QuitRule.lean:285</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>After the dialog of the items without a current copy (<code>State.<wbr>uncopiedQuit</code> with the entries <code>missing</code>), the record names the item <code>i</code> if and only if the record named it before or <code>i</code> is the item of one of <code>missing</code>.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>UI.<wbr>QuitRule</code>, <code>Ideil.<wbr>UI.<wbr>RunCore</code>.</p></section>
+<section class="thm" id="IdeilProofs___UI___QuitRule___quitDialog_of_tab"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>UI.<wbr>QuitRule.<wbr>quitDialog_<wbr>of_<wbr>tab</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.UI.QuitRule.quitDialog_of_tab (s : Ideil.UI.State) (unsaved : Bool)
+  (h : ∃ x, x ∈ Ideil.UI.State.quitItems s unsaved ∧ Prod.fst x ≠ Ideil.UI.QuitRule.Item.input) :
+  (&quot;Save All&quot;, Ideil.UI.DialogAction.saveAll) ∈
+      Ideil.UI.Dialog.buttons (Ideil.UI.State.quitDialog s unsaved) ∧
+    Ideil.UI.Dialog.body (Ideil.UI.State.quitDialog s unsaved) =
+      (if
+            (Ideil.UI.TerminalState.busy (Ideil.UI.State.term s) &amp;&amp;
+                Ideil.UI.TerminalState.alive (Ideil.UI.State.term s)) =
+              Bool.true then
+          #[&quot;A command is running in the terminal; quitting ends it.&quot;]
+        else #[]) ++
+        Ideil.UI.State.listLines &quot;Unsaved changes in&quot;
+          (Array.map (fun x =&gt; Prod.snd x) (Ideil.UI.State.quitItems s unsaved))</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/QuitRule.lean:302</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>When a row of the quit question (<code>State.<wbr>quitItems</code>) is not the Scratchpad&#x27;s input, the question&#x27;s dialog (<code>State.<wbr>quitDialog</code>) offers Save All, and its body is the terminal&#x27;s line (when a command runs in the terminal panel) followed by the lines <code>State.<wbr>listLines</code> makes of the names of exactly those rows, in their order. Thus the dialog that lists a file can save it; that its body is drawn is the view&#x27;s (tested).</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>UI.<wbr>Reduce</code>.</p></section>
+<section class="thm" id="IdeilProofs___UI___QuitRule___quitDialog_inputOnly"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>UI.<wbr>QuitRule.<wbr>quitDialog_<wbr>inputOnly</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.UI.QuitRule.quitDialog_inputOnly (s : Ideil.UI.State) (unsaved : Bool)
+  (hne : Ideil.UI.State.quitItems s unsaved ≠ #[])
+  (h :
+    ∀ (x : Ideil.UI.QuitRule.Item × String),
+      x ∈ Ideil.UI.State.quitItems s unsaved → Prod.fst x = Ideil.UI.QuitRule.Item.input) :
+  Ideil.UI.Dialog.buttons (Ideil.UI.State.quitDialog s unsaved) =
+    #[(&quot;Quit&quot;, Ideil.UI.DialogAction.discard), (&quot;Cancel&quot;, Ideil.UI.DialogAction.cancel)]</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/QuitRule.lean:333</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>When every row of the quit question (<code>State.<wbr>quitItems</code>) is the Scratchpad&#x27;s input and there is one, the question&#x27;s dialog is the input&#x27;s (<code>State.<wbr>inputOnlyDialog</code>: <code>[Quit] [Cancel]</code>). Together with <code>quitDialog_<wbr>of_<wbr>tab</code>, the kind of the dialog is decided by the rows&#x27; items, never by their names.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>UI.<wbr>Reduce</code>.</p></section>
+<section class="thm" id="IdeilProofs___UI___QuitRule___quitCommand_record_dialog"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>UI.<wbr>QuitRule.<wbr>quitCommand_<wbr>record_<wbr>dialog</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.UI.QuitRule.quitCommand_record_dialog (s : Ideil.UI.State)
+  (h :
+    Ideil.UI.State.quitAsks
+        { docs := Ideil.UI.State.docs s, active := Ideil.UI.State.active s,
+          cols := Ideil.UI.State.cols s, rows := Ideil.UI.State.rows s,
+          mode := Ideil.UI.State.mode s, composition := Ideil.UI.State.composition s,
+          message := Ideil.UI.State.message s, messageShorts := Ideil.UI.State.messageShorts s,
+          recentMessages := Ideil.UI.State.recentMessages s,
+          recentTimes := Ideil.UI.State.recentTimes s, prefs := Ideil.UI.State.prefs s,
+          focus := Ideil.UI.State.focus s, overlay := Ideil.UI.State.overlay s,
+          infoScroll := Ideil.UI.State.infoScroll s, drag := Ideil.UI.State.drag s,
+          theme := Ideil.UI.State.theme s, engineLabel := Ideil.UI.State.engineLabel s,
+          engineRefusals := Ideil.UI.State.engineRefusals s,
+          engineWorkers := Ideil.UI.State.engineWorkers s,
+          checkLabel := Ideil.UI.State.checkLabel s, engineRun := Ideil.UI.State.engineRun s,
+          recheckWhy := Ideil.UI.State.recheckWhy s, inputsWanted := Ideil.UI.State.inputsWanted s,
+          checkRun := Ideil.UI.State.checkRun s, board := Ideil.UI.State.board s,
+          nextUid := Ideil.UI.State.nextUid s, build := Ideil.UI.State.build s,
+          clipboard := Ideil.UI.State.clipboard s, nowMs := Ideil.UI.State.nowMs s,
+          chord? := Ideil.UI.State.chord? s, helpScroll := Ideil.UI.State.helpScroll s,
+          helpSub := Ideil.UI.State.helpSub s, find? := Ideil.UI.State.find? s,
+          findLast := Ideil.UI.State.findLast s, findTask := Ideil.UI.State.findTask s,
+          panel := Ideil.UI.State.panel s, nav := Ideil.UI.State.nav s,
+          diagLast := Ideil.UI.State.diagLast s, abbrevEnabled := Ideil.UI.State.abbrevEnabled s,
+          tree := Ideil.UI.State.tree s, scan := Ideil.UI.State.scan s,
+          scanTruncated := Ideil.UI.State.scanTruncated s,
+          scanPending := Ideil.UI.State.scanPending s, recent := Ideil.UI.State.recent s,
+          navReq? := Ideil.UI.State.navReq? s, navNextId := Ideil.UI.State.navNextId s,
+          navInbox := Ideil.UI.State.navInbox s, hover? := Ideil.UI.State.hover? s,
+          completion? := Ideil.UI.State.completion? s,
+          completionPending? := Ideil.UI.State.completionPending? s,
+          pickAccepted? := Ideil.UI.State.pickAccepted? s,
+          mouseRest? := Ideil.UI.State.mouseRest? s,
+          mouseHoverAsked := Ideil.UI.State.mouseHoverAsked s, isGui := Ideil.UI.State.isGui s,
+          configOn := Ideil.UI.State.configOn s, configSaved := Ideil.UI.State.configSaved s,
+          spaceMouseChoice := Ideil.UI.State.spaceMouseChoice s,
+          configPending? := Ideil.UI.State.configPending? s, infoAuto := Ideil.UI.State.infoAuto s,
+          centerJump := Ideil.UI.State.centerJump s, themeSpec := Ideil.UI.State.themeSpec s,
+          caps := Ideil.UI.State.caps s, termColors? := Ideil.UI.State.termColors? s,
+          themeCustom? := Ideil.UI.State.themeCustom? s,
+          themeStart? := Ideil.UI.State.themeStart? s, themeFollow := Ideil.UI.State.themeFollow s,
+          sysLight? := Ideil.UI.State.sysLight? s, term := Ideil.UI.State.term s,
+          errorLens := Ideil.UI.State.errorLens s,
+          goalHoverAnchor? := Ideil.UI.State.goalHoverAnchor? s, git := Ideil.UI.State.git s,
+          compareFrom? := Ideil.UI.State.compareFrom? s,
+          comparator? := Ideil.UI.State.comparator? s, auditCache := Ideil.UI.State.auditCache s,
+          auditOf := Ideil.UI.State.auditOf s, auditSaid? := Ideil.UI.State.auditSaid? s,
+          navAnswered := Ideil.UI.State.navAnswered s, navSeenAt := Ideil.UI.State.navSeenAt s,
+          refsReqId := Ideil.UI.State.refsReqId s, wsSymReq? := Ideil.UI.State.wsSymReq? s,
+          searchTyped? := Ideil.UI.State.searchTyped? s,
+          outlineOpen := Ideil.UI.State.outlineOpen s,
+          treeFocusFor := Ideil.UI.State.treeFocusFor s, trashOn := Ideil.UI.State.trashOn s,
+          panelRowsPrev := Ideil.UI.State.panelRowsPrev s,
+          projectConfigNoticed := Ideil.UI.State.projectConfigNoticed s,
+          recentProjects := Ideil.UI.State.recentProjects s,
+          pathPickKind := Ideil.UI.State.pathPickKind s, homeDir := Ideil.UI.State.homeDir s,
+          settingsNote := Ideil.UI.State.settingsNote s,
+          settingsSaid := Ideil.UI.State.settingsSaid s,
+          settingsBase? := Ideil.UI.State.settingsBase? s,
+          commandMru := Ideil.UI.State.commandMru s, mruOn := Ideil.UI.State.mruOn s,
+          other? := Ideil.UI.State.other? s, activeGroup := Ideil.UI.State.activeGroup s,
+          drawingOther := Ideil.UI.State.drawingOther s,
+          splitDropHover := Ideil.UI.State.splitDropHover s,
+          recoveryOn := Ideil.UI.State.recoveryOn s, backupsOn := Ideil.UI.State.backupsOn s,
+          quitKeeps := Ideil.UI.State.quitKeeps s, quitNamed := Ideil.UI.State.quitNamed s,
+          restoredCopies := Ideil.UI.State.restoredCopies s,
+          sessionOn := Ideil.UI.State.sessionOn s, sessionSaved := Ideil.UI.State.sessionSaved s,
+          sessionPending? := Ideil.UI.State.sessionPending? s,
+          sessionRestored? := Ideil.UI.State.sessionRestored? s,
+          sessionScrolls := Ideil.UI.State.sessionScrolls s,
+          sessionRight := Ideil.UI.State.sessionRight s, windowWant := Ideil.UI.State.windowWant s,
+          web := Ideil.UI.State.web s, blueprint := Ideil.UI.State.blueprint s,
+          docsBase := Ideil.UI.State.docsBase s, scratch := Ideil.UI.State.scratch s,
+          dragAt? := Ideil.UI.State.dragAt? s, dragMouse? := Ideil.UI.State.dragMouse? s,
+          sbGrab? := Ideil.UI.State.sbGrab? s, sbGrabPt? := Ideil.UI.State.sbGrabPt? s,
+          overlayDrag? := Ideil.UI.State.overlayDrag? s, tabFirst? := Ideil.UI.State.tabFirst? s,
+          outlineScroll? := Ideil.UI.State.outlineScroll? s,
+          outlineSub := Ideil.UI.State.outlineSub s, treeOp? := Ideil.UI.State.treeOp? s,
+          revertHunk? := Ideil.UI.State.revertHunk? s, sorries := Ideil.UI.State.sorries s,
+          site := Ideil.UI.State.site s, webTabs := Ideil.UI.State.webTabs s,
+          webNext := Ideil.UI.State.webNext s, trust := Ideil.UI.State.trust s,
+          library := Ideil.UI.State.library s, codeSite := Ideil.UI.State.codeSite s,
+          pxGeom := Ideil.UI.State.pxGeom s, uiMetrics := Ideil.UI.State.uiMetrics s,
+          hoverPt := Ideil.UI.State.hoverPt s, bpAuto := Ideil.UI.State.bpAuto s,
+          tabScrollPx? := Ideil.UI.State.tabScrollPx? s, paneCell := Ideil.UI.State.paneCell s,
+          panelAutoPt := Ideil.UI.State.panelAutoPt s, sash? := Ideil.UI.State.sash? s,
+          pressPt? := Ideil.UI.State.pressPt? s, sliderFades := Ideil.UI.State.sliderFades s,
+          tabThumbDrag? := Ideil.UI.State.tabThumbDrag? s,
+          tabBarFade? := Ideil.UI.State.tabBarFade? s, toastStack := Ideil.UI.State.toastStack s,
+          toastSeen := Ideil.UI.State.toastSeen s, toastSeenAt := Ideil.UI.State.toastSeenAt s,
+          cadNotice := Ideil.UI.State.cadNotice s, toastSeenCad := Ideil.UI.State.toastSeenCad s,
+          quoteOf? := Ideil.UI.State.quoteOf? s, hoverSince := Ideil.UI.State.hoverSince s,
+          tooltipShown := Ideil.UI.State.tooltipShown s,
+          listCollapsed := Ideil.UI.State.listCollapsed s,
+          mathPreview := Ideil.UI.State.mathPreview s, texCache := Ideil.UI.State.texCache s,
+          texAdv := Ideil.UI.State.texAdv s, texMacros := Ideil.UI.State.texMacros s,
+          mathGen := Ideil.UI.State.mathGen s, hoverFlow := Ideil.UI.State.hoverFlow s,
+          mathOverride := Ideil.UI.State.mathOverride s,
+          ownSourceRoot := Ideil.UI.State.ownSourceRoot s, wheel := Ideil.UI.State.wheel s,
+          welcomeTop? := Ideil.UI.State.welcomeTop? s, welcomeSub := Ideil.UI.State.welcomeSub s,
+          statusBarStart := Ideil.UI.State.statusBarStart s,
+          smoothScroll := Ideil.UI.State.smoothScroll s,
+          pasteWarning := Ideil.UI.State.pasteWarning s, smooth := Ideil.UI.State.smooth s,
+          verify := Ideil.UI.State.verify s, jobSeq := Ideil.UI.State.jobSeq s,
+          ring := Ideil.UI.State.ring s } =
+      Bool.true) :
+  have s₁ :=
+    { docs := Ideil.UI.State.docs s, active := Ideil.UI.State.active s,
+      cols := Ideil.UI.State.cols s, rows := Ideil.UI.State.rows s, mode := Ideil.UI.State.mode s,
+      composition := Ideil.UI.State.composition s, message := Ideil.UI.State.message s,
+      messageShorts := Ideil.UI.State.messageShorts s,
+      recentMessages := Ideil.UI.State.recentMessages s,
+      recentTimes := Ideil.UI.State.recentTimes s, prefs := Ideil.UI.State.prefs s,
+      focus := Ideil.UI.State.focus s, overlay := Ideil.UI.State.overlay s,
+      infoScroll := Ideil.UI.State.infoScroll s, drag := Ideil.UI.State.drag s,
+      theme := Ideil.UI.State.theme s, engineLabel := Ideil.UI.State.engineLabel s,
+      engineRefusals := Ideil.UI.State.engineRefusals s,
+      engineWorkers := Ideil.UI.State.engineWorkers s, checkLabel := Ideil.UI.State.checkLabel s,
+      engineRun := Ideil.UI.State.engineRun s, recheckWhy := Ideil.UI.State.recheckWhy s,
+      inputsWanted := Ideil.UI.State.inputsWanted s, checkRun := Ideil.UI.State.checkRun s,
+      board := Ideil.UI.State.board s, nextUid := Ideil.UI.State.nextUid s,
+      build := Ideil.UI.State.build s, clipboard := Ideil.UI.State.clipboard s,
+      nowMs := Ideil.UI.State.nowMs s, chord? := Ideil.UI.State.chord? s,
+      helpScroll := Ideil.UI.State.helpScroll s, helpSub := Ideil.UI.State.helpSub s,
+      find? := Ideil.UI.State.find? s, findLast := Ideil.UI.State.findLast s,
+      findTask := Ideil.UI.State.findTask s, panel := Ideil.UI.State.panel s,
+      nav := Ideil.UI.State.nav s, diagLast := Ideil.UI.State.diagLast s,
+      abbrevEnabled := Ideil.UI.State.abbrevEnabled s, tree := Ideil.UI.State.tree s,
+      scan := Ideil.UI.State.scan s, scanTruncated := Ideil.UI.State.scanTruncated s,
+      scanPending := Ideil.UI.State.scanPending s, recent := Ideil.UI.State.recent s,
+      navReq? := Ideil.UI.State.navReq? s, navNextId := Ideil.UI.State.navNextId s,
+      navInbox := Ideil.UI.State.navInbox s, hover? := Ideil.UI.State.hover? s,
+      completion? := Ideil.UI.State.completion? s,
+      completionPending? := Ideil.UI.State.completionPending? s,
+      pickAccepted? := Ideil.UI.State.pickAccepted? s, mouseRest? := Ideil.UI.State.mouseRest? s,
+      mouseHoverAsked := Ideil.UI.State.mouseHoverAsked s, isGui := Ideil.UI.State.isGui s,
+      configOn := Ideil.UI.State.configOn s, configSaved := Ideil.UI.State.configSaved s,
+      spaceMouseChoice := Ideil.UI.State.spaceMouseChoice s,
+      configPending? := Ideil.UI.State.configPending? s, infoAuto := Ideil.UI.State.infoAuto s,
+      centerJump := Ideil.UI.State.centerJump s, themeSpec := Ideil.UI.State.themeSpec s,
+      caps := Ideil.UI.State.caps s, termColors? := Ideil.UI.State.termColors? s,
+      themeCustom? := Ideil.UI.State.themeCustom? s, themeStart? := Ideil.UI.State.themeStart? s,
+      themeFollow := Ideil.UI.State.themeFollow s, sysLight? := Ideil.UI.State.sysLight? s,
+      term := Ideil.UI.State.term s, errorLens := Ideil.UI.State.errorLens s,
+      goalHoverAnchor? := Ideil.UI.State.goalHoverAnchor? s, git := Ideil.UI.State.git s,
+      compareFrom? := Ideil.UI.State.compareFrom? s, comparator? := Ideil.UI.State.comparator? s,
+      auditCache := Ideil.UI.State.auditCache s, auditOf := Ideil.UI.State.auditOf s,
+      auditSaid? := Ideil.UI.State.auditSaid? s, navAnswered := Ideil.UI.State.navAnswered s,
+      navSeenAt := Ideil.UI.State.navSeenAt s, refsReqId := Ideil.UI.State.refsReqId s,
+      wsSymReq? := Ideil.UI.State.wsSymReq? s, searchTyped? := Ideil.UI.State.searchTyped? s,
+      outlineOpen := Ideil.UI.State.outlineOpen s, treeFocusFor := Ideil.UI.State.treeFocusFor s,
+      trashOn := Ideil.UI.State.trashOn s, panelRowsPrev := Ideil.UI.State.panelRowsPrev s,
+      projectConfigNoticed := Ideil.UI.State.projectConfigNoticed s,
+      recentProjects := Ideil.UI.State.recentProjects s,
+      pathPickKind := Ideil.UI.State.pathPickKind s, homeDir := Ideil.UI.State.homeDir s,
+      settingsNote := Ideil.UI.State.settingsNote s, settingsSaid := Ideil.UI.State.settingsSaid s,
+      settingsBase? := Ideil.UI.State.settingsBase? s, commandMru := Ideil.UI.State.commandMru s,
+      mruOn := Ideil.UI.State.mruOn s, other? := Ideil.UI.State.other? s,
+      activeGroup := Ideil.UI.State.activeGroup s, drawingOther := Ideil.UI.State.drawingOther s,
+      splitDropHover := Ideil.UI.State.splitDropHover s, recoveryOn := Ideil.UI.State.recoveryOn s,
+      backupsOn := Ideil.UI.State.backupsOn s, quitKeeps := Ideil.UI.State.quitKeeps s,
+      quitNamed := Ideil.UI.State.quitNamed s, restoredCopies := Ideil.UI.State.restoredCopies s,
+      sessionOn := Ideil.UI.State.sessionOn s, sessionSaved := Ideil.UI.State.sessionSaved s,
+      sessionPending? := Ideil.UI.State.sessionPending? s,
+      sessionRestored? := Ideil.UI.State.sessionRestored? s,
+      sessionScrolls := Ideil.UI.State.sessionScrolls s,
+      sessionRight := Ideil.UI.State.sessionRight s, windowWant := Ideil.UI.State.windowWant s,
+      web := Ideil.UI.State.web s, blueprint := Ideil.UI.State.blueprint s,
+      docsBase := Ideil.UI.State.docsBase s, scratch := Ideil.UI.State.scratch s,
+      dragAt? := Ideil.UI.State.dragAt? s, dragMouse? := Ideil.UI.State.dragMouse? s,
+      sbGrab? := Ideil.UI.State.sbGrab? s, sbGrabPt? := Ideil.UI.State.sbGrabPt? s,
+      overlayDrag? := Ideil.UI.State.overlayDrag? s, tabFirst? := Ideil.UI.State.tabFirst? s,
+      outlineScroll? := Ideil.UI.State.outlineScroll? s, outlineSub := Ideil.UI.State.outlineSub s,
+      treeOp? := Ideil.UI.State.treeOp? s, revertHunk? := Ideil.UI.State.revertHunk? s,
+      sorries := Ideil.UI.State.sorries s, site := Ideil.UI.State.site s,
+      webTabs := Ideil.UI.State.webTabs s, webNext := Ideil.UI.State.webNext s,
+      trust := Ideil.UI.State.trust s, library := Ideil.UI.State.library s,
+      codeSite := Ideil.UI.State.codeSite s, pxGeom := Ideil.UI.State.pxGeom s,
+      uiMetrics := Ideil.UI.State.uiMetrics s, hoverPt := Ideil.UI.State.hoverPt s,
+      bpAuto := Ideil.UI.State.bpAuto s, tabScrollPx? := Ideil.UI.State.tabScrollPx? s,
+      paneCell := Ideil.UI.State.paneCell s, panelAutoPt := Ideil.UI.State.panelAutoPt s,
+      sash? := Ideil.UI.State.sash? s, pressPt? := Ideil.UI.State.pressPt? s,
+      sliderFades := Ideil.UI.State.sliderFades s, tabThumbDrag? := Ideil.UI.State.tabThumbDrag? s,
+      tabBarFade? := Ideil.UI.State.tabBarFade? s, toastStack := Ideil.UI.State.toastStack s,
+      toastSeen := Ideil.UI.State.toastSeen s, toastSeenAt := Ideil.UI.State.toastSeenAt s,
+      cadNotice := Ideil.UI.State.cadNotice s, toastSeenCad := Ideil.UI.State.toastSeenCad s,
+      quoteOf? := Ideil.UI.State.quoteOf? s, hoverSince := Ideil.UI.State.hoverSince s,
+      tooltipShown := Ideil.UI.State.tooltipShown s,
+      listCollapsed := Ideil.UI.State.listCollapsed s, mathPreview := Ideil.UI.State.mathPreview s,
+      texCache := Ideil.UI.State.texCache s, texAdv := Ideil.UI.State.texAdv s,
+      texMacros := Ideil.UI.State.texMacros s, mathGen := Ideil.UI.State.mathGen s,
+      hoverFlow := Ideil.UI.State.hoverFlow s, mathOverride := Ideil.UI.State.mathOverride s,
+      ownSourceRoot := Ideil.UI.State.ownSourceRoot s, wheel := Ideil.UI.State.wheel s,
+      welcomeTop? := Ideil.UI.State.welcomeTop? s, welcomeSub := Ideil.UI.State.welcomeSub s,
+      statusBarStart := Ideil.UI.State.statusBarStart s,
+      smoothScroll := Ideil.UI.State.smoothScroll s, pasteWarning := Ideil.UI.State.pasteWarning s,
+      smooth := Ideil.UI.State.smooth s, verify := Ideil.UI.State.verify s,
+      jobSeq := Ideil.UI.State.jobSeq s, ring := Ideil.UI.State.ring s };
+  have u :=
+    !(Ideil.UI.State.backupsOn s &amp;&amp;
+        !Option.getD (Ideil.UI.UIConfig.askToSaveOnQuit (Ideil.UI.State.configSaved s)) Bool.false);
+  Ideil.UI.State.quitNamed (Prod.fst (Ideil.UI.State.quitCommand s)) =
+      Ideil.UI.State.quitNamedNow s₁ u ∧
+    Ideil.UI.State.dialog? (Prod.fst (Ideil.UI.State.quitCommand s)) =
+      Option.some (Ideil.UI.State.quitDialog s₁ u)</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/QuitRule.lean:357</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>When the quit command asks (<code>State.<wbr>quitAsks</code> of the state with its two quit flags reset, <code>s₁</code>), the record it keeps (<code>quitNamed</code>) and the dialog it opens are made from one list: the record is <code>s₁.<wbr>quitNamedNow u</code> and the dialog <code>s₁.<wbr>quitDialog u</code>, for the same <code>u</code> (whether the unsaved buffers are asked about). With <code>quitNamedNow_<wbr>has</code>, <code>quitDialog_<wbr>of_<wbr>tab</code> and <code>quitDialog_<wbr>inputOnly</code>, the record names exactly the items of the rows the dialog lists.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>UI.<wbr>Reduce</code>, <code>Ideil.<wbr>UI.<wbr>RunCore</code>, <code>Ideil.<wbr>UI.<wbr>State.<wbr>Access</code>.</p></section>
+<section class="thm" id="IdeilProofs___UI___QuitRule___composingEntries_mustName"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>UI.<wbr>QuitRule.<wbr>composingEntries_<wbr>mustName</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.UI.QuitRule.composingEntries_mustName (st : Ideil.UI.State)
+  (es : Array Ideil.UI.QuitRule.Entry) (named : Ideil.UI.QuitRule.Named)
+  (hc : String.isEmpty (Ideil.Term.Composition.text (Ideil.UI.State.composition st)) = Bool.false)
+  (ht : Ideil.UI.State.editorTakesText st = Bool.true)
+  (hr : Ideil.UI.EditorDoc.readOnly (Ideil.UI.State.cur st) = Bool.false)
+  (hn :
+    Ideil.UI.QuitRule.Named.has named
+        (Ideil.UI.QuitRule.Item.tab (Ideil.UI.State.quitKey st (Ideil.UI.State.cur st))) =
+      Bool.false) :
+  ∃ e,
+    e ∈ Ideil.UI.QuitRule.mustName named (Ideil.UI.composingEntries st es) ∧
+      Ideil.UI.QuitRule.Entry.item e =
+        Ideil.UI.QuitRule.Item.tab (Ideil.UI.State.quitKey st (Ideil.UI.State.cur st))</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/QuitRule.lean:375</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>When the state <code>st</code> holds text that the input method composes (<code>st.<wbr>composition.<wbr>text</code> is not empty) where the editor takes text (<code>State.<wbr>editorTakesText</code>), in a tab that is not read-only, and the record <code>named</code> does not name that tab, then the quit must name that tab: the entries of the check (<code>composingEntries st es</code>, for any entries <code>es</code>) have an entry of that tab that <code>mustName</code> gives.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>UI.<wbr>QuitRule</code>, <code>Ideil.<wbr>UI.<wbr>Reduce</code>, <code>Ideil.<wbr>UI.<wbr>View</code>, <code>Ideil.<wbr>UI.<wbr>App.<wbr>Files</code>, <code>Ideil.<wbr>UI.<wbr>State.<wbr>Access</code>.</p></section>
+<section class="thm" id="IdeilProofs___UI___QuitRule___composingEntries_current"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>UI.<wbr>QuitRule.<wbr>composingEntries_<wbr>current</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.UI.QuitRule.composingEntries_current (st : Ideil.UI.State)
+  (es : Array Ideil.UI.QuitRule.Entry) (e : Ideil.UI.QuitRule.Entry)
+  (he : e ∈ Ideil.UI.composingEntries st es)
+  (hcur : Ideil.UI.QuitRule.Entry.copy e = Ideil.UI.QuitRule.Copy.current) : e ∈ es</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/QuitRule.lean:395</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The entries of a quit&#x27;s check (<code>composingEntries st es</code>) make no copy current: each of them whose copy is current is an entry of <code>es</code>.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>UI.<wbr>App.<wbr>Files</code>.</p></section>
+<section class="thm" id="IdeilProofs___UI___QuitRule___rowsApart_spec"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>UI.<wbr>QuitRule.<wbr>rowsApart_<wbr>spec</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.UI.QuitRule.rowsApart_spec (lines rows : Array String) :
+  Ideil.UI.QuitRule.rowsApart lines rows = Bool.true →
+    ∀ (i j : Nat) (hi : i &lt; Array.size rows) (hj : j &lt; Array.size rows),
+      rows[i] = rows[j] → Array.getD lines i &quot;&quot; = Array.getD lines j &quot;&quot;</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/QuitRule.lean:445</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>When <code>rowsApart lines rows</code> holds, two equal rows have equal lines: <code>rows[i] = rows[j]</code> gives <code>lines.<wbr>getD i &quot;&quot; = lines.<wbr>getD j &quot;&quot;</code>.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>UI.<wbr>QuitRule</code>.</p></section>
+<section class="thm" id="IdeilProofs___UI___QuitRule___fitRows_apart"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>UI.<wbr>QuitRule.<wbr>fitRows_<wbr>apart</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.UI.QuitRule.fitRows_apart (wf : String → Nat) (n : Nat) (ls rows : Array String)
+  (h : Ideil.UI.QuitRule.fitRows wf n ls = Option.some rows) (i j : Nat) (hi : i &lt; Array.size rows)
+  (hj : j &lt; Array.size rows) (e : rows[i] = rows[j]) : Array.getD ls i &quot;&quot; = Array.getD ls j &quot;&quot;</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/QuitRule.lean:531</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The rows that <code>fitRows</code> gives a dialog&#x27;s list keep apart what its lines keep apart: two equal rows are rows of equal lines. With labels that differ for different items (<code>labels</code>, tested), no two items of a quit dialog are drawn as the same row.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>UI.<wbr>QuitRule</code>.</p></section>
+<p class="nav"><a href="../IdeilProofs-UI-Library/index.html">← <code>IdeilProofs.<wbr>UI.<wbr>Library</code></a> · <a href="../IdeilProofs-UI-RowScroll/index.html"><code>IdeilProofs.<wbr>UI.<wbr>RowScroll</code> →</a></p>
+</main><footer>IDEiL 0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25) (site, tree 4fce7bd7f815571a136889cabc8fec7a584499a2)</footer></body></html>

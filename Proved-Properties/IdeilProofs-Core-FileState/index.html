@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proved Properties: IdeilProofs.Core.FileState</title>
+<link rel="stylesheet" href="../chapter.css"></head><body><main>
+<p class="nav"><a href="../../index.html">The IDEiL Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
+<h1 id="proved-IdeilProofs___Core___FileState">Module <code>IdeilProofs.<wbr>Core.<wbr>FileState</code></h1>
+<p class="src">source <code>proofs/<wbr>IdeilProofs/<wbr>Core/<wbr>FileState.<wbr>lean</code></p>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><strong>The saved file and the live comparison</strong></p><p>The premise of acknowledgment is a successful write of the frozen image for the correct file. These laws concern the resulting state. They give no verdict about an engine or a disk operation.</p></div>
+<section class="thm" id="IdeilProofs___Core___FileState___line"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>FileState.<wbr>line</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.FileState.line (s : Ideil.Core.Document.FileState) (i : Nat) (line : String) :
+  IdeilProofs.Core.FileState.Valid s →
+    have t := Ideil.Core.Document.FileState.replaceLine s i line;
+    IdeilProofs.Core.FileState.Valid t ∧
+      Ideil.Core.Document.FileState.saved t = Ideil.Core.Document.FileState.saved s ∧
+        Ideil.Core.Document.Layout.lines (Ideil.Core.Document.FileState.current t) =
+          Array.setIfInBounds
+            (Ideil.Core.Document.Layout.lines (Ideil.Core.Document.FileState.current s)) i line</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/FileState.lean:71</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>A single line replacement keeps the saved file and the comparison invariant.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>FileState</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___FileState___preference_update"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>FileState.<wbr>preference_<wbr>update</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.FileState.preference_update (s : Ideil.Core.Document.FileState) (crlf : Bool) :
+  Ideil.Core.Document.FileState.current (Ideil.Core.Document.FileState.prefer s crlf) =
+    have __src := Ideil.Core.Document.FileState.current s;
+    { lines := Ideil.Core.Document.Layout.lines __src,
+      finalNewline := Ideil.Core.Document.Layout.finalNewline __src, crlf := crlf,
+      separators := Ideil.Core.Document.Layout.separators __src }</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/FileState.lean:98</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The live layout has the requested preference. All other fields stay the same.</p></div><p class="meta">Axioms: none. About: <code>Ideil.<wbr>Core.<wbr>FileState</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___FileState___preference"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>FileState.<wbr>preference</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.FileState.preference (s : Ideil.Core.Document.FileState) (crlf : Bool) :
+  IdeilProofs.Core.FileState.Valid s →
+    IdeilProofs.Core.FileState.Valid (Ideil.Core.Document.FileState.prefer s crlf) ∧
+      Ideil.Core.Document.FileState.saved (Ideil.Core.Document.FileState.prefer s crlf) =
+          Ideil.Core.Document.FileState.saved s ∧
+        Ideil.Core.Document.FileState.dirty (Ideil.Core.Document.FileState.prefer s crlf) =
+          Ideil.Core.Document.FileState.dirty s</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/FileState.lean:103</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>A preference change keeps the comparison and the saved image.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>FileState</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___FileState___loadValid"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>FileState.<wbr>loadValid</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.FileState.loadValid (text : String) (hide : Bool) :
+  have s := Ideil.Core.Document.FileState.load text hide;
+  IdeilProofs.Core.FileState.Valid s ∧
+    Ideil.Core.Document.Baseline.text
+          (Ideil.Core.Document.FileImage.baseline (Ideil.Core.Document.FileState.saved s)) =
+        text ∧
+      Ideil.Core.Document.FileState.dirty s = Bool.false</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/FileState.lean:109</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>A load starts clean with the exact bytes read.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>FileState</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___FileState___rebuildValid"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>FileState.<wbr>rebuildValid</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.FileState.rebuildValid (s : Ideil.Core.Document.FileState)
+  (x : Ideil.Core.Document.Layout) :
+  IdeilProofs.Core.FileState.Valid s →
+    IdeilProofs.Core.FileState.Valid (Ideil.Core.Document.FileState.rebuild s x) ∧
+      Ideil.Core.Document.FileState.saved (Ideil.Core.Document.FileState.rebuild s x) =
+          Ideil.Core.Document.FileState.saved s ∧
+        Ideil.Core.Document.FileState.current (Ideil.Core.Document.FileState.rebuild s x) = x</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/FileState.lean:132</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Rebuilding for any new layout keeps the saved file.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>FileState</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___FileState___acknowledged"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>FileState.<wbr>acknowledged</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.FileState.acknowledged (s : Ideil.Core.Document.FileState) :
+  Ideil.Core.Document.FileState.acknowledge s Option.none = s ∧
+    ∀ (x : Ideil.Core.Document.Layout) (image : Ideil.Core.Document.FileImage),
+      Ideil.Core.Document.FileImage.prepare x = Except.ok image →
+        have t := Ideil.Core.Document.FileState.acknowledge s (Option.some image);
+        IdeilProofs.Core.FileState.Valid t ∧
+          Ideil.Core.Document.FileImage.layout (Ideil.Core.Document.FileState.saved t) = x ∧
+            Ideil.Core.Document.Layout.payload x =
+                Except.ok
+                  (Ideil.Core.Document.Baseline.text
+                    (Ideil.Core.Document.FileImage.baseline
+                      (Ideil.Core.Document.FileState.saved t))) ∧
+              Ideil.Core.Document.FileState.current t = Ideil.Core.Document.FileState.current s</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/FileState.lean:139</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Failure preserves the whole state. Acknowledgment of a prepared image records the frozen layout and payload and keeps the current layout, including later changes.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Document</code>, <code>Ideil.<wbr>Core.<wbr>FileState</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___FileState___comparison"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>FileState.<wbr>comparison</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.FileState.comparison (s : Ideil.Core.Document.FileState) :
+  IdeilProofs.Core.FileState.Valid s →
+    (Ideil.Core.Document.FileState.dirty s = Bool.false ↔
+      Ideil.Core.Document.Layout.payload (Ideil.Core.Document.FileState.current s) =
+        Except.ok
+          (Ideil.Core.Document.Baseline.text
+            (Ideil.Core.Document.FileImage.baseline (Ideil.Core.Document.FileState.saved s))))</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/FileState.lean:169</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The cached clean result is equivalent to producing the exact acknowledged bytes safely.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Document</code>, <code>Ideil.<wbr>Core.<wbr>FileState</code>.</p></section>
+<p class="nav"><a href="../IdeilProofs-Core-Document/index.html">← <code>IdeilProofs.<wbr>Core.<wbr>Document</code></a> · <a href="../IdeilProofs-Core-Invisible/index.html"><code>IdeilProofs.<wbr>Core.<wbr>Invisible</code> →</a></p>
+</main><footer>IDEiL 0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25) (site, tree 4fce7bd7f815571a136889cabc8fec7a584499a2)</footer></body></html>

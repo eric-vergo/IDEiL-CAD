@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proved Properties: IdeilProofs.Core.Document</title>
+<link rel="stylesheet" href="../chapter.css"></head><body><main>
+<p class="nav"><a href="../../index.html">The IDEiL Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
+<h1 id="proved-IdeilProofs___Core___Document">Module <code>IdeilProofs.<wbr>Core.<wbr>Document</code></h1>
+<p class="src">source <code>proofs/<wbr>IdeilProofs/<wbr>Core/<wbr>Document.<wbr>lean</code></p>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><strong>Exact layouts and uniform document projections</strong></p><p>The exact layout has one physical end per boundary. Its baseline comes from a separate acknowledgment. The uniform document API compares lines and two flags. Its equalities compare uniform projections, which can differ from a mixed file. Neither set of statements covers editor transitions, IO success or the freshness of a checker result.</p>
+<p>The tab of a file uses the exact layout. The uniform document (<code>Document.<wbr>encode</code>, <code>unsaved</code>, <code>saved</code>) is the rule of a tab without a saved image and the text that the engine gets. No program writes a file with <code>Document.<wbr>saved</code>: its two statements are about a model that the tests use.</p>
+<p><strong>Main statements</strong></p>
+<ul><li><code>IdeilProofs.<wbr>Core.<wbr>Document.<wbr>roundTrip</code> gives the original text and the exact boundary count for either choice of the final newline layout.</li><li><code>IdeilProofs.<wbr>Core.<wbr>Document.<wbr>reload</code> gives every line and boundary after an accepted save.</li><li><code>IdeilProofs.<wbr>Core.<wbr>Document.<wbr>edit</code> restores each layout given the corresponding text arrays.</li><li><code>IdeilProofs.<wbr>Core.<wbr>Document.<wbr>repair</code> specifies each boundary of an accepted explicit repair.</li><li><code>IdeilProofs.<wbr>Core.<wbr>Document.<wbr>write</code> gives the baseline after success or failure.</li><li><code>IdeilProofs.<wbr>Core.<wbr>Document.<wbr>clean</code> gives exact payload equality. The normalized checker equality requires a separate input comparison.</li></ul>
+<ul><li><code>IdeilProofs.<wbr>Core.<wbr>Document.<wbr>unsaved_<wbr>eq_<wbr>false_<wbr>iff</code>: the rule of the changes to save, part by part.</li><li><code>IdeilProofs.<wbr>Core.<wbr>Document.<wbr>encode_<wbr>eq_<wbr>of_<wbr>unsaved_<wbr>eq_<wbr>false</code>: a document without changes to save has the same uniform projection as its saved lines.</li><li><code>IdeilProofs.<wbr>Core.<wbr>Document.<wbr>engineText_<wbr>eq_<wbr>of_<wbr>unsaved_<wbr>eq_<wbr>false</code>: and the engine gets that text with <code>\n</code> line ends.</li><li><code>IdeilProofs.<wbr>Core.<wbr>Document.<wbr>saved_<wbr>baseline</code>, <code>saved_<wbr>unsaved</code>: a save records what it wrote, and the document has a change to save after it exactly when Lean reads the written text differently.</li><li><code>IdeilProofs.<wbr>Core.<wbr>Document.<wbr>doc_<wbr>baseline</code>, <code>doc_<wbr>unsaved</code>: a load records the file&#x27;s final newline and sequence, and has a change to save exactly when Lean reads the file differently.</li></ul></div>
+<section class="thm" id="IdeilProofs___Core___Document___unsaved_eq_false_iff"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Document.<wbr>unsaved_<wbr>eq_<wbr>false_<wbr>iff</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Document.unsaved_eq_false_iff (d : Ideil.Core.Document) (linesDiffer : Bool) :
+  Ideil.Core.Document.unsaved d linesDiffer = Bool.false ↔
+    linesDiffer = Bool.false ∧
+      Ideil.Core.Document.finalNewline d = Ideil.Core.Document.savedFinalNewline d ∧
+        Ideil.Core.Document.crlf d = Ideil.Core.Document.savedCrlf d ∧
+          Ideil.Core.Document.leanDiffers d = Bool.false</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Document.lean:49</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The rule of the changes to save, part by part: a document has none exactly when its lines are the saved lines (<code>linesDiffer</code> false), its final newline and its end-of-line sequence are those of its file, and Lean reads its file as the text of the buffer (<code>leanDiffers</code> false).</p></div><p class="meta">Axioms: <code>propext</code>. About: <code>Ideil.<wbr>Core.<wbr>Document</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___Document___encode_eq_of_unsaved_eq_false"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Document.<wbr>encode_<wbr>eq_<wbr>of_<wbr>unsaved_<wbr>eq_<wbr>false</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Document.encode_eq_of_unsaved_eq_false (d : Ideil.Core.Document)
+  (b sv : Ideil.Core.Buffer) (linesDiffer : Bool)
+  (hl : linesDiffer = Bool.false → Ideil.Core.Buffer.lines b = Ideil.Core.Buffer.lines sv)
+  (h : Ideil.Core.Document.unsaved d linesDiffer = Bool.false) :
+  Ideil.Core.Document.encode b (Ideil.Core.Document.finalNewline d) (Ideil.Core.Document.crlf d) =
+    Ideil.Core.Document.encode sv (Ideil.Core.Document.savedFinalNewline d)
+      (Ideil.Core.Document.savedCrlf d)</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Document.lean:61</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>A clean uniform projection equals the projection of the saved lines. Take the buffer <code>b</code>, the saved lines <code>sv</code>, and a flag <code>linesDiffer</code> that is false only when the lines of <code>b</code> are those of <code>sv</code> (as <code>State.<wbr>dirtyAfter</code> computes it). When <code>Document.<wbr>unsaved</code> is false, the text of a save of <code>b</code> (<code>Document.<wbr>encode</code> with the document&#x27;s final newline and sequence) is the text of <code>sv</code> with the final newline and the sequence of the file. The statement does not say how the caller compares the lines.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Document</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___Document___engineText_eq_of_unsaved_eq_false"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Document.<wbr>engineText_<wbr>eq_<wbr>of_<wbr>unsaved_<wbr>eq_<wbr>false</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Document.engineText_eq_of_unsaved_eq_false (d : Ideil.Core.Document)
+  (b sv : Ideil.Core.Buffer) (linesDiffer : Bool)
+  (hl : linesDiffer = Bool.false → Ideil.Core.Buffer.lines b = Ideil.Core.Buffer.lines sv)
+  (h : Ideil.Core.Document.unsaved d linesDiffer = Bool.false) :
+  Ideil.Core.Document.encode b (Ideil.Core.Document.finalNewline d) Bool.false =
+    Ideil.Core.Document.encode sv (Ideil.Core.Document.savedFinalNewline d) Bool.false</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Document.lean:73</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The text that the engine gets of a document without changes to save (<code>Document.<wbr>encode</code> with <code>\n</code> line ends, <code>EngineBridge.<wbr>textOf</code>) is the text of the saved lines with the final newline of the file and <code>\n</code> line ends, under the hypotheses of <code>encode_<wbr>eq_<wbr>of_<wbr>unsaved_<wbr>eq_<wbr>false</code>. The statement does not say how Lean reads a CRLF file; <code>doc_<wbr>unsaved</code> and <code>saved_<wbr>unsaved</code> give the mark of a file that Lean reads differently.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Document</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___Document___saved_baseline"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Document.<wbr>saved_<wbr>baseline</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Document.saved_baseline (d : Ideil.Core.Document) (b : Ideil.Core.Buffer) :
+  Ideil.Core.Document.savedFinalNewline (Ideil.Core.Document.saved d b) =
+      Ideil.Core.Document.finalNewline d ∧
+    Ideil.Core.Document.savedCrlf (Ideil.Core.Document.saved d b) = Ideil.Core.Document.crlf d ∧
+      Ideil.Core.Document.finalNewline (Ideil.Core.Document.saved d b) =
+          Ideil.Core.Document.finalNewline d ∧
+        Ideil.Core.Document.crlf (Ideil.Core.Document.saved d b) = Ideil.Core.Document.crlf d</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Document.lean:82</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>A save records what it wrote: after <code>Document.<wbr>saved</code>, the final newline and the sequence of the file are those of the document, so the text of the saved lines with them is the text written (<code>Document.<wbr>encode b d.<wbr>finalNewline d.<wbr>crlf</code>).</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Document</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___Document___saved_unsaved"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Document.<wbr>saved_<wbr>unsaved</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Document.saved_unsaved (d : Ideil.Core.Document) (b : Ideil.Core.Buffer) :
+  Ideil.Core.Document.unsaved (Ideil.Core.Document.saved d b) Bool.false =
+    Ideil.Core.Document.encodeDiffers b (Ideil.Core.Document.finalNewline d)
+      (Ideil.Core.Document.crlf d)</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Document.lean:89</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>After a save, with its lines as written, a document has a change to save exactly when Lean reads the written text as a different text than the engine gets (<code>Document.<wbr>encodeDiffers</code>).</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Document</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___Document___doc_baseline"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Document.<wbr>doc_<wbr>baseline</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Document.doc_baseline (x : Ideil.Core.Document.Decoded) (p : System.FilePath)
+  (n : String) :
+  Ideil.Core.Document.savedFinalNewline (Ideil.Core.Document.Decoded.doc x p n) =
+      Ideil.Core.Document.Decoded.finalNewline x ∧
+    Ideil.Core.Document.finalNewline (Ideil.Core.Document.Decoded.doc x p n) =
+        Ideil.Core.Document.Decoded.finalNewline x ∧
+      Ideil.Core.Document.savedCrlf (Ideil.Core.Document.Decoded.doc x p n) =
+          Ideil.Core.Document.Decoded.crlf x ∧
+        Ideil.Core.Document.crlf (Ideil.Core.Document.Decoded.doc x p n) =
+          Ideil.Core.Document.Decoded.crlf x</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Document.lean:95</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>A load records the final newline and the sequence of the file, which are those of the document.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Document</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___Document___doc_unsaved"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Document.<wbr>doc_<wbr>unsaved</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Document.doc_unsaved (x : Ideil.Core.Document.Decoded) (p : System.FilePath)
+  (n : String) :
+  Ideil.Core.Document.unsaved (Ideil.Core.Document.Decoded.doc x p n) Bool.false =
+      Ideil.Core.Document.Decoded.leanDiffers x ∧
+    Ideil.Core.Document.dirty (Ideil.Core.Document.Decoded.doc x p n) =
+      Ideil.Core.Document.Decoded.leanDiffers x</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Document.lean:102</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>With the lines as loaded, a loaded document has a change to save exactly when Lean reads the file as a different text than the buffer (<code>Decoded.<wbr>leanDiffers</code>), and its dirty mark says so.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Document</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___Document___reload"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Document.<wbr>reload</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Document.reload (x : Ideil.Core.Document.Layout) (text : String) :
+  Ideil.Core.Document.Layout.payload x = Except.ok text →
+    have y := Ideil.Core.Document.decodeLayout text (Ideil.Core.Document.Layout.finalNewline x);
+    Ideil.Core.Document.Layout.lines y = Ideil.Core.Document.Layout.lines x ∧
+      Ideil.Core.Document.Layout.finalNewline y = Ideil.Core.Document.Layout.finalNewline x ∧
+        Ideil.Core.Separators.values (Ideil.Core.Document.Layout.separators y) =
+          Ideil.Core.Separators.values (Ideil.Core.Document.Layout.separators x)</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Document.lean:206</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Every accepted payload preserves visible lines, EOF and physical boundaries on reload.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Document</code>, <code>Ideil.<wbr>Core.<wbr>Separators</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___Document___repair"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Document.<wbr>repair</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Document.repair (x : Ideil.Core.Document.Layout) (text : String) :
+  Ideil.Core.Document.Layout.payload (Ideil.Core.Document.Layout.repair x) = Except.ok text →
+    have y := Ideil.Core.Document.decodeLayout text (Ideil.Core.Document.Layout.finalNewline x);
+    have es := Ideil.Core.Separators.values (Ideil.Core.Document.Layout.separators x);
+    Ideil.Core.Document.Layout.lines y = Ideil.Core.Document.Layout.lines x ∧
+      Ideil.Core.Document.Layout.finalNewline y = Ideil.Core.Document.Layout.finalNewline x ∧
+        ∀ (i : Nat),
+          (Ideil.Core.Separators.values (Ideil.Core.Document.Layout.separators y))[i]? =
+            Option.map
+              (fun e =&gt;
+                if
+                    i &gt; 0 ∧
+                      e = Ideil.Core.Separator.lf ∧
+                        es[i - 1]? = Option.some Ideil.Core.Separator.cr ∧
+                          (Ideil.Core.Document.Layout.lines x)[i]? = Option.some &quot;&quot; then
+                  Ideil.Core.Separator.crlf
+                else e)
+              es[i]?</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Document.lean:225</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>An accepted repair preserves visible lines and changes only the LF in each collision.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Document</code>, <code>Ideil.<wbr>Core.<wbr>Separators</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___Document___clean"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Document.<wbr>clean</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Document.clean (b : Ideil.Core.Document.Baseline)
+  (x : Ideil.Core.Document.Layout) :
+  Ideil.Core.Document.Baseline.dirty b x = Bool.false →
+    Ideil.Core.Document.Layout.payload x = Except.ok (Ideil.Core.Document.Baseline.text b) ∧
+      (Ideil.Core.Document.Baseline.inputAgrees b x = Bool.true →
+        Ideil.Core.Document.Layout.engineText x =
+          String.crlfToLf (Ideil.Core.Document.Baseline.text b))</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Document.lean:240</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Clean implies exact acknowledged bytes. Checker agreement is a separate hypothesis.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Document</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___Document___write"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Document.<wbr>write</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Document.write (b : Ideil.Core.Document.Baseline) (text : String) :
+  Ideil.Core.Document.Baseline.afterWrite b Option.none = b ∧
+    Ideil.Core.Document.Baseline.text
+        (Ideil.Core.Document.Baseline.afterWrite b (Option.some text)) =
+      text</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Document.lean:253</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>A failed write keeps the baseline. A successful one records the supplied payload.</p></div><p class="meta">Axioms: none. About: <code>Ideil.<wbr>Core.<wbr>Document</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___Document___roundTrip"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Document.<wbr>roundTrip</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Document.roundTrip (text : String) (hideFinal : Bool) :
+  have x := Ideil.Core.Document.decodeLayout text hideFinal;
+  0 &lt; Array.size (Ideil.Core.Document.Layout.lines x) ∧
+    Ideil.Core.Separators.size (Ideil.Core.Document.Layout.separators x) =
+        Array.size (Ideil.Core.Document.Layout.lines x) - 1 +
+          Bool.toNat (Ideil.Core.Document.Layout.finalNewline x) ∧
+      Ideil.Core.Document.Layout.payload x = Except.ok text</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Document.lean:298</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Either layout gives the original text and the exact boundary count.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Document</code>, <code>Ideil.<wbr>Core.<wbr>Separators</code>.</p></section>
+<section class="thm" id="IdeilProofs___Core___Document___edit"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>Document.<wbr>edit</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.Document.edit (x y : Ideil.Core.Document.Layout) (lines : Array String)
+  (cs back : List Ideil.Core.EndChange) :
+  Ideil.Core.Document.Layout.editEnds x lines cs = Option.some (y, back) →
+    Ideil.Core.Document.Layout.lines y = lines ∧
+      Ideil.Core.Document.Layout.aligned y = Bool.true ∧
+        ∃ z redo,
+          Ideil.Core.Document.Layout.editEnds y (Ideil.Core.Document.Layout.lines x) back =
+              Option.some (z, redo) ∧
+            Ideil.Core.Document.Layout.lines z = Ideil.Core.Document.Layout.lines x ∧
+              IdeilProofs.Core.Separators.Same (Ideil.Core.Document.Layout.endings z)
+                  (Ideil.Core.Document.Layout.endings x) ∧
+                ∃ w undo,
+                  Ideil.Core.Document.Layout.editEnds z lines redo = Option.some (w, undo) ∧
+                    Ideil.Core.Document.Layout.lines w = lines ∧
+                      IdeilProofs.Core.Separators.Same (Ideil.Core.Document.Layout.endings w)
+                        (Ideil.Core.Document.Layout.endings y)</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Document.lean:350</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Given the original lines from text undo, reversing a layout edit recovers each physical boundary and both flags. Replaying with the edited lines restores the edited layout.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Document</code>.</p></section>
+<p class="nav"><a href="../IdeilProofs-Core-Color/index.html">← <code>IdeilProofs.<wbr>Core.<wbr>Color</code></a> · <a href="../IdeilProofs-Core-FileState/index.html"><code>IdeilProofs.<wbr>Core.<wbr>FileState</code> →</a></p>
+</main><footer>IDEiL 0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25) (site, tree 4fce7bd7f815571a136889cabc8fec7a584499a2)</footer></body></html>

@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html><head><base href="./../../"/><meta charset="utf-8"/><meta name="viewport" content="height=device-height, width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1"/><title>Test suites and harness</title><script src="toc-resize-preload.js"></script><script src="theme-preload.js"></script><link rel="stylesheet" href="book.css"/><link rel="stylesheet" href="verso-vars.css"/><script defer="defer" src="-verso-search/elasticlunr.min.js"></script><script defer="defer" src="-verso-search/fuzzysort.min.js"></script><script defer="defer" src="-verso-search/search-index.js"></script><script type="module" src="-verso-search/search-init.js"></script><link rel="stylesheet" href="-verso-search/search-box.css"/><link rel="stylesheet" href="-verso-search/search-page.css"/><link rel="stylesheet" href="-verso-search/search-highlight.css"/><link rel="stylesheet" href="-verso-search/domain-display.css"/><script src="-verso-search/search-highlight.js" defer="defer"></script><script src="toc-resize.js" defer="defer"></script><script src="theme-toggle.js" defer="defer"></script><script src="-verso-data/katex/katex.js" defer="defer"></script><script src="-verso-data/katex/math.js" defer="defer"></script><script src="-verso-data/ideil-book-links.js"></script><script src="-verso-data/ideil-source-links.js"></script><script src="-verso-data/popper.min.js"></script><script src="-verso-data/verso-highlighted-code.js"></script><script src="-verso-data/tippy.umd.min.js"></script><link rel="stylesheet" href="-verso-data/pilean-figure.css"/><link rel="stylesheet" href="-verso-data/pilean-inline.css"/><link rel="stylesheet" href="-verso-data/pilean-motion.css"/><link rel="stylesheet" href="-verso-data/pilean-page.css"/><link rel="stylesheet" href="-verso-data/tippy-border.css"/><link rel="stylesheet" href="-verso-data/tippy.css"/><link rel="stylesheet" href="-verso-data/verso-docstring.css"/><link rel="stylesheet" href="-verso-data/verso-highlighted-code.css"/><link rel="stylesheet" href="-verso-data/verso-table.css"/><link rel="stylesheet" href="-verso-data/katex/katex.css"/><meta name="ideil-source-url" content="https://github.com/eric-vergo/IDEiL-CAD/blob/bb67b19ae948637a3767de036c1f845e4d3e7b30"/><link rel="stylesheet" href="-verso-data/ideil-manual.css"/></head><body><header><div class="header-logo-wrapper"><a href id="logo"><img src="-verso-data/ideil-logo.png"/></a></div><div class="header-title-wrapper"><a href class="header-title"><h1>IDEiL</h1></a></div></header><input type="checkbox" id="toggle-toc" aria-label="Table of contents" aria-controls="toc"/><label for="toggle-toc" id="toggle-toc-click"><span class="line line1"></span><span class="line line2"></span><span class="line line3"></span></label><div class="with-toc"><div class="toc-backdrop"></div><nav id="toc"><div class="first"><a href class="toc-title"><h1>IDEiL</h1></a><div class="split-tocs"><div class="split-toc book"><div class="title"><label for="--verso-manual-toc-----bookRoot" class="toggle-split-toc"><input type="checkbox" class="toggle-split-toc" id="--verso-manual-toc-----bookRoot" aria-labelledby="--verso-manual-title-----bookRoot"/></label><span id="--verso-manual-title-----bookRoot" class>Table of Contents</span></div><table><tr class="numbered"><td class="num">1.</td><td><a href="User-Guide/#user-guide">User Guide</a></td></tr><tr class="numbered"><td class="num">2.</td><td><a href="Architecture/#architecture">Architecture</a></td></tr><tr class="numbered"><td class="num">3.</td><td><a href="API-Reference/#api-reference">API Reference</a></td></tr><tr class="numbered"><td class="num">4.</td><td><a href="Proved-Properties/#proved-properties">Proved Properties</a></td></tr><tr class="numbered"><td class="num">5.</td><td><a href="Figures-of-Proved-Statements/#proved-pictures">Figures of Proved Statements</a></td></tr><tr class="numbered"><td class="num">6.</td><td><a href="Workspace-is-R___3/#workspace-is-real-space">Workspace is R^3</a></td></tr><tr class="current numbered"><td class="num">7.</td><td><a href="Non-Lean-Surface/#non-lean-surface">Non-Lean Surface</a></td></tr><tr class="unnumbered"><td class="num"></td><td><a href="Figures/#The-IDEiL-Manual--Figures">Figures</a></td></tr><tr class="numbered"><td class="num">8.</td><td><a href="This-Build/#this-build">This Build</a></td></tr><tr class="numbered"><td class="num">9.</td><td><a href="Licences/#licences">Licenses</a></td></tr></table></div><div class="split-toc"><div class="title"><label for="--verso-manual-toc-non-lean-surface" class="toggle-split-toc"><input type="checkbox" class="toggle-split-toc" id="--verso-manual-toc-non-lean-surface" aria-labelledby="--verso-manual-title-non-lean-surface" checked="checked"/></label><span class="number">7.</span> <span id="--verso-manual-title-non-lean-surface" class><a href="Non-Lean-Surface/#non-lean-surface">Non-Lean Surface</a></span></div><table><tr class="numbered"><td class="num">7.1.</td><td><a href="Non-Lean-Surface/Terminal-and-system-shims-C/#non-lean-terminal-and-system-shims-c">Terminal and system shims (C)</a></td></tr><tr class="numbered"><td class="num">7.2.</td><td><a href="Non-Lean-Surface/Test-only-native-code-C/#non-lean-test-only-native-code-c">Test-only native code (C)</a></td></tr><tr class="numbered"><td class="num">7.3.</td><td><a href="Non-Lean-Surface/GUI-drawing-interface-C-Metal/#non-lean-gui-drawing-interface-c-metal">GUI drawing interface (C, Metal)</a></td></tr><tr class="numbered"><td class="num">7.4.</td><td><a href="Non-Lean-Surface/GUI-drawing-interface-Objective-C-Metal/#non-lean-gui-drawing-interface-objective-c-metal">GUI drawing interface (Objective-C, Metal)</a></td></tr><tr class="numbered"><td class="num">7.5.</td><td><a href="Non-Lean-Surface/GUI-shims-C/#non-lean-gui-shims-c">GUI shims (C)</a></td></tr><tr class="numbered"><td class="num">7.6.</td><td><a href="Non-Lean-Surface/Build-bundle-and-gate-scripts/#non-lean-build-bundle-and-gate-scripts">Build, bundle and gate scripts</a></td></tr><tr class="numbered"><td class="num">7.7.</td><td><a href="Non-Lean-Surface/GUI-shims-C-CoreFoundation/#non-lean-gui-shims-c-corefoundation">GUI shims (C, CoreFoundation)</a></td></tr><tr class="numbered"><td class="num">7.8.</td><td><a href="Non-Lean-Surface/GUI-shims-Objective-C-AppKit-and-WebKit/#non-lean-gui-shims-objective-c-appkit-and-webkit">GUI shims (Objective-C, AppKit and WebKit)</a></td></tr><tr class="numbered"><td class="num">7.9.</td><td><a href="Non-Lean-Surface/Test-only-native-code-Objective-C/#non-lean-test-only-native-code-objective-c">Test-only native code (Objective-C)</a></td></tr><tr class="numbered"><td class="num">7.10.</td><td><a href="Non-Lean-Surface/macOS-app-shell/#non-lean-macos-app-shell">macOS app shell</a></td></tr><tr class="numbered"><td class="num">7.11.</td><td><a href="Non-Lean-Surface/Generators/#non-lean-generators">Generators</a></td></tr><tr class="current numbered"><td class="num">7.12.</td><td><a href="Non-Lean-Surface/Test-suites-and-harness/#non-lean-test-suites-and-harness">Test suites and harness</a></td></tr><tr class="numbered"><td class="num">7.13.</td><td><a href="Non-Lean-Surface/QA-and-review-tools/#non-lean-qa-and-review-tools">QA and review tools</a></td></tr><tr class="numbered"><td class="num">7.14.</td><td><a href="Non-Lean-Surface/Test-only-native-code-Swift/#non-lean-test-only-native-code-swift">Test-only native code (Swift)</a></td></tr><tr class="numbered"><td class="num">7.15.</td><td><a href="Non-Lean-Surface/Test-data/#non-lean-test-data">Test data</a></td></tr><tr class="numbered"><td class="num">7.16.</td><td><a href="Non-Lean-Surface/Vendored-third-party/#non-lean-vendored-third-party">Vendored third-party</a></td></tr><tr class="numbered"><td class="num">7.17.</td><td><a href="Non-Lean-Surface/Documentation/#non-lean-documentation">Documentation</a></td></tr><tr class="numbered"><td class="num">7.18.</td><td><a href="Non-Lean-Surface/Manual/#non-lean-manual">Manual</a></td></tr><tr class="numbered"><td class="num">7.19.</td><td><a href="Non-Lean-Surface/Configuration/#non-lean-configuration">Configuration</a></td></tr></table></div><div class="split-toc"><div class="title"><span class="no-toggle"></span><span class="number">7.12.</span> <span id="--verso-manual-title-non-lean-test-suites-and-harness" class="current"><a href="Non-Lean-Surface/Test-suites-and-harness/#non-lean-test-suites-and-harness">Test suites and harness</a></span></div></div></div></div><div class="last"><ul id="meta-links"><li><a href="https://github.com/eric-vergo/IDEiL-CAD/blob/bb67b19ae948637a3767de036c1f845e4d3e7b30">Source Code</a></li></ul><div class="theme-toggle" role="radiogroup" aria-label="Color theme" data-verso-theme-toggle hidden="hidden"><button type="button" role="radio" aria-checked="false" data-theme-choice="light" title="Light theme">☀ Light</button><button type="button" role="radio" aria-checked="false" data-theme-choice="dark" title="Dark theme">☾ Dark</button><button type="button" role="radio" aria-checked="false" data-theme-choice="auto" title="Follow the system's color scheme">Auto</button></div></div></nav><div class="toc-resize-handle"></div><main><div class="content-wrapper"><nav class="prev-next-buttons"><a class="local-button active" href="Non-Lean-Surface/Generators/#non-lean-generators" rel="prev" title="7.11. Generators"><span class="arrow">←</span><span class="where">7.11. Generators</span></a><a class="local-button active" href="Non-Lean-Surface/QA-and-review-tools/#non-lean-qa-and-review-tools" rel="next" title="7.13. QA and review tools"><span class="where">7.13. QA and review tools</span><span class="arrow">→</span></a></nav><section><h1 id="non-lean-test-suites-and-harness">7.12. Test suites and harness<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=non-lean-test-suites-and-harness&amp;canonical=1" title="Permalink">🔗</a></span></h1><dl><dt><code>tests/build/directory_error.c</code> (code)</dt><dd><p>Check that directory reads stop at the limit, report an error after a partial list and close the
+directory in each case.</p><p>Why not Lean: C supplies controlled readdir and closedir calls to the system wrapper without test
+hooks in the product.</p><p>License: Apache-2.0. The file defines <code>record_error</code>, <code>read_name</code>, <code>close_dir</code>, <code>check_read</code>,
+<code>main</code>.</p></dd><dt><code>tests/build/dmg_layout_test.py</code> (code)</dt><dd><p>The independent reader reads back the output of the disk-image layout writer: each field, the
+order of Finder, and no <code>/Users</code>/ path. The test also has planted faults and hostile input. The
+hostile input is truncations, oversize, crafted counts and cycles, and records and property-list
+values of the wrong type. It also has seeded mutations that also rename and retype records. The
+command line must give the status 0, 1 or 2, and never a traceback. A scratch HFS+ image under
+<code>/tmp</code> gives an alias that the test compares with the alias of macOS itself.</p><p>Why not Lean: Python, not Lean: it tests two Python tools and controls hdiutil and the Alias
+Manager through ctypes, with no build.</p><p>License: Apache-2.0. The file defines <code>load</code>, <code>case</code>, <code>target</code>, <code>layout</code>, <code>expect</code>, <code>check</code>,
+<code>readback</code>, <code>deterministic</code>, <code>no_background</code>, <code>finder_order</code>, <code>planted_faults</code>, <code>writer_refuses</code>,
+<code>rejects</code>, <code>truncated</code>, <code>oversized</code>, <code>patched</code>, <code>store_of</code>, <code>bytes_key_plist</code>, <code>status</code>,
+<code>wrong_shapes</code>, <code>crafted</code>, <code>record_fields</code>, <code>fuzz</code>, <code>os_alias</code>, <code>same_as_macos</code>, <code>hdiutil</code>,
+<code>image</code>, <code>main</code>.</p></dd><dt><code>tests/build/dmg_build_test.py</code> (code)</dt><dd><p>The test builds the designed disk image with <code>scripts/dmg-build.sh</code> around a small signed
+stand-in app. It checks the supplied image alone: the items, the link, and the hidden picture
+equal to a new render. It also checks the volume icon and the custom-icon bit, the layout read
+back, and the .sha256.</p><p>It plants faults, and the check must report each one. The faults are a moved icon, a missing
+picture or volume icon, the bit cleared, an extra file and the read-write form. After a failed
+step, nothing stays attached. It also checks that bundle-app.sh --dmg is refused in this
+repository, in both builds, before anything is built.</p><p>Why not Lean: Python, not Lean: it controls a shell script, hdiutil, tiffutil and the Python
+layout tools, with no build, like <code>tests/build/dmg_layout_test.py</code>.</p><p>License: Apache-2.0. The file defines <code>case</code>, <code>check</code>, <code>summary</code>, <code>summary_counts</code>,
+<code>main_counts</code>, <code>run</code>, <code>attached_under</code>, <code>Mounted</code>, <code>stand_in</code>, <code>hidden</code>, <code>finder_flags</code>,
+<code>fresh_tiff</code>, <code>refuses_disk_image</code>, <code>builds</code>, <code>shipped_image</code>, <code>planted</code>, <code>moved_icon</code>,
+<code>wrong_icon_position</code>, <code>missing_picture</code>, <code>missing_volume_icon</code>, <code>custom_icon_bit_cleared</code>,
+<code>extra_item</code>, <code>read_write_form</code>, <code>failure_detaches</code>, <code>scratch_outside_tmp</code>, <code>main</code>,
+<code>attachments</code>, <code>MountWatch</code>.</p></dd><dt><code>tests/engine/cad_hosts.py</code> (code)</dt><dd><p>Checks a private compiler, Lake builds and replay, project settings, wrapper imports, the engine
+protocol and withdrawal of workspace trust.</p><p>Why not Lean: Python runs the installed programs in an isolated home and drives the same JSON
+pipes as the supervisor.</p><p>License: Apache-2.0. The file defines <code>capture</code>, <code>run</code>, <code>exact</code>, <code>approx</code>, <code>compilation</code>,
+<code>snapshot</code>, <code>prepare</code>, <code>check_copy</code>, <code>owner_loss</code>, <code>aliases</code>, <code>lifetime</code>, <code>profiles</code>,
+<code>lake_options</code>, <code>shadow_cad</code>, <code>lake_replay</code>, <code>query_replay</code>, <code>lake_programs</code>, <code>mixed_project</code>,
+<code>selective_build</code>, <code>check_implicit</code>, <code>fallback_import</code>, <code>computed_wrapper</code>, <code>effective_path</code>,
+<code>settings_streams</code>, <code>nested_tools</code>, <code>clean_startups</code>, <code>cross_project</code>, <code>waiting_command</code>,
+<code>loose_changes</code>, <code>pending_edit</code>, <code>delayed_dependency</code>, <code>large_configuration</code>, <code>project_settings</code>,
+<code>late_settings</code>, <code>dynamic_configuration</code>, <code>compiler</code>, <code>wrap_imports</code>, <code>native</code>, <code>serving</code>,
+<code>worker</code>, <code>editor</code>, <code>stage_terminal</code>, <code>main</code>, <code>attempt</code>, <code>Checks</code>, <code>said</code>, <code>measured</code>, <code>reports</code>,
+<code>numbers</code>, <code>silent</code>, <code>withheld</code>, <code>libraries</code>, <code>lake_project</code>, <code>compile_module</code>, <code>compile_height</code>,
+<code>editor_check</code>, <code>generated_wrapper</code>, <code>toolchain_import</code>, <code>answers</code>, <code>toolchain_names</code>,
+<code>untracked_chains</code>, <code>outer_path</code>, <code>setup_header</code>, <code>own_leancad</code>, <code>document_spellings</code>,
+<code>plain_project</code>, <code>left_by_lake</code>, <code>library_change</code>, <code>meta_closure</code>, <code>settings_entry</code>, <code>advised</code>,
+<code>stale_advice</code>, <code>stale_names</code>, <code>other_installation</code>, <code>prepared_lakes</code>, <code>one_check</code>, <code>own_memory</code>,
+<code>confirmed</code>, <code>start_memory</code>, <code>start_order</code>, <code>start_files</code>, <code>running_engine</code>.</p></dd><dt><code>tests/engine/run.sh</code> (code)</dt><dd><p>Engine acceptance tests. They run <code>ideil-engine</code> in all three engine modes against
+<code>tests/engine/fixtures</code>, and compare the output with *.expected (with whitespace normalized).
+They also compare the embedded output directly with the supervised and external output. The
+supervised engine is the embedded engine in an <code>ideil-engine --serve</code> worker, thus it must agree
+everywhere.</p><p>Why not Lean: Shell, not Lean: it is the suite runner around the built <code>ideil-engine</code> binary and
+diff.</p><p>License: Apache-2.0. The file defines <code>lane</code>, <code>sketch_current</code>, <code>norm</code>, <code>check</code>, <code>run_one</code>,
+<code>expect_line</code>, <code>expect_proj</code>, <code>feature_flag</code>, <code>suite_rows</code>, <code>probe_lane</code>, <code>nav_rows</code>, <code>nav_copy</code>,
+<code>route_rows</code>, <code>standin</code>, <code>ws_row</code>, <code>snapshot</code>, <code>olean_version</code>, <code>engine_cad</code>, <code>plain_cad</code>,
+<code>cad_fixture</code>, <code>ordinary_cad</code>, <code>census_read</code>, <code>census_check</code>, <code>moved</code>, <code>kept</code>, <code>helper_doc</code>,
+<code>helper_lives</code>, <code>helper_end</code>, <code>helper_watch</code>, <code>expect_lives</code>, <code>streams_script</code>, <code>streams_doc</code>,
+<code>cadrun</code>, <code>stopdoc</code>, <code>gcdoc</code>, <code>gcrun</code>, <code>cadend</code>, <code>inflight</code>, <code>mainrun</code>.</p></dd><dt><code>tests/build/provenance.sh</code> (code)</dt><dd><p>The provenance of a bundle, without a build of a bundle. The test runs the self-test of the
+manifests. It checks that the built GUI binaries load only system libraries. It checks the
+identity and the Source links of the manual in a scratch clone (clean, a changed file, an
+untracked supplied file). It also checks that the built binaries contain no home path.</p><p>Why not Lean: Shell, not Lean: it controls the shell and Python tools of the bundle step, git and
+otool.</p><p>License: Apache-2.0. The file defines <code>ok</code>, <code>site</code>.</p></dd><dt><code>tests/build/generator_build.sh</code> (code)</dt><dd><p><code>scripts/generator-build.sh</code> on planted trees, offline. The first case is a pin with no source on
+the machine (exit 1, and the message names the ways out). The second case is a local repository
+that holds the revision (cloned, checked out, origin set, built). Other cases are a package at
+another revision or changed (replaced), and --pins. The test also makes sure that the real pins
+are equal to the pins of the shared test projects.</p><p>Why not Lean: Shell, not Lean: it controls a shell script, git and lake on scratch trees.</p><p>License: Apache-2.0. The file defines <code>ok</code>, <code>has</code>.</p></dd><dt><code>tests/build/scaffold_build.sh</code> (code)</dt><dd><p>Blueprint: Create from Code, with hostile text and the real Verso parser. A scratch Lake project
+has generated-site data with text that tries to leave its place in the generated source. The test
+runs ideil-engine --code-site and --create-blueprint, then lake build and lake exe vbp build of
+the new folder offline. Each text must show literally, no block must come from it, and the files
+of the project must not change.</p><p>Why not Lean: Shell, not Lean: it controls ideil-engine, git and lake on scratch trees, and
+checks rendered HTML with the standard library of Python.</p><p>License: Apache-2.0. The file defines <code>why</code>, <code>eng</code>, <code>snapshot</code>.</p></dd><dt><code>tests/build/start_cost.sh</code> (code)</dt><dd><p>The cost of the start of a test program. <code>ideil-test</code>, <code>ideil-gui-test</code> and <code>ideil-engine-test</code>,
+each started with one small unit selected, and <code>ideil-fuzz --list</code> must each use at most a fixed
+CPU time. A test module that computes a value when the program starts fails the check. The script
+also starts each test program without an argument, with an unknown option and with <code>--help</code>: the
+first two must be refused, and no check may run.</p><p>Why not Lean: Shell, not Lean: it measures the whole process from outside. The initializers of
+the modules run before the Lean code of a test can read a clock.</p><p>License: Apache-2.0. The file defines <code>cpu_of</code>, <code>args_case</code>.</p></dd><dt><code>tests/build/verify-build.sh</code> (code)</dt><dd><p>Verify This Build through <code>ideil --verify-build</code>, on a small test app that the test makes
+(<code>fixture</code>). The app has a program, the stamped engine library, the source with its MANIFEST, a
+manual and Info.plist. It also has BUILD-INPUTS.json and BUILD-OUTPUTS.json that the reference
+wrote, an ad hoc signature, and the terminal editor beside it. A new app must match, and the
+reference must agree. The test changes bytes in a resource, a program, the source and the manual.</p><p>It removes a file, adds a file, adds a link and changes the terminal editor. It also names the
+app <code>IDEiL.app/</code>, <code>IDEiL.app/.</code>, <code>.</code> or a link. It adds a folder that cannot be read, damaged
+manifests and a path out of the app. The command must report each of these.</p><p>Why not Lean: Shell, not Lean: it builds the test app with the tools of the bundle step itself
+(codesign, the reference script, identity.sh). It runs the built <code>ideil</code> as a user does.</p><p>License: Apache-2.0. The file defines <code>fixture</code>, <code>flip</code>, <code>ok</code>, <code>run</code>, <code>runAs</code>, <code>runIn</code>, <code>ref</code>,
+<code>variant</code>, <code>says</code>, <code>slotat</code>, <code>sigat</code>.</p></dd><dt><code>tests/build/cad_delivery.sh</code> (code)</dt><dd><p>Checks that an edit or a change to ad hoc signing rebuilds the affected CAD pins and launcher,
+that an unchanged build replays, and that stale inputs fail.</p><p>Why not Lean: Shell runs Lake and the verifier in a private copy, varying one input at a time.</p><p>License: Apache-2.0. The file defines <code>delivery</code>, <code>build</code>, <code>trial</code>, <code>changes</code>, <code>refused</code>.</p></dd><dt><code>tests/build/rebuild-compare.sh</code> (code)</dt><dd><p>The rebuild in a second folder. The test builds the supplied programs from this commit in another
+folder, under a scratch home. It compares them with the build of this checkout after the
+normalization of the manifests, and names each difference. <code>--compare A B</code> only compares two
+build folders.</p><p>Why not Lean: Shell, not Lean: it controls git, Lake and the normalization of the bundle step
+from outside the build.</p><p>License: Apache-2.0. The file defines <code>compare</code>.</p></dd><dt><code>tests/pty/test_terminal_beside_bundle.py</code> (code)</dt><dd><p>Terminal tests of the terminal editor beside a stand-in app bundle made from the built binaries:
+with the bundle step's links beside it, it runs the bundle's supervised worker; moved away from
+the bundle, it uses the embedded engine and says so once.</p><p>Why not Lean: Python because the tests control the real binary through a pseudo-terminal from
+outside the process under test. In this repository, Lean has no replacement for the
+<code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>TerminalBesideBundleTest</code>.</p></dd><dt><code>tests/pty/test_verify_build.py</code> (code)</dt><dd><p>Terminal tests of Help: Verify This Build. The terminal editor beside a test app runs the command
+from the palette. It shows the report in a dialog (matches, and a changed byte named). The result
+is the same as that of <code>ideil --verify-build</code>. Esc closes the dialog.</p><p>Why not Lean: Python because the tests control the real binary through a pseudo-terminal from
+outside the process under test. In this repository, Lean has no replacement for the
+<code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>VerifyBuildTest</code>.</p></dd><dt><code>tests/build/local_headers.sh</code> (code)</dt><dd><p>The header tracking of the lakefile (<code>localHeaders</code>) on a nested header in a subdirectory
+(<code>tests/fixtures/cheaders</code>).</p><p>Why not Lean: Shell, not Lean: the function is in lakefile.lean, which no Lean module can import.
+The script copies its text into a scratch file and runs it with the <code>lean</code> of the toolchain.</p><p>License: Apache-2.0.</p></dd><dt><code>tests/build/manifest_dep.sh</code> (code)</dt><dd><p>Each file that a module embeds with <code>include_str</code> must be a tracked input of the build of that
+module. It is a Lean module that the module imports, or an input recorded in its build trace (the
+<code>generatorManifest</code> of the lakefile).</p><p>Why not Lean: Shell, not Lean: it reads the trace files of Lake and the sources as text, after
+the build.</p><p>License: Apache-2.0.</p></dd><dt><code>tests/build/qa_first_failures.sh</code> (code)</dt><dd><p><code>scripts/qa.sh</code> names the checks that failed on the first try of a retried stage. The test runs
+its <code>first_failures</code> function on planted logs.</p><p>Why not Lean: Shell, not Lean: it tests a shell function of a shell script on files.</p><p>License: Apache-2.0. The file defines <code>names</code>.</p></dd><dt><code>tests/build/home_isolate_test.sh</code> (code)</dt><dd><p>A test run removes only the scratch home that it made. In a private folder (<code>IDEIL_HOME_ROOT</code>),
+foreign scratch homes stay after a run of <code>scripts/home-isolate.sh</code>, of <code>scripts/home_isolate.py</code>
+and of the sweep, and the sweep removes a home whose holder is gone there. The home that each run
+made is gone after the run: at a normal exit, through a script's own EXIT trap, after a re-run,
+and for Python on SIGTERM. A nested run and a subshell remove nothing, and a relative root is
+made absolute. Each script that sources <code>scripts/home-isolate.sh</code> calls <code>ideil_home_done</code> in its
+own EXIT trap and re-runs itself only through <code>ideil_home_reexec</code>, and no script removes ideil-*
+folders by a name pattern.</p><p>Why not Lean: Shell, not Lean: it tests how a sourced shell file and a Python module act on
+folders.</p><p>License: Apache-2.0. The file defines <code>fail</code>, <code>plant</code>, <code>fresh</code>, <code>kept</code>, <code>made_gone</code>.</p></dd><dt><code>tests/build/sdk_choice.sh</code> (code)</dt><dd><p>The choice of the macOS SDK that the GUI links against (<code>macSdkChoice</code> and <code>stubReadable</code> of the
+lakefile) on stand-in SDK folders: the Command Line Tools only, Xcode only, the two in the two
+orders, no usable SDK, two SDKs of one version, usable SDKs of two major versions, an SDK that
+has two or more names, an SDK without one stub of the table, and the override <code>IDEIL_MACOS_SDK</code>
+(usable, not usable, not there). It also checks the rule for a readable stub on texts, the texts
+for a stale configuration, and that the definitions read no other variable and start no program.</p><p>Why not Lean: Shell, not Lean: the definitions are in lakefile.lean, which no Lean module can
+import. The script copies their text into a scratch file and runs it with the <code>lean</code> of the
+toolchain.</p><p>License: Apache-2.0.</p></dd><dt><code>tests/build/sdk_standin.sh</code> (code)</dt><dd><p>Stand-in macOS SDK folders for the tests of the SDK choice of the lakefile, which source this
+file. It reads the definitions of the choice and the table of stubs out of <code>lakefile.lean</code>, and
+makes an SDK folder with a version and a stub for each entry of the table.</p><p>Why not Lean: Shell, not Lean: the definitions are in lakefile.lean, which no Lean module can
+import. The tests copy their text into scratch files.</p><p>License: Apache-2.0. The file defines <code>stub</code>, <code>sdk</code>.</p></dd><dt><code>tests/build/sdk_linker.sh</code> (code)</dt><dd><p>The rule of the lakefile for a library stub that the linker reads, compared with the <code>ld64.lld</code>
+of the Lean toolchain in the lean-toolchain file. It links a small program against stand-in
+stubs: one for each architecture name and each platform name, and stubs in different forms. The
+link must pass exactly for the stubs that the rule accepts. It also links the frameworks of the
+GUI against the chosen SDK, and compares the stubs that the linker opened with the table of the
+lakefile.</p><p>Why not Lean: Shell, not Lean: it starts the C compiler and the linker, and compares their
+results with definitions of lakefile.lean, which no Lean module can import.</p><p>License: Apache-2.0. The file defines <code>links</code>, <code>case_stub</code>, <code>form</code>.</p></dd><dt><code>tests/build/sdk_configure.sh</code> (code)</dt><dd><p>The choice of the macOS SDK as Lake makes it when it configures a package. A scratch package has
+the SDK section of the lakefile. The Lake of the toolchain configures it directly, and below a
+stand-in tool that exports <code>SDKROOT</code> and <code>DEVELOPER_DIR</code>. The two must give the same SDK. It also
+checks the override <code>IDEIL_MACOS_SDK</code>, and the messages for a configured SDK that was removed and
+for a configuration without an SDK. Each message must name <code>lake -R</code>.</p><p>Why not Lean: Shell, not Lean: it starts Lake several times with different environments.</p><p>License: Apache-2.0. The file defines <code>run</code>, <code>built</code>.</p></dd><dt><code>tests/build/phase_a_manual.sh</code> (code)</dt><dd><p>The step of a release that builds the manual, in the sandbox of the release. It runs
+<code>scripts/release-build.sh --bundle --phase-a-only</code> on the checkout. The steps run in a copy of
+the checkout that they can write, and the copy has no built site. Thus the build of the manual,
+the generation of the site and all checks of the site (with the audit of the figures) run in the
+sandbox. A step that writes outside that copy, or that reads a file outside it, fails the check.</p><p>Why not Lean: Shell, not Lean: it starts the release script and reads its log.</p><p>License: Apache-2.0.</p></dd><dt><code>tests/build/release_figures.sh</code> (code)</dt><dd><p>The planted faults for the comparison of the audit of the figures in a release. It runs
+<code>scripts/release-data.py figures</code> and <code>audit-libs</code> as a release runs them, on the honest fixture
+<code>tests/fixtures/release-figures</code> and on one changed copy for each plant. The script must pass the
+honest fixture and must give each plant its exit status and its exact line. A copy with the one
+value <code>AUDIT_LAYOUT = None</code> must take no output as a result of the audit. The plants: a forged
+label on a page, on the page of a figure or in the list of figures, a label in a hidden or
+changed form of the renderer, a label in a file that is not a page, a wrong record, an extra
+figure, an output without its first line, a link among the compiled files, and each route by
+which a site gets a style or a script that is not in its record: a changed style sheet, script or
+font, an inline block, a style attribute, an event handler, a frame, a base, a meta tag, an
+address of a script, a changed order of the loads, data of the scripts with markup or code. It
+also requires that the pages of <code>scripts/proved-pages.py</code> pass and that the record of the tree
+has their lines. One case states a limit of the comparison: a label that a page says in plain
+words is not found.</p><p>Why not Lean: Shell, not Lean: it runs the trusted Python script of the release on planted files.</p><p>License: Apache-2.0. The file defines <code>rd</code>, <code>figures_in</code>, <code>fresh</code>, <code>want</code>, <code>want_start</code>,
+<code>summary_with</code>, <code>as_frame</code>, <code>compiled</code>, <code>sealed_in</code>, <code>copies_in</code>, <code>libs_case</code>, <code>libs_new</code>,
+<code>libs_take</code>, <code>libs_refused</code>, <code>sed_old</code>, <code>sed_new</code>, <code>swap</code>, <code>in_guide</code>, <code>in_file</code>, <code>with_file</code>,
+<code>figures_recorded</code>, <code>marked_in</code>.</p></dd><dt><code>tests/build/notice_check.sh</code> (code)</dt><dd><p>The test checks the About panel and manual credits with visible and missing names.</p><p>Why not Lean: Shell, not Lean: this test runs the command that the build scripts use.</p><p>License: Apache-2.0.</p></dd><dt><code>tests/build/site_asset_sources.sh</code> (code)</dt><dd><p>The comparison of the record <code>scripts/site-assets.txt</code> with the files of the pinned Verso and
+PILean and with the scripts of <code>manual/static</code>/. Each line of the record for a file that a
+package copies into a site must have the SHA-256 of that file at the revision of
+<code>manual/lake-manifest.json</code>, read from the git objects of the package. A line for a file that
+Lean code writes is named and not compared. A line of no list fails. It helps the person who
+reads a change of the record; it is not in the trusted base.</p><p>Why not Lean: Shell, not Lean: it compares digests of files of a git repository.</p><p>License: Apache-2.0. The file defines <code>written</code>, <code>compare</code>, <code>from_packages</code>, <code>from_tree</code>.</p></dd><dt><code>tests/build/sketch_standalone.sh</code> (code)</dt><dd><p>The sketch package on its own: it builds with plain Lake in sketch/, with warnings as errors and
+git limited to local transports; its manifest and its lakefile pin leancad alone, at the revision
+of the root's manifest; and a scratch file outside the checkout that imports <code>Sketch</code> and a
+sample sketch elaborates with the toolchain's <code>lean</code> on the search path of the two packages'
+build folders, its <code>#guard</code> on the exact answer passing, and failing when the answer is changed.
+It checks the separation from floating point, the axioms of two theorems and the failure of a
+proof with a changed coordinate.</p><p>Why not Lean: Shell, not Lean: it runs Lake and <code>lean</code> from outside, as a user of the package
+would.</p><p>License: Apache-2.0. The file defines <code>ok</code>, <code>build</code>, <code>pins</code>, <code>use</code>, <code>wrong</code>, <code>exact</code>, <code>axioms</code>,
+<code>changed</code>.</p></dd><dt><code>tests/build/par_groups.sh</code> (code)</dt><dd><p><code>scripts/par.py</code> ends the process group of each job with the job. When the job returns, its
+background child is gone. The grandchild of a wrapper that <code>timeout --foreground</code> killed is also
+gone. A process outside the groups of the jobs does not change. Stand-in engine shards check
+coverage, totals, the deadline and the disk reserve.</p><p>Why not Lean: Shell, not Lean: it controls a Python runner with shell jobs and watches their
+processes.</p><p>License: Apache-2.0. The file defines <code>cleanup</code>, <code>alive</code>, <code>report</code>.</p></dd><dt><code>tests/engine/watchdog.sh</code> (code)</dt><dd><p>The watchdog of the supervised engine, controlled through <code>ideil-engine --watch</code>.</p><p>Why not Lean: Shell, not Lean: it runs the built engine as a black box next to ps and kill, and
+times its worker processes.</p><p>License: Apache-2.0. The file defines <code>wd_ok</code>, <code>wd_fail</code>.</p></dd><dt><code>tests/fixtures/blueprint/fake-lake.sh</code> (code)</dt><dd><p>A fake <code>lake</code> for the blueprint tests, installed by mkproj.sh in a fake toolchain. It prints
+build progress and an error line and writes a small site, instead of a build. It can also give a
+long build to cancel, or a preview server.</p><p>Why not Lean: Shell, not Lean: it replaces a program that the app starts (lake). Thus it must be
+an executable script that tests put on the toolchain path. It must not depend on a built IDEiL.</p><p>License: Apache-2.0.</p></dd><dt><code>tests/fixtures/blueprint/mkproj.sh</code> (code)</dt><dd><p>A fake Lake project with a blueprint and a fake elan toolchain for the blueprint tests.</p><p>Why not Lean: Shell, not Lean: it writes a directory tree of files and executable scripts, and
+other tests open the app on that tree.</p><p>License: Apache-2.0.</p></dd><dt><code>tests/gui/first_click_check.sh</code> (code)</dt><dd><p>The first press on an IDEiL window that is not the key window must do its action.</p><p>Why not Lean: Shell, not Lean: it starts the built app and controls it from outside as a
+black-box test (mac-drive.sh).</p><p>License: Apache-2.0. The file defines <code>D</code>, <code>rows</code>, <code>side</code>, <code>waitfor</code>, <code>nblur</code>, <code>blur</code>.</p></dd><dt><code>tests/gui/hostile-project.sh</code> (code)</dt><dd><p>A hostile project for the trust audit (<code>app-flows.sh</code> flow <code>hostile</code>). It has a lakefile, a Lean
+file and a git configuration that write markers when they run. It has a blueprint and a figure
+that try to reach outside through inputs, links and FIFOs. It also has links out of the tree,
+files with names like options, and outside files whose access times show a read.</p><p>Why not Lean: Shell, not Lean: it makes files, links, FIFOs and a git repository for a GUI flow,
+before any build.</p><p>License: Apache-2.0. The file defines <code>fifo</code>, <code>g</code>.</p></dd><dt><code>tests/gui/live_resize_check.sh</code> (code)</dt><dd><p>Frames during the live resize of AppKit itself, and where a press resizes the window. The test
+checks the eight resize zones, the minimum size and the window drag of the title row. It also
+checks the frame pace of a drag, and captures that the size probe checks.</p><p>Why not Lean: Shell, not Lean: it starts the built app and watches it from outside with
+screencapture and a probe.</p><p>License: Apache-2.0. The file defines <code>frame</code>, <code>count</code>, <code>zpt</code>, <code>zdir</code>, <code>near</code>, <code>drag1</code>, <code>zone</code>,
+<code>shots</code>.</p></dd><dt><code>tests/gui/child_fds_check.sh</code> (code)</dt><dd><p>What the children of a hidden GUI instance hold. The supervised worker and the grandchild of a
+build hold none of the files of the app that do not have close-on-exec. The libraries and the
+shader cache of Metal are among these files. SIGKILL of the app ends the process group of the
+build in less than a second (gui-smoke flow <code>child_fds</code>).</p><p>Why not Lean: Shell, not Lean: it starts the built app and reads its children from outside with
+lsof and ps.</p><p>License: Apache-2.0. The file defines <code>fail</code>, <code>kids</code>, <code>members</code>, <code>loose</code>, <code>names</code>.</p></dd><dt><code>tests/gui/resize_probe.py</code> (code)</dt><dd><p>Decoder of the window-size probe of IDEiL in window captures, for the live-resize check.</p><p>Why not Lean: Python because it reads pixels with Pillow and runs without a build.</p><p>License: Apache-2.0.</p></dd><dt><code>tests/gui/flicker_run.sh</code> (code)</dt><dd><p>Recorded real resize drags of the window of IDEiL, for the resize-flicker measurement
+(<code>tests/gui/flicker_measure.py</code>).</p><p>Why not Lean: Shell, not Lean: it starts the built app, and controls and records it from outside.</p><p>License: Apache-2.0. The file defines <code>cleanup</code>, <code>drive</code>, <code>rested</code>, <code>menu_item</code>, <code>place</code>.</p></dd><dt><code>tests/gui/flicker_check.sh</code> (code)</dt><dd><p>The resize-flicker check of the locked tail of the acceptance. It records real drags of the
+window edge of the product, and measures them against the pass bar (no frame with flicker). A
+control drag must show the flicker. Without a display or the Screen Recording permission, the
+result is SKIPPED.</p><p>Why not Lean: Shell, not Lean: it controls the app and the recorder from outside, as
+<code>flicker_run.sh</code> does.</p><p>License: Apache-2.0. The file defines <code>can_run</code>, <code>selftest</code>.</p></dd><dt><code>tests/gui/live_present_check.sh</code> (code)</dt><dd><p>How live frames reach the screen, on hidden instances. Each live frame of an in-process live
+resize must show in the resize transaction of the window. The layer must be removed after the
+drag. The test also has the swapped control.</p><p>Why not Lean: Shell, not Lean: it starts the built app and reads its log, as
+<code>live_resize_check.sh</code> does.</p><p>License: Apache-2.0. The file defines <code>stop</code>, <code>run</code>.</p></dd><dt><code>tests/gui/ime_quit_check.sh</code> (code)</dt><dd><p>Text an input method composes when a quit is asked, on hidden instances: with かな marked in a
+clean tab, the close button (<code>close</code>) with copies on hot-exits with the committed text in its
+copy and the next start shows it; with copies off the close button, the menu's Quit chosen
+without a key (<code>menuact</code>), terminate: (<code>terminate</code>) and the Quit Apple event to its own pid
+(<code>c/ideil_selfquit.c</code>) each open the quit dialog naming the tab, one case for each place that
+commits the text.</p><p>Why not Lean: Shell, not Lean: it launches the built app through gui-drive.sh and appends to its
+inject file from outside.</p><p>License: Apache-2.0. The file defines <code>after_ok</code>, <code>marked</code>, <code>drive</code>.</p></dd><dt><code>tests/gui/inline_ime_check.sh</code> (code)</dt><dd><p>An input method's composition through the GUI's own window, on a hidden instance: the <code>mark</code>,
+<code>markrep</code>, <code>commit</code>, <code>unmark</code>, <code>replace</code>, <code>keych</code> and <code>tap</code> lines of <code>IDEIL_GUI_INJECT</code> make an
+input method's calls on the native view and post keys and clicks; the script's probes check the
+marked text in the line, the commit, the cancel, a taken Escape, the candidate window's
+rectangle, a click and Command-S that commit first, press-and-hold that replaces the <code>e</code>, and a
+composition of 5000 code points (4096 shown, all committed). A flow of <code>scripts/gui-smoke.sh</code>.</p><p>Why not Lean: Shell, not Lean: it launches the built app through gui-drive.sh and appends to its
+inject file from outside.</p><p>License: Apache-2.0. The file defines <code>after_ok</code>, <code>after_log</code>, <code>after_count</code>, <code>add</code>, <code>tap_below</code>.</p></dd><dt><code>tests/gui/native_keys_check.sh</code> (code)</dt><dd><p>Key presses through the GUI's own window, on a hidden instance: <code>key</code> lines of <code>IDEIL_GUI_INJECT</code>
+post real key events to the window, and the caret must move as Down, End, Up and Home move it,
+Return must split a line, Backspace join it, Tab indent it, and Esc close the command palette
+(the native view's key map reaches the editor). A flow of <code>scripts/gui-smoke.sh</code>.</p><p>Why not Lean: Shell, not Lean: it launches the built app through gui-drive.sh and appends to its
+inject file from outside.</p><p>License: Apache-2.0. The file defines <code>after_ok</code>.</p></dd><dt><code>tests/gui/uncover_check.sh</code> (code)</dt><dd><p>A window that was covered shows its newest frame when it is uncovered, and the Metal layer is
+untagged. The script builds <code>tests/tools/uncover</code> and runs it under the GUI lock: a frame drawn
+while the window is out of the screen list must be the one shown when the window comes back. A
+step of <code>scripts/mac-smoke.sh</code>.</p><p>Why not Lean: Shell, not Lean: it builds a test-only native program with the system's clang and
+runs it.</p><p>License: Apache-2.0.</p></dd><dt><code>tests/gui/flicker_measure.py</code> (code)</dt><dd><p>The tool measures resize flicker in a recording of a real window drag
+(<code>tests/gui/flicker_run.sh</code>, wincap). It finds text jumps, stretched frames and sharpness,
+pane-edge jitter, corner chrome off its corner, and lost content. It has a self-test on synthetic
+drags.</p><p>Why not Lean: Python because it reads images and runs without a build. It uses numpy for the
+cross-correlation, and Pillow, which the GUI checks already use.</p><p>License: Apache-2.0. The file defines <code>window_box</code>, <code>load</code>, <code>display_of</code>, <code>parse_trace</code>,
+<code>parse_live</code>, <code>parse_pointer</code>, <code>subpixel</code>, <code>ncc_map</code>, <code>track</code>, <code>choose_anchors</code>, <code>robust_line</code>,
+<code>edge_profile</code>, <code>run_start</code>, <code>find_edges</code>, <code>edge_at</code>, <code>measure</code>, <code>scenario</code>, <code>sign</code>, <code>annotate</code>,
+<code>summarise</code>, <code>draw_sheet</code>, <code>headline</code>, <code>drag_kind</code>, <code>wilson_low</code>, <code>runs</code>, <code>perm_p</code>, <code>aggregate</code>,
+<code>print_aggregate</code>, <code>synth_frame</code>, <code>synth_rec</code>, <code>self_test</code>, <code>main</code>, <code>strip_widths</code>, <code>weight_of</code>,
+<code>weigh_tail</code>.</p></dd><dt><code>tests/gui/contact_sheet.py</code> (code)</dt><dd><p>Builds a contact sheet of the screenshots of a GUI sweep.</p><p>Why not Lean: Python because it is image layout with Pillow and runs without a build.</p><p>License: Apache-2.0. The file defines <code>main</code>.</p></dd><dt><code>tests/gui/golden.sh</code> (code)</dt><dd><p>The golden-image comparison of the stable states of the chrome (<code>scripts/gui-regress.sh</code>, and
+"Golden images" in <code>docs/QA-GUI.md</code>).</p><p>Why not Lean: Shell, not Lean: it runs the built app from outside and compares pictures with the
+Python probes.</p><p>License: Apache-2.0. The file defines <code>base</code>, <code>run</code>, <code>math</code>, <code>half</code>, <code>theme</code>, <code>panes</code>, <code>status</code>,
+<code>compose</code>, <code>over</code>, <code>cmp1</code>.</p></dd><dt><code>tests/gui/golden_cmp.py</code> (code)</dt><dd><p>Golden-image comparison for <code>scripts/gui-regress.sh</code> and <code>tests/gui/golden.sh</code>.</p><p>Why not Lean: Python because it is PNG decoding and pixel arithmetic with the standard library
+(zlib), and runs without a build.</p><p>License: Apache-2.0. The file defines <code>write_png</code>, <code>half</code>, <code>parse_masks</code>, <code>load_targets</code>, <code>main</code>.</p></dd><dt><code>tests/gui/idle_cpu.sh</code> (code)</dt><dd><p>The GUI sleeps when nothing changes.</p><p>Why not Lean: Shell, not Lean: it measures another process from outside with ps and sleep.</p><p>License: Apache-2.0. The file defines <code>cpu</code>, <code>measure</code>.</p></dd><dt><code>tests/gui/pace_check.sh</code> (code)</dt><dd><p>The pace of the display link through the app's own scroll input: a hidden instance scrolls under
+a stream of wheel notches. First, at any load, the mode: the display link paces the run and
+ticks, the same run with <code>IDEIL_GUI_PACE=timer</code> is paced by the timer, and each frame records
+whether it acquired a drawable; a failure there is never a skip. Then, when the run is
+comparable, the frames are scheduled on tick, and the link stops when nothing moves. It measures
+scheduling, not what the screen shows: a hidden window acquires no drawable. It runs in the
+<code>pace</code> stage of <code>scripts/qa.sh</code> and in the locked tail of <code>scripts/accept.sh</code>; its self-test
+covers classification and the private traces retained on failure.</p><p>Why not Lean: Shell, not Lean: it runs the built app as a black box through the feel runner and
+reads its trace.</p><p>License: Apache-2.0. The file defines <code>classify</code>, <code>trace_done</code>, <code>selftest</code>, <code>load</code>.</p></dd><dt><code>tests/gui/native_view.sh</code> (code)</dt><dd><p>The native view's suite: runs ideil-native-test under a scratch home with crash dumps off, then
+fails on any front request of its pid in the system log (<code>tests/gui/front_requests.py</code>).</p><p>Why not Lean: Shell, not Lean: it sets the scratch home and the crash-dump guard before the
+program starts.</p><p>License: Apache-2.0.</p></dd><dt><code>tests/gui/mac_lights_check.sh</code> (code)</dt><dd><p>The traffic lights under the unified title bar accept presses. The presses are in-process presses
+through <code>IDEIL_GUI_INJECT</code>, and nothing is posted to the system.</p><p>Why not Lean: Shell, not Lean: it starts the built app and watches it from outside through System
+Events.</p><p>License: Apache-2.0. The file defines <code>D</code>, <code>ax</code>, <code>until_ax</code>, <code>set_ax</code>, <code>until_targets</code>,
+<code>until_gone</code>, <code>tap</code>.</p></dd><dt><code>tests/gui/mac_typing_check.sh</code> (code)</dt><dd><p>Real-input check of two behaviors. All characters arrive when more than 16 are typed in one
+frame. F12 / Shift-F12 write no screenshotNNN.png into the cwd.</p><p>Why not Lean: Shell, not Lean: it types into the built app from outside with real key events
+(mac-drive.sh).</p><p>License: Apache-2.0. The file defines <code>D</code>.</p></dd><dt><code>tests/gui/mac_tap_check.sh</code> (code)</dt><dd><p>Short presses on the real app: <code>n</code> taps of 1, 8, 16 and 30 ms on three types of target. A tree
+folder row expands or collapses. The Explorer activity item hides or shows the side bar. A tab
+changes the window title. The test checks each tap after it occurs.</p><p>Why not Lean: Shell, not Lean: it starts the built app and controls it from outside as a
+black-box test.</p><p>License: Apache-2.0. The file defines <code>D</code>, <code>title</code>, <code>rows</code>, <code>side</code>, <code>waitfor</code>, <code>waittitle</code>.</p></dd><dt><code>tests/gui/menu_check_guard.sh</code> (code)</dt><dd><p><code>scripts/mac-menu-check.sh</code> never starts an installed app.</p><p>Why not Lean: Shell, not Lean: it tests a shell script by running it with a fake <code>open</code> on PATH.</p><p>License: Apache-2.0.</p></dd><dt><code>tests/gui/front_requests.py</code> (code)</dt><dd><p>The front-request guard of a hidden GUI run: reads the system log of a finished run and fails
+when a line of the window server about a front request, refused or granted, belongs to the run's
+pid, or when the log has no creation line of that pid. Run by <code>tests/gui/native_view.sh</code>; a
+self-test scans planted log lines.</p><p>Why not Lean: Python because it reads the system log from a shell runner after the program ended,
+with only the standard library.</p><p>License: Apache-2.0. The file defines <code>front_lines</code>, <code>report</code>, <code>check</code>, <code>selftest</code>, <code>main</code>.</p></dd><dt><code>tests/gui/png_probe.py</code> (code)</dt><dd><p>Pixel probes on screenshots, for <code>scripts/gui-regress.sh</code>, <code>scripts/gui-smoke.sh</code> and
+<code>golden_cmp.py</code>.</p><p>Why not Lean: Python because it is PNG decoding and pixel counting in the standard library, and
+runs without a build.</p><p>License: Apache-2.0. The file defines <code>read_png</code>, <code>column_count</code>, <code>main</code>.</p></dd><dt><code>tests/gui/math_parity.py</code> (code)</dt><dd><p>Compares formulas drawn by LeAnTeX with the same formulas drawn by KaTeX in WebKit, band by band.
+It uses two shots of the editor: a stored KaTeX shot and the shot of IDEiL
+(<code>tests/gui/math_parity.sh</code>).</p><p>Why not Lean: Python with only the standard library (the PNG reader of <code>tests/gui/png_probe.py</code>).
+It is a test tool that reads the shots of the app from outside. No part of it is supplied in the
+app.</p><p>License: Apache-2.0. The file defines <code>ink_map</code>, <code>bands</code>, <code>ink_box</code>, <code>profile_shift</code>, <code>profiles</code>,
+<code>get</code>, <code>compare</code>, <code>main</code>.</p></dd><dt><code>tests/gui/math_parity.sh</code> (code)</dt><dd><p>The pixel comparison of formulas drawn by LeAnTeX with stored shots of KaTeX in WebKit. The
+stored shots are made outside IDEiL, and <code>--regen</code> refuses and tells how. The test covers each
+type of path of the display list, and characters that the fonts of KaTeX do not have. It runs at
+1x and 2x, as hidden background instances.</p><p>Why not Lean: Shell, not Lean: it runs the built app from outside and compares its shots with a
+Python probe.</p><p>License: Apache-2.0. The file defines <code>shot</code>.</p></dd><dt><code>tests/gui/pilean-example.sh</code> (code)</dt><dd><p>The script builds the PILean checkout that the figures flows read (<code>tests/gui/app-flows.sh</code> flows
+<code>figures</code> and <code>figurepage</code>, <code>APP_FLOWS_PILEAN</code>). It builds offline, at the revision that IDEiL
+pins (the <code>pilean</code> entry of lake-manifest.json).</p><p>Why not Lean: Shell, not Lean: it controls git and lake over a third-party checkout before a flow
+runs.</p><p>License: Apache-2.0.</p></dd><dt><code>tests/gui/site-copy.sh</code> (code)</dt><dd><p>The script copies a built blueprint project for a GUI flow on a real site
+(<code>tests/gui/app-flows.sh</code> flows <code>nodeview</code> and <code>stats</code>). Thus IDEiL takes the site of the copy as
+the site built from the sources of the copy.</p><p>Why not Lean: Shell, not Lean: it prepares a directory tree for the shell runner app-flows.sh
+before the app starts.</p><p>License: Apache-2.0.</p></dd><dt><code>tests/gui/app-flows.sh</code> (code)</dt><dd><p>Scripted GUI flows. A failed <code>expect</code> exits 3 with the step and the value seen. The runner also
+checks screenshots, including the changed drawing in both CAD renderers.</p><p>Why not Lean: Shell prepares fixture projects and runs the built app through gui-drive.sh. Python
+reads the screenshots with the suite's PNG reader.</p><p>License: Apache-2.0. The file defines <code>cad_drawing_changed</code>, <code>run</code>, <code>bpproj</code>, <code>bpenv</code>,
+<code>books_page</code>, <code>books_refused</code>, <code>known_flow</code>, <code>stop_fakebp</code>, <code>flow_vbp</code>, <code>pilean_fixture</code>,
+<code>figures_site</code>, <code>rcopies</code>.</p></dd><dt><code>tests/gui/nodeview_flow.py</code> (code)</dt><dd><p>The script fills in <code>tests/gui/web_nodeview.txt</code> for one built blueprint site
+(<code>tests/gui/app-flows.sh</code> flow <code>nodeview</code>). From the node views of the site, it selects a node
+with both columns and a Lean-only node. It keeps the steps for the Axioms row if the selected
+view has that row. It selects a chapter page with a node that has both a prose proof and a Lean
+proof.</p><p>Why not Lean: Python because it reads the JSON of the site and writes a text template again with
+the standard library, from the shell runner.</p><p>License: Apache-2.0. The file defines <code>first_source</code>, <code>decl_count</code>, <code>declaring_files</code>, <code>layout</code>,
+<code>linked_proof_node</code>, <code>main</code>.</p></dd><dt><code>tests/gui/proved-shots/run.sh</code> (code)</dt><dd><p>The script makes the screenshots in <code>docs/proved/shots</code> again. It takes the marks of the editor
+in hidden instances of the test build (the flows beside it). It takes the generated sites of
+small projects, and of the large example and Rokicki projects, in headless Chromium. Each project
+is in a folder of a disk image attached as <code>/Volumes/Home</code>, thus no picture names a scratch
+folder.</p><p>Why not Lean: Shell, not Lean: it controls the built app from outside through
+<code>scripts/gui-drive.sh</code>, and runs the lake of the toolchain on fixture projects. It attaches the
+image with hdiutil and starts the headless browser.</p><p>License: Apache-2.0. The file defines <code>cleanup</code>, <code>wanted</code>, <code>fresh</code>, <code>crop</code>, <code>drive</code>, <code>project</code>,
+<code>editor_rows</code>, <code>rebuilt</code>, <code>site</code>, <code>small</code>, <code>replay_state</code>, <code>changed_state</code>, <code>site_rows</code>, <code>big</code>,
+<code>example_rows</code>, <code>created</code>, <code>rokicki_rows</code>.</p></dd><dt><code>tests/gui/proved-shots/shots.mjs</code> (code)</dt><dd><p>The headless-browser half of <code>tests/gui/proved-shots/run.sh</code>. It cuts the pictures of the editor
+out of the shots of the app. It serves each generated site on 127.0.0.1 and takes the pictures of
+its row. These are the Project Stats bands, node views after a click on the graph, chapter cards,
+the graph and the Blueprint Summary.</p><p>Why not Lean: Node, not Lean: Playwright, which controls Chromium, is an npm package that is
+already installed under <code>tests/harness/node_modules</code>.</p><p>License: Apache-2.0. The file defines <code>serve</code>, <code>open</code>, <code>element</code>, <code>clickNode</code>, <code>card</code>, <code>take</code>,
+<code>crop</code>, <code>sites</code>.</p></dd><dt><code>tests/gui/consistency_sweep.sh</code> (code)</dt><dd><p>The script runs <code>tests/gui/consistency_sweep.txt</code> in six configurations. These are Dark 2026 and
+Light 2026, each at 1440 x 900 at 2x, 1024 x 700 at 2x and 1440 x 900 at 1x. The script builds
+one contact sheet for each theme from the 1440 x 900 2x shots.</p><p>Why not Lean: Shell, not Lean: it controls the built app from outside through gui-drive.sh, and
+calls the Python contact-sheet tool.</p><p>License: Apache-2.0.</p></dd><dt><code>tests/harness/cli.mjs</code> (code)</dt><dd><p>Command-line client for daemon.mjs. The commands (start, keys, key, tokens, type, text, attrs,
+expect, shot, resize, signal, proc, status, stop) become HTTP calls to the harness daemon. The
+daemon runs the TUI under node-pty and reads its screen with xterm-headless.</p><p>Why not Lean: Node, not Lean: the harness controls the TUI from outside the process through
+node-pty and xterm-headless, which are npm packages. This file is the thin client that the shell
+scripts call.</p><p>License: Apache-2.0. The file defines <code>sleep</code>, <code>port</code>, <code>call</code>, <code>alive</code>, <code>ensureDaemon</code>,
+<code>unescape</code>, <code>grid</code>, <code>runs</code>, <code>takeFlag</code>, <code>main</code>.</p></dd><dt><code>tests/harness/daemon.mjs</code> (code)</dt><dd><p>IDEiL harness daemon: it runs one app under node-pty and gives access to it through a local HTTP
+API.</p><p>Why not Lean: Node, not Lean: it controls the TUI from outside the process through npm packages.
+These are node-pty (a pseudo-terminal), xterm-headless (the screen oracle) and Playwright
+(screenshots). The app under test is a black box to the daemon.</p><p>License: Apache-2.0. The file defines <code>argVal</code>, <code>log</code>, <code>sleep</code>, <code>broadcast</code>, <code>newTerm</code>, <code>flush</code>,
+<code>killApp</code>, <code>startApp</code>, <code>requireApp</code>, <code>requireAlive</code>, <code>writeApp</code>, <code>sendNamed</code>, <code>sendTokens</code>,
+<code>textView</code>, <code>color</code>, <code>attrsView</code>, <code>psField</code>, <code>readStatus</code>, <code>childrenOf</code>, <code>descendants</code>, <code>commOf</code>,
+<code>procView</code>, <code>signalTarget</code>, <code>loadPlaywright</code>, <code>ensureBrowser</code>, <code>screenshot</code>, <code>readBody</code>,
+<code>waitRegex</code>, <code>shutdown</code>, <code>route</code>.</p></dd><dt><code>tests/parity/vscode/drive.mjs</code> (code)</dt><dd><p>The VS Code side of the parity harness, library part. It starts the pinned scratch copy of VS
+Code inside a seatbelt fence, with its own profile clone, extensions folder and a loopback
+DevTools port. The fence permits no defaults writes and no file writes under the real
+~<code>/Library</code>, ~<code>/.vscode</code> or <code>/Applications</code>. It permits no outbound connection except to
+loopback. The real home comes from the account database, and scratch and output folders inside it
+are refused.</p><p>The file connects Playwright over CDP. It gives page probes (editor geometry, animation-frame
+timing), and Chromium tracing with EventLatency and frame statistics. It also gives keys, Quick
+Open, the memory and CPU of the process tree, and the fixtures. It samples the open files of the
+tree for the guard. It ends only the processes that its session started.</p><p>Why not Lean: Node, not Lean: it controls an Electron app through Playwright, an npm package that
+is already installed under <code>tests/harness/node_modules</code>. No part of it is supplied in IDEiL.</p><p>License: Apache-2.0. The file defines <code>sleep</code>, <code>now</code>, <code>options</code>, <code>stats</code>, <code>freePort</code>, <code>psTable</code>,
+<code>tree</code>, <code>role</code>, <code>realHome</code>, <code>under</code>, <code>checkPaths</code>, <code>checkHome</code>, <code>settings</code>, <code>fence</code>, <code>launch</code>,
+<code>workbenchPage</code>, <code>noteTree</code>, <code>strays</code>, <code>endTree</code>, <code>sampleOpenFiles</code>, <code>quit</code>, <code>inPage</code>,
+<code>waitText</code>, <code>geometry</code>, <code>rafDuring</code>, <code>traceStart</code>, <code>traceStop</code>, <code>traceStats</code>, <code>key</code>, <code>quickOpen</code>,
+<code>gotoLine</code>, <code>treeUsage</code>, <code>fixtures</code>.</p></dd><dt><code>tests/parity/vscode/metrics.mjs</code> (code)</dt><dd><p>The VS Code side of the parity harness, sessions. The sessions are prepare, probe, launch (launch
+time), feel (resize, scrolling, typing) and large (the 500k-line file). lean measures file open,
+infoview, memory, idle CPU and load, on a Rokicki copy. pnt measures elaboration and the return
+to a tab, on a PrimeNumberTheoremAnd copy.</p><p>scrollobs records observations of scrolling and layout details. These are rows that a view cuts,
+presses on them, sash drags and the first height of the panel. smoothobs records
+editor.smoothScrolling on: which inputs ease, the duration, the curve, and a notch during an
+ease. Each session writes one JSON with raw samples, medians and spread. For each metric, the
+JSON tells what the method sees and cannot see.</p><p>Why not Lean: Node, not Lean: the Playwright side of the harness (see drive.mjs).</p><p>License: Apache-2.0. The file defines <code>within</code>, <code>step</code>, <code>waitLineFrom</code>, <code>farJumps</code>, <code>windowSize</code>,
+<code>resizeTo</code>, <code>settle</code>, <code>editorCentre</code>, <code>wheel</code>, <code>scrollTopAfter</code>, <code>toTop</code>, <code>wheelTrace</code>,
+<code>displayHz</code>, <code>rafRate</code>, <code>tracedRate</code>, <code>gestures</code>, <code>restoreSidebar</code>, <code>m2</code>, <code>m3</code>, <code>m1</code>,
+<code>launchRuns</code>, <code>m5</code>, <code>m7</code>, <code>infoviewFrame</code>, <code>m8m9</code>, <code>m10</code>, <code>pnt</code>, <code>probe</code>, <code>obsFixtures</code>, <code>mouse</code>,
+<code>dragBy</code>, <code>listRows</code>, <code>editorView</code>, <code>rectOf</code>, <code>sashNear</code>, <code>sashDrag</code>, <code>termView</code>, <code>welcomeView</code>,
+<code>click</code>, <code>scrollObs</code>, <code>sampleDuring</code>, <code>easeOf</code>, <code>smoothObs</code>, <code>main</code>.</p></dd><dt><code>tests/parity/vscode/hotexit.mjs</code> (code)</dt><dd><p>The VS Code side of the hot-exit observations (session <code>hotexit</code> of metrics.mjs, through run.sh).
+The cases are unsaved buffers after a hard kill, a quit, a file changed or deleted on disk, and a
+damaged backup. Other cases are twenty buffers, and the close of one unsaved tab. Session
+<code>quitdialog</code> covers a quit when a modal dialog is open, in-page and native. The file records the
+tabs, notifications, dialogs and backup files.</p><p>Why not Lean: Node, not Lean: it is the Playwright side of the harness, which controls an
+Electron app over the DevTools protocol (drive.mjs).</p><p>License: Apache-2.0. The file defines <code>tabs</code>, <code>shown</code>, <code>typeInto</code>, <code>kill</code>, <code>backups</code>, <code>start</code>,
+<code>hotexit</code>, <code>quitDialog</code>.</p></dd><dt><code>tests/parity/vscode/run.sh</code> (code)</dt><dd><p>One guarded session of the VS Code harness. Its steps are crashpad-off, a scratch HOME, and the
+removal of the VS Code environment of the user. Then come the guard snapshot, the GUI lock and,
+inside it, the machine-wide timing lock. Then come the session and the guard compare. At the end,
+Launch Services is told to forget the copy.</p><p>Why not Lean: Shell, not Lean: it puts locks, the environment and the guards in sequence around
+the Node driver.</p><p>License: Apache-2.0. The file defines <code>take_lock</code>, <code>drop_lock</code>, <code>forget_copy</code>.</p></dd><dt><code>tests/parity/vscode/fetch.sh</code> (code)</dt><dd><p>The script downloads the pinned VS Code copy and lean4 extension into the scratch folder, and
+verifies them. It uses SHA-256 pins, and checks the signature of Microsoft before the copy gets
+its own bundle id and no handler claims. Then it installs the extension into the scratch
+extensions folder.</p><p>Why not Lean: Shell, not Lean: it runs before anything is built and calls only curl, shasum,
+ditto, plutil and codesign.</p><p>License: Apache-2.0. The file defines <code>pin</code>, <code>sha</code>, <code>status</code>, <code>fetch</code>, <code>prepare_app</code>,
+<code>install_ext</code>.</p></dd><dt><code>tests/parity/vscode/isolate.sh</code> (code)</dt><dd><p>The VS Code harness sources this file. It removes <code>VSCODE_*</code>, <code>ELECTRON_*</code>, <code>GIT_ASKPASS</code> and
+<code>TERM_PROGRAM</code>, which are the links to the running VS Code of the user. It sets the path of the
+scratch folder, and refuses a path inside the home of the account.</p><p>Why not Lean: Shell, not Lean: it changes the environment of the calling shell before the copy
+starts.</p><p>License: Apache-2.0. The file defines <code>vscode_isolate_env</code>, <code>vscode_outside_home</code>.</p></dd><dt><code>tests/parity/vscode/vscode_guard.py</code> (code)</dt><dd><p>VS Code guard. Before a harness session, it records the installed VS Code (bundle, processes),
+its data folders, and one level of the real ~<code>/Library</code> folders (metadata only). It fails on any
+change that the scratch copy made: its names, its crash reports, or its open files under the
+folders of the user. It has a self-test with planted changes.</p><p>Why not Lean: Python, not Lean: it runs around the harness from outside both apps and must work
+without a build.</p><p>License: Apache-2.0. The file defines <code>guard_home</code>, <code>roots</code>, <code>stat_entry</code>, <code>walk</code>, <code>app_entries</code>,
+<code>app_processes</code>, <code>scan</code>, <code>markers</code>, <code>own_crash_report</code>, <code>lsof_paths</code>, <code>compare</code>, <code>write</code>, <code>read</code>,
+<code>report</code>, <code>selftest</code>, <code>main</code>.</p></dd><dt><code>tests/parity/vscode/test_drive.mjs</code> (code)</dt><dd><p>Tests of the safety of the VS Code harness itself, without a start of VS Code. The fence refuses
+an outbound connection and permits loopback. Folders inside the home are refused (drive.mjs,
+isolate.sh). The end of a stand-in session ends only its tree.</p><p>Why not Lean: Node, not Lean: it tests the functions of the Node driver directly.</p><p>License: Apache-2.0. The file defines <code>check</code>, <code>alive</code>.</p></dd><dt><code>tests/parity/ideil/parity.py</code> (code)</dt><dd><p>The IDEiL side of the parity metrics. It reads a run directory of parity.sh. This directory has
+trace-stats figures, and the latencies of scripted steps from the frame trace. It also has
+process-tree samples, and the M10 and M11 outputs.</p><p>The script writes one JSON and one Markdown table beside the numbers of VS Code. It gates the
+rows marked as failing. It also samples the memory and CPU of a process tree. It has a self-test
+with planted regressions.</p><p>Why not Lean: Python, not Lean: a test tool that reads logs from outside the app, like
+<code>scripts/trace-stats.py</code>. No part of it is supplied in the app.</p><p>License: Apache-2.0. The file defines <code>load</code>, <code>get</code>, <code>pct</code>, <code>kv</code>, <code>num</code>, <code>read_log</code>,
+<code>far_jump_frame</code>, <code>far_jumps</code>, <code>find_line</code>, <code>frame_after</code>, <code>frame_before</code>, <code>step_latency</code>,
+<code>stats</code>, <code>cpu_percent</code>, <code>row</code>, <code>m1</code>, <code>m2</code>, <code>m3</code>, <code>m4</code>, <code>m6</code>, <code>m6_decls</code>, <code>goal_parts</code>, <code>m7</code>,
+<code>m5m7m8</code>, <code>m9</code>, <code>m10</code>, <code>m11</code>, <code>m12</code>, <code>collect</code>, <code>fmt</code>, <code>verdict</code>, <code>markdown</code>, <code>gate</code>, <code>write</code>,
+<code>m7_log</code>, <code>selftest</code>, <code>ps_table</code>, <code>tree</code>, <code>sample_tree</code>, <code>series</code>, <code>main</code>, <code>parts_of</code>.</p></dd><dt><code>tests/parity/ideil/launch_stamp.py</code> (code)</dt><dd><p>The launch stamp of M4. It prints the exec time on the clock of the frame trace, then replaces
+itself with the app.</p><p>Why not Lean: Python, not Lean: a shim that runs before the app exists in the process.</p><p>License: Apache-2.0. The file defines <code>main</code>.</p></dd><dt><code>tests/parity/ideil/test_burners.sh</code> (code)</dt><dd><p>Test of the M10 burners of <code>scripts/parity.sh</code>. After SIGKILL of the runner, none of its burners
+stays. Burners whose time is up end by themselves.</p><p>Why not Lean: Shell, not Lean: it checks a shell tool from outside, with processes that it starts
+itself.</p><p>License: Apache-2.0. The file defines <code>alive</code>, <code>started</code>.</p></dd><dt><code>tests/harness/keys.mjs</code> (code)</dt><dd><p>The vocabulary of named keys that daemon.mjs, cli.mjs and monkey.mjs share. It gives the bytes
+that a terminal sends for each key name, and the normalization of signal names.</p><p>Why not Lean: Node, not Lean: the Node harness, which controls the TUI from outside the process,
+imports it.</p><p>License: Apache-2.0. The file defines <code>keyBytes</code>, <code>normSignal</code>.</p></dd><dt><code>tests/harness/monkey.mjs</code> (code)</dt><dd><p>Random keystroke soak against the real ideil binary, through its own private daemon.</p><p>Why not Lean: Node, not Lean: it controls the TUI from outside the process through the harness
+daemon (node-pty, xterm-headless), which is a set of npm packages.</p><p>License: Apache-2.0. The file defines <code>sleep</code>, <code>opt</code>, <code>flag</code>, <code>rng</code>, <code>pick</code>, <code>call</code>,
+<code>chooseAction</code>, <code>act</code>, <code>check</code>, <code>thirdStats</code>, <code>main</code>.</p></dd><dt><code>tests/harness/page/index.html</code> (code)</dt><dd><p>The screenshot page of the test harness. An xterm.js terminal replays what the TUI under test
+printed, and a headless browser captures it as a PNG.</p><p>Why not Lean: HTML and JavaScript because xterm.js is a browser library. The file is only for
+tests, and is never supplied in the app.</p><p>License: Apache-2.0.</p></dd><dt><code>tests/kernel/corrupt.py</code> (code)</dt><dd><p>Corrupts an NDJSON export of a Lean environment: it gives theorem NAME the type <code>False</code>.</p><p>Why not Lean: Python because it changes JSON lines with the standard library, and runs without a
+build.</p><p>License: Apache-2.0. The file defines <code>main</code>.</p></dd><dt><code>tests/kernel/run.sh</code> (code)</dt><dd><p>The acceptance tests of the re-check. They run <code>ideil-engine --check</code> and <code>ideil-kernel-test</code> on
+the fixtures. They also examine the answers of con-leche to empty, cut and corrupted exports.</p><p>Why not Lean: Shell, not Lean: it is the suite runner around the built <code>ideil-engine</code> and
+<code>ideil-kernel-test</code> binaries and the external checkers.</p><p>License: Apache-2.0. The file defines <code>ok</code>, <code>ko</code>, <code>expect</code>, <code>cl</code>.</p></dd><dt><code>tests/pty/harness_py.py</code> (code)</dt><dd><p>Shared harness for the pseudo-terminal tests. It controls the real <code>ideil</code> binary and makes a
+model of its screen.</p><p>Why not Lean: Python because the tests are black-box tests that run outside the process under
+test. In this repository, Lean has no replacement for the <code>pty/pexpect/pyte/unittest</code> stack of
+Python.</p><p>License: Apache-2.0. The file defines <code>timing_max_load</code>, <code>load_bound</code>, <code>quiet_crashes</code>,
+<code>engine_lib_stale</code>, <code>pid_exists</code>, <code>App</code>, <code>unescape</code>, <code>settings_folder</code>, <code>no_settings_folder</code>,
+<code>run_tmpdir</code>, <code>private_tmpdir</code>, <code>user_temp_dir</code>, <code>recovery_folder</code>, <code>instance_folders</code>,
+<code>copy_name</code>, <code>recovery_path</code>, <code>instance_copies</code>, <code>wait_recovery_copy</code>, <code>all_copies</code>, <code>read_copy</code>,
+<code>copy_text</code>, <code>make_copy</code>, <code>ScenarioError</code>, <code>Scenario</code>.</p></dd><dt><code>tests/pty/run_par.py</code> (code)</dt><dd><p>The pty suite (<code>tests/pty</code>) in parallel worker processes, with the result of one serial run. Each
+test file runs with a TMPDIR of its own under one folder of the run, which the runner removes at
+the end, so a killed app leaves no file in the shared temporary folder.</p><p>Why not Lean: Python, not Lean: it is the runner around the Python unittest suite, and must use
+its API.</p><p>License: Apache-2.0. The file defines <code>flatten</code>, <code>discover</code>, <code>has_class_fixture</code>, <code>units_of</code>,
+<code>read_durations</code>, <code>assign</code>, <code>Tee</code>, <code>Recorder</code>, <code>file_tmpdir</code>, <code>worker</code>, <code>only_time_bounds</code>,
+<code>default_jobs</code>, <code>run_shards</code>, <code>run</code>, <code>main</code>.</p></dd><dt><code>tests/pty/test_blueprint_commands.py</code> (code)</dt><dd><p>Terminal test of the blueprint commands (build, cancel, serve, open, stop) against a fake
+toolchain.</p><p>Why not Lean: Python because it controls the real <code>ideil</code> binary through a pseudo-terminal
+(pexpect, pyte) from outside the process under test. In this repository, Lean has no replacement
+for that stack.</p><p>License: Apache-2.0. The file defines <code>orphans</code>, <code>ps</code>, <code>B1BlueprintTest</code>.</p></dd><dt><code>tests/pty/test_scratchpad.py</code> (code)</dt><dd><p>Terminal test of the scratchpad panel with the embedded and supervised engines.</p><p>Why not Lean: Python because the timing of the engine makes waits necessary, and the scenario
+step language does not have them. The test controls the real binary through a pseudo-terminal
+from outside it (pexpect, pyte).</p><p>License: Apache-2.0. The file defines <code>B6ScratchTest</code>.</p></dd><dt><code>tests/pty/test_blueprint_viewer.py</code> (code)</dt><dd><p>Terminal test of the blueprint viewer, with a fake viewer binary.</p><p>Why not Lean: Python because it controls the real <code>ideil</code> binary through a pseudo-terminal from
+outside the process under test (pexpect, pyte). A shell script replaces the viewer.</p><p>License: Apache-2.0. The file defines <code>B8ViewerTest</code>.</p></dd><dt><code>tests/pty/test_crash.py</code> (code)</dt><dd><p>Terminal tests of crash safety: fatal signals, stack overflows and evaluations that do not stop.</p><p>Why not Lean: Python because the test controls the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. In this repository, Lean has no replacement for the
+<code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>RawLog</code>, <code>CrashTest</code>, <code>StderrLogTest</code>,
+<code>NoSettingsRecoveryTest</code>, <code>made_in</code>, <code>MadeInTest</code>.</p></dd><dt><code>tests/pty/test_hot_exit.py</code> (code)</dt><dd><p>Terminal tests of recovery like the hot exit of VS Code. After a delay, the editor writes copies
+of each unsaved buffer. It keeps them on a quit without a prompt, and restores them at the next
+start after SIGKILL. Other cases are a file changed on disk or gone, a damaged copy, twenty
+buffers, and a folder in restricted mode.</p><p>Why not Lean: Python because the tests control the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. In this repository, Lean has no replacement for the
+<code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>HotExitTest</code>.</p></dd><dt><code>tests/pty/test_unsaved_work.py</code> (code)</dt><dd><p>Terminal tests that the editor never loses unsaved work without a message. A quit asks a question
+when the editor cannot write a recovery copy. The first two causes are a recovery folder that
+cannot be written, and a file at its name. The other causes are a name that cannot name a copy,
+and a text over the copy limit.</p><p>If the file of a copy no longer reads as text, the editor does not save the copy over the file
+without a question. It also does not remove the copy. An Explorer delete of a file with unsaved
+changes asks first.</p><p>Why not Lean: Python because the tests control the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. In this repository, Lean has no replacement for the
+<code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>UnsavedWorkTest</code>.</p></dd><dt><code>tests/pty/test_instances.py</code> (code)</dt><dd><p>Terminal tests of the recovery copies of several instances on one settings folder: each keeps its
+own; a start never takes a live one's; two copies of one file, untitled tab or Scratchpad input
+both come back; two computers on one settings folder (the test build's computer id), the other
+computer's copy never removed. Also a copy that another program truncated, rewrote, removed or
+replaced by a link, written again at the quit (or named with the true reason), and a recovery
+folder swapped for a link, never written through. Each test starts the editor again on the same
+settings folder.</p><p>Why not Lean: Python because the tests control the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. In this repository, Lean has no replacement for the
+<code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>InstancesTest</code>, <code>ChangedCopyTest</code>, <code>SwappedFolderTest</code>,
+<code>TwoComputersTest</code>, <code>subprocess_ended_pid</code>.</p></dd><dt><code>tests/pty/test_quit_names_unsaved.py</code> (code)</dt><dd><p>Terminal tests that each quit route names unsaved text before it is lost. A quit dialog acts on
+what it named when it opens. With recovery copies off, the quit names the Scratchpad's input. A
+copy that the editor cannot remove is named before the quit ends, and the next start does not
+restore it. Each test starts the editor again on the same settings folder and checks what comes
+back.</p><p>Why not Lean: Python because the tests control the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. In this repository, Lean has no replacement for the
+<code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>QuitNamesUnsavedTest</code>.</p></dd><dt><code>tests/pty/test_trust_restart.py</code> (code)</dt><dd><p>Terminal tests that the editor asks again for workspace trust each time that the code of a
+project will run. During the run, a trusted folder is replaced by a link to an untrusted folder.
+At Restart Engine, the folder is in restricted mode, and its reloaded file is not elaborated
+(supervised and built-in engine). Stop Trusting of Workspace: Manage Trust… removes the record,
+ends the worker and runs nothing after that.</p><p>Why not Lean: Python because the tests control the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. In this repository, Lean has no replacement for the
+<code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>make_project</code>, <code>TrustAtRestartTest</code>.</p></dd><dt><code>tests/pty/test_linked_folders.py</code> (code)</dt><dd><p>Terminal tests of a file behind a symbolic link that leads out of a trusted project. The prompt
+names the folder that the link leads to, and the file runs after Trust alone. When the link gets
+a different target while the file is open, nothing of the new place runs, the banner names it,
+and Restart Engine opens the prompt (supervised and built-in engine). Stop Trusting of Workspace:
+Manage Trust… names the two places and ends the worker. A text that was read in the other place
+does not run after its link is removed or leads into the project, also in the next session.</p><p>Why not Lean: Python because the tests control the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. In this repository, Lean has no replacement for the
+<code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>LinkedFoldersTest</code>.</p></dd><dt><code>tests/pty/test_import_watch.py</code> (code)</dt><dd><p>Terminal tests of how soon a build outside IDEiL takes the double tick away, by where the rebuilt
+import lives. A small workspace has a package under <code>.lake/packages</code>, and the test build holds
+the interval of the packages long. A rebuilt module of the workspace takes the tick away within 2
+s and one round. A rebuilt package is not seen on that interval. The focus report of the terminal
+and a save look at every input at once. The interval of the packages bounds a change with no
+event. A changed manifest takes the tick away within the 2 s comparison of the settings.</p><p>Why not Lean: Python because the tests control the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. They also run the <code>lake</code> of the toolchain beside it. In this
+repository, Lean has no replacement for the <code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>mark</code>, <code>until_mark_leaves</code>, <code>ImportWatchTest</code>.</p></dd><dt><code>tests/pty/test_default_target_note.py</code> (code)</dt><dd><p>Terminal tests of the "imports not built" message for a project whose <code>lakefile.lean</code> has a
+bracket in a string literal between two default targets. For a module of the second default
+target, the message gives Build (F7). For a module of no default target, the message says that it
+is outside the default target. With a default target that IDEiL cannot follow, the message gives
+the command and no statement about the default target.</p><p>Why not Lean: Python because the tests control the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. In this repository, Lean has no replacement for the
+<code>pty/pexpect/pyte/unittest</code> stack.</p><p>License: Apache-2.0. The file defines <code>DefaultTargetNoteTest</code>.</p></dd><dt><code>tests/pty/test_project_settings.py</code> (code)</dt><dd><p>Terminal tests that a file shows as checked only if it was checked with the options that its
+project sets. The project has <code>autoImplicit = false</code>, and its import was edited and not rebuilt.
+The tab, the gutter and the status items show no dash and no tick. After the import is built and
+the engine restarted, the error of Lean comes back.</p><p>In a second case, each Lake run of a project takes more than a second. The lookup goes to the end
+in a trusted folder (both engines), and in a folder trusted when the editor runs. If trust is
+taken back during the lookup, the editor ends Lake. It then claims no timeout and starts no
+engine.</p><p>With an application folder beside the terminal editor, a build (F7) runs the Lake of the app when
+a module imports the CAD library, and the Lake of the toolchain for each other project.</p><p>Why not Lean: Python because the tests control the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. They also run the <code>lake</code> of the toolchain beside it. In this
+repository, Lean has no replacement for the <code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>write</code>, <code>lake</code>, <code>make_slow</code>, <code>ProjectSettingsTest</code>,
+<code>InstalledAppTest</code>.</p></dd><dt><code>tests/pty/test_verdict_currency.py</code> (code)</dt><dd><p>Terminal tests that the check mark of a tab is current. An import rebuilt outside the editor with
+the <code>lake</code> of the toolchain ends the mark and shows the errors. A worker that stops when a child
+holds its output open never reads as checked, and restarts once. An unsaved forgery gets only the
+weaker mark. When it is saved, it is rejected, and no tick stays in the gutter. With the re-check
+off, the stronger mark never shows.</p><p>Why not Lean: Python because the tests control the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. They also run the <code>lake</code> of the toolchain beside it. In this
+repository, Lean has no replacement for the <code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>tab_mark</code>, <code>watch_marks</code>, <code>Sighting</code>,
+<code>VerdictCurrencyTest</code>.</p></dd><dt><code>tests/pty/test_verdict_ground.py</code> (code)</dt><dd><p>Terminal tests of what the double tick of a tab depends on, other than its text and its imports.
+One file can have two names: a linked folder, <code>/tmp</code> and <code>/private/tmp</code>, two letter cases, or a
+session saved under another name. It gets one tab, and no tick after its import broke. Quick tab
+changes do not change any mark. A changed <code>lean-toolchain</code> removes the tick without any action. A
+lakefile option that makes an accepted file into an error does the same, and so does a link with
+a new target.</p><p>A hidden tab among six loses its tick in less than 1.5 s after its worker is killed. The worker
+of the shown tab is stopped, and another tab is shown. No tick comes back, no mark stays beside
+the declaration, and the next tab does not wait. The lakefile of a package required by path
+changes under a hidden tab and a shown tab. The package overrides of Lake give an imported
+package another folder, and the shown tab follows (both engines). An import that did not load
+during its build clears its error by itself after the build (both engines). The re-check of a
+stopped worker does not delay the re-check of another tab.</p><p>A file with a carriage return that no line feed follows opens as a modified tab that gives the
+reason and shows no double tick, if Lake rejects or accepts the file on disk. For each kind of
+line end, a tab that is not modified shows the double tick only when Lake accepts the bytes on
+disk.</p><p>Why not Lean: Python because the tests control the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. They also run the <code>lake</code> of the toolchain beside it. In this
+repository, Lean has no replacement for the <code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>marks</code>, <code>tabs_named</code>, <code>watch</code>, <code>gutter</code>, <code>quick_open</code>,
+<code>close_shown</code>, <code>VerdictGroundTest</code>.</p></dd><dt><code>tests/pty/test_gutter_confirmation.py</code> (code)</dt><dd><p>Terminal tests that the editor draws a mark beside a declaration only for an engine that
+confirmed the current visit of its tab. The tests read the tab row and the gutter every 4 ms in
+three cases. In the first case, the lookup of Lake is held after a change of the settings (five
+seconds, or until released). The second case is a stopped worker whose import was rebuilt. The
+third case is after Stop Trusting.</p><p>Why not Lean: Python because the tests control the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. They also run the <code>lake</code> of the toolchain beside it, with a
+stand-in <code>lake</code> that holds its lookup. In this repository, Lean has no replacement for the
+<code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>reading</code>, <code>front_mark</code>, <code>unconfirmed_marks</code>,
+<code>GutterConfirmationTest</code>.</p></dd><dt><code>tests/pty/test_spawn_attrs.py</code> (code)</dt><dd><p>The test uses a stand-in for the crash reporter of a terminal: a Mach port set as the <code>EXC_CRASH</code>
+handler of this process. Under it, a supervised worker of IDEiL that aborts leaves no dump. A
+direct child that aborts leaves a dump (the control).</p><p>Why not Lean: Python because the check owns a Mach exception port through ctypes from outside the
+processes under test, as <code>scripts/crashpad_off.py</code> does for the suites.</p><p>License: Apache-2.0. The file defines <code>CrashCatcher</code>, <code>CrashPortsTest</code>.</p></dd><dt><code>tests/pty/test_child_fds.py</code> (code)</dt><dd><p>What the children of the terminal UI hold. The supervised worker and the grandchild of a build do
+not have the terminal of the UI. They also do not have a descriptor that the UI holds without
+close-on-exec (the harness gives it one). SIGKILL of the UI during a build leaves no process of
+the process group of the build after one second.</p><p>Why not Lean: Python because the tests control the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. They read the descriptors of the children with lsof.</p><p>License: Apache-2.0. The file defines <code>open_files</code>, <code>group_pids</code>, <code>pgid_of</code>, <code>ChildFdsTest</code>.</p></dd><dt><code>tests/pty/test_editor.py</code> (code)</dt><dd><p>End-to-end editor tests over a pseudo-terminal.</p><p>Why not Lean: Python because the tests control the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. In this repository, Lean has no replacement for the
+<code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>_Timeout</code>, <code>_alarm</code>, <code>EditorTest</code>.</p></dd><dt><code>tests/pty/test_engine_ui.py</code> (code)</dt><dd><p>Terminal tests of the engine integration (diagnostics, goals, restart), run once for each engine.</p><p>Why not Lean: Python because the tests control the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. In this repository, Lean has no replacement for the
+<code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>msg_area</code>, <code>_Timeout</code>, <code>_alarm</code>, <code>child_pids</code>, <code>log</code>,
+<code>_EngineUI</code>, <code>EmbeddedEngineUI</code>, <code>SupervisedEngineUI</code>, <code>ExternalEngineUI</code>.</p></dd><dt><code>tests/pty/test_blueprint_engine_off.py</code> (code)</dt><dd><p>Terminal tests of the blueprint commands with the engine off and with the viewer off.</p><p>Why not Lean: Python because the tests control the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. In this repository, Lean has no replacement for the
+<code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>F12EngineOffBlueprintTest</code>.</p></dd><dt><code>tests/pty/test_replay_message.py</code> (code)</dt><dd><p>Terminal test of the kernel-replay clause of the build message, beside a source that changed
+after the build. The message line says that the checkers accepted the compiled build, not the
+sources. It never shows the acceptance alone.</p><p>Why not Lean: Python because it controls the real <code>ideil</code> binary through a pseudo-terminal from
+outside the process under test. In this repository, Lean has no replacement for that stack.</p><p>License: Apache-2.0. The file defines <code>generator</code>, <code>flat</code>, <code>qualified</code>, <code>boxed</code>, <code>palette</code>,
+<code>ReplayMessageTest</code>.</p></dd><dt><code>tests/pty/test_folder_prompts.py</code> (code)</dt><dd><p>Terminal tests of two prompts: the Open Folder prompt checks a typed folder, and Open File works
+with no folder open.</p><p>Why not Lean: Python because the tests control the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. In this repository, Lean has no replacement for the
+<code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>F1R4Test</code>.</p></dd><dt><code>tests/pty/test_chrome_layout.py</code> (code)</dt><dd><p>Terminal tests of two layout details with the VS Code chrome on.</p><p>Why not Lean: Python because the tests control the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. In this repository, Lean has no replacement for the
+<code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>F2R4Test</code>.</p></dd><dt><code>tests/pty/test_sgr_mouse.py</code> (code)</dt><dd><p>Terminal tests with real SGR mouse input: menus, dialogs and the Open Folder prompt.</p><p>Why not Lean: Python because the tests control the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. In this repository, Lean has no replacement for the
+<code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>F3R4Test</code>.</p></dd><dt><code>tests/pty/test_load_bound.py</code> (code)</dt><dd><p>The verdict of a wall-time check in the terminal suite. A pass passes. A failure above the load
+limit is skipped as not comparable. A failure below the limit fails.</p><p>Why not Lean: Python because it tests the harness of the terminal suite itself, which is Python.</p><p>License: Apache-2.0. The file defines <code>LoadBoundTest</code>.</p></dd><dt><code>tests/pty/test_engine_lib_check.py</code> (code)</dt><dd><p>The check of the engine library before a terminal test or an engine lane starts workers on it. A
+stale library is refused with its message. A current one lets the app start. Another failure of
+Lake says that it is another failure. Lake does not run where it would clone a package, and it
+runs offline.</p><p>Why not Lean: Python because it tests the harness of the terminal suite itself, which is Python.</p><p>License: Apache-2.0. The file defines <code>EngineLibCheckTest</code>.</p></dd><dt><code>tests/pty/test_bracketed_paste.py</code> (code)</dt><dd><p>Terminal tests of bracketed pastes. A very large paste stays fast. A paste whose writer pauses
+stays one paste.</p><p>Why not Lean: Python because the tests control the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. In this repository, Lean has no replacement for the
+<code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>FATest</code>.</p></dd><dt><code>tests/pty/test_line_endings.py</code> (code)</dt><dd><p>Terminal tests of the end-of-line sequence. A CRLF, a mixed and a lone-CR file are edited, saved
+and compared byte for byte. The status item and the command change the sequence. Opening and
+quitting leaves the file as it was. A file with a lone CR opens as a modified tab that gives the
+reason, and only a save writes it.</p><p>Why not Lean: Python because the tests control the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. In this repository, Lean has no replacement for the
+<code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>LineEndingsTest</code>.</p></dd><dt><code>tests/pty/test_interface_behaviours.py</code> (code)</dt><dd><p>Terminal tests of four interface behaviors, one of them with the supervised worker.</p><p>Why not Lean: Python because the tests control the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. In this repository, Lean has no replacement for the
+<code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>log</code>, <code>FR4Test</code>.</p></dd><dt><code>tests/pty/test_session_path_spelling.py</code> (code)</dt><dd><p>Terminal test that the editor finds a session again when its folder is reached by another path
+spelling.</p><p>Why not Lean: Python because the tests control the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. In this repository, Lean has no replacement for the
+<code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>FVSessionSpellingTest</code>.</p></dd><dt><code>tests/pty/test_interp.py</code> (code)</dt><dd><p>Terminal tests of <code>#eval</code> results shown through the Lean-written IR interpreter.</p><p>Why not Lean: Python because the tests control the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. In this repository, Lean has no replacement for the
+<code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>InterpUI</code>, <code>InterpUISupervised</code>.</p></dd><dt><code>tests/pty/test_kernel.py</code> (code)</dt><dd><p>Terminal tests of the badge of the re-check in the status bar (con-leche, the one second
+checker).</p><p>Why not Lean: Python because the tests control the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. In this repository, Lean has no replacement for the
+<code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>log</code>, <code>KernelUI</code>, <code>KernelUISupervised</code>.</p></dd><dt><code>tests/pty/test_mathlib.py</code> (code)</dt><dd><p>Terminal tests against a real Mathlib project, run once for each engine.</p><p>Why not Lean: Python because the tests control the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. In this repository, Lean has no replacement for the
+<code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>_Timeout</code>, <code>_alarm</code>, <code>log</code>, <code>_Mathlib</code>,
+<code>TestMathlibWatchdog</code>.</p></dd><dt><code>tests/pty/test_other_toolchains.py</code> (code)</dt><dd><p>Terminal tests of a project on a toolchain that is not the toolchain of IDEiL (the routes of the
+external engine).</p><p>Why not Lean: Python because the tests control the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. In this repository, Lean has no replacement for the
+<code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>_Timeout</code>, <code>_alarm</code>, <code>TestOtherToolchains</code>.</p></dd><dt><code>tests/pty/test_project.py</code> (code)</dt><dd><p>Terminal tests of how the editor knows Lake projects, run once for each engine.</p><p>Why not Lean: Python because the tests control the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. In this repository, Lean has no replacement for the
+<code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>_Timeout</code>, <code>_alarm</code>, <code>log</code>, <code>copy_project</code>, <code>lake_build</code>,
+<code>_Project</code>.</p></dd><dt><code>tests/pty/test_resize_and_stderr.py</code> (code)</dt><dd><p>Terminal tests that the scenario step language cannot do: resize timing and the stderr log.</p><p>Why not Lean: Python because the tests control the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. In this repository, Lean has no replacement for the
+<code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>QA2Test</code>.</p></dd><dt><code>tests/pty/test_settings_directory.py</code> (code)</dt><dd><p>Terminal tests that each file of the user follows the settings directory (the folder of
+<code>IDEIL_CONFIG</code>, <code>IDEIL_HOME</code>). They also make sure that Save of the theme editor writes nothing
+with <code>IDEIL_THEME</code>=off.</p><p>Why not Lean: Python because the tests control the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. In this repository, Lean has no replacement for the
+<code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>files_under</code>, <code>SettingsDirTest</code>.</p></dd><dt><code>tests/pty/test_loose_file_offline.py</code> (code)</dt><dd><p>Terminal tests that a loose file elaborates under each engine when <code>lean</code> and <code>elan</code> on PATH
+never answer. They also check missing toolchains, simultaneous Lake lookups and the first build
+in a new project.</p><p>Why not Lean: Python because the tests control the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. In this repository, Lean has no replacement for the
+<code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>LooseOfflineTest</code>.</p></dd><dt><code>tests/pty/test_signals_recovery.py</code> (code)</dt><dd><p>Terminal tests of recovery copies after a restore and save, and of settings written before
+SIGTERM / SIGHUP. They also make sure that no child stays after a signal or a quit.</p><p>Why not Lean: Python because the tests control the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. In this repository, Lean has no replacement for the
+<code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>alive</code>, <code>F6SignalTest</code>.</p></dd><dt><code>tests/pty/test_resident_builds.py</code> (code)</dt><dd><p>Terminal tests of resident blueprint builds, on a fake toolchain.</p><p>Why not Lean: Python because the tests control the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. In this repository, Lean has no replacement for the
+<code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>S5ResidentTest</code>.</p></dd><dt><code>tests/pty/test_scenarios.py</code> (code)</dt><dd><p>Terminal test runner that runs every <code>tests/scenarios/*.txt</code> step file as its own test case.</p><p>Why not Lean: Python because the scenarios control the real <code>ideil</code> binary through a
+pseudo-terminal from outside the process under test. In this repository, Lean has no replacement
+for the <code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>_Timeout</code>, <code>scenario_limit</code>, <code>_alarm</code>, <code>ScenarioTest</code>,
+<code>_make</code>, <code>duplicate_numbers</code>, <code>ScenarioInventory</code>.</p></dd><dt><code>tests/pty/test_stress.py</code> (code)</dt><dd><p>Terminal stress tests: a 50k-line file, a 10k-character paste, a resize storm, a 60 s monkey and
+a program in the terminal panel that prints without end.</p><p>Why not Lean: Python because the tests control the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. In this repository, Lean has no replacement for the
+<code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>ensure_big50k</code>, <code>_Timeout</code>, <code>_alarm</code>, <code>StressTest</code>,
+<code>_ClassApps</code>, <code>Big50kTest</code>, <code>ResizeStormTest</code>.</p></dd><dt><code>tests/pty/test_colour_query.py</code> (code)</dt><dd><p>Terminal tests of the color query. The cases are a fake terminal that answers, and one that does
+not. Others are late and split answers in the editor, a dialog, the find widget and the terminal
+panel. The tests make sure that nothing stays after exit, and that nothing is sent when the
+output is not a terminal. They also measure the start-up time.</p><p>Why not Lean: Python because the tests control the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. In this repository, Lean has no replacement for the
+<code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>answers</code>, <code>FakeTerm</code>, <code>assert_no_leak</code>, <code>TermColorsTest</code>.</p></dd><dt><code>tests/pty/test_raw_output_settings.py</code> (code)</dt><dd><p>Terminal tests of settings that change the raw output stream, not the screen.</p><p>Why not Lean: Python because the tests control the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. In this repository, Lean has no replacement for the
+<code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>RawApp</code>, <code>started</code>, <code>RawOutputTest</code>,
+<code>RawOutputCheckerTest</code>.</p></dd><dt><code>tests/harness/package.json</code> (config)</dt><dd><p>The npm dependencies of the Node harness (node-pty, xterm-headless, playwright).</p><p>Why not Lean: The format of npm.</p><p>License: Apache-2.0.</p></dd><dt><code>tests/harness/package-lock.json</code> (config)</dt><dd><p>The pinned versions of the npm dependencies of the Node harness.</p><p>Why not Lean: The lock file of npm.</p><p>License: Apache-2.0.</p></dd><dt><code>tests/harness/.gitignore</code> (config)</dt><dd><p>It keeps <code>node_modules</code> and shots out of git.</p><p>Why not Lean: The format of git.</p><p>License: Apache-2.0.</p></dd><dt><code>tests/harness/README.md</code> (docs)</dt><dd><p>How to run the Node harness.</p><p>Why not Lean: Documentation.</p><p>License: Apache-2.0.</p></dd><dt><code>tests/pty/test_nohome.py</code> (code)</dt><dd><p>Terminal tests of a launch without a settings folder: an empty, relative or unset <code>HOME</code>, or
+<code>IDEIL_HOME=off</code>. Nothing is written outside the folder of the edited file and the temporary
+folder of the run. The notes about the settings and trust show once.</p><p>Why not Lean: Python because the tests control the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. In this repository, Lean has no replacement for the
+<code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>files_under</code>, <code>NoSettingsFolderTest</code>.</p></dd><dt><code>tests/pty/test_app_identity.py</code> (code)</dt><dd><p>Terminal test of the app's own identity in the home folder: a session in a fresh home (trust at
+the prompt, an edit saved, a setting changed, the tab closed, a quit) leaves files under
+~<code>/.config/ideil-cad</code> only, never under the installed IDEiL's names (~<code>/.config/ideil</code>,
+~<code>/Library/Caches/ideil</code>, ideil-recover, its bundle id); the path rules on planted paths.</p><p>Why not Lean: Python because the test controls the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. In this repository, Lean has no replacement for the
+<code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>files_under</code>, <code>misplaced</code>, <code>others</code>,
+<code>AppIdentityHomeTest</code>, <code>PathRulesTest</code>.</p></dd><dt><code>tests/pty/test_settings_files.py</code> (code)</dt><dd><p>Terminal tests of the bounded reader of the settings folder on the theme file. The inputs are a
+FIFO, a link to <code>/dev/zero</code>, a 60 MB file, binary bytes and one invalid byte. Each input reaches
+the first screen in normal time, with bounded memory and a message. A link to a regular theme
+file is still read.</p><p>Why not Lean: Python because the tests control the real <code>ideil</code> binary through a pseudo-terminal
+from outside the process under test. In this repository, Lean has no replacement for the
+<code>pty/pexpect/pyte/unittest</code> stack of Python.</p><p>License: Apache-2.0. The file defines <code>rss_mb</code>, <code>launch</code>, <code>scratch</code>, <code>case_dir</code>,
+<code>RefusedThemeFilesTest</code>, <code>BoundedThemeReadTest</code>.</p></dd></dl></section><footer class="ideil-build">IDEiL <span class="ideil-identity"><!--ideil-identity-->0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25)<!--/ideil-identity--></span> · <a href="This-Build/">This build</a> · <a href="https://github.com/eric-vergo/IDEiL-CAD">Source</a> · <a href="https://github.com/eric-vergo/IDEiL-CAD/issues">Issues</a></footer><nav class="prev-next-buttons"><a class="local-button active" href="Non-Lean-Surface/Generators/#non-lean-generators" rel="prev" title="7.11. Generators"><span class="arrow">←</span><span class="where">7.11. Generators</span></a><a class="local-button active" href="Non-Lean-Surface/QA-and-review-tools/#non-lean-qa-and-review-tools" rel="next" title="7.13. QA and review tools"><span class="where">7.13. QA and review tools</span><span class="arrow">→</span></a></nav></div></main></div></body></html>

@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html><head><base href="./../../"/><meta charset="utf-8"/><meta name="viewport" content="height=device-height, width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1"/><title>The Theorems and the Open Goals</title><script src="toc-resize-preload.js"></script><script src="theme-preload.js"></script><link rel="stylesheet" href="book.css"/><link rel="stylesheet" href="verso-vars.css"/><script defer="defer" src="-verso-search/elasticlunr.min.js"></script><script defer="defer" src="-verso-search/fuzzysort.min.js"></script><script defer="defer" src="-verso-search/search-index.js"></script><script type="module" src="-verso-search/search-init.js"></script><link rel="stylesheet" href="-verso-search/search-box.css"/><link rel="stylesheet" href="-verso-search/search-page.css"/><link rel="stylesheet" href="-verso-search/search-highlight.css"/><link rel="stylesheet" href="-verso-search/domain-display.css"/><script src="-verso-search/search-highlight.js" defer="defer"></script><script src="toc-resize.js" defer="defer"></script><script src="theme-toggle.js" defer="defer"></script><script src="-verso-data/katex/katex.js" defer="defer"></script><script src="-verso-data/katex/math.js" defer="defer"></script><script src="-verso-data/ideil-book-links.js"></script><script src="-verso-data/ideil-source-links.js"></script><script src="-verso-data/popper.min.js"></script><script src="-verso-data/verso-highlighted-code.js"></script><script src="-verso-data/tippy.umd.min.js"></script><link rel="stylesheet" href="-verso-data/pilean-figure.css"/><link rel="stylesheet" href="-verso-data/pilean-inline.css"/><link rel="stylesheet" href="-verso-data/pilean-motion.css"/><link rel="stylesheet" href="-verso-data/pilean-page.css"/><link rel="stylesheet" href="-verso-data/tippy-border.css"/><link rel="stylesheet" href="-verso-data/tippy.css"/><link rel="stylesheet" href="-verso-data/verso-docstring.css"/><link rel="stylesheet" href="-verso-data/verso-highlighted-code.css"/><link rel="stylesheet" href="-verso-data/verso-table.css"/><link rel="stylesheet" href="-verso-data/katex/katex.css"/><meta name="ideil-source-url" content="https://github.com/eric-vergo/IDEiL-CAD/blob/bb67b19ae948637a3767de036c1f845e4d3e7b30"/><link rel="stylesheet" href="-verso-data/ideil-manual.css"/></head><body><header><div class="header-logo-wrapper"><a href id="logo"><img src="-verso-data/ideil-logo.png"/></a></div><div class="header-title-wrapper"><a href class="header-title"><h1>IDEiL</h1></a></div></header><input type="checkbox" id="toggle-toc" aria-label="Table of contents" aria-controls="toc"/><label for="toggle-toc" id="toggle-toc-click"><span class="line line1"></span><span class="line line2"></span><span class="line line3"></span></label><div class="with-toc"><div class="toc-backdrop"></div><nav id="toc"><div class="first"><a href class="toc-title"><h1>IDEiL</h1></a><div class="split-tocs"><div class="split-toc book"><div class="title"><label for="--verso-manual-toc-----bookRoot" class="toggle-split-toc"><input type="checkbox" class="toggle-split-toc" id="--verso-manual-toc-----bookRoot" aria-labelledby="--verso-manual-title-----bookRoot"/></label><span id="--verso-manual-title-----bookRoot" class>Table of Contents</span></div><table><tr class="numbered"><td class="num">1.</td><td><a href="User-Guide/#user-guide">User Guide</a></td></tr><tr class="numbered"><td class="num">2.</td><td><a href="Architecture/#architecture">Architecture</a></td></tr><tr class="numbered"><td class="num">3.</td><td><a href="API-Reference/#api-reference">API Reference</a></td></tr><tr class="numbered"><td class="num">4.</td><td><a href="Proved-Properties/#proved-properties">Proved Properties</a></td></tr><tr class="numbered"><td class="num">5.</td><td><a href="Figures-of-Proved-Statements/#proved-pictures">Figures of Proved Statements</a></td></tr><tr class="current numbered"><td class="num">6.</td><td><a href="Workspace-is-R___3/#workspace-is-real-space">Workspace is R^3</a></td></tr><tr class="numbered"><td class="num">7.</td><td><a href="Non-Lean-Surface/#non-lean-surface">Non-Lean Surface</a></td></tr><tr class="unnumbered"><td class="num"></td><td><a href="Figures/#The-IDEiL-Manual--Figures">Figures</a></td></tr><tr class="numbered"><td class="num">8.</td><td><a href="This-Build/#this-build">This Build</a></td></tr><tr class="numbered"><td class="num">9.</td><td><a href="Licences/#licences">Licenses</a></td></tr></table></div><div class="split-toc"><div class="title"><label for="--verso-manual-toc-workspace-is-real-space" class="toggle-split-toc"><input type="checkbox" class="toggle-split-toc" id="--verso-manual-toc-workspace-is-real-space" aria-labelledby="--verso-manual-title-workspace-is-real-space" checked="checked"/></label><span class="number">6.</span> <span id="--verso-manual-title-workspace-is-real-space" class><a href="Workspace-is-R___3/#workspace-is-real-space">Workspace is R^3</a></span></div><table><tr class="numbered"><td class="num">6.1.</td><td><a href="Workspace-is-R___3/From-a-Recipe-to-a-Set-of-Points/#workspace-recipe">From a Recipe to a Set of Points</a></td></tr><tr class="numbered"><td class="num">6.2.</td><td><a href="Workspace-is-R___3/Three-Solids/#workspace-pictures">Three Solids</a></td></tr><tr class="numbered"><td class="num">6.3.</td><td><a href="Workspace-is-R___3/A-Round-of-One-Edge/#workspace-round">A Round of One Edge</a></td></tr><tr class="numbered"><td class="num">6.4.</td><td><a href="Workspace-is-R___3/What-the-Marks-of-This-Chapter-Tell/#workspace-marks">What the Marks of This Chapter Tell</a></td></tr><tr class="current numbered"><td class="num">6.5.</td><td><a href="Workspace-is-R___3/The-Theorems-and-the-Open-Goals/#space-theorems">The Theorems and the Open Goals</a></td></tr></table></div><div class="split-toc"><div class="title"><label for="--verso-manual-toc-space-theorems" class="toggle-split-toc"><input type="checkbox" class="toggle-split-toc" id="--verso-manual-toc-space-theorems" aria-labelledby="--verso-manual-title-space-theorems" checked="checked"/></label><span class="number">6.5.</span> <span id="--verso-manual-title-space-theorems" class="current"><a href="Workspace-is-R___3/The-Theorems-and-the-Open-Goals/#space-theorems">The Theorems and the Open Goals</a></span></div><table><tr class="numbered"><td class="num">6.5.1.</td><td><a href="Workspace-is-R___3/The-Theorems-and-the-Open-Goals/#The-IDEiL-Manual--Workspace-is-R___3--The-Theorems-and-the-Open-Goals--The-points">The points</a></td></tr><tr class="numbered"><td class="num">6.5.2.</td><td><a href="Workspace-is-R___3/The-Theorems-and-the-Open-Goals/#The-IDEiL-Manual--Workspace-is-R___3--The-Theorems-and-the-Open-Goals--The-point-set-of-a-recipe">The point set of a recipe</a></td></tr><tr class="numbered"><td class="num">6.5.3.</td><td><a href="Workspace-is-R___3/The-Theorems-and-the-Open-Goals/#The-IDEiL-Manual--Workspace-is-R___3--The-Theorems-and-the-Open-Goals--The-solid-of-a-recipe">The solid of a recipe</a></td></tr><tr class="numbered"><td class="num">6.5.4.</td><td><a href="Workspace-is-R___3/The-Theorems-and-the-Open-Goals/#The-IDEiL-Manual--Workspace-is-R___3--The-Theorems-and-the-Open-Goals--Moving-a-solid">Moving a solid</a></td></tr><tr class="numbered"><td class="num">6.5.5.</td><td><a href="Workspace-is-R___3/The-Theorems-and-the-Open-Goals/#The-IDEiL-Manual--Workspace-is-R___3--The-Theorems-and-the-Open-Goals--Which-sets-of-Mathlib-are-shown">Which sets of Mathlib are shown</a></td></tr><tr class="numbered"><td class="num">6.5.6.</td><td><a href="Workspace-is-R___3/The-Theorems-and-the-Open-Goals/#The-IDEiL-Manual--Workspace-is-R___3--The-Theorems-and-the-Open-Goals--Sets-between-two-solids">Sets between two solids</a></td></tr><tr class="numbered"><td class="num">6.5.7.</td><td><a href="Workspace-is-R___3/The-Theorems-and-the-Open-Goals/#The-IDEiL-Manual--Workspace-is-R___3--The-Theorems-and-the-Open-Goals--Volumes-and-areas">Volumes and areas</a></td></tr><tr class="numbered"><td class="num">6.5.8.</td><td><a href="Workspace-is-R___3/The-Theorems-and-the-Open-Goals/#The-IDEiL-Manual--Workspace-is-R___3--The-Theorems-and-the-Open-Goals--The-boundary-that-the-kernel-builds">The boundary that the kernel builds</a></td></tr><tr class="numbered"><td class="num">6.5.9.</td><td><a href="Workspace-is-R___3/The-Theorems-and-the-Open-Goals/#The-IDEiL-Manual--Workspace-is-R___3--The-Theorems-and-the-Open-Goals--The-mark-of-a-changed-solid">The mark of a changed solid</a></td></tr><tr class="numbered"><td class="num">6.5.10.</td><td><a href="Workspace-is-R___3/The-Theorems-and-the-Open-Goals/#The-IDEiL-Manual--Workspace-is-R___3--The-Theorems-and-the-Open-Goals--Changing-a-solid">Changing a solid</a></td></tr></table></div></div></div><div class="last"><ul id="meta-links"><li><a href="https://github.com/eric-vergo/IDEiL-CAD/blob/bb67b19ae948637a3767de036c1f845e4d3e7b30">Source Code</a></li></ul><div class="theme-toggle" role="radiogroup" aria-label="Color theme" data-verso-theme-toggle hidden="hidden"><button type="button" role="radio" aria-checked="false" data-theme-choice="light" title="Light theme">☀ Light</button><button type="button" role="radio" aria-checked="false" data-theme-choice="dark" title="Dark theme">☾ Dark</button><button type="button" role="radio" aria-checked="false" data-theme-choice="auto" title="Follow the system's color scheme">Auto</button></div></div></nav><div class="toc-resize-handle"></div><main><div class="content-wrapper"><nav class="prev-next-buttons"><a class="local-button active" href="Workspace-is-R___3/What-the-Marks-of-This-Chapter-Tell/#workspace-marks" rel="prev" title="6.4. What the Marks of This Chapter Tell"><span class="arrow">←</span><span class="where">6.4. What the Marks of This Chapter Tell</span></a><a class="local-button active" href="Non-Lean-Surface/#non-lean-surface" rel="next" title="7. Non-Lean Surface"><span class="where">7. Non-Lean Surface</span><span class="arrow">→</span></a></nav><section><h1 id="space-theorems">6.5. The Theorems and the Open Goals<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=space-theorems&amp;canonical=1" title="Permalink">🔗</a></span></h1><p>This list has 31 theorems and 38 open goals. A theorem has the word <strong>Proved</strong>. An open goal has
+the words <strong>Open goal: not proved</strong>. Each entry shows the statement as Lean prints it.</p><section><h2 id="The-IDEiL-Manual--Workspace-is-R___3--The-Theorems-and-the-Open-Goals--The-points">6.5.1. The points<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=The-IDEiL-Manual--Workspace-is-R___3--The-Theorems-and-the-Open-Goals--The-points&amp;canonical=1" title="Permalink">🔗</a></span></h2><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Holds.exactPoints</code>. Two points that the kernel can
+name are the same point of space exactly when the kernel's test says so.</p><pre>∀ (p q : LeanKernel.P3),
+  LeanKernel.V3.Fit p →
+    LeanKernel.V3.Fit q →
+      (LeanKernel.V3.isZero (p - q) = Bool.true ↔
+        LeanKernel.V3.toSpace p = LeanKernel.V3.toSpace q)
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Holds.densePoints</code>. The points that the kernel can
+name are dense: every ball of space, however small, holds one.</p><pre>Dense (LeanKernel.V3.toSpace '' {p : LeanKernel.P3 | LeanKernel.V3.Fit p})
+</pre></section><section><h2 id="The-IDEiL-Manual--Workspace-is-R___3--The-Theorems-and-the-Open-Goals--The-point-set-of-a-recipe">6.5.2. The point set of a recipe<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=The-IDEiL-Manual--Workspace-is-R___3--The-Theorems-and-the-Open-Goals--The-point-set-of-a-recipe&amp;canonical=1" title="Permalink">🔗</a></span></h2><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Holds.booleans</code>. Union, intersection and
+difference of recipes are union, intersection and difference of their point sets.</p><pre>∀ (a b : LeanKernel.Solid),
+  (a ∪ b).points = a.points ∪ b.points ∧
+    (a ∩ b).points = a.points ∩ b.points ∧ (a \ b).points = a.points \ b.points
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Holds.measurable</code>. The point set of every recipe
+is a Borel set, so it has a volume.</p><pre>∀ (s : LeanKernel.Solid), MeasurableSet s.points
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Holds.nullFrontier</code>. Its boundary has no volume
+and holds no ball, when the surfaces of the recipe are tame, which excludes degenerate numbers.</p><pre>∀ (s : LeanKernel.Solid),
+  s.Tame →
+    IsNowhereDense (frontier s.points) ∧
+      MeasureTheory.MeasureSpace.volume (frontier s.points) = 0
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Holds.tame</code>. A surface with well formed numbers
+that are those of its kind is tame. This is not shown of surfaces along an ellipse and of turned
+conics and cubics.</p><pre>∀ (f : LeanKernel.Surf), f.Fit → f.Proper → f.Tame
+</pre></section><section><h2 id="The-IDEiL-Manual--Workspace-is-R___3--The-Theorems-and-the-Open-Goals--The-solid-of-a-recipe">6.5.3. The solid of a recipe<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=The-IDEiL-Manual--Workspace-is-R___3--The-Theorems-and-the-Open-Goals--The-solid-of-a-recipe&amp;canonical=1" title="Permalink">🔗</a></span></h2><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Holds.regularClosed</code>. The solid is the point set
+without loose points, edges and faces: it is the closure of its interior.</p><pre>∀ (s : LeanKernel.Solid), closure (interior s.regular) = s.regular
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Holds.bounded</code>. A recipe that passes the kernel's
+test of an end is bounded, when its surfaces are proper and well formed and each part is inside
+the box that it has. No surface along an ellipse and no turned conic or cubic is proper here.</p><pre>∀ (s : LeanKernel.Solid),
+  s.Fit → s.Proper → s.Boxed → s.bounded = Bool.true → Bornology.IsBounded s.points
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Holds.regularCompact</code>. The solid of a bounded
+recipe is compact.</p><pre>∀ (s : LeanKernel.Solid), Bornology.IsBounded s.points → IsCompact s.regular
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Holds.regularVolume</code>. The solid has the same
+volume as the point set, when the surfaces of the recipe are tame.</p><pre>∀ (s : LeanKernel.Solid),
+  s.Tame →
+    MeasureTheory.MeasureSpace.volume s.regular =
+      MeasureTheory.MeasureSpace.volume s.points
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Holds.regularBooleans</code>. For recipes with tame
+surfaces, leaving out the loose parts once at the end is the same as leaving them out after each
+operation.</p><pre>∀ (a b : LeanKernel.Solid),
+  a.Tame →
+    b.Tame →
+      (a ∪ b).regular = a.regular ∪ b.regular ∧
+        (a ∩ b).regular = closure (interior (a.regular ∩ b.regular)) ∧
+          (a \ b).regular = closure (interior (a.regular \ b.regular))
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Holds.regularPointTest</code>. Away from the surfaces of
+the recipe, the kernel's test of a point says whether the point is in the solid.</p><pre>∀ (s : LeanKernel.Solid) (p : LeanKernel.P3),
+  s.Fit →
+    s.Tame →
+      LeanKernel.V3.Fit p →
+        (∀ f ∈ s.surfsOf, f.side p ≠ 0) →
+          (s.holds p = Bool.true ↔ LeanKernel.V3.toSpace p ∈ s.regular)
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Holds.extrude</code>. Extruding an outline of straight
+lines gives the points over the region inside it.</p><pre>∀ (p : LeanKernel.Solid.P2) (rest : List LeanKernel.Solid.P2) (lo hi : LeanKernel.Surd),
+  (∀ q ∈ p :: rest, q.1.Fit ∧ q.2.Fit) →
+    lo.Fit →
+      hi.Fit →
+        (LeanKernel.Solid.extrude (p :: rest) lo hi).no = Option.none →
+          (LeanKernel.Solid.extrude (p :: rest) lo hi).regular =
+            {x : EuclideanSpace ℝ (Fin 3) |
+              (x.ofLp 0, x.ofLp 1) ∈
+                  LeanKernel.Spec.region p
+                    (List.map LeanKernel.Solid.Leg.to rest ++
+                      [LeanKernel.Solid.Leg.to p]) ∧
+                lo.val ≤ x.ofLp 2 ∧ x.ofLp 2 ≤ hi.val}
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Holds.revolve</code>. Revolving an outline of straight
+lines gives the points that the region inside it sweeps.</p><pre>∀ (p : LeanKernel.Solid.P2) (rest : List LeanKernel.Solid.P2),
+  (∀ q ∈ p :: rest, q.1.Fit ∧ q.2.Fit) →
+    (LeanKernel.Solid.revolve (p :: rest)).no = Option.none →
+      (LeanKernel.Solid.revolve (p :: rest)).regular =
+        {x : EuclideanSpace ℝ (Fin 3) |
+          (√(x.ofLp 0 ^ 2 + x.ofLp 1 ^ 2), x.ofLp 2) ∈
+            LeanKernel.Spec.region p
+              (List.map LeanKernel.Solid.Leg.to rest ++ [LeanKernel.Solid.Leg.to p])}
+</pre><p><strong>Open goal: not proved</strong>: <code>LeanKernel.Spec.spunSurface</code>. The surface of a turned conic has a
+point where the gradient of its polynomial is not zero.</p><pre>∀ (c a : LeanKernel.P3) (q : LeanKernel.Conic),
+  (LeanKernel.Surf.spun c a q).Fit →
+    (LeanKernel.Surf.spun c a q).proper = Bool.true →
+      ∃ (x : EuclideanSpace ℝ (Fin 3)),
+        (LeanKernel.Surf.spun c a q).fn x = 0 ∧
+          fderiv ℝ (LeanKernel.Surf.spun c a q).fn x ≠ 0
+</pre><p><strong>Open goal: not proved</strong>: <code>LeanKernel.Spec.quadricBoxed</code>. A quadric of revolution between two
+heights is inside the box that the kernel gives it.</p><pre>∀ (p q s lo hi : LeanKernel.Surd),
+  p.Fit → q.Fit → s.Fit → lo.Fit → hi.Fit → (LeanKernel.Solid.quadric p q s lo hi).Boxed
+</pre><p><strong>Open goal: not proved</strong>: <code>LeanKernel.Spec.boxedBoxed</code>. A bounded part whose boundary the kernel
+marks exact is inside the box that the kernel computes for it.</p><pre>∀ (sides : List (LeanKernel.Surf × Bool)) (s : LeanKernel.Solid),
+  (∀ x ∈ sides, x.1.Fit) →
+    LeanKernel.Solid.boxed sides = Except.ok s →
+      Bornology.IsBounded s.points →
+        (∀ (box : Option LeanKernel.Box) (b : LeanKernel.Brep),
+            LeanKernel.Brep.make (LeanKernel.Solid.prim sides box) = Except.ok b →
+              b.exactness = LeanKernel.Exactness.exact) →
+          s.Boxed
+</pre><p><strong>Open goal: not proved</strong>: <code>LeanKernel.Spec.extrudePathSimple</code>. An outline of lines and arcs that
+the kernel extrudes does not cross itself.</p><pre>∀ (start : LeanKernel.Solid.P2) (legs : List LeanKernel.Solid.Leg)
+  (lo hi : LeanKernel.Surd),
+  start.1.Fit →
+    start.2.Fit →
+      (∀ l ∈ legs, LeanKernel.Spec.legFit l) →
+        (LeanKernel.Solid.extrudePath start legs lo hi).no = Option.none →
+          LeanKernel.Spec.SimplyClosed start
+            (List.map Prod.snd (LeanKernel.Solid.Leg.pieces start legs))
+</pre><p><strong>Open goal: not proved</strong>: <code>LeanKernel.Spec.revolvePathSimple</code>. An outline of lines and arcs that
+the kernel revolves does not cross itself.</p><pre>∀ (start : LeanKernel.Solid.P2) (legs : List LeanKernel.Solid.Leg)
+  (s : LeanKernel.Solid),
+  start.1.Fit →
+    start.2.Fit →
+      (∀ l ∈ legs, LeanKernel.Spec.legFit l) →
+        LeanKernel.Solid.revolvePath start legs = Except.ok s →
+          s.no = Option.none →
+            LeanKernel.Spec.SimplyClosed start
+              (List.map Prod.snd (LeanKernel.Solid.Leg.pieces start legs))
+</pre><p><strong>Open goal: not proved</strong>: <code>LeanKernel.Spec.extrudePathRegular</code>. Extruding an outline of lines and
+arcs gives the points over the region inside it.</p><pre>∀ (start : LeanKernel.Solid.P2) (legs : List LeanKernel.Solid.Leg)
+  (lo hi : LeanKernel.Surd),
+  start.1.Fit →
+    start.2.Fit →
+      (∀ l ∈ legs, LeanKernel.Spec.legFit l) →
+        lo.Fit →
+          hi.Fit →
+            (LeanKernel.Solid.extrudePath start legs lo hi).no = Option.none →
+              (LeanKernel.Solid.extrudePath start legs lo hi).regular =
+                {x : LeanKernel.Space |
+                  (x.ofLp 0, x.ofLp 1) ∈
+                      LeanKernel.Spec.region start
+                        (legs ++ [LeanKernel.Solid.Leg.to start]) ∧
+                    lo.val ≤ x.ofLp 2 ∧ x.ofLp 2 ≤ hi.val}
+</pre><p><strong>Open goal: not proved</strong>: <code>LeanKernel.Spec.revolvePathRegular</code>. Revolving an outline of lines and
+arcs gives the points that the region inside it sweeps.</p><pre>∀ (start : LeanKernel.Solid.P2) (legs : List LeanKernel.Solid.Leg)
+  (s : LeanKernel.Solid),
+  start.1.Fit →
+    start.2.Fit →
+      (∀ l ∈ legs, LeanKernel.Spec.legFit l) →
+        LeanKernel.Solid.revolvePath start legs = Except.ok s →
+          s.regular =
+            {x : LeanKernel.Space |
+              (√(x.ofLp 0 ^ 2 + x.ofLp 1 ^ 2), x.ofLp 2) ∈
+                LeanKernel.Spec.region start (legs ++ [LeanKernel.Solid.Leg.to start])}
+</pre></section><section><h2 id="The-IDEiL-Manual--Workspace-is-R___3--The-Theorems-and-the-Open-Goals--Moving-a-solid">6.5.4. Moving a solid<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=The-IDEiL-Manual--Workspace-is-R___3--The-Theorems-and-the-Open-Goals--Moving-a-solid&amp;canonical=1" title="Permalink">🔗</a></span></h2><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Holds.placedRegular</code>. A placement that the kernel
+accepts is a similarity of space, and volume and area change by the cube and the square of its
+scale.</p><pre>∀ (s s' : LeanKernel.Solid) (o i j k : LeanKernel.P3),
+  s.Fit →
+    LeanKernel.V3.Fit o →
+      LeanKernel.V3.Fit i →
+        LeanKernel.V3.Fit j →
+          LeanKernel.V3.Fit k →
+            s.placed o i j k = Except.ok s' →
+              ∃ (f : EuclideanSpace ℝ (Fin 3) ≃ᵃ[ℝ] EuclideanSpace ℝ (Fin 3)),
+                (∀ (x : EuclideanSpace ℝ (Fin 3)),
+                    f x =
+                      LeanKernel.V3.toSpace o + x.ofLp 0 • LeanKernel.V3.toSpace i +
+                          x.ofLp 1 • LeanKernel.V3.toSpace j +
+                        x.ofLp 2 • LeanKernel.V3.toSpace k) ∧
+                  s'.regular = ⇑f '' s.regular ∧
+                    frontier s'.regular = ⇑f '' frontier s.regular ∧
+                      MeasureTheory.MeasureSpace.volume s'.regular =
+                          ENNReal.ofReal (‖LeanKernel.V3.toSpace i‖ ^ 3) *
+                            MeasureTheory.MeasureSpace.volume s.regular ∧
+                        (MeasureTheory.Measure.euclideanHausdorffMeasure 2)
+                            (frontier s'.regular) =
+                          ENNReal.ofReal (‖LeanKernel.V3.toSpace i‖ ^ 2) *
+                            (MeasureTheory.Measure.euclideanHausdorffMeasure 2)
+                              (frontier s.regular)
+</pre></section><section><h2 id="The-IDEiL-Manual--Workspace-is-R___3--The-Theorems-and-the-Open-Goals--Which-sets-of-Mathlib-are-shown">6.5.5. Which sets of Mathlib are shown<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=The-IDEiL-Manual--Workspace-is-R___3--The-Theorems-and-the-Open-Goals--Which-sets-of-Mathlib-are-shown&amp;canonical=1" title="Permalink">🔗</a></span></h2><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Holds.ball</code>. Closed balls.</p><pre>∀ (c : LeanKernel.P3) (r : LeanKernel.Surd),
+  LeanKernel.V3.Fit c →
+    r.Fit →
+      0 &lt; r.val →
+        (LeanKernel.Solid.ball c r).Represents
+          (Metric.closedBall (LeanKernel.V3.toSpace c) r.val)
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Holds.box</code>. Boxes along the axes.</p><pre>∀ (lo hi : LeanKernel.P3),
+  LeanKernel.V3.Fit lo →
+    LeanKernel.V3.Fit hi →
+      (∀ (i : Fin 3),
+          (LeanKernel.V3.toSpace lo).ofLp i &lt; (LeanKernel.V3.toSpace hi).ofLp i) →
+        (LeanKernel.Solid.block lo hi).Represents
+          (WithLp.ofLp ⁻¹'
+            Set.Icc (LeanKernel.V3.toSpace lo).ofLp (LeanKernel.V3.toSpace hi).ofLp)
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Holds.cylinder</code>. Solid cylinders.</p><pre>∀ (p q : LeanKernel.P3) (r : LeanKernel.Surd),
+  LeanKernel.V3.Fit p →
+    LeanKernel.V3.Fit q →
+      r.Fit →
+        LeanKernel.V3.toSpace p ≠ LeanKernel.V3.toSpace q →
+          0 &lt; r.val →
+            (LeanKernel.Solid.cylinder p q r).Represents
+              (LeanKernel.solidCylinder (LeanKernel.V3.toSpace p)
+                (LeanKernel.V3.toSpace q) r.val)
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Holds.cone</code>. Solid cones.</p><pre>∀ (p q : LeanKernel.P3) (r : LeanKernel.Surd),
+  LeanKernel.V3.Fit p →
+    LeanKernel.V3.Fit q →
+      r.Fit →
+        LeanKernel.V3.toSpace p ≠ LeanKernel.V3.toSpace q →
+          0 &lt; r.val →
+            (LeanKernel.Solid.frustum p q r 0).Represents
+              (LeanKernel.solidCone (LeanKernel.V3.toSpace p) (LeanKernel.V3.toSpace q)
+                r.val)
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Holds.torus</code>. Solid tori.</p><pre>∀ (c a : LeanKernel.P3) (R r : LeanKernel.Surd),
+  LeanKernel.V3.Fit c →
+    LeanKernel.V3.Fit a →
+      R.Fit →
+        r.Fit →
+          LeanKernel.V3.toSpace a ≠ 0 →
+            0 &lt; R.val →
+              0 &lt; r.val →
+                (LeanKernel.Solid.ring c a R r).Represents
+                  (LeanKernel.solidTorus (LeanKernel.V3.toSpace c)
+                    (LeanKernel.V3.toSpace a) R.val r.val)
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Holds.hull</code>. Convex hulls of finitely many points.</p><pre>∀ (l : List LeanKernel.P3),
+  (∀ p ∈ l, LeanKernel.V3.Fit p) →
+    LeanKernel.Solid.solidly l = Bool.true →
+      (LeanKernel.Solid.hull l).Represents
+        ((convexHull ℝ) (LeanKernel.V3.toSpace '' {p : LeanKernel.P3 | p ∈ l}))
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Holds.combined</code>. Unions of such sets, and their
+intersections and differences without loose parts.</p><pre>∀ (s t : LeanKernel.Solid) (A B : Set (EuclideanSpace ℝ (Fin 3))),
+  s.Represents A →
+    t.Represents B →
+      (s ∪ t).Represents (A ∪ B) ∧
+        (s ∩ t).Represents (closure (interior (A ∩ B))) ∧
+          (s \ t).Represents (closure (interior (A \ B)))
+</pre></section><section><h2 id="The-IDEiL-Manual--Workspace-is-R___3--The-Theorems-and-the-Open-Goals--Sets-between-two-solids">6.5.6. Sets between two solids<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=The-IDEiL-Manual--Workspace-is-R___3--The-Theorems-and-the-Open-Goals--Sets-between-two-solids&amp;canonical=1" title="Permalink">🔗</a></span></h2><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Holds.between</code>. The volume of a set between two
+solids is between the kernel's lower bound for the inner one and its upper bound for the outer
+one.</p><pre>∀ (lo hi : LeanKernel.Solid) (A : Set (EuclideanSpace ℝ (Fin 3))) (m n : ℕ)
+  (a b c d : ℚ),
+  lo.Sandwiches hi A →
+    lo.volumeBetween m = Option.some (a, b) →
+      hi.volumeBetween n = Option.some (c, d) →
+        MeasureTheory.MeasureSpace.volume.real A ∈ Set.Icc ↑a ↑d
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Holds.approximable</code>. A set can be held between two
+solids whose volumes differ by as little as one likes exactly when it is bounded and its
+boundary has no volume.</p><pre>∀ (A : Set (EuclideanSpace ℝ (Fin 3))),
+  Nonempty (LeanKernel.Approximable A) ↔
+    Bornology.IsBounded A ∧ MeasureTheory.MeasureSpace.volume (frontier A) = 0
+</pre></section><section><h2 id="The-IDEiL-Manual--Workspace-is-R___3--The-Theorems-and-the-Open-Goals--Volumes-and-areas">6.5.7. Volumes and areas<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=The-IDEiL-Manual--Workspace-is-R___3--The-Theorems-and-the-Open-Goals--Volumes-and-areas&amp;canonical=1" title="Permalink">🔗</a></span></h2><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Holds.unitBall</code>. The volume that the kernel
+reports for the unit ball is the Lebesgue measure of the points with x² + y² + z² ≤ 1.</p><pre>∃ (r : LeanKernel.Report),
+  (LeanKernel.Solid.ball (LeanKernel.vec 0 0 0) 1).report = Except.ok r ∧
+    r.exactness = LeanKernel.Exactness.exact ∧
+      MeasureTheory.MeasureSpace.volume
+          {p : EuclideanSpace ℝ (Fin 3) |
+            p.ofLp 0 ^ 2 + p.ofLp 1 ^ 2 + p.ofLp 2 ^ 2 ≤ 1} =
+        ENNReal.ofReal r.volume.val
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Holds.drilledCube</code>. The volume that the kernel
+reports for a cube with a ball taken out of its middle is the Lebesgue measure of the points of
+the cube outside the ball.</p><pre>∃ (r : LeanKernel.Report),
+  (LeanKernel.Solid.block (LeanKernel.vec 0 0 0) (LeanKernel.vec 2 2 2) \
+          LeanKernel.Solid.ball (LeanKernel.vec 1 1 1)
+            (LeanKernel.Surd.ofRat (1 / 2))).report =
+      Except.ok r ∧
+    r.exactness = LeanKernel.Exactness.exact ∧
+      MeasureTheory.MeasureSpace.volume
+          {p : EuclideanSpace ℝ (Fin 3) |
+            (∀ (i : Fin 3), 0 ≤ p.ofLp i ∧ p.ofLp i ≤ 2) ∧
+              1 / 4 &lt; (p.ofLp 0 - 1) ^ 2 + (p.ofLp 1 - 1) ^ 2 + (p.ofLp 2 - 1) ^ 2} =
+        ENNReal.ofReal r.volume.val
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Holds.unitCubeArea</code>. The area that the kernel
+reports for the unit cube is the two-dimensional Hausdorff measure of its boundary. Of a
+reported area this is shown for this one solid.</p><pre>∃ (r : LeanKernel.Report) (a : LeanKernel.Val),
+  (LeanKernel.Solid.block (LeanKernel.vec 0 0 0) (LeanKernel.vec 1 1 1)).report =
+      Except.ok r ∧
+    r.exactness = LeanKernel.Exactness.exact ∧
+      r.area = Option.some a ∧
+        (MeasureTheory.Measure.euclideanHausdorffMeasure 2)
+            (frontier
+              {p : EuclideanSpace ℝ (Fin 3) |
+                ∀ (i : Fin 3), 0 ≤ p.ofLp i ∧ p.ofLp i ≤ 1}) =
+          ENNReal.ofReal a.val
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Holds.blocksVolume</code>. For a recipe made of blocks
+with rational corners, a second and simpler computation gives the Lebesgue measure. It is not
+the one that the kernel reports.</p><pre>∀ (s : LeanKernel.Solid),
+  s.OfBlocks →
+    s.no = Option.none →
+      ∃ (t : LeanKernel.Blocks 3),
+        s.blocks? = Option.some t ∧
+          0 ≤ t.volume ∧
+            MeasureTheory.MeasureSpace.volume s.regular = ENNReal.ofReal ↑t.volume ∧
+              MeasureTheory.MeasureSpace.volume s.points = ENNReal.ofReal ↑t.volume
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Holds.volumeChecked</code>. A reported volume that lies
+between the kernel's bounds is wrong by at most the distance between the bounds.</p><pre>∀ (s : LeanKernel.Solid) (r : LeanKernel.Report) (n : ℕ) (lo hi : ℚ),
+  s.Fit →
+    s.Proper →
+      s.Boxed →
+        s.report = Except.ok r →
+          s.volumeBetween n = Option.some (lo, hi) →
+            r.volume.val ∈ Set.Icc ↑lo ↑hi →
+              |r.volume.val - MeasureTheory.MeasureSpace.volume.real s.regular| ≤
+                ↑hi - ↑lo
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Holds.blockArea</code>. The formula for the area of a
+block gives the Hausdorff measure of its boundary. It is not what the kernel reports.</p><pre>∀ (lo hi : LeanKernel.P3),
+  LeanKernel.V3.Fit lo →
+    LeanKernel.V3.Fit hi →
+      (LeanKernel.Solid.block lo hi).no = Option.none →
+        lo.x.val ≤ hi.x.val →
+          lo.y.val ≤ hi.y.val →
+            lo.z.val ≤ hi.z.val →
+              (MeasureTheory.Measure.euclideanHausdorffMeasure 2)
+                  (frontier (LeanKernel.Solid.block lo hi).regular) =
+                ENNReal.ofReal
+                  (2 *
+                    ((hi.x.val - lo.x.val) * (hi.y.val - lo.y.val) +
+                        (hi.y.val - lo.y.val) * (hi.z.val - lo.z.val) +
+                      (hi.z.val - lo.z.val) * (hi.x.val - lo.x.val)))
+</pre><p><strong>Open goal: not proved</strong>: <code>LeanKernel.Spec.volume</code>. Every volume that the kernel reports for a
+bounded recipe, and does not mark approximate, is the Lebesgue measure of the solid. The recipe
+has well formed numbers and is inside its boxes.</p><pre>∀ (s : LeanKernel.Solid) (r : LeanKernel.Report),
+  s.Fit →
+    s.Proper →
+      s.Boxed →
+        Bornology.IsBounded s.points →
+          s.report = Except.ok r →
+            r.exactness ≠ LeanKernel.Exactness.approximate →
+              0 ≤ r.volume.val ∧
+                MeasureTheory.MeasureSpace.volume s.regular =
+                  ENNReal.ofReal r.volume.val
+</pre><p><strong>Open goal: not proved</strong>: <code>LeanKernel.Spec.area</code>. Every area that the kernel reports for such a
+recipe, and does not mark approximate, is the two-dimensional Hausdorff measure of the boundary
+of the solid.</p><pre>∀ (s : LeanKernel.Solid) (r : LeanKernel.Report) (a : LeanKernel.Val),
+  s.Fit →
+    s.Proper →
+      s.Boxed →
+        Bornology.IsBounded s.points →
+          s.report = Except.ok r →
+            r.exactness ≠ LeanKernel.Exactness.approximate →
+              r.area = Option.some a →
+                0 ≤ a.val ∧
+                  (MeasureTheory.Measure.euclideanHausdorffMeasure 2)
+                      (frontier s.regular) =
+                    ENNReal.ofReal a.val
+</pre><p><strong>Open goal: not proved</strong>: <code>LeanKernel.Spec.blocksReport</code>. The kernel reports the right volume for
+every recipe made of blocks with rational corners.</p><pre>∀ (s : LeanKernel.Solid), s.OfBlocks → s.no = Option.none → ∃ (q : ℚ), s.VolumeIs q
+</pre><p><strong>Open goal: not proved</strong>: <code>LeanKernel.Spec.blocksExact</code>. For such a recipe only a note lowers the
+mark of the report.</p><pre>∀ (s : LeanKernel.Solid) (r : LeanKernel.Report),
+  s.OfBlocks → s.report = Except.ok r → r.exactness = s.exactness
+</pre><p><strong>Open goal: not proved</strong>: <code>LeanKernel.Spec.sameMeaning</code>. Two such recipes of one solid get the
+same volume and the same area, when neither report is marked approximate.</p><pre>∀ (s t : LeanKernel.Solid) (r r' : LeanKernel.Report),
+  s.Fit →
+    s.Proper →
+      s.Boxed →
+        Bornology.IsBounded s.points →
+          t.Fit →
+            t.Proper →
+              t.Boxed →
+                Bornology.IsBounded t.points →
+                  s.report = Except.ok r →
+                    t.report = Except.ok r' →
+                      r.exactness ≠ LeanKernel.Exactness.approximate →
+                        r'.exactness ≠ LeanKernel.Exactness.approximate →
+                          s.regular = t.regular →
+                            r.volume.val = r'.volume.val ∧
+                              ∀ (a a' : LeanKernel.Val),
+                                r.area = Option.some a →
+                                  r'.area = Option.some a' → a.val = a'.val
+</pre></section><section><h2 id="The-IDEiL-Manual--Workspace-is-R___3--The-Theorems-and-the-Open-Goals--The-boundary-that-the-kernel-builds">6.5.8. The boundary that the kernel builds<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=The-IDEiL-Manual--Workspace-is-R___3--The-Theorems-and-the-Open-Goals--The-boundary-that-the-kernel-builds&amp;canonical=1" title="Permalink">🔗</a></span></h2><p><strong>Open goal: not proved</strong>: <code>LeanKernel.Spec.boundaryFaces</code>. The faces that the kernel builds make
+up the boundary of the solid.</p><pre>∀ (s : LeanKernel.Solid) (b : LeanKernel.Brep) (faces : List LeanKernel.Face),
+  s.Fit →
+    s.Proper →
+      s.Boxed →
+        Bornology.IsBounded s.points →
+          LeanKernel.Brep.make s = Except.ok b →
+            b.exactness ≠ LeanKernel.Exactness.approximate →
+              b.faces = Except.ok faces → LeanKernel.Face.MakeUpFrontier faces s.regular
+</pre><p><strong>Open goal: not proved</strong>: <code>LeanKernel.Spec.flatFaces</code>. For a solid with flat faces, the loops of
+each face bound its part of the boundary.</p><pre>∀ (s : LeanKernel.Solid) (b : LeanKernel.Brep) (faces : List LeanKernel.Face),
+  s.Fit →
+    s.Proper →
+      s.Boxed →
+        Bornology.IsBounded s.points →
+          (∀ f ∈ s.surfsOf,
+              ∃ (n : LeanKernel.P3) (d : LeanKernel.Surd),
+                f = LeanKernel.Surf.plane n d) →
+            LeanKernel.Brep.make s = Except.ok b →
+              b.exactness ≠ LeanKernel.Exactness.approximate →
+                b.faces = Except.ok faces → ∀ F ∈ faces, F.LoopsBound s.regular
+</pre><p><strong>Open goal: not proved</strong>: <code>LeanKernel.Spec.edgesTold</code>. The boundary that the kernel builds tells
+the straight edges between two flat faces right.</p><pre>∀ (s : LeanKernel.Solid), s.Fit → s.Proper → s.Boxed → LeanKernel.Spec.EdgesToldFor s
+</pre><p><strong>Open goal: not proved</strong>: <code>LeanKernel.Spec.facesShown</code>. The boundary of every bounded part with
+flat faces has an edge on the plane of each face.</p><pre>∀ (sides : List (LeanKernel.Surf × Bool)) (box : Option LeanKernel.Box),
+  have s := LeanKernel.Solid.prim sides box;
+  s.Fit →
+    s.Proper →
+      s.Boxed →
+        LeanKernel.Spec.Flat s →
+          Bornology.IsBounded s.points →
+            (interior s.points).Nonempty → LeanKernel.Spec.FacesShownFor s
+</pre></section><section><h2 id="The-IDEiL-Manual--Workspace-is-R___3--The-Theorems-and-the-Open-Goals--The-mark-of-a-changed-solid">6.5.9. The mark of a changed solid<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=The-IDEiL-Manual--Workspace-is-R___3--The-Theorems-and-the-Open-Goals--The-mark-of-a-changed-solid&amp;canonical=1" title="Permalink">🔗</a></span></h2><p><strong>Open goal: not proved</strong>: <code>LeanKernel.Spec.openedMark</code>. Opening a solid gives a solid that is
+marked no more exact than the boundary of the first one.</p><pre>∀ (s u : LeanKernel.Solid) (b : LeanKernel.Brep) (r : LeanKernel.Surd),
+  LeanKernel.Brep.make s = Except.ok b →
+    s.opened r = Except.ok u → u.exactness ≤ b.exactness
+</pre><p><strong>Open goal: not proved</strong>: <code>LeanKernel.Spec.filledMark</code>. Filling a solid gives a solid that is
+marked no more exact than the boundary of the first one.</p><pre>∀ (s u : LeanKernel.Solid) (b : LeanKernel.Brep) (r : LeanKernel.Surd),
+  LeanKernel.Brep.make s = Except.ok b →
+    s.filled r = Except.ok u → u.exactness ≤ b.exactness
+</pre></section><section><h2 id="The-IDEiL-Manual--Workspace-is-R___3--The-Theorems-and-the-Open-Goals--Changing-a-solid">6.5.10. Changing a solid<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=The-IDEiL-Manual--Workspace-is-R___3--The-Theorems-and-the-Open-Goals--Changing-a-solid&amp;canonical=1" title="Permalink">🔗</a></span></h2><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Holds.chamferAll</code>. Bevelling all edges of a convex
+solid with flat faces keeps the points inside every cut.</p><pre>∀ (s t : LeanKernel.Solid) (d : LeanKernel.Surd),
+  s.Fit →
+    d.Fit →
+      0 &lt; d.val →
+        s.chamferAll d Bool.false = Except.ok t →
+          t.body =
+            s.body ∩
+              {x : LeanKernel.R3 |
+                ∀ (p q n₁ n₂ : LeanKernel.R3) (d₁ d₂ : ℝ),
+                  LeanKernel.Spec.Edge s p q n₁ n₂ d₁ d₂ Bool.true →
+                    x ∈ LeanKernel.Spec.mitre n₁ n₂ d₁ d₂ d.val}
+</pre><p><strong>Open goal: not proved</strong>: <code>LeanKernel.Spec.grown</code>. Growing a solid by t gives the points within t
+of it.</p><pre>∀ (s s' : LeanKernel.Solid) (t : LeanKernel.Surd),
+  s.Fit →
+    t.Fit →
+      0 &lt; t.val →
+        s.grown t = Except.ok s' →
+          LeanKernel.Spec.solidPart s'.body =
+            LeanKernel.Spec.near t.val (LeanKernel.Spec.solidPart s.body)
+</pre><p><strong>Open goal: not proved</strong>: <code>LeanKernel.Spec.hollowed</code>. Hollowing a solid with no face left open
+keeps the points near its boundary.</p><pre>∀ (s s' : LeanKernel.Solid) (t : LeanKernel.Surd),
+  s.Fit →
+    t.Fit →
+      0 &lt; t.val →
+        (s.hollowed t fun (x : LeanKernel.Surf) =&gt; Bool.false) = Except.ok s' →
+          LeanKernel.Spec.solidPart s'.body =
+            LeanKernel.Spec.solidPart
+              (s.body ∩
+                LeanKernel.Spec.near t.val
+                  (frontier (LeanKernel.Spec.solidPart s.body)))
+</pre><p><strong>Open goal: not proved</strong>: <code>LeanKernel.Spec.wrapped</code>. Wrapping a solid with no face left open
+gives the points outside it near its boundary.</p><pre>∀ (s s' : LeanKernel.Solid) (t : LeanKernel.Surd),
+  s.Fit →
+    t.Fit →
+      0 &lt; t.val →
+        (s.wrapped t fun (x : LeanKernel.Surf) =&gt; Bool.false) = Except.ok s' →
+          LeanKernel.Spec.solidPart s'.body =
+            LeanKernel.Spec.solidPart
+              (LeanKernel.Spec.near t.val
+                  (frontier (LeanKernel.Spec.solidPart s.body)) \
+                s.body)
+</pre><p><strong>Open goal: not proved</strong>: <code>LeanKernel.Spec.filleted</code>. Rounding a straight edge between two flat
+faces gives what a rolling ball leaves.</p><pre>∀ (s s' : LeanKernel.Solid) (pick : LeanKernel.P3 → Bool) (r : LeanKernel.Surd)
+  (m : LeanKernel.P3) (p q n₁ n₂ : LeanKernel.R3) (d₁ d₂ : ℝ) (convex : Bool),
+  s.Fit →
+    r.Fit →
+      LeanKernel.Spec.Edge s p q n₁ n₂ d₁ d₂ convex →
+        LeanKernel.Spec.pt m = midpoint ℝ p q →
+          (∀ (x : LeanKernel.P3), pick x = Bool.true ↔ x = m) →
+            s.filleted pick r 2 = Except.ok s' →
+              have W := LeanKernel.Spec.wedge n₁ n₂ d₁ d₂ convex;
+              have E :=
+                LeanKernel.Spec.euclid ⁻¹'
+                  Fillet.rounded r.val (LeanKernel.Spec.euclid '' W);
+              have F :=
+                LeanKernel.Spec.euclid ⁻¹'
+                  Fillet.filled r.val (LeanKernel.Spec.euclid '' W);
+              LeanKernel.Spec.EndsPlain s p (p - q) W convex →
+                LeanKernel.Spec.EndsPlain s q (q - p) W convex →
+                  LeanKernel.Spec.KeepsTo s p q n₁ n₂ d₁ d₂ convex (W \ E ∪ F \ W) →
+                    s'.body ∩ LeanKernel.Spec.slab p q =
+                      (s.body \ (W \ E) ∪ F \ W) ∩ LeanKernel.Spec.slab p q
+</pre><p><strong>Open goal: not proved</strong>: <code>LeanKernel.Spec.bevelled</code>. Bevelling such an edge cuts along the plane
+through the two given lines.</p><pre>∀ (s s' : LeanKernel.Solid) (pick : LeanKernel.P3 → Bool)
+  (first : LeanKernel.Surf → Bool) (d e : LeanKernel.Surd) (m : LeanKernel.P3)
+  (p q n₁ n₂ : LeanKernel.R3) (d₁ d₂ : ℝ),
+  s.Fit →
+    d.Fit →
+      e.Fit →
+        0 &lt; d.val →
+          0 &lt; e.val →
+            LeanKernel.Spec.Edge s p q n₁ n₂ d₁ d₂ Bool.true →
+              LeanKernel.Spec.pt m = midpoint ℝ p q →
+                (∀ (x : LeanKernel.P3), pick x = Bool.true ↔ x = m) →
+                  (∀ f ∈ s.surfsOf,
+                      f.sideAt (LeanKernel.V3.at_ p) = 0 →
+                        (first f = Bool.true ↔
+                          ∀ (x : LeanKernel.R3),
+                            f.sideAt (LeanKernel.V3.at_ x) = 0 →
+                              LeanKernel.Spec.dot n₁ x = d₁)) →
+                    s.bevelled pick first (LeanKernel.Solid.Bevel.two d e) =
+                        Except.ok s' →
+                      have a := p + d.val • LeanKernel.Spec.into n₁ n₂;
+                      have b := p + e.val • LeanKernel.Spec.into n₂ n₁;
+                      have N :=
+                        LeanKernel.Spec.cross (b - a) (LeanKernel.Spec.cross n₁ n₂);
+                      have W := LeanKernel.Spec.wedge n₁ n₂ d₁ d₂ Bool.true;
+                      have C :=
+                        {x : LeanKernel.R3 |
+                          x ∈ W ∧
+                            0 &lt;
+                              LeanKernel.Spec.dot N (x - a) *
+                                LeanKernel.Spec.dot N (p - a)};
+                      LeanKernel.Spec.EndsPlain s p (p - q) W Bool.true →
+                        LeanKernel.Spec.EndsPlain s q (q - p) W Bool.true →
+                          LeanKernel.Spec.KeepsTo s p q n₁ n₂ d₁ d₂ Bool.true C →
+                            s'.body ∩ LeanKernel.Spec.slab p q =
+                              s.body \ C ∩ LeanKernel.Spec.slab p q
+</pre><p><strong>Open goal: not proved</strong>: <code>LeanKernel.Spec.drafted</code>. Drafting a face turns it about its line at
+the given level.</p><pre>∀ (s s' : LeanKernel.Solid) (pick : LeanKernel.Surf → Bool) (pull : LeanKernel.P3)
+  (level cos sin : LeanKernel.Surd) (planes : List (LeanKernel.P3 × LeanKernel.Surd)),
+  s.Fit →
+    LeanKernel.V3.Fit pull →
+      level.Fit →
+        cos.Fit →
+          sin.Fit →
+            LeanKernel.Spec.dot (LeanKernel.Spec.pt pull) (LeanKernel.Spec.pt pull) =
+                1 →
+              cos.val ^ 2 + sin.val ^ 2 = 1 →
+                0 &lt; cos.val →
+                  (∀ n ∈ planes,
+                      LeanKernel.Spec.dot (LeanKernel.Spec.pt n.1)
+                          (LeanKernel.Spec.pt pull) =
+                        0) →
+                    s.body =
+                        {x : LeanKernel.R3 |
+                          ∀ n ∈ planes,
+                            LeanKernel.Spec.dot (LeanKernel.Spec.pt n.1) x ≤ n.2.val} →
+                      s.drafted pick pull level cos sin = Except.ok s' →
+                        s'.body =
+                          {x : LeanKernel.R3 |
+                            ∀ n ∈ planes,
+                              have u :=
+                                (√(LeanKernel.Spec.dot (LeanKernel.Spec.pt n.1)
+                                        (LeanKernel.Spec.pt n.1)))⁻¹ •
+                                  LeanKernel.Spec.pt n.1;
+                              have d :=
+                                n.2.val /
+                                  √(LeanKernel.Spec.dot (LeanKernel.Spec.pt n.1)
+                                      (LeanKernel.Spec.pt n.1));
+                              if pick (LeanKernel.Surf.plane n.1 n.2) = Bool.true then
+                                LeanKernel.Spec.dot
+                                    (cos.val • u + sin.val • LeanKernel.Spec.pt pull)
+                                    x ≤
+                                  cos.val * d + sin.val * level.val
+                              else LeanKernel.Spec.dot u x ≤ d}
+</pre><p><strong>Open goal: not proved</strong>: <code>LeanKernel.Spec.grownBlock</code>. A block grown by t is the points at most
+t from it, round at its edges and corners.</p><pre>∀ (lo hi : LeanKernel.P3) (u : LeanKernel.Solid) (t : LeanKernel.Surd),
+  LeanKernel.V3.Fit lo →
+    LeanKernel.V3.Fit hi →
+      t.Fit →
+        0 &lt; t.val →
+          (LeanKernel.Solid.block lo hi).grown t = Except.ok u →
+            u.regular =
+              Metric.cthickening t.val
+                (LeanKernel.Spec.boxOf (LeanKernel.V3.toSpace lo).ofLp
+                  (LeanKernel.V3.toSpace hi).ofLp)
+</pre><p><strong>Open goal: not proved</strong>: <code>LeanKernel.Spec.shellBlock</code>. The shell of a block, with any of its
+faces open, is the block less its hollow, which reaches the open faces.</p><pre>∀ (lo hi : LeanKernel.P3) (low high : Fin 3 → Bool) (u : LeanKernel.Solid)
+  (t : LeanKernel.Surd),
+  LeanKernel.V3.Fit lo →
+    LeanKernel.V3.Fit hi →
+      t.Fit →
+        0 &lt; t.val →
+          (LeanKernel.Solid.block lo hi).shell t
+                (LeanKernel.Spec.blockOpening lo hi low high) =
+              Except.ok u →
+            u.regular =
+              LeanKernel.Spec.reg
+                (LeanKernel.Spec.boxOf (LeanKernel.V3.toSpace lo).ofLp
+                    (LeanKernel.V3.toSpace hi).ofLp \
+                  LeanKernel.Spec.hollowOf (LeanKernel.V3.toSpace lo)
+                    (LeanKernel.V3.toSpace hi) low high t.val)
+</pre><p><strong>Open goal: not proved</strong>: <code>LeanKernel.Spec.hollowedBlock</code>. A block hollowed, with any of its
+faces open, is the same solid as its shell.</p><pre>∀ (lo hi : LeanKernel.P3) (low high : Fin 3 → Bool) (u : LeanKernel.Solid)
+  (t : LeanKernel.Surd),
+  LeanKernel.V3.Fit lo →
+    LeanKernel.V3.Fit hi →
+      t.Fit →
+        0 &lt; t.val →
+          (LeanKernel.Solid.block lo hi).hollowed t
+                (LeanKernel.Spec.blockOpening lo hi low high) =
+              Except.ok u →
+            u.regular =
+              LeanKernel.Spec.reg
+                (LeanKernel.Spec.boxOf (LeanKernel.V3.toSpace lo).ofLp
+                    (LeanKernel.V3.toSpace hi).ofLp \
+                  LeanKernel.Spec.hollowOf (LeanKernel.V3.toSpace lo)
+                    (LeanKernel.V3.toSpace hi) low high t.val)
+</pre><p><strong>Open goal: not proved</strong>: <code>LeanKernel.Spec.wrappedBlock</code>. A wall around a block, with any of its
+faces open, is the points outside the block at most t from it, up to the plane of each open
+face.</p><pre>∀ (lo hi : LeanKernel.P3) (low high : Fin 3 → Bool) (u : LeanKernel.Solid)
+  (t : LeanKernel.Surd),
+  LeanKernel.V3.Fit lo →
+    LeanKernel.V3.Fit hi →
+      t.Fit →
+        0 &lt; t.val →
+          (LeanKernel.Solid.block lo hi).wrapped t
+                (LeanKernel.Spec.blockOpening lo hi low high) =
+              Except.ok u →
+            u.regular =
+              LeanKernel.Spec.reg
+                {x : LeanKernel.Space |
+                  x ∈
+                      Metric.cthickening t.val
+                          (LeanKernel.Spec.boxOf (LeanKernel.V3.toSpace lo).ofLp
+                            (LeanKernel.V3.toSpace hi).ofLp) \
+                        LeanKernel.Spec.boxOf (LeanKernel.V3.toSpace lo).ofLp
+                          (LeanKernel.V3.toSpace hi).ofLp ∧
+                    ∀ (i : Fin 3),
+                      (low i = Bool.true →
+                          (LeanKernel.V3.toSpace lo).ofLp i ≤ x.ofLp i) ∧
+                        (high i = Bool.true →
+                          x.ofLp i ≤ (LeanKernel.V3.toSpace hi).ofLp i)}
+</pre><p><strong>Open goal: not proved</strong>: <code>LeanKernel.Spec.shellConvex</code>. A closed shell of a bounded convex
+solid, made of planes, balls and cylinders, is its points at most t from its outside.</p><pre>∀ (s u : LeanKernel.Solid) (t : LeanKernel.Surd),
+  LeanKernel.Spec.ConvexRecipe s →
+    s.Fit →
+      s.Proper →
+        s.Boxed →
+          Bornology.IsBounded s.points →
+            t.Fit →
+              0 &lt; t.val →
+                (s.shell t fun (x : LeanKernel.Surf) =&gt; Bool.false) = Except.ok u →
+                  u.regular =
+                    LeanKernel.Spec.reg
+                      (s.regular \ LeanKernel.Spec.deep t.val s.regular)
+</pre><p><strong>Open goal: not proved</strong>: <code>LeanKernel.Spec.sharplyFlat</code>. A bounded part with flat faces, offset
+with sharp edges, is the points behind the planes of its faces, each moved by t.</p><pre>∀ (sides : List (LeanKernel.Surf × Bool)) (box : Option LeanKernel.Box)
+  (u : LeanKernel.Solid) (t : LeanKernel.Surd),
+  have s := LeanKernel.Solid.prim sides box;
+  s.Fit →
+    s.Proper →
+      s.Boxed →
+        LeanKernel.Spec.Flat s →
+          Bornology.IsBounded s.points →
+            (interior s.points).Nonempty →
+              t.Fit →
+                LeanKernel.Solid.sharply t (fun (x : LeanKernel.Surf) =&gt; Bool.false) s =
+                    Except.ok u →
+                  u.regular =
+                    LeanKernel.Spec.reg
+                      {x : LeanKernel.Space |
+                        ∀ (n : LeanKernel.Space) (c : ℝ),
+                          LeanKernel.Spec.IsFace s.regular n c →
+                            Inner.inner ℝ n x ≤ c + t.val}
+</pre><p><strong>Open goal: not proved</strong>: <code>LeanKernel.Spec.chamferTakes</code>. A chamfer of a straight convex edge
+that ends square takes away the part of the corner that it should, and nothing else, when the
+result is not marked approximate.</p><pre>∀ (s : LeanKernel.Solid), s.Fit → s.Proper → LeanKernel.Spec.ChamferTakesFor s
+</pre><p><strong>Open goal: not proved</strong>: <code>LeanKernel.Spec.chamferTakesConvex</code>. So does a chamfer of a straight
+convex edge that flat faces end aslant, where the solid is convex in the part that changes.</p><pre>∀ (s t : LeanKernel.Solid) (pick : LeanKernel.P3 → Bool)
+  (first : LeanKernel.Surf → Bool) (d e : LeanKernel.Surd) (m : LeanKernel.P3)
+  (p q u₁ u₂ : LeanKernel.Space),
+  s.Fit →
+    s.Proper →
+      d.Fit →
+        e.Fit →
+          0 &lt; d.val →
+            0 &lt; e.val →
+              LeanKernel.Spec.StraightEdge s m p q u₁ u₂ Bool.true →
+                (∀ (x : LeanKernel.P3), pick x = Bool.true ↔ x = m) →
+                  LeanKernel.Spec.TakesFirst s first
+                      {x : LeanKernel.Space |
+                        ∃ (τ : ℝ) (α : ℝ),
+                          0 ≤ α ∧ x = LeanKernel.Spec.beside p q u₁ u₂ τ α 0}
+                      {x : LeanKernel.Space |
+                        ∃ (τ : ℝ) (β : ℝ),
+                          0 ≤ β ∧ x = LeanKernel.Spec.beside p q u₁ u₂ τ 0 β}
+                      Bool.true →
+                    have C := LeanKernel.Spec.chamferPrism p q u₁ u₂ d.val e.val;
+                    LeanKernel.Spec.Flat s →
+                      Convex ℝ (s.regular ∩ C) →
+                        (∀ x ∈ {p, q},
+                            ∀ᶠ (y : LeanKernel.Space) in nhds x,
+                              y ∈ s.regular → y ∈ LeanKernel.Spec.corner p q u₁ u₂) →
+                          s.bevelled pick first (LeanKernel.Solid.Bevel.two d e) =
+                              Except.ok t →
+                            t.regular = LeanKernel.Spec.reg (s.regular \ C)
+</pre><p><strong>Open goal: not proved</strong>: <code>LeanKernel.Spec.chamferFills</code>. A chamfer of a straight concave edge
+that ends square fills the part of the corner that it should, and nothing else, when the result
+is not marked approximate.</p><pre>∀ (s t : LeanKernel.Solid) (pick : LeanKernel.P3 → Bool)
+  (first : LeanKernel.Surf → Bool) (d e : LeanKernel.Surd) (m : LeanKernel.P3)
+  (p q u₁ u₂ : LeanKernel.Space),
+  s.Fit →
+    s.Proper →
+      d.Fit →
+        e.Fit →
+          0 &lt; d.val →
+            0 &lt; e.val →
+              LeanKernel.Spec.StraightEdge s m p q u₁ u₂ Bool.false →
+                (∀ (x : LeanKernel.P3), pick x = Bool.true ↔ x = m) →
+                  LeanKernel.Spec.TakesFirst s first
+                      {x : LeanKernel.Space |
+                        ∃ (τ : ℝ) (α : ℝ),
+                          0 ≤ α ∧ x = LeanKernel.Spec.beside p q u₁ u₂ τ α 0}
+                      {x : LeanKernel.Space |
+                        ∃ (τ : ℝ) (β : ℝ),
+                          0 ≤ β ∧ x = LeanKernel.Spec.beside p q u₁ u₂ τ 0 β}
+                      Bool.false →
+                    LeanKernel.Spec.EndsSquare s q p u₁ u₂ →
+                      LeanKernel.Spec.EndsSquare s p q u₁ u₂ →
+                        s.bevelled pick first (LeanKernel.Solid.Bevel.two d e) =
+                            Except.ok t →
+                          t.exactness ≠ LeanKernel.Exactness.approximate →
+                            t.regular =
+                              s.regular ∪
+                                closure
+                                  (LeanKernel.Spec.chamferPrism p q u₁ u₂ d.val e.val ∩
+                                    LeanKernel.Spec.slabOf p q)
+</pre><p><strong>Open goal: not proved</strong>: <code>LeanKernel.Spec.chamferRim</code>. A chamfer of a round rim takes away, or
+fills, that part of the corner all round, when the result is not marked approximate.</p><pre>∀ (s t : LeanKernel.Solid) (pick : LeanKernel.P3 → Bool)
+  (first : LeanKernel.Surf → Bool) (d e : LeanKernel.Surd) (m : LeanKernel.P3)
+  (c a : LeanKernel.Space) (ρ : ℝ) (out convex : Bool),
+  s.Fit →
+    s.Proper →
+      d.Fit →
+        e.Fit →
+          0 &lt; d.val →
+            0 &lt; e.val →
+              LeanKernel.Spec.RimEdge s m c a ρ out convex →
+                (∀ (x : LeanKernel.P3), pick x = Bool.true ↔ x = m) →
+                  LeanKernel.Spec.TakesFirst s first
+                      {x : LeanKernel.Space |
+                        x ∈ LeanKernel.Spec.rimCorner c a ρ out ∧
+                          LeanKernel.Spec.heightOver c a x = 0}
+                      {x : LeanKernel.Space |
+                        x ∈ LeanKernel.Spec.rimCorner c a ρ out ∧
+                          LeanKernel.Spec.fromAxis c a x = ρ}
+                      convex →
+                    s.bevelled pick first (LeanKernel.Solid.Bevel.two d e) =
+                        Except.ok t →
+                      t.exactness ≠ LeanKernel.Exactness.approximate →
+                        have C := LeanKernel.Spec.chamferRing c a ρ out d.val e.val;
+                        t.regular =
+                          if convex = Bool.true then LeanKernel.Spec.reg (s.regular \ C)
+                          else s.regular ∪ closure C
+</pre><p><strong>Open goal: not proved</strong>: <code>LeanKernel.Spec.roundTakes</code>. A round of a straight convex edge that
+ends square takes away what a rolling ball does not reach, and nothing else, when the result is
+not marked approximate. The solid ends at the two faces as far as the round goes.</p><pre>∀ (s t : LeanKernel.Solid) (pick : LeanKernel.P3 → Bool) (r : LeanKernel.Surd)
+  (m : LeanKernel.P3) (p q u₁ u₂ : LeanKernel.Space),
+  s.Fit →
+    s.Proper →
+      r.Fit →
+        0 &lt; r.val →
+          LeanKernel.Spec.StraightEdge s m p q u₁ u₂ Bool.true →
+            (∀ (x : LeanKernel.P3), pick x = Bool.true ↔ x = m) →
+              have C := LeanKernel.Spec.cusp r.val (LeanKernel.Spec.corner p q u₁ u₂);
+              interior s.regular ∩ C ⊆ LeanKernel.Spec.slabOf p q →
+                closure C ∩ frontier (LeanKernel.Spec.corner p q u₁ u₂) ∩ s.regular ⊆
+                    frontier s.regular →
+                  s.filleted pick r = Except.ok t →
+                    t.exactness ≠ LeanKernel.Exactness.approximate →
+                      t.regular = LeanKernel.Spec.reg (s.regular \ C)
+</pre><p><strong>Open goal: not proved</strong>: <code>LeanKernel.Spec.roundTakesConvex</code>. So does a round of a straight
+convex edge that flat faces end aslant, where the solid is convex around the part that changes.</p><pre>∀ (s t : LeanKernel.Solid) (pick : LeanKernel.P3 → Bool) (r : LeanKernel.Surd)
+  (m : LeanKernel.P3) (p q u₁ u₂ : LeanKernel.Space),
+  s.Fit →
+    s.Proper →
+      r.Fit →
+        0 &lt; r.val →
+          LeanKernel.Spec.StraightEdge s m p q u₁ u₂ Bool.true →
+            (∀ (x : LeanKernel.P3), pick x = Bool.true ↔ x = m) →
+              have C := LeanKernel.Spec.cusp r.val (LeanKernel.Spec.corner p q u₁ u₂);
+              LeanKernel.Spec.Flat s →
+                Convex ℝ (s.regular ∩ (convexHull ℝ) C) →
+                  closure C ∩ frontier (LeanKernel.Spec.corner p q u₁ u₂) ∩ s.regular ⊆
+                      frontier s.regular →
+                    (∀ x ∈ {p, q},
+                        ∀ᶠ (y : LeanKernel.Space) in nhds x,
+                          y ∈ s.regular → y ∈ LeanKernel.Spec.corner p q u₁ u₂) →
+                      s.filleted pick r = Except.ok t →
+                        t.regular = LeanKernel.Spec.reg (s.regular \ C)
+</pre><p><strong>Open goal: not proved</strong>: <code>LeanKernel.Spec.roundFills</code>. A round of a straight concave edge that
+ends square fills what a rolling ball does not reach, and nothing else, when the result is not
+marked approximate and the two faces are as wide as the round.</p><pre>∀ (s t : LeanKernel.Solid) (pick : LeanKernel.P3 → Bool) (r : LeanKernel.Surd)
+  (m : LeanKernel.P3) (p q u₁ u₂ : LeanKernel.Space),
+  s.Fit →
+    s.Proper →
+      r.Fit →
+        0 &lt; r.val →
+          LeanKernel.Spec.StraightEdge s m p q u₁ u₂ Bool.false →
+            (∀ (x : LeanKernel.P3), pick x = Bool.true ↔ x = m) →
+              LeanKernel.Spec.EndsSquare s q p u₁ u₂ →
+                LeanKernel.Spec.EndsSquare s p q u₁ u₂ →
+                  have C :=
+                    LeanKernel.Spec.cusp r.val (LeanKernel.Spec.corner p q u₁ u₂) ∩
+                      LeanKernel.Spec.slabOf p q;
+                  closure C ∩ frontier (LeanKernel.Spec.corner p q u₁ u₂) ⊆ s.regular →
+                    s.filleted pick r = Except.ok t →
+                      t.exactness ≠ LeanKernel.Exactness.approximate →
+                        t.regular = s.regular ∪ closure C
+</pre><p><strong>Open goal: not proved</strong>: <code>LeanKernel.Spec.roundRim</code>. A round of a round rim takes away, or
+fills, what a rolling ball does not reach, all round, when the result is not marked approximate.</p><pre>∀ (s t : LeanKernel.Solid) (pick : LeanKernel.P3 → Bool) (r : LeanKernel.Surd)
+  (m : LeanKernel.P3) (c a : LeanKernel.Space) (ρ : ℝ) (out convex : Bool),
+  s.Fit →
+    s.Proper →
+      r.Fit →
+        0 &lt; r.val →
+          LeanKernel.Spec.RimEdge s m c a ρ out convex →
+            (∀ (x : LeanKernel.P3), pick x = Bool.true ↔ x = m) →
+              have C :=
+                LeanKernel.Spec.cusp r.val (LeanKernel.Spec.rimCorner c a ρ out);
+              (convex = Bool.false →
+                  closure C ∩ frontier (LeanKernel.Spec.rimCorner c a ρ out) ⊆
+                    s.regular) →
+                s.filleted pick r = Except.ok t →
+                  t.exactness ≠ LeanKernel.Exactness.approximate →
+                    t.regular =
+                      if convex = Bool.true then LeanKernel.Spec.reg (s.regular \ C)
+                      else s.regular ∪ closure C
+</pre></section></section><footer class="ideil-build">IDEiL <span class="ideil-identity"><!--ideil-identity-->0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25)<!--/ideil-identity--></span> · <a href="This-Build/">This build</a> · <a href="https://github.com/eric-vergo/IDEiL-CAD">Source</a> · <a href="https://github.com/eric-vergo/IDEiL-CAD/issues">Issues</a></footer><nav class="prev-next-buttons"><a class="local-button active" href="Workspace-is-R___3/What-the-Marks-of-This-Chapter-Tell/#workspace-marks" rel="prev" title="6.4. What the Marks of This Chapter Tell"><span class="arrow">←</span><span class="where">6.4. What the Marks of This Chapter Tell</span></a><a class="local-button active" href="Non-Lean-Surface/#non-lean-surface" rel="next" title="7. Non-Lean Surface"><span class="where">7. Non-Lean Surface</span><span class="arrow">→</span></a></nav></div></main></div></body></html>

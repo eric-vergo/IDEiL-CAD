@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proved Properties: IdeilProofs.UI.ThemeRecipe</title>
+<link rel="stylesheet" href="../chapter.css"></head><body><main>
+<p class="nav"><a href="../../index.html">The IDEiL Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
+<h1 id="proved-IdeilProofs___UI___ThemeRecipe">Module <code>IdeilProofs.<wbr>UI.<wbr>ThemeRecipe</code></h1>
+<p class="src">source <code>proofs/<wbr>IdeilProofs/<wbr>UI/<wbr>ThemeRecipe.<wbr>lean</code></p>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><strong>The Fix command of the theme designer</strong></p><p>These are properties of <code>Ideil.<wbr>UI.<wbr>ThemeRecipe</code>. The Fix command of the theme designer has two forms:</p>
+<ul><li><code>fixOn</code> fixes one measured pair. This is the Fix of the card and of the Check page.</li><li><code>fixJointOn</code> fixes all measured pairs of one ink together. This is Fix all, and the Fix of a failure judged with more than one surface.</li></ul>
+<p>The two forms never move a pin. When they report that they moved an ink, these are true:</p>
+<ul><li>The new 8-bit color meets the target on each requested surface. This is the rounded color that is written as hex.</li><li>The new color has the hue and chroma of the old ink at the reported lightness. Or it is white or black at the end of the range.</li><li>The only change to the recipe is the override of the ink channel of the slot in the shown mode (<code>setInk</code>). This channel is the foreground, or the background for a reversed cell. The rest of its style is as the spec has it.</li></ul>
+<p>A change of a seed is not proved here. One <code>#guard</code> at the end of the file evaluates one case.</p>
+<p><strong>Main statements</strong></p>
+<ul><li><code>IdeilProofs.<wbr>UI.<wbr>ThemeRecipe.<wbr>setInk_<wbr>rest</code>, <code>setInk_<wbr>override_<wbr>self</code>, <code>setInk_<wbr>override_<wbr>of_<wbr>ne</code>: <code>setInk</code> changes the override of the ink channel of one slot in the shown mode, and nothing else.</li><li><code>IdeilProofs.<wbr>UI.<wbr>ThemeRecipe.<wbr>fixOn_<wbr>pinned</code>, <code>fixJointOn_<wbr>pinned</code>: Fix answers <code>pinned</code> on a pin.</li><li><code>IdeilProofs.<wbr>UI.<wbr>ThemeRecipe.<wbr>fixOn_<wbr>fixed</code>, <code>fixJointOn_<wbr>fixed</code>: what a Fix that moved an ink did.</li><li><code>IdeilProofs.<wbr>UI.<wbr>ThemeRecipe.<wbr>fixOn_<wbr>keeps_<wbr>pins</code>, <code>fixJointOn_<wbr>keeps_<wbr>pins</code>: a Fix that moved an ink did not change the overrides of the pinned slots or the pins.</li></ul></div>
+<section class="thm" id="IdeilProofs___UI___ThemeRecipe___setInk_rest"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>UI.<wbr>ThemeRecipe.<wbr>setInk_<wbr>rest</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.UI.ThemeRecipe.setInk_rest (r : Ideil.UI.ThemeRecipe) (sp : Ideil.UI.ThemeSpec)
+  (sl : Ideil.UI.ThemeSlot) (inkBg : Bool) (x : Ideil.Core.Color.Rgb) :
+  (have __src := Ideil.UI.ThemeRecipe.setInk r sp sl inkBg x;
+    { nameDark := Ideil.UI.ThemeRecipe.nameDark __src,
+      nameLight := Ideil.UI.ThemeRecipe.nameLight __src,
+      radiusPx := Ideil.UI.ThemeRecipe.radiusPx __src, native := Ideil.UI.ThemeRecipe.native __src,
+      mode := Ideil.UI.ThemeRecipe.mode __src, seeds := Ideil.UI.ThemeRecipe.seeds __src,
+      contrast := Ideil.UI.ThemeRecipe.contrast __src, tint := Ideil.UI.ThemeRecipe.tint __src,
+      spread := Ideil.UI.ThemeRecipe.spread __src, overDark := Ideil.UI.ThemeRecipe.overDark r,
+      overLight := Ideil.UI.ThemeRecipe.overLight r, pins := Ideil.UI.ThemeRecipe.pins __src,
+      links := Ideil.UI.ThemeRecipe.links __src, paired := Ideil.UI.ThemeRecipe.paired __src,
+      follow := Ideil.UI.ThemeRecipe.follow __src }) =
+    r</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/ThemeRecipe.lean:149</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><code>setInk</code> changes only the overrides. When the overrides of the two modes are put back, the recipe is the same as at the start. The seeds, controls, names, pins and links do not change.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>UI.<wbr>ThemeRecipe</code>.</p></section>
+<section class="thm" id="IdeilProofs___UI___ThemeRecipe___setInk_override_self"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>UI.<wbr>ThemeRecipe.<wbr>setInk_<wbr>override_<wbr>self</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.UI.ThemeRecipe.setInk_override_self (r : Ideil.UI.ThemeRecipe) (sp : Ideil.UI.ThemeSpec)
+  (sl : Ideil.UI.ThemeSlot) (inkBg : Bool) (x : Ideil.Core.Color.Rgb) :
+  Ideil.UI.ThemeRecipe.override? (Ideil.UI.ThemeRecipe.setInk r sp sl inkBg x)
+      (Ideil.UI.ThemeRecipe.mode r) sl =
+    Option.some (IdeilProofs.UI.ThemeRecipe.inkStyle sp sl inkBg x)</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/ThemeRecipe.lean:156</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>After <code>setInk</code>, the override of slot <code>sl</code> in the shown mode is its style in <code>sp</code>, with the ink channel set to <code>x</code> (<code>inkStyle</code>).</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>UI.<wbr>ThemeRecipe</code>.</p></section>
+<section class="thm" id="IdeilProofs___UI___ThemeRecipe___setInk_override_of_ne"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>UI.<wbr>ThemeRecipe.<wbr>setInk_<wbr>override_<wbr>of_<wbr>ne</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.UI.ThemeRecipe.setInk_override_of_ne (r : Ideil.UI.ThemeRecipe)
+  (sp : Ideil.UI.ThemeSpec) (sl sl&#x27; : Ideil.UI.ThemeSlot) (inkBg : Bool) (x : Ideil.Core.Color.Rgb)
+  (m : Ideil.UI.ThemeRules.ThemeMode) (h : sl&#x27; ≠ sl ∨ m ≠ Ideil.UI.ThemeRecipe.mode r) :
+  Ideil.UI.ThemeRecipe.override? (Ideil.UI.ThemeRecipe.setInk r sp sl inkBg x) m sl&#x27; =
+    Ideil.UI.ThemeRecipe.override? r m sl&#x27;</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/ThemeRecipe.lean:162</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><code>setInk</code> does not change the override of the other slots, or the overrides of the other mode.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>UI.<wbr>ThemeRecipe</code>.</p></section>
+<section class="thm" id="IdeilProofs___UI___ThemeRecipe___fixOn_pinned"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>UI.<wbr>ThemeRecipe.<wbr>fixOn_<wbr>pinned</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.UI.ThemeRecipe.fixOn_pinned (r : Ideil.UI.ThemeRecipe) (sp : Ideil.UI.ThemeSpec)
+  (fg : Ideil.UI.ThemeSlot) (inkBg : Bool) (f b : Ideil.Core.Color.Rgb) (target : Float)
+  (h : Ideil.UI.ThemeRecipe.isPinned r fg = Bool.true) :
+  Ideil.UI.ThemeRecipe.fixOn r sp fg inkBg f b target = Ideil.UI.ThemeRecipe.FixResult.pinned</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/ThemeRecipe.lean:175</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Fix never moves a pinned slot. On a pin, <code>fixOn</code> answers <code>pinned</code>, with no recipe.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>UI.<wbr>ThemeRecipe</code>.</p></section>
+<section class="thm" id="IdeilProofs___UI___ThemeRecipe___fixOn_fixed"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>UI.<wbr>ThemeRecipe.<wbr>fixOn_<wbr>fixed</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.UI.ThemeRecipe.fixOn_fixed (r : Ideil.UI.ThemeRecipe) (sp : Ideil.UI.ThemeSpec)
+  (fg : Ideil.UI.ThemeSlot) (inkBg : Bool) (f b : Ideil.Core.Color.Rgb) (target : Float)
+  (r&#x27; : Ideil.UI.ThemeRecipe) (l : Float) (flipped : Bool)
+  (h :
+    Ideil.UI.ThemeRecipe.fixOn r sp fg inkBg f b target =
+      Ideil.UI.ThemeRecipe.FixResult.fixed r&#x27; l flipped) :
+  ∃ x dir,
+    Ideil.Core.Color.meets dir b target x = Bool.true ∧
+      (x =
+            Ideil.Core.Color.Rgb.ofOkLch
+              { l := l, c := Ideil.Core.Color.OkLch.c (Ideil.Core.Color.Rgb.toOkLch f),
+                h := Ideil.Core.Color.OkLch.h (Ideil.Core.Color.Rgb.toOkLch f) } ∨
+          x = Ideil.Core.Color.Dir.extreme dir) ∧
+        r&#x27; = Ideil.UI.ThemeRecipe.setInk r sp fg inkBg x</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/ThemeRecipe.lean:190</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Let <code>fixOn</code> report that it moved the ink <code>f</code> drawn on the surface <code>b</code> (<code>fixed r&#x27; l flipped</code>). Then there is a new 8-bit color <code>x</code> and a side <code>dir</code> with these properties:</p>
+<ul><li><code>x</code> is on side <code>dir</code> of <code>b</code>, with at least the contrast of the target (the <code>meets</code> test, on the rounded color).</li><li><code>x</code> has the hue and chroma of <code>f</code> at lightness <code>l</code>, or it is the extreme of that side (white or black).</li><li><code>x</code> is the only change. It is the override of the ink channel of slot <code>fg</code> in the shown mode (<code>setInk</code>).</li></ul></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Color</code>, <code>Ideil.<wbr>UI.<wbr>ThemeRecipe</code>.</p></section>
+<section class="thm" id="IdeilProofs___UI___ThemeRecipe___fixOn_keeps_pins"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>UI.<wbr>ThemeRecipe.<wbr>fixOn_<wbr>keeps_<wbr>pins</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.UI.ThemeRecipe.fixOn_keeps_pins (r : Ideil.UI.ThemeRecipe) (sp : Ideil.UI.ThemeSpec)
+  (fg : Ideil.UI.ThemeSlot) (inkBg : Bool) (f b : Ideil.Core.Color.Rgb) (target : Float)
+  (r&#x27; : Ideil.UI.ThemeRecipe) (l : Float) (flipped : Bool)
+  (h :
+    Ideil.UI.ThemeRecipe.fixOn r sp fg inkBg f b target =
+      Ideil.UI.ThemeRecipe.FixResult.fixed r&#x27; l flipped) :
+  Ideil.UI.ThemeRecipe.pins r&#x27; = Ideil.UI.ThemeRecipe.pins r ∧
+    ∀ (p : Ideil.UI.ThemeSlot) (m : Ideil.UI.ThemeRules.ThemeMode),
+      Ideil.UI.ThemeRecipe.isPinned r p = Bool.true →
+        Ideil.UI.ThemeRecipe.override? r&#x27; m p = Ideil.UI.ThemeRecipe.override? r m p</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/ThemeRecipe.lean:229</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>A <code>fixOn</code> that moved an ink does not change the pins. It does not change the overrides of the pinned slots in the two modes.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>UI.<wbr>ThemeRecipe</code>.</p></section>
+<section class="thm" id="IdeilProofs___UI___ThemeRecipe___fixJointOn_pinned"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>UI.<wbr>ThemeRecipe.<wbr>fixJointOn_<wbr>pinned</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.UI.ThemeRecipe.fixJointOn_pinned (r : Ideil.UI.ThemeRecipe) (sp : Ideil.UI.ThemeSpec)
+  (fg : Ideil.UI.ThemeSlot) (inkBg : Bool) (f : Ideil.Core.Color.Rgb)
+  (surfaces : Array (Ideil.Core.Color.Rgb × Float))
+  (h : Ideil.UI.ThemeRecipe.isPinned r fg = Bool.true) :
+  Ideil.UI.ThemeRecipe.fixJointOn r sp fg inkBg f surfaces = Ideil.UI.ThemeRecipe.FixResult.pinned</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/ThemeRecipe.lean:242</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Fix all never moves a pinned slot. On a pin, <code>fixJointOn</code> answers <code>pinned</code>, with no recipe.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>UI.<wbr>ThemeRecipe</code>.</p></section>
+<section class="thm" id="IdeilProofs___UI___ThemeRecipe___fixJointOn_fixed"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>UI.<wbr>ThemeRecipe.<wbr>fixJointOn_<wbr>fixed</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.UI.ThemeRecipe.fixJointOn_fixed (r : Ideil.UI.ThemeRecipe) (sp : Ideil.UI.ThemeSpec)
+  (fg : Ideil.UI.ThemeSlot) (inkBg : Bool) (f : Ideil.Core.Color.Rgb)
+  (surfaces : Array (Ideil.Core.Color.Rgb × Float)) (r&#x27; : Ideil.UI.ThemeRecipe) (l : Float)
+  (flipped : Bool)
+  (h :
+    Ideil.UI.ThemeRecipe.fixJointOn r sp fg inkBg f surfaces =
+      Ideil.UI.ThemeRecipe.FixResult.fixed r&#x27; l flipped) :
+  ∃ x dir,
+    (∀ (bt : Ideil.Core.Color.Rgb × Float),
+        bt ∈ surfaces → Ideil.Core.Color.contrast x (Prod.fst bt) ≥ Prod.snd bt) ∧
+      (x =
+            Ideil.Core.Color.Rgb.ofOkLch
+              { l := l, c := Ideil.Core.Color.OkLch.c (Ideil.Core.Color.Rgb.toOkLch f),
+                h := Ideil.Core.Color.OkLch.h (Ideil.Core.Color.Rgb.toOkLch f) } ∨
+          x = Ideil.Core.Color.Dir.extreme dir) ∧
+        r&#x27; = Ideil.UI.ThemeRecipe.setInk r sp fg inkBg x</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/ThemeRecipe.lean:271</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Let <code>fixJointOn</code> report that it moved the ink <code>f</code> (<code>fixed r&#x27; l flipped</code>). Then there is a new 8-bit color <code>x</code> with these properties:</p>
+<ul><li>On each requested surface, the contrast of <code>x</code> is at least the target of that surface (on the rounded color).</li><li><code>x</code> has the hue and chroma of <code>f</code> at lightness <code>l</code>, or it is white or black.</li><li><code>x</code> is the only change. It is the override of the ink channel of slot <code>fg</code> in the shown mode (<code>setInk</code>).</li></ul></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Color</code>, <code>Ideil.<wbr>UI.<wbr>ThemeRecipe</code>.</p></section>
+<section class="thm" id="IdeilProofs___UI___ThemeRecipe___fixJointOn_keeps_pins"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>UI.<wbr>ThemeRecipe.<wbr>fixJointOn_<wbr>keeps_<wbr>pins</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.UI.ThemeRecipe.fixJointOn_keeps_pins (r : Ideil.UI.ThemeRecipe)
+  (sp : Ideil.UI.ThemeSpec) (fg : Ideil.UI.ThemeSlot) (inkBg : Bool) (f : Ideil.Core.Color.Rgb)
+  (surfaces : Array (Ideil.Core.Color.Rgb × Float)) (r&#x27; : Ideil.UI.ThemeRecipe) (l : Float)
+  (flipped : Bool)
+  (h :
+    Ideil.UI.ThemeRecipe.fixJointOn r sp fg inkBg f surfaces =
+      Ideil.UI.ThemeRecipe.FixResult.fixed r&#x27; l flipped) :
+  Ideil.UI.ThemeRecipe.pins r&#x27; = Ideil.UI.ThemeRecipe.pins r ∧
+    ∀ (p : Ideil.UI.ThemeSlot) (m : Ideil.UI.ThemeRules.ThemeMode),
+      Ideil.UI.ThemeRecipe.isPinned r p = Bool.true →
+        Ideil.UI.ThemeRecipe.override? r&#x27; m p = Ideil.UI.ThemeRecipe.override? r m p</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/ThemeRecipe.lean:319</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>A <code>fixJointOn</code> that moved an ink does not change the pins. It does not change the overrides of the pinned slots in the two modes.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>UI.<wbr>ThemeRecipe</code>.</p></section>
+<p class="nav"><a href="../IdeilProofs-UI-SmoothScroll/index.html">← <code>IdeilProofs.<wbr>UI.<wbr>SmoothScroll</code></a> · <a href="../IdeilProofs-UI-ThemeRules/index.html"><code>IdeilProofs.<wbr>UI.<wbr>ThemeRules</code> →</a></p>
+</main><footer>IDEiL 0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25) (site, tree 4fce7bd7f815571a136889cabc8fec7a584499a2)</footer></body></html>

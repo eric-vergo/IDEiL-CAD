@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proved Properties: IdeilProofs.Edit.Indent</title>
+<link rel="stylesheet" href="../chapter.css"></head><body><main>
+<p class="nav"><a href="../../index.html">The IDEiL Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
+<h1 id="proved-IdeilProofs___Edit___Indent">Module <code>IdeilProofs.<wbr>Edit.<wbr>Indent</code></h1>
+<p class="src">source <code>proofs/<wbr>IdeilProofs/<wbr>Edit/<wbr>Indent.<wbr>lean</code></p>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><strong>Enter and Backspace in the editor</strong></p><p>These are properties of <code>Ideil.<wbr>Edit.<wbr>Indent.<wbr>insertNewline</code> and <code>Ideil.<wbr>Edit.<wbr>Indent.<wbr>backspace</code>. The Enter and Backspace keys of the editor run these functions when nothing is selected (<code>State.<wbr>plainKey</code>):</p>
+<ul><li>Enter splits the line at the cursor. It gives the new line the indentation of the line, with two more columns after a block opener such as <code>by</code> or <code>:=</code>. It drops the spaces that followed the cursor.</li><li>Backspace in the leading spaces deletes back to the previous 2-column stop.</li></ul>
+<p>The two keys keep the invariant of the buffer, and Enter adds exactly one line.</p>
+<p>Enter and then Backspace give back the text when Enter added no indentation and dropped no space. That is, the line has no indentation, the text before the cursor opens no block, and no space follows the cursor. A typed character and then Backspace give back the text when the character is not a space typed in the leading spaces. In the leading spaces, Backspace deletes to the stop. Without these hypotheses, the round trips can fail. The examples at the end of the file evaluate cases where they fail.</p>
+<p>This module does not cover what a key does with a selection. It also does not cover the abbreviation input before the text is typed.</p>
+<p><strong>Main statements</strong></p>
+<ul><li><code>IdeilProofs.<wbr>Edit.<wbr>Indent.<wbr>backspace_<wbr>def</code>: the test of Backspace for &quot;only spaces before the cursor&quot; cuts the line through the hint of the buffer. It is the same as the test on the characters of the line.</li><li><code>IdeilProofs.<wbr>Edit.<wbr>Indent.<wbr>sliceOpensBlock_<wbr>eq</code>, <code>opensBlock_<wbr>def</code>: the block-opener test reads the text in place from its two ends. It is the same as the test on the list of its characters.</li><li><code>IdeilProofs.<wbr>Edit.<wbr>Indent.<wbr>insertNewline_<wbr>def</code>: Enter cuts the line through the hint of the buffer and copies the two parts from its bytes. It is the same as Enter on the characters of the line.</li><li><code>IdeilProofs.<wbr>Edit.<wbr>Indent.<wbr>valid_<wbr>insertNewline</code>, <code>valid_<wbr>backspace</code>: Enter and Backspace keep the buffer valid.</li><li><code>IdeilProofs.<wbr>Edit.<wbr>Indent.<wbr>lineCount_<wbr>insertNewline</code>: Enter adds exactly one line.</li><li><code>IdeilProofs.<wbr>Edit.<wbr>Indent.<wbr>cur_<wbr>insertNewline</code>: after Enter, the cursor is on the new line, at the indentation that Enter gave it.</li><li><code>IdeilProofs.<wbr>Edit.<wbr>Indent.<wbr>insertNewline_<wbr>eq</code>: if there is no indentation to add and no space to drop, then Enter splits the line at the cursor and does nothing else.</li><li><code>IdeilProofs.<wbr>Edit.<wbr>Indent.<wbr>insertNewline_<wbr>backspace</code>: under those hypotheses, Enter and then Backspace give back the lines and the cursor.</li><li><code>IdeilProofs.<wbr>Edit.<wbr>Indent.<wbr>insertChar_<wbr>backspace</code>: a typed character and then Backspace give back the lines and the cursor. The character must not be a space typed in the leading spaces.</li></ul></div>
+<section class="thm" id="IdeilProofs___Edit___Indent___backspace_def"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Edit.<wbr>Indent.<wbr>backspace_<wbr>def</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Edit.Indent.backspace_def (b : Ideil.Core.Buffer) :
+  Ideil.Edit.Indent.backspace b =
+    have p := Ideil.Core.Buffer.cur b;
+    have cs := String.toList (Ideil.Core.Buffer.getLine b (Ideil.Core.Pos.line p));
+    if
+        (Decidable.decide (Ideil.Core.Pos.col p &gt; 0) &amp;&amp;
+            List.all (List.take (Ideil.Core.Pos.col p) cs) fun x =&gt; x == &#x27; &#x27;) =
+          Bool.true then
+      Ideil.Core.Buffer.deleteRange b
+        { line := Ideil.Core.Pos.line p,
+          col := (Ideil.Core.Pos.col p - 1) / Ideil.Edit.Indent.unit * Ideil.Edit.Indent.unit }
+        p
+    else Ideil.Core.Buffer.backspace b</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Edit/Indent.lean:127</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Backspace, written with lists of characters. Its test reads the part of the line before the position found through the hint of the buffer (<code>Text.<wbr>posOfCol</code>). For each hint, this part is the first <code>p.<wbr>col</code> characters of the line (<code>IdeilProofs.<wbr>Core.<wbr>Text.<wbr>posOfCol_<wbr>splits</code>).</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Buffer</code>, <code>Ideil.<wbr>Edit.<wbr>Indent</code>.</p></section>
+<section class="thm" id="IdeilProofs___Edit___Indent___sliceOpensBlock_eq"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Edit.<wbr>Indent.<wbr>sliceOpensBlock_<wbr>eq</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Edit.Indent.sliceOpensBlock_eq (l : String.Slice) :
+  Ideil.Edit.Indent.sliceOpensBlock l =
+    have t :=
+      List.reverse
+        (List.dropWhile (fun x =&gt; Char.isWhitespace x)
+          (List.reverse (String.toList (String.Slice.copy l))));
+    if (List.dropWhile (fun x =&gt; Char.isWhitespace x) t == [&#x27;·&#x27;]) = Bool.true then Bool.true
+    else
+      List.any Ideil.Edit.Indent.openers fun o =&gt;
+        have oc := String.toList o;
+        have n := List.length oc;
+        have isWord :=
+          IdeilProofs.Edit.Indent.sliceOpensBlock_eq.match_1 (fun x =&gt; Bool) (List.head? oc)
+            (fun c =&gt; Char.isAlpha c) fun _ =&gt; Bool.false;
+        Decidable.decide (List.length t ≥ n) &amp;&amp; List.drop (List.length t - n) t == oc &amp;&amp;
+          (!isWord ||
+            IdeilProofs.Edit.Indent.sliceOpensBlock_eq.match_1 (fun x =&gt; Bool)
+              (List.getLast? (List.take (List.length t - n) t))
+              (fun c =&gt; !Ideil.Edit.Indent.identChar c) fun _ =&gt; Bool.true)</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Edit/Indent.lean:144</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The editor runs the block-opener test on a slice (<code>Indent.<wbr>sliceOpensBlock</code>), and reads the slice in place from its two ends. This test is the same as the test on the list of its characters. Drop the trailing whitespace of the text. Then the test is true in two cases:</p>
+<ul><li>the text is exactly <code>·</code> after its leading whitespace is also dropped;</li><li>the text ends with an opener that is not the tail of a longer identifier.</li></ul></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Edit.<wbr>Indent</code>.</p></section>
+<section class="thm" id="IdeilProofs___Edit___Indent___opensBlock_def"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Edit.<wbr>Indent.<wbr>opensBlock_<wbr>def</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Edit.Indent.opensBlock_def (l : String) :
+  Ideil.Edit.Indent.opensBlock l =
+    have t :=
+      List.reverse (List.dropWhile (fun x =&gt; Char.isWhitespace x) (List.reverse (String.toList l)));
+    if (List.dropWhile (fun x =&gt; Char.isWhitespace x) t == [&#x27;·&#x27;]) = Bool.true then Bool.true
+    else
+      List.any Ideil.Edit.Indent.openers fun o =&gt;
+        have oc := String.toList o;
+        have n := List.length oc;
+        have isWord :=
+          IdeilProofs.Edit.Indent.sliceOpensBlock_eq.match_1 (fun x =&gt; Bool) (List.head? oc)
+            (fun c =&gt; Char.isAlpha c) fun _ =&gt; Bool.false;
+        Decidable.decide (List.length t ≥ n) &amp;&amp; List.drop (List.length t - n) t == oc &amp;&amp;
+          (!isWord ||
+            IdeilProofs.Edit.Indent.sliceOpensBlock_eq.match_1 (fun x =&gt; Bool)
+              (List.getLast? (List.take (List.length t - n) t))
+              (fun c =&gt; !Ideil.Edit.Indent.identChar c) fun _ =&gt; Bool.true)</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Edit/Indent.lean:178</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The block-opener test on a string is the test on the list of its characters (<code>sliceOpensBlock_<wbr>eq</code>).</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Edit.<wbr>Indent</code>.</p></section>
+<section class="thm" id="IdeilProofs___Edit___Indent___newlineIndent_def"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Edit.<wbr>Indent.<wbr>newlineIndent_<wbr>def</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Edit.Indent.newlineIndent_def (b : Ideil.Core.Buffer) (p : Ideil.Core.Pos) :
+  Ideil.Edit.Indent.newlineIndent b p =
+    Ideil.Core.Text.leadingSpaces (Ideil.Core.Buffer.getLine b (Ideil.Core.Pos.line p)) +
+      if
+          Ideil.Edit.Indent.opensBlock
+              (String.ofList
+                (List.take (Ideil.Core.Pos.col p)
+                  (String.toList (Ideil.Core.Buffer.getLine b (Ideil.Core.Pos.line p))))) =
+            Bool.true then
+        Ideil.Edit.Indent.unit
+      else 0</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Edit/Indent.lean:200</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The editor calculates the indent of the line that Enter makes through the hint of the buffer (<code>Indent.<wbr>newlineIndent</code>). This indent is the same as the indent calculated on the characters of the line.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Buffer</code>, <code>Ideil.<wbr>Core.<wbr>Text</code>, <code>Ideil.<wbr>Edit.<wbr>Indent</code>.</p></section>
+<section class="thm" id="IdeilProofs___Edit___Indent___insertNewline_def"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Edit.<wbr>Indent.<wbr>insertNewline_<wbr>def</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Edit.Indent.insertNewline_def (b : Ideil.Core.Buffer) :
+  Ideil.Edit.Indent.insertNewline b =
+    have p := Ideil.Core.Buffer.cur b;
+    have line := Ideil.Core.Buffer.getLine b (Ideil.Core.Pos.line p);
+    have cs := String.toList line;
+    have left := List.take (Ideil.Core.Pos.col p) cs;
+    have right := List.dropWhile (fun x =&gt; x == &#x27; &#x27;) (List.drop (Ideil.Core.Pos.col p) cs);
+    have blankLeft := List.all left fun x =&gt; x == &#x27; &#x27;;
+    have n :=
+      if blankLeft = Bool.true then Ideil.Core.Text.leadingSpaces line
+      else
+        Ideil.Core.Text.leadingSpaces line +
+          if Ideil.Edit.Indent.opensBlock (String.ofList left) = Bool.true then
+            Ideil.Edit.Indent.unit
+          else 0;
+    have l := if blankLeft = Bool.true then &quot;&quot; else String.ofList left;
+    have r := Ideil.Core.Text.spaces n ++ String.ofList right;
+    Ideil.Core.Buffer.setCursor
+      {
+        lines :=
+          Array.set!
+            (Array.insertIdxIfInBounds (Ideil.Core.Buffer.lines b) (Ideil.Core.Pos.line p + 1) r)
+            (Ideil.Core.Pos.line p) l,
+        cursor := Ideil.Core.Buffer.cursor b, goalCol := Ideil.Core.Buffer.goalCol b,
+        hint := Ideil.Core.Buffer.hint b }
+      { line := Ideil.Core.Pos.line p + 1, col := n }</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Edit/Indent.lean:218</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The editor runs Enter as <code>Indent.<wbr>insertNewline</code>. This function cuts the line through the hint of the buffer, and reads and copies the parts from its bytes. It is the same as Enter calculated on the characters of the line:</p>
+<ul><li>the part before the cursor;</li><li>the part after the cursor, without its leading spaces;</li><li>the indent of the new line.</li></ul>
+<p>If only spaces are before the cursor, this indent is the indent of the line. If not, it is the indent from <code>newlineIndent</code>.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Buffer</code>, <code>Ideil.<wbr>Core.<wbr>Text</code>, <code>Ideil.<wbr>Edit.<wbr>Indent</code>.</p></section>
+<section class="thm" id="IdeilProofs___Edit___Indent___valid_insertNewline"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Edit.<wbr>Indent.<wbr>valid_<wbr>insertNewline</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Edit.Indent.valid_insertNewline (b : Ideil.Core.Buffer)
+  (h : 1 ≤ Array.size (Ideil.Core.Buffer.lines b)) :
+  IdeilProofs.Core.Buffer.Valid (Ideil.Edit.Indent.insertNewline b)</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Edit/Indent.lean:250</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>In a buffer that has a line, the Enter key of the editor gives a valid buffer. Enter puts the cursor on the new line at its indentation.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Edit.<wbr>Indent</code>.</p></section>
+<section class="thm" id="IdeilProofs___Edit___Indent___lineCount_insertNewline"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Edit.<wbr>Indent.<wbr>lineCount_<wbr>insertNewline</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Edit.Indent.lineCount_insertNewline (b : Ideil.Core.Buffer)
+  (h : 1 ≤ Array.size (Ideil.Core.Buffer.lines b)) :
+  Ideil.Core.Buffer.lineCount (Ideil.Edit.Indent.insertNewline b) =
+    Ideil.Core.Buffer.lineCount b + 1</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Edit/Indent.lean:261</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>In a buffer that has a line, the Enter key of the editor adds exactly one line.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Buffer</code>, <code>Ideil.<wbr>Edit.<wbr>Indent</code>.</p></section>
+<section class="thm" id="IdeilProofs___Edit___Indent___valid_backspace"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Edit.<wbr>Indent.<wbr>valid_<wbr>backspace</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Edit.Indent.valid_backspace (b : Ideil.Core.Buffer)
+  (h : 1 ≤ Array.size (Ideil.Core.Buffer.lines b)) :
+  IdeilProofs.Core.Buffer.Valid (Ideil.Edit.Indent.backspace b)</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Edit/Indent.lean:273</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>In a buffer that has a line, the Backspace key of the editor gives a valid buffer. This is also true when it deletes to a 2-column stop or joins two lines.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Edit.<wbr>Indent</code>.</p></section>
+<section class="thm" id="IdeilProofs___Edit___Indent___cur_insertNewline"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Edit.<wbr>Indent.<wbr>cur_<wbr>insertNewline</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Edit.Indent.cur_insertNewline (b : Ideil.Core.Buffer)
+  (h : 1 ≤ Array.size (Ideil.Core.Buffer.lines b)) :
+  Ideil.Core.Buffer.cur (Ideil.Edit.Indent.insertNewline b) =
+    { line := Ideil.Core.Pos.line (Ideil.Core.Buffer.cur b) + 1,
+      col :=
+        if
+            (List.all
+                (List.take (Ideil.Core.Pos.col (Ideil.Core.Buffer.cur b))
+                  (String.toList
+                    (Ideil.Core.Buffer.getLine b (Ideil.Core.Pos.line (Ideil.Core.Buffer.cur b)))))
+                fun x =&gt; x == &#x27; &#x27;) =
+              Bool.true then
+          Ideil.Core.Text.leadingSpaces
+            (Ideil.Core.Buffer.getLine b (Ideil.Core.Pos.line (Ideil.Core.Buffer.cur b)))
+        else Ideil.Edit.Indent.newlineIndent b (Ideil.Core.Buffer.cur b) }</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Edit/Indent.lean:304</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>In a buffer that has a line, the Enter key of the editor puts the cursor on the new line. The cursor is at the indentation that Enter gave the line. If only spaces are before the cursor, this is the indentation of the line. If not, it is the indentation from <code>newlineIndent</code>. That is the indentation of the line, with two more columns after a block opener.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Buffer</code>, <code>Ideil.<wbr>Core.<wbr>Text</code>, <code>Ideil.<wbr>Edit.<wbr>Indent</code>.</p></section>
+<section class="thm" id="IdeilProofs___Edit___Indent___insertNewline_eq"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Edit.<wbr>Indent.<wbr>insertNewline_<wbr>eq</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Edit.Indent.insertNewline_eq (b : Ideil.Core.Buffer)
+  (h : 1 ≤ Array.size (Ideil.Core.Buffer.lines b))
+  (hind :
+    Ideil.Core.Text.leadingSpaces
+        (Ideil.Core.Buffer.getLine b (Ideil.Core.Pos.line (Ideil.Core.Buffer.cur b))) =
+      0)
+  (hopen :
+    Ideil.Edit.Indent.opensBlock
+        (String.ofList
+          (List.take (Ideil.Core.Pos.col (Ideil.Core.Buffer.cur b))
+            (String.toList
+              (Ideil.Core.Buffer.getLine b (Ideil.Core.Pos.line (Ideil.Core.Buffer.cur b)))))) =
+      Bool.false)
+  (hsp :
+    List.head?
+        (List.drop (Ideil.Core.Pos.col (Ideil.Core.Buffer.cur b))
+          (String.toList
+            (Ideil.Core.Buffer.getLine b (Ideil.Core.Pos.line (Ideil.Core.Buffer.cur b))))) ≠
+      Option.some &#x27; &#x27;) :
+  Ideil.Edit.Indent.insertNewline b =
+    Ideil.Core.Buffer.setCursor
+      {
+        lines :=
+          Array.extract (Ideil.Core.Buffer.lines b) 0
+                (Ideil.Core.Pos.line (Ideil.Core.Buffer.cur b)) ++
+              #[String.ofList
+                  (List.take (Ideil.Core.Pos.col (Ideil.Core.Buffer.cur b))
+                    (String.toList
+                      (Ideil.Core.Buffer.getLine b
+                        (Ideil.Core.Pos.line (Ideil.Core.Buffer.cur b))))),
+                String.ofList
+                  (List.drop (Ideil.Core.Pos.col (Ideil.Core.Buffer.cur b))
+                    (String.toList
+                      (Ideil.Core.Buffer.getLine b
+                        (Ideil.Core.Pos.line (Ideil.Core.Buffer.cur b)))))] ++
+            Array.extract (Ideil.Core.Buffer.lines b)
+              (Ideil.Core.Pos.line (Ideil.Core.Buffer.cur b) + 1),
+        cursor := Ideil.Core.Buffer.cursor b, goalCol := Ideil.Core.Buffer.goalCol b,
+        hint := Ideil.Core.Buffer.hint b }
+      { line := Ideil.Core.Pos.line (Ideil.Core.Buffer.cur b) + 1, col := 0 }</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Edit/Indent.lean:324</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Take a buffer that has a line, with three conditions:</p>
+<ul><li>the line of the cursor has no indentation;</li><li>the text before the cursor opens no block;</li><li>no space follows the cursor.</li></ul>
+<p>Then the Enter key of the editor splits the line at the cursor and does nothing else. The result is the text of the line up to the cursor, and then the rest of the line as a new line below it. The cursor is at the start of that new line.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Buffer</code>, <code>Ideil.<wbr>Core.<wbr>Text</code>, <code>Ideil.<wbr>Edit.<wbr>Indent</code>.</p></section>
+<section class="thm" id="IdeilProofs___Edit___Indent___insertNewline_backspace"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Edit.<wbr>Indent.<wbr>insertNewline_<wbr>backspace</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Edit.Indent.insertNewline_backspace (b : Ideil.Core.Buffer)
+  (h : 1 ≤ Array.size (Ideil.Core.Buffer.lines b))
+  (hind :
+    Ideil.Core.Text.leadingSpaces
+        (Ideil.Core.Buffer.getLine b (Ideil.Core.Pos.line (Ideil.Core.Buffer.cur b))) =
+      0)
+  (hopen :
+    Ideil.Edit.Indent.opensBlock
+        (String.ofList
+          (List.take (Ideil.Core.Pos.col (Ideil.Core.Buffer.cur b))
+            (String.toList
+              (Ideil.Core.Buffer.getLine b (Ideil.Core.Pos.line (Ideil.Core.Buffer.cur b)))))) =
+      Bool.false)
+  (hsp :
+    List.head?
+        (List.drop (Ideil.Core.Pos.col (Ideil.Core.Buffer.cur b))
+          (String.toList
+            (Ideil.Core.Buffer.getLine b (Ideil.Core.Pos.line (Ideil.Core.Buffer.cur b))))) ≠
+      Option.some &#x27; &#x27;) :
+  Ideil.Core.Buffer.lines (Ideil.Edit.Indent.backspace (Ideil.Edit.Indent.insertNewline b)) =
+      Ideil.Core.Buffer.lines b ∧
+    Ideil.Core.Buffer.cur (Ideil.Edit.Indent.backspace (Ideil.Edit.Indent.insertNewline b)) =
+      Ideil.Core.Buffer.cur b</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Edit/Indent.lean:357</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Take a buffer that has a line, with three conditions:</p>
+<ul><li>the line of the cursor has no indentation;</li><li>the text before the cursor opens no block;</li><li>no space follows the cursor.</li></ul>
+<p>Then the Enter key of the editor and then its Backspace key give back the lines and the cursor. Without these hypotheses, this can fail. Backspace then deletes the added indentation, or the join loses the dropped spaces (see the examples below).</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Buffer</code>, <code>Ideil.<wbr>Core.<wbr>Text</code>, <code>Ideil.<wbr>Edit.<wbr>Indent</code>.</p></section>
+<section class="thm" id="IdeilProofs___Edit___Indent___insertChar_backspace"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Edit.<wbr>Indent.<wbr>insertChar_<wbr>backspace</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Edit.Indent.insertChar_backspace (b : Ideil.Core.Buffer) (c : Char)
+  (h : 1 ≤ Array.size (Ideil.Core.Buffer.lines b))
+  (hc :
+    c ≠ &#x27; &#x27; ∨
+      (List.all
+          (List.take (Ideil.Core.Pos.col (Ideil.Core.Buffer.cur b))
+            (String.toList
+              (Ideil.Core.Buffer.getLine b (Ideil.Core.Pos.line (Ideil.Core.Buffer.cur b)))))
+          fun x =&gt; x == &#x27; &#x27;) =
+        Bool.false) :
+  Ideil.Core.Buffer.lines (Ideil.Edit.Indent.backspace (Ideil.Core.Buffer.insertChar b c)) =
+      Ideil.Core.Buffer.lines b ∧
+    Ideil.Core.Buffer.cur (Ideil.Edit.Indent.backspace (Ideil.Core.Buffer.insertChar b c)) =
+      Ideil.Core.Buffer.cur b</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Edit/Indent.lean:374</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>In a buffer that has a line, type a character as the editor does (<code>Buffer.<wbr>insertChar</code>). Then press the Backspace key of the editor. This gives back the lines and the cursor, if one condition is true. The character is not a space, or there is a character other than a space before the cursor. In the other case, Backspace can delete back to the previous 2-column stop.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Buffer</code>, <code>Ideil.<wbr>Edit.<wbr>Indent</code>.</p></section>
+<p class="nav"><a href="../IdeilProofs-Core-Undo/index.html">← <code>IdeilProofs.<wbr>Core.<wbr>Undo</code></a> · <a href="../IdeilProofs-Gui-Atlas/index.html"><code>IdeilProofs.<wbr>Gui.<wbr>Atlas</code> →</a></p>
+</main><footer>IDEiL 0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25) (site, tree 4fce7bd7f815571a136889cabc8fec7a584499a2)</footer></body></html>

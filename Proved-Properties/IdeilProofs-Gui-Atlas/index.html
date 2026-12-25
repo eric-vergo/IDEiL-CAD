@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proved Properties: IdeilProofs.Gui.Atlas</title>
+<link rel="stylesheet" href="../chapter.css"></head><body><main>
+<p class="nav"><a href="../../index.html">The IDEiL Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
+<h1 id="proved-IdeilProofs___Gui___Atlas">Module <code>IdeilProofs.<wbr>Gui.<wbr>Atlas</code></h1>
+<p class="src">source <code>proofs/<wbr>IdeilProofs/<wbr>Gui/<wbr>Atlas.<wbr>lean</code></p>
+<div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><strong>The glyph atlas&#x27;s packer</strong></p><p>These are properties of <code>IdeilGui.<wbr>Atlas.<wbr>Shelf.<wbr>place</code>, the shelf packer that puts each glyph mask on an atlas page. The atlas (<code>IdeilGui.<wbr>Atlas.<wbr>Cache.<wbr>add</code>) places each new glyph with it on the last page, and starts a page with an empty packer (<code>{}</code>), so the rectangles of one page are the results of a run of <code>place</code> from <code>{}</code>. The drawing code reads each glyph from its rectangle.</p>
+<ul><li>Each rectangle that <code>place</code> gives lies inside the page.</li><li>A rectangle that <code>place</code> gives overlaps no rectangle that it gave before on the same page, while <code>Holds</code> (each earlier rectangle is above the current shelf, or on it to the left of the next free column) is true. <code>Holds</code> is true of the empty packer with no rectangles, and <code>place</code> keeps it.</li></ul>
+<p>Thus by induction, the rectangles of a page never overlap, and no glyph writes outside its page or over another glyph.</p>
+<p><strong>Main statements</strong></p>
+<ul><li><code>IdeilProofs.<wbr>Gui.<wbr>Atlas.<wbr>place_<wbr>inside</code>: a placed rectangle lies inside the page.</li><li><code>IdeilProofs.<wbr>Gui.<wbr>Atlas.<wbr>place_<wbr>pairwise</code>: placing keeps <code>Holds</code> and keeps the page&#x27;s rectangles pairwise without overlap.</li></ul></div>
+<section class="thm" id="IdeilProofs___Gui___Atlas___place_inside"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Gui.<wbr>Atlas.<wbr>place_<wbr>inside</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Gui.Atlas.place_inside {s s&#x27; : IdeilGui.Atlas.Shelf} {w h : Nat}
+  {r : IdeilGui.Atlas.Rect} (hp : IdeilGui.Atlas.Shelf.place s w h = Option.some (r, s&#x27;)) :
+  IdeilProofs.Gui.Atlas.Inside r</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Gui/Atlas.lean:75</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>A rectangle that <code>Shelf.<wbr>place</code> gives lies inside the page: <code>s.<wbr>place w h = some (r, s&#x27;) → Inside r</code>.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Quot.<wbr>sound</code>. About: <code>IdeilGui.<wbr>Atlas</code>.</p></section>
+<section class="thm" id="IdeilProofs___Gui___Atlas___place_pairwise"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Gui.<wbr>Atlas.<wbr>place_<wbr>pairwise</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Gui.Atlas.place_pairwise {s s&#x27; : IdeilGui.Atlas.Shelf} {rs : List IdeilGui.Atlas.Rect}
+  {w h : Nat} {r : IdeilGui.Atlas.Rect} (hs : IdeilProofs.Gui.Atlas.Holds s rs)
+  (hd : List.Pairwise (fun a b =&gt; ¬IdeilProofs.Gui.Atlas.Overlaps a b) rs)
+  (hp : IdeilGui.Atlas.Shelf.place s w h = Option.some (r, s&#x27;)) :
+  IdeilProofs.Gui.Atlas.Holds s&#x27; (r :: rs) ∧
+    List.Pairwise (fun a b =&gt; ¬IdeilProofs.Gui.Atlas.Overlaps a b) (r :: rs)</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Gui/Atlas.lean:84</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Placing keeps the packer&#x27;s invariant and the page free of overlaps: when <code>Holds s rs</code> and the rectangles <code>rs</code> pairwise do not overlap, and <code>s.<wbr>place w h = some (r, s&#x27;)</code>, then <code>Holds s&#x27; (r :: rs)</code> and the rectangles <code>r :: rs</code> pairwise do not overlap.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Quot.<wbr>sound</code>. About: <code>IdeilGui.<wbr>Atlas</code>.</p></section>
+<p class="nav"><a href="../IdeilProofs-Edit-Indent/index.html">← <code>IdeilProofs.<wbr>Edit.<wbr>Indent</code></a> · <a href="../IdeilProofs-Gui-Caches/index.html"><code>IdeilProofs.<wbr>Gui.<wbr>Caches</code> →</a></p>
+</main><footer>IDEiL 0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25) (site, tree 4fce7bd7f815571a136889cabc8fec7a584499a2)</footer></body></html>

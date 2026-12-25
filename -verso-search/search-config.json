@@ -1,0 +1,36 @@
+{"searchPagePath": "search/",
+ "priorities": {"semantic": 50, "fullText": 50, "domains": {}},
+ "domains":
+ {"Verso.Genre.Manual.section":
+  {"searchables": {"kind": "sections"},
+   "displayName": "Section",
+   "className": "section-domain"},
+  "Verso.Genre.Manual.example":
+  {"searchables": {"kind": "examples"},
+   "displayName": "Example Definition",
+   "className": "example-def"},
+  "Verso.Genre.Manual.doc.tech":
+  {"searchables": {"kind": "dataField", "field": "term"},
+   "displayName": "Terminology",
+   "className": "tech-term-domain"},
+  "Verso.Genre.Manual.doc.tactic.conv":
+  {"searchables": {"kind": "dataField", "field": "userName"},
+   "displayName": "Conv Tactic",
+   "className": "conv-tactic-domain"},
+  "Verso.Genre.Manual.doc.tactic":
+  {"searchables": {"kind": "dataField", "field": "userName"},
+   "displayName": "Tactic",
+   "className": "tactic-domain"},
+  "Verso.Genre.Manual.doc.suggestion":
+  {"searchables": {"kind": "suggestions"},
+   "displayName": "Suggestion",
+   "className": "suggestion-domain"},
+  "Verso.Genre.Manual.doc.option":
+  {"searchables": {"kind": "names"},
+   "displayName": "Compiler Option",
+   "className": "doc-option-domain"},
+  "Verso.Genre.Manual.doc":
+  {"searchables": {"kind": "names"},
+   "displayName": "Documentation",
+   "className": "doc-domain"}},
+ "customDomains": false}

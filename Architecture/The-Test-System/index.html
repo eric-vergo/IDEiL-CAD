@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html><head><base href="./../../"/><meta charset="utf-8"/><meta name="viewport" content="height=device-height, width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1"/><title>The Test System</title><script src="toc-resize-preload.js"></script><script src="theme-preload.js"></script><link rel="stylesheet" href="book.css"/><link rel="stylesheet" href="verso-vars.css"/><script defer="defer" src="-verso-search/elasticlunr.min.js"></script><script defer="defer" src="-verso-search/fuzzysort.min.js"></script><script defer="defer" src="-verso-search/search-index.js"></script><script type="module" src="-verso-search/search-init.js"></script><link rel="stylesheet" href="-verso-search/search-box.css"/><link rel="stylesheet" href="-verso-search/search-page.css"/><link rel="stylesheet" href="-verso-search/search-highlight.css"/><link rel="stylesheet" href="-verso-search/domain-display.css"/><script src="-verso-search/search-highlight.js" defer="defer"></script><script src="toc-resize.js" defer="defer"></script><script src="theme-toggle.js" defer="defer"></script><script src="-verso-data/katex/katex.js" defer="defer"></script><script src="-verso-data/katex/math.js" defer="defer"></script><script src="-verso-data/ideil-book-links.js"></script><script src="-verso-data/ideil-source-links.js"></script><script src="-verso-data/popper.min.js"></script><script src="-verso-data/verso-highlighted-code.js"></script><script src="-verso-data/tippy.umd.min.js"></script><link rel="stylesheet" href="-verso-data/pilean-figure.css"/><link rel="stylesheet" href="-verso-data/pilean-inline.css"/><link rel="stylesheet" href="-verso-data/pilean-motion.css"/><link rel="stylesheet" href="-verso-data/pilean-page.css"/><link rel="stylesheet" href="-verso-data/tippy-border.css"/><link rel="stylesheet" href="-verso-data/tippy.css"/><link rel="stylesheet" href="-verso-data/verso-docstring.css"/><link rel="stylesheet" href="-verso-data/verso-highlighted-code.css"/><link rel="stylesheet" href="-verso-data/verso-table.css"/><link rel="stylesheet" href="-verso-data/katex/katex.css"/><meta name="ideil-source-url" content="https://github.com/eric-vergo/IDEiL-CAD/blob/bb67b19ae948637a3767de036c1f845e4d3e7b30"/><link rel="stylesheet" href="-verso-data/ideil-manual.css"/></head><body><header><div class="header-logo-wrapper"><a href id="logo"><img src="-verso-data/ideil-logo.png"/></a></div><div class="header-title-wrapper"><a href class="header-title"><h1>IDEiL</h1></a></div></header><input type="checkbox" id="toggle-toc" aria-label="Table of contents" aria-controls="toc"/><label for="toggle-toc" id="toggle-toc-click"><span class="line line1"></span><span class="line line2"></span><span class="line line3"></span></label><div class="with-toc"><div class="toc-backdrop"></div><nav id="toc"><div class="first"><a href class="toc-title"><h1>IDEiL</h1></a><div class="split-tocs"><div class="split-toc book"><div class="title"><label for="--verso-manual-toc-----bookRoot" class="toggle-split-toc"><input type="checkbox" class="toggle-split-toc" id="--verso-manual-toc-----bookRoot" aria-labelledby="--verso-manual-title-----bookRoot"/></label><span id="--verso-manual-title-----bookRoot" class>Table of Contents</span></div><table><tr class="numbered"><td class="num">1.</td><td><a href="User-Guide/#user-guide">User Guide</a></td></tr><tr class="current numbered"><td class="num">2.</td><td><a href="Architecture/#architecture">Architecture</a></td></tr><tr class="numbered"><td class="num">3.</td><td><a href="API-Reference/#api-reference">API Reference</a></td></tr><tr class="numbered"><td class="num">4.</td><td><a href="Proved-Properties/#proved-properties">Proved Properties</a></td></tr><tr class="numbered"><td class="num">5.</td><td><a href="Figures-of-Proved-Statements/#proved-pictures">Figures of Proved Statements</a></td></tr><tr class="numbered"><td class="num">6.</td><td><a href="Workspace-is-R___3/#workspace-is-real-space">Workspace is R^3</a></td></tr><tr class="numbered"><td class="num">7.</td><td><a href="Non-Lean-Surface/#non-lean-surface">Non-Lean Surface</a></td></tr><tr class="unnumbered"><td class="num"></td><td><a href="Figures/#The-IDEiL-Manual--Figures">Figures</a></td></tr><tr class="numbered"><td class="num">8.</td><td><a href="This-Build/#this-build">This Build</a></td></tr><tr class="numbered"><td class="num">9.</td><td><a href="Licences/#licences">Licenses</a></td></tr></table></div><div class="split-toc"><div class="title"><label for="--verso-manual-toc-architecture" class="toggle-split-toc"><input type="checkbox" class="toggle-split-toc" id="--verso-manual-toc-architecture" aria-labelledby="--verso-manual-title-architecture" checked="checked"/></label><span class="number">2.</span> <span id="--verso-manual-title-architecture" class><a href="Architecture/#architecture">Architecture</a></span></div><table><tr class="numbered"><td class="num">2.1.</td><td><a href="Architecture/The-Overall-Picture/#arch-overview">The Overall Picture</a></td></tr><tr class="numbered"><td class="num">2.2.</td><td><a href="Architecture/The-Text-Core/#arch-core">The Text Core</a></td></tr><tr class="numbered"><td class="num">2.3.</td><td><a href="Architecture/Regular-Expressions/#arch-regex">Regular Expressions</a></td></tr><tr class="numbered"><td class="num">2.4.</td><td><a href="Architecture/Editing-Operations/#arch-edit">Editing Operations</a></td></tr><tr class="numbered"><td class="num">2.5.</td><td><a href="Architecture/Languages-and-Lexers/#arch-lang">Languages and Lexers</a></td></tr><tr class="numbered"><td class="num">2.6.</td><td><a href="Architecture/The-Terminal-Layer/#arch-term">The Terminal Layer</a></td></tr><tr class="numbered"><td class="num">2.7.</td><td><a href="Architecture/The-Runtime-Layer/#arch-rt">The Runtime Layer</a></td></tr><tr class="numbered"><td class="num">2.8.</td><td><a href="Architecture/The-Engines/#arch-engine">The Engines</a></td></tr><tr class="numbered"><td class="num">2.9.</td><td><a href="Architecture/Kernel-Checks/#arch-kernel">Kernel Checks</a></td></tr><tr class="numbered"><td class="num">2.10.</td><td><a href="Architecture/Project-Services/#arch-project">Project Services</a></td></tr><tr class="numbered"><td class="num">2.11.</td><td><a href="Architecture/Blueprints-and-Sites/#arch-sites">Blueprints and Sites</a></td></tr><tr class="numbered"><td class="num">2.12.</td><td><a href="Architecture/The-User-Interface/#arch-ui">The User Interface</a></td></tr><tr class="numbered"><td class="num">2.13.</td><td><a href="Architecture/State-and-Events/#arch-ui-state">State and Events</a></td></tr><tr class="numbered"><td class="num">2.14.</td><td><a href="Architecture/The-Reducer-and-Commands/#arch-ui-reducer">The Reducer and Commands</a></td></tr><tr class="numbered"><td class="num">2.15.</td><td><a href="Architecture/Editing-and-Navigation/#arch-ui-editing">Editing and Navigation</a></td></tr><tr class="numbered"><td class="num">2.16.</td><td><a href="Architecture/Around-the-Editor/#arch-ui-workspace">Around the Editor</a></td></tr><tr class="numbered"><td class="num">2.17.</td><td><a href="Architecture/Layout-and-Cell-Views/#arch-ui-views">Layout and Cell Views</a></td></tr><tr class="numbered"><td class="num">2.18.</td><td><a href="Architecture/Pixel-Chrome-and-Hit-Testing/#arch-ui-chrome">Pixel Chrome and Hit Testing</a></td></tr><tr class="numbered"><td class="num">2.19.</td><td><a href="Architecture/Themes/#arch-ui-themes">Themes</a></td></tr><tr class="numbered"><td class="num">2.20.</td><td><a href="Architecture/Math-Preview/#arch-ui-math">Math Preview</a></td></tr><tr class="numbered"><td class="num">2.21.</td><td><a href="Architecture/The-Shell-Loop-and-the-Engine-Bridge/#arch-ui-shell">The Shell Loop and the Engine Bridge</a></td></tr><tr class="numbered"><td class="num">2.22.</td><td><a href="Architecture/The-GUI-Shell/#arch-gui">The GUI Shell</a></td></tr><tr class="numbered"><td class="num">2.23.</td><td><a href="Architecture/GUI-Rendering-and-Input/#arch-gui-render">GUI Rendering and Input</a></td></tr><tr class="numbered"><td class="num">2.24.</td><td><a href="Architecture/Web-Tabs-and-Native-Integration/#arch-gui-native">Web Tabs and Native Integration</a></td></tr><tr class="numbered"><td class="num">2.25.</td><td><a href="Architecture/Testing-the-GUI/#arch-gui-testing">Testing the GUI</a></td></tr><tr class="numbered"><td class="num">2.26.</td><td><a href="Architecture/CAD-Inside-IDEiL/#arch-cad">CAD Inside IDEiL</a></td></tr><tr class="current numbered"><td class="num">2.27.</td><td><a href="Architecture/The-Test-System/#arch-testing">The Test System</a></td></tr><tr class="numbered"><td class="num">2.28.</td><td><a href="Architecture/The-Manual-and-Its-Checks/#arch-docs">The Manual and Its Checks</a></td></tr></table></div><div class="split-toc"><div class="title"><label for="--verso-manual-toc-arch-testing" class="toggle-split-toc"><input type="checkbox" class="toggle-split-toc" id="--verso-manual-toc-arch-testing" aria-labelledby="--verso-manual-title-arch-testing" checked="checked"/></label><span class="number">2.27.</span> <span id="--verso-manual-title-arch-testing" class="current"><a href="Architecture/The-Test-System/#arch-testing">The Test System</a></span></div><table><tr class="numbered"><td class="num">2.27.1.</td><td><a href="Architecture/The-Test-System/#arch-testing-layers">The Test Layers</a></td></tr><tr class="numbered"><td class="num">2.27.2.</td><td><a href="Architecture/The-Test-System/#arch-testing-scenarios">Scenarios</a></td></tr><tr class="numbered"><td class="num">2.27.3.</td><td><a href="Architecture/The-Test-System/#arch-testing-gui">Scripted GUI Runs</a></td></tr><tr class="numbered"><td class="num">2.27.4.</td><td><a href="Architecture/The-Test-System/#arch-testing-features">The Feature Registry</a></td></tr><tr class="numbered"><td class="num">2.27.5.</td><td><a href="Architecture/The-Test-System/#arch-testing-fuzz">Fuzzing</a></td></tr><tr class="numbered"><td class="num">2.27.6.</td><td><a href="Architecture/The-Test-System/#arch-testing-gates">Gates</a></td></tr><tr class="numbered"><td class="num">2.27.7.</td><td><a href="Architecture/The-Test-System/#arch-testing-gate-run">How the Gate Runs the Suites</a></td></tr><tr class="numbered"><td class="num">2.27.8.</td><td><a href="Architecture/The-Test-System/#arch-testing-modules">Modules</a></td></tr></table></div></div></div><div class="last"><ul id="meta-links"><li><a href="https://github.com/eric-vergo/IDEiL-CAD/blob/bb67b19ae948637a3767de036c1f845e4d3e7b30">Source Code</a></li></ul><div class="theme-toggle" role="radiogroup" aria-label="Color theme" data-verso-theme-toggle hidden="hidden"><button type="button" role="radio" aria-checked="false" data-theme-choice="light" title="Light theme">☀ Light</button><button type="button" role="radio" aria-checked="false" data-theme-choice="dark" title="Dark theme">☾ Dark</button><button type="button" role="radio" aria-checked="false" data-theme-choice="auto" title="Follow the system's color scheme">Auto</button></div></div></nav><div class="toc-resize-handle"></div><main><div class="content-wrapper"><nav class="prev-next-buttons"><a class="local-button active" href="Architecture/CAD-Inside-IDEiL/#arch-cad" rel="prev" title="2.26. CAD Inside IDEiL"><span class="arrow">←</span><span class="where">2.26. CAD Inside IDEiL</span></a><a class="local-button active" href="Architecture/The-Manual-and-Its-Checks/#arch-docs" rel="next" title="2.28. The Manual and Its Checks"><span class="where">2.28. The Manual and Its Checks</span><span class="arrow">→</span></a></nav><section><h1 id="arch-testing">2.27. The Test System<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=arch-testing&amp;canonical=1" title="Permalink">🔗</a></span></h1><p>IDEiL is tested in layers, from pure functions to the real app driven by a script. Its repository
+must pass a small number of <strong>gates</strong>. A gate is a check that fails the build of a release when a rule
+is broken. It is not a document that asks people to obey the rule.</p><p><code>scripts/qa.sh</code> runs all the gates that need no display (about eight minutes). The GUI suites
+run their windows as background instances. Only the few checks that need the visible screen or real
+input take a lock.</p><p>The layers follow from the architecture. The editor is a pure reducer
+(<a href="Architecture/The-Overall-Picture/#arch-overview-reducer">The Pure Reducer</a>). Thus most of its behavior can be tested without a
+terminal or a window: the test gives it events, and compares states and frames. Only what is outside
+the reducer needs the slower layers: the shells, the operating system, the processes of the engines
+and the pixels.</p><section><h2 id="arch-testing-layers">2.27.1. The Test Layers<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=arch-testing-layers&amp;canonical=1" title="Permalink">🔗</a></span></h2><p>The test programs below start nothing without a selection. The option <code>--all</code> runs all their checks,
+and <code>--help</code> gives the list of the options. A program refuses an option that it does not know.</p><dl><dt>Unit — <code>ideil-test</code> (<a class="ideil-src-app" href="ideil:source/LeanTests/Unit.lean:1:1" title="Open the source in IDEiL (read-only)"><code>LeanTests/Unit.lean</code></a><span class="ideil-src-text" data-path="LeanTests/Unit.lean" data-line="1"><code>LeanTests/Unit.lean</code></span>)</dt><dd><p>The unit layer tests these parts:</p><ul><li><p>the core, the lexers and the terminal layer</p></li><li><p>the pty calls of the runtime</p></li><li><p>the pure parts of the project services</p></li><li><p>the reducer driven by keys: open, type, save, undo, find, the file tree, git and the diff</p></li><li><p>the terminal emulator against its fixtures.</p></li></ul></dd><dt>Stub — <code>ideil-gui-test</code> (<a class="ideil-src-app" href="ideil:source/LeanTests/Gui.lean:1:1" title="Open the source in IDEiL (read-only)"><code>LeanTests/Gui.lean</code></a><span class="ideil-src-text" data-path="LeanTests/Gui.lean" data-line="1"><code>LeanTests/Gui.lean</code></span> and the modules that it runs)</dt><dd><p>The GUI shell's own loop on a <strong>stub backend</strong> (<a href="API-Reference/Gui/IdeilGui___Stub/#api-IdeilGui___Stub"><code>IdeilGui.Stub</code></a>). The stub records what is
+drawn, and lets the test inject input. Each area has its own test module. The areas include the
+menus, mouse handling, dialogs, the pixel chrome and the web tabs. They also include math
+rendering, the find bar, sessions and themes.</p><p>The stub runs the same code as the real app. The step language of the scripted GUI (below) also
+runs on it. Thus a script can be checked without a window.</p></dd><dt>Engine — <code>ideil-engine-test</code>, <code>tests/engine/run.sh</code></dt><dd><p>The pure helpers of the engines that need <code>Lean.*</code>. Then the three engines against fixture files
+with expected outputs, and the supervised engine directly against the embedded engine. Also the
+watchdog, through <code>ideil-engine --watch</code> (<a href="Architecture/The-Engines/#arch-engine-tests">The Engines</a>).</p></dd><dt>Runtime, interpreter, kernel — <code>ideil-rt-test</code>, <code>ideil-interp-test</code>, <code>tests/kernel/run.sh</code></dt><dd><ul><li><p>file and process calls against the real system</p></li><li><p>the IR interpreter against Lean's own evaluator, on a corpus of fifty programs</p></li><li><p>the second checker, con-leche, and the rule that judges its answers
+(<a href="Architecture/Kernel-Checks/#arch-kernel-tests">Kernel Checks</a>).</p></li></ul></dd><dt>Fuzz — <code>ideil-fuzz</code> (<a class="ideil-src-app" href="ideil:source/LeanTests/FuzzMain.lean:1:1" title="Open the source in IDEiL (read-only)"><code>LeanTests/FuzzMain.lean</code></a><span class="ideil-src-text" data-path="LeanTests/FuzzMain.lean" data-line="1"><code>LeanTests/FuzzMain.lean</code></span>, <code>LeanTests/Fuzz/</code>)</dt><dd><p>Random inputs for each parser and pure helper that reads text that IDEiL did not write. Each
+result is checked against an oracle. Failing inputs are shrunk, and kept as regression cases
+(<a href="Architecture/The-Test-System/#arch-testing-fuzz">Fuzzing</a>).</p></dd><dt>Pty — <code>python3 -m unittest discover -s tests/pty</code></dt><dd><p>The real terminal editor <code>ideil</code>, run in a pseudo-terminal and read through the <code>pyte</code> terminal
+model. This layer has 144 <strong>scenarios</strong> in <code>tests/scenarios/</code>. It also has Python test modules
+for the flows that need more:</p><ul><li><p>projects and builds</p></li><li><p>blueprints</p></li><li><p>crashes and recovery</p></li><li><p>the engines in the editor</p></li><li><p>a Mathlib project, when <code>IDEIL_MATHLIB_DIR</code> is set</p></li><li><p>a stress run.</p></li></ul></dd><dt>Scripted GUI — <code>scripts/gui-smoke.sh</code>, <code>scripts/gui-regress.sh</code></dt><dd><p>The real macOS app under a step script, with screenshots, assertions on the state of the app,
+pixel checks and golden images.</p></dd></dl><p>Each test executable turns off the settings files of the user before it runs. Each settings module
+has a <code>disabled</code> flag for this. The pty suite and the GUI scripts set the corresponding <code>IDEIL_*</code>
+variables to <code>off</code>. Thus no test can read or change the configuration of a user.</p></section><section><h2 id="arch-testing-scenarios">2.27.2. Scenarios<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=arch-testing-scenarios&amp;canonical=1" title="Permalink">🔗</a></span></h2><p>A scenario is a text file of steps. The steps run against the terminal editor in a pseudo-terminal
+of a given size. A step can do one of these actions:</p><ul><li><p>open a file</p></li><li><p>type, or press keys</p></li><li><p>wait for text</p></li><li><p>check a screen row against a regular expression</p></li><li><p>check the contents of a file on disk</p></li><li><p>take a screenshot</p></li><li><p>wait for the exit code.</p></li></ul><pre>open $TMP/new.lean
+expect_row -1 ^IDEiL  .*new\.lean  Ln 1, Col 1
+type theorem t : 1 = 1 := rfl&lt;Enter&gt;-- ∀ x, x = x
+expect Ln 2, Col 14
+key C-s
+expect Saved
+assert_file $TMP/new.lean theorem t : 1 = 1 := rfl\n-- ∀ x, x = x\n
+key C-q
+wait_exit 0
+</pre><p>The runner (<code>tests/pty/harness_py.py</code>) gives each scenario its own temporary directory, a time
+limit and the isolation variables. Scenarios are the preferred regression tests for a reported bug.
+The steps of the bug become a file, and the file stays.</p><p>For an interactive investigation, <code>tests/harness/</code> drives the same binary from the command
+line. It has these parts:</p><ul><li><p>a daemon that runs the app under a pty</p></li><li><p>an <code>xterm.js</code> oracle for the text, cursor and attributes</p></li><li><p>a headless browser for PNG screenshots of the terminal.</p></li></ul><p>Thus a person or a script can examine the terminal editor step by step, and turn what they find into
+a scenario.</p></section><section><h2 id="arch-testing-gui">2.27.3. Scripted GUI Runs<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=arch-testing-gui&amp;canonical=1" title="Permalink">🔗</a></span></h2><p>The macOS app reads a step script from <a href="User-Guide/Environment-Variables/#environment"><code>IDEIL_GUI_SCRIPT</code></a> (<a href="API-Reference/Gui/IdeilGui___Script/#api-IdeilGui___Script"><code>IdeilGui.Script</code></a>). The steps
+include these:</p><ul><li><p><code>wait</code>, <code>key</code> and <code>type</code></p></li><li><p><code>mouse press|release|drag|wheel</code> at a cell or <strong>at a named target</strong></p></li><li><p><code>move</code>, <code>menu &lt;Menu&gt; &lt;Item&gt;</code>, <code>resize</code>, <code>shot &lt;png&gt;</code> and <code>quit</code></p></li><li><p>two assertion steps, <code>expect</code> and <code>probe</code>.</p></li></ul><p>The assertion steps read the state and the composed screen of the last frame
+(<a href="API-Reference/Gui/IdeilGui___Probe/#api-IdeilGui___Probe"><code>IdeilGui.Probe</code></a>). Examples are the active tab, the cursor, the overlay, the panel, the
+messages and the web tabs. The steps wait until a condition holds, or fail the run.</p><p>The events of the script are injected into the real event loop at frame boundaries. Real input still
+flows. A pointer step can aim at a point near a target: <code>mouse &lt;kind&gt; @&lt;name&gt; by &lt;dx&gt; &lt;dy&gt;</code> and
+<code>move @&lt;name&gt; by &lt;dx&gt; &lt;dy&gt;</code>. The offset is in points from the center of the target.</p><p>Some of the targets and probe keys are these:</p><ul><li><p>the target <code>pick.close:&lt;k&gt;</code>: the <code>×</code> of a quick-pick row</p></li><li><p>the target <code>gutter.mark:&lt;line&gt;</code>: the diagnostic mark of a shown line, 1-based</p></li><li><p>the probe key <code>image</code> (<code>fit</code>, <code>300%</code>)</p></li><li><p>the probe key <code>scroll</code>: the first shown line of the focused editor, 1-based</p></li><li><p>the probe key <code>cell</code>: the cell of the editor font in hundredths of a point</p></li><li><p>the probe key <code>masks</code> (<code>masks N bytes B evicted E refused R within caps</code>): the formula mask store.</p></li></ul><p>The step <code>masks &lt;n&gt; &lt;w&gt; &lt;h&gt;</code> stores masks of that size. The step <code>web &lt;id&gt; flood &lt;n&gt; &lt;link&gt;</code> is for
+the test build only (<code>ideil_gui_webview_flood</code> in <a class="ideil-src-app" href="ideil:source/c/ideil_gui_testhooks.c:1:1" title="Open the source in IDEiL (read-only)"><code>c/ideil_gui_testhooks.c</code></a><span class="ideil-src-text" data-path="c/ideil_gui_testhooks.c" data-line="1"><code>c/ideil_gui_testhooks.c</code></span>, with a stand-in
+in <a class="ideil-src-app" href="ideil:source/c/ideil_gui_nohooks.c:1:1" title="Open the source in IDEiL (read-only)"><code>c/ideil_gui_nohooks.c</code></a><span class="ideil-src-text" data-path="c/ideil_gui_nohooks.c" data-line="1"><code>c/ideil_gui_nohooks.c</code></span>). In one native call, it queues <code>n</code> lines that a page can cause in
+bulk. Then it queues a press in the page and a jump to <code>link</code>, with which the flow of the web gate
+ends. A <code>quit</code> step repeats its Ctrl-Q confirmation every 30 frames, at most ten times. When the
+app exits with code 0 before all <code>expect</code> steps run, <code>scripts/gui-drive.sh</code> fails the run
+with exit code 4. It also names each <code>expect</code> step that did not run. All flow runners use it. The
+runner writes the log of the app (<code>gui.log</code>) into the folder <code>&lt;work&gt;.run</code> next to the work folder,
+and counts the <code>expect</code> steps that ran there. The work folder is the workspace of the app. Thus the
+Explorer, Go to File and the search do not show the files of the runner, and a replace cannot change
+them. A flow can end when the app exits, if its last step is <code>quit</code> and each <code>expect</code> step ran.</p><pre>resize 140 40
+wait 1500
+mouse press @text:bar_:=_1 left 2
+mouse release @text:bar_:=_1
+menu Edit Find
+expect find ~ /5 case=smart word=false regex=false
+mouse click @find.word
+expect find ~ /4 case=smart word=true regex=false
+shot find_bar_word.png
+</pre><p><strong>Named targets</strong> make such scripts robust. Each clickable part of the pixel chrome registers a name
+with its rectangle: a tab, a button, a toggle, a line of text. A step can say <code>@find.word</code> instead
+of a pixel position. Thus a change of layout does not break the script, but a target that is gone
+does.</p><p>Each user-visible feature gets a <strong>mouse-only</strong> script. Such a script has only <code>wait</code>, <code>move</code>,
+<code>mouse</code>, <code>menu</code>, <code>resize</code>, <code>shot</code>, <code>quit</code> and assertions. Thus each feature can be reached without a
+keyboard shortcut. The named targets are part of the hit testing of the user interface, and are
+documented with it (<a href="Architecture/Pixel-Chrome-and-Hit-Testing/#arch-ui-chrome-targets">Named Targets</a>).</p><p><code>scripts/gui-smoke.sh</code> runs a smoke script and the scripts for each feature.
+<code>scripts/gui-regress.sh</code> runs regression scripts with pixel checks on their shots. It also
+runs the <strong>golden-image</strong> comparison (<code>tests/gui/golden.sh</code>). This comparison takes the stable
+states of the chrome at a fixed size and theme:</p><ul><li><p>the empty window</p></li><li><p>a project</p></li><li><p>split tabs</p></li><li><p>the problems panel</p></li><li><p>the palette</p></li><li><p>a tab menu</p></li><li><p>the find bar</p></li><li><p>the rendered math.</p></li></ul><p>It compares them with <code>tests/gui/golden/*.png</code>, to a small tolerance for each channel. The blinking
+cursor and the status card, which depends on timing, are masked. A run with a different editor
+font on the same cell grid must fail
+(<code>GOLDEN_ENV=IDEIL_GUI_FONT=/System/Library/Fonts/SFNSMono.ttf</code>). This shows that the comparison
+is sharp enough.
+An update of the goldens needs an explicit flag, and the new images are reviewed before they are
+committed.</p><p>One more golden pins the hit testing of the GUI without pixels. For a matrix of chrome states, the
+stub suite probes a grid of window points. It digests what a press, a drag and a hover do at each
+point, with the named targets and the composed frame. Then it compares the digests with
+<code>tests/digests/hit-digests.txt</code>. A refactor of the hit path or the painters must leave every
+digest unchanged. A change that must change them says so, and generates the file again.</p><p>Real input, such as clicks from another app and physical window drags, is checked by hand or with
+<code>scripts/mac-drive.sh</code>. This script posts events only to a process that it started, and only
+keys from an allow-list. Before it posts, it checks that the window is frontmost and that the
+pointer is in it.</p><p>Scripted runs are background instances. These are never active and never on a screen, so many of
+them run at the same time. Only what activates an app, posts real input or needs the frontmost
+window takes the GUI lock (<code>/tmp/ideil-gui.lock</code>). Thus two such runs never compete for the screen
+(<a href="Architecture/Testing-the-GUI/#arch-gui-testing-parallel">Many Runs on One Machine</a>). <code>gui-lock.sh run --waited FILE</code>
+records how long a run waited for the lock. <code>scripts/mac-smoke.sh --selftest</code> checks the smoke
+runner without a window.</p><p>The same scripts take the screenshots of the manual. <code>scripts/docs-shots.sh</code> runs the
+<code>tests/gui/docs_*.txt</code> flows hidden, and writes their shots into the image folder of the manual.
+<code>bash scripts/docs-shots.sh --list</code> prints the flows that a run without names takes. This list
+leaves out the <code>docs_*_mouse.txt</code> flows, which are smoke flows of <code>scripts/gui-smoke.sh</code>, not
+pictures.</p></section><section><h2 id="arch-testing-features">2.27.4. The Feature Registry<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=arch-testing-features&amp;canonical=1" title="Permalink">🔗</a></span></h2><p><code>docs/FEATURES.md</code> is a matrix with one row for each registered feature and one column for
+each test layer. The features are each palette command, menu entry, key binding, mouse target and
+setting. Each cell names the tests that exercise the feature, by check name, scenario, test method
+or script.</p><p>IDEiL reads the registry from the code, and nobody keeps it by hand. <code>ideil-features</code>
+(<a class="ideil-src-app" href="ideil:source/LeanTests/FeatureDump.lean:1:1" title="Open the source in IDEiL (read-only)"><code>LeanTests/FeatureDump.lean</code></a><span class="ideil-src-text" data-path="LeanTests/FeatureDump.lean" data-line="1"><code>LeanTests/FeatureDump.lean</code></span>) prints these items:</p><ul><li><p>the command table</p></li><li><p>the macOS menu bar and the menu tree of the terminal</p></li><li><p>the key map and its chords</p></li><li><p>the configuration keys.</p></li></ul><p><code>scripts/feature-coverage.sh</code> checks the matrix against this output. It fails in these cases:</p><ul><li><p>A feature has no row.</p></li><li><p>A row names a feature that is gone.</p></li><li><p>A row cites a test that does not exist.</p></li><li><p>A row cites a GUI script without a recognized invocation.
+The runners are <code>scripts/qa.sh</code>,
+<code>scripts/accept.sh</code>, <code>scripts/gate.sh</code>, <code>scripts/gui-smoke.sh</code>,
+<code>scripts/gui-regress.sh</code>, <code>tests/gui/app-flows.sh</code>, the modules of the pty suite, and
+the scripts that they call. The check reads the commands and the flow lists. It does not
+execute the tests. Use the suite results to see which tests ran and passed.
+A script that a person runs by hand gets the mark
+<code>manual: docs/hand-tests/&lt;file&gt;.md</code> in the column of real QA.</p></li></ul><p>Thus a new command without a test cannot land without notice. Also, a renamed test cannot leave its
+rows without a test.</p><p>The manual obeys the same rule (<a href="Architecture/The-Test-System/#arch-testing-gates">Gates</a>). Each row of the matrix must map
+to a section of the User Guide. The Key and Command References are generated from the same registry.</p></section><section><h2 id="arch-testing-fuzz">2.27.5. Fuzzing<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=arch-testing-fuzz&amp;canonical=1" title="Permalink">🔗</a></span></h2><p>Some input was not written by IDEiL:</p><ul><li><p>the files of an opened project</p></li><li><p>the output of the tools that run on it</p></li><li><p>the bytes that a program prints in the terminal</p></li><li><p>the requests that a local process sends to the site server.</p></li></ul><p><code>ideil-fuzz</code> gives the code that reads this input random inputs. It checks each result against an
+<strong>oracle</strong>. An oracle is one of these:</p><ul><li><p>a round trip: decode what the encoder wrote, or parse what the printer wrote.</p></li><li><p>a reference. Examples are the linear <code>.gitignore</code> glob against the backtracking definition
+that it replaced, and the matcher of the find bar against a set-based matcher. Another example is
+the diff against a longest common subsequence.</p></li><li><p>an equivalence. Examples: a stream given whole or in reads of any size, and a lexer cache updated
+after an edit or built from the start.</p></li><li><p>an invariant. Examples: spans in their line and in order, and the cursor of the terminal in its
+grid. Also a permitted web action after a recent press, and a recovery copy whose name is one safe
+path component.</p></li></ul><p><code>ideil-fuzz --list</code> names the targets and what each one checks.</p><p>Each input is a byte string. The generator of a target writes bytes biased toward its grammar, that
+is, the delimiters, escapes and keywords that change its state. Some targets need parameters, such
+as a grid size, an edit, or how a stream is cut into reads. Such a target reads them from the first
+bytes of the input, with zero past the end. Thus each byte string is an input of each target, and
+one shrinker and one file format serve all targets.</p><p>A check also fails when the code under test panics. An index out of range prints a message on the
+standard error of Lean and continues. Thus the harness sends that stream to a buffer while each
+input runs.</p><p>The harness <strong>shrinks</strong> a failing input. It deletes chunks, then replaces single bytes by simpler
+ones, while the input still fails. It writes the input as <code>tests/fixtures/fuzz/&lt;target&gt;/&lt;hash&gt;.bin</code>.
+Each run replays the stored cases first.</p><p>A case named <code>open-&lt;hash&gt;.bin</code> is a defect that is known and not fixed. The run replays and reports
+it, but does not fail because of it. Its target tells which inputs show the defect. Thus the random
+inputs that find it are counted, not failed. The fix removes both marks.</p><p>Inputs too large for the random targets run one time each, and are timed:</p><ul><li><p>nesting a hundred thousand levels deep</p></li><li><p>a megabyte of one delimiter</p></li><li><p>a hundred thousand terminal parameters</p></li><li><p>a glob of twenty stars.</p></li></ul><p>These inputs find a recursive parser that uses all of the stack, and a scan that became quadratic.</p><p>The <code>fuzz</code> stage of <code>scripts/qa.sh</code> runs these parts:</p><ul><li><p>the replay</p></li><li><p>a self-test of the harness. Bugs planted in copies of two real parsers must be found and shrunk to
+the smallest failing input. A planted panic must be caught, and a written case replayed.</p></li><li><p>the extreme inputs</p></li><li><p>each target on a fixed number of inputs from a fixed seed. Thus the stage is the same on each run.</p></li></ul><p><code>scripts/fuzz-long.sh</code> runs the targets on request, at new random seeds and with longer
+inputs, for a given time. It prints each seed that it used.</p><p>Some oracles refuse most random inputs before their real check. Examples are a recovery copy header,
+and a settings or session file. Such a target tells which inputs get to that check
+(<code>Target.reaches</code>). It also gives the smallest part of a run that must get there
+(<code>Target.minReachPct</code>). A run below this limit fails. Thus a generator that moves away from the
+grammar cannot pass by a test of nothing.</p><p>The <code>recovery-copy</code> and <code>settings-session</code> targets mutate well-formed files (<code>Gen.mutate</code>), so that
+about half of their inputs get to the check. The self-test of the harness plants bugs in copies of
+the copy and session writers, which the run must find. The <code>library-record</code> target writes and reads
+back the download record of the Library. Each value obeys its rules, the record has five lines, and
+the round trip holds.</p></section><section><h2 id="arch-testing-gates">2.27.6. Gates<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=arch-testing-gates&amp;canonical=1" title="Permalink">🔗</a></span></h2><dl><dt><code>build</code> — <code>lake build --wfail</code></dt><dd><p>Each target, test executables included, with warnings as errors. Each C and Objective-C object is
+compiled with <code>-Werror</code>.</p></dd><dt><code>purity</code> — <code>scripts/purity-check.sh</code></dt><dd><ul><li><p>The runtime IO of the toolchain is only on the allow list of <code>docs/PURITY.md</code>, and never
+under <code>Ideil/Rt/</code>.</p></li><li><p>Each C file has fewer than a hundred lines.</p></li><li><p>Each non-Lean file in the repository is in the ledger, with a header comment, a purpose and a
+comment on each function.</p></li><li><p>The Non-Lean Surface part of the manual matches the ledger
+(<a href="Architecture/The-Overall-Picture/#arch-overview-io">Where IO Happens</a>).</p></li></ul></dd><dt><code>brand</code></dt><dd><p>The product is written <strong>IDEiL</strong> in all text that a person reads. Environment variables stay
+<code>IDEIL_*</code>, and Lean names stay <a href="API-Reference/Programs-and-Umbrella-Modules/Ideil/#api-Ideil"><code>Ideil</code></a>. The gate has a self-test.</p></dd><dt><code>feature-coverage</code>, <code>docs</code></dt><dd><p>The feature matrix above, and <code>scripts/docs-build.sh</code>. This script builds this manual. A
+warning fails it, for example a missing docstring, a broken reference or an example whose output
+changed. The script checks the site, and runs <code>scripts/docs-coverage.sh</code>. That script checks
+these properties:</p><ul><li><p>Each feature row has a User Guide section.</p></li><li><p>Each <code>IDEIL_*</code> variable is described.</p></li><li><p>The generated references are current.</p></li><li><p>An Architecture chapter describes each module outside the user interface.</p></li></ul></dd><dt><code>proofs</code> — <code>scripts/proofs-check.sh</code></dt><dd><p>The theorems about the code of IDEiL are in the separate Lake package <code>proofs/</code>. The check
+has these parts:</p><ul><li><p>The check runs in a sealed build (<code>scripts/sealed-build.sh</code>). The script makes a new
+private directory for each run. It writes only the tracked sources of the checked libraries into
+it, each file from its git blob. It puts each dependency there at its pinned revision, from the
+git objects of the package. The check never reads the build folders of the checkout.</p></li><li><p>Before a program of the toolchain runs, the script compares each file of the toolchain with its
+digest in <code>scripts/toolchain-pins.txt</code>.</p></li><li><p>The script gives its directory to the caller only in a result file that the caller made. It
+removes a directory only directly under its root, with its marker, and it follows no link.</p></li><li><p>In the sealed directory, Lake builds the checker first. Lake then names the source file of each
+checked module. The checker scans those files before Lake builds anything of IDEiL. Lake then
+builds the theorems and the product programs, and the checker reads the built modules.</p></li><li><p>The export takes only Lean sources, the C sources of <code>c/</code> and a short list of files. It
+refuses a build folder, a hidden file and a compiled file. The script makes the build folders
+itself, and they are empty before the build. Before and after the build, no folder of the
+search path of Lean other than the toolchain's has an entry with the name of a module root of
+the toolchain, such as <code>Init</code>. Thus the commit cannot replace a module of the toolchain.</p></li><li><p>The script writes a seal manifest with the SHA-256 of each built file.</p></li><li><p>Before it runs another trusted script, the release script compares each file of
+<code>scripts/trusted-base.txt</code> in the checkout with the file of the commit. It prints the
+digest of these files at the start and at the end. The operator compares this digest with the
+digest of the commit that a person reviewed (<code>--trusted-digest</code>). A reader of a release runs
+<code>--trusted-digest</code> with the commit of the release first, before any other script of the
+source, and compares it with the digest of the release notes. When the commit is checked out,
+this command also compares each trusted file of the checkout with the file of the commit. Git
+runs with no replace objects and no grafts in each step of the release and of the check of the
+reader. Thus a replace ref cannot put other bytes in the place of a file of the commit.</p></li><li><p>The release script (<code>scripts/release-build.sh</code>) runs the steps that the check does not
+read in a sandbox first (<code>scripts/phase-a.sb</code>). These steps work in a copy of the commit.
+For a bundle of a checkout, they work in a copy of its tracked files and build folders.
+The sandbox prevents writes outside the folder of the step. It also prevents reads of the home
+folder, the shared temporary folder, other volumes and the temporary folder of the account,
+outside the folder of the step and the toolchains. It prevents most system services and signals
+to the release. A process of a step can continue after the step, and the sandbox continues to
+limit it. A trusted script removes the folder of the step and follows no link.</p></li><li><p>Then the release script runs the sealed build. A trusted script
+(<code>scripts/release-data.py</code>) copies the output of the sandbox. It accepts only files and
+folders with plain names. Then trusted scripts make the bundle. They use each system tool by its
+full path.</p></li><li><p>The process of the verdict makes all checks first. Only when no check failed, it writes the
+chapter as data: each theorem, its statement as Lean printed it in that process, its docstring
+and its axioms. To print the statements, it loads only the <code>Init</code> modules of the toolchain. A
+trusted script (<code>scripts/proved-pages.py</code>) removes the Proved Properties chapter that the
+sandboxed manual build made. It then writes each page of the chapter from that data. Each
+statement is in its own box under a caption that only the script writes. The docstrings are in
+a different box, marked as text of the authors that the check did not examine. The pages have
+no script and load nothing. The release script compares each page with the pages that the data
+gives, in the bundle and in the disk image, and prints the result. The command Help ▸ Proved
+Properties opens the first page directly, as an ordinary page of the manual, and the server of
+the manual runs no script in the chapter. The app makes no claim of its own about these pages.</p></li><li><p>The process of the verdict also writes the version that the sealed build compiled. The release
+uses this version, and it must be the same as the version that the release read first.</p></li><li><p>As its last step, the release script compares each program of the bundle and of the disk image
+with its digest in the seal manifest. It also compares the signature of each program with a
+fixed policy.</p></li><li><p><code>--log FILE</code> as the first argument copies all the output of the run into <code>FILE</code>. The exit
+status stays the status of the run. <code>FILE</code> must not exist: the script refuses a file, a
+symbolic link, a FIFO and a folder, and it does not open them. <code>--final-check</code> does the final
+verification again on a bundle or a disk image of a release. It needs the checkout of the
+release with the commit checked out, each trusted file and <code>manual/proved-chapter.json</code>
+as the commit has them, the sealed directory of the release, its seal digest and the phase-A
+manifest that the release keeps with its logs. The self-test runs the final check on a
+stand-in bundle with a check of the reader that fails, and the final check must fail.</p></li><li><p>The gate and the release run the same proofs stage on the sealed directory. The proofs stage
+compares the generated chapter with the committed one. It runs the self-test and con-leche.
+Only the release gives the guarantee of the check. The gate runs its proofs stage near tests
+that have no sandbox, so a PASS of the gate is a check for the developer.</p></li><li><p>The scripts of the trusted phases and <code>scripts/fetch-packages.sh</code> go through a lint (the
+<code>tools</code> command of
+<code>scripts/release-data.py</code>). Only <code>scripts/fetch-packages.sh</code> can fetch with git.
+Each program has its full path on the list of the trusted
+base. In the forms that the lint reads, no script runs a string as code: no <code>trap</code> with a
+string, no shell or Python with <code>-c</code>, no <code>awk</code> program that starts a command, and no <code>source</code> of
+a computed path. Python always runs
+with <code>-I -S</code>, so a file beside a trusted script cannot replace a module of the standard
+library. The lint reads each command word after quote removal, also in each arm of a <code>case</code>.
+It refuses the builtins that run code, such as <code>eval</code>, <code>let</code>, <code>enable</code> and <code>mapfile</code>. An
+assignment before a command can set only a name of a closed set. A variable in arithmetic
+can get its value only from digits. Git gets only the settings, subcommands and options that
+the scripts use. The variables that a path to a trusted script starts from get only fixed
+values. Each form that the self-test plants must be refused. The lint refuses the forms that it
+knows. It is a pattern check over the forms of the scripts, not a parser of bash or Python. A
+form that it does not know can pass it, for example a variable that <code>read</code> sets and a form
+that the lint does not read exports, a function that is defined after its call, or a Python
+call through <code>importlib</code> or <code>ctypes</code>. The self-test lists such forms and requires that each
+pass. The digest of the trusted base and the review fix what a release runs. The lint helps
+the review.</p></li><li><p>The package builds with warnings as errors, with the pinned toolchain by full path. The stage
+fails when the toolchain is missing. The proxies of elan are never called.</p></li><li><p>Each constant that the package declares is exported with the <code>leanexport</code> of the toolchain, and
+judged by con-leche (<code>ideil-engine --check-export</code>, the rule of the editor). Thus a declaration
+that the kernel of Lean never checked fails the stage.</p></li><li><p>Each declaration rests only on <code>propext</code>, <code>Classical.choice</code> and <code>Quot.sound</code>.</p></li><li><p>The sources, examples included, are scanned for what the rule bans: <code>sorry</code>, <code>native_decide</code>,
+<code>bv_decide</code>, <code>warn.sorry</code>, <code>debug.</code> options, <code>addDecl</code> and metaprogram commands.</p></li><li><p>No theorem can be about a definition that the compiler replaces.</p></li><li><p>Each theorem has a docstring.</p></li><li><p>The chapter <a href="Proved-Properties/#proved-properties">Proved Properties</a> and the links of the API pages to it
+are current. The chapter chooses its theorems by kind and origin, not by name.</p></li></ul><p>The check is a Lean program (<a class="ideil-src-app" href="ideil:source/proofs/ProofsCheck.lean:1:1" title="Open the source in IDEiL (read-only)"><code>proofs/ProofsCheck.lean</code></a><span class="ideil-src-text" data-path="proofs/ProofsCheck.lean" data-line="1"><code>proofs/ProofsCheck.lean</code></span>), with a self-test on planted faults
+(<code>tests/fixtures/proofs/</code>).</p></dd><dt><code>abbrev-sync</code>, <code>casefold-sync</code>, <code>codicon-sync</code>, <code>theme-sync</code>, <code>art-sync</code></dt><dd><p>The generated abbreviation table, the case-folding table, the codicon names and the VS Code theme
+tables are generated again from their sources. They must match the committed tables. The
+case-folding table (<a class="ideil-src-app" href="ideil:source/Ideil/Core/CaseFold.lean:1:1" title="Open the source in IDEiL (read-only)"><code>Ideil/Core/CaseFold.lean</code></a><span class="ideil-src-text" data-path="Ideil/Core/CaseFold.lean" data-line="1"><code>Ideil/Core/CaseFold.lean</code></span>) comes from the Unicode data of Python, which
+must be Unicode 15.0.0: the generator refuses an interpreter with other data. The gate runs the
+same checks in its <code>syncs</code> step.</p><p>The pictures are Lean values drawn by <code>ideil-art</code> (<a class="ideil-src-app" href="ideil:source/IdeilArt/Main.lean:1:1" title="Open the source in IDEiL (read-only)"><code>IdeilArt/Main.lean</code></a><span class="ideil-src-text" data-path="IdeilArt/Main.lean" data-line="1"><code>IdeilArt/Main.lean</code></span>, with PILean).
+<code>ideil-art check</code> renders the app icon set, the mark of the Welcome page, both disk-image
+backgrounds and the drawn file icons. It then checks these properties:</p><ul><li><p>The SHA-256 of each picture is equal to the value in <code>tests/art/hashes.txt</code>, which
+<code>ideil-art check --record</code> writes.</p></li><li><p>The mark does not change pixels on or outside the rim of the tile at any size.</p></li><li><p>The front, top and side of each bar have the specified colors at sample points in the
+256-pixel and 1024-pixel icons.</p></li><li><p>The 16-pixel and 32-pixel icons have the specified depth in rows and columns of whole
+pixels. No pixel inside the tile mixes colors from two surfaces.</p></li><li><p>Black and white label text both reach 4.5 to 1 on the label plates of the disk image.</p></li><li><p>The plates are at the label rows.</p></li><li><p>Each letter that the art needs has a drawn glyph.</p></li></ul><p><code>ideil-art check --selftest</code> plants a changed pixel, a changed recorded hash, a missing picture
+and a text without glyphs. It puts marks on and outside the rim, exchanges the two color
+fractions, removes a top row and mixes two colors in one pixel. Each test must find its
+error.</p></dd><dt><code>dmg-layout</code>, <code>dmg-build</code></dt><dd><p><code>tests/build/dmg_layout_test.py</code> checks the window layout of the disk image. It reads what
+<code>scripts/dmg-layout.py</code> writes, back with the independent reader
+<code>scripts/dmg-layout-read.py</code>. It checks each field, the record order of Finder, planted
+faults and hostile input. It also checks the background alias on a scratch HFS+ image.</p><p><code>tests/build/dmg_build_test.py</code> builds the designed image through
+<code>scripts/dmg-build.sh</code> around a small stand-in app. It checks the shipped image alone. It
+checks the items, the hidden picture equal to a new render, and the volume icon and its
+custom-icon bit. It also checks the layout read back and the <code>.sha256</code> file. In this repository
+<code>bundle-app.sh --dmg</code> is refused, and the test checks the refusal in both builds: its reason, exit
+status 2, and nothing built.</p><p>The test expects these faults to be reported: a moved icon, a missing picture and a missing volume
+icon. It also expects a cleared custom-icon bit, an extra file and the read-write form to be
+reported. A step that fails while the image is attached must leave nothing attached.</p><p>The test watches <code>/Volumes</code> and <code>hdiutil info</code> while the image is built (<code>MountWatch</code>), and
+nothing can be mounted there. The test takes case names to run a part. Each image is attached
+under <code>/tmp</code> with <code>-nobrowse -noautoopen</code>, and Finder is never used.</p></dd><dt><code>home-leak</code>, <code>crashdump</code></dt><dd><p>A test executable that runs with a throwaway home directory must leave it empty. Each shard of the
+stub suite runs in this way (below). A QA run must leave no new crash dumps
+(<code>scripts/crashdump-check.sh</code>, which only reads the crash folders).</p><p>Test scripts first detach from an inherited crash reporter. Thus a child that aborts writes a
+small report, not a full memory dump. A test whose own child crashes on purpose starts it under a
+handler that the test installs itself, which answers the crash as handled. This is <code>QuietCrashes</code>
+in <code>scripts/crashpad_off.py</code>, and <code>App(quiet_crash=True)</code> in the terminal harness. Thus the
+system writes no report and shows no dialog for it. The children that IDEiL starts itself still
+get to the reporter of the system, because IDEiL resets their crash ports under any inherited
+handler.</p></dd><dt><code>toolchain-suites</code>, <code>elan-default</code></dt><dd><p>No suite depends on the toolchain that <code>elan default</code> names. <code>scripts/env.sh</code> puts the <code>bin</code>
+of the toolchain that the <code>lean-toolchain</code> of the checkout names first on <code>PATH</code>. It finds
+that toolchain in the folder of elan by name, and does not ask elan.
+<code>scripts/home-isolate.sh</code> sources <code>scripts/env.sh</code>, so each suite does.
+<code>scripts/home_isolate.py</code> is its Python twin.</p><p>The scratch home of a run records the process that made it, and the run removes the home when it
+exits. <code>python3 -I scripts/home_isolate.py sweep</code> removes only the homes whose process is gone. It
+never removes a home of a run that continues. You can source <code>scripts/home-isolate.sh</code> from
+bash or zsh. <code>scripts/gate.sh</code> does not use the log folder of a gate that continues, and it
+moves an old log folder aside.</p><p>A fixture names its own toolchain in its <code>lean-toolchain</code>. Its tests run that toolchain by
+full path. If it is not installed, they skip and name it.</p><p><code>scripts/toolchain-suites-check.py</code> fails in these cases:</p><ul><li><p>a bare <code>lean</code>, <code>lake</code> or <code>elan</code> that can get to the choice of elan</p></li><li><p>a Lake project among the fixtures without a <code>lean-toolchain</code></p></li><li><p>the proxies of elan before the pinned toolchain.</p></li></ul><p>It also probes the setup under a fake elan whose default is another toolchain. Its rule H makes
+<code>proofs/</code> and <code>manual/</code> name the toolchain of the root, and checks their pins of
+shared packages.</p><p><code>scripts/elan-default-check.sh</code> is a row of <code>scripts/accept.sh</code>. It runs
+<code>qa.sh --quick</code> and the engine suite under a scratch <code>ELAN_HOME</code> whose default is the 4.36.0-rc2
+toolchain. The installed toolchains are linked in read-only folders.</p></dd><dt><code>merge-markers</code></dt><dd><p><code>scripts/merge-marker-check.py</code> fails when a tracked text file holds the opening or closing
+marker line of an unresolved merge. Its self-test plants a conflict in a scratch repository.</p></dd><dt><code>release-check</code></dt><dd><p><code>scripts/release-check.sh</code> reads the tracked files as they are when published
+(<code>scripts/release-tree.sh</code> exports that tree). It fails in these cases:</p><ul><li><p>a machine path</p></li><li><p>a work identifier or a workflow word, also in the prose of the manual and in docstrings</p></li><li><p>a path that a text names and that the tree does not hold</p></li><li><p>a file over 1 MiB</p></li><li><p>a missing <code>README.md</code>, <code>LICENSE</code> or <code>SECURITY.md</code></p></li><li><p>with <code>--tracked</code>, a tracked path that <code>.gitignore</code> ignores.</p></li></ul><p>Accepted hits are rows of <code>scripts/release-allow.txt</code>. Its self-test plants one fault for
+each rule.</p></dd><dt><code>reach</code>, <code>product-names</code>, <code>gui-flows</code></dt><dd><p>These are checks of the shape of the code.</p><p>The reach gate (<a class="ideil-src-app" href="ideil:source/LeanTests/Reach.lean:1:1" title="Open the source in IDEiL (read-only)"><code>LeanTests/Reach.lean</code></a><span class="ideil-src-text" data-path="LeanTests/Reach.lean" data-line="1"><code>LeanTests/Reach.lean</code></span>, <code>lake exe ideil-reach</code>) reads the environment and
+the C objects that the build made. It reads the root module of each program and the modules that
+the root imports. It does not read a module that no program imports, because an old <code>.olean</code> file
+of such a module can import a module that has no source now. It knows these kinds of effect:</p><ul><li><p>a process start</p></li><li><p>a load of native code</p></li><li><p>an import of compiled modules</p></li><li><p>an elaboration</p></li><li><p>an evaluation</p></li><li><p>a file open</p></li><li><p>a folder listing</p></li><li><p>the making of a permit</p></li><li><p>the writing of what an engine says about a document, or the making of the board from which the
+marks of the tabs are derived.</p></li></ul><p>For each kind, the gate finds each declaration from which a primitive of that kind can be reached.
+It follows the references that the compiler follows, which include <code>@[implemented_by]</code>, <code>@[csimp]</code>
+and the unsafe twin of a <code>partial def</code>. Each such declaration must be a function that takes a
+permit (<a href="API-Reference/Runtime/Ideil___Rt___Permit/#api-Ideil___Rt___Permit"><code>Ideil.Rt.Permit</code></a>). If not, it must be named with its kind and reason in
+<a class="ideil-src-app" href="ideil:source/LeanTests/Reach/Allow.lean:1:1" title="Open the source in IDEiL (read-only)"><code>LeanTests/Reach/Allow.lean</code></a><span class="ideil-src-text" data-path="LeanTests/Reach/Allow.lean" data-line="1"><code>LeanTests/Reach/Allow.lean</code></span>. The search goes up to the first function that takes a permit,
+or that is listed as sealed. The gate does not examine what is behind those functions.</p><p>A kind is <strong>sealed</strong> or <strong>open</strong>:</p><ul><li><p>Sealed: nothing is followed past it. Examples are IDEiL's own program on its own files, and
+an action of the user. Other examples are a bounded reader such as
+<code class="hl lean inline" data-lean-context="examples"><a href="API-Reference/Runtime/Ideil___Rt___IO/#Ideil___Rt___IO___readUser" title="Documentation for Ideil.Rt.IO.readUser"><span class="const token" data-binding="const-Ideil.Rt.IO.readUser" data-verso-hover="890">Ideil.Rt.IO.readUser</span></a></code>, and the one walk <code class="hl lean inline" data-lean-context="examples"><a href="API-Reference/Project/Ideil___Project___Tree/#Ideil___Project___Tree___walkWith" title="Documentation for Ideil.Project.Tree.walkWith"><span class="const token" data-binding="const-Ideil.Project.Tree.walkWith" data-verso-hover="899">Ideil.Project.Tree.walkWith</span></a></code>.</p></li><li><p>Open: a primitive, or a step toward a gate. Whatever refers to it is checked in turn.</p></li></ul><p>A listing named as one level cannot be recursive. Each <code>@[extern]</code> must bind a symbol that IDEiL's
+own C defines.</p><p>For C and Objective-C, the gate compares the symbols that each object imports with the record
+<code>scripts/c-symbols.txt</code>. The record also holds the names of the <code>IDEIL_</code> variables that
+each object holds as text. An import that starts, looks up, opens or lists needs a reason. The
+string constants of the objects are scanned for a short list of names. The code of an object must
+be only in its text section, and that section can hold no system-call instruction. An object
+outside the drawing backend can import no Metal symbol
+(<a href="Architecture/GUI-Rendering-and-Input/#arch-gui-render-native">The Drawing Interface</a>), and no object can import a symbol of
+raylib, GLFW or OpenGL.</p><p>The same gate checks the theorems of <code>proofs/</code> against the shipped programs
+(<a class="ideil-src-app" href="ideil:source/LeanTests/Reach/Theorems.lean:1:1" title="Open the source in IDEiL (read-only)"><code>LeanTests/Reach/Theorems.lean</code></a><span class="ideil-src-text" data-path="LeanTests/Reach/Theorems.lean" data-line="1"><code>LeanTests/Reach/Theorems.lean</code></span>). It imports the root of each program, and calculates what
+its code can run from <code>main</code> and the module initializers. Each theorem must mention a definition
+that one of them runs. The other IDEiL definitions that it mentions must be there only to state
+the property. If not, the theorem must be named with the reason in
+<a class="ideil-src-app" href="ideil:source/LeanTests/Reach/Allow.lean:1:1" title="Open the source in IDEiL (read-only)"><code>LeanTests/Reach/Allow.lean</code></a><span class="ideil-src-text" data-path="LeanTests/Reach/Allow.lean" data-line="1"><code>LeanTests/Reach/Allow.lean</code></span>.</p><p>The README of the repository gives the number of theorems of each kind. <code>counts --check</code>
+calculates these numbers from <code>manual/proved-subjects.tsv</code> and the list of theorems about
+a definition that no shipped program runs, and compares them with the README. A theorem whose row
+names no IDEiL definition is about the operations of Lean itself. A theorem on that list is about
+a definition that no shipped program runs. All the other theorems are about what runs. The gate
+step runs <code>counts --check</code> after <code>check</code>, and <code>check</code> makes sure that the shipped programs give
+the same numbers. <code>counts --update</code> writes the numbers into the README.</p><p><code>selftest</code> compiles plants (Lean, C, Objective-C), and each must be reported. <code>plants</code> removes a
+trust check from each start site in turn, and the compiler must refuse the module.
+<a class="ideil-src-app" href="ideil:source/LeanTests/Reach/Rules.lean:1:1" title="Open the source in IDEiL (read-only)"><code>LeanTests/Reach/Rules.lean</code></a><span class="ideil-src-text" data-path="LeanTests/Reach/Rules.lean" data-line="1"><code>LeanTests/Reach/Rules.lean</code></span> and <a class="ideil-src-app" href="ideil:source/LeanTests/Reach/CObjects.lean:1:1" title="Open the source in IDEiL (read-only)"><code>LeanTests/Reach/CObjects.lean</code></a><span class="ideil-src-text" data-path="LeanTests/Reach/CObjects.lean" data-line="1"><code>LeanTests/Reach/CObjects.lean</code></span> state what the gate
+does not establish (<a href="User-Guide/Opening-Projects-You-Did-Not-Write/#guide-hostile-projects">Opening Projects You Did Not Write</a>).</p><p><code>scripts/product-check.sh</code> (<code>names</code>, <code>static</code>) compares each <code>IDEIL_</code> variable that the
+sources and programs of the product name with the environment page of this manual. No variable is
+undocumented, and none is a test hook. The names of the test hooks come from the literals of
+<a class="ideil-src-app" href="ideil:source/Ideil/Rt/TestBuild.lean:1:1" title="Open the source in IDEiL (read-only)"><code>Ideil/Rt/TestBuild.lean</code></a><span class="ideil-src-text" data-path="Ideil/Rt/TestBuild.lean" data-line="1"><code>Ideil/Rt/TestBuild.lean</code></span> and from the names that the C test objects hold, as the record
+<code>scripts/c-symbols.txt</code> gives them.</p><p><code>scripts/gui-flow-check.py</code> keeps the scripted GUI flows honest from their text. It checks
+these rules:</p><ul><li><p>No step aims at a window position. A step uses a named target, with an offset if necessary.</p></li><li><p>A flow that acts has at least one <code>expect</code>.</p></li><li><p>An <code>expect</code> pattern has no run of spaces, because the parser joins the words of a step with one
+space.</p></li><li><p>A <code>*_mouse.txt</code> flow is mouse-only.</p></li><li><p>A flow that puts the code of a page into the Scratchpad checks that Enter is refused. It runs
+the code with the Run button before it expects result rows.</p></li><li><p><code>docs-shots.sh --list</code> takes no mouse-only flow.</p></li><li><p>No page served from <code>tests/fixtures/web/</code> has an inline script in its body, which the
+content policy never runs. <code>served-policy.html</code> keeps one on purpose.</p></li><li><p>No flow, served page or runner source pins a line number of the source of IDEiL
+(<code>Ideil/…/X.lean:&lt;line&gt;</code>, or <code>expect cursor = &lt;line&gt;:…</code> in such a file). Such a number moves
+each time that the file changes. The runner calculates the line from the file that it copies.</p></li></ul><p>Both checks have allow-lists with a reason for each entry, and a self-test.</p></dd><dt><code>registry</code>, <code>gate-selftest</code></dt><dd><p>The lists to which many branches add are generated, or merged with the <code>union</code> driver of git
+(<code>.gitattributes</code>). These lists are:</p><ul><li><p>the units of the stub suite</p></li><li><p>the default GUI flows (<code>tests/gui/smoke-flows.list</code>, <code>tests/gui/app-flows.list</code>)</p></li><li><p><code>manual/coverage.tsv</code></p></li><li><p>the recorded digests</p></li><li><p>the ledger of <code>docs/PURITY.md</code></p></li><li><p>the allow-lists</p></li><li><p>the tables of <code>docs/FEATURES.md</code>.</p></li></ul><p><code>scripts/gen-registry.py --check</code> fails in these cases:</p><ul><li><p>a line or a key kept two times (which a union merge of two edits of one line leaves)</p></li><li><p>a listed flow without its arm in the runner</p></li><li><p>a list without its merge rule.</p></li></ul><p>Its self-test makes two scratch branches that each add to each list, and merges them. Test modules
+need no entry in the lakefile, because one library covers each module under <code>LeanTests/</code>.</p><p><code>scripts/gate.sh</code> is the one gate that a change runs before it is merged. It runs these
+parts:</p><ul><li><p>the build, with warnings as errors. The build always includes the test programs that the
+steps of the gate run and do not build themselves (<code>ideil-gui-test</code> and <code>ideil-test</code>). With
+<code>--no-build</code>, the gate does not start when Lake must build one of these programs, or a program
+of <code>--targets</code>, again. Lake compares the hashes of the inputs of the program with the hashes
+that it recorded when it built the program. It does not read the program file.</p></li><li><p>the change's own tests, with the stub units that pin recorded values across themes</p></li><li><p>the full stub suite, in four shards that run at the same time, as the <code>gui-&lt;k&gt;</code> stages of
+<code>qa.sh</code> run it. The step fails when a shard fails or when the shards did not claim each unit.</p></li><li><p>each fast static and documentation check that <code>qa.sh --quick</code> runs: these checks and their
+self-tests, the syncs, <code>doc-check</code>, <code>feature-coverage</code> and the API pages</p></li><li><p>the proofs, each time</p></li><li><p>the guards of the digests and the manual build, when asked.</p></li></ul><p>Its summary names the <code>qa.sh --quick</code> stages that it did not run. The full suites run in the full
+gate, <code>scripts/qa.sh</code>. The second stage checks the summary on stand-in steps. It also checks
+that the gate names each stage of <code>qa.sh</code> as run or as left out, and runs the stub suite's step on
+a stand-in test program: with a failed shard, and with a unit that no shard claimed, the step
+fails.</p></dd><dt><code>par-selftest</code>, <code>fuzz</code>, <code>trust-suites</code>, <code>auto-blueprint</code>, <code>provenance</code>, <code>th-provenance</code></dt><dd><ul><li><p><code>par.py</code> ends the process group of each job with the job (below).</p></li><li><p>the fuzz targets (above)</p></li><li><p>the trust setup of each suite (<a href="Architecture/Project-Services/#arch-project-trust">Workspace Trust</a>)</p></li><li><p>the extractor on its fixture</p></li><li><p>the build manifests without a bundle</p></li><li><p>the provenance of the theme designer on the presets.</p></li></ul></dd><dt><code>accept.sh</code></dt><dd><p>The full acceptance on the product build and the test build. It includes the build, <code>qa.sh</code>, the
+engine suite, the bundle checks, and the GUI smoke and regression runs. It also includes the menu
+check, idle CPU, crash dumps and the home guard.</p><p>A check that the run cannot make (a missing fixture, a tool that is not there) is a <code>SKIPPED</code> row
+with its reason. It is never a silent pass, and the last line counts it as not passed:
+<code>ACCEPT FAIL (N of M checks not passed: F failed (…), S skipped (…))</code>. A check that failed and
+then passed alone is a <code>RETRIED</code> row when it is in <code>scripts/timing-bound.txt</code>, and a
+<code>FLAKY</code> row otherwise. A <code>FLAKY</code> row is not a pass. The last line is <code>ACCEPT PASS</code> only when each
+check passed.</p><p><code>bash scripts/accept.sh --selftest</code> checks those rows and the last line on made-up rows. It also
+checks the hand-over between the bundle checks, and runs no check (the <code>accept-selftest</code> stage of
+<code>qa.sh</code>). <code>scripts/elan-default-check.sh</code> denies the network, except the loopback names
+(<code>NO_PROXY</code>).</p></dd></dl><p>The gates are shell or Python, not Lean, on purpose. Each gate must run before anything is built, or
+around binaries from outside, and its header says so.</p></section><section><h2 id="arch-testing-gate-run">2.27.7. How the Gate Runs the Suites<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=arch-testing-gate-run&amp;canonical=1" title="Permalink">🔗</a></span></h2><p><code>scripts/qa.sh</code> builds first, one target after the other. Then it gives its test stages to
+<code>scripts/par.py</code>, which runs them side by side. <code>par.py</code> follows these rules:</p><ul><li><p>It starts the long stages first.</p></li><li><p>It runs at most a few <strong>heavy</strong> stages at a time. These start a build or many processes of their
+own: the pty suite, the manual, the doc check, the engine suite and the auto-blueprint fixtures.</p></li><li><p>It starts fewer stages while the load average is above the number of cores. Thus a gate next to
+other gates does not keep its own stages from the CPU until their time limits.</p></li><li><p>Each stage has a limit of at least one and a half times the longest run seen next to other gates.</p></li><li><p>A failed test binary runs one more time alone, again through <code>par.py</code>
+(<code>scripts/retry_rule.py</code>). If that run passes, and each check that failed the first time is
+in <code>scripts/timing-bound.txt</code>, the stage is <code>RETRIED</code>. This is a pass, and the summary
+counts it. Each line of the list names a check that asserts only a time, CPU or memory bound,
+and gives the quantity that it bounds. If another check failed the first time, the stage is
+<code>FLAKY</code>. If the first run crashed, stopped on a signal or a time limit, or ended with a status
+other than 1, the stage is also <code>FLAKY</code>, whatever checks it named. This is a
+failure, and the log of the first run stays as <code>&lt;stage&gt;.first.log</code>. All runners use the same rule.</p></li><li><p>It runs each job in its own process group, and ends the group when the job ends. Thus no child of
+a finished or timed-out stage continues to run. The stage <code>par-selftest</code>
+(<code>tests/build/par_groups.sh</code>) checks this.</p></li></ul><p>The engine suite runs in one process by default. With <code>qa.sh --low-memory</code>, only one heavy stage
+runs at a time. The engine suite runs eight shards in order, then its timing units. Each process
+releases the memory of its imports before the next starts. <code>par.py --engine</code> checks each shard
+against the inventory from <code>ideil-engine-test --list-units</code> and checks its totals. Missing,
+duplicate or inconclusive results fail the stage. <code>IDEIL_TEST_RESERVE_GIB</code> sets the minimum free
+space in GiB on the checkout's volume during this stage (zero by default).</p><p>An import stays in the memory of its process until the process ends. Thus a unit of the engine suite
+that imports <code>Lean</code> or <code>CadView</code> many times has parts (<a class="ideil-src-app" href="ideil:source/LeanTests/Support/Parts.lean:1:1" title="Open the source in IDEiL (read-only)"><code>LeanTests/Support/Parts.lean</code></a><span class="ideil-src-text" data-path="LeanTests/Support/Parts.lean" data-line="1"><code>LeanTests/Support/Parts.lean</code></span>).
+Each part runs in a process of its own, with not more than three of these imports. The checks of a
+part count as checks of the unit. A part whose process ends too early is a failed check.</p><p>The alarm of a terminal scenario is the larger of 90 s and three times its longest <code>timeout</code> step.</p><p>The units of the stub suite are the lines of <code>LeanTests.StubUnits.all</code>, written <code>units% do</code>
+(<a href="Architecture/The-Test-System/#arch-testing-layers">The Test Layers</a>, <a class="ideil-src-app" href="ideil:source/LeanTests/Support/Units.lean:1:1" title="Open the source in IDEiL (read-only)"><code>LeanTests/Support/Units.lean</code></a><span class="ideil-src-text" data-path="LeanTests/Support/Units.lean" data-line="1"><code>LeanTests/Support/Units.lean</code></span>). Each line that
+calls a test module with the check callback is a <strong>unit</strong>, numbered in order. A new module adds one
+line there, anywhere in the list. <code>scripts/gen-registry.py</code> writes the imports of the file
+from the lines.</p><p>The file is merged with the <code>union</code> driver of git. Thus two branches that each add a unit merge
+without a conflict. The stage <code>registry</code> fails on a unit listed two times, or on imports that do not
+agree with the lines.</p><p>The gate runs the suite as four shards that share the units as they go. Each unit runs in the shard
+that claims it first (a folder entry for each unit). The costliest units go first, by the unit times
+of the previous run. Thus the shards end at about the same time, whatever a module costs. Together,
+the shards run each unit one time, and the gate checks that the claims cover each unit.</p><p>Each shard runs under a throwaway home directory that must stay empty. Thus the home-leak guard
+covers each check while the suite runs one time.</p><p>The unit suite is written in units in the same way. The stage <code>unit</code> runs its untimed units
+(<code>IDEIL_TEST_SHARD=1/1</code>). The stage <code>unit-timing</code> runs its timing units one after the other, under
+the timing lock, late in the run. A timing unit can be picked by name (<code>IDEIL_TEST_UNITS</code>), or run
+in a run of each unit. In both cases, the rule of the timing stage below judges it, wherever it
+runs. The rule is the lock, one retry, and <strong>not comparable</strong> above <code>IDEIL_TIMING_MAX_LOAD</code>.</p><p>A unit that throws is one failed check (<code>FAIL: unit &lt;name&gt; ended with an error</code>, <code>guardUnit</code> in
+<a class="ideil-src-app" href="ideil:source/LeanTests/Support/Units.lean:1:1" title="Open the source in IDEiL (read-only)"><code>LeanTests/Support/Units.lean</code></a><span class="ideil-src-text" data-path="LeanTests/Support/Units.lean" data-line="1"><code>LeanTests/Support/Units.lean</code></span>), and the units after it run. A name in <code>IDEIL_TEST_UNITS</code> that
+matches no unit is a failed check. The stub main installs a hook table that reads no hook. Thus the
+frame loop keeps frames for the probes and the <code>@text:</code> targets, as the test build does.</p><p>Single test modules have their own selectors for the runs of one change. Examples are
+<code>IDEIL_LONG_LINES_ZOOM_ONLY=1</code>, <code>IDEIL_WORKSPACE_TOOLCHAIN_ONLY=1</code>, <code>IDEIL_MATH_COST_ONLY=1</code> and
+<code>IDEIL_THEME_SLOTS_ONLY=1</code>. The long-line bench runs with <code>IDEIL_LONG_LINE_BENCH=1</code>
+(<code>IDEIL_LONG_LINE_PROFILE=&lt;kind&gt;</code>, <code>IDEIL_LONG_LINE_N</code>).</p><p>Selectors are only for the runs of one change. The stub check <code>TestEntryPoints</code> names each <code>run</code>
+or timing entry point under <code>LeanTests/</code> that no unit line of a main reaches. Thus a module
+that only a selector runs fails the gate.</p><p>A unit whose function has a last name component that contains <code>timing</code> bounds a measured time. These
+units run in their own stage, <code>gui-timing</code>, one after the other. Each runs under the machine-wide
+timing lock (<code>/tmp/ideil-timing.lock</code>). The stage starts after the other stages started, when only a
+few of them still run.</p><p>Such a check can fail while the load average stays above the number of cores. Then the processes
+wait for a core, and a measured time measures the wait. In this case, the unit runs one more time.
+If it fails again above that load, it is reported <strong>not comparable</strong>, not failed. The stage passes and
+names it. At or below that load, a failure fails the gate.</p><p>A timing unit gets a measured time only as a <code>Span</code> (<a class="ideil-src-app" href="ideil:source/LeanTests/Support/Timing.lean:1:1" title="Open the source in IDEiL (read-only)"><code>LeanTests/Support/Timing.lean</code></a><span class="ideil-src-text" data-path="LeanTests/Support/Timing.lean" data-line="1"><code>LeanTests/Support/Timing.lean</code></span>). A
+span is the carrier of an opaque constant of that module: it has no constructor, no field and no
+recursor, so no instance that a test writes or derives can see its value. A test can add, scale and
+sum spans, take their median, and show them as text. In safe code that names no private constant
+of the support module, a comparison of a span does not compile. Only <code>boundCheck</code> compares a span
+with its limit. A failed bound has the name
+<code>time bound exceeded: &lt;name&gt;</code>. A state of the same run (a count, a cursor, a text) is an ordinary
+check, without that prefix. <code>measureTwice</code> measures one
+time more when a bound fails. A state passes only when it passed in the two tries. The retry rule
+lets a failed timing stage pass on its retry only when each failed check of the stage is a bound.</p><p>The type system refuses a comparison of a span and a derived instance of one:
+<a class="ideil-src-app" href="ideil:source/LeanTests/OpaqueTimes.lean:1:1" title="Open the source in IDEiL (read-only)"><code>LeanTests/OpaqueTimes.lean</code></a><span class="ideil-src-text" data-path="LeanTests/OpaqueTimes.lean" data-line="1"><code>LeanTests/OpaqueTimes.lean</code></span> holds such forms, and the build must refuse each one. The type
+system does not see code that names a private constant of the support module, or code that the
+compiler takes from a different source (<code>unsafe</code>, <code>implemented_by</code>, <code>extern</code>, <code>csimp</code>). The clock
+rule on the built environment sees them, and it is the check that decides
+(<code>lake exe ideil-reach clocks</code>, <a class="ideil-src-app" href="ideil:source/LeanTests/Reach/Clocks.lean:1:1" title="Open the source in IDEiL (read-only)"><code>LeanTests/Reach/Clocks.lean</code></a><span class="ideil-src-text" data-path="LeanTests/Reach/Clocks.lean" data-line="1"><code>LeanTests/Reach/Clocks.lean</code></span>, in the reach stage of the
+gate). It reads each constant that a test module declares, as the compiler sees it. Thus a macro, an
+<code>elab</code>, code that a command elaborates from a string, and a name for a clock are the same
+reference as the plain name. The rule refuses these constants:</p><ul><li><p>a constant that refers to a private constant of the support module;</p></li><li><p>an unsafe constant, a constant with <code>implemented_by</code>, <code>extern</code> or <code>csimp</code> data, and a constant
+that refers to <code>unsafeCast</code>, <code>ptrAddrUnsafe</code>, <code>lcProof</code>, the unsafe runs of <code>IO</code> or the
+evaluators of Lean, outside the modules of <code>scripts/native-allow.txt</code> (these modules name no
+measured time, and their native code does not take a type as a parameter);</p></li><li><p>an instance of a class for <code>Span</code>, <code>Stamp</code>, <code>SpanText</code> or <code>Note</code>;</p></li><li><p>a constant that refers to a clock source, or to a timer source (a sleep, a timer, or a function
+that tells if a task ended, such as <code>IO.hasFinished</code> and <code>IO.waitAny</code>), when
+<code>scripts/clock-allow.txt</code> does not name its declaration with the reason.</p></li></ul><p>The clock sources come from the environment, not from a list of names. A clock source is each
+constant of the toolchain or of IDEiL from which a clock is reachable through values, whatever its
+name and whatever its type. The clocks are a short list: the functions that the toolchain and IDEiL
+bind to clocks in C, and the fields that hold a file time. A call graph of the native code found
+these functions. The timer sources are the same for the sleeps, the timers and the functions that
+tell if a task ended. Two functions are not sources, and each has its reason in the rule
+(<code>exclusions</code>). Thus a wait of IDEiL that gives back a <code>Bool</code> or an <code>Option</code> is a source too. A row
+of <code>scripts/clock-allow.txt</code> is for a whole declaration. It records each source that the
+declaration refers to, and the number of the references (<code>ideil-reach clocks --record</code> writes the
+record). The rule fails when the record and the declaration are different. Thus a new reference to
+a clock or a sleep in a declaration that has a row gets a review. The record counts references, not
+how many times they run. The self-test
+(<code>ideil-reach clocks-selftest</code>) compiles planted modules in a scratch folder, and each plant must
+fail the check. The static rule in <code>scripts/retry_rule.py</code> reads the source text. It is a fast
+first line, and it also refuses a clock read in each function that a timing unit reaches.</p><p>The rule does not see these things:</p><ul><li><p>a check callback of the test that a bound calls;</p></li><li><p>a count that the test keeps itself, also a counter that a task increments while the work runs;</p></li><li><p>a wait of the support module that a test uses as a timer;</p></li><li><p>what a declaration takes from a source that its row records, for example a time limit that it
+sets on a wait of the product (the reading of the reason must check this);</p></li><li><p>the output or the log that a test reads back;</p></li><li><p>a time that a different process gives, and the time of a process that a test measures from
+outside;</p></li><li><p>a polymorphic function outside <code>LeanTests/</code> that unsafe code implements;</p></li><li><p>a clock reading that native code keeps in memory and that a different function gives back, when
+the rule does not list that function, and a wait that native code makes through Objective-C
+messages.</p></li></ul><p>A wait for a state uses <code>waitUntil</code>, which reads the clock in the support module and returns
+nothing, or <code>waitCheck</code>, which makes a wait that ends at its limit a failed ordinary check. A check
+that something did not occur comes after an event that shows the decision, not after a pause.</p><p>Each Lean test main keeps its scratch files in one folder in <code>$TMPDIR</code> and removes it when it ends,
+also after a failed check or an error (<code>withScratch</code> in <a class="ideil-src-app" href="ideil:source/LeanTests/Support/Check.lean:1:1" title="Open the source in IDEiL (read-only)"><code>LeanTests/Support/Check.lean</code></a><span class="ideil-src-text" data-path="LeanTests/Support/Check.lean" data-line="1"><code>LeanTests/Support/Check.lean</code></span>). The
+gate runs each shard of the stub suite with a <code>TMPDIR</code> of its own and fails when a shard leaves a
+temporary folder or a file of one process (<code>ideil-stderr-&lt;pid&gt;.log</code> and the like) there. The
+terminal harness (<code>tests/pty/harness_py.py</code>, <code>private_tmpdir</code>) gives each process that a test
+starts a <code>TMPDIR</code> of its own, whatever its settings folder: the folder of the test file when the
+runner (<code>tests/pty/run_par.py</code>) runs it, which the runner removes when the run ends, else
+the <code>tmp/</code> folder of the scratch home. <code>scripts/gui-drive.sh</code> gives each GUI run the <code>tmp/</code>
+folder of its scratch home. Thus a killed instance leaves no file in the shared temporary folder.
+The one exception is a test that unsets <code>TMPDIR</code> on purpose (the stderr logs without a <code>TMPDIR</code>
+in <code>tests/pty/test_crash.py</code>); that test removes what it makes there. The gate gives each of
+its <code>--test</code> commands a private <code>TMPDIR</code> and checks only those folders and the folders it recorded
+for the GUI runs. It does not read the shared folder, because another checkout's run can write
+there at the same time.</p><p>The load guard reads the 1-minute load average before and after each attempt of a timing unit, and
+uses the larger value (<code>sampledAround</code>). A latency bound checked outside the timing stages goes
+through <code>loadBoundTime</code> (<a class="ideil-src-app" href="ideil:source/LeanTests/Support/Timing.lean:1:1" title="Open the source in IDEiL (read-only)"><code>LeanTests/Support/Timing.lean</code></a><span class="ideil-src-text" data-path="LeanTests/Support/Timing.lean" data-line="1"><code>LeanTests/Support/Timing.lean</code></span>). This function reports a failure
+above that load in the same way. The functional half of such a property is a separate check, with a
+wait that does not measure the machine.</p><p>The scheduling checks of the engine suite (<code>ideil-engine-test --spawn-class</code>, the pool bridge)
+measure the class at which a child runs. They fail, with the reason, at a raised nice level. A shell
+detached with <code>&amp;</code> puts its jobs at that level, so a gate is started as an ordinary command. The idle
+CPU row of the parity runner is refused at a raised nice level in the same way.</p><p>The smoke flow <code>child_fds</code> and <code>tests/pty/test_child_fds.py</code> check that a child gets only its
+three descriptors, and that a build ends with the editor.</p></section><section><h2 id="arch-testing-modules">2.27.8. Modules<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=arch-testing-modules&amp;canonical=1" title="Permalink">🔗</a></span></h2><p>The test code is outside the <a href="API-Reference/Programs-and-Umbrella-Modules/Ideil/#api-Ideil"><code>Ideil</code></a> library. It is in these folders:</p><ul><li><p><code>LeanTests/</code>: the mains and modules of the test executables</p></li><li><p><code>LeanTests/Support</code>: the shared helpers. These are the check callback and counter, event builders,
+mouse helpers, GUI fixtures, temporary directories, and <code>ctorNames%</code>.</p></li><li><p><code>LeanTests/Fuzz</code>: the fuzz harness and its targets</p></li><li><p><code>tests/</code>: fixtures, scenarios, the pty suite, the engine and kernel suites, the GUI scripts
+and goldens, and the terminal harness</p></li><li><p><code>scripts/</code>: the gates and the suite runners.</p></li></ul><p><code>ctorNames%</code> (<a class="ideil-src-app" href="ideil:source/LeanTests/Support/Ctors.lean:1:1" title="Open the source in IDEiL (read-only)"><code>LeanTests/Support/Ctors.lean</code></a><span class="ideil-src-text" data-path="LeanTests/Support/Ctors.lean" data-line="1"><code>LeanTests/Support/Ctors.lean</code></span>) reads the constructors of an inductive type from
+the type, for the tables that must cover each constructor.</p><p>The production modules written for the tests are <a href="API-Reference/Gui/IdeilGui___Script/#api-IdeilGui___Script"><code>IdeilGui.Script</code></a> and <a href="API-Reference/Gui/IdeilGui___Probe/#api-IdeilGui___Probe"><code>IdeilGui.Probe</code></a> in
+the GUI shell, and <a href="API-Reference/Gui/IdeilGui___Stub/#api-IdeilGui___Stub"><code>IdeilGui.Stub</code></a>, the stub backend.</p></section></section><footer class="ideil-build">IDEiL <span class="ideil-identity"><!--ideil-identity-->0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25)<!--/ideil-identity--></span> · <a href="This-Build/">This build</a> · <a href="https://github.com/eric-vergo/IDEiL-CAD">Source</a> · <a href="https://github.com/eric-vergo/IDEiL-CAD/issues">Issues</a></footer><nav class="prev-next-buttons"><a class="local-button active" href="Architecture/CAD-Inside-IDEiL/#arch-cad" rel="prev" title="2.26. CAD Inside IDEiL"><span class="arrow">←</span><span class="where">2.26. CAD Inside IDEiL</span></a><a class="local-button active" href="Architecture/The-Manual-and-Its-Checks/#arch-docs" rel="next" title="2.28. The Manual and Its Checks"><span class="where">2.28. The Manual and Its Checks</span><span class="arrow">→</span></a></nav></div></main></div></body></html>
