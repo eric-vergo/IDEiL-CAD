@@ -40,6 +40,9 @@ cad-layout
 cad-tree
 cad-clicks
 cad-sketch-cube
+cad-cube
+cad-bracket
+cad-torus
 cad-beside
 search
 outline

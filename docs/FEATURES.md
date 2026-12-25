@@ -194,6 +194,10 @@ and the command row says whether the behaviour is tested.
 | `cadUnion` | Part: Join… | none | `FeatureOps: feature ops: every operation of the table is in the palette and in the Part menu` | n.a. (GUI only) | none | none |
 | `cadDifference` | Part: Cut… | none | `FeatureOps: feature ops: every operation of the table is in the palette and in the Part menu` | n.a. (GUI only) | none | none |
 | `cadIntersection` | Part: Common… | none | `FeatureOps: feature ops: every operation of the table is in the palette and in the Part menu` | n.a. (GUI only) | none | none |
+| `cadExtrude` | Part: Extrude… | none | `FeatureOps: a cut through all` | n.a. (GUI only) | `cad_cube` | none |
+| `cadRevolve` | Part: Revolve… | none | `FeatureOps: a whole turn writes no angle` | n.a. (GUI only) | `cad_torus` | none |
+| `cadHole` | Part: Hole… | none | `FeatureOps: a hole at the points of a sketch` | n.a. (GUI only) | `cad_bracket` | none |
+| `cadSplit` | Part: Split… | none | `FeatureOps: a split gives bodies` | n.a. (GUI only) | `cad_cube` | none |
 | `cadFeatureEdit` | Part: Edit Feature… | none | `FeatureOps: a double click opens the form with the values of the text`; `FeatureOps: OK changes the one dimension` | n.a. (GUI only) | `cad_clicks` | none |
 | `cadFeatureRename` | Part: Rename Feature… | none | `FeatureOps: every use has the new name`; `FeatureOps: a name in use is refused, at the row` | n.a. (GUI only) | `cad_clicks` | none |
 | `cadFeatureSuppress` | Part: Suppress or Unsuppress Feature | none | `FeatureOps: a refusal of the writer stands in the row, and nothing is written` | n.a. (GUI only) | `cad_clicks` | none |

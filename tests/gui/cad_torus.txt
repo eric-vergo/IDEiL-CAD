@@ -1,0 +1,84 @@
+# A torus made by clicks and typed values alone in the hidden app (tests/gui/app-flows.sh flow cad-torus), the engine
+# on: a circle beside a line that is construction, turned about that line, which is picked in the picture; then a quarter
+# of it.
+resize 1440 900 pt
+wait 800
+menu File New Part…
+expect overlay ~ New part
+key Enter
+expect tab = Part1.lean
+expect 60000 targets ~ begin.cadBlock
+wait 800
+mouse click @ribbon.cadSketch
+expect 60000 targets ~ form.ok
+expect targets ~ plane.XZ
+wait 300
+mouse click @plane.XZ
+wait 300
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 120000 cadrows ~ *sketch1
+expect 120000 targets ~ sketch.origin
+expect 60000 cad ~ stale=false
+wait 500
+mouse click @sketch.cadDrawCircle
+mouse click @sketch.origin by 108 0
+mouse click @sketch.origin by 144 0
+expect 60000 cad ~ stale=false
+key Esc
+key Esc
+mouse click @sketch.cadDrawRun
+mouse click @sketch.origin by 0 72
+mouse click @sketch.origin by 0 -72
+key Esc
+expect 60000 cad ~ stale=false
+key Esc
+key Esc
+mouse click @sketch.on:s1
+mouse click @sketch.cadSketchMark
+expect 60000 cad ~ stale=false
+key Esc
+mouse click @sketch.on:s1
+expect targets ~ sketch.cadConstrainVertical
+mouse click @sketch.cadConstrainVertical
+expect 60000 cad ~ stale=false
+key Esc
+wait 600
+shot cad_torus_sketch.png
+mouse click @sketch.cadSketchFinish
+mouse click @ribbon.cadRevolve
+expect 60000 targets ~ form.ok
+wait 300
+mouse click @form.pick:axis
+expect 60000 targets ~ sketch.on:s1
+wait 500
+wait 600
+shot cad_torus_axis.png
+mouse click @sketch.on:s1
+wait 500
+mouse click @form.field:name
+key C-a
+type torus
+wait 2500
+shot cad_torus_form.png
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 60000 cadrows ~ *torus: revolve
+wait 2000
+wait 600
+shot cad_torus_whole.png
+mouse click @row:torus 2
+expect 60000 targets ~ form.ok
+mouse click @form.choice:turn
+expect targets ~ form.option:turn.angle
+mouse click @form.option:turn.angle
+mouse click @form.field:degrees
+key C-a
+type 90
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 60000 cadrows ~ *torus: revolve
+wait 2000
+wait 600
+shot cad_torus_quarter.png
+quit
