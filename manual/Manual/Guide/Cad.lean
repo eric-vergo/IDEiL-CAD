@@ -660,9 +660,17 @@ ring of the right button has the same commands.
   selected. Construction is drawn in dashes and is no edge of the outline.
 * *Constrain* the selection. The row below the picture names the constraints that agree with it, and
   each has a command. For a length, a radius or an angle, type a number such as `5`, `1/3` or
-  `√2 + 1`. {cmd}[Sketch: Change Number] changes it.
+  `√2 + 1`. Type an angle as you see it, without a sign. An angle that is not a multiple of 3°,
+  halved up to four times, has no exact direction. The view refuses it and names two lengths that
+  give an angle near it.
+* *Dimension* what you select with {cmd}[Sketch: Change Number] or the button *Dimension*. A line
+  gets its length, a circle or an arc its radius, two points their distance, and two lines their
+  angle, or their distance when they are parallel. If the selection has a number, you change it. A
+  double click on a number in the picture also changes it.
 * *Delete* with {kbd}[Delete] or {cmd}[Sketch: Delete Selection]. This also deletes the statements
-  that use a deleted part, and the view says how many.
+  that use a deleted part, and the view says how many. One undo brings all of them back.
+* *Delete a constraint*: click its row in the list or its number in the picture, then press
+  {kbd}[Delete]. Only the constraint goes. A double click on the row shows its line in the file.
 
 What is closed is shaded. A chain that is open is no error: the row below the picture says how many
 there are, and an open chain can cut a part.

@@ -440,6 +440,17 @@ row and the rings take their icons and names from `RingSets.face` and the constr
 camera takes the wheel, the trackpad and its keys over a sketch as over a solid (`Pane.viewBox?`).
 Escape with nothing left to give up does nothing in a sketch; elsewhere it closes the tab.
 
+A constraint is selected by its row in the list or by its number in the picture (`SketchPane.rule?`),
+and then no entity is: Delete takes away that constraint alone. The selection goes by places, so when
+the sketch is read again only what still holds the same name and text stays selected
+(`SketchPane.reading`). The command for a number changes the one selected, or makes the obvious
+dimension of the entities selected (`SketchData.obvious`).
+
+An angle is shown and typed as a person sees it, without a sign. `SketchData.angleSeen?` measures it
+between two segments at their common end, or as the smaller angle of two lines, and `angleMeant` writes
+it with the sign for which the second line stays on its side of the first. An angle without an exact
+cosine and sine (`angleRefused?`) is refused in the field, before anything is written.
+
 The parts of a scene come with it (`Shape.faces`, `Shape.edgeParts`): the names, which are the user's
 text and are made visible-safe, the kind of each surface, and the faces of each edge.
 `CadColor.lean` has one color for each meaning (fixed green, free blue, conflict red, selected and

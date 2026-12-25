@@ -191,6 +191,7 @@ import LeanTests.SketchDrag
 import LeanTests.SketchFeatures
 import LeanTests.SketchFile
 import LeanTests.SketchMode
+import LeanTests.SketchOutlines
 import LeanTests.SketchPlanes
 import LeanTests.SketchRefusals
 import LeanTests.SketchSolids
@@ -635,6 +636,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.CadLayoutUI.run ck  -- the CAD layout: on and off, its ribbon, New Part, Export STEP
   LeanTests.CadPrint.run ck  -- files for 3D printing: closed surfaces, STL and 3MF, the form
   LeanTests.SketchFeatures.run ck  -- sketches as features: planes, turns, holes, cuts
+  LeanTests.SketchOutlines.run ck  -- picks on a sketch with several outlines after a change
   LeanTests.SketchSolids.run ck  -- sketches to solids to exact volumes
 
 end LeanTests.StubUnits

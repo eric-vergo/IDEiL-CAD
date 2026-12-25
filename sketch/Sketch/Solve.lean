@@ -679,6 +679,37 @@ def dimensions (s : Sketch) (budget : Budget) : Except Refusal Unit := do
         message := s!"constraint {k}: a dimension is past the budget of {budget.terms} terms, \
           depth {budget.depth} or {budget.checked} roots per path or comparison" }
 
+/-- Two lengths in tenths, `x` and `y`, the longer one from 10 to 20: a right triangle with these
+sides has an angle near `deg` degrees at the end of `x`, for `deg` between 0 and 90. Nothing where
+the shorter one would be too short to come near. The numbers are for a message, so the sine and the
+cosine are sums of a few terms. -/
+def triangle? (deg : Rat) : Option (Nat × Nat) := do
+  guard (0 < deg && deg < 90)
+  let flat := decide (deg ≤ 45)
+  -- the smaller of the two angles, in radians, with a denominator that keeps the sums short
+  let r : Rat := (if flat then deg else 90 - deg) * 355 / 113 / 180
+  let r : Rat := (r * 1000000).floor / 1000000
+  let tan : Rat := (r - r ^ 3 / 6 + r ^ 5 / 120 - r ^ 7 / 5040) /
+    (1 - r ^ 2 / 2 + r ^ 4 / 24 - r ^ 6 / 720 + r ^ 8 / 40320)
+  let short := fun (n : Nat) => ((n : Rat) * tan + 1 / 2).floor.toNat
+  let off := fun (n : Nat) => ((short n : Rat) / n - tan).abs
+  let n := (List.range 101).foldl (init := 100) fun n k =>
+    if off (100 + k) < off n then 100 + k else n
+  guard (off n * 20 < tan)
+  return if flat then (n, short n) else (short n, n)
+
+/-- What to write in place of the angle `deg`, which has no exact cosine and sine. -/
+def instead (deg : Rat) : String :=
+  let turn := deg.abs - 180 * (deg.abs / 180).floor
+  let sharp := if turn ≤ 90 then turn else 180 - turn
+  let told := fun (n : Nat) => if n % 10 == 0 then s!"{n / 10}" else s!"{n / 10}.{n % 10}"
+  match triangle? sharp with
+  | none => ""
+  | some (x, y) =>
+    let of_ := if turn ≤ 90 then "" else " with the first line carried on backwards"
+    s!". Give two lengths in its place: {told x} along the first line and {told y} square to it \
+      make an angle near it{of_}"
+
 /-- Check support and depth before constructing exact cosines or sines. The planner
 can detect conflicting directions using rational angles alone. -/
 def angles (s : Sketch) (budget : Budget) : Except Refusal Unit := do
@@ -686,7 +717,8 @@ def angles (s : Sketch) (budget : Budget) : Except Refusal Unit := do
     if let .angle _ _ deg := c then
       -- A reduced multiple of three halved repeatedly has a power of two as denominator.
       unless deg.num % 3 == 0 && deg.den == 2 ^ deg.den.log2 do
-        throw (refuse s .notExact s!"the angle {deg}° has no exact cosine and sine" [k])
+        throw (refuse s .notExact
+          s!"the angle {deg}° has no exact cosine and sine{instead deg}" [k])
       if deg.den.log2 > budget.depth then
         throw (refuse s .tooLarge s!"the angle {deg}° needs square roots nested more than \
           {budget.depth} deep, past the budget" [k])

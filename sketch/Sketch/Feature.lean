@@ -247,15 +247,15 @@ def revolve (s : Sketch) (axis : Axis) (degrees : Sweep := .full) (plane : Plane
   let (sol, remarks) ← s.drawn
   let site ← plane.found
   let b ← toRes (do sol.beside (← sol.outlines) axis site.frame)
-  let whole ← solidOf (regions b.chains) fun o =>
-    match o.polygon? with
+  let l := regions b.chains
+  let make := fun (o : Chain) => match o.polygon? with
     | some pts => .ok (Solid.revolved pts (o.names s))
     | none => Solid.revolvedPath o.start o.legs (o.names s)
-  let whole := (whole.withRemarks remarks).withMark (s.markOn site)
-  let .part a back := degrees | return ← whole.onFrame b.frame
+  let marked := fun (v : Solid) => (v.withRemarks remarks).withMark (s.markOn site)
+  let .part a back := degrees | return ← (marked (← solidOf s l make)).onFrame b.frame
   -- the turn about the axis of the frame goes from the plane of the sketch on, or back to it
   let back := back != b.turned
-  let part := (whole.sectorBy a).withSides
+  let part ← solidOf s l make fun v => ((marked v).sectorBy a).withSides
     [(.plane (vec 0 (-1) 0) 0, [if back then "end" else "start"]),
       (.plane (vec (-a.sin) a.cos 0) 0, [if back then "start" else "end"])]
   if !back then return ← part.onFrame b.frame
@@ -286,7 +286,7 @@ def Solution.cutter (sol : Solution) (l : List Chain) (remarks : List String) (s
         what is not part of it as construction")
     let l := regions l
     return { solidFor := fun b => do
-      return (← solidOf l fun o => (make o).solidFor b).withRemarks remarks }
+      return (← solidOf sol.sketch l fun o => (make o).solidFor b).withRemarks remarks }
 
 /-- What a sketch in the plane `plane` cuts when it is carried straight through all the bodies, both
 ways along the normal. The inside of closed outlines is what they enclose. The inside of an open

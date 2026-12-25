@@ -154,19 +154,31 @@ private theorem of_mapM {ε α β : Type} {f : α → Except ε β} : ∀ {l : L
     · obtain ⟨z, hz, e⟩ := of_mapM hm y hy
       exact ⟨z, by simp [hz], e⟩
 
-private theorem tested_solidOf {l : List Region} {make : Chain → Res Solid} {s : Solid}
+private theorem tested_solidOf {sk : Sketch} {l : List Region} {make : Chain → Res Solid} {s : Solid}
     (hm : ∀ r ∈ l, ∀ o, o = r.outer ∨ o ∈ r.holes → ∀ t, make o = .ok t → t.Tested)
-    (h : solidOf l make = .ok s) : s.Tested := by
-  obtain ⟨m, hs, h⟩ := of_bind h
-  obtain rfl := Except.ok.inj h
-  refine tested_unions fun t ht => ?_
-  obtain ⟨r, hr, e⟩ := of_mapM hs t ht
-  obtain ⟨u, hu, e⟩ := of_bind e
-  obtain ⟨c, hc, e⟩ := of_bind e
-  obtain rfl := Except.ok.inj e
-  refine tested_cuts (hm r hr _ (.inl rfl) u hu) fun v hv => ?_
-  obtain ⟨o, ho, e⟩ := of_mapM hc v hv
-  exact hm r hr o (.inr ho) v e
+    (h : solidOf sk l make = .ok s) : s.Tested := by
+  unfold solidOf at h
+  split at h
+  · rename_i r
+    obtain ⟨u, hu, h⟩ := of_bind h
+    obtain ⟨c, hc, h⟩ := of_bind h
+    obtain rfl := Except.ok.inj h
+    refine tested_cuts (hm r (by simp) _ (.inl rfl) u hu) fun v hv => ?_
+    obtain ⟨o, ho, e⟩ := of_mapM hc v hv
+    exact hm r (by simp) o (.inr ho) v e
+  · obtain ⟨m, hs, h⟩ := of_bind h
+    obtain rfl := Except.ok.inj h
+    refine tested_unions fun t ht => ?_
+    obtain ⟨r, hr, e⟩ := of_mapM hs t ht
+    obtain ⟨u, hu, e⟩ := of_bind e
+    obtain ⟨c, hc, e⟩ := of_bind e
+    obtain rfl := Except.ok.inj e
+    -- the name of an outline is a note, which `Tested` does not read
+    refine tested_cuts (show (u.tagged _).Tested from hm r hr _ (.inl rfl) u hu) fun v hv => ?_
+    obtain ⟨o, ho, e⟩ := of_mapM hc v hv
+    obtain ⟨w, hw, e⟩ := of_bind e
+    obtain rfl := Except.ok.inj e
+    exact hm r hr o (.inr ho) w hw
 
 private theorem isArc_reversed {start : P2} {legs : List Leg} (h : ∀ l ∈ legs, IsArc l) :
     ∀ l ∈ (Leg.reversed start legs).2, IsArc l := by

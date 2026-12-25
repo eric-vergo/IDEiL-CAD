@@ -204,6 +204,205 @@ def triangle : List String := [
   "  place b 4 0",
   "  place c 1 3"]
 
+/-- The middle of the target `name` of the picture (`PxSketch.targets`). -/
+def target (name : String) : T (Nat × Nat) := do
+  let s := (← get).st
+  let some (_, r) := (PxSketch.targets s (layout s)).find? (·.1 == name)
+    | throw (IO.userError s!"no target {name}: {(PxSketch.targets s (layout s)).map (·.1)}")
+  return (r.x + r.w / 2, r.y + r.h / 2)
+
+/-- `n` clicks on the target `name`, one after the other. -/
+def clickOn (name : String) (n := 1) : T Unit := do
+  let pt ← target name
+  let l := (layout (← get).st).text
+  mousePt .drag pt .none
+  for k in [0:n] do
+    for kind in [MouseKind.press, .release] do
+      send (.mouse { kind, button := .left, clicks := k + 1, col := l.x + 4, row := l.y + 4,
+                     pt := some pt })
+
+/-- The title and the text of the field that is open. -/
+def field? : T (Option (String × String)) := return match (← get).st.overlay with
+  | some (.quickPick q) => some (q.title, q.query)
+  | _ => none
+
+/-- One constraint is selected and deleted by clicks, and nothing goes with it. -/
+def constraintFailures (env : Environment) (check : String → Bool → T Unit) : IO Unit := do
+  let lines := triangle ++ ["  distance a b 4"]
+  let undo : T Unit := do
+    let active := (← get).st.active
+    modify fun w => { w with st := (w.st.switchTab 0).1 }
+    command .undo
+    modify fun w => { w with st := (w.st.switchTab active).1 }
+  within env (file lines) do
+    let before ← text
+    let without (l : String) : String := before.replace (l ++ "\n") ""
+    -- by its row in the list: the constraints are fix, horizontal, distance
+    clickOn "sketch.row:2"
+    check "a click on a row selects the constraint and no entity, and stays in the view"
+      ((← pane).sketch.rule? == some 1 && (← pane).sketch.picked.isEmpty &&
+        (← get).st.cur.kind.isCad && (← text) == before)
+    check "the status names it"
+      ((← pane).sketchText?.any fun t => count t "horizontal\" selected" == 1)
+    key .delete
+    check "Delete takes this constraint and nothing else" ((← text) == without "  horizontal ab")
+    check "and the message names it" (count (← pane).sketch.note "Deleted the constraint" == 1 &&
+      count (← pane).sketch.note "nothing else" == 1 && (← pane).sketch.rule?.isNone)
+    undo
+    rest
+    check "one undo brings it back" ((← text) == before)
+    -- with the button of the row of tools
+    clickOn "sketch.row:1"
+    tap .cadSketchDelete
+    check "the button deletes the constraint alone, also one of the origin"
+      ((← text) == without "  fix a 0 0")
+    undo
+    rest
+    -- with the ring, which is about what is under the pointer
+    let pt ← target "sketch.row:2"
+    mousePt .drag pt .none
+    check "the ring over a row is about the constraint" (
+      let p := ((LeanTests.CadView.pane? (State.ringSelect (← get).st)).getD {}).sketch
+      p.rule? == some 1 && p.picked.isEmpty)
+    -- by its number in the picture
+    key .esc
+    clickOn "sketch.number:3"
+    check "a click on a number selects its constraint"
+      ((← pane).sketch.rule? == some 2 && (← pane).sketch.picked.isEmpty)
+    key .delete
+    check "and Delete takes it alone" ((← text) == without "  distance a b 4")
+    undo
+    rest
+    clickOn "sketch.number:3" 2
+    check "a double click on a number opens the field with it" ((← field?).any (·.2 == "4"))
+    enter "5"
+    check "and changes it" ((← text) == before.replace "distance a b 4" "distance a b 5")
+    undo
+    rest
+    -- an entity after a constraint: the constraint is not selected any more
+    clickOn "sketch.row:2"
+    clickPoint 2
+    check "a click on a point takes the selection over"
+      ((← pane).sketch.rule?.isNone && (← pane).sketch.picked == #[2])
+    key .delete
+    check "a point goes with what depends on it, and the message says that undo brings all back"
+      (count (← text) "point \"C\"" == 0 && count (← pane).sketch.note "Undo brings all of it" == 1)
+    undo
+    rest
+    check "in one step" ((← text) == before)
+    -- a selection that another text makes old is given up
+    clickOn "sketch.row:2"
+    modify fun w =>
+      let active := w.st.active
+      let s := { w.st with active := 0 }
+      let row := (before.splitOn "\n").idxOf "  fix a 0 0"
+      let (s, _) := s.editRanges #[⟨⟨row, 0⟩, ⟨row + 1, 0⟩, ""⟩] none
+      { w with st := { s with active } }
+    rest
+    check "a constraint selected by its place is not another one after an edit"
+      ((← pane).sketch.rule?.isNone)
+    -- a row leads to its statement
+    clickOn "sketch.row:1" 2
+    let some d := (← get).st.allDocs.find? (·.kind == .text) | return
+    check "a double click on a row goes to its statement"
+      ((d.buf.lines.getD d.buf.cur.line "") == "  horizontal ab")
+
+/-- The button for a dimension makes the obvious one, and an angle is one that a person sees. -/
+def dimensionFailures (env : Environment) (check : String → Bool → T Unit) : IO Unit := do
+  within env (file triangle) do
+    check "Dimension is dim before a selection"
+      (!(← bar).any fun (_, b) => b.command == .cadSketchDimension && b.able)
+    tap .cadSketchDimension
+    check "and says what to select" (count (← pane).sketch.note "Select a line" == 1)
+    click 2 0
+    tap .cadSketchDimension
+    check "a line without a number: the field opens with its length" ((← field?).any (·.2 == "4"))
+    enter "4.5"
+    check "and the length is written" (count (← text) "distance a b 4.5" == 1)
+    rest
+    tap .cadSketchDimension
+    check "a line with a number: the field has that number" ((← field?).any (·.2 == "4.5"))
+    enter "4"
+    check "which is changed, and none is added"
+      (count (← text) "distance a b 4\n" == 1 && count (← text) "distance" == 1)
+    rest
+    key .esc
+    click 1.25 0
+    tap .cadSketchDimension
+    key .esc
+    let before ← text
+    clickPoint 2
+    clickPoint 1
+    key .esc
+    clickPoint 1
+    let some (x, y) := (← pane).sketch.data?.bind (·.at? 2) | return
+    click x y (shift := true)
+    tap .cadSketchDimension
+    check "two points: their distance" ((← field?).any fun (t, _) => count t "Distance" == 1)
+    key .esc
+    check "a field that is given up writes nothing" ((← text) == before)
+  within env (file ["  let a ← point \"A\"", "  let k ← circle \"K\" a", "  fix a 0 0",
+      "  let b ← point \"B\"", "  let c ← point \"C\"", "  let l ← segment \"L\" b c",
+      "  let d ← point \"D\"", "  let e ← point \"E\"", "  let m ← segment \"M\" d e",
+      "  radius k 1", "  fix b 2 0", "  fix c 6 0", "  place d 2 3", "  place e 6 3",
+      "  parallel l m"]) do
+    click 1 0
+    tap .cadSketchDimension
+    check "a circle: its radius" ((← field?).any (·.2 == "1"))
+    key .esc
+    click 4 0
+    tap .cadSketchDimension
+    check "a line that the constraints fix: the view says so"
+      ((← field?).isNone && count (← pane).sketch.note "fix this already" == 1)
+    click 4 3 (shift := true)
+    tap .cadSketchDimension
+    check "two parallel lines: their distance" ((← field?).any (·.2 == "3"))
+    enter "3.5"
+    rest
+    check "is written as one of a point and a line, and the lines are that far apart"
+      (count (← text) "distanceTo " == 1 && (← pane).sketch.data?.any fun d =>
+        (d.at? 5).any fun (_, y) => (y - 3.5).abs < 1e-6)
+  -- an angle, on either side of the first line
+  for up in [true, false] do
+    let side := if up then "above" else "below"
+    let doc := if up then triangle else triangle.map (·.replace "place c 1 3" "place c 1 (-3)")
+    within env (file doc) do
+      let h : Float := if up then 1.5 else -1.5
+      let before ← text
+      click 3 0
+      click 0.5 h (shift := true)
+      tap .cadSketchDimension
+      check s!"the angle offered has no sign, {side}"
+        ((← field?).any fun (t, q) => count t "Angle" == 1 && q.startsWith "71.")
+      enter "72.1"
+      check s!"72.1° is refused in the field, with the way out, {side}"
+        ((← field?).any (fun (t, q) => count t "Use two lengths: 5.2 along" == 1 &&
+          t.endsWith "16.1 square to it" && t.length ≤ 85 && q == "72.1") && (← text) == before)
+      key .esc
+      check s!"and the sketch is as it was, {side}" ((← text) == before)
+      tap .cadSketchDimension
+      enter "72"
+      rest
+      let still : T Bool := do
+        let some (x, y) := (← pane).sketch.data?.bind (·.at? 2) | return false
+        return x > 0 && (if up then y > 0 else y < 0)
+      check s!"72 is taken from the side of the line, {side}"
+        (count (← text) (if up then " 72\n" else " (-72)\n") == 1 && (← still))
+      check s!"the picture shows it without a sign, {side}" (
+        let s := (← get).st
+        (PxSketch.ops s (layout s)).any fun | .text _ _ t .. => t == "72°" | _ => false)
+      tap .cadSketchDimension
+      check s!"a change offers what the picture shows, {side}" ((← field?).any (·.2 == "72"))
+      enter "72.1"
+      check s!"a change to 72.1 is refused in the field too, {side}"
+        ((← field?).any fun (t, _) => count t "two lengths" == 1)
+      key .esc
+      tap .cadSketchDimension
+      enter "60"
+      rest
+      check s!"a change keeps the side, {side}"
+        (count (← text) (if up then " 60\n" else " (-60)\n") == 1 && (← still))
+
 /-- The failures of the gestures. -/
 def failures (env : Environment) : IO (Array String) := do
   let out ← IO.mkRef #[]
@@ -259,6 +458,8 @@ def failures (env : Environment) : IO (Array String) := do
     command .cadSketchDimension
     check "two numbers about one segment: the view asks which" ((← pane).sketch.note != "")
     command .undo
+  constraintFailures env check
+  dimensionFailures env check
   -- an edge taken from a part gets its name when something is said about it
   let statement := some ((0, 2), (0, 30))
   let edge : Cad.SketchData := { decl := `s, entities := #[
@@ -753,6 +954,11 @@ def roundCurves (check : Check) : IO Unit := do
 def run (check : Check) : IO Unit := do
   filled check
   roundCurves check
+  -- a new edge that took the name would be what the pick finds
+  let picked := #["  fix p1 0 0", "  (← pad).filletedOn [.edge \"pad.s1.top\" \"pad.s1.s2\"] 1"]
+  check "sketch mode: a new edge has no name that a pick of the file has"
+    (Cad.fresh (Cad.wordsOf picked) "s" == "s3" && Cad.fresh (Cad.wordsOf picked) "p" == "p2")
+    s!"{Cad.wordsOf picked}"
   -- every selection of up to three kinds has room in a ring beside what works on all
   let kinds := Cad.EntityKind.all.toList
   let some_ := kinds.map ([·]) ++ kinds.flatMap (fun a => kinds.map ([a, ·]))
