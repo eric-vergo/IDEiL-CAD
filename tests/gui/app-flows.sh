@@ -1460,16 +1460,21 @@ LEAN
       sed 's/^#cad softened$/#cad nothing/' "$w/Grid.lean" > "$w/Error.lean"; mkdir -p "$w/error"; echo "$w/error" >> "$w/trust"
       GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_grid_error "$w/error" "$e" "$w/Error.lean" || ok=0
       [ $ok = 1 ] && rm -rf "$w" ;;
-    cad-loft-form)  # a loft through two sketches by the form, the engine on
-      w="$(mktemp -d /tmp/ideil-app-cad-loft-form.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
-      printf '%s\n' "$w/part" > "$w/trust"
+    cad-loft-form)  # a loft through two sketches, a pipe along a sketch and a smooth outline by the forms, the engine on
+      w="$(mktemp -d /tmp/ideil-app-cad-loft-form.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part" "$w/pipe"
+      printf '%s\n' "$w/part" "$w/pipe" > "$w/trust"; ok=1; e="IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home"
       printf '%s\n' 'import CadView' 'import SketchView' 'open LeanKernel Solid' '' \
         'def foot : Sketch := open Sketch.Build in sketch do' '  let c ← point "C"' '  let k ← circle "ring" c' \
         '  fix c 0 0' '  radius k 20' '' \
         'def mouth : Sketch := open Sketch.Build in sketch (plane := .offset .xy 40) do' '  let c ← point "C"' \
         '  let k ← circle "ring" c' '  fix c 0 0' '  radius k 8' '' '#sketch mouth' > "$w/Horn.lean"
-      if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-900} run cad_loft_form "$w/part" \
-          "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/Horn.lean"; then rm -rf "$w"; fi ;;
+      printf '%s\n' 'import CadView' 'import SketchView' 'open LeanKernel Solid' '' \
+        'def way : Sketch := open Sketch.Build in sketch do' '  let a ← point "A"' '  let b ← point "B"' '  let c ← point "C"' \
+        '  let _ ← segment "s1" a b' '  let _ ← segment "s2" b c' '  fix a 0 0' '  fix b 40 0' '  fix c 40 30' '' \
+        '#sketch way' > "$w/Pipe.lean"
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-900} run cad_loft_form "$w/part" "$e" "$w/Horn.lean" || ok=0
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-900} run cad_pipe "$w/pipe" "$e" "$w/Pipe.lean" || ok=0
+      [ $ok = 1 ] && rm -rf "$w" ;;
     cad-bolt)  # a head and a thread on its face by clicks, the engine on
       w="$(mktemp -d /tmp/ideil-app-cad-bolt.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
       printf '%s\n' "$w/part" > "$w/trust"
