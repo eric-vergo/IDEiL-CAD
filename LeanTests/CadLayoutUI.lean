@@ -102,8 +102,10 @@ def columns (check : Check) : IO Unit := do
   check "cad layout: beside a text that is not Lean the last picture stays"
     (tabs notes == s!"/w/a.lean /w/b.lean */w/notes.md | *{view "/w/b.lean"} | 0") (tabs notes)
   let pic := run1 on .focusGroup2
-  check "cad layout: a tab of the picture's column does not close by itself"
-    (tabs (run1 pic .closeTab) == tabs pic && pic.cur.kind.isCad) (tabs (run1 pic .closeTab))
+  let closed := run1 pic .closeTab
+  check "cad layout: Close Tab in the picture closes the part, and another text brings its picture"
+    (pic.cur.kind.isCad && !(tabs closed).contains "/w/a.lean" && closed.cur.kind == .text &&
+      (Ribbon.picture? closed).isSome) (tabs closed)
   let split := run1 on .splitEditor
   check "cad layout: a split says why it is not made"
     (tabs split == tabs on && (split.message.splitOn "keeps the text at the left").length == 2)

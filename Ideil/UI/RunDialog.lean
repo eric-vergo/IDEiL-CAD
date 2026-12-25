@@ -41,8 +41,8 @@ def dialogRun (run : Command → State → State × Array Cmd) (s : State) (a : 
   match a with
   | .cancel =>
     -- an overwrite dialog's Cancel disarms the second Ctrl-S; a replace one goes idle
-    let s0 := s0.setOverwriteArmed false
-    let s0 := s0.clearCloseAfterSave  -- a cancelled save keeps the tab
+    -- (the file of a save is the text beside the picture when that has the focus)
+    let s0 := s0.fileDone (s0.fileView.setOverwriteArmed false).clearCloseAfterSave
     let s0 :=
       match s.search.phase with
       | .confirm => s0.setSearch fun st => { st with phase := .idle } | _ => s0
@@ -71,10 +71,12 @@ def dialogRun (run : Command → State → State × Array Cmd) (s : State) (a : 
       -- (`State.closeAfterSaved` on the shell's save answer)
       (s1.modifyDoc fun d => { d with closeAfterSave := true }, c.push .save)
     | _ => (s0, #[.save])
-  | .overwrite => (s0.setOverwriteArmed true, #[.save])
+  | .overwrite => (s0.fileDone (s0.fileView.setOverwriteArmed true), #[.save])
   | .saveAsReplace p found => (s0, #[.saveAs p (.ofFound found)])
   -- the revert keeps the tab
-  | .revert => (s0.setOverwriteArmed false |>.clearCloseAfterSave, #[.checkDisk false true])
+  | .revert =>
+    let t := (s0.fileView.setOverwriteArmed false).clearCloseAfterSave
+    (s0.fileDone t, #[.checkDisk false true])
   | .replaceAll token => s.doReplace token
   | .run c => run c s0
   -- the shell deletes, `treeMsg` answers

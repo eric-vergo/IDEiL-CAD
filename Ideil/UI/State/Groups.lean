@@ -55,6 +55,15 @@ def infoBeside (s : State) : Bool :=
 def infoTab (s : State) : EditorDoc :=
   if s.infoBeside then s.otherCur?.getD default else s.cur
 
+/-- `s` as a command on a file reads it (Save, Save As, Revert): the active tab is the file. While
+the picture of the CAD layout has the focus, that is the text beside it. -/
+def fileView (s : State) : State := if s.infoBeside then s.swapped else s
+
+/-- `t`, which a command on a file made from `s.fileView`, with the focus back on the picture when
+`s` has it there. A command that moved the focus or closed a group itself keeps what it did. -/
+def fileDone (s t : State) : State :=
+  if s.infoBeside && t.isSplit && t.activeGroup != s.activeGroup then t.swapped else t
+
 /-- Focuses group `g` (0 left, 1 right). The groups swap, and the engine follows (`.docSwitched`).
 -/
 def focusGroup (s : State) (g : Nat) : State × Array Cmd :=
