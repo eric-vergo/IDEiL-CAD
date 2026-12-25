@@ -49,11 +49,10 @@ def noViewText : String := "No CAD view of this file is open (CAD: Open CAD View
 def noShape? (f : Feature) : Option String :=
   if f.broken then some s!"{f.name} has an error, so there is no shape to show" else
   match f.kind with
-  | .solid | .loft => none
+  | .solid | .loft | .bodies => none
   | .function =>
     some s!"{f.name} is a function: only a feature that calls it has a shape"
   | .group => some s!"{f.name} holds several solids: only one solid can be shown alone"
-  | .bodies => some s!"{f.name} gives several bodies, and the CAD view shows one solid"
   | .sketch => some s!"{f.name} is a sketch: its #sketch command shows it"
 
 end RunCadFeatures

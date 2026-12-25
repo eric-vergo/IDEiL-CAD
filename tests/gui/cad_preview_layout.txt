@@ -26,7 +26,7 @@ expect 60000 targets ~ form.ok
 expect 120000 cadtrial ~ settled=
 mouse click @form.ok
 expect 60000 cadrows ~ block 10 × 10 × 10 | built
-expect 240000 cadtext ~ drawn by the GPU's 3D pass
+expect 60000 cad ~ stale=false
 mouse click @ribbon.cadCylinder
 expect 60000 targets ~ form.ok
 mouse click @form.choice:result
