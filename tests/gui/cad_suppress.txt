@@ -12,10 +12,9 @@ wait 800
 shot cad_suppress_on.png
 # a cut off, with two features after it
 mouse click @row:bored
-mouse click @row:bored
-expect cadrows ~ *bored: cut
+expect cadrows ~ *bored (open): cut
 menu Part Suppress or Unsuppress Feature
-expect 60000 cadrows ~ bored: cut: cylinder, radius 2, height 12 | suppressed
+expect 60000 cadrows ~ cut: cylinder, radius 2, height 12 | suppressed
 expect 60000 cadrows ~ capped: join: cylinder, radius 4, height 2 | built
 expect cadrows !~ refused
 expect 60000 cad ~ stale=false
@@ -24,13 +23,12 @@ wait 1500
 shot cad_suppress_cut_off.png
 # and on again, by the same command
 menu Part Suppress or Unsuppress Feature
-expect 60000 cadrows ~ bored: cut: cylinder, radius 2, height 12 | built
+expect 60000 cadrows ~ cut: cylinder, radius 2, height 12 | built
 # the first split off: the part is one body, which the later split takes; a feature that names a body of the split that is
 # off is refused, with the name
 expect 60000 cadrows ~ notched: bodies | approximate
 mouse click @row:halves
-mouse click @row:halves
-expect cadrows ~ *halves:
+expect cadrows ~ *halves (open):
 menu Part Suppress or Unsuppress Feature
 expect 60000 cadrows ~ | suppressed
 expect 60000 cadrows ~ | refused

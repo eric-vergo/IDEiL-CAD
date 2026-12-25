@@ -908,8 +908,8 @@ private def edgePoints (e : Edge) : Array F3 :=
 as faces: then they bound the same solid. Whether two surfaces are the same is asked of the kernel
 (`Surf.same`), since one surface can be written in several ways; that and the sides of the faces are
 exact. The points of an edge lie on its surfaces and only tell which of the curves between them it
-is, so a millionth of the size of the solid is enough for them. Two boundaries of one solid that part
-its faces in another way are not found to be the same. -/
+is, so a millionth of the size of the solid is enough for them. Two boundaries of one solid that
+part its faces in another way are not found to be the same. -/
 def sameBoundary (a b : Brep) : Bool := Id.run do
   if a.edges.length != b.edges.length || a.whole.length != b.whole.length then return false
   -- each surface as the first one that is the same, and whether it faces the other way

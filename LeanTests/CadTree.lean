@@ -214,6 +214,11 @@ def run (check : Check) : IO Unit := do
   let r := RowView.resultParts? "volume 8 - 1/16·π ≈ 7.8, exact, not proved\narea 3"
   check "cad tree: the label of a volume is the state of its row, whole"
     (r == some ("volume 8 - 1/16·π ≈ 7.8", "exact, not proved")) s!"{repr r}"
+  let r := RowView.resultParts?
+    "4 bodies, volume about 9.7, approximate (9.74 ± 0.01, computed bounds, not confirmed)"
+  check "cad tree: the bounds of a volume go with it, and the row keeps its name and its label"
+    (r == some ("4 bodies, volume about 9.7 (9.74 ± 0.01, computed bounds, not confirmed)",
+      "approximate")) s!"{repr r}"
   let r := RowView.resultParts? "Not confirmed now: volume about 2, approximate (at compilation)"
   check "cad tree: the words before a result and after its label stay"
     (r == some ("Not confirmed now: volume about 2", "approximate (at compilation)")) s!"{repr r}"

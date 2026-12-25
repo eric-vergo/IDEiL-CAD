@@ -95,17 +95,23 @@ private def resultLabels : Array String :=
 
 /-- The first line of the message `t` of a `#cad` command in two parts: the volume, and its label
 with what follows. The two are drawn at the two ends of a header, so that a header without room cuts
-the volume and keeps the label. `none` for a line without a label. -/
+the volume and keeps the label. Bounds in brackets behind the label go with the volume, since the
+label and the name of the row have the room first. `none` for a line without a label. -/
 def resultParts? (t : String) : Option (String × String) :=
   let line := (t.takeWhile (· != '\n')).toString
   let cut (l : String) : Option (String × String) :=
     match line.splitOn l with
     | a :: b :: rest => some (a, (l.drop 2).toString ++ l.intercalate (b :: rest))
     | _ => none
-  (resultLabels.filterMap cut).foldl (init := none) fun best x =>
+  let found := (resultLabels.filterMap cut).foldl (init := none) fun best x =>
     match best with
     | some y => if x.1.length < y.1.length then some x else best
     | none => some x
+  found.map fun (value, label) =>
+    match label.splitOn " (" with
+    | [l, bounds] => if bounds.contains '±' && bounds.endsWith ")" then
+        (s!"{value} ({bounds}", l) else (value, label)
+    | _ => (value, label)
 
 /-- The header `h` of a row with the result `t?` of its `#cad` command. -/
 def withResult (h : RowHeader) (t? : Option String) : RowHeader :=
