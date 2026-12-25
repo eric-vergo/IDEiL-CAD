@@ -198,7 +198,7 @@ def expect (name : String) (c : Name) (want : List String) (code := true) : Meta
 
 set_option warn.sorry false in
 #eval show MetaM Unit from do
-  expect "recursion" ``total []
+  expect "recursion" ``_root_.total []
   expect "recursion by a measure" ``measured []
   expect "two recursions" ``even []
   expect "a match with a rest" ``headOr []

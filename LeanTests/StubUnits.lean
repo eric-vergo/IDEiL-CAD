@@ -28,8 +28,8 @@ import LeanTests.CadPick
 import LeanTests.CadPicture
 import LeanTests.CadPointer
 import LeanTests.CadPreview
-import LeanTests.CadProgress
 import LeanTests.CadPrint
+import LeanTests.CadProgress
 import LeanTests.CadSave
 import LeanTests.CadScene
 import LeanTests.CadSelect
