@@ -248,7 +248,7 @@ def beginLines (p : Cad.Pane) : Array String :=
       !p.solids.isEmpty then #[] else
   #["This part has no solid yet.",
     "Write one into the text at the left, for example:",
-    "def base : Solid := block (vec 0 0 0) (vec 4 2 1)",
+    "def base : Res Solid := feature do return block (vec 0 0 0) (vec 4 2 1)",
     "#cad base"]
 
 /-- The view's status, in its own words (never the worker's): a closed document tab or out of date
