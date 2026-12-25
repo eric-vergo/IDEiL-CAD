@@ -8,7 +8,7 @@ menu View CAD Layout
 expect cadlayout ~ on text=427
 expect 240000 cadtext ~ drawn by the GPU's 3D pass
 expect 60000 cadrows ~ base: block 4 × 2 × 1/2 | built
-expect 60000 cadrows ~ bore: cut: cylinder, radius 1/4 | built
+expect 60000 cadrows ~ bore: cut: cylinder, radius 1/4, height 2 | built
 expect 60000 cadrows ~ soft: filleted | refused
 expect 120000 cadrows ~ | exact, not proved
 expect cadrows !~ (open)

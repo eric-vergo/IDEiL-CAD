@@ -199,18 +199,20 @@ def picture (check : Check) : IO Unit := do
   check "cad picture: a picture of an older text says so below it"
     (old.outOfDate && (RunCad.infoLines old 80).any (·.1.startsWith "Out of date"))
     s!"{RunCad.infoLines old 80}"
+  -- a cone whose side the mesh gives no triangles
+  let withFaces (sides : Nat) : Cad.Pane :=
+    let shape : Cad.Shape := { tris := #[0, 1, 2], faces :=
+      #[{ tags := #["base.top"], surface := "plane", triCount := 1 },
+        { tags := #["tip.side"], surface := "cone", triCount := sides }] }
+    { p with scene := some { id := 1, version := p.version, decl := `base, scene := shape } }
+  let lines := RunCad.infoLines (withFaces 0) 80
+  check "cad picture: a face that the picture lacks is named right under it, in a warning's row"
+    (lines[1]?.any (fun (t, k) => t.startsWith "A face is missing in this picture: " && k == 1) &&
+      (RunCad.missingText (withFaces 1)).isEmpty && (RunCad.missingText p).isEmpty) s!"{lines}"
   check "cad picture: the tooltip of the short words has the whole text"
     ((PxCad.noteTip? solid).any fun t => t.contains (RunCad.statusText p) &&
       t.contains "Approximate" &&
       (PxTargets.targets solid).any (·.1 == "cad.note")) ""
-  let drawn (message : String) : String :=
-    let scene : Cad.SceneData :=
-      { id := 1, decl := `base, version := p.version, scene := { message } }
-    let q := { p with scene := some scene }
-    ((RunCad.infoLines q 80)[0]?.map (·.1)).getD ""
-  check "cad picture: the label says when a face is not drawn"
-    ((drawn "a face of kind cone has no triangles: flat").contains "a face is missing" &&
-      !(drawn "No bound on this drawing is stated").contains "missing") (drawn "")
   let off := run1 solid .cadLayout
   check "cad picture: without the layout a view has its toolbar again"
     ((off.allDocs.filter (·.kind.isCad)).all (!·.cad.inLayout)) ""

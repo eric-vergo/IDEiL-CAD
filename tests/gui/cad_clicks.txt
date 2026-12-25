@@ -41,7 +41,7 @@ wait 300
 shot cad_clicks_cut_form.png
 mouse click @form.ok
 expect 60000 cadrows ~ *bore: cut
-expect 60000 cadrows ~ bore: cut: cylinder, radius 2 | built
+expect 60000 cadrows ~ bore: cut: cylinder, radius 2, height 10 | built
 # a ball, a cone, a ring, joined
 mouse click @ribbon.cadBall
 expect 60000 targets ~ form.ok
