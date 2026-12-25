@@ -5,7 +5,7 @@
 # The runner also checks screenshots, including the changed drawing in both CAD renderers.
 # No GUI lock (background instances).
 # Usage: bash tests/gui/app-flows.sh [out-dir [flow…]]   flows: web lean gesture gate menupick policy staticmath ownsrc noper nodeview figures stats sitemarks replay fresh
-#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-ring cad-controller cad-sketch cad-loft cad-layout cad-tree cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
+#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-ring cad-controller cad-sketch cad-sketched cad-loft cad-layout cad-tree cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
 #        recover-nohome saveconflict saveappears lineendings lonecr hotexit hotexit-quit hotexit-newline
 #        saved-verdict system-quit bidi books library launch-elan scaffold (default: all); docs (not in the default:
 #        the built manual and books, APP_FLOWS_DOCS and APP_FLOWS_BOOKS); trust-fsmonitor (not in the default: its
@@ -1291,6 +1291,15 @@ PY
         done
         rm -rf "$w" "$w/part.run"
       fi ;;
+    cad-sketched)  # solids and cuts from sketches: the sketch and the parts of each sample, with a picture of each
+      w="$(mktemp -d /tmp/ideil-app-cad-sketched.XXXXXX)"; w="$(cd "$w" && pwd -P)"; ok=1
+      for part in ring plate cut; do
+        mkdir -p "$w/$part"; printf '%s\n' "$w/$part" >> "$w/trust"
+        case $part in ring) file=SketchedRing ;; plate) file=SketchedPlate ;; cut) file=SketchedCut ;; esac
+        GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run "cad_sketched_$part" "$w/$part" \
+          "IDEIL_ENGINE=off IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "samples/$file.lean" || ok=0
+      done
+      [ $ok = 1 ] && rm -rf "$w" ;;
     cad-loft)  # the kinds of a loft: each choice of the ring, the menu and the list, in the text and the picture
       w="$(mktemp -d /tmp/ideil-app-cad-loft.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
       printf '%s\n' "$w/part" > "$w/trust"

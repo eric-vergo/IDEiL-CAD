@@ -45,6 +45,8 @@ inductive Adds where
   | constraint (head : String)
   /-- A place. -/
   | place
+  /-- That an entity is construction. -/
+  | construction
   /-- A choice, or nothing. -/
   | nothing
   /-- A number of parts that the statement alone does not tell. -/
@@ -125,6 +127,7 @@ def readTerm (stx : Syntax) : Adds × Option String × Array Span :=
   else if head == "place" then
     let xs := (args.extract 1 3).map written
     (.place, none, if args.size == 3 && xs.all (·.size == 1) then xs.flatten else #[])
+  else if head == "construction" then (.construction, none, #[])
   else if choiceHeads.contains head then (.nothing, none, #[])
   else (.unknown, none, #[])
 
@@ -217,7 +220,8 @@ def fitsConstraint (s : Sketch) (c : Sketch.Constraint) (head : String) : Bool :
   | .onObject _ o => head == if s.isRound o then "onCircle" else "onLine"
   | .tangent a _ _ => head == if s.isRound a then "touches" else "tangent"
 
-/-- The statement of each entity, each constraint and each place of a sketch. -/
+/-- The statement of each entity, each constraint, each place and each mark of construction of a
+sketch. -/
 structure Matched where
   /-- The statement of each entity. -/
   entities : Array (Option Statement)
@@ -225,6 +229,8 @@ structure Matched where
   constraints : Array (Option Statement)
   /-- The statement of each place. -/
   places : Array (Option Statement)
+  /-- The statement of each entry of `Sketch.construction`. -/
+  construction : Array (Option Statement)
 deriving Inhabited, Repr
 
 /-- `n` places with the statements of `before` at the front and those of `after` at the back; `none`
@@ -248,12 +254,13 @@ def Block.match? (b : Block) (s : Sketch) : Option Matched := do
   let entities ← parts s.entities.length (· matches .entity _)
   let constraints ← parts s.constraints.length (· matches .constraint _)
   let places ← parts s.places.length (· == .place)
+  let construction ← parts s.construction.length (· == .construction)
   guard <| (entities.toList.zip s.entities).all fun (st?, e) => st?.all fun st =>
     st.adds == .entity (headOfEntity e) && st.name?.all (· == e.name)
   guard <| (constraints.toList.zip s.constraints).all fun (st?, c) => st?.all fun st =>
     match st.adds with
     | .constraint head => fitsConstraint s c head
     | _ => false
-  return { entities, constraints, places }
+  return { entities, constraints, places, construction }
 
 end SketchView

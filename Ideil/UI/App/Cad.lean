@@ -135,11 +135,12 @@ def builtOf : Ideil.Core.Cad.Built → Ideil.Core.Cad.Built
 def sketchOf (d : Ideil.Engine.Protocol.CadSketchData) : Cad.SketchData :=
   { version := d.version, decl := d.decl, freedom := d.freedom, exact := d.exact,
     refusal := Ideil.Term.Screen.safeText d.refusal, insert? := d.insert?,
-    values := ⟨d.values.map Float.ofBits⟩,
+    values := ⟨d.values.map Float.ofBits⟩, outlines := d.outlines,
     entities := d.entities.map fun e =>
       { kind := kindOf e.kind, name := Ideil.Term.Screen.safeText e.name, var := e.var,
         points := e.points, ccw := e.ccw, state := stateOf e.state,
-        range? := e.range?.map rangeOf },
+        range? := e.range?.map rangeOf, construction := e.construction,
+        marked? := e.marked?.map rangeOf },
     constraints := d.constraints.map fun c =>
       { text := Ideil.Term.Screen.safeText c.text, entities := c.entities, state := stateOf c.state,
         repeats := c.repeats, range? := c.range?.map rangeOf,

@@ -179,6 +179,7 @@ import LeanTests.SiteGenerator
 import LeanTests.SketchAcceptance
 import LeanTests.SketchChecks
 import LeanTests.SketchDrag
+import LeanTests.SketchFeatures
 import LeanTests.SketchFile
 import LeanTests.SketchMode
 import LeanTests.SketchRefusals
@@ -613,6 +614,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.FeatureJson.run ck  -- the features of a part as JSON, as the CAD worker derives it
   LeanTests.CadTree.run ck  -- the rows of the CAD layout and its picture: one selection, the states
   LeanTests.CadLayoutUI.run ck  -- the CAD layout: on and off, its ribbon, New Part, Export STEP
+  LeanTests.SketchFeatures.run ck  -- sketches as features: planes, turns, holes, cuts
   LeanTests.SketchSolids.run ck  -- sketches to solids to exact volumes
 
 end LeanTests.StubUnits
