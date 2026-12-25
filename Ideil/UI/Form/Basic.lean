@@ -200,6 +200,8 @@ structure Field where
   note : String := ""
   /-- What follows from the values, in a sentence under the field; empty for nothing. -/
   tells : Values → String := fun _ => ""
+  /-- What the picture says of the value, in a sentence under the field; empty for nothing. -/
+  seen : String := ""
   /-- What is wrong with the value, in a sentence. It is asked only while the value is well formed
   in itself, and it may read the other fields. -/
   check : Values → Option String := fun _ => none

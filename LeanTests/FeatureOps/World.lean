@@ -957,6 +957,45 @@ def copyFailures (env : Environment) : IO (Array String) := do
     ok
     check "another matching" (has (← text) "(matching := .inOrder)")
     undone "a matching" lofted
+  -- a hole that is repeated
+  within "open LeanKernel Solid
+
+def core : Res Solid := feature do
+  return ball (vec 0 0 0) 13 ∩ block (vec (-12) (-12) (-12)) (vec 12 12 12)
+
+def hole : Res Solid := feature do
+  (← core).drilledOn (.face \"core.piece2.top\") [(0, 0)] (.blind 2 8)
+
+#cad hole
+" do
+    modify fun w => { w with st := (w.st.switchTab 0).1 }
+    command .cadLayout
+    rest
+    clickRow "hole"
+    command (.cadOperation "pattern")
+    let holes := return ((← form).values.picks "holes").map (·.label)
+    check "a pattern begins with the hole of the row" ((← field "what") == "hole" &&
+      (← holes) == #["hole"] && (← field "input") == "hole")
+    fill "what" (.choice "part")
+    fill "layout" (.choice "six")
+    refused "a whole part in six directions" "six directions"
+    fill "what" (.choice "hole")
+    ok
+    let six ← text
+    check "a hole in all six directions" (has six "(← hole).repeatedSixWays [\"hole\"]\n")
+    press "row:pattern1" 2
+    check "a double click reads it back" ((← field "what") == "hole" && (← holes) == #["hole"] &&
+      (← field "layout") == "six")
+    fill "layout" (.choice "round")
+    fill "count" (.text "3")
+    ok
+    check "and it goes round an axis" (has (← text) "(← hole).repeatedAround [\"hole\"] .z 3")
+    undone "a layout of holes" six
+    press "row:hole" 2
+    fill "name" (.text "bore")
+    ok
+    check "another name of the hole is written in the pattern"
+      (has (← text) "(← bore).repeatedSixWays [\"bore\"]")
   -- approximate shapes say so before OK
   within flange do
     modify fun w => { w with st := (w.st.switchTab 0).1 }
