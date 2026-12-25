@@ -338,7 +338,7 @@ LeanKernel.Mono.mk 15495229040688639513
 LeanKernel.Mono.pow (leancad's kernel)
 LeanKernel.Mono.swings (leancad's kernel)
 LeanKernel.Note 12164989713219948811
-LeanKernel.Note.mk 4448533641377341423
+LeanKernel.Note.mk 17297590637811669903
 LeanKernel.P3 (leancad's kernel)
 LeanKernel.R3 11207217971493454189
 LeanKernel.Refusal 12164989713219948811

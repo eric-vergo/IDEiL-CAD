@@ -368,6 +368,37 @@ Gallery.General.ringIsNoBall :
                   IsEmpty (↑s.regular ≃ₜ ↑t.regular) ∧
                     IsEmpty (↑(frontier s.regular) ≃ₜ ↑(frontier t.regular))
 
+Gallery.General.roundPegMotion :
+  ∀ (r L W T b : LeanKernel.Surd),
+    r.Fit →
+      L.Fit →
+        W.Fit →
+          T.Fit →
+            b.Fit →
+              (0 : ℝ) < r.val →
+                (0 : ℝ) < L.val →
+                  (0 : ℝ) < T.val →
+                    (0 : ℝ) < b.val →
+                      b.val < W.val →
+                        have peg :=
+                          (LeanKernel.Solid.cylinder
+                              (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                                (0 : LeanKernel.Surd))
+                              (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                                L)
+                              r).regular;
+                        have plate := (LeanKernel.Assembly.windowPlate W T b).regular;
+                        have hole :=
+                          (LeanKernel.Solid.block
+                              (LeanKernel.vec (-b) (-b) (-1 : LeanKernel.Surd))
+                              (LeanKernel.vec b b (T + (1 : LeanKernel.Surd)))).regular;
+                        (r.val ≤ b.val ∨
+                              (2 : ℝ) * r.val + L.val ≤ (2 : ℝ) * √(2 : ℝ) * b.val →
+                            LeanKernel.Assembly.MovesThrough T.val peg plate hole) ∧
+                          ((2 : ℝ) * r.val ≤ L.val →
+                            (LeanKernel.Assembly.MovesThrough T.val peg plate hole ↔
+                              r.val ≤ b.val))
+
 Gallery.General.roundPegStraight :
   ∀ (r L W T b : LeanKernel.Surd),
     r.Fit →
@@ -420,6 +451,39 @@ Gallery.General.splitChain :
                   MeasureTheory.MeasureSpace.volume x.solid.regular)
                 b.list).sum =
             MeasureTheory.MeasureSpace.volume s.regular
+
+Gallery.General.squarePegMotion :
+  ∀ (a L W T r : LeanKernel.Surd),
+    a.Fit →
+      L.Fit →
+        W.Fit →
+          T.Fit →
+            r.Fit →
+              (0 : ℝ) < a.val →
+                (0 : ℝ) < L.val →
+                  (0 : ℝ) < T.val →
+                    (0 : ℝ) < r.val →
+                      r.val < W.val →
+                        have peg :=
+                          (LeanKernel.Solid.block
+                              (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                                (0 : LeanKernel.Surd))
+                              (LeanKernel.vec a a L)).regular;
+                        have plate := (LeanKernel.Assembly.boredPlate W T r).regular;
+                        have hole :=
+                          (LeanKernel.Solid.cylinder
+                              (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                                (-1 : LeanKernel.Surd))
+                              (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                                (T + (1 : LeanKernel.Surd)))
+                              r).regular;
+                        (a.val ^ (2 : ℕ) ≤ (2 : ℝ) * r.val ^ (2 : ℕ) ∨
+                              a.val ^ (2 : ℕ) + L.val ^ (2 : ℕ) ≤
+                                ((2 : ℝ) * r.val) ^ (2 : ℕ) →
+                            LeanKernel.Assembly.MovesThrough T.val peg plate hole) ∧
+                          (a.val ≤ L.val →
+                            (LeanKernel.Assembly.MovesThrough T.val peg plate hole ↔
+                              a.val ^ (2 : ℕ) ≤ (2 : ℝ) * r.val ^ (2 : ℕ)))
 
 Gallery.General.squarePegStraight :
   ∀ (a L W T r : LeanKernel.Surd),
@@ -543,18 +607,14 @@ Gallery.Pegs.peg_fits :
                 LeanKernel.Assembly.SlidesThrough g (2 : ℝ) s.regular t.regular
                   Gallery.Pegs.drill.regular
 
-Gallery.Pegs.peg_too_large :
+Gallery.Pegs.peg_no_motion :
   ∃ (s : LeanKernel.Solid) (t : LeanKernel.Solid),
     Gallery.Pegs.bigPeg = Except.ok s ∧
       Gallery.Pegs.bored = Except.ok t ∧
         s.no = Option.none ∧
           t.no = Option.none ∧
-            (¬∃ (g : LeanKernel.Space ≃ᵃⁱ[ℝ] LeanKernel.Space),
-                  LeanKernel.Assembly.StandsThrough g (20 : ℝ) (2 : ℝ) s.regular t.regular
-                    Gallery.Pegs.drill.regular) ∧
-              ¬∃ (g : LeanKernel.Space ≃ᵃⁱ[ℝ] LeanKernel.Space),
-                  LeanKernel.Assembly.SlidesThrough g (2 : ℝ) s.regular t.regular
-                    Gallery.Pegs.drill.regular
+            ¬LeanKernel.Assembly.MovesThrough (2 : ℝ) s.regular t.regular
+                Gallery.Pegs.drill.regular
 
 Gallery.Pegs.rod_fits :
   ∃ (s : LeanKernel.Solid) (t : LeanKernel.Solid),
@@ -569,18 +629,14 @@ Gallery.Pegs.rod_fits :
                 LeanKernel.Assembly.SlidesThrough g (2 : ℝ) s.regular t.regular
                   Gallery.Pegs.punch.regular
 
-Gallery.Pegs.rod_too_large :
+Gallery.Pegs.rod_no_motion :
   ∃ (s : LeanKernel.Solid) (t : LeanKernel.Solid),
     Gallery.Pegs.bigRod = Except.ok s ∧
       Gallery.Pegs.window = Except.ok t ∧
         s.no = Option.none ∧
           t.no = Option.none ∧
-            (¬∃ (g : LeanKernel.Space ≃ᵃⁱ[ℝ] LeanKernel.Space),
-                  LeanKernel.Assembly.StandsThrough g (20 : ℝ) (2 : ℝ) s.regular t.regular
-                    Gallery.Pegs.punch.regular) ∧
-              ¬∃ (g : LeanKernel.Space ≃ᵃⁱ[ℝ] LeanKernel.Space),
-                  LeanKernel.Assembly.SlidesThrough g (2 : ℝ) s.regular t.regular
-                    Gallery.Pegs.punch.regular
+            ¬LeanKernel.Assembly.MovesThrough (2 : ℝ) s.regular t.regular
+                Gallery.Pegs.punch.regular
 
 Gallery.Pegs.short_peg_passes :
   ∃ (s : LeanKernel.Solid) (t : LeanKernel.Solid),
@@ -816,8 +872,8 @@ Gallery.Rings.tilted 9421795318212551440
 Gallery.Rings.washer 12906642345423463389
 Gallery.Shaft.plateOf 5194506807560424981
 Gallery.Shaft.shaftOf 8989186428614940413
-Gallery.SketchedRing.oring 526087020940843070
-Gallery.SketchedRing.plan 8330748975640888476
+Gallery.SketchedRing.oring 14663956993269435070
+Gallery.SketchedRing.plan 2925806219725194114
 Gallery.TurningBar.bar 5674692441459629076
 Gallery.TurningBar.narrow 9315009941331086747
 Gallery.TurningBar.wide 3803791010740445585
@@ -825,11 +881,31 @@ LeanKernel.Along 12164989713219948811
 LeanKernel.Along.mk 5837194855154083869
 LeanKernel.Angle 12164989713219948811
 LeanKernel.Angle.mk 3170936592291308607
+LeanKernel.Approx 12164989713219948811
+LeanKernel.Approx.Hand 12164989713219948811
+LeanKernel.Approx.Hand.left 9418783018406042409
+LeanKernel.Approx.Hand.right 9418783018406042409
+LeanKernel.Approx.Leg 12164989713219948811
+LeanKernel.Approx.Leg.arc 8579332758734408146
+LeanKernel.Approx.Leg.line 9537140634024720963
+LeanKernel.Approx.Leg.turn 9537140634024720963
+LeanKernel.Approx.Path 12164989713219948811
+LeanKernel.Approx.Path.bent 14834326581963474507
+LeanKernel.Approx.Path.legs 13414518588116590230
+LeanKernel.Approx.Path.through 6851624341057427579
+LeanKernel.Approx.Side 12164989713219948811
+LeanKernel.Approx.Side.inside 11785558364579165181
+LeanKernel.Approx.Side.outside 11785558364579165181
+LeanKernel.Approx.extrudedOf 17851296962445444108
+LeanKernel.Approx.pipeOf 12759492363265319437
+LeanKernel.Approx.revolvedOf 3667146486216376329
+LeanKernel.Approx.threadOf 16776045473663710286
 LeanKernel.Arc 12164989713219948811
 LeanKernel.Arc.mk 17570044918013565168
 LeanKernel.Arith 16092711009781318072
 LeanKernel.Arith.mk 7525543269655003987
 LeanKernel.Assembly.Hooked 5020892222970518263
+LeanKernel.Assembly.MovesThrough 5956291546826351769
 LeanKernel.Assembly.Separated 10530661453142322943
 LeanKernel.Assembly.SlidesThrough 4592292935068901753
 LeanKernel.Assembly.StandsThrough 8280290687008944867
@@ -852,7 +928,7 @@ LeanKernel.Bodies.mk 10188914506055171854
 LeanKernel.Bodies.split (leancad's kernel)
 LeanKernel.Bodies.splitAs (leancad's kernel)
 LeanKernel.Body 12164989713219948811
-LeanKernel.Body.mk 4145969234689086000
+LeanKernel.Body.mk 18025773101261918578
 LeanKernel.Body.of (leancad's kernel)
 LeanKernel.Body.solid (leancad's kernel)
 LeanKernel.Box 12164989713219948811
@@ -894,16 +970,33 @@ LeanKernel.Exactness 12164989713219948811
 LeanKernel.Exactness.approximate 8498778793117133523
 LeanKernel.Exactness.exact 8498778793117133523
 LeanKernel.Exactness.rounded 8498778793117133523
-LeanKernel.FaceFrame.xz (leancad's kernel)
+LeanKernel.FaceFrame 12164989713219948811
+LeanKernel.FaceFrame.mk 17077175664718881694
+LeanKernel.Fix 12164989713219948811
+LeanKernel.Fix.mk 15972829109686890886
 LeanKernel.Flat 12164989713219948811
 LeanKernel.Flat.Fit 2909064885585557245
 LeanKernel.Flat.mk 13819600603028881501
 LeanKernel.Flat.terms (leancad's kernel)
 LeanKernel.Flat.val 6438336726104183624
+LeanKernel.Loft 12164989713219948811
+LeanKernel.Loft.Built 12164989713219948811
+LeanKernel.Loft.Built.approx 12293475414263216451
+LeanKernel.Loft.Built.diff 145574258904405318
+LeanKernel.Loft.Built.inter 145574258904405318
+LeanKernel.Loft.Built.loft 9879815189478263645
+LeanKernel.Loft.Built.refused 18136904915194370803
+LeanKernel.Loft.Built.solid 7326545303833818945
+LeanKernel.Loft.Built.union 145574258904405318
+LeanKernel.Loft.Cubic (leancad's kernel)
+LeanKernel.Loft.Plane 12164989713219948811
+LeanKernel.Loft.Plane.mk 5969801297763779152
+LeanKernel.Loft.Seat 12164989713219948811
+LeanKernel.Loft.Seat.mk 8079908378195439919
 LeanKernel.Mono 12164989713219948811
 LeanKernel.Mono.mk 15495229040688639513
 LeanKernel.Note 12164989713219948811
-LeanKernel.Note.mk 4448533641377341423
+LeanKernel.Note.mk 17297590637811669903
 LeanKernel.P3 (leancad's kernel)
 LeanKernel.Refusal 12164989713219948811
 LeanKernel.Refusal.Kind 12164989713219948811
@@ -925,7 +1018,7 @@ LeanKernel.Refusal.mk 5224319707715701054
 LeanKernel.Report 12164989713219948811
 LeanKernel.Report.mk 9280391587233763082
 LeanKernel.Res (leancad's kernel)
-LeanKernel.Res.Divides 10457530078599726488
+LeanKernel.Res.Divides 1652145141395184846
 LeanKernel.Solid 12164989713219948811
 LeanKernel.Solid.Leg 12164989713219948811
 LeanKernel.Solid.Leg.arc 6257335372861770307
@@ -978,6 +1071,10 @@ LeanKernel.Solid.surfsOf (leancad's kernel)
 LeanKernel.Solid.tidied (leancad's kernel)
 LeanKernel.Solid.union 13720151043942402585
 LeanKernel.Space 15663942618641747056
+LeanKernel.Span 12164989713219948811
+LeanKernel.Span.arc 17955459065520809360
+LeanKernel.Span.line 12655817770143410309
+LeanKernel.Span.oval 18288763014625465440
 LeanKernel.Spec.IsArc 871645963083506544
 LeanKernel.Spec.legFit 15141562757983699232
 LeanKernel.Spec.legPoints 11031390828818022531
@@ -1127,15 +1224,22 @@ Sketch.Entity.circle 16918184185890556579
 Sketch.Entity.line 8644942237030466902
 Sketch.Entity.point 15065025791077579091
 Sketch.Entity.segment 8644942237030466902
+Sketch.Plane 12164989713219948811
+Sketch.Plane.mk 5745518616756950051
+Sketch.Plane.xy (the library of sketches)
+Sketch.Plane.xz (the library of sketches)
 Sketch.Pt 12164989713219948811
 Sketch.Pt.mk 8126117292526852796
 Sketch.Round 12164989713219948811
 Sketch.Round.mk 423884841610925939
+Sketch.Site 12164989713219948811
+Sketch.Site.mk 14838701445634826759
 Sketch.Straight 12164989713219948811
 Sketch.Straight.mk 7663136628343009371
 Sketch.Sweep 12164989713219948811
 Sketch.Sweep.full 2830311062174080678
 Sketch.Sweep.none 16722641488333231595
 Sketch.Sweep.part 7663802047098729785
-Sketch.mk 9704890211881835342
+Sketch.mk 4424614023692114218
 Sketch.revolve (the library of sketches)
+_private.LeanKernel.LoftBody.0.LeanKernel.Loft.mk 1863214017352455477
