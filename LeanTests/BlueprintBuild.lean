@@ -299,8 +299,8 @@ def run (check : Check) : IO Unit := do
     "Open in Web View", "Open in Browser", "Reveal in Blueprint", "", "Ready to Prove",
     "Sorry Tracker"] &&
     -- the bar
-    (Menu.menus.map (·.1)) == #["IDEiL", "File", "Edit", "View", "Go", "Lean", "Git", "Blueprint",
-      "Terminal", "Window", "Help"]) s!"{repr bp}"
+    (Menu.menus.map (·.1)) == #["IDEiL", "File", "Edit", "View", "Go", "Lean", "Part", "Git",
+      "Blueprint", "Terminal", "Window", "Help"]) s!"{repr bp}"
   -- moved from View
   check "Lean menu: Cancel Build" ((Menu.menus.find? (·.1 == "Lean")).any fun (_, its) =>
     its.any (·.title == "Cancel Build")) ""

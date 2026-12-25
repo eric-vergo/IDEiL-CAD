@@ -25,6 +25,7 @@ import LeanTests.CadLoad
 import LeanTests.CadMesh
 import LeanTests.CadPick
 import LeanTests.CadPointer
+import LeanTests.CadPreview
 import LeanTests.CadScene
 import LeanTests.CadSelect
 import LeanTests.CadTree
@@ -56,6 +57,7 @@ import LeanTests.EngineStartMessages
 import LeanTests.FarJump
 import LeanTests.FeatureGaps
 import LeanTests.FeatureJson
+import LeanTests.FeatureOps
 import LeanTests.FeatureWrite
 import LeanTests.FileIconsDrawn
 import LeanTests.FindAndSearch
@@ -596,6 +598,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.CadSelect.run ck  -- a selected part after an edit: followed or given up
   LeanTests.CadPointer.run ck  -- mouse and trackpad in the CAD view; the selection and its source
   LeanTests.CadForm.run ck  -- the form of an operation: keys, pointer and picks
+  LeanTests.CadPreview.run ck  -- the preview of an operation in the picture
   LeanTests.CadInput.run ck  -- the CAD view's camera, layers, colours and worker messages
   LeanTests.CadFrame.run ck  -- a CAD picture's frame against its pixels; a refused solid
   LeanTests.BundledLibs.run ck  -- the libraries that come with the app: list, folders, rules
@@ -613,6 +616,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.PartRows.run ck  -- the part up to a feature, the states, the linked selection
   LeanTests.FeatureJson.run ck  -- the features of a part as JSON, as the CAD worker derives it
   LeanTests.CadTree.run ck  -- the rows of the CAD layout and its picture: one selection, the states
+  LeanTests.FeatureOps.run ck  -- a part made by clicks: forms, rows, keys, the undo
   LeanTests.CadLayoutUI.run ck  -- the CAD layout: on and off, its ribbon, New Part, Export STEP
   LeanTests.SketchFeatures.run ck  -- sketches as features: planes, turns, holes, cuts
   LeanTests.SketchSolids.run ck  -- sketches to solids to exact volumes

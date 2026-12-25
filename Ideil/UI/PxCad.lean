@@ -2,9 +2,11 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
+import Ideil.UI.PxBegin
 import Ideil.UI.PxCadSelect
 import Ideil.UI.PxForm
 import Ideil.UI.PxRing
+import Ideil.UI.PxCadPreview
 import Ideil.UI.PxSketch
 import Ideil.UI.Ribbon
 import Ideil.UI.View
@@ -54,23 +56,9 @@ for another tab kind, under the key reference, and without pixel chrome. -/
 def groupOps (s : State) (l : Layout) : Array ChromeOp :=
   if !RunCad.drawsPixels s l then #[] else
   match RunCad.geom? l s.cur.cad with
-  | some g => overlay s.cur.cad g s.theme.editor.fg ++ PxCadSelect.ops s l ++ PxSketch.ops s l
+  | some g => overlay s.cur.cad g s.theme.editor.fg ++ PxCadSelect.ops s l ++
+      PxCadPreview.ops s l g ++ PxSketch.ops s l
   | none => #[]
-
-/-- How to begin a part (`RunCad.beginLines`), in the middle of the picture of the CAD layout: the
-first line in the ink of the text, the others dimmer. -/
-def beginOps (s : State) (l : Layout) : Array ChromeOp := Id.run do
-  if !s.cadLayout.on || !RunCad.drawsPixels s l then return #[]
-  let lines := RunCad.beginLines s.cur.cad
-  let some r := RunCad.picturePt? l s.cur.cad | return #[]
-  if lines.isEmpty || r.h < 24 * lines.size then return #[]
-  let y := r.y + (r.h - 24 * lines.size) / 2
-  let mut out := #[ChromeOp.clip r.x r.y r.w r.h]
-  for h : i in [0:lines.size] do
-    let w := s.uiMetrics.widthPt 13 400 lines[i]
-    out := out.push (.text (r.x + (r.w - min r.w w) / 2) (y + 24 * i) lines[i] 13
-      s.theme.editor.fg 400 (if i == 0 then 255 else 170))
-  return out.push .unclip
 
 /-- The rows under the picture of the CAD layout, of both editor groups: `cad.note`. -/
 def noteTargets (s : State) (l : Layout := layout s) : Array (String × PxRect) :=
@@ -84,22 +72,25 @@ def noteTargets (s : State) (l : Layout := layout s) : Array (String × PxRect) 
   group s l ++
     (if l.splitBorder.isEmpty then #[] else let s2 := s.inactiveLook; group s2 (layout s2))
 
-/-- The tooltip of `cad.note` (`RunCad.noteTip`). -/
+/-- The tooltip of `cad.note` (`RunCad.noteTip`), or that of a preview in the picture. -/
 def noteTip? (s : State) : Option String := do
-  RunCad.noteTip (← Ribbon.picture? s)
+  let p ← Ribbon.picture? s
+  match s.trialShown? p with
+  | some r => some s!"{RunCadPreview.labelText}\n{RunCadPreview.statusText r}"
+  | none => RunCad.noteTip p
 
 /-- What the CAD views of both editor groups draw in pixels, and the open ring over them. -/
 def ops (s : State) (l : Layout := layout s) : Array ChromeOp :=
-  let group (s : State) (l : Layout) := groupOps s l ++ beginOps s l
+  let group (s : State) (l : Layout) := groupOps s l ++ PxBegin.ops s l
   group s l ++
     (if l.splitBorder.isEmpty then #[] else let s2 := s.inactiveLook; group s2 (layout s2)) ++
     (if s.ring.isSome then PxRing.ops s l else #[])
 
 /-- The masks of the icons over the CAD views of both editor groups, for the shell: one
-`FormulaDraw` without ops, nothing without a sketch or a form. -/
+`FormulaDraw` without ops, nothing without a sketch, a form or the buttons of an empty part. -/
 def formulaMasks (s : State) (l : Layout := layout s) : Array FormulaDraw :=
   let group (s : State) (l : Layout) : Array MaskSpec :=
-    if !RunCad.drawsPixels s l then #[] else PxSketch.masks s l
+    if !RunCad.drawsPixels s l then #[] else PxSketch.masks s l ++ PxBegin.masks s l
   let ms := group s l ++
     (if l.splitBorder.isEmpty then #[] else let s2 := s.inactiveLook; group s2 (layout s2)) ++
     PxForm.masks s
@@ -137,7 +128,8 @@ for another tab kind, under the key reference, and without pixel chrome. -/
 def gpuGroup (s : State) (l : Layout) : Option GpuView := do
   if !RunCad.drawsPixels s l then none
   let src ← s.cur.kind.cadSrc?
-  let p := s.cur.cad
+  let tried? := s.trialShown? s.cur.cad
+  let p := s.cadDrawn s.cur.cad
   if s.cur.uid == 0 || !p.gpuWanted then none
   let scene ← p.meshScene?
   let g ← RunCad.geom? l p
@@ -145,7 +137,7 @@ def gpuGroup (s : State) (l : Layout) : Option GpuView := do
   if side == 0 then none
   return { src, uid := s.cur.uid, scene, camera := p.camera, x, y, side, stale := p.outOfDate,
            clear := s.theme.editor.bg, edge := s.theme.editor.fg,
-           marks := p.sel.marks }
+           marks := (tried?.map (·.marks)).getD p.sel.marks }
 
 /-- The CAD views of both editor groups that the 3D pass is to draw in the frame of `s`. The work
 is constant for each view: nothing here reads the scene's triangles. -/

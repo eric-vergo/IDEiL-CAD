@@ -3,8 +3,8 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.UI.CadInput
-import Ideil.UI.FormOp
 import Ideil.UI.Run
+import Ideil.UI.RunCadPreview
 import Ideil.UI.RunCadTree
 import Ideil.UI.RunSmooth
 import Ideil.UI.RunImageSource
@@ -277,7 +277,8 @@ def commandKey (s : State) (k : Key) (m : Mods) : State × Array Cmd :=
         #[])
     else
     -- the theme editor tab and its picker, an image tab, a Markdown preview
-    match s.themeEditorKey k m <|> s.imageSourceKey k m <|> s.imageKey k m <|> s.mdKey k m <|>
+    match s.featureRowKey Command.run k m <|> s.themeEditorKey k m <|> s.imageSourceKey k m <|>
+      s.imageKey k m <|> s.mdKey k m <|>
         s.cadLayerKey Command.run k m <|> s.cadKey k m with
     | some r => r
     | none =>
@@ -542,6 +543,8 @@ def typedBreak (s : State) (tab : Bool) : State × Array Cmd :=
 * `.focus true` (the terminal came back to the front) asks for every input of the followed tab's
   check to be looked at again (`State.wantInputs`); `.focus false` does nothing. -/
 def updateCore (s : State) (e : Event) (fuel : Nat := 1) : State × Array Cmd :=
+  -- the answers of the worker of a preview
+  if let some r := (match e with | .app m => s.trialMsg? m | _ => none) then r else
   match e with
   -- CSI Z
   | .key .tab m => if m.shift && !s.termCaptures && !s.formHasKeys then (s, #[]) else
@@ -607,7 +610,7 @@ def updateCore (s : State) (e : Event) (fuel : Nat := 1) : State × Array Cmd :=
     let s := { s.navMouseClose m with centerJump := false }
     -- scrollbars, the gutter's marks, the tab strip's wheel / middle press / ‹ ›, the
     -- breadcrumbs' file menu, the panel header's buttons and Build rows, the outline's wheel
-    match s.barsMouse Command.run m with
+    match s.featureRowMouse Command.run m <|> s.barsMouse Command.run m with
     | some r => r
     | none =>
     -- the split editor (border, tab drag); a press in the other group focuses it and goes
@@ -835,6 +838,10 @@ def update (s : State) (e : Event) : State × Array Cmd :=
   let s' := s'.cadFollow
   -- the rows of the CAD layout follow the features, and the row and the picture one another
   let s' := s'.treeFollow
+  -- a command that waited for the features, the picture and an open form after a change of the text
+  let (s', cmds) := let (s'', c) := s'.partFollow Command.run s e; (s'', cmds ++ c)
+  -- the preview of a form, in the picture
+  let (s', cmds) := let (s'', c) := s'.trialFollow; (s'', cmds ++ c)
   -- the form of an operation: its picks marked in the picture, its keys, its place in view
   let (s', cmds) := let (s'', c) := s'.formFollow s; (s'', cmds ++ c)
   let (s', cmds) := let (s'', c) := s'.termSync; (s'', cmds ++ c)  -- pty follows the panel

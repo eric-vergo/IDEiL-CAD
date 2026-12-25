@@ -263,7 +263,9 @@ def answer (live : CadLive) (a : Cad.Ask) (n : Nat) : IO Event := do
       return .app (.cadStated src sid n v d (builtOf b))
   | .edit v serial e =>
     match ← s.edits e with
-    | .error e => fail e
+    | .error e =>
+      -- (a worker that ended has refused nothing)
+      fail (if (← s.running.get).isNone || e == staleText then RunCad.lostLead ++ e else e)
     | .ok es => if es.version != v then fail staleText else
       return .app (.cadEdits src sid n serial { es with
         title := Ideil.Term.Screen.safeText es.title, note := Ideil.Term.Screen.safeText es.note })
@@ -402,8 +404,10 @@ def sync (sh : Shell) : IO Shell := do
     sh := { sh with jobs := sh.jobs.push t }
   return { sh with cadLive := lives }
 
-/-- Closes the session of each open CAD view of `sh`, which ends their workers. -/
+/-- Closes the session of each open CAD view of `sh`, and that of a preview, which ends their
+workers. -/
 def closeAll (sh : Shell) : IO Unit := do
+  if let some l := sh.cadTrial? then l.session.close
   for l in sh.cadLive do l.session.close
 
 end Ideil.UI.App.Cad

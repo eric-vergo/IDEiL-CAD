@@ -66,6 +66,9 @@ structure RowHeader where
   indent : Nat := 0
   /-- Lines shown under the header of an open row (the volume, the reason of a refusal). -/
   notes : Array String := #[]
+  /-- Lines shown under the header also while the row is closed: why a command on the row was
+  refused, or that the picture ends here. -/
+  said : Array String := #[]
 deriving Repr, BEq, Inhabited
 
 /-- What the engine or another part of the app says of the row named `key`. -/
@@ -198,13 +201,13 @@ def wrap (t : String) (cols : Nat) : Array String := Id.run do
   return out
 
 /-- The notes shown under the header of a row with the fact `x?`, one for each screen row: all of
-them when the row is open, and for a refusal also when it is closed. -/
+them when the row is open, and while it is closed those of a refusal and `RowHeader.said`. -/
 def notesOf (f : Folding) (r : FoldRow) (x? : Option RowFact) : Array String :=
   match x? with
   | none => #[]
   | some x =>
-    if !r.isOpen && x.header.tone != .bad then #[] else
-    x.header.notes.flatMap (wrap · (f.cols - min f.cols 6))
+    let notes := if !r.isOpen && x.header.tone != .bad then #[] else x.header.notes
+    (x.header.said ++ notes).flatMap (wrap · (f.cols - min f.cols 6))
 
 /-- `f` with its display map computed from what it hides. -/
 def remap (f : Folding) : Folding :=

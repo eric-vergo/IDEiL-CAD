@@ -240,6 +240,8 @@ structure Shell where
   imeCaret : Option (Nat × Ideil.Core.Pos × String) := none
   /-- The shell's side of each open CAD view (`Ideil.UI.App.Cad.sync`). -/
   cadLive : Array App.CadLive := #[]
+  /-- The worker of the preview of an operation (`Ideil.UI.App.CadPreview.sync`). -/
+  cadTrial? : Option App.CadLive := none
   /-- Opens the session of a CAD view's document; `none`: the session of the real CAD worker
   behind the folder's engine gate (`Ideil.UI.App.Cad.openSession`). The tests give a stand-in. -/
   cadOpen? : Option App.CadOpener := none
@@ -261,9 +263,6 @@ def zoomPanes (sh : Shell) (px : Nat) : Shell :=
   let iw := max Layout.minInfoWidth (scaleCols biw bpx px)
   { sh with st := { sh.st with prefs := { p with sidebarWidth := sw, infoWidth := iw } },
             zoomBase := some ((bpx, bsw, biw), (sw, iw)) }
-
-/-- Clicks in this many ms on the same cell count as a double or triple click. -/
-def multiClickMs : Nat := 350
 
 /-- An answer for the reducer, delivered by the next `drainJobs`. -/
 def pushEvent (sh : Shell) (e : Event) : Shell :=
