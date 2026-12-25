@@ -2036,7 +2036,11 @@ def insert (m : Make) (name after : String) (follow : Follow) : W Answer := do
   let value ← valueText inner m call
   let text := definitionText name gives.typeText value opens
   -- those that take it as their input, and `#cad`
-  let changes := !m.input.isEmpty && (after.isEmpty || m.input == after)
+  -- (only sketches may stand between the input and the new feature: it goes on from its input then)
+  let goesOn := (f.commandOf? m.input.toName).any fun i => i ≤ k &&
+    (f.cmds.extract (i + 1) (k + 1)).all fun c =>
+      c.decls.all fun (n, _, _) => (gives? f.env n).all (· == .sketch)
+  let changes := !m.input.isEmpty && (after.isEmpty || goesOn)
   let input := m.input.toName
   -- (one that only names a face of it stays as it is: the face keeps its name)
   let refs ← if changes then refsOf input else pure #[]
