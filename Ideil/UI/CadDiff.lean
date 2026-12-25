@@ -242,7 +242,9 @@ def of (old new : Shape) : Result := Id.run do
     let f := new.faces[i]
     if f.triCount == 0 then continue
     if let some m := faceMark? old new tight loose f then
-      if m == .cut && new.bodies.size > 1 && divides new (2 * loose) f then parted := true
+      -- (a flat face lies in the mesh as it is, a curved one only within `loose`)
+      let off := if f.surface == "plane" then 20 * tight else 2 * loose
+      if m == .cut && new.bodies.size > 1 && divides new off f then parted := true
       else marks := marks.push (.face i, m)
   -- the edges of `new`, each with its box
   let polyline (e : FloatArray) : Array Vec3 := Array.ofFn (n := e.size / 3) fun i => point e i
