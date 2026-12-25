@@ -856,11 +856,6 @@ private def roundSets (way : String) (ks : Array String) : OpArg :=
   { param := "rounds", field := "edges", when? := some ("sets", #[way])
     form := pairs.flatten.push (.text ")]") }
 
-/-- The bodies that an operation on a part of several bodies is about. -/
-private def onlyField : Field :=
-  { id := "only", label := "Bodies", kind := .body true, check := .optional
-    note := "None picked: all" }
-
 /-- The place where a thread starts, with the plane turned over when it runs into the part. -/
 private def startArgs : Array OpArg := #[
   { option "plane" ".xy" with when? := some ("way", #["out"]) },

@@ -5,6 +5,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 import Ideil.UI.RunFeatureOps
 import LeanTests.CadTree
 import Sketch
+import SketchView
 
 /-!
 # A part made by clicks alone: the ribbon, the forms, the rows and the undo
@@ -404,7 +405,11 @@ def dressFailures (env : Environment) : IO (Array String) := do
     rest
     command (.cadOperation id)
     rest
-  within (draws := true) (links := true) (tries := true) env bracket do
+  -- a control that is not there ends the run; what failed before it is told too
+  let within (text : String) (t : T Unit) : IO Unit := do
+    try within (draws := true) (links := true) (tries := true) env text t
+    catch e => out.modify (·.push (toString e))
+  within bracket do
     modify fun w => { w with st := (w.st.switchTab 0).1 }
     command .cadLayout
     rest
@@ -512,7 +517,7 @@ def dressFailures (env : Environment) : IO (Array String) := do
   return (← base).split (halfSpace (vec 0 1 0) 20)
 
 #cad halves"
-  within (draws := true) (links := true) (tries := true) env halves do
+  within halves do
     modify fun w => { w with st := (w.st.switchTab 0).1 }
     command .cadLayout
     rest
