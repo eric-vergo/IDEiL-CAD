@@ -242,10 +242,18 @@ private def Owner.join (o : Owner) (s : Session) : BaseIO Unit := do
   unless ← owner.lease.held do
     s.lease.whileHeld <| o.modify fun now? => now?.map fun _ => s
 
-/-- The bodies of a part, each by its name and the bytes of its recipe (`bodyRecipe?`), `none` for a
-recipe that is too large and for a body in floating point, which has its line of the message instead
-(`approximateLine`), computed in a task; or why leancad refuses the part. -/
-abbrev Parts := Except Refusal (Array (String × Option ByteArray × Option (Task String)))
+/-- What a part of several bodies is made of. -/
+structure PartBodies where
+  /-- The bodies, each by its name and the bytes of its recipe (`bodyRecipe?`), `none` for a recipe
+  that is too large and for a body in floating point, which has its line of the message instead
+  (`approximateLine`), computed in a task. -/
+  bodies : Array (String × Option ByteArray × Option (Task String))
+  /-- The pairs of bodies that are not shown to be apart (`LeanKernel.Bodies.overlaps`). -/
+  overlaps : Task (List Overlap)
+  deriving Inhabited
+
+/-- The bodies of a part, or why leancad refuses the part. -/
+abbrev Parts := Except Refusal PartBodies
 
 private inductive Datum where
   | pending (key : MemoKey) (id : Nat) (answer : Computation) (owner : Owner) (left : IO.Ref Bool)
@@ -290,7 +298,10 @@ private def charge : Datum → Charge Unit
       add (why.why.utf8ByteSize + 256)
       -- (only the words of a refusal are kept)
       guard why.operands.isEmpty
-    | .ok (.ok all) => for (name, recipe?, line?) in all do
+    | .ok (.ok part) => do
+      -- (a pair of bodies that may overlap has two names that are there already)
+      add (64 * part.bodies.size * part.bodies.size)
+      for (name, recipe?, line?) in part.bodies do
         -- (a line of the message is a few words)
         if line?.isSome then add 1024
         add (64 + name.utf8ByteSize + (recipe?.map (·.size)).getD 0)
@@ -574,9 +585,11 @@ def bodyTask (s : Session) (depth : Nat) (recipe : ByteArray) :
 
 /-- The bodies of the part with the key `key`: from the memo, from the evaluation that is under way,
 or evaluated now by `start`. After a new evaluation its bodies are measured at once at the depth of
-the key (`bodyTask` finds them), with the boundaries that the evaluation found. -/
-def partsTask (s : Session) (key : MemoKey) (start : CoreM (Task (Except String (Res Bodies)))) :
-    CoreM (Task (Except String Parts)) := do
+the key (`bodyTask` finds them), with the boundaries that the evaluation found, and it is looked at
+which of them overlap. Where `boxed` is false, the part has a box given by hand, and no box tells
+that two bodies are apart. -/
+def partsTask (s : Session) (key : MemoKey) (boxed : Bool)
+    (start : CoreM (Task (Except String (Res Bodies)))) : CoreM (Task (Except String Parts)) := do
   let ref := cache.getState (← getEnv)
   let hit ← lookup ref fun
     | .partsPending k _ t owner => if k == key then some (t, some owner) else none
@@ -594,8 +607,10 @@ def partsTask (s : Session) (key : MemoKey) (start : CoreM (Task (Except String 
   BaseIO.chainTask (prio := .dedicated) work fun value => do
     let answer : Except String Parts := value.map fun
       | .error why => .error { why with operands := [] }
-      | .ok b => .ok (b.list.toArray.map fun x => (x.name, bodyRecipe? x, x.shown.map fun v =>
-          Task.spawn (prio := .dedicated) fun _ => approximateLine v))
+      | .ok b => .ok {
+          bodies := b.list.toArray.map fun x => (x.name, bodyRecipe? x, x.shown.map fun v =>
+            Task.spawn (prio := .dedicated) fun _ => approximateLine v)
+          overlaps := Task.spawn (prio := .dedicated) fun _ => b.overlaps (boxed := boxed) }
     if let .ok (.ok b) := value then
       let now := (← owner.get).getD s
       for x in b.list do

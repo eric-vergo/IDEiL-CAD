@@ -194,6 +194,15 @@ def run (check : Check) : IO Unit := do
   check "cad tree: a suppressed feature is struck, and a refusal in it still shows"
     ((RunCadTree.header toString off (.built .exact #[])).state == "suppressed" &&
       (RunCadTree.header toString off (.refused "why" "" none)).state == "refused") ""
+  -- bodies that overlap: a warning on the last feature, words in the open row of an earlier one
+  let pair : Built := .built .exact #["a", "b"] (.overlap #[("ball", "split1.up")])
+  let last := { f with decl := `b, name := "b", uses := #[0] }
+  let rows := RunCadTree.facts { features := #[f, last] } (fun _ => pair) 1
+  let row (i : Nat) := (rows[i]?.map (·.header)).getD {}
+  let told := "ball and split1.up overlap."
+  check "cad tree: bodies that overlap are a warning where no later feature makes room"
+    ((row 1).said.contains told && (row 1).tone == .warn && (row 1).state == "built" &&
+      (row 0).said.isEmpty && (row 0).notes.contains told && (row 0).tone == .plain) s!"{repr rows}"
   -- what a row says of a solid, and the way back into its form
   let of (callee : String) (args : List (String × String)) : Feature :=
     let args := args.map fun (name, text) => { name, text, kind := .number : Cad.Arg }

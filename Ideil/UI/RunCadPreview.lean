@@ -89,7 +89,7 @@ def idleText? (fs : Cad.Features) (f : Form) (judged? : Option Cad.Built) (same 
     | .sameAs of =>
       if (start?.bind (fs.features[·]?)).any fun i => of.contains i.decl then
         if let some why := RunCadTree.idleText? sign then return why
-    | .untold => pure ()
+    | .untold | .overlap _ => pure ()
   if !same then none
   if let (some i, some last) := (start?, (RunFeatureOps.shownBy fs).back?) then
     if i != last then

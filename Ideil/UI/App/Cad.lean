@@ -180,7 +180,11 @@ def builtOf : Ideil.Core.Cad.Built → Ideil.Core.Cad.Built
   | .refused why op origin? =>
     .refused (Ideil.Term.Screen.safeText why) (Ideil.Term.Screen.safeText op) origin?
   | .notEvaluated why => .notEvaluated (Ideil.Term.Screen.safeText why)
-  | .built mark bodies effect => .built mark (bodies.map Ideil.Term.Screen.safeText) effect
+  | .built mark bodies effect =>
+    let safe := Ideil.Term.Screen.safeText
+    .built mark (bodies.map safe) <| match effect with
+      | .overlap pairs => .overlap (pairs.map fun (a, b) => (safe a, safe b))
+      | e => e
   | .sketched st n why => .sketched st n (Ideil.Term.Screen.safeText why)
   | b => b
 

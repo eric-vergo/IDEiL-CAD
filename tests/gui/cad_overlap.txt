@@ -1,0 +1,61 @@
+# A ball as a new body in the place of the core of a part, by clicks and typed values (tests/gui/app-flows.sh flow
+# cad-overlap), the engine on: it overlaps the piece above it, whose foot reaches towards the centre, so that is
+# told and the volumes are not added up. A common part with a block then gives the ball six flats, and it is gone.
+resize 1440 900 pt
+wait 800
+expect 120000 cadrows ~ bodies1
+expect 120000 screen ~ 1 body, volume
+expect 60000 targets ~ ribbon.cadBall
+mouse click @ribbon.cadBall
+expect 60000 targets ~ form.choice:result
+mouse click @form.choice:result
+expect targets ~ form.option:result.body
+mouse click @form.option:result.body
+mouse click @form.field:r
+key C-a
+type 15
+expect 60000 cadtrial ~ Preview. Nothing is written yet
+wait 500
+mouse click @form.ok
+expect 60000 targets !~ form.close
+expect 120000 cad ~ stale=false
+expect 60000 screen ~ split1.inside and ball1 overlap
+expect 120000 screen ~ 2 bodies, no volume for all of them together: split1.inside and ball1 overlap
+wait 1500
+shot cad_overlap_told.png
+mouse click @ribbon.cadBlock
+expect 60000 targets ~ form.choice:result
+mouse click @form.choice:result
+expect targets ~ form.option:result.common
+mouse click @form.option:result.common
+expect targets ~ form.offer:bodies.1
+mouse click @form.offer:bodies.1
+mouse click @form.field:lo.0
+key C-a
+type -12
+mouse click @form.field:lo.1
+key C-a
+type -12
+mouse click @form.field:lo.2
+key C-a
+type -12
+mouse click @form.field:hi.0
+key C-a
+type 12
+mouse click @form.field:hi.1
+key C-a
+type 12
+mouse click @form.field:hi.2
+key C-a
+type 12
+expect 60000 cadtrial ~ Preview. Nothing is written yet
+wait 500
+shot cad_overlap_flats.png
+mouse click @form.ok
+expect 60000 targets !~ form.close
+expect 120000 cad ~ stale=false
+expect 120000 screen ~ 2 bodies, volume
+expect screen !~ no volume for all of them together
+wait 1500
+shot cad_overlap_gone.png
+quit
