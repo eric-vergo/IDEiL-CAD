@@ -90,7 +90,8 @@ O-ring. It is a solid torus, and its surface is a torus.
 *Proved*, accepted by con-leche and con-ron: `Gallery.ORing.oring_volume`. The kernel accepts
 the O-ring, and its volume is 6·π².
 
-*Limits:* It says nothing about the number that `#cad` shows. That number is approximate.
+*Limits:* It says nothing about the number that `#cad` shows. In the folder `space/`, the app
+marks that number *approximate*.
 
 ```
 ∃ (s : LeanKernel.Solid),
@@ -1754,9 +1755,9 @@ high. Its volume is π/6 times the cube of this height.
 ```
 
 *Proved*, accepted by con-leche and con-ron: `Gallery.General.archimedes`. A cylinder is as high
-as it is wide. The ball about its center touches its two ends and its side. The cone stands on
-one end of the cylinder, and its apex is the center of the other end. The cylinder contains the
-cone and the ball, and the volumes of the cone, the ball and the cylinder are as 1 to 2 to 3.
+as it is wide. The ball about its center touches its two ends and its side. The base of the cone
+is one end of the cylinder, and its apex is the center of the other end. The cylinder contains
+the cone and the ball, and the volumes of the cone, the ball and the cylinder are as 1 to 2 to 3.
 
 ```
 ∀ (c p q : LeanKernel.P3) (r : LeanKernel.Surd),

@@ -67,8 +67,8 @@ tag := "gallery-read"
 *The kernel accepts the part.* The kernel is leancad, which calculates the solids of the CAD view.
 The statements write this as `oring = .ok s` and `s.no = none`: the part gives a recipe `s`, and
 the kernel has no reason against it. In the examples, each part that a theorem calls accepted is
-written with `feature`, as the parts that the app writes. Where a theorem does not say that the
-kernel accepts a solid, the limits tell you.
+written with `feature`, as the parts that the app writes. Where the words of a theorem do not say
+that the kernel accepts a solid, the theorem does not say it.
 
 *The solid of the part.* `s.regular` is a set of points of Mathlib's Euclidean space, and
 `frontier s.regular` is its surface. {ref "workspace-is-real-space"}[Workspace is R^3] tells you
@@ -77,10 +77,11 @@ which points these are. The set is closed, thus it contains its surface.
 *Numbers and points.* The kernel has its own exact numbers and points. `x.val` is the real number
 for the number `x` of the kernel, and `p.toSpace` is the point of space for its point `p`. `x.Fit`
 and `p.Fit` tell you that the number or the point is well formed. `Space` is Mathlib's Euclidean
-space.
+space. `Surd` is the type of these numbers, and `P2` is a pair of them. In the definitions, `E³` is
+the same space as `Space`, and `E` is any space with an inner product.
 
 *Other words.* After the theorems of a group, the list gives the definitions of leancad's proofs
-that the statements use.
+that the statements use. The functions that a test calls are in leancad.
 
 *Is a ball, a sphere, a solid torus, a torus.* A solid torus is the shape of a ring with its inside,
 and a torus is the surface of a ring. A sphere is the surface of a ball. These words are used here
@@ -143,10 +144,14 @@ closed form, such as 6·π², and no proof checks it.
 tag := "gallery-try"
 %%%
 
-Each group of the list has a file in the folder `space/Gallery/` of the repository. These files
-use leancad's proofs and Mathlib, which are not in the app. Thus you must open the folder `space/`
-as the folder of the app, after its libraries are built. In a different place Lean does not find
-the import of the proofs, and the app shows no part. There you can remove this import and the
-theorem, and the app shows the part only.
+The theorems of the list are in the files of the folder `space/Gallery/` of the repository. These
+files use leancad's proofs and Mathlib, which are not in the app. Thus you must open the folder
+`space/` as the folder of the app, after its libraries are built. The cube is not in the default
+build: its proof takes Lean about 14 GB of memory.
+
+In a different place Lean does not find the import of the proofs, and the app shows no part. There
+you can keep the part only: remove the theorems with the comments above them, the imports `Proofs…`
+and `Gallery…`, and the names after `open` that Lean then does not know, for example `Metric`. This
+does not apply to the cube, because its recipe is in leancad's examples.
 
 {include 1 Manual.GalleryTheorems}

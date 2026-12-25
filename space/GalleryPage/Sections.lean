@@ -68,8 +68,8 @@ def sections : Array Section := #[
         beyond := "It says nothing about the size or about the roundness." },
       { name := ``ORing.oring_volume
         words := "The kernel accepts the O-ring, and its volume is 6·π²."
-        beyond := "It says nothing about the number that `#cad` shows. That number is \
-          approximate." }] },
+        beyond := "It says nothing about the number that `#cad` shows. In the folder `space/`, \
+          the app marks that number *approximate*." }] },
   { title := "Other Rings"
     text := #["The last theorem of this group compares the O-ring with the crate of the \
       next group."]
@@ -515,9 +515,9 @@ def sections : Array Section := #[
         beyond := "The hole must go fully through the ball." },
       { name := ``General.archimedes
         words := "A cylinder is as high as it is wide. The ball about its center touches its two \
-          ends and its side. The cone stands on one end of the cylinder, and its apex is the \
-          center of the other end. The cylinder contains the cone and the ball, and the volumes of \
-          the cone, the ball and the cylinder are as 1 to 2 to 3." },
+          ends and its side. The base of the cone is one end of the cylinder, and its apex \
+          is the center of the other end. The cylinder contains the cone and the ball, and the \
+          volumes of the cone, the ball and the cylinder are as 1 to 2 to 3." },
       { name := ``General.crossedCylinders
         words := "Two round rods of the same radius `r` cross at a right angle. The volume of \
           their common part is 16/3·r³."

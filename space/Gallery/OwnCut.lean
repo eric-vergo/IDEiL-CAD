@@ -33,8 +33,8 @@ radius 3 at the height 3, which is above the block. -/
 def core : Res Bodies := feature do
   (← lid).split (.revolved (0, -1) [.to (1, -1), .to (3, 3), .to (9, 3)])
 
-/-- Where the kernel accepts the part, it accepts the block too, and the bodies are together the
-block, no two have an interior point in common, and their volumes add up to its volume. -/
+/-- Where the kernel gives the bodies of the part, it gives the block too, and the bodies are
+together the block, no two have a common interior point, and their volumes add up to its volume. -/
 @[cad_proves core, cad_proves stock]
 theorem core_divides : core.Divides stock := by split_chain
 
