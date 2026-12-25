@@ -155,7 +155,8 @@ def ways (check : Check) (closed opened : State) : IO Unit := do
   check "header keys: an open row shows the words whole that its header has no room for"
     (" ".intercalate (v[0]!.notes.toList) == long && v[0]!.header.detail.isEmpty)
     s!"{v[0]!.notes} {o.cur.fold.cols}"
-  check "header keys: … and only those" (v[1]!.notes.isEmpty && v[1]!.header.detail == "radius 2") ""
+  check "header keys: … and only those"
+    (v[1]!.notes.isEmpty && v[1]!.header.detail == "radius 2") ""
   let c := PixelHitPath.settle (evs (o.closeRow 0) [.tick 2]).1
   check "header keys: a closed row keeps its one line" ((c.rowsShown 60)[0]!.notes.isEmpty) ""
 
