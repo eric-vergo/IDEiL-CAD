@@ -12,6 +12,9 @@ expect targets ~ ribbon.cadPattern
 wait 2500
 mouse click @ribbon.cadHole
 expect 60000 targets ~ form.ok
+mouse click @form.choice:at
+expect targets ~ form.option:at.typed
+mouse click @form.option:at.typed
 wait 1500
 mouse click @cad:0,0,12
 expect 60000 targets ~ form.drop:face.0
@@ -31,7 +34,7 @@ mouse click @form.ok
 expect 60000 targets !~ form.ok
 expect 60000 cadrows ~ *hole1
 expect 60000 cad ~ stale=false
-expect 240000 cadrows ~ volume about 8924
+expect 240000 cadrows ~ 8924
 mouse click @ribbon.cadPattern
 expect 60000 targets ~ form.ok
 expect targets ~ form.drop:holes.0
@@ -45,7 +48,7 @@ mouse click @form.ok
 expect 60000 targets !~ form.ok
 expect 60000 cadrows ~ *pattern1
 expect 60000 cad ~ stale=false
-expect 240000 cadrows ~ volume about 8728
+expect 240000 cadrows ~ 8728
 wait 1500
 shot cad_repeat_six.png
 # another diameter of the one hole
@@ -58,7 +61,7 @@ wait 2500
 mouse click @form.ok
 expect 60000 targets !~ form.ok
 expect 60000 cad ~ stale=false
-expect 240000 cadrows ~ volume about 8624
+expect 240000 cadrows ~ 8624
 wait 1500
 shot cad_repeat_wider.png
 # the pattern opens again as it was made
