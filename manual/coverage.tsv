@@ -137,6 +137,7 @@ command	cadAllBodies	cad-bodies
 command	cadBodies	cad-bodies
 command	cadBodyColor	cad-bodies
 command	cadExportStep	cad-view
+command	cadExportPrint	cad-print
 command	cadRibbonMore	cad-view
 command	cadLoftKind	cad-lofts
 command	cadLoftSmooth	cad-lofts

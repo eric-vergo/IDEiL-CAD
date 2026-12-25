@@ -73,6 +73,9 @@ file that contradicts its solid is not written, and neither is one for a text th
 since. An existing file is replaced only after a question, and only if it is still the one that the
 question was about.
 
+**File: Export for Printing…** writes STL or 3MF files (see [the files for 3D
+printing](cad-print.md)).
+
 ## Versions
 
 The view keeps a version of its own (`Cad.Pane.version`), one more for each text it takes from its

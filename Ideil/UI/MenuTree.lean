@@ -54,7 +54,7 @@ def menus : Array (String × Array MenuDef) := #[
     c "Open File…" .openFileDialog, c "Open Folder…" .openFolder,
     c "Open Recent…" .openRecent, c "Close Folder" .closeWorkspace, sep,
     c "Save" .save, c "Save All" .saveAll, c "Revert File" .revertFile,
-    c "Export STEP…" .cadExportStep, sep,
+    c "Export STEP…" .cadExportStep, c "Export for Printing…" .cadExportPrint, sep,
     c "Explorer: New File…" .treeNewFile, c "Explorer: New Folder…" .treeNewFolder,
     c "Explorer: Rename…" .treeRename, c "Explorer: Delete…" .treeDelete,
     c "Explorer: Refresh" .refreshTree, sep,

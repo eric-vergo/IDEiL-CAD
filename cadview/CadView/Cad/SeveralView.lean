@@ -155,7 +155,7 @@ single solid, the reference belongs to the process. -/
 private initialize last : IO.Ref (Option Last) ← IO.mkRef none
 
 /-- The bodies of the part of the record `r`, from the last request or evaluated now. -/
-private def bodiesOf (env : Environment) (opts : Options) (r : Record) :
+def bodiesOf (env : Environment) (opts : Options) (r : Record) :
     BaseIO (Except String (Array Kept)) := do
   if let some k ← last.get then
     if opts == {} && k.decl == r.decl && sameEnv k.env env then return k.value

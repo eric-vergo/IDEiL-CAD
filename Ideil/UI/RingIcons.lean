@@ -203,6 +203,9 @@ def table : Array (String × Icon) := #[
       "M1.5 4.25L6.5 7L11.5 4.25M6.5 7V12.4M12 9.5V14.5M9.5 12H14.5" }),
   ("part-export", {
     lines := "M5 6.5H2.5V14H13.5V6.5H11M8 10.5V1.75M5.25 4.5L8 1.75L10.75 4.5" }),
+  ("part-print", {
+    fills := #[("M5 8.5H11V12.5H5Z", 60)],
+    lines := "M2 14H14M2.5 14V2H13.5V14M5 12.5V8.5H11V12.5M8 2V5M6.75 5H9.25L8 6.75Z" }),
   ("pane-infoview", {
     fills := #[("M14.25 2.75V13.25H10V2.75Z", 60)],
     lines := "M1.75 2.75H14.25V13.25H1.75ZM10 2.75V13.25" }),

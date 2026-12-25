@@ -552,6 +552,9 @@ inductive Command where
   | cadNewPart
   /-- File: Export STEP… It writes the solid of the CAD view to a STEP file. -/
   | cadExportStep
+  /-- File: Export for Printing… It opens the form for the STL or 3MF files of the solid of the CAD
+  view. -/
+  | cadExportPrint
   /-- The overflow button of the ribbon. It opens the menu of the commands that do not fit. It is an
   internal step of the button, and is never in the palette. -/
   | cadRibbonMore
@@ -637,7 +640,8 @@ def all : Array Command := #[
   blueprintScaffold, blueprintMigrateComparator,
   workspaceSymbols,
   toggleStatusBar, webOpenBrowser, panelTabsMore,
-  cadLayout, cadLeanText, cadNewPart, cadExportStep, cadRibbonMore,
+  cadLayout, cadLeanText, cadNewPart, cadExportStep,
+  cadExportPrint, cadRibbonMore,
   cadFeatureEdit, cadFeatureRename, cadFeatureSuppress, cadFeatureDelete, cadFeatureReconnect]
   ++ Core.Cad.Ops.table.map fun o => cadOperation o.id
 
@@ -664,7 +668,7 @@ def isCadFeature : Command → Bool
 
 /-- True if the command is one of the CAD layout. -/
 def isCadLayout : Command → Bool
-  | cadLayout | cadLeanText | cadNewPart | cadExportStep | cadRibbonMore => true
+  | cadLayout | cadLeanText | cadNewPart | cadExportStep | cadExportPrint | cadRibbonMore => true
   | _ => false
 
 /-- True if the command is one that only the GUI shell can do (the palette hides these commands in
@@ -856,6 +860,7 @@ def title : Command → String
   | cadLeanText => "CAD: Lean Text"
   | cadNewPart => "File: New Part…"
   | cadExportStep => "File: Export STEP…"
+  | cadExportPrint => "File: Export for Printing…"
   | cadRibbonMore => "CAD: More Commands of the Ribbon"
   | splitEditor => "View: Split Editor Right"
   | joinEditors => "View: Join Editors"

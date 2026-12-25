@@ -39,10 +39,10 @@ Project layer. `Ideil.Project.AutoBlueprint` sends it to a worker that it starts
 only.
 
 `Req.cadSolids`, `Req.cadScene`, `Req.cadPicture`, `Req.cadLinks`, `Req.cadSketch`, `Req.cadDrag`,
-`Req.cadLoft`, `Req.cadFeatures`, `Req.cadState`, `Req.cadEdit` and `Req.cadStep` are not `Engine`
-fields either. Only a CAD worker (`ideil-engine --serve --cad`, `Ideil.Engine.CadAnswer`,
-`LinksAnswer`, `SketchAnswer`, `LoftAnswer`, `FeatureAnswer`, `WriteAnswer`, `StepAnswer`) answers
-them; the supervisor of the CAD worker (`Ideil.Project.CadWorker`) sends them through
+`Req.cadLoft`, `Req.cadFeatures`, `Req.cadState`, `Req.cadEdit`, `Req.cadStep` and `Req.cadPrint`
+are not `Engine` fields either. Only a CAD worker (`ideil-engine --serve --cad`,
+`Ideil.Engine.CadAnswer`, `LinksAnswer`, `SketchAnswer`, `LoftAnswer`, `FeatureAnswer`,
+`WriteAnswer`, `StepAnswer`, `PrintAnswer`) answers them; the supervisor of the CAD worker (`Ideil.Project.CadWorker`) sends them through
 `Supervised.Handle`.
 
 `status` and `diagnostics` are not requested. The worker pushes them (`Notify.status`,
@@ -176,6 +176,27 @@ inductive Req where
   or with why the solid has no such file. -/
   | cadStep (version : Nat) (decl : Lean.Name) (dir : System.FilePath) (name : String)
       (only : Array String := #[])
+  /-- Not an `Engine` field: the files for a 3D printer of the solid `decl` of the CAD worker's
+  document at `version`, written into `dir`, with `name` as the title. They are 3MF files when
+  `threeMf` holds, else STL files. `deviation` is the binary64 word of the wanted accuracy in
+  millimetres. `only` names the bodies of a part of several, all of them when it is empty, and
+  `joined` asks for one file with all of them, else there is one for each. The answer is
+  `Resp.cadPrints` (files `<sha256>.<ext>`), or `Resp.error` as for `cadSolids`, or with why there
+  are no such files. -/
+  | cadPrint (version : Nat) (decl : Lean.Name) (dir : System.FilePath) (name : String)
+      (threeMf : Bool) (deviation : UInt64) (only : Array String) (joined : Bool)
+  deriving BEq, Repr, Inhabited, ToJson, FromJson
+
+/-- A file for a 3D printer (`Req.cadPrint`). -/
+structure CadPrintFile where
+  /-- The name of the body that it holds, empty for a file with the whole part. -/
+  body : String
+  /-- The SHA-256 of the bytes that the worker wrote, as in `CadFile`. -/
+  sha256 : String
+  /-- The number of its triangles. -/
+  triangles : Nat
+  /-- What a user is told of it, a sentence or two in each entry. -/
+  words : Array String
   deriving BEq, Repr, Inhabited, ToJson, FromJson
 
 /-- The most entries of `CadStepCheck.left`. -/
@@ -526,6 +547,8 @@ inductive Resp where
   | cadSolids (version : Nat) (solids : Array CadSolid)
   /-- The answer to `Req.cadScene` and `Req.cadPicture`: the file that the worker wrote. -/
   | cadFile (f : CadFile)
+  /-- The files for a 3D printer that the CAD worker wrote for the document at `version`. -/
+  | cadPrints (version : Nat) (files : Array CadPrintFile)
   /-- The answer to `Req.cadLinks`. -/
   | cadLinks (l : CadLinks)
   /-- The answer to `Req.cadSketch`. -/

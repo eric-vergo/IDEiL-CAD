@@ -26,6 +26,7 @@ import LeanTests.CadLoad
 import LeanTests.CadMesh
 import LeanTests.CadPick
 import LeanTests.CadPointer
+import LeanTests.CadPrint
 import LeanTests.CadScene
 import LeanTests.CadSelect
 import LeanTests.CadTree
@@ -618,6 +619,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.CadTree.run ck  -- the rows of the CAD layout and its picture: one selection, the states
   LeanTests.FeatureOps.run ck  -- a part made by clicks: forms, rows, keys, the undo
   LeanTests.CadLayoutUI.run ck  -- the CAD layout: on and off, its ribbon, New Part, Export STEP
+  LeanTests.CadPrint.run ck  -- files for 3D printing: closed surfaces, STL and 3MF, the form
   LeanTests.SketchFeatures.run ck  -- sketches as features: planes, turns, holes, cuts
   LeanTests.SketchSolids.run ck  -- sketches to solids to exact volumes
 

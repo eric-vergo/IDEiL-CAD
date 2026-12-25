@@ -1,0 +1,206 @@
+/-
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+-/
+import CadView.Cad.Mesh
+
+/-!
+# A closed surface of triangles
+
+What a printer needs is one closed surface: every edge is a side of exactly two triangles, which
+run along it in opposite directions, and every triangle has an area. `Shell.ofMesh` takes the
+triangles of a drawing's mesh (`CadView.Cad.Mesh.Mesh`), in which neighboring faces share the points
+of their common edge by their number, and `Shell.facts` checks the result. Nothing is repaired: a
+face without triangles, a gap, an edge at which more than two triangles meet, or a triangle without
+an area is an error that names the place.
+
+The points are rounded to the numbers of 32 bits that the files hold (`rounded`) before the check,
+so that what is checked is what is written. Points that become equal are one point, and a triangle
+two of whose corners become one point is left out; the check then decides whether the surface still
+closes.
+
+## Main definitions
+
+* `CadView.Cad.Print.Shell`: points and triangles.
+* `CadView.Cad.Print.Shell.ofMesh`: the triangles of a mesh.
+* `CadView.Cad.Print.Shell.facts`: the check, with the volume, the area and the pieces.
+
+## Tags
+
+CAD, 3D printing, triangles, closed surface
+-/
+
+namespace CadView.Cad.Print
+
+open LeanKernel
+
+/-- Points, and triangles of three places in them each, counter-clockwise seen from outside. -/
+structure Shell where
+  /-- The points. -/
+  points : Array F3 := #[]
+  /-- The triangles. -/
+  tris : Array (Nat × Nat × Nat) := #[]
+  deriving Inhabited
+
+/-- `x` as a file of numbers of 32 bits holds it. What is nearer to 0 than a millionth is 0. -/
+def rounded (x : Float) : Float :=
+  let y := x.toFloat32.toFloat
+  if y.abs < 1e-6 then 0 else y
+
+/-- The largest coordinate that is written, in millimetres. -/
+def largest : Float := 1e6
+
+/-- `x` with at most three decimals, for a place or a size that a user reads. -/
+def shortDecimal (x : Float) (places : Nat := 3) : String :=
+  let scale := (10 ^ places : Nat)
+  let n := (x.abs * scale.toFloat).round.toUInt64.toNat
+  let digits := toString (n % scale)
+  let tail := ("".pushn '0' (places - digits.length) ++ digits).dropEndWhile (· == '0')
+  let sign := if x < 0 && n != 0 then "-" else ""
+  s!"{sign}{n / scale}" ++ if tail.isEmpty then "" else s!".{tail}"
+
+/-- The place `p` in words. -/
+def placeText (p : F3) : String :=
+  s!"({shortDecimal p.x}, {shortDecimal p.y}, {shortDecimal p.z})"
+
+/-- The middle of the segment from `p` to `q`. -/
+def middle (p q : F3) : F3 := V3.smul (1 / 2) (p + q)
+
+/-- The three corners of the triangle `t` of `s`. -/
+@[inline] def Shell.corners (s : Shell) (t : Nat × Nat × Nat) : F3 × F3 × F3 :=
+  (s.points[t.1]!, s.points[t.2.1]!, s.points[t.2.2]!)
+
+/-- Twice the area of the triangle of `a`, `b` and `c` times its normal, counter-clockwise. -/
+@[inline] def doubled (a b c : F3) : F3 := V3.cross (b - a) (c - a)
+
+/-- `points` and `tris` with the points rounded (`rounded`), equal points made one, points of no
+triangle left out, and the triangles left out that lost a corner by it. A point too far from the
+origin, or that is no number, is an error. -/
+def Shell.settled (points : Array F3) (tris : Array (Nat × Nat × Nat)) : Except String Shell := do
+  let mut place : Std.HashMap (UInt64 × UInt64 × UInt64) Nat := {}
+  let mut own : Array (Option Nat) := Array.replicate points.size none
+  let mut out : Array F3 := #[]
+  let mut kept := Array.mkEmpty tris.size
+  for (a, b, c) in tris do
+    for i in [a, b, c] do
+      if (own[i]!).isSome then continue
+      let p := points[i]!
+      if !(max p.x.abs (max p.y.abs p.z.abs) ≤ largest) then
+        throw s!"a point lies more than {shortDecimal largest} mm from the origin"
+      let q : F3 := ⟨rounded p.x, rounded p.y, rounded p.z⟩
+      let key := (q.x.toBits, q.y.toBits, q.z.toBits)
+      match place.get? key with
+      | some j => own := own.set! i (some j)
+      | none =>
+        place := place.insert key out.size
+        own := own.set! i (some out.size)
+        out := out.push q
+    let (a, b, c) := ((own[a]!).getD 0, (own[b]!).getD 0, (own[c]!).getD 0)
+    if a != b && b != c && c != a then kept := kept.push (a, b, c)
+  return { points := out, tris := kept }
+
+/-- The triangles of the mesh `m` as one shell, or why there is none: `m` draws no faces, or a face
+of it has no triangles. `faceText k` names the face at the place `k` of `Mesh.faces`. A triangle
+whose corners stand for fewer than three points (on a line of its chart that is one point of space)
+is none. -/
+def Shell.ofMesh (m : Mesh.Mesh) (faceText : Nat → String) : Except String Shell := do
+  if let some why := m.refusal then throw s!"no triangles were made: {why}"
+  let mut tris := #[]
+  for k in [0:m.faces.size] do
+    match m.faces[k]!.sheet with
+    | .error why =>
+      throw s!"{faceText k} has no triangles, so the surface would have a hole: {why}. Another \
+        accuracy may help"
+    | .ok sheet =>
+      for (a, b, c) in sheet.tris do
+        let t := (sheet.corners[a]!.point, sheet.corners[b]!.point, sheet.corners[c]!.point)
+        if t.1 != t.2.1 && t.2.1 != t.2.2 && t.2.2 != t.1 then tris := tris.push t
+  Shell.settled m.points tris
+
+/-- What the check of a shell found. -/
+structure Facts where
+  /-- The volume that the triangles enclose. -/
+  volume : Float
+  /-- The area of the triangles. -/
+  area : Float
+  /-- How many closed surfaces bound material from outside. -/
+  pieces : Nat
+  /-- How many closed surfaces bound a hollow that is closed all round. -/
+  hollows : Nat
+  /-- The corner of the box of the points with the smallest coordinates. -/
+  low : F3
+  /-- The corner of the box of the points with the largest coordinates. -/
+  high : F3
+  deriving Inhabited
+
+/-- The key of the side from the point `a` to the point `b`. -/
+@[inline] private def side (a b : Nat) : UInt64 := (a.toUInt64 <<< 32) ||| b.toUInt64
+
+/-- The representative of `i` in the forest `up`, with the way there halved. -/
+private def find (up : Array Nat) (i : Nat) : Array Nat × Nat := Id.run do
+  let mut up := up
+  let mut i := i
+  for _ in [0:up.size] do
+    let j := up[i]!
+    if j == i then break
+    let k := up[j]!
+    up := up.set! i k
+    i := k
+  return (up, i)
+
+/-- The facts of `s`, when it is a closed surface that a printer can use:
+
+* every triangle has an area;
+* each side of a triangle is the side of exactly one other, which runs along it the other way;
+* the triangles enclose a volume above 0, with their fronts outward.
+
+The error names the first place where that fails. -/
+def Shell.facts (s : Shell) : Except String Facts := do
+  if s.tris.isEmpty then throw "there are no triangles"
+  if s.points.size ≥ 2 ^ 31 then throw "there are too many points for one file"
+  let mut on : Std.HashMap UInt64 Nat := Std.HashMap.emptyWithCapacity (3 * s.tris.size)
+  for i in [0:s.tris.size] do
+    let t := s.tris[i]!
+    let (p, q, r) := s.corners t
+    let n := doubled p q r
+    if n.x == 0 && n.y == 0 && n.z == 0 then
+      throw s!"a triangle at {placeText p} has no area"
+    for (a, b) in [(t.1, t.2.1), (t.2.1, t.2.2), (t.2.2, t.1)] do
+      let k := side a b
+      if on.contains k then
+        throw s!"the body touches itself along an edge at \
+          {placeText (middle s.points[a]! s.points[b]!)}, where more than two faces meet. Its \
+          inside and outside are not clear there. Let the parts overlap a little or leave a gap"
+      on := on.insert k i
+  -- The pieces: triangles with a common side are of one.
+  let mut up := Array.range s.tris.size
+  for i in [0:s.tris.size] do
+    let (a, b, c) := s.tris[i]!
+    for (a, b) in [(a, b), (b, c), (c, a)] do
+      let some j := on.get? (side b a)
+        | throw s!"the surface has a gap at {placeText (middle s.points[a]! s.points[b]!)}"
+      if j < i then
+        let (up₁, x) := find up i
+        let (up₂, y) := find up₁ j
+        up := up₂.set! (max x y) (min x y)
+  let o := s.points[0]!
+  let mut volumes : Std.HashMap Nat Float := {}
+  let mut area := 0.0
+  let mut low := o
+  let mut high := o
+  for i in [0:s.tris.size] do
+    let (p, q, r) := s.corners s.tris[i]!
+    let n := doubled p q r
+    area := area + F3.len n / 2
+    let (up', root) := find up i
+    up := up'
+    volumes := volumes.insert root (volumes.getD root 0 + V3.dot (p - o) n / 6)
+    for p in [p, q, r] do
+      low := ⟨min low.x p.x, min low.y p.y, min low.z p.z⟩
+      high := ⟨max high.x p.x, max high.y p.y, max high.z p.z⟩
+  let (volume, pieces, hollows) := volumes.fold (init := (0.0, 0, 0)) fun (v, m, h) _ x =>
+    if x > 0 then (v + x, m + 1, h) else (v + x, m, h + 1)
+  if !(volume > 0) then throw "the triangles enclose no volume"
+  return { volume, area, pieces, hollows, low, high }
+
+end CadView.Cad.Print

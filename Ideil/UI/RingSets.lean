@@ -112,6 +112,7 @@ def face (c : Command) : String × String :=
   | .cadLeanText => ("pane-lean-text", "Lean Text")
   | .cadNewPart => ("part-new", "New Part")
   | .cadExportStep => ("part-export", "Export STEP")
+  | .cadExportPrint => ("part-print", "Export for Printing")
   | .cadRibbonMore => ("ellipsis", "More")
   | .cadOperation id => match Core.Cad.Ops.find? id with
     | some o => (o.icon, o.title)
