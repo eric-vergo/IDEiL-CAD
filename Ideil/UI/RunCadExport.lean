@@ -11,6 +11,8 @@ import Ideil.UI.RunDisk
 
 `File: Export STEP…` writes the solid that the CAD view shows as a STEP file:
 
+* of a part of several bodies the file holds those that the view shows, each as a solid with its
+  name. The message and the dialog say how many of them that is;
 * it asks for the path (`stepPrompt`), next to the document unless the user says another;
 * the view asks its CAD worker for the file (`Cad.Ask.step`), and the shell writes it with the
   checked write of a user file. A file that is there is replaced only after a question;
@@ -53,15 +55,26 @@ def headline (path : System.FilePath) (r : Cad.StepEnd) : String :=
   | .taken _ => s!"{name} already exists"
   | .refused _ => s!"{name}: not written"
 
-/-- What the dialog says of the result `r`. "Checked" is said only of a file whose comparison with
-the solid left nothing open. -/
-def resultLines (path : System.FilePath) (r : Cad.StepEnd) : Array String :=
+/-- How many of the bodies the file of `e` holds, in words; empty for a single solid. -/
+def countText (e : Cad.Export) : String :=
+  if e.bodies == 0 then "" else if e.only.isEmpty then s!"all {e.bodies} bodies"
+  else s!"{e.only.size} of {e.bodies} bodies"
+
+/-- What the dialog says of the result `r` of the export `e?`. "Checked" is said only of a file
+whose comparison with the solid left nothing open. -/
+def resultLines (path : System.FilePath) (r : Cad.StepEnd) (e? : Option Cad.Export := none) :
+    Array String :=
+  let count := (e?.map countText).getD ""
+  let which := if count.isEmpty then #[] else
+    #[s!"The file holds {count}" ++ (if e?.any (!·.only.isEmpty) then ", the ones that the view \
+      showed" else "") ++ ". The names of the bodies are not a part of the check."]
   match r with
   | .written bytes places left fitted =>
-    #[s!"{path} ({sizeText bytes})", ""] ++
+    #[s!"{path} ({sizeText bytes})"] ++ which ++ #[""] ++
     (if left.isEmpty then
       #[s!"Checked: leancad read the file back and compared it with the numbers \
-        that it holds for this solid. They agree within 1.E{-places} mm."]
+        that it holds for {if count.isEmpty then "this solid" else "these solids"}. They agree \
+        within 1.E{-places} mm."]
     else
       #["Not checked." ++ (if fitted then s!" The edges fit within 1.E{-places} mm, but the \
           surfaces were not compared with the solid. Left open:" else
@@ -94,14 +107,26 @@ def startStep (s : State) (src p : System.FilePath) (found : Recorded) : State �
       if pane.outOfDate then
         s.say "Not exported: the picture is not yet of the text as it is now. Try again when it is"
       else
-        let e : Cad.Export := { version := pane.version, decl, path := p, found }
-        ((s.modifyCad src ({ · with exporting := some e })).withMessage
-          s!"Exporting {p.fileName.getD p.toString}…", #[.redraw])
+        let scene? := pane.scene.filter (·.decl == decl)
+        let all := ((scene?.map (·.scene.bodies)).getD #[]).map (·.name)
+        let shown := all.filter (!pane.hidden.contains ·)
+        if scene?.isNone && !pane.hidden.isEmpty then
+          s.say "Not exported: the bodies are not drawn yet. Try again when they are"
+        else if shown.isEmpty && !all.isEmpty then
+          s.say "Not exported: all bodies are hidden"
+        else
+          let e : Cad.Export :=
+            { version := pane.version, decl, path := p, found, bodies := all.size
+              only := if shown.size == all.size then #[] else shown }
+          let what := match RunCadExport.countText e with | "" => "" | t => t ++ " to "
+          ((s.modifyCad src ({ · with exporting := some e })).withMessage
+            s!"Exporting {what}{p.fileName.getD p.toString}…", #[.redraw])
 
 /-- What became of the STEP file for `path` (`AppMsg.cadStepped`): a question about a file that is
 there, or the result in a dialog. While another dialog or list is open, the message line has it. -/
 def cadSteppedMsg (s : State) (src : System.FilePath) (sid n : Nat) (path : System.FilePath)
     (r : Cad.StepEnd) : State × Array Cmd :=
+  let e? := ((s.allDocs.find? (·.kind == .cad src)).bind (·.cad.exporting)).filter (·.path == path)
   let s := s.modifyCad src fun p =>
     let p := if p.exporting.any (·.path == path) then { p with exporting := none } else p
     if sid != p.sid || p.asking != some n then p else { p with asking := none }
@@ -110,7 +135,7 @@ def cadSteppedMsg (s : State) (src : System.FilePath) (sid n : Nat) (path : Syst
   let d : Dialog := match r with
     | .taken found => RunCadExport.replaceDialog src path found
     | _ => { title := "Export STEP: " ++ RunCadExport.headline path r,
-             body := RunCadExport.resultLines path r, buttons := #[("OK", .cancel)] }
+             body := RunCadExport.resultLines path r e?, buttons := #[("OK", .cancel)] }
   (s.openDialog d, #[.redraw])
 
 end State

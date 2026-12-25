@@ -191,7 +191,9 @@ private def trialScene (s : State) (t : Cad.Trial) (p : Cad.Pane) (decl : Lean.N
   if !msg.scene.hasTriangles then s.trialEnd (.unfinished nothingText) else
   let id := p.scenes + 1
   let scene : Cad.SceneData :=
-    { id, version := t.version, decl, scene := msg.scene, divisions := msg.divisions }
+    -- (a body that is hidden in the view stays so)
+    { id, version := t.version, decl, scene := msg.scene.hiding p.hidden
+      divisions := msg.divisions }
   let s := s.modifyCad t.src fun p =>
     -- a part without a picture so far gets its framing from the preview
     let camera := if p.fitted then p.camera else p.camera.fit msg.scene.box

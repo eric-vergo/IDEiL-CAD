@@ -17,9 +17,9 @@ format is specified in `docs/design/cad-scene-format.md`; the code is `cadview/C
   result gives the same bytes.
 * **A second writer**: `Raw` writes a file from the layout of the design note, independently of
   `encode`; on the samples the two agree byte for byte, and every refusal below is a `Raw` file.
-* **Golden files**: `tests/fixtures/cadview/version-3/` holds the bytes of two samples. A change of
-  the layout changes `encode`'s bytes and fails these checks, so a new layout needs a new version.
-  The files of versions 1 and 2 beside them are refused, as any other version.
+* **Golden files**: `tests/fixtures/cadview/version-4/` holds the bytes of three samples. A change
+  of the layout changes `encode`'s bytes and fails these checks, so a new layout needs a new
+  version. The files of versions 1 to 3 beside them are refused, as any other version.
 * **Refusals**: `base` is a valid file (checked first); each case changes one field of it, or
   lowers one cap, so that exactly one check of the decoder fails, and the case names the refusal
   it expects, with its offset.
@@ -50,6 +50,13 @@ def sameEdge (a b : Edge) : Bool :=
   a.id == b.id && a.faces == b.faces && a.nth == b.nth && a.steady == b.steady &&
     a.label == b.label && bitsOf a.points == bitsOf b.points
 
+/-- Whether two bodies agree in every field, numbers bit for bit. -/
+def sameBody (a b : Body) : Bool :=
+  a.name == b.name && a.color == b.color && a.key == b.key && a.state == b.state &&
+    a.divisions == b.divisions && a.deviation.toBits == b.deviation.toBits &&
+    a.message == b.message &&
+    (a.vertices, a.faces, a.edges) == (b.vertices, b.faces, b.edges)
+
 /-- Whether two scenes agree in every field, numbers bit for bit. It does not use `encode`, so a
 field that the encoder and the decoder both left out would show here. -/
 def sameScene (a b : Scene) : Bool :=
@@ -57,7 +64,8 @@ def sameScene (a b : Scene) : Bool :=
     bitsOf a.vertices == bitsOf b.vertices &&
     a.faces.size == b.faces.size && (a.faces.zip b.faces).all (fun (x, y) => sameFace x y) &&
     a.edges.size == b.edges.size && (a.edges.zip b.edges).all (fun (x, y) => sameEdge x y) &&
-    a.message == b.message
+    a.bodies.size == b.bodies.size &&
+    (a.bodies.zip b.bodies).all (fun (x, y) => sameBody x y) && a.message == b.message
 
 /-! ## Sample scenes -/
 
@@ -127,10 +135,20 @@ def grid (n : Nat) : Scene := Id.run do
     { id := 3, points := side 0 last 0 0 }]
   return { box := { lo := ⟨0, 0, 1⟩, hi := ⟨last, last, 1⟩ }, vertices := ⟨vs⟩, faces, edges }
 
+/-- A part of four bodies: the square under a name with a character outside ASCII and with a color;
+a body that the reader has; one that is to come; and one that could not be drawn. -/
+def bodies : Scene :=
+  { square with bodies := #[
+    { name := "cube.∀ inside", color := some 0x12AB9F, key := (1, 0xFFFFFFFFFFFFFFFF),
+      divisions := 1000, deviation := 0.0009765625, vertices := 4, faces := 1, edges := 2 },
+    { name := "", key := (2, 3), state := .kept },
+    { name := "b", color := some 0, key := (4, 5), state := .pending },
+    { name := "c", key := (6, 7), state := .failed, message := "two\nlines" }] }
+
 /-- The scenes of the round trips. -/
 def samples : List (String × Scene) :=
   [("the empty scene", {}), ("the square", square), ("the extreme numbers", extremes),
-    ("a grid of 30 by 30 vertices", grid 30)]
+    ("a grid of 30 by 30 vertices", grid 30), ("a part of four bodies", bodies)]
 
 /-! ## A second writer -/
 
@@ -184,12 +202,33 @@ structure RawEdge where
   /-- The coordinates of the points. -/
   coords : List Float := []
 
+/-- A body as raw fields. -/
+structure RawBody where
+  /-- The bytes of its name. -/
+  name : ByteArray := .empty
+  /-- The length written for the name, when not its size. -/
+  nameLen : Option Nat := none
+  /-- Its color. -/
+  color : Nat := 0xFFFFFFFF
+  /-- Its key. -/
+  key : Nat × Nat := (1, 2)
+  /-- The byte of its state. -/
+  state : Nat := 0
+  /-- Its resolution. -/
+  divisions : Nat := 0
+  /-- Its deviation. -/
+  deviation : Float := 0
+  /-- The bytes of its message. -/
+  message : ByteArray := .empty
+  /-- The numbers of its vertices, faces and edges. -/
+  runs : List Nat := [0, 0, 0]
+
 /-- A scene file as raw fields, written in the layout of `docs/design/cad-scene-format.md`. -/
 structure Raw where
   /-- The first eight bytes. -/
   magic : ByteArray := "CADSCENE".toUTF8
   /-- The version. -/
-  version : Nat := 3
+  version : Nat := 4
   /-- The label of the scene. -/
   label : Nat := 0
   /-- The box: the three smallest coordinates, then the three largest. -/
@@ -210,6 +249,10 @@ structure Raw where
   faces : List RawFace := []
   /-- The edges. -/
   edges : List RawEdge := []
+  /-- The bodies. -/
+  bodies : List RawBody := []
+  /-- The count written for the bodies, when not theirs. -/
+  bodyCount : Option Nat := none
   /-- The bytes of the message. -/
   message : ByteArray := .empty
   /-- Bytes after the message. -/
@@ -239,6 +282,13 @@ def Raw.bytes (r : Raw) : ByteArray := Id.run do
     for i in e.faces do out := le out 4 i
     out := le out 4 (e.count.getD (e.coords.length / 3))
     for x in e.coords do out := f64 out x
+  out := le out 4 (r.bodyCount.getD r.bodies.length)
+  for b in r.bodies do
+    out := le out 4 (b.nameLen.getD b.name.size) ++ b.name
+    out := le (le (le out 4 b.color) 8 b.key.1) 8 b.key.2
+    out := f64 (le (le out 1 b.state) 4 b.divisions) b.deviation
+    out := le out 4 b.message.size ++ b.message
+    for n in b.runs do out := le out 4 n
   return out ++ r.message ++ r.extra
 
 /-- A scene as raw fields. -/
@@ -252,6 +302,16 @@ def rawOf (s : Scene) : Raw :=
     edges := s.edges.toList.map fun e =>
       { id := e.id.toNat, label := e.label.toByte.toNat, flag := if e.steady then 1 else 0
         nth := e.nth.toNat, faces := e.faces.toList.map (·.toNat), coords := e.points.data.toList }
+    bodies := s.bodies.toList.map fun b =>
+      { name := b.name.toUTF8, color := (b.color.map (·.toNat)).getD 0xFFFFFFFF
+        key := (b.key.1.toNat, b.key.2.toNat)
+        state := match b.state with
+          | .drawn => 0
+          | .kept => 1
+          | .pending => 2
+          | .failed => 3
+        divisions := b.divisions.toNat, deviation := b.deviation, message := b.message.toUTF8
+        runs := [b.vertices, b.faces, b.edges] }
     message := s.message.toUTF8 }
 
 /-! ## The base of the refusals -/
@@ -266,7 +326,8 @@ def baseEdge : RawEdge := { id := 1, coords := [0, 0, 0, 1, 0, 0] }
 two points, the deviation 0, and the message `ok`. Its layout: the deviation at 64; the vertices
 at 88, 136 and 184; the face at 232 (label 236, length of the kind of its surface 237, count of tags
 241, count 245, indices 249, 253, 257); the edge at 261 (label 265, steady 266, count of faces 267,
-place 268, count 272, points 276 and 300); the message at 324; 326 bytes. A face with one tag has
+place 268, count 272, points 276 and 300); the count of the bodies at 324; the message at
+328; 330 bytes. A face with one tag has
 its length at 245 and its text at 249. -/
 def base : Raw where
   vertices := [0, 0, 0, 0, 0, 1,  1, 0, 0, 0, 0, 1,  0, 1, 0, 0, 0, 1]
@@ -305,18 +366,19 @@ def tagCase (what : String) (n : Nat) : Case :=
 and the refusal expected. -/
 def headerRefusals : List Case :=
   let b := base.bytes
-  [ ("a file over the size cap", b, { fileBytes := 325 }, .tooLarge 326 325),
+  [ ("a file over the size cap", b, { fileBytes := 329 }, .tooLarge 330 329),
     ("a file of five bytes", b.extract 0 5, {}, .truncated 0 8),
     ("a header cut inside the box", b.extract 0 40, {}, .truncated 40 8),
     ("a header cut inside the deviation", b.extract 0 70, {}, .truncated 64 8),
-    ("a valid header with a truncated body", b.extract 0 200, {}, .pastEnd 88 .body 226 112),
+    ("a valid header with a truncated body", b.extract 0 200, {}, .pastEnd 88 .body 230 112),
     ("a record cut inside its fixed fields",
       ({ faces := [{ id := 1, tags := ["abcd".toUTF8] }] } : Raw).bytes.extract 0 111, {},
       .truncated 109 4),
     one "another magic" { base with magic := "CADSCENX".toUTF8 } .badMagic,
     one "version 1" { base with version := 1 } (.unknownVersion 1),
     one "version 2" { base with version := 2 } (.unknownVersion 2),
-    one "version 4" { base with version := 4 } (.unknownVersion 4),
+    one "version 3" { base with version := 3 } (.unknownVersion 3),
+    one "version 5" { base with version := 5 } (.unknownVersion 5),
     one "version 0" { base with version := 0 } (.unknownVersion 0),
     one "a scene that calls itself exact" { base with label := 1 } (.sceneLabel 1),
     one "a box that is not a number" { base with box := [nan, -10, -10, 10, 10, 10] }
@@ -341,45 +403,45 @@ def headerRefusals : List Case :=
     one "a message longer than the cap" { base with messageLen := some (maxMessageBytes + 1) }
       (.overCap .messageBytes (maxMessageBytes + 1) maxMessageBytes),
     one "counts that need more bytes than the file has" { base with vertexCount := some 1000 }
-      (.pastEnd 88 .body (48 * 1000 + 17 + 63 + 2) 238),
+      (.pastEnd 88 .body (48 * 1000 + 17 + 63 + 4 + 2) 242),
     one "a message length past the end" { base with messageLen := some 3 }
-      (.pastEnd 324 .messageBytes 3 2),
+      (.pastEnd 328 .messageBytes 3 2),
     one "a message with an escape sequence" { base with message := "a\x1b[2J".toUTF8 }
-      (.refusedChar 324 0x1B),
+      (.refusedChar 328 0x1B),
     one "a message that reverses the text after it" { base with message := "a\u202Eb".toUTF8 }
-      (.refusedChar 324 0x202E),
-    one "a message with a NUL" { base with message := ⟨#[0x61, 0]⟩ } (.refusedChar 324 0),
-    one "a message with a delete" { base with message := ⟨#[0x61, 0x7F]⟩ } (.refusedChar 324 0x7F),
+      (.refusedChar 328 0x202E),
+    one "a message with a NUL" { base with message := ⟨#[0x61, 0]⟩ } (.refusedChar 328 0),
+    one "a message with a delete" { base with message := ⟨#[0x61, 0x7F]⟩ } (.refusedChar 328 0x7F),
     one "a message with a C1 control" { base with message := "a\u0085".toUTF8 }
-      (.refusedChar 324 0x85),
+      (.refusedChar 328 0x85),
     one "a message with a directional isolate" { base with message := "a\u2066b".toUTF8 }
-      (.refusedChar 324 0x2066),
+      (.refusedChar 328 0x2066),
     one "a message with a left-to-right mark" { base with message := aWith 0x200E }
-      (.refusedChar 324 0x200E),
+      (.refusedChar 328 0x200E),
     one "a message with a line separator" { base with message := aWith 0x2028 }
-      (.refusedChar 324 0x2028),
+      (.refusedChar 328 0x2028),
     one "a message with a zero width space" { base with message := aWith 0x200B }
-      (.refusedChar 324 0x200B),
+      (.refusedChar 328 0x200B),
     one "a message with a byte order mark" { base with message := aWith 0xFEFF }
-      (.refusedChar 324 0xFEFF),
+      (.refusedChar 328 0xFEFF),
     one "a message with a reserved default-ignorable code point"
-      { base with message := aWith 0xFFF0 } (.refusedChar 324 0xFFF0),
+      { base with message := aWith 0xFFF0 } (.refusedChar 328 0xFFF0),
     one "a message with a musical symbol format control" { base with message := aWith 0x1D173 }
-      (.refusedChar 324 0x1D173),
+      (.refusedChar 328 0x1D173),
     one "a message with a reserved code point of the tag block"
-      { base with message := aWith 0xE0080 } (.refusedChar 324 0xE0080),
+      { base with message := aWith 0xE0080 } (.refusedChar 328 0xE0080),
     one "a message with the Braille pattern blank" { base with message := aWith 0x2800 }
-      (.refusedChar 324 0x2800),
+      (.refusedChar 328 0x2800),
     one "a message with an object replacement character" { base with message := aWith 0xFFFC }
-      (.refusedChar 324 0xFFFC),
+      (.refusedChar 328 0xFFFC),
     one "a message with an overlong UTF-8 form" { base with message := ⟨#[0x61, 0xC0, 0xAF]⟩ }
-      (.badUtf8 324),
+      (.badUtf8 328),
     one "a message with an encoded surrogate" { base with message := ⟨#[0xED, 0xA0, 0x80]⟩ }
-      (.badUtf8 324),
+      (.badUtf8 328),
     one "a message past U+10FFFF" { base with message := ⟨#[0xF4, 0x90, 0x80, 0x80]⟩ }
-      (.badUtf8 324),
+      (.badUtf8 328),
     one "a message cut inside a character" { base with message := ⟨#[0x61, 0xE2, 0x88]⟩ }
-      (.badUtf8 324),
+      (.badUtf8 328),
     one "a vertex count of 2^32 - 1" { base with vertexCount := some (2 ^ 32 - 1) }
       (.overCap .vertices (2 ^ 32 - 1) maxVertices),
     one "a face count of 2^32 - 1" { base with faceCount := some (2 ^ 32 - 1) }
@@ -391,8 +453,9 @@ def headerRefusals : List Case :=
     one "all four counts at their caps, in a small file"
       { base with vertexCount := some maxVertices, faceCount := some maxFaces,
                   edgeCount := some maxEdges, messageLen := some maxMessageBytes }
-      (.pastEnd 88 .body (48 * maxVertices + 17 * maxFaces + 63 * maxEdges + maxMessageBytes) 238),
-    one "a byte after the message" { base with extra := ⟨#[0]⟩ } (.trailing 326 327) ]
+      (.pastEnd 88 .body (48 * maxVertices + 17 * maxFaces + 63 * maxEdges + 4 +
+        maxMessageBytes) 242),
+    one "a byte after the message" { base with extra := ⟨#[0]⟩ } (.trailing 330 331) ]
 
 /-- The refusals of the vertices, faces and edges, each with the file that trips exactly its check
 and the refusal expected. -/
@@ -422,12 +485,12 @@ def recordRefusals : List Case :=
       (.overCap .tagBytes (maxTagBytes + 1) maxTagBytes),
     one "a triangle count past the end"
       { base with faces := [{ baseFace with count := some 100 }] }
-      (.pastEnd 249 .triangles 1200 77),
+      (.pastEnd 249 .triangles 1200 81),
     one "a point count past the end"
-      { base with edges := [{ baseEdge with count := some 50 }] } (.pastEnd 276 .points 1200 50),
+      { base with edges := [{ baseEdge with count := some 50 }] } (.pastEnd 276 .points 1200 54),
     one "a tag length past the end"
       { base with faces := [{ baseFace with tags := [.empty], tagLen := some 200 }] }
-      (.pastEnd 249 .tagBytes 200 81),
+      (.pastEnd 249 .tagBytes 200 85),
     one "a face with more tags than the cap"
       { base with faces := [{ baseFace with tags := List.replicate (maxFaceTags + 1) .empty }] }
       (.overCap .tags (maxFaceTags + 1) maxFaceTags),
@@ -439,8 +502,8 @@ def recordRefusals : List Case :=
           surface := ("".pushn 'a' (maxSurfaceBytes + 1)).toUTF8 }] }
       (.overCap .surfaceBytes (maxSurfaceBytes + 1) maxSurfaceBytes),
     ("a kind of surface past the end",
-      ({ faces := [{ id := 1, surfaceLen := some 9 }] } : Raw).bytes, {},
-      .pastEnd 97 .surfaceBytes 9 8),
+      ({ faces := [{ id := 1, surfaceLen := some 17 }] } : Raw).bytes, {},
+      .pastEnd 97 .surfaceBytes 17 12),
     one "a kind of surface with an escape sequence"
       { base with faces := [{ baseFace with surface := "a\x1b".toUTF8 }] } (.refusedChar 241 0x1B),
     one "a kind of surface with a line feed"
@@ -537,6 +600,57 @@ def recordRefusals : List Case :=
       { base with faces := [padded], edges := [{ baseEdge with coords := [] }] }
       (.shortEdge 312 0) ]
 
+/-- The body that has all of `base`. -/
+def whole : RawBody := { name := "a".toUTF8, runs := [3, 1, 1] }
+
+/-- `base` with the bodies `bs`. The first body starts at 328: the length of its name; the name `a`
+of `whole` is at 332, its color at 333, its state at 353, its deviation at 358. -/
+def ofBodies (bs : List RawBody) : Raw := { base with bodies := bs }
+
+/-- The refusals of the bodies, each with the file that trips exactly its check. -/
+def bodyRefusals : List Case :=
+  let empty : RawBody := { name := "b".toUTF8, state := 2 }
+  [ one "a count of bodies over the cap" { base with bodyCount := some (maxBodies + 1) }
+      (.overCap .bodies (maxBodies + 1) maxBodies),
+    one "a count of bodies past the end" { base with bodyCount := some 1 }
+      (.pastEnd 328 .bodies 53 2),
+    one "a name of a body longer than the cap"
+      (ofBodies [{ whole with name := ("".pushn 'a' (maxBodyNameBytes + 1)).toUTF8 }])
+      (.overCap .bodyNameBytes (maxBodyNameBytes + 1) maxBodyNameBytes),
+    one "a name of a body with a line feed" (ofBodies [{ whole with name := "a\nb".toUTF8 }])
+      (.refusedChar 332 0x0A),
+    one "a name of a body that is not UTF-8" (ofBodies [{ whole with name := ⟨#[0xFF]⟩ }])
+      (.badUtf8 332),
+    one "a color past white" (ofBodies [{ whole with color := 0x1000000 }])
+      (.badColor 333 0x1000000),
+    one "a state with no meaning" (ofBodies [{ whole with state := 4 }]) (.badState 353 4),
+    one "a deviation of a body that is negative" (ofBodies [{ whole with deviation := -1 }])
+      (.negativeDeviation 358),
+    one "a deviation of a body that is not a number" (ofBodies [{ whole with deviation := nan }])
+      (.notFinite 358),
+    one "a message of a body with an escape sequence"
+      (ofBodies [{ whole with message := "\x1b".toUTF8 }]) (.refusedChar 370 0x1B),
+    one "two bodies with one name" (ofBodies [whole, { empty with name := "a".toUTF8 }])
+      (.duplicateName 1),
+    one "a body to come with vertices" (ofBodies [whole, { empty with runs := [1, 0, 0] }])
+      (.bodyGeometry 1),
+    one "bodies with fewer vertices than the scene" (ofBodies [{ whole with runs := [2, 1, 1] }])
+      (.bodyRuns .vertices 2 3),
+    one "bodies with more faces than the scene" (ofBodies [{ whole with runs := [3, 2, 1] }])
+      (.bodyRuns .faces 2 1),
+    one "bodies with fewer edges than the scene" (ofBodies [{ whole with runs := [3, 1, 0] }])
+      (.bodyRuns .edges 0 1),
+    one "a count of faces of a body of 2^32 - 1"
+      (ofBodies [{ whole with runs := [3, 2 ^ 32 - 1, 1] }]) (.bodyRuns .faces (2 ^ 32 - 1) 1),
+    one "a face with a vertex of another body"
+      (ofBodies [{ whole with runs := [2, 1, 1] }, { whole with name := "b".toUTF8,
+                                                                runs := [1, 0, 0] }])
+      (.otherBody 0),
+    one "an edge of a face of another body"
+      { base with edges := [{ baseEdge with faces := [0] }], bodies := [
+        { whole with runs := [3, 1, 0] }, { whole with name := "b".toUTF8, runs := [0, 0, 1] }] }
+      (.otherBody 1) ]
+
 /-- The scenes `encodeChecked` refuses before it writes them: a flat array that is not a whole
 number of records, or an edge of more faces than its count holds. -/
 def uneven : List (String × Scene × Refusal) :=
@@ -553,14 +667,15 @@ def uneven : List (String × Scene × Refusal) :=
 
 /-! ## The checks -/
 
-/-- The folder of the golden files of version 3. -/
-def goldenDir : System.FilePath := "tests" / "fixtures" / "cadview" / "version-3"
+/-- The folder of the golden files of version 4. -/
+def goldenDir : System.FilePath := "tests" / "fixtures" / "cadview" / "version-4"
 
-/-- The folder of the golden files of version `v`, which the decoder of version 3 refuses. -/
+/-- The folder of the golden files of version `v`, which the decoder of version 4 refuses. -/
 def oldGoldenDir (v : Nat) : System.FilePath := "tests" / "fixtures" / "cadview" / s!"version-{v}"
 
 /-- The golden files: their names and the scenes whose bytes they hold. -/
-def goldens : List (String × Scene) := [("square.scene", square), ("extremes.scene", extremes)]
+def goldens : List (String × Scene) := [("square.scene", square), ("extremes.scene", extremes),
+  ("bodies.scene", bodies)]
 
 /-- What `decode` gives, as text for a failure line. -/
 def shown (r : Except Refusal Scene) : String :=
@@ -649,20 +764,21 @@ def run (check : Check) : IO Unit := do
     roundTrip check what s
   for (name, s) in goldens do
     golden check name s
-  for v in [1, 2] do
-    for (name, _) in goldens do
+  for v in [1, 2, 3] do
+    -- (only version 4 has bodies)
+    for (name, _) in goldens.take 2 do
       oldGolden check v name
   let start := (encode square).extract 0 16
-  check "cad scene: a file starts with the magic, version 3 and the label 0"
-    (start == "CADSCENE".toUTF8 ++ ⟨#[3, 0, 0, 0, 0, 0, 0, 0]⟩) s!"{start}"
+  check "cad scene: a file starts with the magic, version 4 and the label 0"
+    (start == "CADSCENE".toUTF8 ++ ⟨#[4, 0, 0, 0, 0, 0, 0, 0]⟩) s!"{start}"
   let dev := (encode square).extract 64 72
   check "cad scene: the deviation follows the box, at offset 64"
     (dev == ⟨#[0, 0, 0, 0, 0, 0, 0x50, 0x3F]⟩) s!"{dev}"
   check "cad scene: a positive deviation states a bound, and 0 states none"
     (square.bound? == some 0.0009765625 && ({} : Scene).bound? == none) ""
   let b := base.bytes
-  check "cad scene: the base of the refusals is 326 bytes and valid"
-    (b.size == 326 && (decode b).toBool) (shown (decode b))
+  check "cad scene: the base of the refusals is 330 bytes and valid"
+    (b.size == 330 && (decode b).toBool) (shown (decode b))
   let smallest : Raw := { base with deviation := tiny }
   check "cad scene: the smallest positive deviation is accepted" (decode smallest.bytes).toBool
     (shown (decode smallest.bytes))
@@ -676,7 +792,7 @@ def run (check : Check) : IO Unit := do
     { base with faces := [{ baseFace with id := 3 }], edges := [{ baseEdge with id := 3 }] }
   check "cad scene: a face and an edge may share an identifier" (decode shared.bytes).toBool
     (shown (decode shared.bytes))
-  for (what, bytes, caps, want) in headerRefusals ++ recordRefusals do
+  for (what, bytes, caps, want) in headerRefusals ++ recordRefusals ++ bodyRefusals do
     let got := decode bytes caps
     check s!"cad scene: {what} is refused"
       (match got with | .error e => e == want | .ok _ => false)

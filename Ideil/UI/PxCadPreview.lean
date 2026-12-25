@@ -34,7 +34,9 @@ def words (r : Cad.Tried) : Array (Option Cad.Mark × String) :=
   let has (m : Cad.Mark) : Bool := r.marks.any (·.2 == m)
   #[(none, "Preview, not written")] ++
     (if has .added then #[(some .added, "added")] else #[]) ++
-    (if has .cut then #[(some .cut, "cut away")] else #[])
+    (if has .cut then #[(some .cut, "cut away")] else #[]) ++
+    (if r.scene.scene.bodies.size > 1 then
+      #[(none, s!"{r.scene.scene.bodies.size} bodies")] else #[])
 
 /-- The label of the preview `r` in the lower left corner of the picture. -/
 def label (s : State) (l : Layout) (r : Cad.Tried) : Array ChromeOp := Id.run do
@@ -72,7 +74,9 @@ private def drawn (p : Cad.Pane) (g : Cad.Pane.Geom) (sc : Cad.SceneData)
 of a hole lies inside the part. -/
 def cuts (p : Cad.Pane) (g : Cad.Pane.Geom) (r : Cad.Tried) : Array ChromeOp :=
   let lines := r.marks.flatMap fun
-    | (.face i, .cut) => ((r.scene.scene.faces[i]?).map fun f =>
+    | (.face i, .cut) =>
+      if !r.scene.scene.faceShown i then #[] else
+      ((r.scene.scene.faces[i]?).map fun f =>
         (r.scene.scene.outline f p.camera.dir).map (·, Cad.Mark.cut)).getD #[]
     | _ => #[]
   drawn p g r.scene lines 1

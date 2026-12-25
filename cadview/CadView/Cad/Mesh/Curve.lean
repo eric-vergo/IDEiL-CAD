@@ -21,9 +21,9 @@ number of steps is the smallest power of two for which:
 
 The curves sampled are lines, circles, ellipses, parabolas, branches of hyperbolas and cubics,
 and whole parallels of ellipses, with a closed form of `K`. `CadView.Cad.Mesh.Crossing` samples the
-curves in which two surfaces cross. An edge of another curve (a traced curve) or with ends that
-leancad moved to a vertex nearby (`LeanKernel.Edge.tips`) has no bound. Its faces get no
-triangles. An arc in a fallback polyline uses the same sweep as a bounded arc.
+curves in which two surfaces cross. A traced curve and an edge with ends that leancad moved to a
+vertex nearby (`LeanKernel.Edge.tips`) are sampled too, but have no bound. An arc in a fallback
+polyline uses the same sweep as a bounded arc.
 
 ## Main definitions
 

@@ -78,10 +78,33 @@ private def facesOf (n : Nat) : StateM Reader (Array UInt32) := do
   if b == n then return #[]
   return if a == b then #[a.toUInt32] else #[(min a b).toUInt32, (max a b).toUInt32]
 
+/-- The bodies of a scene of `nv` vertices, `nf` faces and `ne` edges: none, or one that has all of
+them among at most three that have none. The names differ by the letter that each starts with. -/
+private def bodiesOf (wild : Bool) (nv nf ne : Nat) : StateM Reader (Array Body) := do
+  let n ← Reader.below 5
+  if n == 0 then return #[]
+  let own ← Reader.below n
+  let mut out := #[]
+  for i in [0:n] do
+    let name := (Char.ofNat (97 + i)).toString ++ (← textOf false wild)
+    let color ← match ← Reader.below 3 with
+      | 0 => pure none
+      | 1 => pure (some 0xFFFFFF)
+      | _ => pure (some (← Reader.byte).toUInt32)
+    let key := ((← Reader.byte).toUInt64, (← Reader.byte).toUInt64)
+    let divisions := (← Reader.byte).toUInt32
+    let deviation := Float.ofBits ((← number).toBits &&& 0x7FFFFFFFFFFFFFFF)
+    let message ← textOf true wild
+    let state := #[BodyState.kept, .pending, .failed, .drawn][(← Reader.below 4)]!
+    let b : Body := { name, color, key, state, divisions, deviation, message }
+    out := out.push <| if i != own then b else
+      { b with state := .drawn, vertices := nv, faces := nf, edges := ne }
+  return out
+
 /-- A valid scene from the input's bytes: at most 7 vertices, 3 faces of at most 3 triangles,
-3 edges of 2 to 5 points, unique identifiers, edges of at most two faces, a deviation of 0 or more,
-and the tight box of its points. With `wild`, its texts may hold characters that the text rule
-refuses (`textOf`), so the scene may not be valid. -/
+3 edges of 2 to 5 points, unique identifiers, edges of at most two faces, at most 4 bodies
+(`bodiesOf`), a deviation of 0 or more, and the tight box of its points. With `wild`, its texts may
+hold characters that the text rule refuses (`textOf`), so the scene may not be valid. -/
 def sceneOf (wild : Bool := false) : StateM Reader Scene := do
   let nv ← Reader.below 8
   let mut vertices : Array Float := #[]
@@ -114,7 +137,8 @@ def sceneOf (wild : Bool := false) : StateM Reader Scene := do
     edges := edges.push { id, faces := meet, nth, steady, label, points := ⟨points⟩ }
   let deviation := Float.ofBits ((← number).toBits &&& 0x7FFFFFFFFFFFFFFF)
   let message ← textOf true wild
-  let s : Scene := { deviation, vertices := ⟨vertices⟩, faces, edges, message }
+  let bodies ← bodiesOf wild nv faces.size edges.size
+  let s : Scene := { deviation, vertices := ⟨vertices⟩, faces, edges, bodies, message }
   return { s with box := s.tightBox }
 
 /-- `b` with the four bytes at `i` set to `v`, least significant first (as far as `b` goes). -/
@@ -125,7 +149,7 @@ private def setU32 (b : ByteArray) (i v : Nat) : ByteArray := Id.run do
   return b
 
 /-- Inputs of the decoder: an encoded scene as it is, mutated, or with a count set to a large
-number; or random bytes behind the magic, version 3 and the label 0. -/
+number; or random bytes behind the magic, version 4 and the label 0. -/
 private def decodeInput : Gen ByteArray := do
   let params ← Gen.bytesOver allBytes 300
   let b := (Reader.run params (sceneOf true)).encode
@@ -136,7 +160,7 @@ private def decodeInput : Gen ByteArray := do
     let big := #[2 ^ 32 - 1, 2 ^ 31, maxVertices, maxVertices + 1, 1000000, 65537]
     return setU32 b (72 + 4 * (← Gen.below 4)) (← Gen.pick big)
   | 4 => return setU32 b (← Gen.below (b.size + 1)) (← Gen.below (2 ^ 32))
-  | _ => return magic ++ ⟨#[3, 0, 0, 0, 0, 0, 0, 0]⟩ ++ (← Gen.bytesOver allBytes 200)
+  | _ => return magic ++ ⟨#[4, 0, 0, 0, 0, 0, 0, 0]⟩ ++ (← Gen.bytesOver allBytes 200)
 
 /-- Whether the points `xs` (three numbers each) are finite and lie in `box`, compared on each
 axis as the design note says (not through `Box.contains`). -/
@@ -185,13 +209,35 @@ private def charOk (lines : Bool) (c : Char) : Bool :=
 private def textOk (lines : Bool) (cap : Nat) (s : String) : Bool :=
   s.utf8ByteSize ≤ cap && s.toList.all (charOk lines)
 
+/-- The rules of the bodies of a scene, written from the design note. -/
+private def bodiesOk (s : Scene) : Bool :=
+  let n := s.bodies.size
+  let sum (f : Body → Nat) (k : Nat) : Nat := ((s.bodies.extract 0 k).map f).sum
+  n == 0 || (n ≤ maxBodies &&
+    (sum (·.vertices) n, sum (·.faces) n, sum (·.edges) n) ==
+      (s.vertexCount, s.faces.size, s.edges.size) &&
+    (List.range n).all fun i =>
+      let b := s.bodies[i]!
+      let (v, f, e) := (sum (·.vertices) i, sum (·.faces) i, sum (·.edges) i)
+      textOk false maxBodyNameBytes b.name && textOk true maxMessageBytes b.message &&
+        ((List.range i).all fun j => s.bodies[j]!.name != b.name) &&
+        b.color.all (·.toNat < 2 ^ 24) && b.deviation.isFinite &&
+        b.deviation.toBits < 0x8000000000000000 &&
+        (b.state == .drawn || (b.vertices, b.faces, b.edges) == (0, 0, 0)) &&
+        ((s.faces.extract f (f + b.faces)).all fun x =>
+          x.triangles.all fun t => v ≤ t.toNat && t.toNat < v + b.vertices) &&
+        ((s.edges.extract e (e + b.edges)).all fun x =>
+          x.faces.all fun t => f ≤ t.toNat && t.toNat < f + b.faces))
+
 /-- An independent statement of what a decoded scene must satisfy, written from the design note
 rather than from the decoder, and using none of its checks (not `textCharOk`, not
 `Box.contains`, not `deviationOk`): finite numbers, a deviation that is 0 or positive and not a
 negative zero, every vertex and point in the box, every index below the vertex
 count, distinct identifiers among the faces and among the edges, the faces of an edge in increasing
 order and below the face count, edges of at least two points, texts within their rules, and every
-count within its cap. -/
+count within its cap; and bodies with names that differ, colors and deviations with a meaning,
+geometry only for those that are drawn, and runs that make up the scene, each face and edge with
+what its own body has. -/
 def wellFormed (s : Scene) : Bool :=
   let nv := s.vertexCount
   let lo := s.box.lo
@@ -215,7 +261,7 @@ def wellFormed (s : Scene) : Bool :=
     s.edges.all (fun e => e.points.size % 3 == 0 && e.pointCount ≥ 2 &&
       pointsIn s.box e.points.data && meet e.faces) &&
     s.edges.foldl (fun n e => n + e.pointCount) 0 ≤ maxPoints &&
-    textOk true maxMessageBytes s.message
+    textOk true maxMessageBytes s.message && bodiesOk s
 
 /-- The decoder on any bytes (see the module docstring). -/
 private def decodeTarget : Target :=

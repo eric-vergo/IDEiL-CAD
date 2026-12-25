@@ -28,6 +28,7 @@ import Ideil.UI.RunCad
 import Ideil.UI.RunCadLayout
 import Ideil.UI.RunCadExport
 import Ideil.UI.RunCadSelect
+import Ideil.UI.RunCadBodies
 import Ideil.UI.RunCadFeatures
 import Ideil.UI.RunLoft
 import Ideil.UI.RunFeatureOps
@@ -124,6 +125,7 @@ def handlers : List CommandHandler := [
   RunMru.handle,  -- Palette: Clear Recently Used
   RunMarkdown.handle,  -- Markdown: Open Preview (to the Side)
   inCad RunCad.handle,  -- CAD: Open CAD View to the Side, the views and Fit
+  inCad RunCadBodies.handle,  -- CAD: the bodies of a part
   inCad RunCadSelect.handle,  -- CAD: the selection and its source
   inCad RunRing.handle,  -- CAD: the rings
   inCad RunSketch.handle,  -- CAD: sketch mode

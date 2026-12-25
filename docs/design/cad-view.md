@@ -48,23 +48,26 @@ and the commands are in `Ideil/UI/RunCadLayout.lean`.
 * The side bar, the panel and the infoview are hidden. **Infoview** opens beside the picture and is
   about the text. **CAD: Lean Text** gives the text half of the room.
 * `CadLayout.kept?` holds the ordinary window: its panes, their sizes in points, its groups, the
-  active tabs and the focus. Switching off gives it back. Tabs opened meanwhile stay, and closed ones
-  are gone. The session file of the folder has the ordinary window too, with `cadLayout = on` beside
-  it, so a folder opens in the layout that it had. The terminal has no such layout, and it keeps the line.
+  active tabs and the focus. Switching off gives it back. Tabs opened meanwhile stay, and closed
+  ones are gone. The session file of the folder has the ordinary window too, with `cadLayout = on`
+  beside it, so a folder opens in the layout that it had. The terminal has no such layout, and it
+  keeps the line.
 
 **The ribbon** (`Ideil/UI/Ribbon.lean`, drawn by `Ideil/UI/PxRibbon.lean`) is one row under the
 title bar. `Ribbon.Group.commands` is its table: an entry is a `Command`, with the icon and the name
 of `RingSets.face`, so that the rings, the menus, the palette and the ribbon name a command alike. A
 command that is not in the program is not in the table. An entry that needs something
-(`Ribbon.needs?`) is dimmed, and a press on it says what it needs. Entries for which there is no room
-are in the menu of the last button. Undo, redo and save act on the text while the picture has the
-focus, and the views act on the picture while the text has it (`RunCadLayout.routed`).
+(`Ribbon.needs?`) is dimmed, and a press on it says what it needs. Entries for which there is no
+room are in the menu of the last button. Undo, redo and save act on the text while the picture has
+the focus, and the views act on the picture while the text has it (`RunCadLayout.routed`).
 
 **File: New Part…** asks for a name and makes a Lean file with the import and the names that a part
 needs, open in the CAD layout. Its picture says how to begin.
 
-**File: Export STEP…** asks for a path and writes the solid shown (`Ideil/UI/RunCadExport.lean`). The
-worker makes the file and leancad reads it back (`CadView.Cad.Step.file`). The answer says "checked"
+**File: Export STEP…** asks for a path and writes the solid shown (`Ideil/UI/RunCadExport.lean`).
+The worker makes the file and leancad reads it back (`CadView.Cad.SeveralStep.file`). Of a part of
+several bodies the file holds the bodies that the view shows, each as a solid with its name, and the
+message and the dialog say how many of them those are. The answer says "checked"
 only when that comparison left nothing open. Otherwise it says "not checked", with what was left. A
 file that contradicts its solid is not written, and neither is one for a text that has changed
 since. An existing file is replaced only after a question, and only if it is still the one that the
@@ -208,6 +211,38 @@ buffers plus 8,388,608 bytes for color and depth, without allocator overhead.
 | Sponge, `spongeInBall 2` | 0.001 | 42,488 | 13.694 | 0.472 | 9,561,488 |
 
 The plate has eight faces and 16 edges. The sponge has 31 faces and 1,020 edges.
+
+`ideil-pass3d-test --measure-bodies` does the same for a cube cut into 27 bodies by six planes, 324
+triangles in all. One sample run: the scene of all bodies, 66,364 bytes, took 20 ms; the scene when
+the view has them all, 3,400 bytes, less than 0.1 ms; from the decoded scene to the mesh 0.7 ms; the
+upload with the first frame 11.4 ms; a frame while turning 0.57 ms, the mean of 600.
+
+## Several bodies
+
+A part of several bodies (`LeanKernel.Bodies`) is one scene with one table of bodies
+(`docs/design/cad-scene-format.md`, "Bodies"). `App.Cad` gives each body its color: that of the
+clause of the file (`docs/design/cad-command.md`, "Several bodies"), else the color of its place in
+`CadView.Scene.defaultColors`. The 3D pass has one mesh for the whole part and draws each body as a
+run of its color (`CadGpu.marksOf`), so 27 bodies cost one upload and one draw. A body hidden or
+shown makes a new mesh. A mark on a face comes before the color of its body. Bodies are opaque.
+
+- **Shown and hidden.** `Pane.hidden` holds the names of the hidden bodies, so they stay hidden
+  after an edit; a body with another name is another body. It belongs to the view and is not in the
+  file. `Shape.hiding` leaves the runs of hidden bodies out of the shape: the pass does not draw
+  them, the pointer does not find them, and what they hid is found behind them. A picture of the CPU
+  names the hidden bodies in its request, and one with other hidden bodies is not shown.
+- **Commands.** "CAD: Hide Body" and "CAD: Show Only This Body" are about the bodies of the selected
+  parts, or the one under the pointer; "CAD: Show All Bodies"; "CAD: Show or Hide a Body…" and "CAD:
+  Change Body Color…" open a list. The color is written into the `#cad` command as one change of the
+  text, which Undo takes back (`Ideil/UI/CadBodyColor.lean`).
+- **Rows.** `State.cadBodyRows` gives the bodies as rows for a list or a tree: name, color, shown or
+  hidden, selected, and what is to be said about one that is not drawn.
+- **Words.** The name of a part ends with its body (`partName`), and a selection keeps the name of
+  the body, so a part is found again only in a body of the same name.
+- **Body by body.** While bodies are coming, the status says how many are drawn, and the view asks
+  for the same scene again. A request names the bodies that the view has (`Scene.held`), so an edit
+  of one body sends and decodes only that body. The mesh for the 3D pass is made anew from the
+  merged scene.
 
 ## The picture
 
@@ -391,9 +426,9 @@ the fields of the form, how they become the arguments of the call (`Op.make`), a
 the way back from a call in the text to the values of the form (`Op.read`). An argument that the form
 does not show, such as the second size of an even chamfer, goes back to its default.
 
-* The CAD worker computes the edits (`Req.cadEdit`, `CadView.Cad.Write.write`), since syntax and types
-  are known there. All edits of an answer are of one version of the text and touch only the places
-  that change.
+* The CAD worker computes the edits (`Req.cadEdit`, `CadView.Cad.Write.write`), since syntax and
+  types are known there. All edits of an answer are of one version of the text and touch only the
+  places that change.
 * It rewrites only a definition without parameters whose value is one operation on earlier features.
   In code of another form it changes the arguments of the one call that is meant, and refuses the
   rest. A comment is never overwritten, and a deleted definition takes only its docstring and the
@@ -629,6 +664,9 @@ text it would elaborate (`EngineBridge.guardEmbeddedCad`).
 - `LeanTests/CadPick.lean`: the side of a cube under the pointer from eight views against the planes of
   its sides, edges at the reach of the pointer, hidden edges, and the box tree against every triangle
   of two samples. `IDEIL_CAD_PICK_TIMING=1` measures two million triangles.
+- `LeanTests/CadBodies.lean`: bodies hidden, shown alone and shown again with the commands, what the
+  pointer finds then, colors written into the file, a scene put together from an older and a newer
+  one, and the picture of the CPU with a color for each body.
 - `LeanTests/CadSelect.lean`: a selected wall, side and rim after edits of a plate's text.
 - `LeanTests/CadPointer.lean`: the gestures, the clicks and the marked source through `update`.
 - `tests/gui/app-flows.sh`, flow `cad-view` (`tests/gui/cad_view.txt`): the sample in a trusted

@@ -326,7 +326,8 @@ def workerText? (p : Cad.Pane) : Option String :=
 
 /-- The label of the picture of the CAD layout. The whole text is its tooltip (`noteTip`). -/
 def shortLabel (p : Cad.Pane) : String :=
-  if p.picksSketch then Cad.sketchLabel else "Approximate picture (the pointer here shows how)"
+  if p.picksSketch then Cad.sketchLabel else
+  "Approximate picture (the pointer here shows how)"
 
 /-- True if the view shows its solid and there is nothing else to say about it: the picture is of
 the text as it is, nothing is selected, awaited or failed, and the worker states how far the drawing
@@ -336,20 +337,38 @@ def plainly (p : Cad.Pane) : Bool :=
   p.partText?.isNone && p.waitingText?.isNone && p.parts.upTo?.isNone && p.gpuRefused?.isNone &&
   p.gpuShown?.any (!·.marksCut) && p.shownScene?.any (·.scene.deviation > 0)
 
+/-- What the view says when a face of the solid shown has no triangles, so that the picture has a
+hole where the solid has none. It is empty when every face is drawn, and for a scene of edges alone,
+of which the status speaks. -/
+def missingText (p : Cad.Pane) : String :=
+  let faces := (p.meshScene?.map (·.scene.faces)).getD #[]
+  let names := (faces.filter (·.triCount == 0)).map fun f =>
+    if f.tags.isEmpty then f.kindText else f.nameText
+  match names.toList with
+  | [] => ""
+  | [n] => s!"A face is missing in this picture: {n}. The solid has it."
+  | ns =>
+    let shown := if ns.length > 3 then ns.take 3 ++ ["others"] else ns
+    s!"{ns.length} faces are missing in this picture: {Cad.listText shown}. The solid has them."
+
 /-- What the info rows of the picture of the CAD layout hold, with the kinds of `infoLines`: the
-short label, then the status and the worker's words when they say more than that the solid is
-shown. A part without a solid has none, because the picture says how to begin (`beginLines`). -/
+short label, then the faces that the picture lacks, then the status and the worker's words when they
+say more than that the solid is shown. A part without a solid has none, because the picture says how
+to begin (`beginLines`). -/
 def layoutTexts (p : Cad.Pane) : Array (String × Nat) :=
   if !(beginLines p).isEmpty then #[] else
   let quiet := (failedWords p).isEmpty && p.shownScene?.all (·.scene.deviation > 0)
   let worker := if quiet then none else workerText? p
-  #[(shortLabel p, 0)] ++ (if plainly p then #[] else #[(statusText p, 1)]) ++
+  let missing := missingText p
+  #[(shortLabel p, 0)] ++ (if missing.isEmpty then #[] else #[(missing, 1)]) ++
+    (if plainly p then #[] else #[(statusText p, 1)]) ++
     (worker.map (·, 2)).toArray
 
 /-- The whole text under the picture of the CAD layout, for the tooltip of its label. -/
 def noteTip (p : Cad.Pane) : Option String :=
   if !p.inLayout || !(beginLines p).isEmpty then none else
-  some ("\n".intercalate ([labelText p, statusText p] ++ (workerText? p).toList))
+  some ("\n".intercalate ([labelText p, missingText p, statusText p].filter (!·.isEmpty) ++
+    (workerText? p).toList))
 
 /-- The texts `texts`, each with its kind, wrapped to `w` columns in at most `rowsEach` rows, those
 of the kind 3 in the rows of the controller. A longer text ends in `…`. -/
@@ -378,7 +397,8 @@ most `rowsEach` rows, plus `deviceRows` for the controller. Longer texts end in 
 label comes first, so the worker's words can never stand in its place. -/
 def infoLines (p : Cad.Pane) (w : Nat) : Array (String × Nat) :=
   let texts := (if p.inLayout then layoutTexts p else
-      #[(labelText p, 0), (statusText p, 1)] ++ ((workerText? p).map (·, 2)).toArray) ++
+      #[(labelText p, 0)] ++ (if (missingText p).isEmpty then #[] else #[(missingText p, 1)]) ++
+        #[(statusText p, 1)] ++ ((workerText? p).map (·, 2)).toArray) ++
     (if deviceRows p == 0 then #[] else #[(p.controller.text, 3)])
   wrapLines p texts w
 
@@ -559,13 +579,15 @@ def cadListedMsg (s : State) (src : System.FilePath) (sid n version : Nat)
 shown fits the camera to its box. -/
 def cadSceneMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl : Lean.Name)
     (msg : Cad.SceneMsg) : State × Array Cmd :=
-  let sc := msg.scene
   s.cadAnswer src sid n fun p =>
     if version != p.version || p.pick != some decl then p else
+    let sc := msg.scene.hiding p.hidden
     let id := p.scenes + 1
-    -- a finer scene of the same text has the same parts at the same places
-    let finer := p.scene.any fun o => o.version == version && o.decl == decl
-    let settled := p.load.steps.all (· ≤ msg.divisions)
+    -- a finer scene of the same text has the same parts at the same places, once all bodies are
+    -- there
+    let finer := p.scene.any fun o =>
+      o.version == version && o.decl == decl && o.scene.coming == 0 && sc.coming == 0
+    let settled := p.load.steps.all (· ≤ msg.divisions) && sc.coming == 0
     let load := if settled then p.load.settled (s.nowMs - p.askedAt) else p.load
     -- the ranges of links are of one text: another one asks again, also for an equal scene
     let links := if finer then p.links.filter (·.sceneHash == sc.sceneHash) else none
@@ -581,7 +603,7 @@ def cadPicturedMsg (s : State) (src : System.FilePath) (sid n : Nat) (pic : Cad.
     State × Array Cmd :=
   s.cadAnswer src sid n fun p =>
     let expected := Cad.Ask.picture pic.version pic.decl pic.way pic.size pic.sceneHash
-      pic.marks.utf8ByteSize
+      pic.marks.utf8ByteSize pic.hidden
     if p.next? != some expected || pic.frame.size != 13 then p else
     ({ p with picture := some pic, pictureAfter := 0 } : Cad.Pane).refreshOverlay
 

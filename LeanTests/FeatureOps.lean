@@ -136,13 +136,20 @@ def failures (env : Environment) : IO (Array String) := do
     command .undo
     rest
     check "and is one undo too" ((← text) == texts.back!)
+    -- (an undo opens the row where the text changed)
+    modify fun w => { w with st := w.st.setAllRows false }
     clickRow "rim"
+    check "a click opens its row at once" ((← selected) == ("rim", true))
     clickRow "rim"
+    check "and another click closes it" ((← selected) == ("rim", false))
     -- a dimension, by a double click on the row
     press "row:base" 2
     check "a double click opens the form with the values of the text"
       ((← form).spec.title == "Block base" && (← form).target? == some "base")
     check "and leaves the row closed" ((← selected) == ("base", false))
+    let s := (← get).st
+    check "the form is as wide as its card" ((s.formPlace?).any fun p =>
+      (PxTargets.targets s).any fun (n, r) => n == "row:base" && p.w + 12 == r.w)
     let some (id, _) := (← form).values.find? fun (_, v) => (v matches .vector _)
       | throw (IO.userError "no point in the form")
     fill id (.vector #["50", "20", "10"])
@@ -171,7 +178,8 @@ def failures (env : Environment) : IO (Array String) := do
     rest
     if (← text) == texts.back! then
       check "a refusal of the writer stands in the row, and nothing is written"
-        ((← rows).any fun v => v.header.name == "plate" && v.header.said.any (has · "switch"))
+        ((← rows).any fun v => v.header.name == "plate" && v.header.said.any fun t =>
+          has t "switch" || has t "nothing would be left")
     else
       command .undo
       rest

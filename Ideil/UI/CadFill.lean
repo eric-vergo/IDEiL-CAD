@@ -62,7 +62,7 @@ def Fill.of (s : Shape) (scene : Nat) (c : Camera) (marks : Array (Part × Bool)
   for marked in [true, false] do
     for i in [0:s.faces.size] do
       let k := kind[i]!
-      if (k != 0) != marked then continue
+      if (k != 0) != marked || !s.faceShown i then continue
       let f := s.faces[i]!
       for t in [f.firstTri:f.firstTri + f.triCount] do
         if 3 * t + 2 ≥ s.tris.size then break

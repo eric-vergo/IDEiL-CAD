@@ -31,8 +31,10 @@ cad-pick-cpu
 cad-form
 cad-preview
 cad-ring
+cad-bodies
 cad-controller
 cad-sketch
+cad-sketched
 cad-loft
 cad-layout
 cad-tree

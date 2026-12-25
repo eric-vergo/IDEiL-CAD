@@ -26,9 +26,6 @@ namespace State
 /-- The space between the edge of the picture and the form, in points. -/
 def formMargin : Nat := 8
 
-/-- The most points that a form is wide below a row. -/
-def formRowWidth : Nat := 344
-
 /-- Where the open form stands in the layout `l` of `s`; `none` when it is not on screen, and
 without pixel chrome. -/
 def formPlace? (s : State) (l : Layout := layout s) : Option Form.Place := do
@@ -39,7 +36,7 @@ def formPlace? (s : State) (l : Layout := layout s) : Option Form.Place := do
   | .row other =>
     let (t, l) := at_ other
     let b ← PxRows.blockPlace? t l
-    return { x := b.x, y := b.y, w := min b.w formRowWidth, h := b.h, clip := b.clip }
+    return { x := b.x, y := b.y, w := b.w, h := b.h, clip := b.clip }
   | .picture other =>
     let (t, l) := at_ other
     let r ← RunCad.picturePt? l t.cur.cad
@@ -59,7 +56,7 @@ private def formRoom (t : State) (l : Layout) (f : Form) : State := Id.run do
     !r.key.isEmpty && (r.key == d || d.endsWith s!".{r.key}")
   let i := (((t.blockRow?.orElse fun _ => own?).orElse fun _ => t.selectedRow?).getD
     (rows.size - 1))
-  let w := min (c.w - min c.w 12) formRowWidth
+  let w := c.w - min c.w 12
   let new := t.setRowBlock (some (i, PxForm.height t f w + 2 * PxRows.gap))
   -- the same room: the scroll stays the user's
   if new.cur.fold.rows.map (·.blockRows) == rows.map (·.blockRows) then t else new

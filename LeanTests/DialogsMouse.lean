@@ -82,7 +82,7 @@ structure ScriptCells where
   /-- The find bar's close button. -/
   findClose : Nat × Nat := (137, 37)
   /-- The key reference's `[×]` (the GUI key list is narrower: no shadowed keys). -/
-  helpClose : Nat × Nat := (96, 1)
+  helpClose : Nat × Nat := (98, 1)
   /-- The cell the hover box is anchored at. -/
   hoverAnchor : Nat × Nat := (58, 2)
   /-- The hover box's `Go to Definition` row. -/

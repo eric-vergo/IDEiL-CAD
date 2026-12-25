@@ -434,7 +434,9 @@ steps:
    Search the repository for the old revision to find each place.
 3. Decide if the operation makes the label weaker. If it reads the boundary of its solid, add it to
    `readersList` in {file}`cadview/CadView/Cad/Weaker.lean`. If it rounds and the recipe does not
-   say so, add it to `unmarkedList`. The scan sees a function with a floating-point type by itself.
+   say so, add it to `unmarkedList`. `ownMark` in the same file is for a function that reads a
+   boundary and lowers the mark of each solid that it gives by the exactness of that boundary; its
+   docstring has the rule. The scan sees a function with a floating-point type by itself.
    The lane `cadscan` of the engine suite fails with the name of a function that uses one of
    leancad's own rounding functions, or that gets a boundary, and that is in no list. Add the
    function to a list, or give a reason in `tests/fixtures/cad/KernelFunctions.lean`. *The lane does
@@ -616,6 +618,11 @@ that explains it. These are the modules of IDEiL:
   The faces and edges of a scene with their names. The part under the pointer. The selection. The
   source text that made each face. The colors of the parts. The order of coarse and settled scenes.
   The marked faces over a picture of the CPU. The names of the parts in words.
+
+: {api}`Ideil.UI.CadBodies`, {api}`Ideil.UI.CadBodyColor`, {api}`Ideil.UI.RunCadBodies`
+
+  The bodies of a part. The bodies that the view hides, and their rows for a list. The colors in the
+  text of the `#cad` command, read and written. The commands that show, hide and color a body.
 
 : {api}`Ideil.UI.Form.Basic`, {api}`Ideil.UI.Form.TextField`, {api}`Ideil.UI.Form.Geo`
 

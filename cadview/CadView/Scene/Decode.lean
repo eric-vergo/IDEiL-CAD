@@ -24,10 +24,14 @@ code of the opened folder), so the decoder trusts nothing in it:
   order, a label or a flag byte with no meaning, a polyline of fewer than two points, a tag, a kind
   of surface or a message that is not UTF-8 or that holds a character of the classes `textCharOk`
   refuses (controls, direction controls, line separators, characters that show as nothing), an
-  unknown version, and any byte after the message.
+  unknown version, and any byte after the message;
+* of the bodies it refuses a color or a state with no meaning, a name used twice, geometry of a body
+  whose state says that there is none, runs that do not make up all vertices, faces and edges, and a
+  face or an edge that names a vertex or a face of another body.
 
 The checks run in the order of the file, except the checks for an identifier used twice, which
-follow the last face and the last edge; the first check that fails gives the refusal, with the
+follow the last face, the last edge and the last body, and the check of the runs of the bodies,
+which is the last of all; the first check that fails gives the refusal, with the
 offset of the field where that can be said. A file that is accepted is the encoding of what was
 read, byte for byte: `encode (decode b) = b` whenever `decode b` succeeds, since the format has
 no padding and no field that the decoder skips.
@@ -91,6 +95,19 @@ inductive Refusal where
   | badIndex (offset index vertices : Nat)
   /-- The edge whose count of points is at `offset` has `points` points, fewer than two. -/
   | shortEdge (offset points : Nat)
+  /-- The number at `offset` is `value`, which is no color and not `noColor`. -/
+  | badColor (offset value : Nat)
+  /-- The byte at `offset` that says what the scene has of a body is `value`, which names no
+  state. -/
+  | badState (offset value : Nat)
+  /-- The body `body` (its place) has the name of one before it. -/
+  | duplicateName (body : Nat)
+  /-- The body `body` has vertices, faces or edges although its state says that there are none. -/
+  | bodyGeometry (body : Nat)
+  /-- The `what` of the bodies together are `sum`, and the scene has `count`. -/
+  | bodyRuns (what : Quantity) (sum count : Nat)
+  /-- A face or an edge of the body `body` names a vertex or a face of another one. -/
+  | otherBody (body : Nat)
   /-- The scene ends at `offset` and the file has `size` bytes. -/
   | trailing (offset size : Nat)
   /-- A flat array of `what` in the scene has `size` entries, not a whole number of records
@@ -128,6 +145,14 @@ def Refusal.text : Refusal → String
   | .badIndex off i n =>
     s!"the index {i} at offset {off} of the scene file is past the {n} vertices"
   | .shortEdge off n => s!"the edge at offset {off} of the scene file has {n} points, fewer than 2"
+  | .badColor off v => s!"the color at offset {off} of the scene file is {v}, which is no color"
+  | .badState off v =>
+    s!"the state of a body at offset {off} of the scene file is {v}, which is no state"
+  | .duplicateName i => s!"the body {i} of the scene file has the name of another one"
+  | .bodyGeometry i => s!"the body {i} of the scene file has geometry that its state denies"
+  | .bodyRuns what sum n =>
+    s!"the bodies of the scene file have {sum} {what.text} together, and the scene has {n}"
+  | .otherBody i => s!"the body {i} of the scene file names a part of another body"
   | .trailing off size =>
     s!"the scene file has bytes after the scene ends at offset {off} of {size}"
   | .uneven what n => s!"the scene has {n} entries of {what.text}, not a whole number of records"
@@ -289,6 +314,68 @@ private def readEdges (b : ByteArray) (caps : Caps) (count faces : Nat) (box : B
   if let some id := firstDuplicate (edges.map (·.id)) then throw (.duplicateId .edges id.toNat)
   return edges
 
+/-- The little-endian 64-bit number at the reader's offset. -/
+private def readU64 (b : ByteArray) : Read UInt64 := fun pos =>
+  if h : pos + 8 ≤ b.size then .ok (le64 b pos h, pos + 8) else .error (.truncated pos 8)
+
+/-- A place of `names` whose name an earlier place has too. -/
+private def firstSameName (names : Array String) : Option Nat := Id.run do
+  let sorted := (names.zipIdx).qsort fun a b => a.1 < b.1 || (a.1 == b.1 && a.2 < b.2)
+  for i in [1:sorted.size] do
+    if sorted[i]!.1 == sorted[i - 1]!.1 then return some sorted[i]!.2
+  return none
+
+/-- The bodies: their count, then each one. -/
+private def readBodies (b : ByteArray) (caps : Caps) : Read (Array Body) := do
+  let count ← readCount b .bodies 0 caps.bodies bodyMinBytes
+  let mut out := Array.emptyWithCapacity count
+  for _ in [0:count] do
+    let name ← readName b .bodyNameBytes caps.bodyNameBytes
+    let pos ← get
+    let c ← readU32 b
+    if c > 0xFFFFFF && c != noColor then throw (.badColor pos c.toNat)
+    let key := (← readU64 b, ← readU64 b)
+    let pos ← get
+    let v ← readU8 b
+    let some state := BodyState.ofByte? v | throw (.badState pos v.toNat)
+    let divisions ← readU32 b
+    let pos ← get
+    let deviation ← readF64 b
+    unless deviationOk deviation do throw (.negativeDeviation pos)
+    let len := (← readU32 b).toNat
+    if len > caps.messageBytes then throw (.overCap .messageBytes len caps.messageBytes)
+    let message ← readText b .messageBytes true len
+    let (vertices, faces, edges) :=
+      ((← readU32 b).toNat, (← readU32 b).toNat, (← readU32 b).toNat)
+    if state != .drawn && vertices + faces + edges != 0 then throw (.bodyGeometry out.size)
+    out := out.push { name, color := if c == noColor then none else some c, key, state, divisions,
+                      deviation, message, vertices, faces, edges }
+  if let some i := firstSameName (out.map (·.name)) then throw (.duplicateName i)
+  return out
+
+/-- Checks that the runs of the bodies of `s` make up its vertices, faces and edges, and that each
+face and edge names only what its own body has. A scene without bodies passes. -/
+private def checkRuns (s : Scene) : Except Refusal Unit := do
+  if s.bodies.isEmpty then return
+  let sum (f : Body → Nat) : Nat := s.bodies.foldl (fun n b => n + f b) 0
+  for (what, n, all) in [(Quantity.vertices, sum (·.vertices), s.vertexCount),
+      (.faces, sum (·.faces), s.faces.size), (.edges, sum (·.edges), s.edges.size)] do
+    if n != all then throw (.bodyRuns what n all)
+  let mut v := 0
+  let mut f := 0
+  let mut e := 0
+  for h : i in [0:s.bodies.size] do
+    let b := s.bodies[i]
+    for k in [f:f + b.faces] do
+      unless s.faces[k]!.triangles.all fun t => v ≤ t.toNat && t.toNat < v + b.vertices do
+        throw (.otherBody i)
+    for k in [e:e + b.edges] do
+      unless s.edges[k]!.faces.all fun t => f ≤ t.toNat && t.toNat < f + b.faces do
+        throw (.otherBody i)
+    v := v + b.vertices
+    f := f + b.faces
+    e := e + b.edges
+
 /-- The scene from the start of the file to the end of its message (see the module docstring). -/
 private def readScene (b : ByteArray) (caps : Caps) : Read Scene := do
   if b.size < magic.size then throw (.truncated 0 magic.size)
@@ -314,7 +401,7 @@ private def readScene (b : ByteArray) (caps : Caps) : Read Scene := do
   if nf > caps.faces then throw (.overCap .faces nf caps.faces)
   if ne > caps.edges then throw (.overCap .edges ne caps.edges)
   if nm > caps.messageBytes then throw (.overCap .messageBytes nm caps.messageBytes)
-  let need := vertexBytes * nv + faceMinBytes * nf + edgeMinBytes * ne + nm
+  let need := vertexBytes * nv + faceMinBytes * nf + edgeMinBytes * ne + 4 + nm
   let left := b.size - headerBytes
   if need > left then throw (.pastEnd headerBytes .body need left)
   let mut vertices := FloatArray.emptyWithCapacity (6 * nv)
@@ -324,8 +411,9 @@ private def readScene (b : ByteArray) (caps : Caps) : Read Scene := do
     vertices := vertices.push p.x |>.push p.y |>.push p.z |>.push n.x |>.push n.y |>.push n.z
   let faces ← readFaces b caps nf nv
   let edges ← readEdges b caps ne nf box
+  let bodies ← readBodies b caps
   let message ← readText b .messageBytes true nm
-  return { box, deviation, vertices, faces, edges, message }
+  return { box, deviation, vertices, faces, edges, bodies, message }
 
 /-- The scene in `b`, or why `b` is refused, under the caps `caps` (the module docstring lists the
 checks). It never reads past the end of `b`, and it allocates for a count or a length only after
@@ -334,6 +422,7 @@ def decode (b : ByteArray) (caps : Caps := {}) : Except Refusal Scene := do
   if b.size > caps.fileBytes then throw (.tooLarge b.size caps.fileBytes)
   let (s, pos) ← (readScene b caps).run 0
   if pos != b.size then throw (.trailing pos b.size)
+  checkRuns s
   return s
 
 /-- The bytes of `s` (`encode`), only when `decode` reads them back under `caps`: a scene with a

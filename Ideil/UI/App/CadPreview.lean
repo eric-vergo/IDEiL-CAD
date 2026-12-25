@@ -33,10 +33,22 @@ namespace Ideil.UI.App.CadPreview
 
 open Ideil.Term (Event)
 
+/-- The answer to the request `a` (number `n`) of the trial. The worker gives a part of several
+bodies in steps, and the preview waits for the last of them. -/
+def whole (live : CadLive) (a : Cad.Ask) (n : Nat) : IO Event := do
+  let mut left := 0
+  repeat
+    let e ← Cad.answer live a n
+    let .app (.cadSceneRead _ _ _ _ _ msg) := e | return e
+    let coming := msg.scene.coming
+    if coming == 0 || left != 0 && coming ≥ left then return e
+    left := coming
+  return .app (.cadFailed live.src live.session.id n a "the bodies did not come" false)
+
 /-- The answer to the request `a` (number `n`) of the trial. A scene comes with what differs from
 the scene `old?` of the document. -/
 def answer (live : CadLive) (old? : Option Cad.Shape) (a : Cad.Ask) (n : Nat) : IO Event := do
-  match ← Cad.answer live a n with
+  match ← whole live a n with
   | .app (.cadSceneRead src sid n v d msg) =>
     let some old := old? | return .app (.cadSceneRead src sid n v d msg)
     let r := Cad.Diff.of old msg.scene
@@ -87,7 +99,9 @@ def sync (sh : Shell) : IO Shell := do
   let old? := do
     let p ← sh.st.paneOf? t.src
     if p.outOfDate then none
-    return (← p.meshScene?).scene
+    let old := (← p.meshScene?).scene
+    if old.coming > 0 then none
+    return old
   let n := l.asks + 1
   sh := { sh with cadTrial? := some { l with asks := n },
                   st := { sh.st with trial? := some { t with asking := some n } } }

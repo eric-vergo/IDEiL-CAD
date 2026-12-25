@@ -56,22 +56,22 @@ search path, plugins and options as the main worker gets them. Two things differ
   otherwise it answers an error, and the supervisor never takes an answer for another version.
 
 What the worker evaluates comes from the packages `cadview` and `sketch`, in the user's environment:
-the entry points of `CadView.Cad.View` (`solids`, `scene`, `picture`), of `CadView.Cad.Source`
-(`links`), of `CadView.Cad.LoftKind` (`view`), of `CadView.Cad.Feature` (`list`, `state`), of
-`CadView.Cad.Write` (`write`), of `CadView.Cad.Step` (`file`, a STEP file with what leancad's check
-of it gave) and of `SketchView.View`. The engine executable loads
-the CAD libraries for the file's import of `CadView`. Their entry points use arguments and results of
-types of Lean's core library. The worker evaluates an entry point only when it is declared in the
-module that its name begins with, one of `CadAnswer.entryModules`, with exactly the type that the
-answer states (`entryRefusal`); a file
+the entry points of `CadView.Cad.View` (`solids`), of `CadView.Cad.SeveralView` (`scene`,
+`picture`), of `CadView.Cad.Source` (`links`), of `CadView.Cad.LoftKind` (`view`), of
+`CadView.Cad.Feature` (`list`, `state`), of `CadView.Cad.Write` (`write`), of
+`CadView.Cad.SeveralStep` (`file`, a STEP file with what leancad's check of it gave) and of
+`SketchView.View`. The engine executable loads the CAD libraries for the file's import of `CadView`.
+Their entry points use arguments and results of types of Lean's core library. The worker evaluates
+an entry point only when it is declared in the module that its name begins with, one of
+`CadAnswer.entryModules`, with exactly the type that the answer states (`entryRefusal`); a file
 that defines a constant of that name elsewhere, or of another type, gets an error. A scene or a
 picture is made of the definition of a `#cad` record of the document, declared with the type
 that its record names, the type at which it is evaluated, or of another definition of the document
-that is one solid, opened with every check of `#cad` (`View.openedAs`). Neither is made of a definition
-that `#cad` refuses to evaluate: for such a solid the request fails with the words of `#cad`'s error ("#cad does not
-evaluate this solid: pickedSize uses sorry. …"), so a false proof neither draws a solid of a case
-that does not exist nor ends the worker (`View.shapeOf`). The evaluation is an
-`implemented_by` (`evalEntry`, run as `evalEntryUnsafe`), so the proofs check holds
+that is one solid, opened with every check of `#cad` (`View.openedAs`). Neither is made of a
+definition that `#cad` refuses to evaluate: for such a solid the request fails with the words of
+`#cad`'s error ("#cad does not evaluate this solid: pickedSize uses sorry. …"), so a false proof
+neither draws a solid of a case that does not exist nor ends the worker (`View.shapeOf`). The
+evaluation is an `implemented_by` (`evalEntry`, run as `evalEntryUnsafe`), so the proofs check holds
 `Ideil/Engine/CadAnswer.lean` pinned whole by its digest and both declarations on its list of
 allowed replacements (`docs/design/proofs-package.md`): a change of that file moves those pins.
 
@@ -89,6 +89,15 @@ allowed replacements (`docs/design/proofs-package.md`): a change of that file mo
   The scene's box tightly encloses its vertices and edge points. The viewport treats every
   part as approximate regardless of the labels in the file. The sample plate has eight faces,
   sixteen edges and a box from (0, 0, 0) to (4, 2, 1/2).
+- **Several bodies.** The entry points for scenes and pictures are `CadView.Cad.SeveralView.scene`
+  and `picture`; they hand a single solid to those of `View`. A part of several bodies is drawn body
+  by body, side by side. The first scene of a part goes out when all bodies are ready, or 300 ms
+  after the start (`patience`) with at least one, and names the others as pending; the GUI asks
+  again. The request names the keys of the bodies that the GUI has at this resolution, and the scene
+  leaves out their geometry. A key is made of two hashes of the bytes of the recipe (`keyOf`); two
+  recipes with the same key would show an older drawing, never another number or label. The recipes
+  and boundaries of the last part are kept as for a single solid. After an edit the whole part is
+  evaluated again, then only the bodies with a new key are drawn.
 - **Two scenes, one boundary.** `View.scene` keeps the recipe and the boundary of its last request, or the
   reason why there is none, so the second scene computes only its triangles. The key is the environment
   itself (the same object, which stays alive while it is kept) and the definition, so an edit never finds

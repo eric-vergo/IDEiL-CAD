@@ -67,8 +67,8 @@ def viewModule : Name := `CadView.Cad.View
 
 /-- The modules whose definitions may be entry points. -/
 def entryModules : Array Name := #[viewModule, `CadView.Cad.Source,
-  `CadView.Cad.LoftKind, `CadView.Cad.Feature, `CadView.Cad.Write, `CadView.Cad.Step,
-  `SketchView.View]
+  `CadView.Cad.SeveralView, `CadView.Cad.LoftKind, `CadView.Cad.Feature, `CadView.Cad.Write,
+  `CadView.Cad.SeveralStep, `SketchView.View]
 
 /-- The types of the entry points' arguments and results. -/
 def tc (n : Name) : Expr := .const n []
@@ -94,18 +94,20 @@ def solidsType : Expr :=
   arrowT (tc ``Lean.Environment)
     (arrayT (prodT (tc ``Lean.Name) (prodT (tc ``Nat) (prodT (tc ``Nat) (tc ``Bool)))))
 
-/-- The type of `CadView.Cad.View.scene`:
-`Lean.Environment → Lean.Options → Lean.Name → Nat → BaseIO (Except String ByteArray)`. -/
+/-- The type of `CadView.Cad.SeveralView.scene`: `Lean.Environment → Lean.Options → Lean.Name →
+Nat → Array (UInt64 × UInt64) → Bool → BaseIO (Except String ByteArray)`. -/
 def sceneType : Expr :=
   arrowT (tc ``Lean.Environment) <| arrowT (tc ``Lean.Options) <| arrowT (tc ``Lean.Name) <|
-    arrowT (tc ``Nat) <| baseIOT <| exceptT (tc ``ByteArray)
+    arrowT (tc ``Nat) <| arrowT (arrayT (prodT (tc ``UInt64) (tc ``UInt64))) <|
+      arrowT (tc ``Bool) <| baseIOT <| exceptT (tc ``ByteArray)
 
-/-- The type of `CadView.Cad.View.picture`. The arguments after the declaration give
-the viewing and up directions, pixel count and scene bytes. -/
+/-- The type of `CadView.Cad.SeveralView.picture`. The arguments after the declaration give
+the viewing and up directions, pixel count, scene bytes and the names of the hidden bodies. -/
 def pictureType : Expr :=
   arrowT (tc ``Lean.Environment) <| arrowT (tc ``Lean.Options) <| arrowT (tc ``Lean.Name) <|
     arrowT (arrayT (tc ``Float)) <| arrowT (tc ``Nat) <| arrowT (tc ``ByteArray) <|
-      baseIOT <| exceptT (prodT (tc ``ByteArray) (prodT (arrayT (tc ``Float)) (tc ``String)))
+      arrowT (arrayT (tc ``String)) <| baseIOT <|
+        exceptT (prodT (tc ``ByteArray) (prodT (arrayT (tc ``Float)) (tc ``String)))
 
 /-- Why the constant `n` of `env` is not an entry point of type `ty`, or `none` when it is one: it
 must be declared in the module that its name begins with, one of `entryModules`, with exactly the
@@ -245,22 +247,25 @@ def viewDivisions : Nat := 1000
 (`Ideil.UI.Cad.Load.steps`). -/
 def viewSteps : Array Nat := #[250, viewDivisions]
 
-/-- Encode a scene through the type-checked plugin entry point. -/
-def sceneBytes (env : Environment) (decl : Name) (divisions : Nat) :
+/-- Encode a scene through the type-checked plugin entry point: of a part of several bodies, all of
+it, or without the bodies that `have_` names and those that would take long (`whole` false). -/
+def sceneBytes (env : Environment) (decl : Name) (divisions : Nat)
+    (have_ : Array (UInt64 × UInt64) := #[]) (whole : Bool := true) :
     IO (Except String ByteArray) := do
-  match evalEntry (Environment → Options → Name → Nat → BaseIO (Except String ByteArray)) env
-      `CadView.Cad.View.scene sceneType with
+  match evalEntry (Environment → Options → Name → Nat → Array (UInt64 × UInt64) → Bool →
+      BaseIO (Except String ByteArray)) env `CadView.Cad.SeveralView.scene sceneType with
   | .error e => return .error e
-  | .ok f => f env {} decl divisions
+  | .ok f => f env {} decl divisions have_ whole
 
-/-- The answer to `Req.cadScene version decl dir divisions`. -/
+/-- The answer to `Req.cadScene version decl dir divisions have_ whole`. -/
 def sceneAt (cache : Scenes) (eng : Engine) (doc : Doc) (version : Nat) (decl : Name)
-    (dir : System.FilePath) (divisions : Nat) : IO Resp := do
+    (dir : System.FilePath) (divisions : Nat) (have_ : Array (UInt64 × UInt64)) (whole : Bool) :
+    IO Resp := do
   match ← elabAt eng doc version with
   | .error e => return .error e
   | .ok (r, _) =>
     let env := envOf r decl
-    match ← sceneBytes env decl divisions with
+    match ← sceneBytes env decl divisions have_ whole with
     | .error e => return .error e
     | .ok b =>
       let sha256 ← writeAnswer dir sceneExt b
@@ -289,7 +294,8 @@ def pictureScene (cache : Scenes) (env : Environment) (version : Nat) (decl : Na
 /-- The answer to `Req.cadPicture`. A picture with edges requires the very scene
 the worker sent. Do not open any path supplied as a scene identifier. -/
 def pictureAt (cache : Scenes) (eng : Engine) (doc : Doc) (version : Nat) (decl : Name)
-    (dir : System.FilePath) (way : Array UInt64) (size : Nat) (sceneHash : String) : IO Resp := do
+    (dir : System.FilePath) (way : Array UInt64) (size : Nat) (sceneHash : String)
+    (hidden : Array String) : IO Resp := do
   if way.size != 6 then return .error "a picture needs a direction and an up vector"
   if size == 0 || size > maxPictureSize then
     return .error s!"a picture is 1 to {maxPictureSize} pixels each way"
@@ -300,12 +306,12 @@ def pictureAt (cache : Scenes) (eng : Engine) (doc : Doc) (version : Nat) (decl 
     let scene ← match ← pictureScene cache env version decl sceneHash with
       | .error e => return .error e
       | .ok b => pure b
-    match evalEntry (Environment → Options → Name → Array Float → Nat → ByteArray →
+    match evalEntry (Environment → Options → Name → Array Float → Nat → ByteArray → Array String →
         BaseIO (Except String (ByteArray × Array Float × String))) env
-          `CadView.Cad.View.picture pictureType with
+          `CadView.Cad.SeveralView.picture pictureType with
     | .error e => return .error e
     | .ok f =>
-      match ← f env {} decl (way.map Float.ofBits) size scene with
+      match ← f env {} decl (way.map Float.ofBits) size scene hidden with
       | .error e => return .error e
       | .ok (b, frame, marks) =>
         return .cadFile
@@ -315,8 +321,9 @@ def pictureAt (cache : Scenes) (eng : Engine) (doc : Doc) (version : Nat) (decl 
 /-- The handler of the requests for solids, scenes and pictures, `none` for any other request. -/
 def answer (cache : Scenes) (eng : Engine) (doc : Doc) : Req → Option (IO Resp)
   | .cadSolids v => some (solidsAt eng doc v)
-  | .cadScene v decl dir n => some (sceneAt cache eng doc v decl dir n)
-  | .cadPicture v decl dir way size h => some (pictureAt cache eng doc v decl dir way size h)
+  | .cadScene v decl dir n have_ whole => some (sceneAt cache eng doc v decl dir n have_ whole)
+  | .cadPicture v decl dir way size h hidden =>
+    some (pictureAt cache eng doc v decl dir way size h hidden)
   | _ => none
 
 end Ideil.Engine.CadAnswer

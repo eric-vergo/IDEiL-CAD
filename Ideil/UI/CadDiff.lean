@@ -165,7 +165,7 @@ structure Result where
   shape : Shape
   /-- The faces and edges that differ, each with its mark. -/
   marks : Array (Part × Mark) := #[]
-  /-- True when no face differs and no edge went. -/
+  /-- True when no face differs, no edge went, and the bodies are as many as before. -/
   same : Bool := true
   deriving Inhabited
 
@@ -195,6 +195,16 @@ private def faceMark? (old new : Shape) (tight loose : Float) (f : FacePart) : O
   let cut := (picks.filter old.holds).size ≥ 2
   return some (if cut then .cut else .added)
 
+/-- True when the face `f` of `new` parts two bodies: right outside it is material of another body.
+Nothing was added or cut away there. `off` is how far outside is looked. -/
+private def divides (new : Shape) (off : Float) (f : FacePart) : Bool :=
+  let at_ (t : Nat) : Bool :=
+    let (a, b, c) := corners new t
+    let n := V.add (normal new t 0) (V.add (normal new t 1) (normal new t 2))
+    new.holds (V.add (V.smul (1 / 3) (V.add a (V.add b c))) (V.smul off (V.unit n)))
+  let ts := #[f.firstTri, f.firstTri + f.triCount / 2, f.firstTri + (f.triCount - 1)]
+  (ts.filter at_).size ≥ 2
+
 /-- The mark of the edge `e` of `old` in a drawing of `new`: `none` when `new` has an edge there or
 hides it inside its solid. -/
 private def edgeMark? (new : Shape) (lines : Array (Array Vec3)) (tol : Float) (e : FloatArray) :
@@ -217,7 +227,8 @@ private def edgeMark? (new : Shape) (lines : Array (Array Vec3)) (tol : Float) (
   return none
 
 /-- The faces of `new` that `old` has not, each marked as added or cut away, and the edges of `old`
-that `new` has not. The time is linear in the faces of `new` (at most `2 * samples` points each)
+that `new` has not. A face between two bodies of `new` that lies in the material of `old` has no
+mark: it parts the solid, and the bodies have their colors. The time is linear in the faces of `new` (at most `2 * samples` points each)
 and in the edges of both, for each a walk down a tree; the edges of `old` are compared with the
 edges of `new` near them. -/
 def of (old new : Shape) : Result := Id.run do
@@ -226,10 +237,13 @@ def of (old new : Shape) : Result := Id.run do
   let tight := 2e-6 * size
   let loose := 1.5 * (old.reach + new.reach) + tight
   let mut marks : Array (Part × Mark) := #[]
+  let mut parted := false
   for h : i in [0:new.faces.size] do
     let f := new.faces[i]
     if f.triCount == 0 then continue
-    if let some m := faceMark? old new tight loose f then marks := marks.push (.face i, m)
+    if let some m := faceMark? old new tight loose f then
+      if m == .cut && new.bodies.size > 1 && divides new (2 * loose) f then parted := true
+      else marks := marks.push (.face i, m)
   -- the edges of `new`, each with its box
   let polyline (e : FloatArray) : Array Vec3 := Array.ofFn (n := e.size / 3) fun i => point e i
   let boxOf (l : Array Vec3) : Box := l.foldl (fun b p => join b ⟨p, p⟩)
@@ -250,9 +264,9 @@ def of (old new : Shape) : Result := Id.run do
     let segCount := e.size / 3 - 1
     shape := { shape with
       edges := shape.edges.push e, box := join shape.box b
-      edgeParts := shape.edgeParts.push { firstSeg := first, segCount } }
+      edgeParts := shape.edgeParts.push { firstSeg := first, segCount, body := new.bodies.size } }
     first := first + segCount
-  return { shape, marks, same := marks.isEmpty }
+  return { shape, marks, same := marks.isEmpty && !parted && old.bodies.size == new.bodies.size }
 
 end Diff
 

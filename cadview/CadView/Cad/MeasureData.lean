@@ -38,7 +38,7 @@ def maxReply : Nat := 1024 * 1024
 def maxAngles : Nat := 256
 
 /-- The exact kernel revision whose constructors and results this format represents. -/
-def kernelRevision : String := "9523a8129a141801dd32bfcd84d7ee83e0c59100"
+def kernelRevision : String := "8c6ec6daa749559b08993145fa9ea87685d36b44"
 
 /-- Data shared by equal measurements in the same build. The host supplies a 32-byte identity
 of the verified build. The identity is a key and cannot authenticate a program. -/
@@ -514,14 +514,16 @@ private def getOperand (d : Nat) : Get Refusal.Operand := do
   | _ => failure
 
 private def putRefusal (d : Nat) (r : Refusal) : Put Unit := do
-  let ⟨k, why, ops, operation⟩ := r
+  let ⟨k, why, ops, operation, feature⟩ := r
   putKind k
   putText why
   putList (putOperand d) ops
   putOpt putText operation
+  putOpt putText feature
 
 private def getRefusal (d : Nat) : Get Refusal := do
-  return ⟨← getKind, ← getText, ← getList (getOperand d), ← getOpt getText⟩
+  return ⟨← getKind, ← getText, ← getList (getOperand d), ← getOpt getText,
+    ← getOpt getText⟩
 
 private def putBox (b : Box) : Put Unit := do
   let ⟨(x, y, z), (u, v, w)⟩ := b
@@ -554,11 +556,13 @@ private def putSolid : Solid → Put Unit :=
     | .inter a b => emit 2; return [a, b]
     | .diff a b => emit 3; return [a, b]
     | .refused why => emit 4; putRefusal (d + 1) why; return []
-    | .note ⟨mark, tags, sides⟩ child =>
+    | .note ⟨mark, tags, sides, named, remarks⟩ child =>
       emit 5
       putMark mark
       putList putText tags
       putList (fun (a, names) => do putSurf (d + 1) a; putList putText names) sides
+      putBool named
+      putList putText remarks
       return [child]) 0
 
 private def getSolid : Get Solid :=
@@ -573,7 +577,8 @@ private def getSolid : Get Solid :=
     | 4 => return .leaf (.refused (← getRefusal (d + 1)))
     | 5 =>
       let note : Note := ⟨← getMark, ← getList getText,
-        ← getList (do return (← getSurf (d + 1), ← getList getText))⟩
+        ← getList (do return (← getSurf (d + 1), ← getList getText)), ← getBool,
+        ← getList getText⟩
       return .next fun child => .leaf (.note note child)
     | _ => failure) 0
 
@@ -781,7 +786,7 @@ def comparable? (o : Outcome) : Option ByteArray := do
 /-- Read only complete ordinary outcomes from the import cache. -/
 def cachedOutcome? (b : ByteArray) : Option Outcome := decode maxReply b getOutcome
 
-private def header := "CADM".toUTF8.push 4 ++ kernelRevision.toUTF8
+private def header := "CADM".toUTF8.push 5 ++ kernelRevision.toUTF8
 
 private def depthOk (n : Nat) : Bool := n ≤ maxBoundsDepth || n == noComparison
 
@@ -850,11 +855,22 @@ structure Candidate where
   when the recipe is too large. After a failure of the boundary they serve its bounds. -/
   recipe : Option ByteArray
 
+/-- Whether leancad can look for bounds on the volume of `v`: no part of it is refused, and its
+numbers are of leancad's form. -/
+def canBound (v : Res Solid) : Bool := match v with
+  | .ok s => s.no.isNone && (badNumber? s).isNone
+  | .error _ => false
+
 /-- The bytes of the recipe of `v` when leancad can look for bounds on its volume. -/
 def boundable? (result : Bool) (v : Res Solid) : Option ByteArray := do
-  let .ok s := v | none
-  guard (s.no.isNone && (badNumber? s).isNone)
+  guard (canBound v)
   recipe? result v
+
+/-- The request bytes for the body `x` of a part, `none` when its recipe is too large. -/
+def bodyRecipe? (x : Body) : Option ByteArray := recipe? true (.ok x.solid)
+
+/-- What leancad gives for the body `x`, with the boundary that is kept with it. -/
+def captureBody (depth : Nat) (x : Body) : Outcome := measureWith depth x.solid x.boundary
 
 /-- Callback for the ordinary evaluation. Compute both results from one value. -/
 def capture (depth : Nat) (result : Bool) (v : Res Solid) : Candidate :=

@@ -199,6 +199,16 @@ def picture (check : Check) : IO Unit := do
   check "cad picture: a picture of an older text says so below it"
     (old.outOfDate && (RunCad.infoLines old 80).any (·.1.startsWith "Out of date"))
     s!"{RunCad.infoLines old 80}"
+  -- a cone whose side the mesh gives no triangles
+  let withFaces (sides : Nat) : Cad.Pane :=
+    let shape : Cad.Shape := { tris := #[0, 1, 2], faces :=
+      #[{ tags := #["base.top"], surface := "plane", triCount := 1 },
+        { tags := #["tip.side"], surface := "cone", triCount := sides }] }
+    { p with scene := some { id := 1, version := p.version, decl := `base, scene := shape } }
+  let lines := RunCad.infoLines (withFaces 0) 80
+  check "cad picture: a face that the picture lacks is named right under it, in a warning's row"
+    (lines[1]?.any (fun (t, k) => t.startsWith "A face is missing in this picture: " && k == 1) &&
+      (RunCad.missingText (withFaces 1)).isEmpty && (RunCad.missingText p).isEmpty) s!"{lines}"
   check "cad picture: the tooltip of the short words has the whole text"
     ((PxCad.noteTip? solid).any fun t => t.contains (RunCad.statusText p) &&
       t.contains "Approximate" &&
@@ -263,7 +273,7 @@ def files (check : Check) : IO Unit := do
   let (going, _) := on.startStep "/w/a.lean" "/w/a.step" .absent
   let asked? := (Ribbon.picture? going).bind (·.next?)
   check "export: the view asks its worker for the file of the solid shown"
-    (asked?.any fun a => a matches .step _ `base "/w/a.step" .absent) s!"{repr asked?}"
+    (asked?.any fun a => a matches .step _ `base "/w/a.step" .absent #[]) s!"{repr asked?}"
   let (done, _) := going.cadSteppedMsg "/w/a.lean" 0 0 "/w/a.step"
     (.refused "nothing is left of it")
   let body := match done.overlay with | some (.prompt d) => d.body | _ => #[]

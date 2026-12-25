@@ -38,12 +38,22 @@ def statusText (r : Cad.Tried) : String :=
     | true, false => "Green is added. "
     | false, true => "Purple is cut away. "
     | false, false => ""
-  s!"{what}Nothing is written yet."
+  let n := r.scene.scene.bodies.size
+  let bodies := if n > 1 then s!"{n} bodies, each in its color. " else ""
+  s!"{what}{bodies}Nothing is written yet."
+
+/-- The CAD view `p` with the scene of the preview `r` in the place of its own. -/
+def drawn (p : Cad.Pane) (r : Cad.Tried) : Cad.Pane :=
+  { p with scene := some r.scene, pick := some r.scene.decl, version := r.scene.version
+           solids := #[{ decl := r.scene.decl }], sketch := {}, sel := {}, links := none
+           picture := none, overlay := {}, dueAt := none, srcGone := false, failed := #[] }
 
 /-- What the info rows of the view `p`, `w` columns wide, hold while it shows the preview `r`, with
 the kinds of `RunCad.infoLines`. -/
 def infoLines (p : Cad.Pane) (r : Cad.Tried) (w : Nat) : Array (String × Nat) :=
-  RunCad.wrapLines p (#[(if p.inLayout then shortLabel else labelText, 0), (statusText r, 1)] ++
+  let missing := RunCad.missingText (drawn p r)
+  RunCad.wrapLines p (#[(if p.inLayout then shortLabel else labelText, 0)] ++
+    (if missing.isEmpty then #[] else #[(missing, 1)]) ++ #[(statusText r, 1)] ++
     if RunCad.deviceRows p == 0 then #[] else #[(p.controller.text, 3)]) w
 
 end RunCadPreview
@@ -61,10 +71,7 @@ its own. Only the drawing reads it. -/
 def cadDrawn (s : State) (p : Cad.Pane) : Cad.Pane :=
   match s.trialShown? p with
   | none => p
-  | some r =>
-    { p with scene := some r.scene, pick := some r.scene.decl, version := r.scene.version
-             solids := #[{ decl := r.scene.decl }], sketch := {}, sel := {}, links := none
-             picture := none, overlay := {}, dueAt := none, srcGone := false, failed := #[] }
+  | some r => RunCadPreview.drawn p r
 
 end State
 

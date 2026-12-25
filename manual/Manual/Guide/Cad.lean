@@ -163,8 +163,9 @@ again for a picture that failed.
 
 *The picture is always approximate.* The rows below the picture say how the view draws the solid:
 
-* Usually the graphics processor (GPU) draws triangles near the solid. A note can name faces that
-  have no triangles. You cannot select such a face, but you can select its edges.
+* Usually the graphics processor (GPU) draws triangles near the solid. If a face has no triangles,
+  the rows say that it is missing in the picture, with its name, although the solid has it. You
+  cannot select such a face, but you can select its edges.
 * Without triangles or without the GPU, the CAD worker calculates a picture. It has `z` up, so the
   top view then shows only the edges.
 
@@ -202,6 +203,7 @@ of the text:
 
 * A row of a feature has its name, its operation, its numbers and its state. The states are from the
   CAD worker: built, rounded, approximate, refused with the reason, not evaluated, or out of date.
+  Keep the pointer on a row that has no room for its words to see all of them.
 * *Built* says that leancad made the solid. It does not say that anything about it is proved.
 * A row of a `#cad` command has the volume and its label.
 * A row of a theorem has the tick of the editor's margin when IDEiL's check accepted it, and beside
@@ -236,6 +238,42 @@ If two pieces of text made a face, the editor marks the two pieces. After an edi
 the selected parts again. When it is not certain of a part, it removes that part from the selection
 and says so.
 
+# Several Bodies
+%%%
+tag := "cad-bodies"
+%%%
+
+A part can have more than one body. `split` cuts a solid into the bodies on each side of a tool:
+
+```
+def cube : Res Solid := feature do return block (vec 0 0 0) (vec 4 4 4)
+def halves : Res Bodies := feature do (← cube).split (halfSpace (vec 0 0 1) 2)
+
+#cad halves
+```
+
+The infoview shows the volumes added together, then each body with its name, its volume and the
+words beside its number. The words beside the sum are the weakest of them. In the view, each body has its
+own color. The bodies come one after the other, and the status says how many are there.
+
+Select a face, or move the pointer to it. These commands then operate on its body:
+
+* {cmd}[CAD: Hide Body] hides it. You can then see and select what is behind.
+* {cmd}[CAD: Show Only This Body] hides all others.
+* {cmd}[CAD: Show All Bodies] shows all again.
+* {cmd}[CAD: Change Body Color…] writes a color into the `#cad` line. Undo removes it.
+
+{cmd}[CAD: Show or Hide a Body…] opens a list of the bodies. A hidden body is hidden only in this
+view. The file does not change, and the volumes stay the same.
+
+{cmd}[File: Export STEP…] writes the bodies that the view shows into one file. Each is a solid with the
+name of its body. The dialog says how many bodies the file has.
+
+You can also write the colors yourself, as a name or as six hexadecimal digits:
+
+```
+#cad halves where "halves.inside" := "red", "halves.outside" := "#2B62C4"
+```
 # One Step of a Part
 %%%
 tag := "cad-steps"

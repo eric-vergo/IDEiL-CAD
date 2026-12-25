@@ -33,6 +33,8 @@ rounded outward. Only the points themselves are rounded to binary64.
 * `CadView.Cad.Mesh.Slope`: the gradient of a surface's equation, and how it changes.
 * `CadView.Cad.Mesh.Crossing`: a piece of such a curve, with `Crossing.of?`.
 * `CadView.Cad.Mesh.Crossing.chord`: the bound of a chord.
+* `CadView.Cad.Mesh.Followed`: a piece of a curve that leancad follows in floating point. It is
+  sampled with no bound.
 * `CadView.Cad.Mesh.Crossing.sample`: the points of the edge for a requested deviation.
 * `CadView.Cad.Mesh.Track`: a curve that is sampled with a bound, of either sort.
 
@@ -323,36 +325,122 @@ def sample (g : Crossing) (charts : Array Chart) (edgeTol segTol : Float)
 
 end Crossing
 
-/-! ## Any curve with a bound -/
+/-! ## A curve that leancad follows in floating point -/
 
-/-- A curve of an edge that is sampled with a bound. -/
+/-- A piece of a curve that leancad follows in floating point (`LeanKernel.Arc`), as that of two
+tori. Its points are settled onto both surfaces. Nothing bounds how far they are from the curve. -/
+structure Followed where
+  /-- The arc. -/
+  arc : Arc
+  /-- The parameter of the first end. -/
+  t₀ : Float
+  /-- The parameter of the last end. -/
+  t₁ : Float
+
+namespace Followed
+
+/-- The point at the share `σ` of the parameters, from 0 to 1. -/
+def pointAt (g : Followed) (σ : Float) : F3 :=
+  let t := g.t₀ + (g.t₁ - g.t₀) * σ
+  let (x, v) := g.arc.at_ t
+  Arc.settle g.arc.a.held g.arc.b.held x x (unit v) (1e-5 * len v)
+
+/-- Points along the curve, halved until the middle of each step is within half of `edgeTol` of its
+chord, each chord has a bound of at most `segTol` in each chart of `charts`, and two chords in a row
+turn by at most an eighth of a turn. They come with the largest bound in the charts. The first of
+these is seen at one point of a step and is no bound. The result is `none` past `2^16` steps,
+`limit` points or 20 halvings. -/
+def sample (g : Followed) (charts : Array Chart) (edgeTol segTol : Float) (limit : Nat := 65537) :
+    Option (Array F3 × Float) := do
+  let mut ps : Array (Float × F3) := (Array.range 9).map fun (i : Nat) =>
+    (i.toFloat / 8, g.pointAt (i.toFloat / 8))
+  guard (ps.all fun (_, p) => p.x.isFinite && p.y.isFinite && p.z.isFinite)
+  -- Whether a step is known to be short enough.
+  let mut good : Array Bool := Array.replicate 8 false
+  for _ in [0:20] do
+    if ps.size > 65537 || ps.size > limit then none
+    let mids := (Array.range good.size).map fun i =>
+      if good[i]! then none else
+        let σ := (ps[i]!.1 + ps[i + 1]!.1) / 2
+        some (σ, g.pointAt σ)
+    guard (mids.all fun m => m.all fun (_, p) => p.x.isFinite && p.y.isFinite && p.z.isFinite)
+    let mut halve := (Array.range good.size).map fun i => mids[i]!.any fun (_, m) =>
+      let (p, q) := (ps[i]!.2, ps[i + 1]!.2)
+      let d := q - p
+      let off := m - p
+      let away := if V3.dot d d == 0 then off else off - V3.smul (V3.dot off d / V3.dot d d) d
+      len away > edgeTol / 2 || charts.any fun c => segQuad c p q > segTol
+    good := halve.map (!·)
+    if !halve.any id then
+      for i in [0:good.size - 1] do
+        if !gentle (ps.extract i (i + 3) |>.map (·.2)) then
+          halve := halve.set! i true |>.set! (i + 1) true
+    if !halve.any id then
+      let worst := (List.range good.size).foldl (init := 0) fun m i =>
+        charts.foldl (fun m c => max m (segQuad c ps[i]!.2 ps[i + 1]!.2)) m
+      return (ps.map (·.2), worst)
+    let mut next : Array (Float × F3) := #[ps[0]!]
+    let mut nextGood : Array Bool := #[]
+    for i in [0:good.size] do
+      if halve[i]! then
+        let σ := (ps[i]!.1 + ps[i + 1]!.1) / 2
+        next := next.push (mids[i]!.getD (σ, g.pointAt σ))
+        nextGood := nextGood ++ #[false, false]
+      else nextGood := nextGood.push good[i]!
+      next := next.push ps[i + 1]!
+    ps := next
+    good := nextGood
+  none
+
+end Followed
+
+/-! ## Any curve that is sampled -/
+
+/-- A curve of an edge that is sampled. -/
 inductive Track where
   /-- By a closed form in its parameter. -/
   | path (p : Path)
   /-- By the two surfaces that cross in it. -/
   | crossing (g : Crossing)
+  /-- By the points that leancad found in floating point, with no bound. -/
+  | followed (g : Followed)
 
-/-- The curve of the edge `e`, or why it is not sampled with a bound. -/
+/-- The curve of the edge `e`, or why it is not sampled. Its ends are those of the curve's
+parameters, also where leancad moved them to a vertex (`LeanKernel.Edge.tips`). -/
 def Track.of? (e : Edge) : Except String Track :=
-  match e.curve with
-  | .tubed .. | .crossed .. => return .crossing (← Crossing.of? e)
-  | _ => return .path (← Path.of? e)
+  let e := { e with tips := none }
+  match e.curve, e.ends with
+  | .tubed .., _ | .crossed .., _ => return .crossing (← Crossing.of? e)
+  | .traced g, some (.t a, .t b) => do
+    if g.knots.length < 2 then throw "a traced curve with no points"
+    return .followed { arc := g, t₀ := ← Patch.scalar a, t₁ := ← Patch.scalar b }
+  | _, _ => return .path (← Path.of? e)
+
+/-- Why the chords of the edge `e` have no bound against its curve, though it is sampled: leancad
+followed the curve in floating point, or placed the ends of the edge approximately. -/
+def unbounded? (e : Edge) : Option String :=
+  if e.curve matches .traced _ then some "a traced curve"
+  else if e.tips.isSome then some "an edge whose ends leancad placed approximately"
+  else none
 
 /-- Whether the curve is closed, with no ends. -/
 def Track.closed : Track → Bool
   | .path p => p.closed
-  | .crossing _ => false
+  | .crossing _ | .followed _ => false
 
-/-- `Path.sample` or `Crossing.sample`. -/
+/-- `Path.sample`, `Crossing.sample` or `Followed.sample`. The first number is the bound of the
+chords, and there is none for a followed curve. -/
 def Track.sample (t : Track) (charts : Array Chart) (edgeTol segTol : Float)
-    (limit : Nat := 65537) : Option (Array F3 × Float × Float) :=
+    (limit : Nat := 65537) : Option (Array F3 × Option Float × Float) :=
   match t with
-  | .path p => p.sample charts edgeTol segTol limit
-  | .crossing g => g.sample charts edgeTol segTol limit
+  | .path p => (p.sample charts edgeTol segTol limit).map fun (ps, c, s) => (ps, some c, s)
+  | .crossing g => (g.sample charts edgeTol segTol limit).map fun (ps, c, s) => (ps, some c, s)
+  | .followed g => (g.sample charts edgeTol segTol limit).map fun (ps, s) => (ps, none, s)
 
 /-- About 64 points along the curve, for choosing a chart. -/
 def Track.rough : Track → Array F3
   | .path p => p.points 64
   | .crossing g => (Array.range 65).filterMap fun (i : Nat) => g.pointAt (mkRat i 64)
+  | .followed g => (Array.range 65).map fun (i : Nat) => g.pointAt (i.toFloat / 64)
 
 end CadView.Cad.Mesh

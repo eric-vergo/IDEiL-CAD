@@ -36,6 +36,8 @@ tag := "api-Ideil.UI.RunCadExport-defs"
 
 {apiDecl Ideil.UI.RunCadExport.headline}
 
+{apiDecl Ideil.UI.RunCadExport.countText}
+
 {apiDecl Ideil.UI.RunCadExport.resultLines}
 
 {apiDecl Ideil.UI.RunCadExport.replaceDialog}

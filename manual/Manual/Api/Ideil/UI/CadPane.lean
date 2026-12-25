@@ -113,6 +113,8 @@ tag := "api-Ideil.UI.CadPane-defs"
 
 {apiDecl Ideil.UI.Cad.Pane.refreshOverlay}
 
+{apiDecl Ideil.UI.Cad.Pane.withHidden}
+
 {apiDecl Ideil.UI.Cad.Pane.shownLinks?}
 
 {apiDecl Ideil.UI.Cad.Pane.picksSketch}

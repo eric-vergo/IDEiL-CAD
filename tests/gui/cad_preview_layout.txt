@@ -1,6 +1,6 @@
 # The preview in the CAD layout (tests/gui/app-flows.sh flow cad-preview), the engine on: on an empty part the first
 # solid takes the place of the buttons in the picture, and they come back with Esc; a drill through that solid is shown
-# as cut away, and the rows stay as they are.
+# as cut away, a split as two bodies, and the rows stay as they are.
 resize 1440 900 pt
 wait 800
 menu File New Part…
@@ -54,6 +54,25 @@ expect cadsource ~ undo=1
 probe cadtrial
 wait 600
 shot cad_preview_rows.png
+key Esc
+expect cadtrial = none
+# a split: two bodies in two colors, and nothing is called cut away
+operation split
+expect 60000 targets ~ form.choice:by
+mouse click @form.choice:by
+expect targets ~ form.option:by.plane
+mouse click @form.option:by.plane
+expect targets ~ form.field:point.2
+mouse click @form.field:point.2
+key C-a
+type 5
+expect 120000 cadtrial ~ settled=
+expect screen ~ 2 bodies, each in its color
+expect screen !~ cut away
+expect cadsource ~ undo=1
+probe cadtrial
+wait 600
+shot cad_preview_split.png
 key Esc
 expect cadtrial = none
 quit

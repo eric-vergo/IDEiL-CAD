@@ -49,14 +49,10 @@ structure Cast where
 
 namespace Cast
 
-/-- Prepare a picture with perpendicular unit vectors `dir` and `up`. Refuse before
-tracing if the kernel rejects the solid, if its exact arithmetic does not cover a number
-of the recipe (`badNumber?`) or if the frame is degenerate. -/
-def make (s : Solid) (dir up : F3) (size : Nat) : Except String Cast := do
-  if let some why := (badNumber? s).orElse fun _ => s.no then throw (toString why)
-  -- after the numbers, since the test for an end computes with them
-  (Brep.checked s).mapError toString
-  let some box := s.extent | throw "a solid that tells no box is not drawn"
+/-- Prepare a picture of the solid `s` in the frame of the box `box`, with perpendicular unit
+vectors `dir` and `up`. Refuse if the frame is degenerate. The caller knows that `s` has a boundary.
+-/
+def within (s : Solid) (box : Box) (dir up : F3) (size : Nat) : Except String Cast := do
   unless size > 0 && size ≤ 1024 && (dir.dot dir - 1).abs ≤ 1e-12 &&
       (up.dot up - 1).abs ≤ 1e-12 && (dir.dot up).abs ≤ 1e-12 do
     throw "invalid picture size or camera axes"
@@ -74,6 +70,16 @@ def make (s : Solid) (dir up : F3) (size : Nat) : Except String Cast := do
   let sight ← (Draw.Sight.of right up s).mapError toString
   let light := F3.unit (up.smul 2 - dir.smul 2 - right)
   return { solid := s, right, up, dir, screen, depth, half, step, size, sight, light }
+
+/-- Prepare a picture with perpendicular unit vectors `dir` and `up`. Refuse before
+tracing if the kernel rejects the solid, if its exact arithmetic does not cover a number
+of the recipe (`badNumber?`) or if the frame is degenerate. -/
+def make (s : Solid) (dir up : F3) (size : Nat) : Except String Cast := do
+  if let some why := (badNumber? s).orElse fun _ => s.no then throw (toString why)
+  -- after the numbers, since the test for an end computes with them
+  (Brep.checked s).mapError toString
+  let some box := s.extent | throw "a solid that tells no box is not drawn"
+  within s box dir up size
 
 /-- The basis, center, half side and pixel width sent with this picture. -/
 def frame (c : Cast) : Array Float :=
@@ -112,8 +118,10 @@ def hit (c : Cast) (i j : Nat) : Option (Float × Option Nat) := do
   let ids := table.zipIdx.filter fun (a, _) => candidates.any fun b => (a.same b).isSome
   return (t, match ids with | [(_, k)] => some k | _ => none)
 
-/-- The palette index for a pixel. Sample the four quadrants in kernel order. -/
-def pixel (c : Cast) (j i : Nat) (s : Draw.Sight) : UInt8 := Id.run do
+/-- What a pixel shows: how bright, whether mostly a curved surface, and the smallest depth. Sample
+the four quadrants in kernel order; fewer than two hits show nothing. -/
+def look (c : Cast) (j i : Nat) (s : Draw.Sight) : Option (Float × Bool × Float) := Id.run do
+  let mut near : Float := 1 / 0
   let mut seen : List (Float × Bool) := []
   for (u, v) in ([(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)] :
       List (Float × Float)) do
@@ -125,10 +133,18 @@ def pixel (c : Cast) (j i : Nat) (s : Draw.Sight) : UInt8 := Id.run do
       let n := F3.unit (if g.dot c.dir > 0 then g.smul (-1) else g)
       let shade := (0.2 + 0.8 * max 0 (n.dot c.light)) * (0.75 - 0.25 * t / c.depth.wide)
       seen := (shade, !(h matches .flat ..)) :: seen
-  if seen.length < 2 then return 0
+      near := min near t
+  if seen.length < 2 then return none
   let curved := (seen.filter (·.2)).length * 2 > seen.length
   let shade := (seen.foldl (fun (acc : Float) x => acc + x.1) 0) / seen.length.real
-  return (if curved then 128 else 1) + (126 * min 1 (max 0 shade)).toUInt8
+  return some (shade, curved, near)
+
+/-- The palette index for a pixel (`look`). -/
+def pixel (c : Cast) (j i : Nat) (s : Draw.Sight) : UInt8 :=
+  match c.look j i s with
+  | none => 0
+  | some (shade, curved, _) =>
+    (if curved then 128 else 1) + (126 * min 1 (max 0 shade)).toUInt8
 
 /-- The kernel palette with its transparent first entry. -/
 def colors : Array (UInt8 × UInt8 × UInt8) :=
@@ -137,13 +153,16 @@ def colors : Array (UInt8 × UInt8 × UInt8) :=
     (mix a.1 b.1, mix a.2.1 b.2.1, mix a.2.2 b.2.2)
   #[(0, 0, 0)] ++ ramp (8, 14, 40) (170, 215, 255) ++ ramp (50, 20, 0) (255, 205, 90)
 
+/-- The row `j` of the picture: `one` of each pixel, `none_` where the solid is not. -/
+def row {α : Type} (c : Cast) (none_ : α) (one : Nat → Draw.Sight → α) (j : Nat) : Array α :=
+  Draw.across none_ (fun i n =>
+    ⟨c.screen.x + (i.real + n.real / 2) * c.step - c.half,
+      c.screen.y + c.half - (j.real + 0.5) * c.step, n.real * c.step / 2, c.step / 2⟩)
+    one c.sight 0 c.size #[]
+
 /-- Trace rows in parallel and encode the image with the kernel's PNG writer. -/
 def png (c : Cast) : ByteArray :=
-  let rows := (Array.range c.size).map fun j => Task.spawn fun _ =>
-    Draw.across 0 (fun i n =>
-      ⟨c.screen.x + (i.real + n.real / 2) * c.step - c.half,
-        c.screen.y + c.half - (j.real + 0.5) * c.step, n.real * c.step / 2, c.step / 2⟩)
-      (c.pixel j) c.sight 0 c.size #[]
+  let rows := (Array.range c.size).map fun j => Task.spawn fun _ => c.row 0 (c.pixel j) j
   Draw.png c.size c.size colors ⟨rows.flatMap (·.get)⟩
 
 /-- Sample the pixel at the projected edge point itself. At silhouettes a nearby
