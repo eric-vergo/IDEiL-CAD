@@ -41,6 +41,10 @@ structure SketchEntity where
   state : SketchState := .free
   /-- The statement that makes it. -/
   range? : Option ((Nat × Nat) × (Nat × Nat)) := none
+  /-- True for a segment, a circle or an arc that is marked as construction. -/
+  construction : Bool := false
+  /-- The statement that marks it. -/
+  marked? : Option ((Nat × Nat) × (Nat × Nat)) := none
   deriving Repr, BEq, Inhabited
 
 /-- A constraint of a sketch as the view shows it. -/
@@ -94,13 +98,18 @@ structure SketchData where
   /-- Where a new entity and a new constraint are written (line, and the column of the
   indentation); `none` when the sketch is not a `sketch do` block of this file. -/
   insert? : Option (Nat × Nat × Nat) := none
+  /-- The outlines, when the edges are closed outlines: for each one its edges in order, as the
+  place in `entities` and whether the outline goes from the start of the entity to its stop. A place
+  in an odd number of outlines is in a region of the profile. -/
+  outlines : Array (Array (Nat × Bool)) := #[]
   deriving Inhabited
 
 instance : BEq SketchData where
   beq a b := a.version == b.version && a.decl == b.decl && a.entities == b.entities &&
     a.constraints == b.constraints && a.places == b.places &&
     a.values.data == b.values.data && a.freedom == b.freedom &&
-    a.refusal == b.refusal && a.exact == b.exact && a.insert? == b.insert?
+    a.refusal == b.refusal && a.exact == b.exact && a.insert? == b.insert? &&
+    a.outlines == b.outlines
 
 instance : Repr SketchData :=
   ⟨fun s _ => s!"<sketch {s.decl} v{s.version} of {s.entities.size} entities>"⟩

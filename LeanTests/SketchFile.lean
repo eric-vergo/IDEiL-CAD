@@ -69,6 +69,26 @@ def looped : Sketch := sketch do
   fix o 1 2
 #sketch { bar with places := [] }
 #sketch (sorry : Sketch)
+
+def plate : Sketch := sketch do
+  let a ← point \"A\"
+  let b ← point \"B\"
+  let c ← point \"C\"
+  let o ← point \"O\"
+  let s ← segment \"BA\" b a
+  let t ← segment \"BC\" b c
+  let _ ← segment \"CA\" c a
+  let k ← circle \"K\" o
+  let l ← circle \"L\" o
+  construction l
+  fix o 0 0
+  fix a (-9) (-9)
+  fix b 9 (-9)
+  fix c 0 9
+  radius k 2
+  radius l 4
+
+#sketch plate
 "
 
 /-- A free sketch with two lengths of one segment, whose end could be on either side. -/
@@ -162,7 +182,7 @@ def failures (env : Environment) : IO (Array String) := do
   check "a CAD worker's elaboration says nothing of a sketch"
     (quiet.messages.all fun (_, _, s, t) => s != .error && (t.splitOn "Sketch ").length == 1)
     s!"{quiet.messages.toList}"
-  check "and records every sketch" ((SketchView.records quiet.env).size == 7) ""
+  check "and records every sketch" ((SketchView.records quiet.env).size == 8) ""
   -- the answers, with both line endings
   let decls := (SketchView.View.sketches quiet.env).map (·.1)
   for (ending, text) in [("LF", quiet.text), ("CRLF", quiet.text.replace "\n" "\r\n")] do
@@ -175,7 +195,7 @@ def failures (env : Environment) : IO (Array String) := do
       let terms := rs.map (textAt y ·.range?)
       check s!"{ending} the list" (rs.map (·.decl) == decls && rs.all (·.sketch) &&
         terms == #["bar", "free", "clash", "looped", "many lines", "{ bar with places := [] }",
-          "(sorry : Sketch)"]) (reprStr rs)
+          "(sorry : Sketch)", "plate"]) (reprStr rs)
     | _ => check s!"{ending} the list" false "another answer"
     let sketch := fun (i : Nat) (k : CadSketchData → IO Unit) => do
       match ← ask kept y (.cadSketch 7 decls[i]!) with
@@ -205,6 +225,15 @@ def failures (env : Environment) : IO (Array String) := do
         #["-", "-", "fix q 1 2"]) (reprStr d)
     sketch 5 fun d => check s!"{ending} a sketch that is no block is not changed"
       (d.insert?.isNone && d.entities.all (·.range?.isNone)) (reprStr d)
+    sketch 0 fun d => check s!"{ending} an open chain has no outline"
+      (d.outlines.isEmpty && d.entities.all (!·.construction)) (reprStr d)
+    -- the triangle runs as its first segment does, and against the two others
+    sketch 7 fun d => do
+      check s!"{ending} outlines" (d.outlines == #[#[(4, true), (6, false), (5, false)],
+        #[(7, true)]]) (reprStr d.outlines)
+      check s!"{ending} construction" (d.entities.map (textAt y ·.marked?) ==
+        Array.replicate 8 "-" ++ #["construction l"] &&
+        d.entities.map (·.construction) == Array.replicate 8 false ++ #[true]) (reprStr d)
     match ← ask kept y (.cadSketch 7 (decls[6]?.getD .anonymous)) with
     | .error e => check s!"{ending} sorry" ((e.splitOn "sorryAx").length > 1) e
     | _ => check s!"{ending} sorry" false "answered"

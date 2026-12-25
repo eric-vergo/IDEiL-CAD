@@ -514,14 +514,16 @@ private def getOperand (d : Nat) : Get Refusal.Operand := do
   | _ => failure
 
 private def putRefusal (d : Nat) (r : Refusal) : Put Unit := do
-  let ⟨k, why, ops, operation⟩ := r
+  let ⟨k, why, ops, operation, feature⟩ := r
   putKind k
   putText why
   putList (putOperand d) ops
   putOpt putText operation
+  putOpt putText feature
 
 private def getRefusal (d : Nat) : Get Refusal := do
-  return ⟨← getKind, ← getText, ← getList (getOperand d), ← getOpt getText⟩
+  return ⟨← getKind, ← getText, ← getList (getOperand d), ← getOpt getText,
+    ← getOpt getText⟩
 
 private def putBox (b : Box) : Put Unit := do
   let ⟨(x, y, z), (u, v, w)⟩ := b
@@ -554,11 +556,13 @@ private def putSolid : Solid → Put Unit :=
     | .inter a b => emit 2; return [a, b]
     | .diff a b => emit 3; return [a, b]
     | .refused why => emit 4; putRefusal (d + 1) why; return []
-    | .note ⟨mark, tags, sides⟩ child =>
+    | .note ⟨mark, tags, sides, named, remarks⟩ child =>
       emit 5
       putMark mark
       putList putText tags
       putList (fun (a, names) => do putSurf (d + 1) a; putList putText names) sides
+      putBool named
+      putList putText remarks
       return [child]) 0
 
 private def getSolid : Get Solid :=
@@ -573,7 +577,8 @@ private def getSolid : Get Solid :=
     | 4 => return .leaf (.refused (← getRefusal (d + 1)))
     | 5 =>
       let note : Note := ⟨← getMark, ← getList getText,
-        ← getList (do return (← getSurf (d + 1), ← getList getText))⟩
+        ← getList (do return (← getSurf (d + 1), ← getList getText)), ← getBool,
+        ← getList getText⟩
       return .next fun child => .leaf (.note note child)
     | _ => failure) 0
 
@@ -781,7 +786,7 @@ def comparable? (o : Outcome) : Option ByteArray := do
 /-- Read only complete ordinary outcomes from the import cache. -/
 def cachedOutcome? (b : ByteArray) : Option Outcome := decode maxReply b getOutcome
 
-private def header := "CADM".toUTF8.push 4 ++ kernelRevision.toUTF8
+private def header := "CADM".toUTF8.push 5 ++ kernelRevision.toUTF8
 
 private def depthOk (n : Nat) : Bool := n ≤ maxBoundsDepth || n == noComparison
 
