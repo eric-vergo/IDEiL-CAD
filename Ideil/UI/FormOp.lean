@@ -48,8 +48,8 @@ def picksOfText? (kind : PickKind) (t : String) : Option (Array Picked) := do
   let ps := (← Core.Cad.pickTermsOf? t).map fun (text, p) => ofTerm text p
   if ps.all (·.kind == kind) then some ps else none
 
-/-- The plane picked, as the sketch language writes it: `.xz`, or `.face slab (.face "slab.top")`; or
-why the source cannot tell it. -/
+/-- The plane picked, as the sketch language writes it: `.xz`, or `.face slab (.face "slab.top")`;
+or why the source cannot tell it. -/
 def sketchPlane (p : Picked) : Except String String := do
   if p.decl.isEmpty then return s!".{p.label.toLower}"
   let names := p.names[0]?.getD #[]
@@ -69,8 +69,8 @@ def ofSketchPlane? (text : String) : Option (Array (String × Value)) := do
       some { kind := .plane, names := #[names], label := names[0]?.getD "", decl := part }
   return #[("plane", .picks #[plane]), ("offset", .text t.offset), ("turn", .choice s!"{t.turn}")]
 
-/-- The axis picked as the source writes it: `.line "s2"` for a line of a sketch. A coordinate axis is
-its plain name. -/
+/-- The axis picked as the source writes it: `.line "s2"` for a line of a sketch. A coordinate axis
+is its plain name. -/
 def axisText (p : Picked) : String :=
   match p.names[0]? with
   | some #[_, line] => s!".line {line.quote}"

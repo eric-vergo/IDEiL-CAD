@@ -330,8 +330,8 @@ def revolveCutters (s : Sketch) (axis : Axis) (swap : Bool := false) :
     Res (List (String × Cutter)) :=
   sixWays.mapM fun (n, p) => do return (n, ← s.revolveCutter axis p swap)
 
-/-- The plane `p`, moved along its normal by `offset`, as what bodies are split by. Its inside is the
-side that its normal points to, or the other one with `swap`. -/
+/-- The plane `p`, moved along its normal by `offset`, as what bodies are split by. Its inside is
+the side that its normal points to, or the other one with `swap`. -/
 def Plane.cutter (p : Plane) (offset : Surd := 0) (swap : Bool := false) : Res Cutter :=
     Res.during "plane" do
   let site ← (p.offset offset).found
@@ -372,8 +372,8 @@ end Sketch
 its single points, but for its origin `O`, and at the centres of its circles. The holes go from the
 plane of the sketch on, against its normal, so into the part from a sketch on a face of it, or
 along the normal with `flip`. -/
-protected def LeanKernel.Solid.drilledBy (s : LeanKernel.Solid) (plan : Sketch) (h : LeanKernel.Hole)
-    (flip : Bool := false) : LeanKernel.Res LeanKernel.Solid :=
+protected def LeanKernel.Solid.drilledBy (s : LeanKernel.Solid) (plan : Sketch)
+    (h : LeanKernel.Hole) (flip : Bool := false) : LeanKernel.Res LeanKernel.Solid :=
     LeanKernel.Res.asked "drilledBy" "a hole" do
   let (sol, remarks) ← plan.drawn
   let site ← plan.plane.found

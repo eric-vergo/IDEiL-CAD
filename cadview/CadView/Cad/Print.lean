@@ -146,7 +146,7 @@ def files (env : Environment) (opts : Options) (decl : Name) (name : String) (th
           pure (.ok (tasks.map Task.get))
     else
       let one : Except String (Except String Printed) := if r.loft then
-          if r.built then evalBuilt env opts r.decl (Printed.ofBuilt · δ)
+          if r.built then evalBuilt env opts r.decl r.result (Printed.ofBuilt · δ)
           else evalLoft env opts r.decl r.result fun
             | .ok t => Printed.ofBuilt (.loft t {}) δ
             | .error why => .error (toString why)

@@ -327,7 +327,8 @@ def run (check : Check) : IO Unit := do
           ["input", "other", "sketch", "bodies"].contains id
         let again := op.make (ws.filter (·.1 != "result") ++ rest)
         check s!"features: {op.id} is read back" (terms.isEmpty &&
-          (again.toOption.map texts) == some (texts m)) s!"{texts m}: {repr ws}"
+          (again.toOption.map fun k => (k.decl, texts k)) == some (m.decl, texts m))
+          s!"{m.decl} {texts m}: {repr ws}"
   -- what stands in the text is not taken for a word of the form that is spelled the same
   let argument (t : String) : String := (inBrackets? t).getD t.trimAscii.toString
   for op in Ops.table do
@@ -365,8 +366,6 @@ def run (check : Check) : IO Unit := do
   check "features: another count leaves an axis of the document as it is"
     (counted.map (fun m => (texts m).filter (!·.2.isEmpty)) ==
       some #[("tool", "tool"), ("axis", "Z"), ("count", "8")]) (repr counted).pretty
-          (again.toOption.map fun k => (k.decl, texts k)) == some (m.decl, texts m))
-          s!"{m.decl} {texts m}: {repr ws}"
   let written (id : String) (vs : Array (String × Value)) (param : String) : IO String := do
     let some op := Ops.find? id | throw (IO.userError id)
     let m ← make id (vs.foldl (fun out (k, v) => set out k v) (filled op))
