@@ -40,8 +40,8 @@ the side of the GUI. The design is in `docs/design/cad-worker.md`.
 * **Stale and late answers.** leancad's computations cannot be stopped, so the supervisor ends the
   whole worker process (`SIGKILL`, `Supervised.Handle.kill`): at once when the document moves on
   while a scene or a picture of an older version is being computed (`Session.update`), and when an
-  answer does not come within the bound `Config.lateMs`, or when the worker ends by itself while it
-  elaborates (`Supervised.Handle.ended?`). The next request starts a fresh worker, also after a
+  answer does not come within the bound (`Config.sceneMs`, `Config.lateMs`), or when the worker ends
+  by itself while it elaborates (`Supervised.Handle.ended?`). The next request starts a fresh worker, also after a
   worker ended by itself while it was idle. Neither end depends on the worker's cooperation: the
   signal comes first and takes no lock, and the rest of the end runs in a task of its own
   (`Session.endWorker`), so a close, Stop Trusting and the quit do not wait for the worker. A worker
@@ -298,9 +298,13 @@ def checkRange (text : String) (c : CadSolid) : CadSolid :=
 
 /-- The bounds of a session. -/
 structure Config where
-  /-- How long a scene or a picture may take, in milliseconds, before the supervisor ends the
-  worker. Under load, leancad's picture of 512 pixels of the sample sponge in a ball took 13 s,
-  the slowest of the samples; the bound is twice that, rounded up. -/
+  /-- How long a scene, a picture or a STEP file may take, in milliseconds, before the supervisor
+  ends the worker. A cube that one feature cuts from six sides into 27 bodies, each with arcs, takes
+  the largest part of it on a busy computer: the bodies are worked out before the first one is
+  drawn. -/
+  sceneMs : Nat := 120000
+  /-- How long another answer about the document may take, in milliseconds: a state, links, the change
+  of a feature. -/
   lateMs : Nat := 30000
   /-- How long the list of solids may take, in milliseconds. -/
   listMs : Nat := 20000
@@ -882,7 +886,7 @@ def Session.fetch (s : Session) (k : Kind) : IO (Except String Answer) := s.newe
   let mut asked := 0
   repeat
     asked := asked + 1
-    match ← s.ask r v req s.cfg.lateMs what true with
+    match ← s.ask r v req s.cfg.sceneMs what true with
     | .error e => return .error e
     | .ok (.cadFile cf) =>
       let name := s!"{cf.sha256}.{ext}"
