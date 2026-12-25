@@ -5,7 +5,7 @@
 # The runner also checks screenshots, including the changed drawing in both CAD renderers.
 # No GUI lock (background instances).
 # Usage: bash tests/gui/app-flows.sh [out-dir [flow…]]   flows: web lean gesture gate menupick policy staticmath ownsrc noper nodeview figures stats sitemarks replay fresh
-#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-preview cad-ring cad-bodies cad-controller cad-sketch cad-sketched cad-loft cad-layout cad-tree cad-clicks cad-sketch-cube cad-cube cad-bracket cad-dressed cad-hollow cad-order cad-rims cad-torus cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
+#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-preview cad-ring cad-bodies cad-controller cad-sketch cad-sketched cad-loft cad-layout cad-tree cad-clicks cad-sketch-cube cad-cube cad-bracket cad-dressed cad-hollow cad-order cad-rims cad-halves cad-torus cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
 #        recover-nohome saveconflict saveappears lineendings lonecr hotexit hotexit-quit hotexit-newline
 #        saved-verdict system-quit bidi books library launch-elan scaffold (default: all); docs (not in the default:
 #        the built manual and books, APP_FLOWS_DOCS and APP_FLOWS_BOOKS); trust-fsmonitor (not in the default: its
@@ -1432,9 +1432,9 @@ LEAN
       printf '%s\n' "$w/part" > "$w/trust"
       if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-900} run cad_bracket "$w/part" \
           "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/part"; then rm -rf "$w"; fi ;;
-    cad-dressed|cad-hollow|cad-order|cad-rims)  # edges and faces by clicks, the engine on: a round and a chamfer of a bracket, then a
+    cad-dressed|cad-hollow|cad-order|cad-rims|cad-halves)  # edges and faces by clicks, the engine on: a round and a chamfer of a bracket, then a
       # size of its first block; a shell and a draft; the order of a round and a
-      # shell; the two rims of a hole in a ball, which have the same names
+      # shell; the two rims of a hole in a ball, which have the same names; a round in one of two bodies
       w="$(mktemp -d /tmp/ideil-app-$f.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
       printf '%s\n' "$w/part" > "$w/trust"
       cat > "$w/Bracket.lean" <<'LEAN'
@@ -1465,7 +1465,20 @@ def bored : Res Solid := feature do
 
 #cad bored
 LEAN
-      part=Bracket; [ "$f" = cad-rims ] && part=Rims
+      cat > "$w/Halves.lean" <<'LEAN'
+import CadView
+
+open LeanKernel Solid
+
+def base : Res Solid := feature do
+  return block (vec 0 0 0) (vec 60 40 10)
+
+def halves : Res Bodies := feature do
+  (← base).split (halfSpace (vec 0 1 0) 20)
+
+#cad halves
+LEAN
+      case "$f" in cad-rims) part=Rims ;; cad-halves) part=Halves ;; *) part=Bracket ;; esac
       if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-900} run "${f/-/_}" "$w/part" \
           "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/$part.lean"; then rm -rf "$w"; fi ;;
     cad-torus)  # a circle turned about a line that is picked, the engine on

@@ -101,13 +101,17 @@ wait 2500
 shot cad_dressed_renamed_round.png
 mouse click @form.cancel
 expect 60000 targets !~ form.ok
-# the feature that made the edges of the chamfer goes: the row of the chamfer says what is missing
+# the feature that made the edges of the chamfer is not deleted under it, and its row says why
+# (a click opens a closed row, a second one closes it: Delete is for the feature of a closed row)
 mouse click @row:wall
-wait 600
+wait 1200
+mouse click @row:wall
+wait 1200
 key Delete
 expect 60000 overlay ~ wall
 key Enter
-expect 60000 cadrows !~ wall
-wait 5000
+expect 60000 message ~ names of faces of wall
+expect cadrows ~ chamfer1
+wait 1000
 shot cad_dressed_deleted.png
 quit
