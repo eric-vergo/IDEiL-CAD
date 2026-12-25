@@ -169,13 +169,25 @@ private def kindOf (d : Core.Cad.Field) : FieldKind × Value :=
   | .line => pick .axis false (offers .axis #["X", "Y"])
   | .plane => pick .plane false (offers .plane #["XY", "XZ", "YZ"])
 
+/-- The value `v` of the table as the value of a field of the kind `k`. In a field for things
+picked, an axis or a plane of the coordinates (`.z`, `.xy`) is the offer with its name (`Z`,
+`XY`). -/
+def initOf (k : FieldKind) (v : Core.Cad.Value) : Value :=
+  match k, v with
+  | .pick what _ _ os, .text t =>
+    let word := (t.dropPrefix ".").toString.toUpper
+    .picks ((os.find? (·.label == word)).elim (if t.isEmpty then #[] else #[named what t])
+      (#[·]))
+  | .pick what .., .names ns => .picks (ns.map (named what))
+  | _, _ => ofOpValue v
+
 /-- The field of a form for the field `d` of the table. -/
 def ofOpField (d : Core.Cad.Field) : Field :=
   let (kind, empty) := kindOf d
   -- (a pick has its first value as the text of a term)
-  let first (v : Core.Cad.Value) : Value := match empty, v with
-    | .picks _, .text t => (pickedOfText? d "" t).getD empty
-    | _, v => ofOpValue v
+  let first (v : Core.Cad.Value) : Value := match kind, v with
+    | .pick .., .text t => (pickedOfText? d "" t).getD (initOf kind v)
+    | _, v => initOf kind v
   { id := d.id, label := d.label, kind, init := (d.default?.map first).getD empty
     optional := d.check == .optional
     note := if d.note.isEmpty || d.note.endsWith "." then d.note else d.note ++ "."

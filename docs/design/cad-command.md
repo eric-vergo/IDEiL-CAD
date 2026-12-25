@@ -1045,6 +1045,10 @@ LeanKernel.Bodies`. The first line adds the bodies up, and each body has a line 
       cube.a.inside: volume about 8, approximate
       …
 
+The message has each name on one line. A name that is empty, or that has a colon, a comma, a quote or
+a character that is not seen, stands in quotes with such characters written out
+(`CadView.Cad.nameText`), so no name can pass for a line of the message.
+
 A body goes through all that a single solid goes through: the checks of the term, the numbers of its
 recipe, the scan of its code, the measuring program and the proposals of angles. Its label is the
 one that it would have alone, or a weaker one: the scan and the term are those of the whole part.

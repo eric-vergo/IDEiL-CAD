@@ -41,7 +41,7 @@ wait 300
 shot cad_clicks_cut_form.png
 mouse click @form.ok
 expect 60000 cadrows ~ *bore: cut
-expect 60000 cadrows ~ bore: cut: cylinder, radius 2 | built
+expect 60000 cadrows ~ bore: cut: cylinder, radius 2, height 10 | built
 # a ball, a cone, a ring, joined
 mouse click @ribbon.cadBall
 expect 60000 targets ~ form.ok
@@ -98,15 +98,17 @@ wait 400
 shot cad_clicks_delete.png
 key Enter
 expect 60000 cadrows !~ knob
-# the switch: this leancad has none, and the row says so
+# the switch: the row is struck through and says so, and one undo brings the feature back
 mouse click @row:hole
 expect cadrows ~ *hole (open)
 mouse click @row:hole
 expect cadrows ~ *hole: cut
 menu Part Suppress or Unsuppress Feature
-expect 60000 message ~ switch
+expect 60000 cadrows ~ suppressed
 wait 600
-shot cad_clicks_refused.png
+shot cad_clicks_suppressed.png
+key C-z
+expect 60000 cadrows !~ suppressed
 # eight changes, eight undos
 key C-z
 key C-z

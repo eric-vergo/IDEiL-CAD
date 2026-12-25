@@ -1474,11 +1474,12 @@ LEAN
       if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-900} run cad_torus "$w/part" \
           "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/part"; then rm -rf "$w"; fi ;;
     cad-beside)  # a file beside its CAD view and beside its sketch, with the engine on: its results come without a click
-      w="$(mktemp -d /tmp/ideil-app-cad-beside.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part" "$w/sketch"
-      printf '%s\n' "$w/part" "$w/sketch" > "$w/trust"; ok=1
+      w="$(mktemp -d /tmp/ideil-app-cad-beside.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part" "$w/sketch" "$w/bodies"
+      printf '%s\n' "$w/part" "$w/sketch" "$w/bodies" > "$w/trust"; ok=1
       e="IDEIL_ERROR_LENS=on IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home"
       GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_beside "$w/part" "$e" samples/TracedCurve.lean || ok=0
       GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_beside_sketch "$w/sketch" "$e" samples/SketchTriangle.lean || ok=0
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_bodies_words "$w/bodies" "$e" tests/fixtures/cadview/TwoBodies.lean || ok=0
       [ $ok = 1 ] && rm -rf "$w" ;;
     cad-gpu)  # the live triangle mesh of the sample plate through the CAD view and the Metal pass
       w="$(mktemp -d /tmp/ideil-app-cad-gpu.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"

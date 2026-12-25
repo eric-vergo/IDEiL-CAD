@@ -9,8 +9,6 @@ import Manual.Api.Ideil.UI.AppMsg
 import Manual.Api.Ideil.UI.BackupText
 import Manual.Api.Ideil.UI.BlueprintFresh
 import Manual.Api.Ideil.UI.BuildPanel
-import Manual.Api.Ideil.UI.CadBodies
-import Manual.Api.Ideil.UI.CadBodyColor
 import Manual.Api.Ideil.UI.CadCamera
 import Manual.Api.Ideil.UI.CadColor
 import Manual.Api.Ideil.UI.CadFeatures
@@ -158,7 +156,6 @@ import Manual.Api.Ideil.UI.RunBlueprint
 import Manual.Api.Ideil.UI.RunBlueprintFresh
 import Manual.Api.Ideil.UI.RunBounds
 import Manual.Api.Ideil.UI.RunCad
-import Manual.Api.Ideil.UI.RunCadBodies
 import Manual.Api.Ideil.UI.RunCadCamera
 import Manual.Api.Ideil.UI.RunCadExport
 import Manual.Api.Ideil.UI.RunCadFeatures
@@ -325,9 +322,6 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.BlueprintFresh"}[`Ideil.UI.BlueprintFresh`] — Blueprint freshness: the data of
   the reducer
 * {ref "api-Ideil.UI.BuildPanel"}[`Ideil.UI.BuildPanel`] — Build panel
-* {ref "api-Ideil.UI.CadBodies"}[`Ideil.UI.CadBodies`] — The bodies of a CAD view
-* {ref "api-Ideil.UI.CadBodyColor"}[`Ideil.UI.CadBodyColor`] — The colors of bodies in the text of a
-  document
 * {ref "api-Ideil.UI.CadCamera"}[`Ideil.UI.CadCamera`] — The camera of a CAD view
 * {ref "api-Ideil.UI.CadColor"}[`Ideil.UI.CadColor`] — The colours of a CAD view
 * {ref "api-Ideil.UI.CadFeatures"}[`Ideil.UI.CadFeatures`] — The features of a CAD view, and how a
@@ -502,7 +496,6 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.RunBounds"}[`Ideil.UI.RunBounds`] — Boundaries, command bar, UI config
 * {ref "api-Ideil.UI.RunCad"}[`Ideil.UI.RunCad`] — CAD view tabs: open, follow the document, the
   worker's answers, keys and mouse
-* {ref "api-Ideil.UI.RunCadBodies"}[`Ideil.UI.RunCadBodies`] — The bodies of a part in its CAD view
 * {ref "api-Ideil.UI.RunCadCamera"}[`Ideil.UI.RunCadCamera`] — The camera of a CAD view: the pointer
   and the keys
 * {ref "api-Ideil.UI.RunCadExport"}[`Ideil.UI.RunCadExport`] — Export STEP
@@ -707,10 +700,6 @@ modules, with the title of each module's docstring:
 {include 1 Manual.Api.Ideil.UI.BlueprintFresh}
 
 {include 1 Manual.Api.Ideil.UI.BuildPanel}
-
-{include 1 Manual.Api.Ideil.UI.CadBodies}
-
-{include 1 Manual.Api.Ideil.UI.CadBodyColor}
 
 {include 1 Manual.Api.Ideil.UI.CadCamera}
 
@@ -1005,8 +994,6 @@ modules, with the title of each module's docstring:
 {include 1 Manual.Api.Ideil.UI.RunBounds}
 
 {include 1 Manual.Api.Ideil.UI.RunCad}
-
-{include 1 Manual.Api.Ideil.UI.RunCadBodies}
 
 {include 1 Manual.Api.Ideil.UI.RunCadCamera}
 

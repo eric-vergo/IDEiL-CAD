@@ -167,7 +167,7 @@ private def nestedAngle : CoreM Unit := do
 run_cmd Elab.Command.liftTermElabM do
   let env ← getEnv
   let ms := env.header.moduleNames.filter (·.getRoot == `LeanKernel)
-  unless ms.size == 81 && kernelModules.size == ms.size && ms.all isKernel &&
+  unless ms.size == 87 && kernelModules.size == ms.size && ms.all isKernel &&
       isKernel `LeanKernel.Tags && isKernel `LeanKernel.Tubed do
     throwError "unexpected kernel modules {ms}"
   let missing ← uncoveredReaders env

@@ -1,0 +1,23 @@
+# The results of a part of several bodies, with the engine on (tests/gui/app-flows.sh flow cad-beside):
+# tests/fixtures/cadview/TwoBodies.lean in a trusted folder. After an edit above the command the results of
+# the check before have words before them, and these go when the check of the new text ends.
+resize 1700 900 pt
+wait 300
+expect tab = TwoBodies.lean
+expect 240000 screen ~ 2 bodies, volume 64, exact, not proved
+expect 240000 engine ~ idle
+expect screen !~ not confirmed yet
+expect screen !~ from the last check
+shot cad_bodies_checked.png
+# a line above the command that takes a while
+key C-Home
+key Down
+key End
+type run_cmd IO.sleep 15000
+expect 10000 screen ~ not confirmed yet: 2 bodies, volume 64
+shot cad_bodies_words.png
+expect 240000 engine ~ idle
+expect screen ~ 2 bodies, volume 64, exact, not proved
+expect screen !~ not confirmed yet
+expect screen !~ from the last check
+quit
