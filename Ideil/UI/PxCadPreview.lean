@@ -38,7 +38,7 @@ def words (r : Cad.Tried) : Array (Option Cad.Mark × String) :=
 
 /-- The label of the preview `r` in the lower left corner of the picture. -/
 def label (s : State) (l : Layout) (r : Cad.Tried) : Array ChromeOp := Id.run do
-  let some b := RunCad.picturePt? l (RunCad.deviceRows s.cur.cad) | return #[]
+  let some b := RunCad.picturePt? l s.cur.cad | return #[]
   let th := s.theme
   let (pad, box) := (8, 10)
   let ws := words r
