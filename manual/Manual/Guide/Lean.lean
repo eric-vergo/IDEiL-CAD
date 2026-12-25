@@ -383,6 +383,13 @@ even with errors, after either of these events:
  The *check* label gives its verdict:
 
 * `check: pending`
+* `check: running`, with what the check waits for. It first writes the declarations for the
+  checker, with all that they use. Then con-leche checks them, and the label gives their size, for
+  example `con-leche checks 216 MB`. A file that uses much of Mathlib has hundreds of megabytes,
+  and its check then takes from some seconds to minutes. You can edit during the check. An edit
+  ends it, and the next save starts it again.
+* `check: too large` when they are more than 1 GiB. The checker did not run, and the file
+  gets no double tick
 * then `check: con-leche ✓` with the number of declarations that it accepted
 * `check: skipped: the file uses sorry` for a hole, or `check: skipped: error recovery` when
   Lean inserted a placeholder to continue after an error

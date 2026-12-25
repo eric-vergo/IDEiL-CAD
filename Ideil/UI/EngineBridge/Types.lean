@@ -635,6 +635,7 @@ def checkRunOf (v : Kernel.Verify.Verdict) : CheckRun :=
   | .noAnswer => .noAnswer v.reason
   | .error => .failed (if v.reason.isEmpty then "error" else s!"error: {v.reason}")
   | .timeout => .failed "timeout"
+  | .tooLarge => .failed s!"too large: {v.reason}"
   | .unavailable => if v.checker == .off then .off else .unavailable v.reason
 
 end EngineBridge

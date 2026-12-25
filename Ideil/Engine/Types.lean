@@ -189,6 +189,9 @@ structure EngineStatus where
   /-- The computations of leancad that run in the process of the engine. They can go on when the
   document is checked (`busy` is false). The external engine does not know them. -/
   computing : Computing := {}
+  /-- What the re-check in progress (`Engine.verify`) does now. It is `none` when none runs, and
+  during the elaboration of the text for it. -/
+  checking? : Option Ideil.Kernel.Verify.Stage := none
   /-- The import that the check in `finished` rests on: the time (ns) at which the engine started
   it. Each import of the document has another number, also one for the same modules: an engine
   imports again when a comment or an empty line above an import moves it. An edit below the header

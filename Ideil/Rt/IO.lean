@@ -1014,10 +1014,11 @@ def drainTask (f? : Option Fd) : IO (Task (Except IO.Error String)) :=
 
 /-- Runs to completion, and captures stdout and stderr. The result is `none` on timeout. (The child
 is killed with SIGKILL and reaped. The reader threads close its pipes when all grandchildren that
-hold them exit.) There is no gate, as for `spawnUngated`. A run of the code of a folder goes through
+hold them exit.) With a time limit, the child is also killed when `over` is true, with the result
+`none`. There is no gate, as for `spawnUngated`. A run of the code of a folder goes through
 `Ideil.Rt.Permit.run`. -/
-def runUngated (a : SpawnArgs) (timeoutMs? : Option Nat := none) (pollMs : Nat := 10) :
-    IO (Option Output) := do
+def runUngated (a : SpawnArgs) (timeoutMs? : Option Nat := none) (pollMs : Nat := 10)
+    (over : IO Bool := return false) : IO (Option Output) := do
   let c ← spawnUngated { a with stdout := .piped, stderr := .piped }
   if let some f := c.stdin? then f.close
   let outT ← drainTask c.stdout?
@@ -1031,7 +1032,7 @@ def runUngated (a : SpawnArgs) (timeoutMs? : Option Nat := none) (pollMs : Nat :
         if let some s ← c.tryWait then
           r := some s
           break
-        if (← monoMs) ≥ deadline then break
+        if (← monoMs) ≥ deadline || (← over) then break
         IO.sleep pollMs.toUInt32
       pure r
   let some code := code

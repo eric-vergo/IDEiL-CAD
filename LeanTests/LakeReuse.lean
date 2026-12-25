@@ -790,7 +790,8 @@ def listedLate (check : Check) : IO Unit := withTempDir fun tmp => do
 
 /-- Whether `c` is a check verdict (not `check: -`, `pending` or `running`). -/
 def isVerdict (c : String) : Bool :=
-  c.startsWith "check: " && !["check: -", "check: pending", "check: running"].contains c
+  c.startsWith "check: " && !["check: -", "check: pending"].contains c &&
+    !c.startsWith "check: running"
 
 /-- The restart after a late answer with other options, with the on-save checker on: the check of
 the engine started from the record finishes first; after the restart nothing of it stays shown as

@@ -17,7 +17,8 @@ import Ideil.Rt.TestHooks
 This module exports the constants that the file itself defines as NDJSON with `LeanExport`. The
 exporter closes the set under dependencies, but it never exports the whole import closure (see
 `docs/design/second-checker.md`). The module writes the export into a new private folder and reads
-it back. Then it runs `con-leche --verified --jobs=N FILE` on it. `check` never throws. Each outcome
+it back, both in pieces, so the process never holds the text of the export (`exportTo`,
+`censusOf`). An export of more than `exportMax` bytes is given up, and no checker runs. Then it runs `con-leche --verified --jobs=N FILE` on it. `check` never throws. Each outcome
 is a `Verdict`, and `judge` decides it:
 
 * Exit 0 is an acceptance only if two conditions are true. First, the output of the checker has its
@@ -152,10 +153,57 @@ def dumpConstants (env : Environment) (names : Array Name) : IO Unit := do
   let _ ← StateT.run (ReaderT.run act { env }) st
 
 /-- NDJSON for `names` and their dependency closure. The exporter prints with `IO.println`. The
-output is captured on this thread only. -/
+output is captured on this thread only. The re-check does not use this function, because the text of
+a file that uses much of Mathlib has hundreds of megabytes (`exportTo`). -/
 def exportNdjson (env : Environment) (names : Array Name) : IO String := do
   let (out, _) ← IO.FS.withIsolatedStreams (isolateStderr := false) (dumpConstants env names)
   return out
+
+/-- The bytes that the export and its census hold at one time: 1 MiB. -/
+def chunkBytes : Nat := 1024 * 1024
+
+/-- How a caller follows a re-check in progress. -/
+structure Watch where
+  /-- Receives each stage when it starts. -/
+  say : Stage → IO Unit := fun _ => pure ()
+  /-- True when nobody waits for the verdict any more. The export and the checker then stop. -/
+  over : IO Bool := return false
+
+/-- The error of a re-check that stopped because `Watch.over` is true. -/
+def overError : IO.Error := .userError "the re-check was given up"
+
+/-- Writes the NDJSON of `names` and their dependency closure to `f`, in pieces of `chunkBytes`. The
+result is the number of bytes, or `none` when the export has more than `max` bytes. The export then
+stopped there. The exporter prints with `IO.println`, and only the standard output of this thread
+goes to `f`. -/
+def exportTo (f : Ideil.Rt.IO.Fd) (env : Environment) (names : Array Name)
+    (max : Nat := exportMax) (over : IO Bool := return false) : IO (Option Nat) := do
+  let buf ← IO.mkRef ""
+  let count ← IO.mkRef 0
+  let large ← IO.mkRef false
+  let put (s : String) : IO Unit := do
+    let n ← count.modifyGet fun n => (n + s.utf8ByteSize, n + s.utf8ByteSize)
+    if n > max then
+      large.set true
+      throw overError
+    let full ← buf.modifyGet fun b =>
+      let b := b ++ s
+      (decide (b.utf8ByteSize ≥ chunkBytes), b)
+    if full then
+      if ← over then throw overError
+      f.writeAll (← buf.swap "").toUTF8
+  let stream : IO.FS.Stream :=
+    { flush := pure (), read := fun _ => return .empty, getLine := return "", putStr := put,
+      write := fun b => match String.fromUTF8? b with
+        | some s => put s
+        | none => throw (.userError "the export is not text"),
+      isTty := return false }
+  let old ← IO.setStdout stream
+  try
+    try dumpConstants env names finally discard <| IO.setStdout old
+    f.writeAll (← buf.swap "").toUTF8
+    return some (← count.get)
+  catch e => if ← large.get then return none else throw e
 
 /-! ### What the export file holds -/
 
@@ -216,53 +264,139 @@ private def declNames (names : Std.HashMap Nat Name) (k : String) (body : Json) 
     return out
   return #[← nameAt names (← (body.getObjVal? "name").toOption)]
 
-/-- The contents of the export text `nd` (`Census`). Only the name records, the declaration records
-and the last line are parsed. The function skips expression and level records by their first key. -/
-def census (nd : String) : Census := Id.run do
-  let lines := nd.splitOn "\n"
-  -- a complete file ends with a newline: the text after the last newline is empty
-  let complete0 := !nd.isEmpty && nd.endsWith "\n"
-  let body := if complete0 then lines.dropLast else lines
-  let mut names : Std.HashMap Nat Name := {}
-  let mut out : Census := {}
-  for l in body do
-    if l.startsWith "{\"in\":" then
-      let some o := (Json.parse l).toOption
-        | return { out with problem? := some "a name record is not JSON" }
-      let some i := ((o.getObjVal? "in").bind (·.getNat?)).toOption
-        | return { out with problem? := some "a name record has no index" }
+/-- A census in progress. The export is read in pieces, and no more of it is kept than the names it
+gave and one line. -/
+structure CensusReader where
+  /-- The names that the name records gave. -/
+  names : Std.HashMap Nat Name := {}
+  /-- What the lines so far hold. `complete` is false until `finish`. -/
+  census : Census := {}
+  /-- The last complete line. -/
+  last : ByteArray := .empty
+  /-- The bytes after the last newline. -/
+  rest : ByteArray := .empty
+deriving Inhabited
+
+namespace CensusReader
+
+/-- The start of a name record. -/
+private def nameHead : ByteArray := "{\"in\":".toUTF8
+
+/-- The starts of the declaration records, with their keys. -/
+private def declHeads : Array (String × ByteArray) :=
+  declKeys.map fun k => (k, s!"\{\"{k}\":".toUTF8)
+
+/-- True if `b` has the bytes `head` at `i`, before `stop`. -/
+private def headAt (b head : ByteArray) (i stop : Nat) : Bool :=
+  i + head.size ≤ stop && head.size.all fun j _ => b.get! (i + j) == head.get! j
+
+/-- The reader after the line of `b` from `start` to `stop` (without its newline). Only the name
+records and the declaration records are parsed. The function skips expression and level records by
+their first key. Nothing is read after a line that cannot be read (`Census.problem?`). -/
+def line (r : CensusReader) (b : ByteArray) (start stop : Nat) : CensusReader :=
+  if r.census.problem?.isSome then r else
+  let bad (why : String) : CensusReader :=
+    { r with census := { r.census with problem? := some why } }
+  let json? : Unit → Option Json := fun _ => do
+    (Json.parse (← String.fromUTF8? (b.extract start stop))).toOption
+  if headAt b nameHead start stop then
+    match json? () with
+    | none => bad "a name record is not JSON"
+    | some o =>
+    match ((o.getObjVal? "in").bind (·.getNat?)).toOption with
+    | none => bad "a name record has no index"
+    | some i =>
       let n? : Option Name :=
         match (o.getObjVal? "str").toOption, (o.getObjVal? "num").toOption with
           | some s, _ => do
-            let p ← nameAt names (← (s.getObjVal? "pre").toOption)
+            let p ← nameAt r.names (← (s.getObjVal? "pre").toOption)
             return .str p (← (s.getObjVal? "str" >>= (·.getStr?)).toOption)
           | none, some n => do
-            let p ← nameAt names (← (n.getObjVal? "pre").toOption)
+            let p ← nameAt r.names (← (n.getObjVal? "pre").toOption)
             return .num p (← (n.getObjVal? "i" >>= (·.getNat?)).toOption)
           | none, none => none
-      let some n := n? | return { out with problem? := some s!"name record {i} is not well formed" }
-      names := names.insert i n
-    else
-      let some k := declKeys.find? fun k => l.startsWith s!"\{\"{k}\":" | continue
-      let some o := (Json.parse l).toOption
-        | return { out with problem? := some s!"a {k} record is not JSON" }
-      let some b := (o.getObjVal? k).toOption
-        | return { out with problem? := some s!"a {k} record has no body" }
-      let some ns := declNames names k b
-        | return { out with problem? := some s!"a {k} record names an unknown name" }
-      let isQuot := k == "quot"
-      let quotType := isQuot && (b.getObjValAs? String "kind").toOption == some "type"
-      let builtin := k == "axiom" && ns.any fun n => n == ``Quot.sound || n == ``sorryAx
-      out := { out with records := out.records + 1,
-                        quotRecords := out.quotRecords + if isQuot then 1 else 0,
-                        quotType := out.quotType || quotType,
-                        builtinAxioms := out.builtinAxioms + if builtin then 1 else 0,
-                        declared := ns.foldl (·.insert ·) out.declared }
-  -- the last line is a whole JSON object
-  let lastOk := match body.getLast? with
-    | some l => (Json.parse l).toOption.any fun | .obj _ => true | _ => false
-    | none => false
-  return { out with complete := complete0 && lastOk }
+      match n? with
+      | none => bad s!"name record {i} is not well formed"
+      | some n => { r with names := r.names.insert i n }
+  else
+    match declHeads.find? fun (_, h) => headAt b h start stop with
+    | none => r
+    | some (k, _) =>
+      match json? () with
+      | none => bad s!"a {k} record is not JSON"
+      | some o =>
+      match (o.getObjVal? k).toOption with
+      | none => bad s!"a {k} record has no body"
+      | some body =>
+      match declNames r.names k body with
+      | none => bad s!"a {k} record names an unknown name"
+      | some ns =>
+        let isQuot := k == "quot"
+        let quotType := isQuot && (body.getObjValAs? String "kind").toOption == some "type"
+        let builtin := k == "axiom" && ns.any fun n => n == ``Quot.sound || n == ``sorryAx
+        let c := r.census
+        { r with census :=
+            { c with records := c.records + 1,
+                     quotRecords := c.quotRecords + if isQuot then 1 else 0,
+                     quotType := c.quotType || quotType,
+                     builtinAxioms := c.builtinAxioms + if builtin then 1 else 0,
+                     declared := ns.foldl (·.insert ·) c.declared } }
+
+/-- The place of the first newline of `b` from `i` on. -/
+private def newline? (b : ByteArray) (i : Nat) : Option Nat :=
+  if h : i < b.size then if b[i] == 10 then some i else newline? b (i + 1) else none
+termination_by b.size - i
+
+/-- The reader after the next bytes `piece` of the export. -/
+def feed (r : CensusReader) (piece : ByteArray) : CensusReader := Id.run do
+  -- (no newline is in what is kept, so the search starts at the new bytes)
+  let from' := r.rest.size
+  let b := if from' == 0 then piece else r.rest ++ piece
+  let mut r := { r with rest := .empty }
+  let mut start := 0
+  let mut seek := from'
+  let mut last? : Option (Nat × Nat) := none
+  while true do
+    let some stop := newline? b seek | break
+    r := r.line b start stop
+    last? := some (start, stop)
+    start := stop + 1
+    seek := start
+  if let some (i, j) := last? then r := { r with last := b.extract i j }
+  return { r with rest := b.extract start b.size }
+
+/-- The census of all that was read. It is complete when the bytes end with a newline and the last
+line is a JSON object. -/
+def finish (r : CensusReader) : Census :=
+  if r.census.problem?.isSome then r.census
+  else if !r.rest.isEmpty then (r.line r.rest 0 r.rest.size).census
+  else
+    let ok := (String.fromUTF8? r.last).any fun l =>
+      (Json.parse l).toOption.any fun | .obj _ => true | _ => false
+    { r.census with complete := ok }
+
+end CensusReader
+
+/-- The contents of the export text `nd` (`Census`). -/
+def census (nd : String) : Census := (({} : CensusReader).feed nd.toUTF8).finish
+
+/-- The census of the export at `file`, with the number of bytes read. The file is read in pieces of
+`chunkBytes`. The result is `none` when the file has more than `max` bytes. The function fails when
+`file` is not a regular file. -/
+def censusOf (file : System.FilePath) (max : Nat := exportMax) (over : IO Bool := return false) :
+    IO (Option (Census × Nat)) :=
+  Ideil.Rt.IO.withFd (Ideil.Rt.IO.Fd.openUser file) fun f => do
+    unless (← f.stat).kind == .file do throw (.userError s!"{file}: not a regular file")
+    let mut r : CensusReader := {}
+    let mut bytes := 0
+    while true do
+      if ← over then throw overError
+      let b ← f.readSome chunkBytes
+      if b.isEmpty then break
+      bytes := bytes + b.size
+      if bytes > max then return none
+      r := r.feed b
+    return some (r.finish, bytes)
 
 /-- The reason why the export with census `c` does not cover the constants `judged` (the safe
 constants of the file itself). The export is not complete, or it cannot be read, or it has no record
@@ -549,14 +683,16 @@ private def withCheckDir {α : Type} (act : System.FilePath → IO α) : IO α :
     (stem := s!"{checkDirStem}{← IO.Process.getPID}")
   tryFinally (act dir) (try Ideil.Rt.IO.removeAll dir catch _ => pure ())
 
-/-- Runs `cmd args` with a timeout. The result is `none` on timeout, and the child is killed. Each
+/-- Runs `cmd args` with a timeout. The result is `none` on timeout, and when `over` is true. The
+child is then killed. Each
 `DYLD_` variable of this process is unset for the child (as `Ideil.Engine.SharedRuntime.loaderEnv`
 does for the worker). If not, the dynamic loader can load other libraries into the checker. -/
-def runWithTimeout (cmd : String) (args : Array String) (timeoutMs : Nat) :
-    IO (Option (UInt32 × String × String)) := do
+def runWithTimeout (cmd : String) (args : Array String) (timeoutMs : Nat)
+    (over : IO Bool := return false) : IO (Option (UInt32 × String × String)) := do
   let env := (← Ideil.Rt.IO.environ).filterMap fun (k, _) =>
     if k.startsWith "DYLD_" then some (k, none) else none
   let some o ← Ideil.Rt.IO.runUngated { cmd, args, env } (timeoutMs? := some timeoutMs)
+      (over := over)
     | return none
   return some (o.exitCode, o.stdout, o.stderr)
 
@@ -565,65 +701,82 @@ def runWithTimeout (cmd : String) (args : Array String) (timeoutMs : Nat) :
 `judged` constants. IDEiL takes no verdict from a program that is not the one that IDEiL was built
 with (`stageChecker`). The outcome is then `unavailable` with the reason. -/
 def runChecker (checker : Checker) (dir file : System.FilePath) (records judged : Nat)
-    (timeoutMs : Nat := 30000) : IO Verdict := do
+    (timeoutMs : Nat := 30000) (over : IO Bool := return false) : IO Verdict := do
   let exe := checker.name
   let path ← match ← stageChecker exe dir with
     | .ok p => pure p
     | .error why => return { outcome := .unavailable, reason := why, checker, records, judged }
   let r ← runWithTimeout path.toString #["--verified", s!"--jobs={jobs}", file.toString] timeoutMs
+    over
   let v := match r with
     | some (code, out, err) => judge records judged (some code) out err
     | none => judge records judged none "" ""
   return { v with checker }
 
+/-- Why the re-check does not run on an export of more than `max` bytes. -/
+def tooLargeReason (max : Nat) : String :=
+  s!"the file with all that it uses is more than {max / 1000000} MB, the limit of the second check"
+
 /-- The re-check of an export `file` that a different program wrote, of the constants printed in
 `names`. The proofs gate uses this function (`scripts/proofs-check.sh`). It applies the rule of the
 re-check of the editor. Before con-leche runs, the function reads the file and takes its census
 (`census`, `coverageProblemNamed?`). con-leche runs on a private copy (`runChecker`, with its folder
-made here), with the time limit `timeoutMs`. -/
+made here), with the time limit `timeoutMs`. A file of more than `exportMax` bytes is not read to
+its end, and no checker runs on it. -/
 def checkExport (file : System.FilePath) (names : Array String) (timeoutMs : Nat := 600000) :
     IO Verdict := do
   let t0 ← Ideil.Rt.IO.monoMs
   try
-    let nd ← Ideil.Rt.IO.readFile file
-    let c := census nd
+    let some (c, bytes) ← censusOf file
+      | return { outcome := .tooLarge, reason := tooLargeReason exportMax, judged := names.size }
     if let some why := coverageProblemNamed? c names then
       return { outcome := .error, reason := why, records := c.declarations, judged := names.size,
-               exportBytes := nd.utf8ByteSize }
+               exportBytes := bytes }
     let v ← withCheckDir fun dir =>
       runChecker .conLeche dir file c.declarations names.size timeoutMs
-    return { v with ms := (← Ideil.Rt.IO.monoMs) - t0, exportBytes := nd.utf8ByteSize }
+    return { v with ms := (← Ideil.Rt.IO.monoMs) - t0, exportBytes := bytes }
   catch e =>
     return { outcome := .error, reason := clip (toString e), ms := (← Ideil.Rt.IO.monoMs) - t0 }
 
 /-- Why there is nothing to check: the file declares no constant the re-check judges. -/
 def nothingToCheck : String := "the file declares no constant for the re-check to check"
 
-/-- The re-check of the export text `nd` of the constants `names` in the private folder `dir`. This
-is the middle part of `check`. `t0` is the time when the export started. -/
-private def inDir (checker : Checker) (timeoutMs : Nat) (dir : System.FilePath) (nd : String)
-    (names : Array Name) (t0 : Nat) : IO Verdict := do
+/-- The re-check of the constants `names` of `env` in the private folder `dir`. This is the middle
+part of `check`. `t0` is the time when the re-check started. -/
+private def inDir (checker : Checker) (timeoutMs : Nat) (dir : System.FilePath)
+    (env : Environment) (names : Array Name) (t0 max : Nat) (watch : Watch) : IO Verdict := do
   let file := dir / "check.ndjson"
-  Ideil.Rt.IO.writePrivate file nd
-  let c := census (← Ideil.Rt.IO.readFile file)
+  let large : Verdict :=
+    { outcome := .tooLarge, reason := tooLargeReason max, checker, judged := names.size }
+  let some written ← Ideil.Rt.IO.withFd (Ideil.Rt.IO.Fd.openPrivate file)
+      fun f => exportTo f env names max watch.over
+    | return large
+  let some (c, read) ← censusOf file max watch.over | return large
   let t1 ← Ideil.Rt.IO.monoMs
-  let v ← match coverageProblem? c names with
-    | some why => pure { outcome := .error, reason := why, checker, records := c.declarations,
-                         judged := names.size }
-    | none => runChecker checker dir file c.declarations names.size timeoutMs
-  return { v with exportBytes := nd.utf8ByteSize, exportMs := t1 - t0 }
+  let refuse (reason : String) : Verdict :=
+    { outcome := .error, reason, checker, records := c.declarations, judged := names.size }
+  let v ← if read != written then
+      pure (refuse s!"the export has {read} bytes, and {written} were written")
+    else match coverageProblem? c names with
+    | some why => pure (refuse why)
+    | none => do
+      watch.say (.checking written)
+      runChecker checker dir file c.declarations names.size (checkerTime timeoutMs written)
+        watch.over
+  return { v with exportBytes := written, exportMs := t1 - t0 }
 
 /-- Export exactly the specified roots and their dependencies. The census must find every root
-in the private copy before the checker runs. -/
-def checkRoots (checker : Checker) (env : Environment) (names : Array Name) (timeoutMs : Nat) :
-    IO Verdict := do
+in the private copy before the checker runs. The export has at most `max` bytes, and the checker
+gets more time for a large one (`checkerTime`). -/
+def checkRoots (checker : Checker) (env : Environment) (names : Array Name) (timeoutMs : Nat)
+    (watch : Watch := {}) (max : Nat := exportMax) : IO Verdict := do
   if checker == .off then return { outcome := .unavailable, checker }
   let t0 ← Ideil.Rt.IO.monoMs
   try
     if names.isEmpty then
       return { outcome := .unavailable, reason := nothingToCheck, checker }
-    let nd ← exportNdjson env names
-    let v ← withCheckDir fun dir => inDir checker timeoutMs dir nd names t0
+    watch.say .exporting
+    let v ← withCheckDir fun dir => inDir checker timeoutMs dir env names t0 max watch
     return { v with ms := (← Ideil.Rt.IO.monoMs) - t0 }
   catch e =>
     return { outcome := .error, reason := clip (toString e), checker,
@@ -632,11 +785,11 @@ def checkRoots (checker : Checker) (env : Environment) (names : Array Name) (tim
 /-- Exports the constants of the file from `env` and checks them. The function writes the export
 into a new private folder and reads it back. Before the checker runs, it confirms that the export
 covers the constants of the file itself (`census`, `coverageProblem?`). -/
-def check (checker : Checker) (env : Environment) (timeoutMs : Nat := 30000) :
-    IO Verdict := do
+def check (checker : Checker) (env : Environment) (timeoutMs : Nat := 30000)
+    (watch : Watch := {}) (max : Nat := exportMax) : IO Verdict := do
   if checker == .off then return { outcome := .unavailable, checker }
   let names := judgedConstants env
-  let v ← checkRoots checker env names timeoutMs
+  let v ← checkRoots checker env names timeoutMs watch max
   unless v.outcome == .declined && declinedForSorry v.reason do return v
   let contains (p : Expr → Bool) := names.any fun n =>
     (env.find? n).any fun ci => p ci.type || (ci.value? true).any p
@@ -668,6 +821,11 @@ def Unjudged.text (u : Unjudged) : String :=
     else s!"{u.name}, whose constant was not kept (line {u.line + 1})"
   | .unseenCmd => s!"a command with no record of what it elaborated (line {u.line + 1})"
 
+/-- The badge in the status bar while a re-check runs: what it waits for now. -/
+def Stage.label : Stage → String
+  | .exporting => "check: running: writing the declarations for con-leche"
+  | .checking bytes => s!"check: running: con-leche checks {(bytes + 999999) / 1000000} MB"
+
 /-- The badge in the status bar. It tells what the checker did:
 
 * `✓` with a count, when the checker accepted that many declarations and the file holds nothing that
@@ -688,6 +846,7 @@ def Verdict.label (v : Verdict) : String :=
   | .noAnswer => s!"check: no answer: {v.reason}"
   | .error => if v.reason.isEmpty then "check: error" else s!"check: error: {v.reason}"
   | .timeout => "check: timeout"
+  | .tooLarge => s!"check: too large: {v.reason}"
   | .unavailable => if v.checker == .off then "check: off" else s!"check: n/a ({v.reason})"
 
 /-- The CLI verdict line (`ideil-engine --check`). -/
@@ -701,20 +860,21 @@ def Verdict.line (v : Verdict) : String :=
     | .noAnswer => s!"{v.checker.name}: no answer: {v.reason}"
     | .error => s!"{v.checker.name}: error: {v.reason}"
     | .timeout => s!"{v.checker.name}: timeout"
+    | .tooLarge => s!"{v.checker.name}: not run: {v.reason}"
     | .unavailable => s!"{v.checker.name}: unavailable: {v.reason}"
   let notJudged := if v.unjudged.isEmpty then ""
     else s!"; not judged: {", ".intercalate (v.unjudged.map (·.text)).toList}"
   s!"{base} ({v.ms} ms, {v.records} records, {v.judged} judged, export {v.exportBytes} bytes in \
     {v.exportMs} ms){notJudged}"
 
-/-- Exit code for the CLI: 0 accepted, 1 rejected, 2 declined, 3 no answer, an error or no
-checker, 4 a timeout. -/
+/-- Exit code for the CLI: 0 accepted, 1 rejected, 2 declined, 3 no answer, an error, an
+export over the limit or no checker, 4 a timeout. -/
 def Verdict.exitCode (v : Verdict) : UInt32 :=
   match v.outcome with
   | .accepted => 0
   | .rejected => 1
   | .declined => 2
   | .timeout => 4
-  | .noAnswer | .error | .unavailable => 3
+  | .noAnswer | .error | .tooLarge | .unavailable => 3
 
 end Ideil.Kernel.Verify

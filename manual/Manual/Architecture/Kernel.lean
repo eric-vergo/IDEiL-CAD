@@ -51,13 +51,18 @@ private folder (mode 0700), and does these steps:
    constants and the `partial` definitions ({name}`Ideil.Kernel.Verify.notJudged`), which no safe
    declaration can use.
 2. It exports them, with all that they depend on, as NDJSON with the exporter of the toolchain.
-3. It reads the file back and takes its census ({name}`Ideil.Kernel.Verify.census`). It continues
+   The exporter writes to a private file while it works
+   ({name}`Ideil.Kernel.Verify.exportTo`). IDEiL never holds the text of the export. It gives up at
+   1 GiB ({name}`Ideil.Kernel.Verify.exportMax`): then no checker runs, and the check item says so.
+3. It reads the file back in pieces and takes its census
+   ({name}`Ideil.Kernel.Verify.censusOf`). It continues
    only when the export holds a record of each judged constant and ends in a complete last line
    ({name}`Ideil.Kernel.Verify.coverageProblem?`). The reason is that con-leche accepts an empty
    export, and an export cut at a line boundary, with exit status 0 and a smaller count. Thus the
    count alone proves nothing.
 4. It stages the checker program (below). It runs `con-leche --verified --jobs=N` on the export,
-   with `N` from {name}`Ideil.Kernel.Verify.jobsFor`.
+   with `N` from {name}`Ideil.Kernel.Verify.jobsFor`. The time limit is 30 seconds, and more for
+   a large export ({name}`Ideil.Kernel.Verify.checkerTime`).
 5. It judges the run ({name}`Ideil.Kernel.Verify.judge`), by the exit status first and the wording
    second.
 
