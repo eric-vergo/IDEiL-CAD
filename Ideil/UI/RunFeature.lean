@@ -111,8 +111,8 @@ def selectFeatureRow (s : State) (src : System.FilePath) (decl : String) : State
   let s := go s
   if s.isSplit then (go s.swapped).swapped else s
 
-/-- `s` after the first feature of the document `src`: the row before it is closed where the document
-is shown as rows. It was open as the only row, for a first command to be written there
+/-- `s` after the first feature of the document `src`: the row before it is closed where the
+document is shown as rows. It was open as the only row, for a first command to be written there
 (`State.treeFollow`). -/
 private def closeOnlyRow (s : State) (src : System.FilePath) : State :=
   let go (t : State) : State := if t.asRows && t.cur.doc.path == src then t.closeRow 0 else t
