@@ -81,7 +81,7 @@ private def ofCall (o : Op) (c : Call) : Except String Reading := do
 private def bodiesIn (c : Call) : Array String :=
   (c.args.findSome? fun a =>
     if a.kind == .solid then none else
-    (Cad.textsOf? a.text).orElse fun _ => Cad.textsOf? s!"[{Cad.bare a.text}]").getD #[]
+    (Cad.Op.textsOf? a.text).orElse fun _ => Cad.Op.textsOf? s!"[{Cad.bare a.text}]").getD #[]
 
 /-- The feature `f` of `fs` as an operation of the table with its values, or why it has no form. The
 sentence follows the name of the feature. -/

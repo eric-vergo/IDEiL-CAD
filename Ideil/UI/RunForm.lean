@@ -406,10 +406,12 @@ private def formPress (s : State) (F : PxForm.Frame) (t : PxForm.Target) (x : Na
     match f.kindAt? i with
     | some (.pick _ _ _ offers) =>
       -- (one that is there already stays, and the clicks in the picture go to this field)
-      let some p := offers[k]? | set f
-      let there := (f.picksAt i).any fun q => q.kind == p.kind && q.label == p.label
-      if there && (f.pickField? i).any (·.2.2 == some 1) then set f else
-      set ({ f with live := some i }.pick p)
+      match offers[k]? with
+      | none => set f
+      | some p =>
+        let there := (f.picksAt i).any fun q => q.kind == p.kind && q.label == p.label
+        if there && (f.pickField? i).any (·.2.2 == some 1) then set f else
+        set (Form.pick { f with live := some i } p)
     | _ => set f
   | .close | .cancel => let (f, act) := f.press .cancel; s.formAct f act
   | .apply => let (f, act) := f.press .apply; s.formAct f act
@@ -578,19 +580,20 @@ private def axisWanted? (s : State) (f : Form) : Option (Lean.Name × Array Form
 /-- A field for an axis that is clicked has the sketch of its form in the picture, so that a line of
 it can be picked. With an axis picked, or the keys elsewhere, the part comes back. -/
 private def axisPeek (s : State) : State :=
-  let want? := s.form?.bind s.axisWanted?
+  let want? := do
+    let f ← s.form?
+    return (f.src, ← s.axisWanted? f)
   match s.axisPeek?, want? with
   | none, none => s
-  | none, some (decl, was) =>
-    let some f := s.form? | s
-    let back := (s.formPane? f.src).bind (·.parts.upTo?)
-    if (s.formPane? f.src).any (·.pick == some decl) then s else
-    { s.cadShowPart f.src (some decl) with
-      axisPeek? := some { src := f.src, back, was := was.map (·.label) } }
+  | none, some (src, decl, was) =>
+    let back := (s.formPane? src).bind (·.parts.upTo?)
+    if (s.formPane? src).any (·.pick == some decl) then s else
+    { s.cadShowPart src (some decl) with
+      axisPeek? := some { src, back, was := was.map (·.label) } }
   | some k, none =>
     let s := { s with axisPeek? := none }
     if k.over then s else s.cadShowPart k.src k.back
-  | some k, some (_, now) =>
+  | some k, some (_, _, now) =>
     if k.over || now.map (·.label) == k.was then s else
     { s.cadShowPart k.src k.back with axisPeek? := some { k with over := true } }
 

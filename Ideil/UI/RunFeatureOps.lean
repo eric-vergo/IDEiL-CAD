@@ -272,7 +272,7 @@ def openOperation (s : State) (id : String) : State × Array Cmd :=
     let sketches := id == "split" || o.fields.any (·.kind == .sketch) || id == "sketch"
     if sketches && !s.knowsSketches src fs then s.importSketches src fs id else
     -- (the sketch that is open is the one meant, and the picture shows the part again)
-    let drawn? := do
+    let drawn? : Option Nat := do
       let p ← s.cadPane? src
       if !p.picksSketch then none
       fs.features.findIdx? (some ·.decl == p.pick)

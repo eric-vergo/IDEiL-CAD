@@ -181,6 +181,28 @@ def places (check : Check) : IO Unit := do
     (match { triangleWith (fun _ _ _ => pure ()) with places := [(3, 0, 0)] }.settle with
       | .error r => r.kind == .malformed
       | .ok _ => false) ""
+  -- a rectangle, each edge at a distance from the origin: it stays where it is drawn
+  let framed (x y : Surd) := sketch do
+    let o ← point "O"
+    let a ← point "A"; let b ← point "B"; let c ← point "C"; let d ← point "D"
+    let ab ← segment "AB" a b; let bc ← segment "BC" b c
+    let cd ← segment "CD" c d; let da ← segment "DA" d a
+    fix o 0 0
+    horizontal ab; vertical bc; horizontal cd; vertical da
+    place a (-x) (-y); place b x (-y); place c x y; place d (-x) y
+    distanceTo o ab.line 15; distanceTo o bc.line 15
+    distanceTo o cd.line 15; distanceTo o da.line 15
+  settles check "a rectangle by the distances of its edges stays on its sides" (framed 14 13)
+    [("A", pt (-15) (-15)), ("B", pt 15 (-15)), ("C", pt 15 15), ("D", pt (-15) 15)]
+  settles check "and goes with its drawing to the other sides" (framed (-14) 13)
+    [("A", pt 15 (-15)), ("B", pt (-15) (-15)), ("C", pt (-15) 15), ("D", pt 15 15)]
+  check "sketch places: such a rectangle has nothing left free"
+    ((framed 14 13).sided.status.refusal?.isNone &&
+      (framed 14 13).status.refusal?.any (·.kind == .ambiguous)) ""
+  check "sketch places: without its places it is refused"
+    (match { framed 14 13 with places := [] }.settle with
+      | .error r => r.kind == .ambiguous
+      | .ok _ => false) ""
   -- every sample with a constraint taken out and places near its solution
   for (name, s) in samples do
     let .ok sol := s.solve | check s!"sketch places: {name}" false "refused"

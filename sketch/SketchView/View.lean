@@ -156,7 +156,7 @@ def frameOf (s : Sketch) : Except String (Array UInt64) := do
 
 /-- The data of the sketch `s` written by the block `block?`. -/
 def dataOf (s : Sketch) (block? : Option Block) : Except String Data := do
-  let st := s.status
+  let st := s.sided.status
   let at? := block?.bind (·.match? s)
   let span := fun (r : Span) => (r.start, r.stop)
   let statement := fun (xs : Matched → Array (Option Statement)) (i : Nat) =>

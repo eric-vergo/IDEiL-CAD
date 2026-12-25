@@ -34,11 +34,12 @@ def words (r : Cad.Tried) : Array (Option Cad.Mark × String) :=
   let has (m : Cad.Mark) : Bool := r.marks.any (·.2 == m)
   #[(none, "Preview, not written")] ++
     (if has .added then #[(some .added, "added")] else #[]) ++
-    (if has .cut then #[(some .cut, "cut away")] else #[])
+    (if has .cut then #[(some .cut, "cut away")] else #[]) ++
+    (if has .inside then #[(some .inside, "inside"), (none, "the rest is outside")] else #[])
 
 /-- The label of the preview `r` in the lower left corner of the picture. -/
 def label (s : State) (l : Layout) (r : Cad.Tried) : Array ChromeOp := Id.run do
-  let some b := RunCad.picturePt? l (RunCad.deviceRows s.cur.cad) | return #[]
+  let some b := RunCad.picturePt? l s.cur.cad | return #[]
   let th := s.theme
   let (pad, box) := (8, 10)
   let ws := words r
