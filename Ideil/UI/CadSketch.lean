@@ -142,6 +142,9 @@ structure SketchData where
   opens : Array (Array (Nat × Bool)) := #[]
   /-- Why the edges make no profile, visible-safe, when the sketch is solved and they make none. -/
   crossed : String := ""
+  /-- The choices that keep the sketch as it is drawn, when the constraints leave several positions:
+  the word of each in the source, and its points as places in `entities`. -/
+  keep : Array (String × Array Nat) := #[]
   /-- The plane in space, `z = 0` when it is not known. -/
   frame : Frame := {}
   /-- True when the plane is known. -/
@@ -155,7 +158,7 @@ instance : BEq SketchData where
     a.constraints == b.constraints && a.places == b.places &&
     a.values.data == b.values.data && a.freedom == b.freedom &&
     a.refusal == b.refusal && a.exact == b.exact && a.insert? == b.insert? &&
-    a.outlines == b.outlines && a.opens == b.opens && a.crossed == b.crossed &&
+    a.outlines == b.outlines && a.opens == b.opens && a.crossed == b.crossed && a.keep == b.keep &&
     a.frame == b.frame && a.placed == b.placed && a.plane? == b.plane?
 
 instance : Repr SketchData :=
@@ -220,6 +223,9 @@ structure SketchPane where
   above : UInt64 := 0
   /-- The same when the part behind the sketch came: another text can give another part. -/
   behind? : Option UInt64 := none
+  /-- True after a constraint or a number was written in the view, until the answer to it: the
+  choices that keep the drawing (`SketchData.keep`) are then written too. -/
+  settling : Bool := false
   /-- What the view says of the last gesture, in its own words, visible-safe. -/
   note : String := ""
   deriving Inhabited

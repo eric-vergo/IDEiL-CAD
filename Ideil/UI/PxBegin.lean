@@ -2,6 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
+import Ideil.UI.PxPlanes
 import Ideil.UI.PxRibbon
 import Ideil.UI.View
 
@@ -9,8 +10,9 @@ import Ideil.UI.View
 # The buttons in the picture of an empty part
 
 While the text beside the picture of the CAD layout shows no solid, the picture says so
-(`RunCad.beginLines`) and offers the solids of the ribbon as buttons, with the same icons, names and
-commands (`Ribbon.Group.solids`). A press opens the form of the solid.
+(`RunCad.beginLines`) and offers a sketch and the solids of the ribbon as buttons, with the same
+icons, names and commands (`Ribbon.Group.solids`). A press opens the form. The planes of the form of
+a sketch take the place of the buttons, and so does a sketch that is open.
 -/
 
 namespace Ideil.UI.PxBegin
@@ -25,6 +27,8 @@ the picture has a solid, is not on screen or has no room. -/
 private def room? (s : State) (l : Layout) : Option PxRect := do
   if !s.cadLayout.on || !s.cur.kind.isCad || !RunCad.drawsPixels s l then none
   if (RunCad.beginLines s.cur.cad).isEmpty then none
+  -- the planes for a new sketch need the picture
+  if (PxPlanes.form? s).isSome then none
   let r ← RunCad.picturePt? l s.cur.cad
   if r.h < 48 + 2 * gap + PxRibbon.entryH then none
   return r
@@ -37,7 +41,8 @@ they do not fit into its width. -/
 private def group (s : State) (l : Layout) : Array (Ribbon.Button × PxRect) := Id.run do
   let some r := room? s l | return #[]
   let m := s.uiMetrics
-  let bs : Array Ribbon.Button := (Ribbon.Group.solids.commands.filter (!·.hidden)).map fun c =>
+  let cs := #[.cadOperation "sketch"] ++ Ribbon.Group.solids.commands
+  let bs : Array Ribbon.Button := (cs.filter (!·.hidden)).map fun c =>
     { command := c, needs? := Ribbon.needs? s c }
   let ws := bs.map fun b => PxRibbon.widthOf m (RingSets.face b.command).2
   let all := ws.foldl (· + ·) 0

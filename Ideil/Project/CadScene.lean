@@ -83,6 +83,12 @@ def pointsOf : CadEntityKind → Nat
 /-- True if every number of `values`, binary64 words, is finite. -/
 def finiteValues (values : Array UInt64) : Bool := values.all fun b => (Float.ofBits b).isFinite
 
+/-- The words of the choices between two points. -/
+def sideWords : List String := ["east", "west", "north", "south"]
+
+/-- The words of the choices about a point and the line through two others. -/
+def turnWords : List String := ["left", "right", "ahead", "behind"]
+
 /-- The sketch `d` with each range kept only when it is one of `text`, or why it is refused: a list
 is too long, a text is too large, a place is outside its list, or the numbers are not finite or not
 as many as the entities need. -/
@@ -101,6 +107,11 @@ def checkSketch (text : String) (d : CadSketchData) : Except String CadSketchDat
       throw "an entity names a point that is not there"
   if d.constraints.any fun c => c.entities.size > n || c.entities.any (· ≥ n) then
     throw "a constraint names an entity that is not there"
+  if d.keep.size > maxSketchParts then throw "the sketch has too many parts"
+  unless d.keep.all fun (w, ps) => (if sideWords.contains w then ps.size == 2 else
+      turnWords.contains w && ps.size == 3) &&
+      ps.all fun i => d.entities[i]?.any (·.kind == .point) do
+    throw "a choice of the sketch is not one that IDEiL knows"
   unless d.places.all fun p => d.entities[p.point]?.any (·.kind == .point) do
     throw "a place names a point that is not there"
   if d.values.size != d.entities.foldl (fun k e => k + valuesOf e.kind) 0 then

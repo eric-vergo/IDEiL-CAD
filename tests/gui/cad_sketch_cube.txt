@@ -60,7 +60,7 @@ key Esc
 mouse click @sketch.on:a1
 expect targets ~ sketch.cadConstrainRadius
 mouse click @sketch.cadConstrainRadius
-expect overlay ~ :
+expect overlay ~ a number as Lean
 type 10
 key Enter
 expect 60000 cad ~ stale=false
@@ -68,7 +68,7 @@ key Esc
 mouse click @sketch.on:s1
 expect targets ~ sketch.cadConstrainDistance
 mouse click @sketch.cadConstrainDistance
-expect overlay ~ :
+expect overlay ~ a number as Lean
 type 12
 key Enter
 expect 60000 cad ~ stale=false
@@ -76,17 +76,17 @@ key Esc
 mouse click @sketch.on:s2
 expect targets ~ sketch.cadConstrainDistance
 mouse click @sketch.cadConstrainDistance
-expect overlay ~ :
+expect overlay ~ a number as Lean
 type 12
 key Enter
 expect 60000 cad ~ stale=false
 key Esc
-mouse click @sketch.at:p2
-mouse click @sketch.at:p3 +shift
-expect targets ~ sketch.cadConstrainDistance
-mouse click @sketch.cadConstrainDistance
-expect overlay ~ :
-type 16
+mouse click @sketch.at:O
+mouse click @sketch.on:s1 +shift
+expect targets ~ sketch.cadConstrainDistanceTo
+mouse click @sketch.cadConstrainDistanceTo
+expect overlay ~ a number as Lean
+type 6
 key Enter
 expect 60000 cad ~ stale=false
 key Esc
@@ -197,7 +197,7 @@ mouse click @ribbon.cadSketch
 expect 60000 targets ~ form.ok
 wait 400
 shot cad_sketch_cube_face_form.png
-mouse click @tile:editor2 by 0 -100
+mouse click @tile:editor by 0 -100
 wait 400
 shot cad_sketch_cube_face_picked.png
 mouse click @form.ok
@@ -211,11 +211,33 @@ mouse click @sketch.origin by 60 -60
 mouse click @sketch.origin by 100 -60
 expect 60000 cad ~ stale=false
 key Esc
+# an edge of the block, as a line to hold on to
+mouse click @sketch.cadSketchTake
+mouse click @sketch.origin by 60 0
+expect 60000 targets ~ sketch.on:e1
+expect 60000 cad ~ stale=false
+key Esc
+# the centre of the circle, 3 from that edge
+expect targets ~ sketch.at:p22
+mouse click @sketch.at:p22
+mouse click @sketch.on:e1 +shift
+expect targets ~ sketch.cadConstrainDistanceTo
+mouse click @sketch.cadConstrainDistanceTo
+expect overlay ~ a number as Lean
+type 3
+key Enter
+expect 60000 cad ~ stale=false
+expect 60000 cadtext ~ 1 degree of freedom left
+key Esc
 wait 1500
 shot cad_sketch_cube_on_face.png
 mouse click @sketch.cadSketchFinish
 # the block grows, and the sketch goes with its face
+expect 60000 cadrows ~ free: 1 degree
+wait 1000
 mouse click @row:base 2
+wait 500
+shot cad_sketch_cube_grow.png
 expect 60000 targets ~ form.field:z
 mouse click @form.field:z
 key C-a
@@ -232,6 +254,21 @@ shot cad_sketch_cube_face_grown.png
 mouse click @ribbon.cadIso
 wait 800
 shot cad_sketch_cube_face_grown_iso.png
+# another plane for the same sketch: 5 above the face
+mouse click @sketch.cadSketchPlane
+expect 60000 targets ~ form.field:offset
+mouse click @form.field:offset
+key C-a
+type 5
+wait 400
+shot cad_sketch_cube_change_plane.png
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 60000 targets ~ sketch.origin
+expect 60000 cad ~ stale=false
+expect cadtext !~ refused
+wait 1500
+shot cad_sketch_cube_plane_changed.png
 key C-s
 wait 500
 quit

@@ -150,6 +150,8 @@ structure RawSketch where
   opens : Array (Array (Nat × Bool))
   /-- Why there is no profile. -/
   crossed : String
+  /-- The choices that keep the drawing. -/
+  keep : Array (String × Array Nat)
   /-- The frame of the plane. -/
   frame? : Option (Array UInt64)
   /-- The offsets of the plane. -/
@@ -198,7 +200,8 @@ def sketchOf (version : Nat) (decl : Name) (lf json : String) : Except String Ca
   return { version, decl, entities, constraints, places, values := raw.values
            freedom := raw.freedom, refusal := raw.refusal
            exact := raw.exact, insert? := raw.insert?, outlines := raw.outlines
-           opens := raw.opens, crossed := raw.crossed, frame := raw.frame?.getD #[]
+           opens := raw.opens, crossed := raw.crossed, keep := raw.keep
+           frame := raw.frame?.getD #[]
            plane? := range raw.plane? }
 
 /-- The type of `SketchView.View.defined`: `Environment → Options → Array (Option Elab.InfoTree) →

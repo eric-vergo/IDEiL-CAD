@@ -237,21 +237,28 @@ def newLines (lines : Array String) (line col : Nat) (texts : Array String) :
 def wordsOf (lines : Array String) : List String :=
   lines.toList.flatMap codeWords
 
+/-- The field that the entity `e` is of the value of `edgeOf` or `circleOf`, which adds it. -/
+def SketchEntity.takenField (e : SketchEntity) : String :=
+  match e.kind with
+  | .point => (e.name.splitOn ".").getLastD ""
+  | .circle => "round"
+  | _ => "line"
+
 /-- The variable of the entity `i`, with the change that names it when its statement is
 `let _ ← …`. -/
 private def nameOf (d : SketchData) (lines : Array String) (words : List String) (i : Nat) :
     Except String (String × Gesture) := do
   let some e := d.entities[i]? | throw "The sketch has no such entity"
   unless e.var.isEmpty do return (e.var, #[])
-  if e.taken then throw s!"The statement that takes {e.name.quote} from the part gives it no name"
   let nameless := s!"The {e.kind.word.toLower} {e.name.quote} has no variable in the source, so no \
     statement can name it"
   let some ((l, c), _) := e.range? | throw nameless
   let rest := (((lines.getD l "").toList.drop c).dropWhile (· == ' '))
   unless rest.take 5 == "let _".toList && !(rest[5]?.any continuesName) do throw nameless
   let at_ := c + (((lines.getD l "").toList.drop c).takeWhile (· == ' ')).length + 4
-  let v := fresh words e.kind.base
-  return (v, #[change ((l, at_), (l, at_ + 1)) v])
+  let v := fresh words (if e.taken then "e" else e.kind.base)
+  let own := if e.taken then s!"{v}.{e.takenField}" else v
+  return (own, #[change ((l, at_), (l, at_ + 1)) v])
 
 /-- The variables of `is`, each different entity named once. -/
 def namesOf (d : SketchData) (lines : Array String) (is : Array Nat) :
@@ -261,9 +268,15 @@ def namesOf (d : SketchData) (lines : Array String) (is : Array Nat) :
   let mut edits : Gesture := #[]
   for i in is do
     if known.any (·.1 == i) then continue
+    -- the ends and the line of an edge of the part come from one statement, which has one name
+    if let some e := d.entities[i]?.filter fun e => e.taken && e.var.isEmpty then
+      if let some (_, v) := known.find? fun (j, _) =>
+          d.entities[j]?.any fun o => o.taken && o.range? == e.range? then
+        known := known.push (i, s!"{(v.splitOn ".").headD ""}.{e.takenField}")
+        continue
     let (v, e) ← nameOf d lines words i
     known := known.push (i, v)
-    words := v :: words
+    words := (v.splitOn ".").headD "" :: words
     edits := edits ++ e
   return (is.map fun i => ((known.find? (·.1 == i)).map (·.2)).getD "", edits, words)
 
@@ -439,6 +452,17 @@ def SketchData.constraining (d : SketchData) (lines : Array String) (k : Constra
     else pure ""
   let line := s!"{k.head} {" ".intercalate names.toList}{numbers}"
   return edits ++ newLines lines lastLine col #[line]
+
+/-- The choices that keep the sketch as it is drawn, as statements after the others. -/
+def SketchData.keeping (d : SketchData) (lines : Array String) : Except String Gesture := do
+  if let some why := d.locked? then throw why
+  let some (_, lastLine, col) := d.insert? | throw "The sketch cannot be changed"
+  let points := d.keep.foldl (init := #[]) fun acc (_, ps) =>
+    ps.foldl (init := acc) fun acc i => if acc.contains i then acc else acc.push i
+  let (names, edits, _) ← namesOf d lines points
+  let word (i : Nat) : String := names.getD ((points.idxOf? i).getD points.size) "_"
+  return edits ++ newLines lines lastLine col (d.keep.map fun (w, ps) =>
+    s!"{w} {" ".intercalate (ps.map word).toList}")
 
 /-- The number of the constraint `c` changed to `number`. -/
 def SketchData.dimensioned (d : SketchData) (c : Nat) (number : String) :

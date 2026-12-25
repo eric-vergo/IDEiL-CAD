@@ -214,7 +214,8 @@ private def treeFacts (s : State) : State := Id.run do
       | some (src, v, x, why) =>
         if src == d.doc.path && v == p.version && x == d' then #[why] else #[]
       | none => #[]) ++
-    (if p.parts.upTo?.any (·.toString == d') then #["The picture shows the part up to here."]
+    (if p.parts.upTo?.any (·.toString == d') && !p.picksSketch then
+        #["The picture shows the part up to here."]
       else #[])
   let s := s.setRowFacts d.doc.path (facts fs (p.parts.stateOf p.version) gen said)
   let tree := { s.cadLayout.tree with facts? := now }

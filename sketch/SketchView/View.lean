@@ -3,6 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import SketchView.Command
+import SketchView.Keep
 import Lean.Util.CollectAxioms
 
 /-!
@@ -110,6 +111,9 @@ structure Data where
   opens : Array (Array (Nat × Bool))
   /-- Why the edges make no profile, when they do not and the sketch has a solution; else empty. -/
   crossed : String
+  /-- The choices that keep the sketch as it is drawn, when the constraints leave several positions
+  (`SketchView.keep`): the word of each and its points, by their places. -/
+  keep : Array (String × Array Nat)
   /-- The frame of the plane: the origin, the two directions and the normal, three binary64 words
   each; none when the plane is not found. -/
   frame? : Option (Array UInt64)
@@ -187,6 +191,13 @@ def dataOf (s : Sketch) (block? : Option Block) : Except String Data := do
   let refusal := if !broken.isEmpty then unmetText s broken else
     (st.refusal?.map (·.message)).getD ""
   let (outlines, opens, crossed) := chainsOf s
+  let offsets := (Numeric.layout s).offsets
+  let place (i : Nat) : Option (Float × Float) := do
+    let k ← offsets[i]?
+    return (← drawing.values[k]?, ← drawing.values[k + 1]?)
+  let reach := drawing.values.foldl (fun m x => max m x.abs) 0
+  let several := drawing.usable && st.refusal?.any (·.kind == .ambiguous)
+  let kept := if several then keep s place (1e-4 * reach) else []
   let frame := frameOf s
   let refusal := match frame with
     | .error why => s!"the plane of the sketch is not found: {why}"
@@ -194,7 +205,8 @@ def dataOf (s : Sketch) (block? : Option Block) : Except String Data := do
   return { entities, constraints, places, values := drawing.values.map Float.toBits,
            freedom := st.freedom, refusal, exact := drawing.exact,
            insert? := if at?.isSome then block?.bind (·.insert?) else none,
-           outlines, opens, crossed, frame? := frame.toOption
+           outlines, opens, crossed, keep := (kept.map choiceWords).toArray
+           frame? := frame.toOption
            plane? := (block?.bind (·.plane?)).map span }
 
 /-- The record of the definition `decl`, or why it is not evaluated. -/

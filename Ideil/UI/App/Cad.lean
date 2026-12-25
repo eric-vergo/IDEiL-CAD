@@ -138,6 +138,7 @@ def sketchOf (d : Ideil.Engine.Protocol.CadSketchData) : Cad.SketchData :=
     refusal := Ideil.Term.Screen.safeText d.refusal, insert? := d.insert?,
     values := ⟨d.values.map Float.ofBits⟩, outlines := d.outlines,
     opens := d.opens, crossed := Ideil.Term.Screen.safeText d.crossed,
+    keep := d.keep,
     plane? := d.plane?.map rangeOf,
     frame := (Cad.Frame.ofBits? d.frame).getD {}, placed := (Cad.Frame.ofBits? d.frame).isSome,
     entities := d.entities.map fun e =>

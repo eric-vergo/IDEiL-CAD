@@ -409,6 +409,7 @@ private def table (check : Check) (s0 : State) : IO Unit := do
     -- fill what the defaults leave open: the features
     let f := s.form?.getD default
     let vs := (f.values.zip f.spec.fields).mapIdx fun i ((id, v), d) => match d.kind with
+      | .pick .plane .. => (id, .picks #[{ Form.named .plane "XZ" with decl := "" }])
       | .pick .. => (id, Form.Value.picks #[Form.named .feature s!"part{i}"])
       | _ => (id, v)
     let made := o.make (Form.opValues vs)

@@ -238,8 +238,8 @@ def targets (s : State) (l : Layout) : Array (String × PxRect) := Id.run do
   let some d := p.sketch.data? | return #[]
   let some r := RunCad.picturePt? l p | return #[]
   let some g := RunCad.geom? l p | return #[]
-  let mut out := (SketchBar.places r (SketchBar.buttons d p.sketch)).map fun (x, b) =>
-    (s!"sketch.{b.command.key}", (⟨x, r.y + Cad.barTop, SketchBar.size, SketchBar.size⟩ : PxRect))
+  let mut out := (SketchBar.places r (SketchBar.buttons d p.sketch)).map fun (x, y, b) =>
+    (s!"sketch.{b.command.key}", (⟨x, y, SketchBar.size, SketchBar.size⟩ : PxRect))
   let named := (Array.range d.entities.size).filterMap fun i => do
     let e := d.entities[i]!
     guard !e.name.isEmpty

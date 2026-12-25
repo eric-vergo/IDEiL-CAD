@@ -97,7 +97,8 @@ entities or 4096 constraints or choices.
 ## The planner
 
 The planner is greedy over loci. A point is placed when two loci through it are known: a line (a
-placed point and a known direction), a line at a distance from a known line, a circle (a placed
+placed point and a known direction), a line at a distance from a known line or, for an end of a line
+of known direction, from a placed point, a circle (a placed
 centre and a known radius or distance), or a Thales circle (two placed points seen at a right
 angle). Directions are found by a fixpoint over horizontal, vertical, parallel, perpendicular and
 angle constraints, keyed symbolically (`DirKey`: a base and an angle in degrees), so two loci
@@ -285,7 +286,9 @@ Each command leaves a record in the environment, as `#cad` does. IDEiL's CAD wor
 `sketch.evaluate` to false, so the command only records, and evaluates a sketch when a view asks
 (`Ideil.Engine.SketchAnswer`), through `SketchView.View`: `sketches` lists the records, `data` gives one
 sketch with its states, its numbers, its plane, its outlines, its open chains and the ranges of its
-statements as JSON, `defined` gives the same for a definition of type `Sketch` that no command shows,
+statements as JSON, with the choices that keep the drawing where the constraints leave several
+positions (`SketchView.keep`): the view writes them after a dimension typed in it, and never after
+text that the user wrote. `defined` gives the same for a definition of type `Sketch` that no command shows,
 `state` says in a word whether it is fully defined, free or in conflict, and `drag` gives the
 function of a move. The numbers of `data` are the exact solution's when there is one
 (`Numeric.drawing`), and else a fit, which the answer marks as not exact. The view fills the places in

@@ -246,7 +246,7 @@ how to begin a part. The first solids stand as buttons between the two lines
 (`Ideil.UI.PxBegin`). Empty in every other case. -/
 def beginLines (p : Cad.Pane) : Array String :=
   if p.restricted.isSome || p.srcGone || p.dueAt.isSome || p.listed != some p.version ||
-      !p.solids.isEmpty then #[] else
+      !p.solids.isEmpty || p.picksSketch then #[] else
   #["This part has no solid yet. Begin with one of these:",
     "The ribbon has them too, and Lean Text shows the file."]
 

@@ -65,25 +65,25 @@ mouse release @tile:editor2 by 0 0
 expect kind = cad
 expect 60000 cad ~ stale=false
 key Esc
-mouse press @tile:editor by 0 134
-mouse release @tile:editor by 0 134
-mouse press @tile:editor by 78 -36 left +shift
-mouse release @tile:editor by 78 -36 left +shift
+mouse press @sketch.on:AB
+mouse release @sketch.on:AB
+mouse press @sketch.on:BC left +shift
+mouse release @sketch.on:BC left +shift
 expect cadtext ~ Constraints that fit: Angle, Parallel, Perpendicular, Equal Length
-move @tile:editor by 134 -277
+move @sketch.cadConstrainEqualLength
 expect chrome ~ Equal Length
 wait 200
 shot cad_sketch_row.png
 # the ring of the right button over the selection has the same constraints
-mouse press @tile:editor by 0 134 right
+mouse press @sketch.on:AB right
 wait 500
 shot cad_sketch_ring.png
 expect chrome ~ Constrain
 key Esc
-mouse release @tile:editor by 0 134 right
+mouse release @sketch.on:AB right
 expect kind = cad
-mouse press @tile:editor by 134 -277
-mouse release @tile:editor by 134 -277
+mouse press @sketch.cadConstrainEqualLength
+mouse release @sketch.cadConstrainEqualLength
 expect 60000 cadtext ~ 2 degrees of freedom left
 # Esc once too often: the view stays
 key Esc

@@ -96,6 +96,31 @@ def cut : Sketch := sketch do
   east c o
   fix d 10 (-30)
 
+/-- A line, an arc about the origin and a line on, by dimensions alone: the line stands 6 under the
+centre of the arc. -/
+def turning : Sketch := sketch do
+  let o ← point "O"
+  let a ← point "A"
+  let b ← point "B"
+  let c ← point "C"
+  let d ← point "D"
+  let l ← segment "left" a b
+  let k ← arc "bend" o c b
+  let r ← segment "right" c d
+  fix o 0 0
+  horizontal l
+  horizontal r
+  radius k 10
+  distance a b 12
+  distance c d 12
+  distanceTo o l 6
+  onLine c l
+  south b o
+  west b o
+  west a b
+  east c o
+  east d c
+
 /-- A circle of radius 2 that touches nothing and whose place is written, not fixed. -/
 def loose : Sketch := sketch do
   let c ← point "C"
@@ -406,7 +431,7 @@ def boss (h : Surd) : Sketch := sketch (plane := .face (rise h) (.face "rise.top
   distanceTo c e.line 5
   let up ← line "up" k.centre c
   vertical up
-  place c 30 5
+  north c e.start
 
 /-- The checks of sketches on a face. -/
 def onParts (check : Check) : IO Unit := do
@@ -438,6 +463,11 @@ def onParts (check : Check) : IO Unit := do
 /-- Runs the checks of this module, reporting each through `check`. -/
 def run (check : Check) : IO Unit := do
   onParts check
+  check "sketch feature: a line at a distance from the centre of an arc is constructed"
+    (match turning.solve with
+      | .ok sol => sol.values.point? 1 == some (-20, -6) && sol.values.point? 4 == some (20, -6)
+      | .error _ => false)
+    (match turning.solve with | .ok _ => "" | .error r => r.message)
   let (bad, asked) := wrong
   check "sketch feature: inside or outside, without roots, as in polygons"
     (bad == 0 && asked > 9000) s!"{bad} wrong of {asked}"

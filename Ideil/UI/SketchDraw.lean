@@ -175,8 +175,8 @@ def SketchData.marking (d : SketchData) (lines : Array String) (picked : Array N
 ends, or the circle of a `round` one. -/
 def SketchData.taking (d : SketchData) (lines : Array String) (pick : String) (round : Bool) :
     Except String Gesture := do
-  let (v, w) := ({ words := wordsOf lines } : Written).name "e"
+  let (name, w) := ({ words := wordsOf lines } : Written).name "e"
   let head := if round then "circleOf" else "edgeOf"
-  { w with entities := #[s!"let {v} ← {head} {v.quote} ({pick})"] }.gesture d lines
+  { w with entities := #[s!"let _ ← {head} {name.quote} ({pick})"] }.gesture d lines
 
 end Ideil.UI.Cad

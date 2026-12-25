@@ -333,7 +333,7 @@ def named (kind : PickKind) (name : String) : Picked :=
 /-- Where a thing of the kind is picked. -/
 def PickKind.where_ : PickKind → String
   | .edges | .faces => "in the picture"
-  | .plane => "in the picture: a flat face"
+  | .plane => "in the picture: a base plane or a flat face"
   | .axis => "in the picture: a line of a sketch"
   | .feature | .body | .sketch => "in the list or in the picture"
 

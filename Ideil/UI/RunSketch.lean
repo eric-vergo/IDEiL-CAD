@@ -27,6 +27,7 @@ gesture.
 ## Main definitions
 
 * `Ideil.UI.State.sketchLayer`, `Ideil.UI.State.sketchKey`: the layer of a CAD view.
+* `Ideil.UI.State.sketchKeep`: the choices that keep the drawing after a dimension.
 * `Ideil.UI.State.sketchFollow`: the numbers of an answered move, written into the source.
 * `Ideil.UI.RunSketch.handle`: the commands.
 
@@ -184,6 +185,19 @@ def sketchDragBack (s : State) (src : System.FilePath) : State × Array Cmd :=
       let p := { p with sketch := { p.sketch with data?, note := "" } }
       if h.wrote then { p with dueAt := some s.nowMs, dueGen := gen? } else p
     (s.modifyCad src back, c.push .redraw)
+
+/-- An update of the view of `src` after the answer to a constraint that was written in it: where
+the constraints leave several positions, the choices that keep the drawing are written too. -/
+def sketchKeep (s : State) (src : System.FilePath) : State × Array Cmd := Id.run do
+  let some p := s.paneOf? src | return (s, #[])
+  let some d := p.sketch.data? | return (s, #[])
+  if !p.sketch.settling || d.version != p.version || (s.sketchFresh? src).toOption.isNone then
+    return (s, #[])
+  let s := s.modifyCad src fun p => { p with sketch := { p.sketch with settling := false } }
+  if d.keep.isEmpty then return (s, #[])
+  s.gesture src fun d lines => return (← d.keeping lines,
+    s!"{d.keep.size} {if d.keep.size == 1 then "statement says" else "statements say"} which of \
+      the possible positions is meant: the one drawn")
 
 /-- An update of the view of `src` after an answer about its sketch: the numbers of the last move go
 into the source, and a drag whose button is up ends with the answer to its last move. -/
@@ -519,7 +533,8 @@ def sketchConstrain (s : State) (src : System.FilePath) (k : Cad.ConstraintKind)
   let digits := Cad.digitsFor (2 * p.camera.half / 400)
   let picked := p.sketch.picked
   let write (number : String) : State × Array Cmd :=
-    s.gesture src fun d lines => return (← d.constraining lines k picked number digits, "")
+    s.gesture src (fun d lines => return (← d.constraining lines k picked number digits, ""))
+      ({ · with settling := true })
   if !k.asks then write "" else
   match accepted with
   | some number => write number
@@ -546,7 +561,8 @@ def sketchDimension (s : State) (src : System.FilePath) : State × Array Cmd :=
       s.noteCad src "Select the entities of a constraint with a number, or its row in the list"
     | some k =>
       match accepted with
-      | some number => s.gesture src fun d _ => return (← d.dimensioned k number, "")
+      | some number => s.gesture src (fun d _ => return (← d.dimensioned k number, ""))
+          ({ · with settling := true })
       | none =>
         let now := ((d.constraints[k]?).bind (·.number? lines)).getD ""
         s.askNumber s!"New number of: {(d.constraints[k]!).text}" now "[Change]" .cadSketchDimension
@@ -612,7 +628,10 @@ def sketchFinish (s : State) (src : System.FilePath) : State × Array Cmd :=
       { p with pick := (p.solids.find? (!·.sketch)).map (·.decl) }
     match q.before? with
     | some camera => { p with camera, fitted := true }
-    | none => { p with fitted := false }
+    | none =>
+      -- (nothing was seen before the sketch: what comes next is seen from a corner)
+      if p.picksSketch then { p with fitted := false } else
+      { p with camera := p.camera.standard .iso, fitted := false }
   (s, c.push .redraw)
 
 end State

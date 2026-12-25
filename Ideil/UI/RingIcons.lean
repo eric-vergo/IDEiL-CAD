@@ -95,7 +95,7 @@ def table : Array (String × Icon) := #[
     "M4.5 2.5H14.5L11.5 13.5H1.5ZM5.5 10.5C6 7 8 5.5 10.5 5.5" }),
   ("sketch-plane", { fills := #[("M4.5 2.5H14.5L11.5 13.5H1.5Z", 35)], lines :=
     "M4.5 2.5H14.5L11.5 13.5H1.5ZM8 8V1.5M6.5 3L8 1.5L9.5 3" }),
-  ("sketch-arc3", {
+  ("sketch-arc-points", {
     fills := #[(dot "2.5" "12.5" ++ dot "13.5" "12.5" ++ dot "8" "4", 100)],
     lines := "M2.5 12.5A6.2 6.2 0 1 1 13.5 12.5" }),
   ("sketch-construction", { dashes := "M2.5 13.5L13.5 2.5" }),

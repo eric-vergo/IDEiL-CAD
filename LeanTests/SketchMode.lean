@@ -142,8 +142,8 @@ def bar : T (Array ((Nat × Nat) × SketchBar.Button)) := do
   let p ← pane
   let some r := RunCad.picturePt? (layout (← get).st) p | return #[]
   let some d := p.sketch.data? | return #[]
-  return (SketchBar.places r (SketchBar.buttons d p.sketch)).map fun (x, b) =>
-    ((x + SketchBar.size / 2, r.y + Cad.barTop + SketchBar.size / 2), b)
+  return (SketchBar.places r (SketchBar.buttons d p.sketch)).map fun (x, y, b) =>
+    ((x + SketchBar.size / 2, y + SketchBar.size / 2), b)
 
 /-- A click on the button of the command `c` in the row of tools. -/
 def tap (c : UI.Command) : T Unit := do
@@ -259,6 +259,26 @@ def failures (env : Environment) : IO (Array String) := do
     command .cadSketchDimension
     check "two numbers about one segment: the view asks which" ((← pane).sketch.note != "")
     command .undo
+  -- an edge taken from a part gets its name when something is said about it
+  let statement := some ((0, 2), (0, 30))
+  let edge : Cad.SketchData := { decl := `s, entities := #[
+    { kind := .point, name := "e1.start", taken := true, range? := statement },
+    { kind := .point, name := "e1.stop", taken := true, range? := statement },
+    { kind := .segment, name := "e1", taken := true, range? := statement }] }
+  unless (Cad.namesOf edge #["  let _ ← edgeOf \"e1\" pick"] #[1, 2]).toOption.any fun (vs, g, _) =>
+      vs == #["e2.stop", "e2.line"] && g.map (·.newText) == #["e2"] do
+    out.modify (·.push "the end and the line of an edge taken have one name")
+  -- a length leaves two places for a corner: the one drawn is written too, and no other
+  within env (file (triangle.map fun l =>
+      (l.replace "place b 4 0" "place b (-4) 0").replace "place c" "fix c")) do
+    click (-2) 0
+    modify fun w => { w with st := { w.st with pickAccepted? := some "5" } }
+    command (.cadConstrain .distance)
+    rest
+    check "a length keeps the corner on its side"
+      (count (← text) "distance a b 5" == 1 && count (← text) "west b a" == 1 &&
+        (← pane).sketch.data?.any (fun d => d.at? 1 |>.any fun (x, _) => (x + 5).abs < 0.001))
+    check "and the message says so" (count (← pane).sketch.note "the one drawn" == 1)
   -- the row of tools: what fits the selection, and what the buttons do
   within env (file triangle) do
     let constraints := return (← bar).filterMap fun (_, b) => match b.command with
@@ -348,18 +368,23 @@ def failures (env : Environment) : IO (Array String) := do
     key .esc
     check "Escape has given up the chain and the tool"
       ((← pane).sketch.tool == .select && (← pane).sketch.chain?.isNone)
+    let undo : T Unit := do
+      modify fun w => { w with st := (w.st.switchTab 0).1 }
+      command .undo
+      modify fun w => { w with st := (w.st.switchTab 1).1 }
     -- the first edge gives the sides of a cut, and the arc after it is drawn against it
     click (-r) (r * (-0.5))
     tap .cadSketchDelete
     check "the first edge of an open chain goes: the message says that the sides change places"
       (count (← text) "← segment" == 1 && count (← pane).sketch.note "change places" == 1)
-    command .undo
+    undo
     rest
+    check "one undo brings the first edge back" (count (← text) "← segment" == 2)
     click r (r * (-0.5))
     tap .cadSketchDelete
     check "the last one goes: nothing is said of the sides" (count (← text) "← segment" == 1 &&
       count (← pane).sketch.note "change places" == 0)
-    command .undo
+    undo
     rest
     let before ← text
     tap .cadSketchFinish
@@ -621,8 +646,8 @@ def f (k : Bool) : Sketch := sketch do
     check "a sketch from a function is shown" ((← pane).sketch.data?.any (·.entities.size == 1))
     command (.cadSketchTool (.draw .point))
     click 0.5 0.5
-    check "the row's buttons are dim, but for the one that selects"
-      (((← bar).filter (·.2.able)).size == 1)
+    check "the row's buttons are dim, but for the one that selects and the one that leaves"
+      (((← bar).filter (·.2.able)).map (·.2.command) == #[.cadSketchTool .select, .cadSketchFinish])
     check "it is not changed, and the view says why" ((← text) == before &&
       (← pane).sketch.note != "")
   out.get

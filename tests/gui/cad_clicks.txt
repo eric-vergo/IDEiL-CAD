@@ -106,7 +106,10 @@ expect cadrows ~ *hole: cut
 menu Part Suppress or Unsuppress Feature
 expect 60000 message ~ switch
 wait 600
-shot cad_clicks_refused.png
+shot cad_clicks_suppressed.png
+expect 60000 cadrows ~ suppressed
+key C-z
+expect 60000 cadrows !~ suppressed
 # eight changes, eight undos
 key C-z
 key C-z

@@ -353,6 +353,9 @@ structure CadSketchData where
   opens : Array (Array (Nat × Bool)) := #[]
   /-- Why the edges make no profile, when they do not and the sketch has a solution; else empty. -/
   crossed : String := ""
+  /-- The choices that keep the sketch as it is drawn, when the constraints leave several positions:
+  the word of each in the source, and its points as places in `entities`. -/
+  keep : Array (String × Array Nat) := #[]
   /-- The frame of the plane as binary64 words: its origin, its two directions and its normal, three
   words each. Empty when the plane is not found. -/
   frame : Array UInt64 := #[]
