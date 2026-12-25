@@ -5583,8 +5583,9 @@ file := "Configuration"
 
   The Lake configuration of the space package: its libraries (`SpaceView`, sets of Mathlib in
   `#cad`; `SpacePage` and `Holds`, the theorems of the manual's page; `SetCases`, what `#cad` says
-  of sets), and its dependencies leancad, leancad's proofs and the CAD view's package by path. No
-  package requires it.
+  of sets; `Gallery`, `GalleryCube` and `GalleryPage`, parts with their theorems and the list of
+  the manual's page), and its dependencies leancad, leancad's proofs and the CAD view's package by
+  path. No package requires it.
 
   Why not Lean: The format of Lake: a declarative configuration, which Lake reads as data and does
   not run.
@@ -5605,6 +5606,16 @@ file := "Configuration"
   The record of what the theorems of the space package say: each statement as Lean prints it, and a
   digest of each definition behind it. The gate of the package compares it with the compiled
   libraries.
+
+  Why not Lean: Data that a Lean program (`space/axioms.lean`) writes and reads.
+
+  License: Apache-2.0.
+
+: `space/gallery.txt` (data)
+
+  The record of what the theorems of the manual's page "Parts and Their Theorems" say, like
+  `space/definitions.txt`: each statement as Lean prints it, and a digest of each definition behind
+  it, so also of each part.
 
   Why not Lean: Data that a Lean program (`space/axioms.lean`) writes and reads.
 

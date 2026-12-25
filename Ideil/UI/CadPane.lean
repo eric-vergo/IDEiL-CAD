@@ -5,10 +5,11 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (O
 import Ideil.Core.CadPicks
 import Ideil.Core.CadWrite
 import Ideil.Core.CodeWords
+import Ideil.Core.SaveCheck
+import Ideil.Core.TextOrigin
 import Ideil.Lang.Lex
 import Ideil.Term.Input
 import Ideil.UI.CadBodies
-import Ideil.Core.SaveCheck
 import Ideil.UI.CadColor
 import Ideil.UI.CadFeatures
 import Ideil.UI.CadLoad
@@ -445,7 +446,7 @@ structure Pane where
   text : String := ""
   /-- The place at which the text was read (`Ideil.Core.Document.readAt`). Workspace trust asks
   about it before the CAD worker gets the text. -/
-  readAt : Option System.FilePath := none
+  readAt : Option Ideil.Core.TextOrigin := none
   /-- The document tab's identity and edit generation (`EditorDoc.uid`, `EditorDoc.editGen`) that
   `text` was taken at: a tab closed and opened again is another tab, whatever its generation. -/
   srcGen : Option (Nat × Nat) := none
@@ -690,9 +691,17 @@ def shownLoft? (p : Pane) : Option LoftData := p.loft.filter (some ·.decl == p.
 no geometry, or with `state` the state of a feature (`Parts.nextState?`). -/
 def nextFeature? (p : Pane) (state : Bool) : Option Ask := do
   if !p.wantFeatures || p.listed != some p.version then none
-  let a ← if state then (p.parts.nextState? p.version).map (Ask.state p.version)
+  let a ← if state then
+      (p.parts.nextState? p.version fun d => (p.failure? (.state p.version d)).isSome).map
+        (Ask.state p.version)
     else if (p.parts.of? p.version).isNone then some (.features p.version) else none
   if (p.failure? a).isSome then none else some a
+
+/-- True while the worker is still to say the state of the feature `decl` for the text that the view
+has read. -/
+def awaitsState (p : Pane) (decl : Lean.Name) : Bool :=
+  p.restricted.isNone && p.wantFeatures && p.listed == some p.version &&
+    p.parts.lacksState p.version decl && (p.failure? (.state p.version decl)).isNone
 
 /-- What is known of the feature `decl` now: `outOfDate` also while the text was edited since. -/
 def featureState (p : Pane) (decl : Lean.Name) : Ideil.Core.Cad.Built :=
@@ -703,7 +712,8 @@ def featureState (p : Pane) (decl : Lean.Name) : Ideil.Core.Cad.Built :=
 /-- The next request for what the view draws, or `none` when it has what it needs or a request
 failed. The order is: a change of the features of the text that the view has, the newest move of a
 dragged sketch point, the STEP file to write, the list for the view's version, the sketch picked,
-the scenes of the solid picked from coarse to settled (`Load.next?`), its links,
+the scenes of the solid picked from coarse to settled (`Load.next?`), after the first one the states
+of the features that are wanted, the links of the scene,
 the kinds that it can have when it is a loft, and then its picture along the camera's direction,
 unless the 3D pass is to draw the scene shown (`gpuWanted`). Nothing is asked in a folder that is
 not trusted. -/
@@ -739,6 +749,9 @@ def nextShown? (p : Pane) : Option Ask := do
     let a := Ask.scene p.version d s.divisions
     if open_ a then return a
   let have_ := own.map (·.divisions)
+  -- the rows say what the features are before the picture gets finer
+  if have_.isSome then
+    if let some a := p.nextFeature? false <|> p.nextFeature? true then return a
   -- after a coarse scene that failed, a finer one is not asked for
   let steps := p.load.steps.takeWhile fun n => open_ (.scene p.version d n)
   if let some n := { p.load with steps }.next? have_ then return .scene p.version d n

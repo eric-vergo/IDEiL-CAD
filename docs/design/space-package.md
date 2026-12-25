@@ -2,12 +2,14 @@
 
 A solid in the CAD view is a recipe of leancad: a block, a ball, a cut. leancad's proofs (its folder
 `proofs/`) give each recipe a set of points in Mathlib's Euclidean space `EuclideanSpace ℝ (Fin 3)`,
-and prove theorems about that set. The package `space/` uses them for two things:
+and prove theorems about that set. The package `space/` uses them for three things:
 
 - `#cad` can take a set of Mathlib and show the solid that is this set, with the theorem that says so
   (the library `SpaceView`);
 - the manual has a page, "Workspace is R^3", that lists the theorems and the open goals about the
-  space of the CAD view (the libraries `Holds` and `SpacePage`).
+  space of the CAD view (the libraries `Holds` and `SpacePage`);
+- the files of `space/Gallery/` are parts with theorems about them, to open in the app, and the manual's
+  page "Parts and Their Theorems" shows them (the libraries `Gallery` and `GalleryPage`).
 
 ## A package of its own
 
@@ -106,17 +108,19 @@ all of leancad's proofs, since any file of them can settle a goal of the page, t
 
 - a theorem of leancad's proofs says less than it did: `Holds.lean` does not build;
 - a definition behind a statement is another one: the record `space/definitions.txt` has the name and a
-  digest of each, as far as leancad's kernel and Mathlib. The functions of the kernel are in it by name
-  only, because the theorems are about whatever they compute;
+  digest of each, as far as leancad's kernel and Mathlib. The functions of the kernel and of the library of
+  sketches (`sketch/`) are in it by name only, because the theorems are about whatever they compute;
 - a theorem of `Holds` is not on the page, or a goal on the page has a theorem for it or against it;
 - a goal of leancad's proofs that nothing settles is not on the page;
 - a theorem has no mark of con-leche or con-ron for the proof that it has now (`space/marks.tsv`);
 - `#cad` says another thing of one of the sets in `space/SetCases.lean`;
-- the generated chapter `manual/Manual/SpaceTheorems.lean` is not what the libraries give.
+- a generated chapter, `manual/Manual/SpaceTheorems.lean` or `manual/Manual/GalleryTheorems.lean`, is
+  not what the libraries give.
 
 `bash scripts/space.sh selftest` checks the check, on copies in a temporary folder: a theorem with one
-more hypothesis, a theorem with a weaker conclusion, another definition of the solid of a recipe, and a
-goal that has a theorem. Each has to fail with its name.
+more hypothesis, a theorem with a weaker conclusion, another definition of the solid of a recipe, a goal
+that has a theorem, a part of the second page with another number, and a theorem of that page with a weaker
+conclusion. Each has to fail with its name.
 
 After a change that is meant: read the differences that the gate prints, then run
 `bash scripts/space.sh marks` and `bash scripts/space.sh record`.
@@ -124,6 +128,34 @@ After a change that is meant: read the differences that the gate prints, then ru
 `bash scripts/space.sh marks` exports the theorems with all that they use, Mathlib too, and has the two
 checkers of the toolchain check the export. The mark is kept beside a digest of the whole proof, so it
 does not pass to another proof.
+
+## Parts with their theorems
+
+Each file of `space/Gallery/` has parts written with `feature`, a `#cad` for each, and theorems that
+`cad_proves` links to them. A proof is one line where leancad's proofs have a test that Lean's kernel
+runs on the recipe (`Solid.isTorus`, `Solid.isConvex`). In the other files it carries a theorem about
+one step over to the feature (`LeanKernel.feature_carries_regular`, and `Gallery.features_carry` for two
+parts). `Gallery/General.lean` states the general theorems in full, as `Holds.lean` does.
+`Gallery/SketchedRing.lean` makes its part from a sketch, so the package requires `sketch/` too.
+
+`Gallery/TurningCube.lean` has neither the part nor the proof: it imports leancad's example and cites the
+theorem, whose proof needs about 14 GB of memory. It is a library of its own (`GalleryCube`), which
+`lake build` leaves out and the gate builds.
+
+A file of the app imports `CadView` and leancad without this package, but not leancad's proofs, which use
+Mathlib. So the files open as part of the folder `space/`, once its libraries are built.
+
+`space/GalleryPage/Sections.lean` has the headings of the page: for each the text, the pictures, the parts
+and, for each theorem, what it says and what it does not say, then the definitions of leancad's proofs
+that the statements use. The gate treats this page as the first one,
+with the record `space/gallery.txt` and the chapter `manual/Manual/GalleryTheorems.lean`. The recipe of
+each part is among the definitions of the record, so a changed number is found too. The gate also fails
+when a statement is about a part whose source is not under its heading, when it uses a definition of
+leancad's proofs that the page neither prints nor explains (`GalleryPage.explained`), or when the file that a picture is
+made from (`tests/gui/docs_gallery-*/`) has another source for the part.
+
+`bash scripts/space.sh marks` exports the theorems of the two pages in one file. With the cube among them
+each checker needs about 16 GB of memory.
 
 ## What is not proved
 

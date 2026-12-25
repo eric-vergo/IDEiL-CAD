@@ -245,17 +245,19 @@ not give, and why each gives none:
 2. exports them as NDJSON with the toolchain's own exporter (`LeanExport`, the code of `leanexport`):
    `dumpConstant` writes each constant together with every constant its type and value depend on, recursively,
    so the export holds the file's declarations **and their whole dependency closure**, imported constants of
-   Mathlib and of Lean's own library included, and nothing else (`exportNdjson`). `dumpConstants` runs the same
+   Mathlib and of Lean's own library included, and nothing else. `dumpConstants` runs the same
    steps as `LeanExport.dumpEnv` but starts from small hash maps;
-3. writes the export into a fresh folder of mode 0700 (`Ideil.Rt.IO.createTempDir (mode := 0o700)`), reads the
-   file back and takes its census (`census`): the declaration records it holds (`def`, `thm`, `opaque`, `axiom`,
+3. writes the export into a fresh folder of mode 0700 (`Ideil.Rt.IO.createTempDir (mode := 0o700)`) while the
+   exporter makes it, 1 MiB at a time (`exportTo`), and gives up at 1 GiB (`exportMax`, "Large exports",
+   below); reads the file back, also 1 MiB at a time, and takes its census (`censusOf`): the declaration records it holds (`def`, `thm`, `opaque`, `axiom`,
    `inductive`, `quot` lines, con-leche's unit of count), the constants they name (an inductive record names its
    types, constructors and recursors), and whether the file ends with a newline after a whole JSON line. It goes
-   on only when the export holds a record of every judged constant and is complete (`coverageProblem?`);
+   on only when as many bytes were read as written, and the export holds a record of every judged constant and
+   is complete (`coverageProblem?`);
    otherwise the verdict is an error, and no checker runs;
 4. stages the checker (below) and runs `con-leche --verified --jobs=N FILE` with every `DYLD_` variable of the
    process unset, `N` half the machine's hardware threads, at most 8 and at least 2 (`jobsFor`), killed after
-   30 s (`Config.checkTimeoutMs`);
+   30 s (`Config.checkTimeoutMs`) and one more millisecond for each 4 KiB of the export (`checkerTime`);
 5. judges the run (`judge`), by the exit code first and the wording second:
    - **0** is an acceptance only when the output has con-leche's verdict line `con-leche: accepted N
      declarations` with `N` at least the declarations IDEiL wrote, counted as con-leche counts them
@@ -280,8 +282,43 @@ not give, and why each gives none:
 `check` never throws: every outcome, an exception while exporting included, is a `Verdict` with the outcome,
 the exit code, the count accepted, the records written, the constants judged, a one-line reason and the times.
 `ideil-engine --check FILE` prints the verdict line and exits 0 accepted, 1 rejected, 2 declined, 3 no answer,
-an error or no checker, 4 a timeout (`Verdict.exitCode`); `--export FILE` prints the NDJSON; `--check-export
+an error, an export over the limit or no checker, 4 a timeout (`Verdict.exitCode`); `--export FILE` prints the NDJSON; `--check-export
 EXPORT NAMES` judges an export another program wrote by the same rule (`checkExport`; the proofs gate's, below).
+
+### Large exports
+
+A file that uses much of Mathlib has an export of hundreds of megabytes, because the export holds everything
+that the file's declarations rest on. So:
+
+- **The limit is 1 GiB** (`exportMax`). The exporter stops at the byte after it, no checker runs, and the bar
+  says `check: too large: the file with all that it uses is more than 1073 MB, the limit of the second check`.
+  That is no verdict and gives no tick.
+- **IDEiL holds 1 MiB of the text at a time**, when it writes and when it reads back. Beside that it keeps the
+  exporter's tables (which name, level and expression has which number) while it writes, and the names while
+  it reads.
+- **con-leche gets one millisecond more for each 4 KiB** (`checkerTime`): 30 s for a small file, 176 s for
+  600 MB and 292 s at the limit.
+- **The bar says what it waits for** (`Stage.label`): `check: running: writing the declarations for con-leche`,
+  then `check: running: con-leche checks 597 MB`. The engine reports the stage in its status
+  (`EngineStatus.checking?`). The supervised engine receives it as a push, like its other states.
+- **An edit ends it.** The verdict of a text that is no longer on the screen is of no use, so the export stops
+  at its next piece and con-leche is killed (`Watch.over`). The re-check runs beside the elaboration, so typing
+  does not wait for it.
+
+Measured with `ideil-engine --engine embedded --check` in `space/` (December 2026, an Apple M2 Ultra shared with
+other builds, load above 60; one run each). *Own memory* is the peak of the process without the shared, mapped
+library files (`peak memory footprint` of `/usr/bin/time -l`); it holds the import and the elaboration too, which
+take about 1.0 GB.
+
+| File | Export | Write it | Whole re-check | Own memory of the engine | con-leche |
+|---|---|---|---|---|---|
+| `Gallery/SketchedRing.lean` | 284 MB, 42,535 declarations | 15 s | 32 s | 1.2 GB | 0.8 GB |
+| `Gallery/ORing.lean` | 596 MB, 67,178 declarations | 44 s | 92 s | 1.5 GB | 1.1 GB |
+
+So the re-check adds about 0.3 GB for the first and 0.5 GB for the second to the engine, and con-leche about
+1 GB for the time that it runs. Both grow with the export. At the limit of 1 GiB that would be about 1 GB in the
+engine and 2 GB in con-leche: a calculation, no measurement. The numbers are for one file. Each open file has an
+engine of its own, so the re-checks of two files can run at the same time.
 
 ### The count
 
@@ -587,7 +624,12 @@ Where a figure below names no machine, it was not recorded.
   cut exports, the worker count, the comparison with the pin, the staged copy (in the private folder, with the
   pinned bytes; a program that is not the pinned one is not staged), and the real con-leche on hand-built
   declarations: a theorem added without any check whose proof does not prove it is rejected, well-typed ones
-  are accepted with every record counted, a file that declares nothing is not re-checked.
+  are accepted with every record counted, a file that declares nothing is not re-checked. Large exports: the
+  census of an export read in pieces of any size is that of the whole; the export written in pieces has the
+  bytes of the exporter's text; at a limit one byte below, the re-check gives `tooLarge` and runs no checker;
+  a re-check that nobody waits for stops in the export, and in con-leche, whose process ends; the stages come
+  in their order.
+- `LeanTests/EngineItemSwitch.lean`: the bar says each stage as the engine reports it, then the answer.
 - `tests/engine/run.sh`: the shipped engine gives no verdict from a checker that is not the build's (a stand-in
   of another size, a copy with one byte changed); the Comparator fixtures audited.
 - `tests/pty/test_kernel.py`: the check badge after open and after a save, `sorry`, no kernel item in the bar,

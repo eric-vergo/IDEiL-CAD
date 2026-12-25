@@ -248,8 +248,8 @@ def quickOpenRescan (s : State) (q : QuickPickState) : State × Array Cmd :=
 /-- True if a restore of a text that was read at `readAt?` would lose unsaved changes of the active
 tab: the tab holds a change (`EditorDoc.holdsChange`), and its text was read at another place, so no
 undo step leads back to it (`restoreRecovery`). -/
-def restoreLoses (s : State) (readAt? : Option System.FilePath) : Bool :=
-  s.doc.readAt != readAt? && s.cur.holdsChange
+def restoreLoses (s : State) (readAt? : Option Ideil.Core.TextOrigin) : Bool :=
+  s.doc.readAt.map (·.place) != readAt?.map (·.place) && s.cur.holdsChange
 
 /-- The text of a recovery copy as lines and line ends for the active tab (`view`: its final newline
 and its sequence, when the copy has them). -/
@@ -268,10 +268,11 @@ metadata, retain the tab's EOF convention where possible and infer the insertion
 from the copy. Never replace a failed read or a read-only buffer. The tab records the place
 `readAt?` of the text of the copy, which workspace trust asks about (`Document.readAt`). When that
 is another place, the undo history is removed: an undo would bring the text before back with the
-place of the copy. A tab with unsaved changes then keeps its text (`restoreLoses`), and the message
-says what to do first. -/
+place of the copy. When the copy has the same place and the digest of another text, the tab gets no
+digest (`TextOrigin.taken`). When the places differ, a tab with
+unsaved changes keeps its text (`restoreLoses`), and the message says what to do first. -/
 def restoreRecovery (s : State) (p : System.FilePath) (t : Option String)
-    (view : Option (Bool × Bool) := none) (readAt? : Option System.FilePath := s.doc.readAt) :
+    (view : Option (Bool × Bool) := none) (readAt? : Option Ideil.Core.TextOrigin := s.doc.readAt) :
     State × Array Cmd :=
   let name := p.fileName.getD p.toString
   if s.doc.path != p then (s, #[]) else
@@ -297,9 +298,10 @@ def restoreRecovery (s : State) (p : System.FilePath) (t : Option String)
         (s.withMessageShort s!"Not restored: {why}. The recovery copy of {name} is kept"
           s!"Not restored: the copy of {name} is kept", #[])
       | .ok (s', cs) =>
-      let here := s.doc.readAt == readAt?
-      let s' := if here then s' else s'.modifyDoc fun d =>
-        { d with undo := {}, doc := { d.doc with readAt := readAt? } }
+      let here := s.doc.readAt.map (·.place) == readAt?.map (·.place)
+      let s' := s'.modifyDoc fun d =>
+        { d with undo := if here then d.undo else {},
+                 doc := { d.doc with readAt := TextOrigin.taken d.doc.readAt readAt? } }
       let undoes := if here then s!", {s'.keyOf .undo} undoes" else ""
       (s'.withMessage s!"Restored {name} from its recovery copy ({s'.keyOf .save} saves{undoes})",
         cs)
@@ -311,7 +313,7 @@ def appMsg (s : State) (m : AppMsg) : State × Array Cmd :=
   | .treeScanned ps =>
     ({ s with scan := some ps, scanPending := false,
               scanTruncated := ps.size ≥ 20000 }.updateQuickFiles, #[])
-  | .recoveryLoaded p t => s.restoreRecovery p t (readAt? := some Document.nowhere)
+  | .recoveryLoaded p t => s.restoreRecovery p t (readAt? := some { place := Document.nowhere })
   | .recoveryImage p b =>
     s.restoreRecovery p (some b.text) b.view (b.readAt? s.doc.mtime s.doc.readAt)
   | _ => (s, #[])

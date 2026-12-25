@@ -81,9 +81,29 @@ inductive Outcome where
   | error
   /-- The checker did not finish in the time limit, and IDEiL killed it. -/
   | timeout
+  /-- The export of the file with all that it uses is over the limit of the re-check
+  (`Ideil.Kernel.Verify.exportMax`). No checker ran. -/
+  | tooLarge
   /-- No checker ran. The checker is switched off, or its program was not found, or the program is
   not the one that IDEiL was built with. Or the file declares nothing to check. -/
   | unavailable
+deriving BEq, Inhabited, Repr, Lean.ToJson, Lean.FromJson
+
+/-- The most bytes that the export of a re-check can have: 1 GiB. The exporter stops at this limit.
+The limit bounds the tables that the exporter keeps in this process, the size of the private file,
+and the memory of the checker. -/
+def exportMax : Nat := 1024 * 1024 * 1024
+
+/-- The time limit (ms) of the checker for an export of `bytes` bytes: `timeoutMs`, and one more
+millisecond for each 4 KiB. -/
+def checkerTime (timeoutMs bytes : Nat) : Nat := timeoutMs + bytes / 4096
+
+/-- What a re-check in progress does now. It is shown while it runs, and it decides nothing. -/
+inductive Stage where
+  /-- The declarations of the file and all that they use are written for the checker. -/
+  | exporting
+  /-- The checker runs on an export of `bytes` bytes. -/
+  | checking (bytes : Nat)
 deriving BEq, Inhabited, Repr, Lean.ToJson, Lean.FromJson
 
 /-- Why the re-check does not judge an item of the file. -/

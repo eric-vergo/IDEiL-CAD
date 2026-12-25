@@ -1,0 +1,19 @@
+# Manual screenshot (scripts/docs-shots.sh): the solid of tests/gui/docs_gallery-chain/Chain.lean in the CAD view beside its
+# file, for the chapter "Parts and Their Theorems". The part is the one of space/Gallery (space/axioms.lean compares them).
+# docs-env: IDEIL_ENGINE=off IDEIL_HOME=@RUN@/home
+resize 1200 700 pt
+wait 1500
+key C-p
+type Chain.lean
+expect overlay ~ Chain.lean
+key Enter
+expect 30000 tab = Chain.lean
+menu View CAD: Open CAD View to the Side
+menu View Toggle Sidebar
+expect kind = cad
+expect tab = CAD: Chain.lean
+expect 160000 cadtext ~ drawn by the GPU's 3D pass
+mouse click @text:[Iso]
+wait 800
+shot gallery-chain.png
+quit

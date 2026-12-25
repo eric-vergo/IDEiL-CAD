@@ -109,8 +109,7 @@ def Shell.ofMesh (m : Mesh.Mesh) (faceText : Nat → String) : Except String She
   for k in [0:m.faces.size] do
     match m.faces[k]!.sheet with
     | .error why =>
-      throw s!"{faceText k} has no triangles, so the surface would have a hole: {why}. Another \
-        accuracy may help"
+      throw s!"{faceText k} has no triangles, so the surface would have a hole: {why}"
     | .ok sheet =>
       for (a, b, c) in sheet.tris do
         let t := (sheet.corners[a]!.point, sheet.corners[b]!.point, sheet.corners[c]!.point)
@@ -170,7 +169,8 @@ def Shell.facts (s : Shell) : Except String Facts := do
       if on.contains k then
         throw s!"the body touches itself along an edge at \
           {placeText (middle s.points[a]! s.points[b]!)}, where more than two faces meet. Its \
-          inside and outside are not clear there. Let the parts overlap a little or leave a gap"
+          inside and outside are not clear there. If the solid does so too, let its parts \
+          overlap a little or leave a gap"
       on := on.insert k i
   -- The pieces: triangles with a common side are of one.
   let mut up := Array.range s.tris.size

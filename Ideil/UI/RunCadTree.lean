@@ -186,8 +186,11 @@ def idle? (fs : Features) (f : Feature) (b : Built) : Option String := do
   | .sameAs of => if of.contains (← fs.features[i]?).decl then idleText? sign else none
 
 /-- The state word, its tone and the lines under the header for the state `b`, where `nameOf` gives
-the name of a feature. -/
-def stateOf (nameOf : Lean.Name → String) : Built → String × RowTone × Array String
+the name of a feature. With `awaited` the worker is still to say the state for the present text. -/
+def stateOf (nameOf : Lean.Name → String) (b : Built) (awaited : Bool := false) :
+    String × RowTone × Array String :=
+  if awaited then ("checking…", .muted, #[]) else
+  match b with
   | .notChecked => ("", .muted, #[])
   | .built .exact bodies _ => ("built", .plain, bodyNotes bodies)
   | .built .rounded bodies _ => ("built, rounded", .plain, bodyNotes bodies)
@@ -210,11 +213,12 @@ where
     if bodies.isEmpty then #[] else #[s!"bodies: {", ".intercalate bodies.toList}"]
 
 /-- What the row of the feature `f` in the state `b` shows. `idle?` is what is said of a feature
-that does nothing: its first words take the place of the state word. -/
+that does nothing: its first words take the place of the state word. With `awaited` the worker is
+still to say the state for the present text. -/
 def header (nameOf : Lean.Name → String) (f : Feature) (b : Built)
-    (idle? : Option String := none) : RowHeader :=
+    (idle? : Option String := none) (awaited : Bool := false) : RowHeader :=
   let (icon, detail) := looks f
-  let (state, tone, notes) := stateOf nameOf b
+  let (state, tone, notes) := stateOf nameOf b awaited
   if let some why := idle? then
     let word := (((why.splitOn ":").headD why).dropEndWhile (· == '.')).toString
     { icon, detail, state := word.decapitalize, tone := .warn, notes, said := #[why] } else
@@ -235,14 +239,16 @@ def markOfPart (f : Feature) (b : Built) : String × RowTone :=
 /-- The facts of the rows for the features `fs`, whose states `built` gives, of the text of
 generation `gen`. A theorem linked to a feature is one step to the right and has the mark of the
 feature beside it; of several features the last one leads, since it is made from the others. `said`
-gives the lines that the row of a feature shows also while it is closed. -/
+gives the lines that the row of a feature shows also while it is closed, and `awaited` says of which
+features the state for this text is still to come. -/
 def facts (fs : Features) (built : Lean.Name → Built) (gen : Nat)
-    (said : String → Array String := fun _ => #[]) : Array RowFact := Id.run do
+    (said : String → Array String := fun _ => #[]) (awaited : Lean.Name → Bool := fun _ => false) :
+    Array RowFact := Id.run do
   let nameOf (d : Lean.Name) : String :=
     ((fs.features.find? (·.decl == d)).map (·.name)).getD d.toString
   let mut out := fs.features.map fun f =>
     let b := built f.decl
-    let h := header nameOf f b (idle? fs f b)
+    let h := header nameOf f b (idle? fs f b) (awaited f.decl)
     { key := f.name, gen? := some gen, header := { h with said := said f.decl.toString ++ h.said } }
   let mut seen : Array String := #[]
   for f in fs.features.reverse do
@@ -309,7 +315,7 @@ private def treeFacts (s : State) : State := Id.run do
       | some x => #[s!"The picture shows the part up to here: {x.step} is refused."]
       | none => if inPart d' then #["The picture shows the part up to here."] else
           #["The picture shows only this: it is a part of its own."])
-  let s := s.setRowFacts d.doc.path (facts fs (p.parts.stateOf p.version) gen said)
+  let s := s.setRowFacts d.doc.path (facts fs (p.parts.stateOf p.version) gen said p.awaitsState)
   let tree := { s.cadLayout.tree with facts? := now }
   return { s with cadLayout := { s.cadLayout with tree } }
 
@@ -334,6 +340,15 @@ private def treeStates (s : State) : State := Id.run do
       | some f => #[f.decl]
       | none =>
         (fs.features.filter (·.theorems.any (·.line?.any r.holds))).map (·.decl)
+  -- (an open form offers the bodies of the feature that it changes)
+  let input? : Option Feature := do
+    let f ← s.form?
+    if f.src != d.doc.path || !f.spec.fields.any (·.kind matches .pick .body _ _ _) then none
+    let p ← (f.values.picks "input")[0]?
+    fs.features.find? fun x : Feature => x.name == p.label || x.decl.toString == p.label
+  let decls := match input? with
+    | some x => if decls.contains x.decl then decls else decls.push x.decl
+    | none => decls
   return s.cadWantStates d.doc.path decls
 
 /-- The row selected and the parts selected in the picture brought together: the one that the user

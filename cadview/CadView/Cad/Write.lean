@@ -840,10 +840,16 @@ def File.splits (f : File) : List String :=
     guard (← gives? f.env n).several
     return lastPart n
 
+/-- True when the function `c` takes whole names of features or of bodies: a new body has the name of
+its feature. -/
+def takesNames (c : Name) : Bool :=
+  (`LeanKernel.Bodies).isPrefixOf c ||
+    [`LeanKernel.Solid.setback, `LeanKernel.Solid.setbackOn].contains c
+
 /-- The places in the texts of the file where the feature `short` stands in the name of a face, an
-edge or a body: in literals that are arguments of a function of leancad, and in those of `#cad`. The
-second array has the lines of the literals of that form elsewhere, and the third each literal of the
-first with the byte at which its text starts. -/
+edge or a body, or as the whole name (`takesNames`): in literals that are arguments of a function of
+leancad, and in those of `#cad`. The second array has the lines of the literals of that form
+elsewhere, and the third each literal of the first with the byte at which its text starts. -/
 def faceTexts (short : String) : W (Array Ref × Array Nat × Array (Nat × String)) := do
   let f ← read
   let size := short.utf8ByteSize
@@ -853,9 +859,11 @@ def faceTexts (short : String) : W (Array Ref × Array Nat × Array (Nat × Stri
   let splits := f.splits
   for (c, at_) in f.cmds.zipIdx do
     -- the ends of the names of leancad's functions
-    let ends := (termsIn c.tree).filterMap fun (_, y, ti) =>
-      if (ti.expr.getAppFn.constName?).any (·.getRoot == `LeanKernel) then some y else none
-    let rec go (s : Syntax) (kernel : Bool) : Array (Nat × String × Bool) :=
+    let calls := (termsIn c.tree).filterMap fun (_, y, ti) =>
+      (ti.expr.getAppFn.constName?).bind fun n =>
+        if n.getRoot == `LeanKernel then some (y, takesNames n) else none
+    -- (`kernel` has whether whole names count in the arguments of the function)
+    let rec go (s : Syntax) (kernel : Option Bool) : Array (Nat × String × Option Bool) :=
       match s with
       | .node _ k args =>
         if k == strLitKind then
@@ -863,18 +871,24 @@ def faceTexts (short : String) : W (Array Ref × Array Nat × Array (Nat × Stri
           | some (a, _), some t => #[(a, t, kernel)]
           | _, _ => #[]
         else
-          let kernel := if k != ``Term.app then kernel else
-            (rangeOf? ((args[0]?).getD .missing)).any fun (_, b) => ends.contains b
+          let kernel := if k == ``Term.namedArgument && s[1].getId == `name then
+              kernel.map fun _ => false
+            else if k != ``Term.app then kernel else
+              (rangeOf? ((args[0]?).getD .missing)).bind fun (_, b) =>
+                (calls.filter (·.1 == b)).foldl (init := none) fun out (_, w) =>
+                  some (w || out.getD false)
           args.attach.flatMap fun ⟨x, _⟩ => go x kernel
       | _ => #[]
     let read := (termsIn c.tree).map (·.1)
     let declares := c.stx.isOfKind ``Command.declaration || c.stx.isOfKind ``Command.in
-    for (a, t, kernel) in go c.stx (cadOf? c.stx).isSome do
+    for (a, t, kernel) in go c.stx (if (cadOf? c.stx).isSome then some false else none) do
       let has := (partsBetween ".:&" t).any fun (p, _, c) =>
         p == short && (c == some '.' || c == some ':')
       if has && (featuresIn short t splits).isEmpty then
         elsewhere := elsewhere.push (f.line a)
-      for k in featuresIn short t splits do
+      let places := if t == short && kernel == some true then [0] else featuresIn short t splits
+      let kernel := kernel.isSome
+      for k in places do
         -- (a literal that is not written as it reads, with an escape or a prefix, is not followed)
         let start := a + 1 + k
         if kernel && slice f.src a (a + 1 + t.utf8ByteSize) == "\"" ++ t then
@@ -2307,7 +2321,7 @@ def rename (n : Name) (name : String) : W Answer := do
     let stop := start + t.utf8ByteSize
     let mine := (faces.filter fun r => start ≤ r.start && r.stop ≤ stop).map fun r =>
       (⟨r.start, r.stop, name⟩ : Ed)
-    let new := renamedIn short name t f.splits
+    let new := if t == short then name else renamedIn short name t f.splits
     -- (the names in it can have another order)
     edits := edits ++ if applied f.src mine start stop == new then mine else #[⟨start, stop, new⟩]
     if isNested t then nested := nested.push (f.line start)

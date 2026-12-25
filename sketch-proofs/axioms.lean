@@ -43,7 +43,8 @@ def trusted : Array Name := #[`SketchProofs.Drawing, `SketchProofs.Statements]
 /-- The functions that the statements are about. What they compute is proved here, so the record
 names them without their bodies. -/
 def subjects : Array Name :=
-  #[`Sketch.check, `Sketch.solve, `Sketch.proposal, `Sketch.fits, `Sketch.Exact.cosSin]
+  #[`Sketch.check, `Sketch.solve, `Sketch.proposal, `Sketch.fits, `Sketch.Exact.cosSin,
+    `Sketch.revolveCutter, `Sketch.extrudeCutter]
 
 /-- The packages besides Lean and Mathlib whose definitions can be part of the meaning. -/
 def packages : Array Name := #[`SketchProofs, `Sketch, `LeanKernel, `Proofs]

@@ -327,7 +327,7 @@ def separateChecks (check : Check) : IO Unit := do
     s!"{render 80 true saved} | {render 80 false saved}"
   check "separate check: no second check on rejection, a disabled checker or unknown cause"
     (![Ideil.Kernel.Verify.Outcome.rejected, .accepted, .timeout, .noAnswer, .unavailable,
-        .error].any (fun o => { whole with outcome := o }.canCheckPart) &&
+        .error, .tooLarge].any (fun o => { whole with outcome := o }.canCheckPart) &&
       !{ whole with code := some 1 }.canCheckPart && !{ whole with checker := .off }.canCheckPart &&
       !{ whole with hasRecovery := false }.canCheckPart &&
       !{ whole with reason := "unsupported" }.canCheckPart &&

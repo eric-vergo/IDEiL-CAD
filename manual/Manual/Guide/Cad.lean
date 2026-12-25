@@ -439,9 +439,9 @@ with `inside`, and the name of the other body ends with `outside`. {menu}[Swap s
 two. {menu}[Sketch's Y axis to] uses the sketch in another direction, so that one sketch can cut a
 part from six sides. *All six directions* does this in one step. Then a body has the names of the
 directions that it is in: `split1.up`, `split1.up.right`, `split1.up.right.back`. The body in the
-middle is `split1.core`. If the tool does not go fully through a body, the split is refused, and the
-form says where. If a part is cut into many bodies, the picture comes first. The volumes come later,
-and the row of `#cad` says so until then.
+middle is `split1.core`. The preview then shows each body in its own color. If the tool does not go
+fully through a body, the split is refused, and the form says where. If a part is cut into many
+bodies, the picture comes first. The volumes come later, and the row of `#cad` says so until then.
 
 *Keep Bodies* makes a part from some of the bodies. Click the bodies, and select if they stay or go.
 Later steps use the bodies that stay.
@@ -507,6 +507,40 @@ click the edge again.
 
 A new name for a feature also goes into the lists that use its faces. You cannot delete a feature
 while another one uses its faces: the row says which one does.
+
+# Set-Back Faces and Clearance
+%%%
+tag := "cad-setback"
+%%%
+
+*Set Back Faces* moves faces into their body, each square to itself. The faces beside them become
+shorter, and all other faces stay where they are. The command is in the ribbon and in the
+{menu}[Part] menu.
+
+*A gap between bodies.* After a split, the bodies touch. To print them as parts that move, set back
+the faces that the split made:
+
+1. Open {cmd}[Part: Set Back Faces…]. The field {menu}[Made by] shows the splits of the part.
+2. Type the {menu}[Amount]. The form shows the gap that this gives between two bodies, which is
+   twice the amount: an amount of 0.1 gives a gap of 0.2.
+3. Make sure that the preview is correct, then press {menu}[OK].
+
+The outer faces of the part do not move, so the part keeps its size. {menu}[Bodies] limits the
+change to the bodies that you pick. If you pick none, all bodies change. To change the gap later,
+double-click the row and type another amount.
+
+*Faces that you pick.* Select {menu}[Those picked] in the field {menu}[Faces], then click the faces
+in the picture. In a part of several bodies, all faces that you pick must be of one body.
+{menu}[Those of a split, and those picked] does the two together, on that one body.
+
+*Other features.* The field {menu}[Made by] also takes a feature that is not a split. For example,
+click the row of a hole while the field has the keys: the wall of the hole then moves, and the hole
+becomes wider.
+
+*Amount.* An amount below 0 moves the faces out, and adds material. If a face or an edge would
+disappear, the form refuses the amount. When it knows a smaller amount that fits, the button
+{menu}[Use] puts it in. A face that continues smoothly into a round cannot be set back alone: set it
+back before the round is made.
 
 # Rings
 %%%
@@ -897,6 +931,9 @@ the set that has none.
 {ref "workspace-is-real-space"}[Workspace is R^3] tells you which points a solid is, and lists the
 theorems about them.
 
+{ref "gallery"}[Parts and Their Theorems] shows parts with theorems about them: their shape, how they
+fit and move, and their volume.
+
 # A STEP File
 %%%
 tag := "cad-step"
@@ -968,8 +1005,10 @@ IDEiL then tells you what it found, before it writes anything:
 *Write* writes the files. When a file with that name exists, the button is *Replace*, and the dialog
 names the file.
 
-If a body has a gap or touches itself along an edge, IDEiL writes no file and gives the place. When
-two faces come too close, another accuracy, finer or coarser, can help.
+Sometimes the triangles of a body are not closed at the accuracy that you chose. Then IDEiL tries
+some finer ones, never a coarser one, and the words tell which it used. If none of them works, for
+instance because the body touches itself along an edge, IDEiL writes no file and gives the reason
+and the place.
 
 # The Words Beside a Number
 %%%

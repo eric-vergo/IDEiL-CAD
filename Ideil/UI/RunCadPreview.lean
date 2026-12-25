@@ -278,7 +278,8 @@ def trialFollow (s : State) : State × Array Cmd := Id.run do
     return (s, #[])
 
 /-- The marks of the scene `sc` while the form makes a split: the faces of the bodies on the inside,
-by their names. `none` for every other form. -/
+by their names. A split by several tools marks nothing: nearly every body of it lies inside one of
+them, and the colors of the bodies tell more. `none` for every other form. -/
 private def splitMarks? (s : State) (sc : Cad.Shape) : Option (Array (Cad.Part × Cad.Mark)) := do
   let f ← s.form?
   let .ok edit := s.formEdit f.answer | none
@@ -287,16 +288,17 @@ private def splitMarks? (s : State) (sc : Cad.Shape) : Option (Array (Cad.Part �
     | .change name m => if m.op == "split" then some name else none
     | _ => none
   let last := ((name.splitOn ".").getLast?).getD name
-  -- (`last.up.right` lies in two of the cuts of a feature that cuts several times,
-  -- `last.core` in none)
-  let mine (b : Cad.BodyPart) : Bool :=
+  -- (one tool makes `last.inside` and `last.outside`; several give each body the names of its own
+  -- sides, as in `last.up.right` and `last.core`)
+  let side? (b : Cad.BodyPart) : Option String :=
     let parts := b.name.splitOn "."
-    match (parts.drop (parts.idxOf last)).drop 1 with
-    | side :: _ => side != "outside" && side != "core"
-    | [] => false
+    ((parts.drop (parts.idxOf last)).drop 1).head?
+  if sc.bodies.any fun b => (side? b).any fun side => side != "inside" && side != "outside" then
+    return #[]
   let marks := (Array.range sc.faces.size).filterMap fun i => do
     let b ← sc.bodyOf? (.face i)
-    if (sc.bodies[b]?).any mine then some (Cad.Part.face i, Cad.Mark.inside) else none
+    if (sc.bodies[b]?).any (side? · == some "inside") then
+      some (Cad.Part.face i, Cad.Mark.inside) else none
   if marks.isEmpty then none else some marks
 
 /-- The worker of the trial gave the scene `msg` of `decl`: it becomes the picture. -/

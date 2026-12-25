@@ -958,8 +958,7 @@ with sharp edges, is the points behind the planes of its faces, each moved by t.
           Bornology.IsBounded s.points →
             (interior s.points).Nonempty →
               t.Fit →
-                LeanKernel.Solid.sharply t (fun (x : LeanKernel.Surf) => Bool.false) s =
-                    Except.ok u →
+                (s.sharply t fun (x : LeanKernel.Surf) => Bool.false) = Except.ok u →
                   u.regular =
                     LeanKernel.Spec.reg
                       {x : LeanKernel.Space |

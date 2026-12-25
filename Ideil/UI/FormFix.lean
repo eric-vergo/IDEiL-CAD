@@ -120,12 +120,17 @@ def size? (op : String) (vs : Values) (why : String) : Option (String × Fix) :=
   | "shell" =>
     let t ← after? why "it has to be thinner than " ";"
     return one "t" t (← under? t)
+  | "setback" =>
+    let t ← after? why "; " " fits"
+    let x ← (Form.number? t).map (Form.writeNumber · true) <|> fitting? t
+    return (why.replace s!"; {t} fits" s!"; {x} fits",
+      { label := s!"Use {x}", values := #[("t", .text x)] })
   | _ => none
 
 /-- The row that has to come after the operation, when `why` says that a face picked runs on
 smoothly into the face of a round: the features of `fs` with their places. The name of the face
-that is not picked says which one it is: a face that rounds an edge has the sides beside it in its
-name. -/
+that is not picked says which one it is; a face of a round has the sides beside its edge in its name.
+-/
 def behind? (fs : Features) (why : String) : Option (Nat × Feature) := do
   let rest ← after? why " runs on smoothly into " ", which is not picked"
   let name := ((rest.splitOn " ").findRev? fun w => (w.splitOn ".").length > 1).getD ""
@@ -166,7 +171,8 @@ private def origin (why : String) : String × String :=
 answers it. `why` begins with the name of leancad's function, which the title of the form stands
 for. -/
 def about (fs : Features) (f : Form) (why : String) : String × Option Fix := Id.run do
-  let own := ["filletedOn: ", "filletedOnEach: ", "chamferedOn: ", "shelledOn: ", "draftedOn: "]
+  let own := ["filletedOn: ", "filletedOnEach: ", "chamferedOn: ", "shelledOn: ", "draftedOn: ",
+    "setbackOn: ", "setback: "]
   let why := match own.find? fun (s : String) => why.startsWith s with
     | some s => (why.drop s.length).toString
     | none => why

@@ -5,38 +5,43 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 import Lean
 import Lean.Util.Diff
 import CadView.Cad.Shown
+import GalleryPage.Entry
 import SpacePage.Entry
 
 /-!
 # The check of the compiled libraries
 
 Run by `scripts/space.sh gate` once the libraries are built, as `lake env lean --run axioms.lean` in
-this folder. It fails when
+this folder. The manual has two pages from this package: "Workspace is R^3", with the theorems of
+`Holds` (`SpacePage.sections`), and "Parts and Their Theorems", with those of the files `Gallery`
+(`GalleryPage.sections`). The check fails when
 
-* a declaration of `Holds`, `SpacePage` or `SpaceView` rests on more than Lean's three standard
+* a declaration of these libraries or of `SpaceView` rests on more than Lean's three standard
   axioms;
-* the page (`SpacePage.sections`) leaves out a theorem of `Holds` or names what is no theorem of it;
-* a goal of the page has a theorem now, for it or against it, so that it is no open goal;
+* a page leaves out a theorem of its library, has one twice, or names what is no theorem of it;
+* the statement of a theorem of the second page is about a part whose source is not under its
+  heading, or the source of a part in the file of a picture is not that of the library;
+* a goal of the first page has a theorem now, for it or against it, so that it is no open goal;
 * a goal of leancad's proofs (a proposition of the namespace `LeanKernel.Spec` that no theorem
-  proves or refutes) is not on the page;
-* the statements of `Holds`, or a definition that they use, are not those of the record
-  `definitions.txt`;
+  proves or refutes) is not on the first page;
+* the statements of a page, or a definition that they use, are not those of its record,
+  `definitions.txt` or `gallery.txt`;
 * the definitions that `#cad` takes the two relations of its claims to have
   (`CadView.Cad.knownMeanings`) are not those of leancad's proofs, or the modules of Mathlib that it
   takes as they were built (`CadView.Cad.knownMathlib`) are not those behind `SpaceView`;
 * a theorem has no mark in `marks.tsv` from each of the two checkers, or one for another proof.
 
-The record `definitions.txt` holds each statement as Lean prints it, and the name and a digest of
-each definition behind it: those of leancad's proofs and of this package, and the data types of
-leancad's kernel. The functions of the kernel are in it by name only, because the theorems are
-about whatever they compute. A definition of Lean or Mathlib is not in it. A definition with
-another digest is to be read before `record` writes the file again: a statement keeps its words
-when a definition under it changes, and can say less.
+A record holds each statement as Lean prints it, and the name and a digest of each definition behind
+it: those of leancad's proofs, of its examples and of this package, and the data types of leancad's
+kernel and of the library of sketches. The functions of these two are in it by name only, because
+the theorems are about whatever they compute. A definition of Lean or Mathlib is not in it.
+A definition with another digest is to be read before `record` writes the file again: a statement
+keeps its words when a definition under it changes, and can say less.
 
-`lake env lean --run axioms.lean record` writes the record and the chapter
-`manual/Manual/SpaceTheorems.lean` that the page of the manual includes. `… axioms.lean digests`
-prints for each theorem a digest of its whole proof, which `scripts/space.sh marks` puts beside
-the verdicts of the checkers.
+`lake env lean --run axioms.lean record` writes the records and the chapters
+`manual/Manual/SpaceTheorems.lean` and `manual/Manual/GalleryTheorems.lean` that the pages of the
+manual include. `… axioms.lean digests` prints for each theorem that needs marks a digest of its
+whole proof, which `scripts/space.sh marks` puts beside the verdicts of the checkers.
 -/
 
 open Lean Meta
@@ -45,16 +50,16 @@ open Lean Meta
 def standard : Array Name := #[``propext, ``Classical.choice, ``Quot.sound]
 
 /-- The libraries that are checked. -/
-def ours : Array Name := #[`Holds, `SpacePage, `SpaceView]
+def ours : Array Name := #[`Holds, `SpacePage, `SpaceView, `Gallery, `GalleryPage]
 
 /-- The checkers whose marks a theorem needs. -/
 def checkers : Array String := #["con-leche", "con-ron"]
 
-/-- The first lines of the record. -/
-def recordHead : String :=
-  "-- Released under Apache 2.0 license as described in the file LICENSE.\n\
+/-- The first lines of the record of the page `title`. -/
+def recordHead (title : String) : String :=
+  s!"-- Released under Apache 2.0 license as described in the file LICENSE.\n\
    -- Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)\n\
-   -- What the theorems of the page \"Workspace is R^3\" say, and a digest of each definition\n\
+   -- What the theorems of the page \"{title}\" say, and a digest of each definition\n\
    -- behind them. A definition with another digest is to be read before this file is written\n\
    -- again.\n\
    -- Written by `bash scripts/space.sh record`; the gate fails when it differs.\n"
@@ -78,9 +83,15 @@ def uses (c : ConstantInfo) (proofs : Bool) : Array Name :=
   | .inductInfo i => used ++ i.ctors.toArray
   | _ => used
 
-/-- The constants of leancad and of this package that `start` uses, itself or through others,
-and `start`, in the order of their names. Without `proofs` a proof counts for nothing, and the
-functions of the kernel end the search: they are found and not entered. -/
+/-- True for a function of leancad's kernel or of the library of sketches: it computes a part, and a
+page names it and does not say what it does. -/
+def computes (env : Environment) (c : ConstantInfo) : Bool :=
+  c.isDefinition && #[`LeanKernel, `Sketch].contains (rootOf env c.name)
+
+/-- The constants of leancad, of its examples, of the library of sketches and of this package that
+`start` uses, itself or through others, and `start`, in the order of their names. Without `proofs`
+a proof counts for nothing, and the functions of the kernel and of the library of sketches end the
+search: they are found and not entered. -/
 def behind (env : Environment) (start : Name) (proofs : Bool) : Array ConstantInfo := Id.run do
   let mut seen : NameSet := {}
   let mut todo := #[start]
@@ -88,13 +99,14 @@ def behind (env : Environment) (start : Name) (proofs : Bool) : Array ConstantIn
   while h : todo.size > 0 do
     let n := todo[todo.size - 1]
     todo := todo.pop
-    if seen.contains n || !(ours.push `LeanKernel |>.push `Proofs).contains (rootOf env n) then
+    let roots := ours ++ #[`LeanKernel, `Sketch, `Proofs, `Examples]
+    if seen.contains n || !roots.contains (rootOf env n) then
       continue
     seen := seen.insert n
     let some c := env.find? n | continue
     if c.isTheorem && !proofs && n != start then continue
     found := found.push c
-    if !proofs && rootOf env n == `LeanKernel && c.isDefinition then continue
+    if !proofs && computes env c then continue
     todo := todo ++ uses c proofs
   return found.qsort fun a b => a.name.lt b.name
 
@@ -104,14 +116,15 @@ def digest (c : ConstantInfo) (proofs : Bool) : UInt64 :=
   let value? := if c.isTheorem && !proofs then none else c.value? (allowOpaque := true)
   mixHash (hash c.levelParams) (mixHash (hash c.type) (hash value?))
 
-/-- A digest of the constant with everything of leancad and this package behind it, proofs too. -/
+/-- A digest of the constant with everything of leancad, the library of sketches and this package
+behind it, proofs too. -/
 def wholeDigest (env : Environment) (c : Name) : UInt64 :=
   (behind env c true).foldl (init := 7) fun h c =>
     mixHash h (mixHash (hash c.name) (digest c true))
 
 /-- Runs `x` on the compiled libraries, with no limit on its work. -/
-def inMeta {α : Type} (env : Environment) (x : MetaM α) : IO α := do
-  let ctx := { fileName := "", fileMap := default, options := printing, maxHeartbeats := 0 }
+def inMeta {α : Type} (env : Environment) (x : MetaM α) (options := printing) : IO α := do
+  let ctx := { fileName := "", fileMap := default, options, maxHeartbeats := 0 }
   return (← x.run'.toIO ctx { env }).1
 
 /-- The type of a constant as Lean prints it, with the namespaces of the page open. -/
@@ -128,28 +141,37 @@ def settled (theorems : Array ConstantInfo) (g : Name) : Option Name :=
 /-- The chapter of the manual that the page includes. -/
 def chapterFile : System.FilePath := "../manual/Manual/SpaceTheorems.lean"
 
-/-- A text in lines of at most 96 characters. -/
+/-- The chapter of the manual that the page about parts includes. -/
+def galleryFile : System.FilePath := "../manual/Manual/GalleryTheorems.lean"
+
+/-- A text in lines of at most 96 characters. No line begins with a word such as `3.`, which would
+begin a list. -/
 def wrapped (s : String) : String :=
+  let numeral (w : String) := w.endsWith "." && (w.dropEnd 1).all Char.isDigit
   let (done, last) := (s.splitOn " ").foldl (init := (#[], "")) fun (done, line) w =>
     if line.isEmpty then (done, w)
-    else if line.length + w.length < 96 then (done, line ++ " " ++ w)
+    else if line.length + w.length < 96 || numeral w then (done, line ++ " " ++ w)
     else (done.push line, w)
   "\n".intercalate (done.push last).toList
 
-/-- The chapter of the manual: under each heading the theorems with their marks and the open goals,
-`statement` giving the statement of a name as Lean prints it. -/
-def chapterOf (page : Array SpacePage.Section) (statement : Name → String) : String := Id.run do
-  let theorems := (page.map (·.theorems.size)).sum
-  let goals := (page.map (·.goals.size)).sum
-  let mut t := "/-\n\
+/-- The first lines of a generated chapter with the title `title` and the tag `tag`. -/
+def chapterHead (title tag : String) : String :=
+  s!"/-\n\
     Released under Apache 2.0 license as described in the file LICENSE.\n\
     Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)\n\
     -/\n\
     import VersoManual\nimport Manual.Meta\n\n\
     -- GENERATED by `bash scripts/space.sh record` from space/. Do not edit: write it again.\n\n\
     open Verso.Genre Manual\nopen IdeilManual\n\n\
-    #doc (Manual) \"The Theorems and the Open Goals\" =>\n%%%\n\
-    tag := \"space-theorems\"\nhtmlSplit := .never\n%%%\n\n"
+    #doc (Manual) \"{title}\" =>\n%%%\n\
+    tag := \"{tag}\"\nhtmlSplit := .never\n%%%\n\n"
+
+/-- The chapter of the manual: under each heading the theorems with their marks and the open goals,
+`statement` giving the statement of a name as Lean prints it. -/
+def chapterOf (page : Array SpacePage.Section) (statement : Name → String) : String := Id.run do
+  let theorems := (page.map (·.theorems.size)).sum
+  let goals := (page.map (·.goals.size)).sum
+  let mut t := chapterHead "The Theorems and the Open Goals" "space-theorems"
   t := t ++ wrapped s!"This list has {theorems} theorems and {goals} open goals. A theorem has the \
     word *Proved*. An open goal has the words *Open goal: not proved*. Each entry shows the \
     statement as Lean prints it." ++ "\n"
@@ -161,6 +183,68 @@ def chapterOf (page : Array SpacePage.Section) (statement : Name → String) : S
     for e in s.goals do
       t := t ++ s!"\n{wrapped s!"*Open goal: not proved*: `{e.name}`. {e.words}"}\n\n\
         ```\n{statement e.name}\n```\n"
+  return t
+
+/-- The chapter of the page about parts: under each heading its text, its pictures, the source of
+its parts and its theorems with their marks. `statement` gives the statement of a name as Lean
+prints it, `source` the source of a part. -/
+def galleryOf (page : Array GalleryPage.Section) (statement source : Name → String) : String :=
+    Id.run do
+  let mut t := chapterHead "The Parts and the Theorems" "gallery-theorems"
+  t := t ++ wrapped s!"This list has {(page.map (·.theorems.size)).sum} theorems. Each has the \
+    word *Proved* and the statement as Lean prints it. The source of a part is the source in its \
+    file." ++ "\n"
+  for s in page do
+    t := t ++ s!"\n# {s.title}\n"
+    let mut list := false
+    for p in s.text do
+      let item := p.startsWith "* "
+      unless item && list do t := t ++ "\n"
+      list := item
+      t := t ++ (if item then (wrapped p).replace "\n" "\n  " else wrapped p) ++ "\n"
+    for h in s.shots do
+      t := t ++ s!"\n:::shot {repr h.name} {repr h.alt}\n{wrapped h.caption}\n:::\n"
+    unless s.parts.isEmpty do
+      t := t ++ s!"\n```\n{"\n\n".intercalate (s.parts.map source).toList}\n```\n"
+    for e in s.theorems do
+      let who := " and ".intercalate checkers.toList
+      t := t ++ s!"\n{wrapped s!"*Proved*, accepted by {who}: `{e.name}`. {e.words}"}\n"
+      unless e.beyond.isEmpty do t := t ++ s!"\n{wrapped s!"*Limits:* {e.beyond}"}\n"
+      t := t ++ s!"\n```\n{statement e.name}\n```\n"
+    unless s.definitions.isEmpty do
+      t := t ++ s!"\nThe statements use these definitions of leancad's proofs:\n\n```\n{
+        "\n\n".intercalate (s.definitions.map source).toList}\n```\n"
+  return t
+
+/-- The source of a definition, with its docstring, from the file that its library was built from.
+-/
+def sourceOf (env : Environment) (c : Name) : IO String := do
+  let some i := env.getModuleIdxFor? c | throw <| .userError s!"there is no {c}"
+  let module := env.header.moduleNames[i]!
+  let some r ← inMeta env (findDeclarationRanges? c)
+    | throw <| .userError s!"{c} has no place in a file"
+  -- `PACKAGE/.lake/build/lib/lean/A/B.olean` is built from `PACKAGE/A/B.lean`
+  let up := module.components.length + 4
+  let mut folder ← IO.FS.realPath (← findOLean module)
+  for _ in [0:up] do folder := folder.parent.getD "."
+  let file := modToFilePath folder module "lean"
+  let lines := (← IO.FS.readFile file).splitOn "\n"
+  return "\n".intercalate ((lines.drop (r.range.pos.line - 1)).take
+    (r.range.endPos.line - r.range.pos.line + 1))
+
+/-- The definitions behind the constants `starts`, by digest, as the lines of a record. -/
+def definitionsOf (env : Environment) (starts : Array Name) : String := Id.run do
+  let mut all : NameMap ConstantInfo := {}
+  for c in starts do
+    for d in behind env c false do
+      if d.name != c then all := all.insert d.name d
+  let mut t := "\n-- The definitions behind them\n\n"
+  for d in (all.toList.map (·.2)).toArray.qsort (·.name.toString < ·.name.toString) do
+    let n := d.name
+    if n.isInternalDetail && !isPrivateName n then continue
+    t := t ++ (if !computes env d then s!"{n} {digest d false}\n"
+      else if rootOf env n == `Sketch then s!"{n} (the library of sketches)\n"
+      else s!"{n} (leancad's kernel)\n")
   return t
 
 /-- Reads the compiled libraries and checks them, or writes the records (`record`) or prints the
@@ -178,14 +262,22 @@ unsafe def main (args : List String) : IO UInt32 := do
   let proofs := files.map fun f =>
     ((f.withExtension "").components.drop folder.components.length).foldl Name.str .anonymous
   let env ← importModules (loadExts := true) (opts := {}) <|
-    #[{ module := `SpacePage }, { module := `SpaceView }] ++
+    #[{ module := `SpacePage }, { module := `SpaceView }, { module := `GalleryPage.Sections }] ++
       (proofs.qsort Name.lt).map fun n => { module := n }
   let mine := env.constants.fold (init := #[]) fun (l : Array ConstantInfo) n c =>
     if ours.contains (rootOf env n) then l.push c else l
   let holds := (mine.filter fun c => c.isTheorem && c.name.getPrefix == `Holds &&
     !c.name.isInternalDetail).qsort fun a b => a.name.lt b.name
+  -- the theorems of the files `Gallery`, each in the namespace of its file
+  let gallery := (mine.filter fun c => c.isTheorem && rootOf env c.name == `Gallery &&
+    c.name.components.length == 3 && !c.name.isInternalDetail && !isPrivateName c.name).qsort
+      fun a b => a.name.lt b.name
+  let .ok parts := env.evalConst (Array GalleryPage.Section) {} `GalleryPage.sections
+    | IO.println "axioms: GalleryPage.sections is not to be read"; return 1
+  let galleryEntries := parts.flatMap (·.theorems)
+  let marked := holds ++ gallery
   if args == ["digests"] then
-    for c in holds do IO.println s!"{c.name}\t{wholeDigest env c.name}"
+    for c in marked do IO.println s!"{c.name}\t{wholeDigest env c.name}"
     return 0
   let bad ← IO.mkRef false
   let fault (s : String) : IO Unit := do IO.println s!"axioms: {s}"; bad.set true
@@ -203,6 +295,29 @@ unsafe def main (args : List String) : IO UInt32 := do
       fault s!"the page does not list {c.name} once"
   for e in entries do
     unless holds.any (·.name == e.name) do fault s!"{e.name} is no theorem of Holds"
+  -- the page about parts
+  for c in gallery do
+    unless (galleryEntries.filter (·.name == c.name)).size == 1 do
+      fault s!"the page about parts does not list {c.name} once"
+  for e in galleryEntries do
+    unless gallery.any (·.name == e.name) do fault s!"{e.name} is no theorem of Gallery"
+  for s in parts do
+    for e in s.theorems do
+      for d in ((env.find? e.name).map (·.type.getUsedConstants)).getD #[] do
+        if #[`Gallery, `Examples].contains (rootOf env d) && !s.parts.contains d then
+          fault s!"{e.name} is about {d}, whose source is not under its heading"
+        if #[`Proofs, `LongProofs].contains (rootOf env d) &&
+            !(GalleryPage.explained.contains d || parts.any (·.definitions.contains d)) then
+          fault s!"{e.name} uses the word {d} of leancad's proofs, which the page does not define"
+    for h in s.shots do
+      let folder : System.FilePath := s!"../tests/gui/docs_{h.name}"
+      let there ← folder.pathExists
+      let files ← if there then folder.walkDir else pure #[]
+      let texts ← (files.filter (·.extension == some "lean")).mapM (IO.FS.readFile ·)
+      for d in h.parts do
+        let text ← sourceOf env d
+        unless texts.any fun t => (t.splitOn text).length > 1 do
+          fault s!"no file of {folder} has the source of {d}"
   let theorems := env.constants.fold (init := #[]) fun (l : Array ConstantInfo) n c =>
     if c.isTheorem && (rootOf env n == `Proofs || ours.contains (rootOf env n)) then l.push c else l
   for g in goals do
@@ -224,38 +339,41 @@ unsafe def main (args : List String) : IO UInt32 := do
     fault s!"CadView.Cad.knownMathlib is {CadView.Cad.knownMathlib}, and the modules of Mathlib \
       behind SpaceView have the digest {modules}"
   -- the record
-  let mut record := recordHead ++ "\n-- The statements\n"
-  let mut all : NameMap ConstantInfo := {}
+  let mut record := recordHead "Workspace is R^3" ++ "\n-- The statements\n"
   let mut rows := #[]
   for c in holds do
     let s ← inMeta env (statement c)
     rows := rows.push (c.name, s)
     record := record ++ s!"\n{c.name} :\n  {s.replace "\n" "\n  "}\n"
-    for d in behind env c.name false do
-      if d.name != c.name then all := all.insert d.name d
   for g in goals do
     if let some c := env.find? g.name then
       let s ← inMeta env do
         return (← ppExpr (← instantiateValueLevelParams c [])).pretty (width := 88)
       rows := rows.push (g.name, s)
-  record := record ++ "\n-- The definitions behind them\n\n"
-  for d in (all.toList.map (·.2)).toArray.qsort (·.name.toString < ·.name.toString) do
-    let n := d.name
-    if n.isInternalDetail && !isPrivateName n then continue
-    let kernel := rootOf env n == `LeanKernel
-    record := record ++ (if kernel && d.isDefinition then s!"{n} (leancad's kernel)\n"
-      else s!"{n} {digest d false}\n")
+  record := record ++ definitionsOf env (holds.map (·.name))
+  let mut galleryRecord := recordHead "Parts and Their Theorems" ++ "\n-- The statements\n"
+  for c in gallery do
+    -- with the type of each number: `0` is a point of the plane in one place and of space in
+    -- another
+    let s ← inMeta env (statement c) (printing.setBool `pp.numericTypes true)
+    rows := rows.push (c.name, s)
+    galleryRecord := galleryRecord ++ s!"\n{c.name} :\n  {s.replace "\n" "\n  "}\n"
+  galleryRecord := galleryRecord ++ definitionsOf env (gallery.map (·.name))
   -- the marks
   let marks := (← if ← System.FilePath.pathExists "marks.tsv" then IO.FS.lines "marks.tsv"
       else pure #[]) |>.filter (!·.startsWith "#") |>.map (·.splitOn "\t")
-  for c in holds do
+  for c in marked do
     let d := toString (wholeDigest env c.name)
     for k in checkers do
       unless marks.any fun m => m.take 4 == [c.name.toString, d, k, "accepts"] do
         fault s!"{c.name} has no mark of {k} for the proof that it has now (scripts/space.sh marks)"
-  let chapter := chapterOf page fun n => ((rows.find? (·.1 == n)).map (·.2)).getD ""
+  let said (n : Name) : String := ((rows.find? (·.1 == n)).map (·.2)).getD ""
+  let sources ← (parts.flatMap fun s => s.parts ++ s.definitions).mapM fun d =>
+    return (d, ← sourceOf env d)
   let files : Array (System.FilePath × String) :=
-    #[("definitions.txt", record), (chapterFile, chapter)]
+    #[("definitions.txt", record), (chapterFile, chapterOf page said), ("gallery.txt",
+      galleryRecord), (galleryFile, galleryOf parts said fun d =>
+        ((sources.find? (·.1 == d)).map (·.2)).getD "")]
   if args == ["record"] then
     if ← bad.get then
       IO.println "axioms: the record is not written"
@@ -272,5 +390,5 @@ unsafe def main (args : List String) : IO UInt32 := do
       for (a, l) in Diff.diff (old.splitOn "\n").toArray (s.splitOn "\n").toArray do
         unless a matches .skip do IO.println s!"{a.linePrefix} {l}"
   IO.println s!"axioms: {if ← bad.get then "FAIL" else "PASS"} ({mine.size} declarations, \
-    {holds.size} theorems of the page, {goals.size} open goals)"
+    {holds.size + gallery.size} theorems of the pages, {goals.size} open goals)"
   return if ← bad.get then 1 else 0

@@ -6,6 +6,7 @@ import Ideil.Core.Buffer
 import Ideil.Core.LineDiff
 import Ideil.Core.Separators
 import Ideil.Core.SaveCheck
+import Ideil.Core.TextOrigin
 
 /-!
 # Documents
@@ -78,13 +79,14 @@ structure Document where
   mtime : Option (Nat × Nat) := none  -- (seconds, nanoseconds) from `Ideil.Rt.IO.stat`
   /-- `(device, inode, size)` of the file at load / last save, when known (`recorded`). -/
   node : Option (Nat × Nat × Nat) := none
-  /-- The physical path at which the text was read, or to which it was last saved. The value is
-  `none` for a text that no file gave (a new file), and `nowhere` when IDEiL cannot tell the path.
-  A symbolic link in `path` can lead to another file later, and the text of the tab can stay. Thus
+  /-- Where the text comes from: the physical path at which it was read, or to which it was last
+  saved, with the digest of the file's text then. The value is `none` for a text that no file gave
+  (a new file), and its place is `nowhere` when IDEiL cannot tell the path. A symbolic link in
+  `path` can lead to another file later, and the text of the tab can stay. Thus
   workspace trust asks about this place and about the place to which `path` leads now
   (`Ideil.Project.Trust.forText`). An edit does not change it. Only a new reading of the file or a
   save does. -/
-  readAt : Option System.FilePath := none
+  readAt : Option TextOrigin := none
   /-- The reason why IDEiL did not load the file. IDEiL never saves such a document. -/
   loadError : Option String := none
 deriving Inhabited

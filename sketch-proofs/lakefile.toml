@@ -23,19 +23,26 @@ relaxedAutoImplicit = false
 [[require]]
 name = "leancad"
 git = "https://github.com/eric-vergo/leancad.git"
-rev = "42f26660ab8868ef57a499dc09a60a0a7ea72ab5"
+rev = "0e1d6f760b78aaef09f2fb3a291aa221d8ebb268"
 
 [[require]]
 name = "leancad_proofs"
 git = "https://github.com/eric-vergo/leancad.git"
-rev = "42f26660ab8868ef57a499dc09a60a0a7ea72ab5"
+rev = "0e1d6f760b78aaef09f2fb3a291aa221d8ebb268"
 subDir = "proofs"
 
 [[require]]
 name = "sketch"
 path = "../sketch"
 
+# A sample that SketchProofs/SampleCut.lean reads: when it changes, the library is built again.
+[[input_file]]
+name = "sketchedCut"
+path = "../samples/SketchedCut.lean"
+text = true
+
 # The statements over the real numbers, and their proofs.
 [[lean_lib]]
 name = "SketchProofs"
+needs = ["sketchedCut"]
 leanOptions = { linter.missingDocs = true }

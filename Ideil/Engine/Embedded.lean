@@ -944,11 +944,11 @@ def independentRoots (env : Environment) (ds : DeclStatuses) (conflicts : NameSe
 /-- The judgement of the finished run `d` of the current document by `checker`, with what the
 export leaves out of it (`scopeOf`; on a state with its own cache of command data, so the current
 run's cache stays). -/
-def judgeDoc (st : State) (d : DocState) (checker : Kernel.Verify.Checker) (timeoutMs : Nat) :
-    IO Checked := do
+def judgeDoc (st : State) (d : DocState) (checker : Kernel.Verify.Checker) (timeoutMs : Nat)
+    (watch : Kernel.Verify.Watch := {}) : IO Checked := do
   let some r ← elabResultOfDoc d
     | return { outcome := .error, checker, reason := "the elaboration of the saved text failed" }
-  let v ← Ideil.Kernel.Verify.check checker r.finalEnv timeoutMs
+  let v ← Ideil.Kernel.Verify.check checker r.finalEnv timeoutMs watch
   -- what the export left out of this same version (no acceptance without knowing it)
   let localState := { st with statusCache := ← IO.mkRef {} }
   let (decls, coveredThroughLine, complete) ← declsOfDoc localState d
@@ -958,10 +958,14 @@ def judgeDoc (st : State) (d : DocState) (checker : Kernel.Verify.Checker) (time
   let some (judgedDecls, unjudged, conflicts) ← scopeOf localState d | return missing
   let statuses := { decls, coveredThroughLine, complete, version := d.dmeta.version : DeclStatuses }
   let mut part? := none
-  if v.canCheckPart && v.ms < timeoutMs then
+  -- (the time that the checker used of its own limit, which is longer for a large export)
+  let limit := Kernel.Verify.checkerTime timeoutMs v.exportBytes
+  let used := v.ms - v.exportMs
+  if v.canCheckPart && used < limit then
     let roots := independentRoots r.finalEnv statuses conflicts
     unless roots.isEmpty do
-      let part ← Kernel.Verify.checkRoots checker r.finalEnv roots (timeoutMs - v.ms)
+      let part ← Kernel.Verify.checkRoots checker r.finalEnv roots
+        (min timeoutMs (limit - used)) watch
       part? := some (part, roots)
   return { toVerdict := { v with judgedDecls, unjudged }, statuses? := some statuses, part? }
 
@@ -1645,10 +1649,13 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
   -- text
   let sideResult : IO.Ref (Option (Nat × System.FilePath × String × Array Diagnostic)) ←
     IO.mkRef none
+  -- what the re-check that started last does now
+  let checking : IO.Ref (Option Kernel.Verify.Stage) ← IO.mkRef none
   -- supersedes the re-check in progress (its verdict is then never an acceptance)
   let supersede : IO Unit := do
     sideTicket.modify (· + 1)
     if let some (_, d) ← sideDoc.swap none then cancelDoc d
+    checking.set none
   -- the same, and nothing that a re-check found or still finds counts any more
   let voidSide : IO Unit := do
     sideEra.modify (· + 1)
@@ -1809,7 +1816,7 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
       let finished := if (← st.importAt.get) == importAt then finished else none
       return { busy := !r.done, progressLine := r.progressLine, lastError, label := "embedded",
                finished, imported? := finished.map fun _ => importAt,
-               computing := ← cad.computing }
+               computing := ← cad.computing, checking? := ← checking.get }
     inputs := fun scope => inputs st scope cad.changedImport?
     loadedLibs := return (← Ideil.Engine.Embedded.loadedLibs.get).map (·.1)
     loadedModules := some <$> loadedModules st
@@ -1864,6 +1871,7 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
         let era ← sideEra.get
         supersede
         let ticket ← sideTicket.get
+        checking.set none
         -- (before the wait of `freshDoc` for the import, in which the text can change)
         sideText.set (some text)
         let some (d, ds?) ← freshDoc text (some ticket) | return none
@@ -1875,10 +1883,15 @@ def create (permit : Ideil.Rt.Permit .engine) (goalTimeoutMs : Nat := 5000)
           -- it says nothing of `text`, also when the document gets that text again)
           if ds.any (·.message.startsWith supersededReason) then return some superseded
           sideResult.set (some (era, d.path, text, ds))
-        let v ← judgeDoc st d checker timeoutMs
-        if (← sideTicket.get) != ticket then return some superseded
+        -- (one that is superseded says nothing more, and its export and its checker stop)
+        let over : IO Bool := return (← sideTicket.get) != ticket
+        let watch : Kernel.Verify.Watch :=
+          { say := fun s => do unless ← over do checking.set (some s), over }
+        let v ← judgeDoc st d checker timeoutMs watch
+        if ← over then return some superseded
         return some v
-      finally verifying.modify (· - 1)
+      finally
+        if (← verifying.modifyGet fun n => (n - 1, n - 1)) == 0 then checking.set none
     hoverGoalTerm := fun pos g part line col width => hoverGoalTerm st pos g part line col width
     codeActionsAt := codeActionsAt st
     evalScratch := evalScratch st

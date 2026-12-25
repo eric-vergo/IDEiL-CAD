@@ -68,12 +68,19 @@ def firstSketch? (fs : Features) (sel? : Option Nat) (stop : Nat := fs.features.
     | some i => some (i, true)
     | none => all.back?.map ((·, false))
 
+/-- The splits among the features that the feature `i` rests on, itself included, in their order. -/
+def splitsOf (fs : Features) (i : Nat) : Array String :=
+  ((restsOn fs i).qsort (· < ·)).filterMap fun j => do
+    let f ← fs.features[j]?
+    if ["split", "splitEach"].contains f.operation then some f.name else none
+
 /-- The values that a new form of `o` begins with, beside those of the table. A solid is joined to
 the part shown, whatever row is selected. With two features the other one is `sel?`, the feature of
 the selected row, when the part does not rest on it, else the last solid of which that is true. For
 a feature that goes below the feature `after?`, the part is that of this feature, and nothing below
 it is taken. A form with a sketch begins with that of `firstSketch?`;
-without one a split begins with a plane, and a hole with a typed place. -/
+without one a split begins with a plane, and a hole with a typed place. Faces are set back that the
+splits of the part made, or in a part without a split those that are picked. -/
 def firstValues (fs : Features) (o : Op) (sel? : Option Nat) (after? : Option Nat := none) :
     Array (String × Cad.Value) :=
   let above := Array.range (after?.elim fs.features.size (· + 1))
@@ -117,6 +124,10 @@ def firstValues (fs : Features) (o : Op) (sel? : Option Nat) (after? : Option Na
       | some i => if input?.any bodies then #[] else #[("tool", name i), ("piece", name i)]
       | none => #[]
     what ++ tool ++ (input?.map fun i => ("input", name i)).toArray
+  else if o.id == "setback" then
+    let made := (shown?.map (splitsOf fs)).getD #[]
+    (if made.isEmpty then #[("which", Cad.Value.chosen "picked")] else #[("makers", .names made)])
+      ++ (shown?.map fun i => ("input", name i)).toArray
   else sketched ++ match o.shape with
   | .makes =>
     match shown? with
@@ -156,14 +167,19 @@ def formValues (o : Op) (vs : Array (String × Cad.Value)) : Form.Values :=
 one in the middle of a part that is cut from all sides, which no click reaches. -/
 def maxOffers : Nat := 6
 
+/-- The bodies called `bodies` as a field offers them: all when they are few, else the one that no
+click reaches. -/
+def bodyOffers (bodies : Array String) : Array Form.Picked :=
+  (if bodies.size > maxOffers then bodies.filter (·.endsWith ".core") else bodies).map
+    (Form.named .body)
+
 /-- `spec` for a document with the features `fs`: the sketches of the file are offered below a field
 for one, and a field for bodies is there only while the feature that changes has several. `bodies`
-are those of the part shown, which are offered when they are few. -/
+are offered when they are few; `State.formOffers` keeps them to those of the feature chosen. -/
 def fitted (fs : Features) (bodies : Array String) (o : Op) (spec : Form.Spec) : Form.Spec :=
   let kindOf (id : String) := (o.fields.find? (·.id == id)).map (·.kind)
   let sketches := (fs.features.filter (·.kind == .sketch)).map fun f => Form.named .sketch f.name
-  let offered := (if bodies.size > maxOffers then bodies.filter (·.endsWith ".core")
-    else bodies).map (Form.named .body)
+  let offered := bodyOffers bodies
   let several (vs : Form.Values) : Bool := (vs.picks "input").any fun p =>
     (FormEdit.feature? fs p.label).toOption.any fun i =>
       (fs.features[i]?).any (·.kind == .bodies)
@@ -199,7 +215,7 @@ def newForm (fs : Features) (o : Op) (sel? : Option Nat) (bodies : Array String 
   (spec, formValues o (firstValues fs o sel? after?), taken)
 
 /-- The form of the feature `f` of `fs` with the values of its text, or why it has none. `bodies`
-are those of the part shown. -/
+are those of the feature that it changes. -/
 def editForm (fs : Features) (f : Feature) (bodies : Array String := #[]) :
     Except String (Form.Spec × Form.Values) := do
   let r ← FormEdit.read fs f
@@ -321,9 +337,20 @@ private def importSketches (s : State) (src : System.FilePath) (fs : Features) (
       "The part takes sketches now (import SketchView); its text is being read"
     (s, c ++ c')
 
-/-- The names of the bodies that the view of `src` shows. -/
-private def bodyNames (s : State) (src : System.FilePath) : Array String :=
-  (s.cadBodyRows src).map (·.name)
+/-- The names of the bodies of the feature `decl?` of `src`, as leancad built it or as the view
+shows it; none while they are not known. -/
+private def bodyNames (s : State) (src : System.FilePath) (decl? : Option Lean.Name) :
+    Array String := Id.run do
+  let (some decl, some p) := (decl?, s.cadPane? src) | return #[]
+  if let .built _ bodies _ := p.parts.stateOf p.version decl then
+    if !bodies.isEmpty then return bodies
+  if p.sceneOf? == some decl && p.shownScene?.any (·.version == p.version) then
+    return (s.cadBodyRows src).map (·.name)
+  return #[]
+
+/-- The first feature that `f` uses: the one that it changes. -/
+private def inputDecl? (fs : Features) (f : Feature) : Option Lean.Name :=
+  ((f.calls[0]?.bind (·.args[0]?)).bind (·.feature?)).bind fun i => (fs.features[i]?).map (·.decl)
 
 /-- `s` with the view of `src` as a form of the part needs it: an open sketch is left, and a view
 without a solid shows the base planes from a corner. -/
@@ -360,7 +387,7 @@ def openOperation (s : State) (id : String) : State × Array Cmd :=
     let after? := s.partAfter?.bind fun d => fs.features.findIdx? (·.decl.toString == d)
     let s := { s with partAfter? := none }
     let (spec, values, taken) := newForm fs o (drawn?.orElse fun _ => s.featureAimed? fs)
-      (s.bodyNames src) after?
+      (after? := after?)
     -- (a hole on the one face that is selected)
     let onFace := id == "hole" && drawn?.isNone && (s.cadPane? src).any fun p =>
       p.sel.shown.size == 1 && p.sel.shown[0]? matches some (.face _)
@@ -410,7 +437,7 @@ def sketchPlane (s : State) : State × Array Cmd :=
     | none => s.say "Open a sketch of the part first: its plane is the one to change"
     | some f =>
       s.oneForm .cadSketchPlane fun s =>
-      match editForm fs f (s.bodyNames src) with
+      match editForm fs f with
       | .ok (spec, values) =>
         s.openForm spec src (some f.decl.toString) values (FormEdit.taken fs)
       | .error why => s.openCode f s!"{f.name} {why}, so its code is open"
@@ -424,7 +451,7 @@ def editFeature (s : State) : State × Array Cmd :=
       (s.modifyForm ({ · with focused := true }), #[.redraw]) else
     s.oneForm .cadFeatureEdit fun s =>
     if f.kind == .sketch && !f.broken then s.openSketch src f else
-    match editForm fs f (s.bodyNames src) with
+    match editForm fs f (s.bodyNames src (inputDecl? fs f)) with
     | .ok (spec, values) =>
       let s := if (s.cadPane? src).any (·.picksSketch) then s.planesInView src else s
       s.openForm spec src (some target) values (FormEdit.taken fs)
@@ -672,7 +699,7 @@ private def formRenewed (s : State) (f : Form) (fs : Features) (gen? : Option (N
   if !taken.contains name then return f
   let after? := if (f.values.text FormEdit.afterId).isEmpty then none else
     fs.features.findIdx? (·.name == name)
-  let (spec, first, _) := newForm fs o (s.featureAimed? fs) (s.bodyNames f.src) after?
+  let (spec, first, _) := newForm fs o (s.featureAimed? fs) (after? := after?)
   let own := #[FormEdit.nameId, FormEdit.afterId]
   let values := f.values.map fun (id, v) =>
     let init := (spec.fields.find? (·.id == id)).map (·.init)
@@ -698,7 +725,7 @@ private def formRefresh (s : State) : State × Array Cmd := Id.run do
   let close (why : String) : State × Array Cmd := s.closeForm.say s!"The form was closed: {why}"
   let some x := fs.features.find? (·.decl.toString == target)
     | return close s!"{target} is no longer in the text"
-  match editForm fs x (s.bodyNames f.src) with
+  match editForm fs x (s.bodyNames f.src (inputDecl? fs x)) with
   | .error why => return close s!"{x.name} {why}"
   | .ok (spec, new) =>
     if spec.op != f.spec.op then return close s!"{x.name} has another operation now"
@@ -711,6 +738,31 @@ private def formRefresh (s : State) : State × Array Cmd := Id.run do
     return ({ s with form? := some <|
       { g with base := fresh.values, focused := f.focused, focus := f.focus, live := f.live,
                scroll := f.scroll, gen := f.gen + 1, reveal := false } }, #[.redraw])
+
+/-- `s` with the bodies and the splits offered in the open form that are those of the feature chosen
+in it: of the part that a split parts, not of what the split makes of it. No bodies are offered while
+they are not known. -/
+private def formOffers (s : State) : State := Id.run do
+  let some f := s.form? | return s
+  let asks (d : Form.Field) : Bool := d.id == "makers" || d.kind matches .pick .body _ _ _
+  if !f.spec.fields.any asks then return s
+  let some fs := s.cadFeaturesNow? f.src | return s
+  let some input := (f.values.picks "input")[0]? | return s
+  let i? := (FormEdit.feature? fs input.label).toOption
+  let decl? := i?.bind fun i => (fs.features[i]?).map (·.decl)
+  let bodies := RunFeatureOps.bodyOffers (s.bodyNames f.src decl?)
+  let splits := ((i?.map (RunFeatureOps.splitsOf fs)).getD #[]).map (Form.named .feature)
+  let fits (d : Form.Field) : Bool := match d.kind with
+    | .pick .body _ _ now => now.map (·.label) == bodies.map (·.label)
+    | .pick _ _ _ now => d.id != "makers" || now.map (·.label) == splits.map (·.label)
+    | _ => true
+  if f.spec.fields.all fits then return s
+  return s.modifyForm fun f => { f with spec := { f.spec with fields := f.spec.fields.map fun d =>
+    match d.kind with
+    | .pick .body least most _ => { d with kind := .pick .body least most bodies }
+    | .pick what least most _ =>
+      if d.id == "makers" then { d with kind := .pick what least most splits } else d
+    | _ => d } }
 
 /-- `s` after the event `e`, `old` being the state before it: a command that waited for the features
 runs when they are there, and the picture and an open form follow a change of the text. -/
@@ -733,7 +785,7 @@ def partFollow (run : Command → State → State × Array Cmd) (s old : State) 
       s := t
       out := cs
   let (t, cs) := s.partShown.partStopped.formRefresh
-  return (t, out ++ cs)
+  return (t.formOffers, out ++ cs)
 
 end State
 

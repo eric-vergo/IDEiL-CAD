@@ -431,7 +431,7 @@ structure DocVersion where
   text : String
   /-- The place at which the text was read (`Ideil.Core.Document.readAt`), which workspace trust
   asks about before the worker gets the text. -/
-  readAt? : Option System.FilePath
+  readAt? : Option Ideil.Core.TextOrigin
 
 /-- What a request for the list of solids waits for before the document is elaborated. -/
 inductive Loading where
@@ -450,7 +450,7 @@ structure Session where
   file : System.FilePath
   /-- The engine gate of the document for a text that was read at a place
   (`EngineBridge.engineGate`): the permit that trust gives for it now, or the refusal. -/
-  gateFor : Option System.FilePath → IO (Ideil.Rt.Permit .engine)
+  gateFor : Option Ideil.Core.TextOrigin → IO (Ideil.Rt.Permit .engine)
   /-- Starts a worker with the permit (`Project.createCadWorker` with the gate). -/
   start : Ideil.Rt.Permit .engine → IO (Engine × Supervised.Handle)
   /-- Recheck the workspace and options while the worker is still elaborating. -/
@@ -567,8 +567,8 @@ def closedText : String := "the CAD view of this document is closed"
 starts no process. `gateFor` is the engine gate of the document, asked before each start and each
 text handed over, with the place of the text. -/
 def Session.openFor (file : System.FilePath) (version : Nat) (text : String)
-    (readAt? : Option System.FilePath)
-    (gateFor : Option System.FilePath → IO (Ideil.Rt.Permit .engine)) (cfg : Config := {}) :
+    (readAt? : Option Ideil.Core.TextOrigin)
+    (gateFor : Option Ideil.Core.TextOrigin → IO (Ideil.Rt.Permit .engine)) (cfg : Config := {}) :
     IO Session := do
   let project ← IO.mkRef (none : Option (ProjectInfo × Engine))
   let doc ← IO.mkRef { version, text, readAt? : DocVersion }
@@ -658,7 +658,7 @@ for the version it names (`Session.isCurrent`), and a text under a version that 
 has is not handed over. The call writes the text to the worker and can take up to
 `Config.writeMs`, so it runs off the UI thread. -/
 def Session.update (s : Session) (version : Nat) (text : String)
-    (readAt? : Option System.FilePath) : IO Unit := do
+    (readAt? : Option Ideil.Core.TextOrigin) : IO Unit := do
   s.doc.set { version, text, readAt? }
   if let some v ← s.inFlight.get then
     if v < version then

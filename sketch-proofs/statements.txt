@@ -154,6 +154,10 @@ def Sketch.Spec.CosSin : Prop :=
     Sketch.Exact.cosSin a = Option.some z →
       LeanKernel.Val.IsTurn Real.cos Real.sin z ((↑a : ℝ) * Real.pi / (180 : ℝ))
 
+def Sketch.Spec.ExtrudeCutterTame : Prop :=
+  ∀ (s : Sketch) (plane : LeanKernel.FaceFrame) (t : LeanKernel.Cutter),
+    s.extrudeCutter plane = Except.ok t → t.Tame
+
 def Sketch.Spec.Fits : Prop :=
   ∀ (x : LeanKernel.Surd), Sketch.fits x = Bool.true → x.Fit
 
@@ -162,6 +166,10 @@ def Sketch.Spec.ProposalUnique : Prop :=
     s.check s.proposal.1 s.proposal.2 = Bool.true →
       s.Satisfies s.proposal.2 s.proposal.1.drawing ∧
         ∀ (d : Sketch.Drawing), s.Satisfies s.proposal.2 d → s.Agree d s.proposal.1.drawing
+
+def Sketch.Spec.RevolveCutterTame : Prop :=
+  ∀ (s : Sketch) (axis : Sketch.Axis) (plane : LeanKernel.FaceFrame) (t : LeanKernel.Cutter),
+    s.revolveCutter axis plane = Except.ok t → t.Tame
 
 def Sketch.Spec.SolveUnique : Prop :=
   ∀ (s : Sketch) (b : Sketch.Budget) (sol : Sketch.Solution),
@@ -173,16 +181,84 @@ def Sketch.Spec.SolveUnique : Prop :=
 
 inductive Sketch : Type
 
+inductive LeanKernel.Arith : Type → Type
+
+inductive LeanKernel.Box : Type
+
+inductive LeanKernel.Carried : Type
+
+inductive LeanKernel.Conic : Type
+
+inductive LeanKernel.Cutter : Type
+
+inductive LeanKernel.Exactness : Type
+
+inductive LeanKernel.FaceFrame : Type
+
 inductive LeanKernel.Flat : Type
 
+inductive LeanKernel.Mono : Type
+
+inductive LeanKernel.Note : Type
+
+def LeanKernel.P3 : Type :=
+  LeanKernel.V3 LeanKernel.Surd
+
+inductive LeanKernel.Poly : Type
+
+inductive LeanKernel.Refusal : Type
+
+def LeanKernel.Res : Type u_1 → Type u_1 :=
+  Except LeanKernel.Refusal
+
+inductive LeanKernel.Solid : Type
+
+def LeanKernel.Space : Type :=
+  EuclideanSpace ℝ (Fin (3 : ℕ))
+
 inductive LeanKernel.Surd : Type
+
+inductive LeanKernel.Surf : Type
+
+inductive LeanKernel.Swing : Type
+
+inductive LeanKernel.V3 : Type → Type
+
+inductive LeanKernel.Val : Type
+
+inductive LeanKernel.Weight : Type
+
+def LeanKernel.coords : LeanKernel.Space → LeanKernel.V3 ℝ :=
+  fun (p : LeanKernel.Space) =>
+    { x := p.ofLp (0 : Fin (3 : ℕ)), y := p.ofLp (1 : Fin (3 : ℕ)), z := p.ofLp (2 : Fin (3 : ℕ)) }
+
+def LeanKernel.instArithReal_proofs : LeanKernel.Arith ℝ :=
+  { toAdd := Real.instAdd, toSub := Real.instSub, toMul := Real.instMul, of := LeanKernel.Surd.val }
+
+def LeanKernel.instArithSurd : LeanKernel.Arith LeanKernel.Surd :=
+  { toAdd := LeanKernel.Surd.instAdd, toSub := LeanKernel.Surd.instSub,
+    toMul := LeanKernel.Surd.instMul, of := id }
 
 def LeanKernel.instDecidableEqFlat : DecidableEq LeanKernel.Flat :=
   fun (a b : LeanKernel.Flat) =>
     decidable_of_iff (a.terms = b.terms) (LeanKernel.instDecidableEqFlat._proof_1 a b)
 
+def LeanKernel.instToStringP3 : ToString LeanKernel.P3 :=
+  {
+    toString := fun (p : LeanKernel.P3) =>
+      ToString.toString "(" ++ ToString.toString p.x ++ ToString.toString ", " ++
+              ToString.toString p.y ++
+            ToString.toString ", " ++
+          ToString.toString p.z ++
+        ToString.toString ")" }
+
 def LeanKernel.termsVal : List (ℕ × ℚ) → ℝ :=
   fun (l : List (ℕ × ℚ)) => (List.map (fun (t : ℕ × ℚ) => (↑t.2 : ℝ) * √(↑t.1 : ℝ)) l).sum
+
+def LeanKernel.vec : LeanKernel.Surd → LeanKernel.Surd → LeanKernel.Surd → LeanKernel.P3 :=
+  fun (x y z : LeanKernel.Surd) => { x := x, y := y, z := z }
+
+inductive Sketch.Axis : Type
 
 inductive Sketch.Budget : Type
 
@@ -245,19 +321,482 @@ constructor Sketch.mk : List Sketch.Entity →
       List Sketch.Constraint →
         List Sketch.Choice → List (ℕ × LeanKernel.Surd × LeanKernel.Surd) → List ℕ → Sketch
 
+constructor LeanKernel.Arith.mk : {α : Type} →
+      [toAdd : Add α] →
+        [toSub : Sub α] → [toMul : Mul α] → (LeanKernel.Surd → α) → LeanKernel.Arith α
+
+constructor LeanKernel.Box.mk : ℚ × ℚ × ℚ → ℚ × ℚ × ℚ → LeanKernel.Box
+
+constructor LeanKernel.Carried.mk : String →
+      LeanKernel.Solid → LeanKernel.Refusal → LeanKernel.Carried
+
+def LeanKernel.Conic.fits : LeanKernel.Conic → Bool :=
+  fun (q : LeanKernel.Conic) =>
+    q.xx.fits && q.xy.fits && q.yy.fits && q.x.fits && q.y.fits && q.o.fits
+
+constructor LeanKernel.Conic.mk : LeanKernel.Surd →
+      LeanKernel.Surd →
+        LeanKernel.Surd → LeanKernel.Surd → LeanKernel.Surd → LeanKernel.Surd → LeanKernel.Conic
+
+def LeanKernel.Conic.proper : LeanKernel.Conic → Bool :=
+  fun (q : LeanKernel.Conic) =>
+    let pos : LeanKernel.Surd → Prop := fun (x : LeanKernel.Surd) => x.sign > (0 : ℤ);
+    have zero : LeanKernel.Surd → Bool := fun (x : LeanKernel.Surd) => x.isZero;
+    match (q.xx, q.xy, q.yy, q.x, q.y, q.o) with
+    | (a, b, c, d, e, f) =>
+      if (zero b && zero d) = Bool.true then Bool.false
+      else
+        if (!zero c) = Bool.true then
+          have δ2 : LeanKernel.Surd := b * b - (4 : LeanKernel.Surd) * a * c;
+          have δ1 : LeanKernel.Surd :=
+            (2 : LeanKernel.Surd) * b * e - (4 : LeanKernel.Surd) * c * d;
+          have δ0 : LeanKernel.Surd := e * e - (4 : LeanKernel.Surd) * c * f;
+          Decidable.decide (pos δ2) || Decidable.decide (pos δ0) ||
+            Decidable.decide (pos δ1) &&
+              (zero δ2 || Decidable.decide (pos (δ1 * δ1 - (4 : LeanKernel.Surd) * δ2 * δ0)))
+        else
+          !(zero b && zero e) && !(zero (a * b) && zero (d * e - b * f)) ||
+              !zero b && Decidable.decide (pos (-e / b)) &&
+                zero (a * e * e - d * e * b + f * b * b) ||
+            zero b && zero e && !zero d &&
+              if zero a = Bool.true then Decidable.decide (pos (-f / d))
+              else
+                Decidable.decide (pos (d * d - (4 : LeanKernel.Surd) * a * f)) &&
+                  (Decidable.decide (pos (-f / a)) || Decidable.decide (pos (-d / a)))
+
+def LeanKernel.Cutter.Tame : LeanKernel.Cutter → Prop :=
+  fun (c : LeanKernel.Cutter) =>
+    ∀ (box : Option LeanKernel.Box) (t : LeanKernel.Solid),
+      c.solidFor box = Except.ok t → t.no = Option.none → t.Tame
+
+constructor LeanKernel.Cutter.mk : (Option LeanKernel.Box → LeanKernel.Res LeanKernel.Solid) →
+      (Option LeanKernel.Box → List LeanKernel.Carried) → LeanKernel.Cutter
+
+constructor LeanKernel.Exactness.approximate : LeanKernel.Exactness
+
+constructor LeanKernel.Exactness.exact : LeanKernel.Exactness
+
+constructor LeanKernel.Exactness.rounded : LeanKernel.Exactness
+
+constructor LeanKernel.FaceFrame.mk : LeanKernel.P3 →
+      LeanKernel.P3 → LeanKernel.P3 → LeanKernel.P3 → LeanKernel.FaceFrame
+
 def LeanKernel.Flat.Fit : LeanKernel.Flat → Prop :=
   fun (x : LeanKernel.Flat) => ∀ t ∈ x.terms, t.1 ≠ (0 : ℕ)
 
+def LeanKernel.Flat.about : ℤ → ℕ → ℚ → ℕ :=
+  fun (p : ℤ) (n : ℕ) (q : ℚ) =>
+    have top : ℕ := q.num.natAbs * q.num.natAbs * n;
+    have low : ℕ := q.den * q.den;
+    have w : ℕ :=
+      if p ≥ (0 : ℤ) then top <<< ((2 : ℕ) * p.toNat) / low
+      else top / low <<< ((2 : ℕ) * (-p).toNat);
+    LeanKernel.Flat.rootFrom w (40 : ℕ) ((2 : ℕ) ^ (w.log2 / (2 : ℕ) + (1 : ℕ)))
+
+def LeanKernel.Flat.add : LeanKernel.Flat → LeanKernel.Flat → LeanKernel.Flat :=
+  fun (a b : LeanKernel.Flat) =>
+    match a.terms, b.terms with
+    | [], x => b
+    | [((1 : ℕ), p)], [] => bif LeanKernel.Quick.isZero p then { terms := [] } else a
+    | [((1 : ℕ), p)], [((1 : ℕ), q)] =>
+      bif LeanKernel.Quick.isZero p then b
+      else
+        have r : ℚ := LeanKernel.Quick.radd p q;
+        bif LeanKernel.Quick.isZero r then { terms := [] } else { terms := [((1 : ℕ), r)] }
+    | x, x_1 => a.join b
+
+def LeanKernel.Flat.common : ℕ → ℕ → ℕ :=
+  fun (p n : ℕ) =>
+    let g : ℕ := p.gcd n;
+    if g = (1 : ℕ) then p
+    else
+      let h : ℕ := g.gcd (LeanKernel.Flat.stripped g n).1;
+      if h = (1 : ℕ) then g else h
+
+def LeanKernel.Flat.commonAll : List (ℕ × ℚ) → ℕ → ℕ :=
+  fun (l : List (ℕ × ℚ)) (p : ℕ) =>
+    List.foldl (fun (p : ℕ) (t : ℕ × ℚ) => LeanKernel.Flat.common p t.1) p l
+
+def LeanKernel.Flat.insert : ℕ → ℚ → List (ℕ × ℚ) → List (ℕ × ℚ) :=
+  fun (n : ℕ) (q : ℚ) (l : List (ℕ × ℚ)) =>
+    match
+      List.findSome?
+        (fun (t : ℕ × ℚ) =>
+          if n = t.1 then Option.none
+          else Option.map (fun (x : ℚ) => (t.1, x)) (LeanKernel.Flat.ratio? n t.1))
+        l with
+    | Option.some (m, k) => LeanKernel.Flat.put m (q * k) l
+    | Option.none => LeanKernel.Flat.put n q l
+
+def LeanKernel.Flat.instAdd : Add LeanKernel.Flat :=
+  { add := LeanKernel.Flat.add }
+
+def LeanKernel.Flat.instMul : Mul LeanKernel.Flat :=
+  { mul := LeanKernel.Flat.mul }
+
+def LeanKernel.Flat.instNeg : Neg LeanKernel.Flat :=
+  { neg := LeanKernel.Flat.neg }
+
+def LeanKernel.Flat.instSub : Sub LeanKernel.Flat :=
+  { sub := fun (a b : LeanKernel.Flat) => a + -b }
+
+def LeanKernel.Flat.inv : LeanKernel.Flat → LeanKernel.Flat :=
+  fun (x : LeanKernel.Flat) => LeanKernel.Flat.invIn x.primes x
+
+def LeanKernel.Flat.invIn : ℕ → LeanKernel.Flat → LeanKernel.Flat :=
+  fun (x : ℕ) (x_1 : LeanKernel.Flat) =>
+    Nat.brecOn (motive := fun (x : ℕ) => LeanKernel.Flat → LeanKernel.Flat) x
+      LeanKernel.Flat.invIn._f x_1
+
+def LeanKernel.Flat.isZero : LeanKernel.Flat → Bool :=
+  fun (a : LeanKernel.Flat) => a.sign == (0 : ℤ)
+
+def LeanKernel.Flat.isqrt : ℕ → ℕ :=
+  fun (n : ℕ) => n.sqrt
+
+def LeanKernel.Flat.join : LeanKernel.Flat → LeanKernel.Flat → LeanKernel.Flat :=
+  fun (a b : LeanKernel.Flat) =>
+    {
+      terms :=
+        List.foldr (fun (t : ℕ × ℚ) (acc : List (ℕ × ℚ)) => LeanKernel.Flat.insert t.1 t.2 acc)
+          b.terms a.terms }
+
+def LeanKernel.Flat.mayBeSquare : ℕ → ℕ → Bool :=
+  fun (r s : ℕ) =>
+    [((64 : ℕ), (144680414395695635 : ℕ)), ((63 : ℕ), (288872697407275667 : ℕ)),
+          ((65 : ℕ), (20863489977805260307 : ℕ)), ((11 : ℕ), (571 : ℕ)), ((17 : ℕ), (107287 : ℕ)),
+          ((19 : ℕ), (199411 : ℕ)), ((23 : ℕ), (340831 : ℕ)), ((31 : ℕ), (303908791 : ℕ))].all
+      fun (x : ℕ × ℕ) =>
+      match x with
+      | (p, squares) => squares.testBit (r % p * (s % p) % p)
+
 constructor LeanKernel.Flat.mk : List (ℕ × ℚ) → LeanKernel.Flat
+
+def LeanKernel.Flat.mul : LeanKernel.Flat → LeanKernel.Flat → LeanKernel.Flat :=
+  fun (a b : LeanKernel.Flat) =>
+    match a.terms, b.terms with
+    | [], x => { terms := [] }
+    | x, [] => { terms := [] }
+    | [((1 : ℕ), p)], [((1 : ℕ), q)] =>
+      have r : ℚ := LeanKernel.Quick.rmul p q;
+      bif LeanKernel.Quick.isZero r then { terms := [] } else { terms := [((1 : ℕ), r)] }
+    | x, x_1 => a.spread b
+
+def LeanKernel.Flat.neg : LeanKernel.Flat → LeanKernel.Flat :=
+  fun (a : LeanKernel.Flat) => { terms := List.map (fun (t : ℕ × ℚ) => (t.1, -t.2)) a.terms }
+
+def LeanKernel.Flat.ofRat : ℚ → LeanKernel.Flat :=
+  fun (q : ℚ) => { terms := if q = (0 : ℚ) then [] else [((1 : ℕ), q)] }
+
+def LeanKernel.Flat.part : ℕ → LeanKernel.Flat → LeanKernel.Flat × LeanKernel.Flat :=
+  fun (p : ℕ) (a : LeanKernel.Flat) =>
+    have both : List (ℕ × ℚ) × List (ℕ × ℚ) :=
+      List.foldr
+        (fun (t : ℕ × ℚ) (acc : List (ℕ × ℚ) × List (ℕ × ℚ)) =>
+          have nk : ℕ × ℕ := LeanKernel.Flat.stripped p t.1;
+          have q : ℚ := t.2 * (↑(p ^ (nk.2 / (2 : ℕ))) : ℚ);
+          match LeanKernel.Flat.tidy (Decidable.decide (t.1 ≥ LeanKernel.Flat.told)) nk.1 q with
+          | (n, q) =>
+            if nk.2 % (2 : ℕ) = (0 : ℕ) then (LeanKernel.Flat.insert n q acc.1, acc.2)
+            else (acc.1, LeanKernel.Flat.insert n q acc.2))
+        ([], []) a.terms;
+    ({ terms := both.1 }, { terms := both.2 })
+
+def LeanKernel.Flat.prime? : LeanKernel.Flat → Option ℕ :=
+  fun (a : LeanKernel.Flat) =>
+    Option.map (fun (t : ℕ × ℚ) => LeanKernel.Flat.settled a.terms t.1.log2 t.1)
+      (List.find? (fun (t : ℕ × ℚ) => Decidable.decide (t.1 ≠ (1 : ℕ))) a.terms)
+
+def LeanKernel.Flat.primes : LeanKernel.Flat → ℕ :=
+  fun (x : LeanKernel.Flat) => (List.map (fun (t : ℕ × ℚ) => t.1.log2) x.terms).sum
+
+def LeanKernel.Flat.put : ℕ → ℚ → List (ℕ × ℚ) → List (ℕ × ℚ) :=
+  fun (n : ℕ) (q : ℚ) (x : List (ℕ × ℚ)) => List.brecOn x (LeanKernel.Flat.put._f n q)
+
+def LeanKernel.Flat.ratio? : ℕ → ℕ → Option ℚ :=
+  fun (n m : ℕ) =>
+    if
+        (Decidable.decide (n < LeanKernel.Flat.told) &&
+                Decidable.decide (m < LeanKernel.Flat.told) ||
+              Decidable.decide (m = (0 : ℕ)) ||
+            !LeanKernel.Flat.mayBeSquare (n % LeanKernel.Flat.residues)
+                (m % LeanKernel.Flat.residues)) =
+          Bool.true then
+      Option.none
+    else
+      have r : ℕ := LeanKernel.Flat.isqrt (n * m);
+      if r * r = n * m then Option.some (mkRat (↑r : ℤ) m) else Option.none
+
+def LeanKernel.Flat.residues : ℕ :=
+  (663924381120 : ℕ)
+
+def LeanKernel.Flat.rootFrom : ℕ → ℕ → ℕ → ℕ :=
+  fun (n x x_1 : ℕ) =>
+    Nat.brecOn (motive := fun (x : ℕ) => ℕ → ℕ) x (LeanKernel.Flat.rootFrom._f n) x_1
+
+def LeanKernel.Flat.rootParts : ℕ → Option (ℕ × ℕ) :=
+  fun (n : ℕ) =>
+    have r : ℕ := LeanKernel.Flat.isqrt n;
+    if r * r = n then Option.some (r, (1 : ℕ))
+    else LeanKernel.Flat.rootParts.go (20000 : ℕ) (2 : ℕ) (1 : ℕ) (1 : ℕ) n
+
+def LeanKernel.Flat.scale : ℕ → ℚ → List (ℕ × ℚ) → List (ℕ × ℚ) :=
+  fun (n : ℕ) (q : ℚ) (b : List (ℕ × ℚ)) =>
+    List.foldr
+      (fun (t : ℕ × ℚ) (acc : List (ℕ × ℚ)) =>
+        have g : ℕ := n.gcd t.1;
+        match
+          LeanKernel.Flat.tidy
+            (Decidable.decide (n ≥ LeanKernel.Flat.told) ||
+              Decidable.decide (t.1 ≥ LeanKernel.Flat.told))
+            (n / g * (t.1 / g)) (q * t.2 * (↑g : ℚ)) with
+        | (m, p) => LeanKernel.Flat.insert m p acc)
+      [] b
+
+def LeanKernel.Flat.settled : List (ℕ × ℚ) → ℕ → ℕ → ℕ :=
+  fun (l : List (ℕ × ℚ)) (x x_1 : ℕ) =>
+    Nat.brecOn (motive := fun (x : ℕ) => ℕ → ℕ) x (LeanKernel.Flat.settled._f l) x_1
+
+def LeanKernel.Flat.showRat : ℚ → String :=
+  fun (q : ℚ) =>
+    if q.den = (1 : ℕ) then ToString.toString q.num
+    else ToString.toString q.num ++ ToString.toString "/" ++ ToString.toString q.den
+
+def LeanKernel.Flat.sign : LeanKernel.Flat → ℤ :=
+  fun (x : LeanKernel.Flat) =>
+    match x.terms with
+    | [] => (0 : ℤ)
+    | [t] =>
+      if t.2.num < (0 : ℤ) then (-1 : ℤ)
+      else
+        if
+            (Decidable.decide (t.2.num = (0 : ℤ)) || Decidable.decide (t.1 = (0 : ℕ))) =
+              Bool.true then
+          (0 : ℤ)
+        else (1 : ℤ)
+    | x_1 =>
+      ((LeanKernel.Flat.signBy (60 : ℕ) x).orElse fun (x_2 : Unit) =>
+            LeanKernel.Flat.signBy (240 : ℕ) x).getD
+        (LeanKernel.Flat.signIn x.primes x)
+
+def LeanKernel.Flat.signBy : ℕ → LeanKernel.Flat → Option ℤ :=
+  fun (bits : ℕ) (x : LeanKernel.Flat) =>
+    have size : ℕ × ℚ → ℤ := fun (t : ℕ × ℚ) =>
+      (↑(t.2.num.natAbs.log2 * (2 : ℕ) + t.1.log2) : ℤ) - (2 : ℤ) * (↑t.2.den.log2 : ℤ);
+    have most : ℤ :=
+      List.foldl (fun (m : ℤ) (t : ℕ × ℚ) => Max.max m (size t))
+        (match x.terms with
+        | t :: tail => size t
+        | [] => (0 : ℤ))
+        x.terms;
+    have p : ℤ := (↑bits : ℤ) - most / (2 : ℤ);
+    have sum : ℤ :=
+      List.foldl
+        (fun (s : ℤ) (t : ℕ × ℚ) =>
+          have a : ℤ := (↑(LeanKernel.Flat.about p t.1 t.2) : ℤ);
+          if t.2.num < (0 : ℤ) then s - a else s + a)
+        (0 : ℤ) x.terms;
+    if sum.natAbs < (2 : ℕ) * x.terms.length then Option.none
+    else Option.some (if sum < (0 : ℤ) then (-1 : ℤ) else (1 : ℤ))
+
+def LeanKernel.Flat.signIn : ℕ → LeanKernel.Flat → ℤ :=
+  fun (x : ℕ) (x_1 : LeanKernel.Flat) =>
+    Nat.brecOn (motive := fun (x : ℕ) => LeanKernel.Flat → ℤ) x LeanKernel.Flat.signIn._f x_1
+
+def LeanKernel.Flat.signRat : ℚ → ℤ :=
+  fun (q : ℚ) => if q < (0 : ℚ) then (-1 : ℤ) else if q = (0 : ℚ) then (0 : ℤ) else (1 : ℤ)
+
+def LeanKernel.Flat.spread : LeanKernel.Flat → LeanKernel.Flat → LeanKernel.Flat :=
+  fun (a b : LeanKernel.Flat) =>
+    {
+      terms :=
+        List.foldr
+          (fun (t : ℕ × ℚ) (acc : List (ℕ × ℚ)) =>
+            List.foldr (fun (s : ℕ × ℚ) (acc : List (ℕ × ℚ)) => LeanKernel.Flat.insert s.1 s.2 acc)
+              acc (LeanKernel.Flat.scale t.1 t.2 b.terms))
+          [] a.terms }
+
+def LeanKernel.Flat.strip : ℕ → ℕ → ℕ → ℕ → ℕ × ℕ :=
+  fun (p x x_1 x_2 : ℕ) =>
+    Nat.brecOn (motive := fun (x : ℕ) => ℕ → ℕ → ℕ × ℕ) x (LeanKernel.Flat.strip._f p) x_1 x_2
+
+def LeanKernel.Flat.stripped : ℕ → ℕ → ℕ × ℕ :=
+  fun (p n : ℕ) =>
+    if (Decidable.decide (p ≤ (1 : ℕ)) || Decidable.decide (n = (0 : ℕ))) = Bool.true then
+      (n, (0 : ℕ))
+    else LeanKernel.Flat.strip p n.log2 n (0 : ℕ)
+
+def LeanKernel.Flat.tidy : Bool → ℕ → ℚ → ℕ × ℚ :=
+  fun (large : Bool) (n : ℕ) (q : ℚ) =>
+    if (large && Decidable.decide (n < LeanKernel.Flat.told)) = Bool.true then
+      match LeanKernel.Flat.rootParts n with
+      | Option.some (s, m) => (m, q * (↑s : ℚ))
+      | Option.none => (n, q)
+    else (n, q)
+
+def LeanKernel.Flat.toString : LeanKernel.Flat → String :=
+  fun (x : LeanKernel.Flat) =>
+    match x.terms with
+    | [] => "0"
+    | ts =>
+      List.foldl (fun (x1 x2 : String) => x1 ++ x2) ""
+        (List.map
+          (fun (x : (ℕ × ℚ) × ℕ) =>
+            match x with
+            | ((n, q), i) =>
+              have a : ℚ := if q < (0 : ℚ) then -q else q;
+              have sgn : String :=
+                if q < (0 : ℚ) then if i = (0 : ℕ) then "-" else " - "
+                else if i = (0 : ℕ) then "" else " + ";
+              sgn ++
+                if n = (1 : ℕ) then LeanKernel.Flat.showRat a
+                else
+                  if a = (1 : ℚ) then ToString.toString "√" ++ ToString.toString n
+                  else
+                    ToString.toString (LeanKernel.Flat.showRat a) ++ ToString.toString "·√" ++
+                      ToString.toString n)
+          ts.zipIdx)
+
+def LeanKernel.Flat.told : ℕ :=
+  (20000 : ℕ) * (20000 : ℕ) * (20000 : ℕ)
 
 def LeanKernel.Flat.val : LeanKernel.Flat → ℝ :=
   fun (a : LeanKernel.Flat) => LeanKernel.termsVal a.terms
+
+def LeanKernel.Flat.whole : LeanKernel.Flat → ℚ :=
+  fun (x : LeanKernel.Flat) => (List.map (fun (x : ℕ × ℚ) => x.2) x.terms).sum
+
+constructor LeanKernel.Mono.mk : ℕ → List LeanKernel.Surd → List LeanKernel.Swing → LeanKernel.Mono
+
+constructor LeanKernel.Note.mk : LeanKernel.Exactness →
+      List String → List (LeanKernel.Surf × List String) → Bool → List String → LeanKernel.Note
+
+def LeanKernel.Poly.add : LeanKernel.Poly → LeanKernel.Poly → LeanKernel.Poly :=
+  fun (p q : LeanKernel.Poly) =>
+    LeanKernel.Poly.trim (LeanKernel.Poly.both (fun (x y : LeanKernel.Surd) => x + y) p.c q.c)
+
+def LeanKernel.Poly.both : (LeanKernel.Surd → LeanKernel.Surd → LeanKernel.Surd) →
+      List LeanKernel.Surd → List LeanKernel.Surd → List LeanKernel.Surd :=
+  fun (f : LeanKernel.Surd → LeanKernel.Surd → LeanKernel.Surd) (x x_1 : List LeanKernel.Surd) =>
+    List.brecOn (motive := fun (x : List LeanKernel.Surd) =>
+      List LeanKernel.Surd → List LeanKernel.Surd) x (LeanKernel.Poly.both._f f) x_1
+
+def LeanKernel.Poly.const : LeanKernel.Surd → LeanKernel.Poly :=
+  fun (x : LeanKernel.Surd) => LeanKernel.Poly.trim [x]
+
+def LeanKernel.Poly.instArith : LeanKernel.Arith LeanKernel.Poly :=
+  { add := LeanKernel.Poly.add, sub := LeanKernel.Poly.sub, mul := LeanKernel.Poly.mul,
+    of := LeanKernel.Poly.const }
+
+def LeanKernel.Poly.isZero : LeanKernel.Poly → Bool :=
+  fun (p : LeanKernel.Poly) => p.c.isEmpty
+
+constructor LeanKernel.Poly.mk : List LeanKernel.Surd → LeanKernel.Poly
+
+def LeanKernel.Poly.mul : LeanKernel.Poly → LeanKernel.Poly → LeanKernel.Poly :=
+  fun (p q : LeanKernel.Poly) =>
+    List.foldr
+      (fun (a : LeanKernel.Surd) (acc : LeanKernel.Poly) =>
+        (LeanKernel.Poly.scale a q).add
+          (if acc.isZero = Bool.true then acc else { c := (0 : LeanKernel.Surd) :: acc.c }))
+      { c := [] } p.c
+
+def LeanKernel.Poly.scale : LeanKernel.Surd → LeanKernel.Poly → LeanKernel.Poly :=
+  fun (k : LeanKernel.Surd) (p : LeanKernel.Poly) =>
+    LeanKernel.Poly.trim (List.map (fun (x : LeanKernel.Surd) => k * x) p.c)
+
+def LeanKernel.Poly.sub : LeanKernel.Poly → LeanKernel.Poly → LeanKernel.Poly :=
+  fun (p q : LeanKernel.Poly) =>
+    LeanKernel.Poly.trim (LeanKernel.Poly.both (fun (x y : LeanKernel.Surd) => x - y) p.c q.c)
+
+def LeanKernel.Poly.trim : List LeanKernel.Surd → LeanKernel.Poly :=
+  fun (l : List LeanKernel.Surd) =>
+    { c := (List.dropWhile (fun (x : LeanKernel.Surd) => x.sign == (0 : ℤ)) l.reverse).reverse }
+
+def LeanKernel.Quick.iadd : ℤ → ℤ → ℤ :=
+  fun (x x_1 : ℤ) =>
+    match x, x_1 with
+    | Int.ofNat m, Int.ofNat n => Int.ofNat (m.add n)
+    | Int.ofNat m, Int.negSucc n =>
+      bif n.succ.ble m then Int.ofNat (m.sub n.succ) else Int.negSucc (n.sub m)
+    | Int.negSucc m, Int.ofNat n =>
+      bif m.succ.ble n then Int.ofNat (n.sub m.succ) else Int.negSucc (m.sub n)
+    | Int.negSucc m, Int.negSucc n => Int.negSucc (m.add n).succ
+
+def LeanKernel.Quick.idiv : ℤ → ℕ → ℤ :=
+  fun (x : ℤ) (x_1 : ℕ) =>
+    match x, x_1 with
+    | Int.ofNat m, d => Int.ofNat (m.div d)
+    | Int.negSucc m, d => Int.negOfNat (m.succ.div d)
+
+def LeanKernel.Quick.imul : ℤ → ℤ → ℤ :=
+  fun (x x_1 : ℤ) =>
+    match x, x_1 with
+    | Int.ofNat m, Int.ofNat n => Int.ofNat (m.mul n)
+    | Int.ofNat m, Int.negSucc n => Int.negOfNat (m.mul n.succ)
+    | Int.negSucc m, Int.ofNat n => Int.negOfNat (m.succ.mul n)
+    | Int.negSucc m, Int.negSucc n => Int.ofNat (m.succ.mul n.succ)
+
+def LeanKernel.Quick.intDecLe : (a b : ℤ) → Decidable (a ≤ b) :=
+  fun (a b : ℤ) =>
+    match h : LeanKernel.Quick.intLe a b with
+    | Bool.true => Decidable.isTrue (LeanKernel.Quick.intDecLe._proof_1 a b h)
+    | Bool.false => Decidable.isFalse (LeanKernel.Quick.intDecLe._proof_2 a b h)
+
+def LeanKernel.Quick.intDecLt : (a b : ℤ) → Decidable (a < b) :=
+  fun (a b : ℤ) =>
+    match h : LeanKernel.Quick.intLe b a with
+    | Bool.true => Decidable.isFalse (LeanKernel.Quick.intDecLt._proof_1 a b h)
+    | Bool.false => Decidable.isTrue (LeanKernel.Quick.intDecLt._proof_2 a b h)
+
+def LeanKernel.Quick.intLe : ℤ → ℤ → Bool :=
+  fun (x x_1 : ℤ) =>
+    match x, x_1 with
+    | Int.ofNat m, Int.ofNat n => m.ble n
+    | Int.ofNat a, Int.negSucc a_1 => Bool.false
+    | Int.negSucc a, Int.ofNat a_1 => Bool.true
+    | Int.negSucc m, Int.negSucc n => n.ble m
+
+def LeanKernel.Quick.isZero : ℚ → Bool :=
+  fun (a : ℚ) => (LeanKernel.Quick.nabs a.num).beq (0 : ℕ)
+
+def LeanKernel.Quick.lowest : ℤ → (q : ℕ) → q ≠ (0 : ℕ) → ℚ :=
+  fun (p : ℤ) (q : ℕ) (h : q ≠ (0 : ℕ)) =>
+    let g : ℕ := (LeanKernel.Quick.nabs p).gcd q;
+    { num := LeanKernel.Quick.idiv p g, den := q.div g,
+      den_nz := LeanKernel.Quick.lowest._proof_1 p q h,
+      reduced := LeanKernel.Quick.lowest._proof_2 p q h }
+
+def LeanKernel.Quick.nabs : ℤ → ℕ :=
+  fun (x : ℤ) =>
+    match x with
+    | Int.ofNat m => m
+    | Int.negSucc m => m.succ
+
+def LeanKernel.Quick.radd : ℚ → ℚ → ℚ :=
+  fun (a b : ℚ) =>
+    bif LeanKernel.Quick.isZero a then b
+    else
+      bif LeanKernel.Quick.isZero b then a
+      else
+        bif (a.den.mul b.den).beq (1 : ℕ) then Rat.ofInt (LeanKernel.Quick.iadd a.num b.num)
+        else
+          LeanKernel.Quick.lowest
+            (LeanKernel.Quick.iadd (LeanKernel.Quick.imul a.num (Int.ofNat b.den))
+              (LeanKernel.Quick.imul b.num (Int.ofNat a.den)))
+            (a.den.mul b.den) (LeanKernel.Quick.rmul._proof_1 a b)
 
 def LeanKernel.Quick.ratDecEq : DecidableEq ℚ :=
   fun (a b : ℚ) =>
     match h : LeanKernel.Quick.ratEq a b with
     | Bool.true => Decidable.isTrue (LeanKernel.Quick.ratDecEq._proof_1 a b h)
     | Bool.false => Decidable.isFalse (LeanKernel.Quick.ratDecEq._proof_2 a b h)
+
+def LeanKernel.Quick.ratDecLt : (a b : ℚ) → Decidable (a < b) :=
+  fun (a b : ℚ) =>
+    match h : LeanKernel.Quick.ratLe b a with
+    | Bool.true => Decidable.isFalse (LeanKernel.Quick.ratDecLt._proof_1 a b h)
+    | Bool.false => Decidable.isTrue (LeanKernel.Quick.ratDecLt._proof_2 a b h)
 
 def LeanKernel.Quick.ratEq : ℚ → ℚ → Bool :=
   fun (x x_1 : ℚ) =>
@@ -270,21 +809,107 @@ def LeanKernel.Quick.ratEq : ℚ → ℚ → Bool :=
       m.beq n && c.beq d
     | x, x_2 => Bool.false
 
+def LeanKernel.Quick.ratLe : ℚ → ℚ → Bool :=
+  fun (x x_1 : ℚ) =>
+    match x, x_1 with
+    | { num := Int.ofNat m, den := c, den_nz := den_nz, reduced := reduced },
+      { num := Int.ofNat n, den := d, den_nz := den_nz_1, reduced := reduced_1 } =>
+      (m.mul d).ble (n.mul c)
+    | { num := Int.ofNat a, den := den, den_nz := den_nz, reduced := reduced },
+      { num := Int.negSucc a_1, den := den_1, den_nz := den_nz_1, reduced := reduced_1 } =>
+      Bool.false
+    | { num := Int.negSucc a, den := den, den_nz := den_nz, reduced := reduced },
+      { num := Int.ofNat a_1, den := den_1, den_nz := den_nz_1, reduced := reduced_1 } => Bool.true
+    | { num := Int.negSucc m, den := c, den_nz := den_nz, reduced := reduced },
+      { num := Int.negSucc n, den := d, den_nz := den_nz_1, reduced := reduced_1 } =>
+      (n.succ.mul c).ble (m.succ.mul d)
+
+def LeanKernel.Quick.rmul : ℚ → ℚ → ℚ :=
+  fun (a b : ℚ) =>
+    bif LeanKernel.Quick.isZero a || LeanKernel.Quick.isZero b then (0 : ℚ)
+    else
+      bif (a.den.mul b.den).beq (1 : ℕ) then Rat.ofInt (LeanKernel.Quick.imul a.num b.num)
+      else
+        LeanKernel.Quick.lowest (LeanKernel.Quick.imul a.num b.num) (a.den.mul b.den)
+          (LeanKernel.Quick.rmul._proof_1 a b)
+
+inductive LeanKernel.Refusal.Kind : Type
+
+inductive LeanKernel.Refusal.Operand : Type
+
+constructor LeanKernel.Refusal.mk : LeanKernel.Refusal.Kind →
+      String → List LeanKernel.Refusal.Operand → Option String → Option String → LeanKernel.Refusal
+
 def LeanKernel.Solid.P2 : Type :=
   LeanKernel.Surd × LeanKernel.Surd
+
+def LeanKernel.Solid.Tame : LeanKernel.Solid → Prop :=
+  fun (s : LeanKernel.Solid) => ∀ f ∈ s.surfsOf, f.Tame
+
+constructor LeanKernel.Solid.diff : LeanKernel.Solid → LeanKernel.Solid → LeanKernel.Solid
+
+constructor LeanKernel.Solid.inter : LeanKernel.Solid → LeanKernel.Solid → LeanKernel.Solid
+
+def LeanKernel.Solid.no : LeanKernel.Solid → Option LeanKernel.Refusal :=
+  fun (x : LeanKernel.Solid) => LeanKernel.Solid.brecOn x LeanKernel.Solid.no._f
+
+constructor LeanKernel.Solid.note : LeanKernel.Note → LeanKernel.Solid → LeanKernel.Solid
+
+constructor LeanKernel.Solid.prim : List (LeanKernel.Surf × Bool) →
+      Option LeanKernel.Box → LeanKernel.Solid
+
+constructor LeanKernel.Solid.refused : LeanKernel.Refusal → LeanKernel.Solid
+
+def LeanKernel.Solid.surfsOf : LeanKernel.Solid → List LeanKernel.Surf :=
+  fun (x : LeanKernel.Solid) => LeanKernel.Solid.brecOn x LeanKernel.Solid.surfsOf._f
+
+constructor LeanKernel.Solid.union : LeanKernel.Solid → LeanKernel.Solid → LeanKernel.Solid
 
 def LeanKernel.Surd.Fit : LeanKernel.Surd → Prop :=
   fun (x : LeanKernel.Surd) => LeanKernel.Surd.brecOn x LeanKernel.Surd.Fit._f
 
+def LeanKernel.Surd.add : LeanKernel.Surd → LeanKernel.Surd → LeanKernel.Surd :=
+  fun (x x_1 : LeanKernel.Surd) =>
+    match x, x_1 with
+    | LeanKernel.Surd.flat x, LeanKernel.Surd.flat y => LeanKernel.Surd.flat (x + y)
+    | x, y => x.addIn y
+
+def LeanKernel.Surd.addExt : LeanKernel.Surd →
+      LeanKernel.Surd →
+        LeanKernel.Surd →
+          (LeanKernel.Surd → LeanKernel.Surd) →
+            (LeanKernel.Surd → LeanKernel.Surd) → LeanKernel.Surd → LeanKernel.Surd :=
+  fun (a b r : LeanKernel.Surd) (addA addB : LeanKernel.Surd → LeanKernel.Surd)
+      (x : LeanKernel.Surd) =>
+    LeanKernel.Surd.brecOn x (LeanKernel.Surd.addExt._f a b r addA addB)
+
+def LeanKernel.Surd.addFlat : LeanKernel.Flat → LeanKernel.Surd → LeanKernel.Surd :=
+  fun (x : LeanKernel.Flat) (x_1 : LeanKernel.Surd) =>
+    LeanKernel.Surd.brecOn x_1 (LeanKernel.Surd.addFlat._f x)
+
+def LeanKernel.Surd.addIn : LeanKernel.Surd → LeanKernel.Surd → LeanKernel.Surd :=
+  fun (x : LeanKernel.Surd) =>
+    LeanKernel.Surd.brecOn (motive := fun (x : LeanKernel.Surd) =>
+      LeanKernel.Surd → LeanKernel.Surd) x LeanKernel.Surd.addIn._f
+
 def LeanKernel.Surd.before : LeanKernel.Surd → LeanKernel.Surd → Bool :=
   fun (r s : LeanKernel.Surd) =>
     Decidable.decide (r.depth < s.depth) || r.depth == s.depth && r.order s == Ordering.lt
+
+def LeanKernel.Surd.between : ℕ → LeanKernel.Surd → ℤ × ℤ :=
+  fun (p : ℕ) (x : LeanKernel.Surd) => LeanKernel.Surd.brecOn x (LeanKernel.Surd.between._f p)
+
+def LeanKernel.Surd.count : LeanKernel.Surd → ℕ :=
+  fun (x : LeanKernel.Surd) => LeanKernel.Surd.brecOn x LeanKernel.Surd.count._f
 
 def LeanKernel.Surd.depth : LeanKernel.Surd → ℕ :=
   fun (x : LeanKernel.Surd) => LeanKernel.Surd.brecOn x LeanKernel.Surd.depth._f
 
 constructor LeanKernel.Surd.ext : LeanKernel.Surd →
       LeanKernel.Surd → LeanKernel.Surd → LeanKernel.Surd
+
+def LeanKernel.Surd.fits : LeanKernel.Surd → Bool :=
+  fun (x : LeanKernel.Surd) => LeanKernel.Surd.brecOn x LeanKernel.Surd.fits._f
 
 constructor LeanKernel.Surd.flat : LeanKernel.Flat → LeanKernel.Surd
 
@@ -293,14 +918,85 @@ def LeanKernel.Surd.flatOrder : List (ℕ × ℚ) → List (ℕ × ℚ) → Orde
     List.brecOn (motive := fun (x : List (ℕ × ℚ)) => List (ℕ × ℚ) → Ordering) x
       LeanKernel.Surd.flatOrder._f x_1
 
+def LeanKernel.Surd.instAdd : Add LeanKernel.Surd :=
+  { add := LeanKernel.Surd.add }
+
 def LeanKernel.Surd.instDecidableEq : DecidableEq LeanKernel.Surd :=
   fun (x x_1 : LeanKernel.Surd) =>
     decidable_of_iff (x.same x_1 = Bool.true) LeanKernel.Surd.same_iff
+
+def LeanKernel.Surd.instDiv : Div LeanKernel.Surd :=
+  { div := fun (a b : LeanKernel.Surd) => a * b.inv }
+
+def LeanKernel.Surd.instInhabited : Inhabited LeanKernel.Surd :=
+  { default := LeanKernel.Surd.flat { terms := [] } }
+
+def LeanKernel.Surd.instMul : Mul LeanKernel.Surd :=
+  { mul := LeanKernel.Surd.mul }
+
+def LeanKernel.Surd.instNeg : Neg LeanKernel.Surd :=
+  { neg := LeanKernel.Surd.neg }
+
+def LeanKernel.Surd.instOfNat : (n : ℕ) → OfNat LeanKernel.Surd n :=
+  fun (n : ℕ) => { ofNat := LeanKernel.Surd.ofRat (↑n : ℚ) }
+
+def LeanKernel.Surd.instSub : Sub LeanKernel.Surd :=
+  { sub := fun (a b : LeanKernel.Surd) => a + -b }
+
+def LeanKernel.Surd.instToString : ToString LeanKernel.Surd :=
+  { toString := LeanKernel.Surd.toString }
+
+def LeanKernel.Surd.inv : LeanKernel.Surd → LeanKernel.Surd :=
+  fun (x : LeanKernel.Surd) => LeanKernel.Surd.invIn x.count x
+
+def LeanKernel.Surd.invIn : ℕ → LeanKernel.Surd → LeanKernel.Surd :=
+  fun (x : ℕ) (x_1 : LeanKernel.Surd) =>
+    Nat.brecOn (motive := fun (x : ℕ) => LeanKernel.Surd → LeanKernel.Surd) x
+      LeanKernel.Surd.invIn._f x_1
+
+def LeanKernel.Surd.isZero : LeanKernel.Surd → Bool :=
+  fun (x : LeanKernel.Surd) =>
+    match x with
+    | LeanKernel.Surd.flat x => x.isZero
+    | x => x.sign == (0 : ℤ)
+
+def LeanKernel.Surd.join : LeanKernel.Surd → LeanKernel.Surd → LeanKernel.Surd → LeanKernel.Surd :=
+  fun (a b r : LeanKernel.Surd) => if b = LeanKernel.Surd.flat { terms := [] } then a else a.ext b r
+
+def LeanKernel.Surd.mul : LeanKernel.Surd → LeanKernel.Surd → LeanKernel.Surd :=
+  fun (x x_1 : LeanKernel.Surd) =>
+    match x, x_1 with
+    | LeanKernel.Surd.flat x, LeanKernel.Surd.flat y => LeanKernel.Surd.flat (x * y)
+    | x, y => LeanKernel.Surd.mulIn (x.count + y.count) x y
+
+def LeanKernel.Surd.mulFlat : LeanKernel.Flat → LeanKernel.Surd → LeanKernel.Surd :=
+  fun (y : LeanKernel.Flat) (x : LeanKernel.Surd) =>
+    LeanKernel.Surd.brecOn x (LeanKernel.Surd.mulFlat._f y)
+
+def LeanKernel.Surd.mulIn : ℕ → LeanKernel.Surd → LeanKernel.Surd → LeanKernel.Surd :=
+  fun (x : ℕ) (x_1 x_2 : LeanKernel.Surd) =>
+    Nat.brecOn (motive := fun (x : ℕ) => LeanKernel.Surd → LeanKernel.Surd → LeanKernel.Surd) x
+      LeanKernel.Surd.mulIn._f x_1 x_2
+
+def LeanKernel.Surd.mulOut : LeanKernel.Surd → LeanKernel.Surd → LeanKernel.Surd :=
+  fun (x x_1 : LeanKernel.Surd) => LeanKernel.Surd.brecOn x_1 (LeanKernel.Surd.mulOut._f x)
+
+def LeanKernel.Surd.neg : LeanKernel.Surd → LeanKernel.Surd :=
+  fun (x : LeanKernel.Surd) => LeanKernel.Surd.brecOn x LeanKernel.Surd.neg._f
+
+def LeanKernel.Surd.ofRat : ℚ → LeanKernel.Surd :=
+  fun (q : ℚ) => LeanKernel.Surd.flat (LeanKernel.Flat.ofRat q)
 
 def LeanKernel.Surd.order : LeanKernel.Surd → LeanKernel.Surd → Ordering :=
   fun (x x_1 : LeanKernel.Surd) =>
     LeanKernel.Surd.brecOn (motive := fun (x : LeanKernel.Surd) => LeanKernel.Surd → Ordering) x
       LeanKernel.Surd.order._f x_1
+
+def LeanKernel.Surd.parts : LeanKernel.Surd → List ((ℕ × List LeanKernel.Surd) × ℚ) :=
+  fun (x : LeanKernel.Surd) => LeanKernel.Surd.brecOn x LeanKernel.Surd.parts._f
+
+def LeanKernel.Surd.rootList : LeanKernel.Surd → List LeanKernel.Surd :=
+  fun (x : LeanKernel.Surd) => LeanKernel.Surd.brecOn x LeanKernel.Surd.rootList._f
 
 def LeanKernel.Surd.roots : LeanKernel.Surd → Finset LeanKernel.Surd :=
   fun (x : LeanKernel.Surd) => LeanKernel.Surd.brecOn x LeanKernel.Surd.roots._f
@@ -310,12 +1006,672 @@ def LeanKernel.Surd.same : LeanKernel.Surd → LeanKernel.Surd → Bool :=
     LeanKernel.Surd.brecOn (motive := fun (x : LeanKernel.Surd) => LeanKernel.Surd → Bool) x
       LeanKernel.Surd.same._f x_1
 
+def LeanKernel.Surd.sign : LeanKernel.Surd → ℤ :=
+  fun (x : LeanKernel.Surd) => LeanKernel.Surd.signIn x.count x
+
+def LeanKernel.Surd.signBy : ℕ → LeanKernel.Surd → Option ℤ :=
+  fun (p : ℕ) (x : LeanKernel.Surd) =>
+    match LeanKernel.Surd.between p x with
+    | (lo, hi) =>
+      if lo > (0 : ℤ) then Option.some (1 : ℤ)
+      else if hi < (0 : ℤ) then Option.some (-1 : ℤ) else Option.none
+
+def LeanKernel.Surd.signIn : ℕ → LeanKernel.Surd → ℤ :=
+  fun (x : ℕ) (x_1 : LeanKernel.Surd) =>
+    Nat.brecOn (motive := fun (x : ℕ) => LeanKernel.Surd → ℤ) x LeanKernel.Surd.signIn._f x_1
+
+def LeanKernel.Surd.toString : LeanKernel.Surd → String :=
+  fun (x : LeanKernel.Surd) => LeanKernel.Surd.brecOn x LeanKernel.Surd.toString._f
+
 def LeanKernel.Surd.val : LeanKernel.Surd → ℝ :=
   fun (x : LeanKernel.Surd) => LeanKernel.Surd.brecOn x LeanKernel.Surd.val._f
+
+inductive LeanKernel.Surf.Tame : LeanKernel.Surf → Prop
+
+inductive LeanKernel.Surf.Twin : Type → Type
+
+constructor LeanKernel.Surf.bead : LeanKernel.P3 →
+      LeanKernel.P3 → LeanKernel.P3 → LeanKernel.P3 → Bool → LeanKernel.Surf
+
+def LeanKernel.Surf.beadSide : {σ : Type} →
+      [Neg σ] →
+        [OfNat σ (0 : ℕ)] → [OfNat σ (1 : ℕ)] → [DecidableEq σ] → Bool → σ → σ → σ → σ → σ → σ → σ :=
+  fun {σ : Type} [Neg σ] [OfNat σ (0 : ℕ)] [OfNat σ (1 : ℕ)] [DecidableEq σ] (outer : Bool)
+      (out far n x m t : σ) =>
+    have off : σ := if outer = Bool.true then out else -out;
+    if m = (-1 : σ) then (1 : σ)
+    else
+      if off = (0 : σ) ∧ t = (0 : σ) then (0 : σ)
+      else
+        if off = (0 : σ) ∨ off = (-1 : σ) then (1 : σ)
+        else
+          if far = (1 : σ) then (-1 : σ)
+          else
+            if far = (0 : σ) then if m = (0 : σ) then (0 : σ) else (-1 : σ)
+            else if n = (1 : σ) then if x = (1 : σ) then (-1 : σ) else (1 : σ) else n
+
+def LeanKernel.Surf.beaded : {α : Type} →
+      [LeanKernel.Arith α] →
+        LeanKernel.P3 →
+          LeanKernel.P3 → LeanKernel.P3 → LeanKernel.V3 α → (α × α × α × α × α) × α × α × α × α :=
+  fun {α : Type} [LeanKernel.Arith α] (u w a : LeanKernel.P3) (d : LeanKernel.V3 α) =>
+    LeanKernel.Surf.rolled
+      (LeanKernel.Arith.of ((1 : LeanKernel.Surd) / LeanKernel.V3.dot u u) *
+        (LeanKernel.V3.of u).dot d)
+      (LeanKernel.Arith.of ((1 : LeanKernel.Surd) / LeanKernel.V3.dot w w) *
+        (LeanKernel.V3.of w).dot d)
+      (LeanKernel.Arith.of ((1 : LeanKernel.Surd) / LeanKernel.V3.dot a a) *
+        (LeanKernel.V3.of a).dot d)
+      (LeanKernel.V3.dot w w / LeanKernel.V3.dot u u)
+      (LeanKernel.V3.dot a a / LeanKernel.V3.dot u u)
+
+constructor LeanKernel.Surf.cone : LeanKernel.P3 → LeanKernel.P3 → LeanKernel.Surd → LeanKernel.Surf
+
+constructor LeanKernel.Surf.cyl : LeanKernel.P3 → LeanKernel.P3 → LeanKernel.Surd → LeanKernel.Surf
+
+constructor LeanKernel.Surf.eave : LeanKernel.P3 →
+      LeanKernel.P3 → LeanKernel.P3 → LeanKernel.P3 → LeanKernel.Surf
+
+def LeanKernel.Surf.eaveSide : {σ : Type} →
+      [Neg σ] → [OfNat σ (0 : ℕ)] → [OfNat σ (1 : ℕ)] → [DecidableEq σ] → σ → σ → σ → σ → σ → σ → σ :=
+  fun {σ : Type} [Neg σ] [OfNat σ (0 : ℕ)] [OfNat σ (1 : ℕ)] [DecidableEq σ]
+      (v out c2 c1 c0 z : σ) =>
+    if z = (0 : σ) then out
+    else LeanKernel.Surf.huskSide (Decidable.decide (z = (1 : σ))) v out c2 c1 c0
+
+def LeanKernel.Surf.eaved : {α : Type} →
+      [LeanKernel.Arith α] →
+        LeanKernel.P3 → LeanKernel.P3 → LeanKernel.P3 → LeanKernel.V3 α → (α × α × α × α × α) × α :=
+  fun {α : Type} [LeanKernel.Arith α] (u w a : LeanKernel.P3) (d : LeanKernel.V3 α) =>
+    have x : α :=
+      LeanKernel.Arith.of ((1 : LeanKernel.Surd) / LeanKernel.V3.dot u u) *
+        (LeanKernel.V3.of u).dot d;
+    have y : α :=
+      LeanKernel.Arith.of ((1 : LeanKernel.Surd) / LeanKernel.V3.dot w w) *
+        (LeanKernel.V3.of w).dot d;
+    have z : α :=
+      LeanKernel.Arith.of ((1 : LeanKernel.Surd) / LeanKernel.V3.dot a a) *
+        (LeanKernel.V3.of a).dot d;
+    (LeanKernel.Surf.parallel (x * x) (y * y) (LeanKernel.V3.dot w w / LeanKernel.V3.dot u u)
+        (z * z),
+      z)
+
+constructor LeanKernel.Surf.egg : LeanKernel.P3 →
+      LeanKernel.P3 → LeanKernel.P3 → LeanKernel.P3 → LeanKernel.Surf
+
+def LeanKernel.Surf.fits : LeanKernel.Surf → Bool :=
+  fun (x : LeanKernel.Surf) =>
+    match x with
+    | LeanKernel.Surf.plane n d => LeanKernel.V3.fits n && d.fits
+    | LeanKernel.Surf.sphere c r2 => LeanKernel.V3.fits c && r2.fits
+    | LeanKernel.Surf.cyl c a r2 => LeanKernel.V3.fits c && LeanKernel.V3.fits a && r2.fits
+    | LeanKernel.Surf.cone c a k2 => LeanKernel.V3.fits c && LeanKernel.V3.fits a && k2.fits
+    | LeanKernel.Surf.torus c a R r =>
+      LeanKernel.V3.fits c && LeanKernel.V3.fits a && R.fits && r.fits
+    | LeanKernel.Surf.quad c a p q s =>
+      LeanKernel.V3.fits c && LeanKernel.V3.fits a && p.fits && q.fits && s.fits
+    | LeanKernel.Surf.tube c u w =>
+      LeanKernel.V3.fits c && LeanKernel.V3.fits u && LeanKernel.V3.fits w
+    | LeanKernel.Surf.trough c u w =>
+      LeanKernel.V3.fits c && LeanKernel.V3.fits u && LeanKernel.V3.fits w
+    | LeanKernel.Surf.wall c v w b =>
+      LeanKernel.V3.fits c && LeanKernel.V3.fits v && LeanKernel.V3.fits w && b.fits
+    | LeanKernel.Surf.horn c u w m =>
+      LeanKernel.V3.fits c && LeanKernel.V3.fits u && LeanKernel.V3.fits w && LeanKernel.V3.fits m
+    | LeanKernel.Surf.egg c u v w =>
+      LeanKernel.V3.fits c && LeanKernel.V3.fits u && LeanKernel.V3.fits v && LeanKernel.V3.fits w
+    | LeanKernel.Surf.husk c u v w long s =>
+      LeanKernel.V3.fits c && LeanKernel.V3.fits u && LeanKernel.V3.fits v &&
+          LeanKernel.V3.fits w &&
+        s.fits
+    | LeanKernel.Surf.spun c a q => LeanKernel.V3.fits c && LeanKernel.V3.fits a && q.fits
+    | LeanKernel.Surf.lathe c a o v w b =>
+      LeanKernel.V3.fits c && LeanKernel.V3.fits a && (o.1.fits && o.2.fits) &&
+            (v.1.fits && v.2.fits) &&
+          (w.1.fits && w.2.fits) &&
+        b.fits
+    | LeanKernel.Surf.bead c u w a outer =>
+      LeanKernel.V3.fits c && LeanKernel.V3.fits u && LeanKernel.V3.fits w && LeanKernel.V3.fits a
+    | LeanKernel.Surf.eave c u w a =>
+      LeanKernel.V3.fits c && LeanKernel.V3.fits u && LeanKernel.V3.fits w && LeanKernel.V3.fits a
+    | LeanKernel.Surf.plate c u w s =>
+      LeanKernel.V3.fits c && LeanKernel.V3.fits u && LeanKernel.V3.fits w && s.fits
+    | LeanKernel.Surf.saddle c u v w =>
+      LeanKernel.V3.fits c && LeanKernel.V3.fits u && LeanKernel.V3.fits v && LeanKernel.V3.fits w
+
+def LeanKernel.Surf.flat : {α : Type} →
+      [LeanKernel.Arith α] → LeanKernel.P3 → LeanKernel.P3 → LeanKernel.V3 α → α × α :=
+  fun {α : Type} [LeanKernel.Arith α] (v w : LeanKernel.P3) (d : LeanKernel.V3 α) =>
+    have a : LeanKernel.V3 LeanKernel.Surd := LeanKernel.V3.cross v w;
+    have m : LeanKernel.V3 LeanKernel.Surd := LeanKernel.V3.cross w a;
+    have n : LeanKernel.V3 LeanKernel.Surd := a.cross v;
+    (LeanKernel.Arith.of ((1 : LeanKernel.Surd) / LeanKernel.V3.dot v m) * m.of.dot d,
+      LeanKernel.Arith.of ((1 : LeanKernel.Surd) / LeanKernel.V3.dot w n) * n.of.dot d)
+
+def LeanKernel.Surf.frame : LeanKernel.Surf → LeanKernel.P3 × List LeanKernel.P3 :=
+  fun (x : LeanKernel.Surf) =>
+    match x with
+    | LeanKernel.Surf.plane n d =>
+      (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd) (0 : LeanKernel.Surd), [n])
+    | LeanKernel.Surf.sphere c r2 => (c, [])
+    | LeanKernel.Surf.cyl c a r2 => (c, [a])
+    | LeanKernel.Surf.cone c a k2 => (c, [a])
+    | LeanKernel.Surf.torus c a R r => (c, [a])
+    | LeanKernel.Surf.quad c a p q s => (c, [a])
+    | LeanKernel.Surf.spun c a q => (c, [a])
+    | LeanKernel.Surf.lathe c a o v w b => (c, [a])
+    | LeanKernel.Surf.tube c u w => (c, [u, w])
+    | LeanKernel.Surf.trough c u w => (c, [u, w])
+    | LeanKernel.Surf.wall c u w b => (c, [u, w])
+    | LeanKernel.Surf.plate c u w s => (c, [u, w])
+    | LeanKernel.Surf.horn c u w m => (c, [u, w, m])
+    | LeanKernel.Surf.egg c u w m => (c, [u, w, m])
+    | LeanKernel.Surf.husk c u w m long s => (c, [u, w, m])
+    | LeanKernel.Surf.saddle c u w m => (c, [u, w, m])
+    | LeanKernel.Surf.eave c u w m => (c, [u, w, m])
+    | LeanKernel.Surf.bead c u w m outer => (c, [u, w, m])
+
+constructor LeanKernel.Surf.horn : LeanKernel.P3 →
+      LeanKernel.P3 → LeanKernel.P3 → LeanKernel.P3 → LeanKernel.Surf
+
+constructor LeanKernel.Surf.husk : LeanKernel.P3 →
+      LeanKernel.P3 → LeanKernel.P3 → LeanKernel.P3 → Bool → LeanKernel.Surd → LeanKernel.Surf
+
+def LeanKernel.Surf.huskSide : {σ : Type} →
+      [Neg σ] →
+        [OfNat σ (0 : ℕ)] → [OfNat σ (1 : ℕ)] → [DecidableEq σ] → Bool → σ → σ → σ → σ → σ → σ :=
+  fun {σ : Type} [Neg σ] [OfNat σ (0 : ℕ)] [OfNat σ (1 : ℕ)] [DecidableEq σ] (inner : Bool)
+      (v out c2 c1 c0 : σ) =>
+    let lone : Prop := v = (0 : σ) ∧ c1 = (0 : σ) ∧ c0 = (0 : σ);
+    have far : σ :=
+      if c2 = (1 : σ) ∨ c1 = (1 : σ) then if lone then (1 : σ) else v
+      else if lone then (0 : σ) else (-1 : σ);
+    if inner = Bool.true then if out = (0 : σ) ∨ out = (1 : σ) then (1 : σ) else -far
+    else if out = (1 : σ) then far else (-1 : σ)
+
+def LeanKernel.Surf.husked : {α : Type} →
+      [LeanKernel.Arith α] →
+        LeanKernel.P3 →
+          LeanKernel.P3 →
+            LeanKernel.P3 → Bool → LeanKernel.Surd → LeanKernel.V3 α → α × α × α × α × α :=
+  fun {α : Type} [LeanKernel.Arith α] (u v w : LeanKernel.P3) (long : Bool) (s : LeanKernel.Surd)
+      (d : LeanKernel.V3 α) =>
+    have x : α :=
+      LeanKernel.Arith.of ((1 : LeanKernel.Surd) / LeanKernel.V3.dot u u) *
+        (LeanKernel.V3.of u).dot d;
+    have y : α :=
+      LeanKernel.Arith.of ((1 : LeanKernel.Surd) / LeanKernel.V3.dot v v) *
+        (LeanKernel.V3.of v).dot d;
+    have z : α :=
+      LeanKernel.Arith.of ((1 : LeanKernel.Surd) / LeanKernel.V3.dot w w) *
+        (LeanKernel.V3.of w).dot d;
+    if long = Bool.true then
+      LeanKernel.Surf.parallel (z * z) (x * x + y * y)
+        (LeanKernel.V3.dot u u / LeanKernel.V3.dot w w) (LeanKernel.Arith.of (s * s))
+    else
+      LeanKernel.Surf.parallel (x * x + y * y) (z * z)
+        (LeanKernel.V3.dot w w / LeanKernel.V3.dot u u) (LeanKernel.Arith.of (s * s))
+
+def LeanKernel.Surf.kind : LeanKernel.Surf → String :=
+  fun (x : LeanKernel.Surf) =>
+    match x with
+    | LeanKernel.Surf.plane n d => "plane"
+    | LeanKernel.Surf.sphere c r2 => "sphere"
+    | LeanKernel.Surf.cyl c a r2 => "cylinder"
+    | LeanKernel.Surf.cone c a k2 => "cone"
+    | LeanKernel.Surf.torus c a R r => "torus"
+    | LeanKernel.Surf.quad c a p q s => "quadric"
+    | LeanKernel.Surf.tube c u w => "elliptic cylinder"
+    | LeanKernel.Surf.trough c u w => "parabolic cylinder"
+    | LeanKernel.Surf.wall c v w b => "cubic cylinder"
+    | LeanKernel.Surf.horn c u w m => "oblique cone"
+    | LeanKernel.Surf.egg c u v w => "ellipsoid"
+    | LeanKernel.Surf.saddle c u v w => "saddle"
+    | LeanKernel.Surf.husk c u v w long s => "parallel of an ellipse"
+    | LeanKernel.Surf.plate c u w s => "parallel of an elliptic plate"
+    | LeanKernel.Surf.eave c u w a => "slope round an ellipse"
+    | LeanKernel.Surf.bead c u w a outer => "round along an ellipse"
+    | LeanKernel.Surf.spun c a q => "turned conic"
+    | LeanKernel.Surf.lathe c a o v w b => "turned cubic"
+
+constructor LeanKernel.Surf.lathe : LeanKernel.P3 →
+      LeanKernel.P3 →
+        LeanKernel.Surd × LeanKernel.Surd →
+          LeanKernel.Surd × LeanKernel.Surd →
+            LeanKernel.Surd × LeanKernel.Surd → LeanKernel.Surd → LeanKernel.Surf
+
+def LeanKernel.Surf.lathed : {α : Type} →
+      [LeanKernel.Arith α] →
+        LeanKernel.P3 →
+          LeanKernel.Surd × LeanKernel.Surd →
+            LeanKernel.Surd × LeanKernel.Surd →
+              LeanKernel.Surd × LeanKernel.Surd →
+                LeanKernel.Surd → LeanKernel.V3 α → α × α × α × α × α :=
+  fun {α : Type} [LeanKernel.Arith α] (a : LeanKernel.P3)
+      (o v w : LeanKernel.Surd × LeanKernel.Surd) (b : LeanKernel.Surd) (d : LeanKernel.V3 α) =>
+    have of : LeanKernel.Surd → α := LeanKernel.Arith.of;
+    have h : α := of ((1 : LeanKernel.Surd) / LeanKernel.V3.dot a a) * (LeanKernel.V3.of a).dot d;
+    have r2 : α := d.dot d - of (LeanKernel.V3.dot a a) * (h * h);
+    have k : LeanKernel.Surd := (1 : LeanKernel.Surd) / (v.1 * w.2 - v.2 * w.1);
+    match (of (k * w.2), of (-(k * o.1 * w.2)) - of (k * w.1) * (h - of o.2)) with
+    | (xr, x0) =>
+      match (of (-(k * v.2)), of (k * v.1) * (h - of o.2) + of (k * v.2 * o.1)) with
+      | (yr, y0) =>
+        have q : α := x0 + of b;
+        (of (2 : LeanKernel.Surd) * (yr * y0) - xr * xr * xr * r2 -
+            xr * (of (2 : LeanKernel.Surd) * x0 * q + q * q),
+          yr * yr * r2 + y0 * y0 - xr * xr * r2 * (x0 + of (2 : LeanKernel.Surd) * q) - x0 * q * q,
+          r2, xr, x0)
+
+def LeanKernel.Surf.onLine : LeanKernel.Surf → LeanKernel.P3 → LeanKernel.P3 → LeanKernel.Poly :=
+  fun (s : LeanKernel.Surf) (p d : LeanKernel.P3) =>
+    s.poly
+      { x := LeanKernel.Poly.trim [p.x, d.x], y := LeanKernel.Poly.trim [p.y, d.y],
+        z := LeanKernel.Poly.trim [p.z, d.z] }
+
+def LeanKernel.Surf.parallel : {α : Type} →
+      [LeanKernel.Arith α] → α → α → LeanKernel.Surd → α → α × α × α × α × α :=
+  fun {α : Type} [LeanKernel.Arith α] (a b : α) (k : LeanKernel.Surd) (e : α) =>
+    have of : LeanKernel.Surd → α := LeanKernel.Arith.of;
+    have kb : α := of k * b;
+    have c2 : α := a + kb + of ((2 : LeanKernel.Surd) * k - (1 : LeanKernel.Surd)) - e;
+    have c1 : α :=
+      kb * of ((1 : LeanKernel.Surd) - (2 : LeanKernel.Surd) * k) - of k * a +
+        (of k - e) * of ((1 : LeanKernel.Surd) - k);
+    have c0 : α := kb * of (k * (k - (1 : LeanKernel.Surd)));
+    (c2 * c2 * (c1 * c1) + of (4 : LeanKernel.Surd) * (c1 * (c1 * c1)) -
+            of (4 : LeanKernel.Surd) * (c2 * (c2 * c2) * c0) -
+          of (18 : LeanKernel.Surd) * (c2 * c1 * c0) -
+        of (27 : LeanKernel.Surd) * (c0 * c0),
+      a + b - of (1 : LeanKernel.Surd), c2, c1, c0)
+
+constructor LeanKernel.Surf.plane : LeanKernel.P3 → LeanKernel.Surd → LeanKernel.Surf
+
+constructor LeanKernel.Surf.plate : LeanKernel.P3 →
+      LeanKernel.P3 → LeanKernel.P3 → LeanKernel.Surd → LeanKernel.Surf
+
+def LeanKernel.Surf.plateSide : {σ : Type} →
+      [Neg σ] → [OfNat σ (0 : ℕ)] → [OfNat σ (1 : ℕ)] → [DecidableEq σ] → σ → σ → σ → σ → σ → σ → σ :=
+  fun {σ : Type} [Neg σ] [OfNat σ (0 : ℕ)] [OfNat σ (1 : ℕ)] [DecidableEq σ]
+      (v out c2 c1 c0 e : σ) =>
+    if out = (1 : σ) then LeanKernel.Surf.huskSide Bool.false v (1 : σ) c2 c1 c0 else -e
+
+def LeanKernel.Surf.plated : {α : Type} →
+      [LeanKernel.Arith α] →
+        LeanKernel.P3 → LeanKernel.P3 → LeanKernel.Surd → LeanKernel.V3 α → (α × α × α × α × α) × α :=
+  fun {α : Type} [LeanKernel.Arith α] (u w : LeanKernel.P3) (s : LeanKernel.Surd)
+      (d : LeanKernel.V3 α) =>
+    have n : LeanKernel.V3 LeanKernel.Surd := LeanKernel.V3.cross u w;
+    have x : α :=
+      LeanKernel.Arith.of ((1 : LeanKernel.Surd) / LeanKernel.V3.dot u u) *
+        (LeanKernel.V3.of u).dot d;
+    have y : α :=
+      LeanKernel.Arith.of ((1 : LeanKernel.Surd) / LeanKernel.V3.dot w w) *
+        (LeanKernel.V3.of w).dot d;
+    have z : α := n.of.dot d;
+    have e : α :=
+      LeanKernel.Arith.of (s * s) -
+        LeanKernel.Arith.of ((1 : LeanKernel.Surd) / (n.dot n * LeanKernel.V3.dot u u)) * (z * z);
+    (LeanKernel.Surf.parallel (x * x) (y * y) (LeanKernel.V3.dot w w / LeanKernel.V3.dot u u) e, e)
+
+def LeanKernel.Surf.poly : {α : Type} → [LeanKernel.Arith α] → LeanKernel.Surf → LeanKernel.V3 α → α :=
+  fun {α : Type} [LeanKernel.Arith α] (s : LeanKernel.Surf) (p' : LeanKernel.V3 α) =>
+    have of : LeanKernel.Surd → α := LeanKernel.Arith.of;
+    have p : LeanKernel.V3 α := p';
+    match s with
+    | LeanKernel.Surf.plane n d => (LeanKernel.V3.of n).dot p - of d
+    | LeanKernel.Surf.sphere c r2 =>
+      have w : LeanKernel.V3 α := p - LeanKernel.V3.of c;
+      w.dot w - of r2
+    | LeanKernel.Surf.cyl c a r2 =>
+      have w : LeanKernel.V3 α := p - LeanKernel.V3.of c;
+      have h : α := (LeanKernel.V3.of a).dot w;
+      w.dot w - of ((1 : LeanKernel.Surd) / LeanKernel.V3.dot a a) * (h * h) - of r2
+    | LeanKernel.Surf.cone c a k2 =>
+      have w : LeanKernel.V3 α := p - LeanKernel.V3.of c;
+      have h : α := (LeanKernel.V3.of a).dot w;
+      w.dot w - of (((1 : LeanKernel.Surd) + k2) / LeanKernel.V3.dot a a) * (h * h)
+    | LeanKernel.Surf.torus c a R r =>
+      have w : LeanKernel.V3 α := p - LeanKernel.V3.of c;
+      have h : α := (LeanKernel.V3.of a).dot w;
+      have w2 : α := w.dot w;
+      have s : α := w2 + of (R * R - r * r);
+      s * s -
+        of ((4 : LeanKernel.Surd) * R * R) *
+          (w2 - of ((1 : LeanKernel.Surd) / LeanKernel.V3.dot a a) * (h * h))
+    | LeanKernel.Surf.quad c a p q s =>
+      have w : LeanKernel.V3 α := p' - LeanKernel.V3.of c;
+      have h : α := of ((1 : LeanKernel.Surd) / LeanKernel.V3.dot a a) * (LeanKernel.V3.of a).dot w;
+      w.dot w - of (LeanKernel.V3.dot a a + s) * (h * h) - of q * h - of p
+    | LeanKernel.Surf.tube c u w =>
+      have v : LeanKernel.V3 α := p' - LeanKernel.V3.of c;
+      have a : LeanKernel.V3 LeanKernel.Surd := LeanKernel.V3.cross u w;
+      have m : LeanKernel.V3 LeanKernel.Surd := LeanKernel.V3.cross w a;
+      have n : LeanKernel.V3 LeanKernel.Surd := a.cross u;
+      have x : α := of ((1 : LeanKernel.Surd) / LeanKernel.V3.dot u m) * m.of.dot v;
+      have y : α := of ((1 : LeanKernel.Surd) / LeanKernel.V3.dot w n) * n.of.dot v;
+      x * x + y * y - of (1 : LeanKernel.Surd)
+    | LeanKernel.Surf.wall c v w b =>
+      match LeanKernel.Surf.flat v w (p' - LeanKernel.V3.of c) with
+      | (x, y) => y * y - x * ((x + of b) * (x + of b))
+    | LeanKernel.Surf.trough c u w =>
+      have v : LeanKernel.V3 α := p' - LeanKernel.V3.of c;
+      have a : LeanKernel.V3 LeanKernel.Surd := LeanKernel.V3.cross u w;
+      have m : LeanKernel.V3 LeanKernel.Surd := LeanKernel.V3.cross w a;
+      have n : LeanKernel.V3 LeanKernel.Surd := a.cross u;
+      have x : α := of ((1 : LeanKernel.Surd) / LeanKernel.V3.dot u m) * m.of.dot v;
+      x * x - of ((1 : LeanKernel.Surd) / LeanKernel.V3.dot w n) * n.of.dot v
+    | LeanKernel.Surf.horn c u w m =>
+      match LeanKernel.Surf.shares u w m (p' - LeanKernel.V3.of c) with
+      | (x, y, z) => x * x + y * y - z * z
+    | LeanKernel.Surf.egg c u v w =>
+      have d : LeanKernel.V3 α := p' - LeanKernel.V3.of c;
+      have x : α := of ((1 : LeanKernel.Surd) / LeanKernel.V3.dot u u) * (LeanKernel.V3.of u).dot d;
+      have y : α := of ((1 : LeanKernel.Surd) / LeanKernel.V3.dot v v) * (LeanKernel.V3.of v).dot d;
+      have z : α := of ((1 : LeanKernel.Surd) / LeanKernel.V3.dot w w) * (LeanKernel.V3.of w).dot d;
+      x * x + y * y + z * z - of (1 : LeanKernel.Surd)
+    | LeanKernel.Surf.husk c u v w long s =>
+      (LeanKernel.Surf.husked u v w long s (p' - LeanKernel.V3.of c)).1
+    | LeanKernel.Surf.eave c u w a => (LeanKernel.Surf.eaved u w a (p' - LeanKernel.V3.of c)).1.1
+    | LeanKernel.Surf.bead c u w a outer =>
+      (LeanKernel.Surf.beaded u w a (p' - LeanKernel.V3.of c)).2.1
+    | LeanKernel.Surf.spun c a q =>
+      match LeanKernel.Surf.turning a q (p' - LeanKernel.V3.of c) with
+      | (p, q, r2) => q * q - p * p * r2
+    | LeanKernel.Surf.lathe c a o v w b =>
+      match LeanKernel.Surf.lathed a o v w b (p' - LeanKernel.V3.of c) with
+      | (p, q, r2, snd) => q * q - p * p * r2
+    | LeanKernel.Surf.plate c u w s =>
+      have t : (α × α × α × α × α) × α := LeanKernel.Surf.plated u w s (p' - LeanKernel.V3.of c);
+      t.1.1 * t.2
+    | LeanKernel.Surf.saddle c u v w =>
+      match LeanKernel.Surf.shares u v w (p' - LeanKernel.V3.of c) with
+      | (x, y, z) => z - x * y
+
+def LeanKernel.Surf.proper : LeanKernel.Surf → Bool :=
+  fun (s : LeanKernel.Surf) =>
+    let pos : LeanKernel.Surd → Prop := fun (x : LeanKernel.Surd) => x.sign > (0 : ℤ);
+    have spans : LeanKernel.P3 → LeanKernel.P3 → Bool := fun (u w : LeanKernel.P3) =>
+      !(LeanKernel.V3.cross u w).isZero;
+    have ellipse : LeanKernel.P3 → LeanKernel.P3 → Bool := fun (u w : LeanKernel.P3) =>
+      !LeanKernel.V3.isZero w && (LeanKernel.V3.dot u w).isZero &&
+        Decidable.decide ((LeanKernel.V3.dot u u - LeanKernel.V3.dot w w).sign ≥ (0 : ℤ));
+    have across : LeanKernel.P3 → LeanKernel.P3 → LeanKernel.P3 → Bool :=
+      fun (a u w : LeanKernel.P3) =>
+      !LeanKernel.V3.isZero a && (LeanKernel.V3.dot a u).isZero && (LeanKernel.V3.dot a w).isZero;
+    (match s with
+      | LeanKernel.Surf.plane n d => Bool.true
+      | LeanKernel.Surf.sphere c r2 => Decidable.decide (pos r2)
+      | LeanKernel.Surf.cyl c a r2 => !LeanKernel.V3.isZero a && Decidable.decide (pos r2)
+      | LeanKernel.Surf.cone c a k2 => !LeanKernel.V3.isZero a && Decidable.decide (pos k2)
+      | LeanKernel.Surf.torus c a R r =>
+        !LeanKernel.V3.isZero a && !R.isZero && Decidable.decide (pos r) &&
+          (Decidable.decide (pos R) || Decidable.decide (pos (r + R)))
+      | LeanKernel.Surf.quad c a p q s =>
+        !LeanKernel.V3.isZero a &&
+          (Decidable.decide (pos s) ||
+              Decidable.decide (pos (q * q - (4 : LeanKernel.Surd) * p * s)) ||
+            s.isZero && Decidable.decide (pos p))
+      | LeanKernel.Surf.tube c u w => spans u w
+      | LeanKernel.Surf.trough c u w => spans u w
+      | LeanKernel.Surf.wall c u w b => spans u w
+      | LeanKernel.Surf.horn c u w m => !(LeanKernel.V3.dot u (LeanKernel.V3.cross w m)).isZero
+      | LeanKernel.Surf.saddle c u w m => !(LeanKernel.V3.dot u (LeanKernel.V3.cross w m)).isZero
+      | LeanKernel.Surf.egg c u v w =>
+        !(LeanKernel.V3.dot u (LeanKernel.V3.cross v w)).isZero && (LeanKernel.V3.dot u v).isZero &&
+            (LeanKernel.V3.dot v w).isZero &&
+          (LeanKernel.V3.dot w u).isZero
+      | LeanKernel.Surf.husk c u v w long s =>
+        match if long = Bool.true then (w, u) else (u, w) with
+        | (far, short) =>
+          ellipse far short &&
+              Decidable.decide
+                ((s * LeanKernel.V3.dot far far + LeanKernel.V3.dot short short).sign ≥ (0 : ℤ)) &&
+            if LeanKernel.V3.isZero v = Bool.true then
+              Decidable.decide ((LeanKernel.V3.dot u u - LeanKernel.V3.dot w w).sign ≥ (0 : ℤ))
+            else
+              (LeanKernel.V3.dot u v).isZero && (LeanKernel.V3.dot v w).isZero &&
+                (LeanKernel.V3.dot u u - LeanKernel.V3.dot v v).isZero
+      | LeanKernel.Surf.plate c u w s => ellipse u w && Decidable.decide (pos s)
+      | LeanKernel.Surf.eave c u w a => ellipse u w && across a u w
+      | LeanKernel.Surf.bead c u w a outer =>
+        ellipse u w && across a u w &&
+          Decidable.decide
+            ((LeanKernel.V3.dot w w * LeanKernel.V3.dot w w -
+                  LeanKernel.V3.dot a a * LeanKernel.V3.dot u u).sign ≥
+              (0 : ℤ))
+      | LeanKernel.Surf.spun c a q => !LeanKernel.V3.isZero a && q.proper
+      | LeanKernel.Surf.lathe c a o v w b =>
+        !LeanKernel.V3.isZero a && !(v.1 * w.2 - v.2 * w.1).isZero) &&
+      s.varies
+
+constructor LeanKernel.Surf.quad : LeanKernel.P3 →
+      LeanKernel.P3 → LeanKernel.Surd → LeanKernel.Surd → LeanKernel.Surd → LeanKernel.Surf
+
+def LeanKernel.Surf.rolled : {α : Type} →
+      [LeanKernel.Arith α] →
+        α → α → α → LeanKernel.Surd → LeanKernel.Surd → (α × α × α × α × α) × α × α × α × α :=
+  fun {α : Type} [LeanKernel.Arith α] (x y t : α) (k s2 : LeanKernel.Surd) =>
+    have m : α := LeanKernel.Arith.of (1 : LeanKernel.Surd) - t * t;
+    have v : LeanKernel.Surf.Twin α :=
+      (LeanKernel.Surf.parallel { x := x * x, y := LeanKernel.Arith.of (0 : LeanKernel.Surd) }
+          { x := y * y, y := LeanKernel.Arith.of (0 : LeanKernel.Surd) } k
+          { x := LeanKernel.Arith.of s2 * (LeanKernel.Arith.of (1 : LeanKernel.Surd) + m),
+            y := LeanKernel.Arith.of ((2 : LeanKernel.Surd) * s2) }).1;
+    (LeanKernel.Surf.parallel (x * x) (y * y) k (LeanKernel.Arith.of s2),
+      v.x * v.x - m * (v.y * v.y), v.x, m, t)
+
+constructor LeanKernel.Surf.saddle : LeanKernel.P3 →
+      LeanKernel.P3 → LeanKernel.P3 → LeanKernel.P3 → LeanKernel.Surf
+
+def LeanKernel.Surf.shares : {α : Type} →
+      [LeanKernel.Arith α] →
+        LeanKernel.P3 → LeanKernel.P3 → LeanKernel.P3 → LeanKernel.V3 α → α × α × α :=
+  fun {α : Type} [LeanKernel.Arith α] (u v w : LeanKernel.P3) (d : LeanKernel.V3 α) =>
+    have k : α :=
+      LeanKernel.Arith.of ((1 : LeanKernel.Surd) / LeanKernel.V3.dot u (LeanKernel.V3.cross v w));
+    (k * (LeanKernel.V3.cross v w).of.dot d, k * (LeanKernel.V3.cross w u).of.dot d,
+      k * (LeanKernel.V3.cross u v).of.dot d)
+
+def LeanKernel.Surf.sideAt : LeanKernel.Surf → LeanKernel.V3 ℝ → SignType :=
+  fun (s : LeanKernel.Surf) (p : LeanKernel.V3 ℝ) =>
+    have v : SignType := (SignType.sign : ℝ → SignType) (s.poly p);
+    match s with
+    | LeanKernel.Surf.cone c a k2 =>
+      if (LeanKernel.V3.of a).dot (p - LeanKernel.V3.of c) < (0 : ℝ) then (1 : SignType) else v
+    | LeanKernel.Surf.torus c a R r =>
+      have k : ℝ := LeanKernel.Surf.twice c R r p;
+      if R.val < (0 : ℝ) then
+        if k < (0 : ℝ) then -v
+        else if k = (0 : ℝ) ∧ v = (0 : SignType) then (0 : SignType) else (1 : SignType)
+      else if k < (0 : ℝ) then (-1 : SignType) else v
+    | LeanKernel.Surf.wall c x y b =>
+      if (LeanKernel.Surf.flat x y (p - LeanKernel.V3.of c)).1 < (0 : ℝ) then (1 : SignType) else v
+    | LeanKernel.Surf.spun c a q =>
+      have t : ℝ × ℝ × ℝ := LeanKernel.Surf.turning a q (p - LeanKernel.V3.of c);
+      LeanKernel.Surf.spunSide ((SignType.sign : ℝ → SignType) t.1)
+        ((SignType.sign : ℝ → SignType) t.2.1) v
+    | LeanKernel.Surf.lathe c a o g w b =>
+      have t : ℝ × ℝ × ℝ × ℝ × ℝ := LeanKernel.Surf.lathed a o g w b (p - LeanKernel.V3.of c);
+      if
+          LeanKernel.Surf.spunSide ((SignType.sign : ℝ → SignType) t.2.2.2.1)
+              ((SignType.sign : ℝ → SignType) t.2.2.2.2)
+              ((SignType.sign : ℝ → SignType)
+                (t.2.2.2.2 * t.2.2.2.2 - t.2.2.2.1 * t.2.2.2.1 * t.2.2.1)) <
+            (0 : SignType) then
+        (1 : SignType)
+      else
+        LeanKernel.Surf.spunSide ((SignType.sign : ℝ → SignType) t.1)
+          ((SignType.sign : ℝ → SignType) t.2.1) v
+    | LeanKernel.Surf.bead c u w a outer =>
+      have t : (ℝ × ℝ × ℝ × ℝ × ℝ) × ℝ × ℝ × ℝ × ℝ :=
+        LeanKernel.Surf.beaded u w a (p - LeanKernel.V3.of c);
+      LeanKernel.Surf.beadSide outer ((SignType.sign : ℝ → SignType) t.1.2.1)
+        (LeanKernel.Surf.huskSide Bool.false ((SignType.sign : ℝ → SignType) t.1.1) (1 : SignType)
+          ((SignType.sign : ℝ → SignType) t.1.2.2.1) ((SignType.sign : ℝ → SignType) t.1.2.2.2.1)
+          ((SignType.sign : ℝ → SignType) t.1.2.2.2.2))
+        ((SignType.sign : ℝ → SignType) t.2.1) ((SignType.sign : ℝ → SignType) t.2.2.1)
+        ((SignType.sign : ℝ → SignType) t.2.2.2.1) ((SignType.sign : ℝ → SignType) t.2.2.2.2)
+    | LeanKernel.Surf.eave c u w a =>
+      have t : (ℝ × ℝ × ℝ × ℝ × ℝ) × ℝ := LeanKernel.Surf.eaved u w a (p - LeanKernel.V3.of c);
+      LeanKernel.Surf.eaveSide ((SignType.sign : ℝ → SignType) t.1.1)
+        ((SignType.sign : ℝ → SignType) t.1.2.1) ((SignType.sign : ℝ → SignType) t.1.2.2.1)
+        ((SignType.sign : ℝ → SignType) t.1.2.2.2.1) ((SignType.sign : ℝ → SignType) t.1.2.2.2.2)
+        ((SignType.sign : ℝ → SignType) t.2)
+    | LeanKernel.Surf.plate c u w s =>
+      have t : (ℝ × ℝ × ℝ × ℝ × ℝ) × ℝ := LeanKernel.Surf.plated u w s (p - LeanKernel.V3.of c);
+      LeanKernel.Surf.plateSide ((SignType.sign : ℝ → SignType) t.1.1)
+        ((SignType.sign : ℝ → SignType) t.1.2.1) ((SignType.sign : ℝ → SignType) t.1.2.2.1)
+        ((SignType.sign : ℝ → SignType) t.1.2.2.2.1) ((SignType.sign : ℝ → SignType) t.1.2.2.2.2)
+        ((SignType.sign : ℝ → SignType) t.2)
+    | LeanKernel.Surf.husk c u v w long s =>
+      have t : ℝ × ℝ × ℝ × ℝ × ℝ := LeanKernel.Surf.husked u v w long s (p - LeanKernel.V3.of c);
+      LeanKernel.Surf.huskSide (Decidable.decide (s.val < (0 : ℝ)))
+        ((SignType.sign : ℝ → SignType) t.1) ((SignType.sign : ℝ → SignType) t.2.1)
+        ((SignType.sign : ℝ → SignType) t.2.2.1) ((SignType.sign : ℝ → SignType) t.2.2.2.1)
+        ((SignType.sign : ℝ → SignType) t.2.2.2.2)
+    | x => v
+
+constructor LeanKernel.Surf.sphere : LeanKernel.P3 → LeanKernel.Surd → LeanKernel.Surf
+
+constructor LeanKernel.Surf.spun : LeanKernel.P3 →
+      LeanKernel.P3 → LeanKernel.Conic → LeanKernel.Surf
+
+def LeanKernel.Surf.spunSide : {σ : Type} →
+      [Neg σ] → [OfNat σ (0 : ℕ)] → [OfNat σ (1 : ℕ)] → [DecidableEq σ] → σ → σ → σ → σ :=
+  fun {σ : Type} [Neg σ] [OfNat σ (0 : ℕ)] [OfNat σ (1 : ℕ)] [DecidableEq σ] (p q v : σ) =>
+    if v = (0 : σ) then if p = q then q else (0 : σ) else if v = (1 : σ) then q else p
+
+def LeanKernel.Surf.told : LeanKernel.Surf → String :=
+  fun (x : LeanKernel.Surf) =>
+    match x with
+    | LeanKernel.Surf.plane n d =>
+      ToString.toString "a plane (" ++ ToString.toString n ++ ToString.toString " · x = " ++
+          ToString.toString d ++
+        ToString.toString ")"
+    | LeanKernel.Surf.sphere c r2 =>
+      ToString.toString "a sphere (about " ++ ToString.toString c ++ ToString.toString ", r² = " ++
+          ToString.toString r2 ++
+        ToString.toString ")"
+    | LeanKernel.Surf.cyl c a r2 =>
+      ToString.toString "a cylinder (about " ++ ToString.toString c ++
+                ToString.toString " along " ++
+              ToString.toString a ++
+            ToString.toString ", r² = " ++
+          ToString.toString r2 ++
+        ToString.toString ")"
+    | LeanKernel.Surf.cone c a k2 =>
+      ToString.toString "a cone (from " ++ ToString.toString c ++ ToString.toString " along " ++
+              ToString.toString a ++
+            ToString.toString ", tan² = " ++
+          ToString.toString k2 ++
+        ToString.toString ")"
+    | LeanKernel.Surf.torus c a R r =>
+      ToString.toString "a torus (about " ++ ToString.toString c ++ ToString.toString " along " ++
+                  ToString.toString a ++
+                ToString.toString ", " ++
+              ToString.toString R ++
+            ToString.toString " and " ++
+          ToString.toString r ++
+        ToString.toString ")"
+    | s =>
+      ToString.toString (if "aeiou".contains s.kind.front = Bool.true then "an" else "a") ++
+          ToString.toString " " ++
+        ToString.toString s.kind
+
+constructor LeanKernel.Surf.torus : LeanKernel.P3 →
+      LeanKernel.P3 → LeanKernel.Surd → LeanKernel.Surd → LeanKernel.Surf
+
+constructor LeanKernel.Surf.trough : LeanKernel.P3 → LeanKernel.P3 → LeanKernel.P3 → LeanKernel.Surf
+
+constructor LeanKernel.Surf.tube : LeanKernel.P3 → LeanKernel.P3 → LeanKernel.P3 → LeanKernel.Surf
+
+def LeanKernel.Surf.turning : {α : Type} →
+      [LeanKernel.Arith α] → LeanKernel.P3 → LeanKernel.Conic → LeanKernel.V3 α → α × α × α :=
+  fun {α : Type} [LeanKernel.Arith α] (a : LeanKernel.P3) (q : LeanKernel.Conic)
+      (d : LeanKernel.V3 α) =>
+    have of : LeanKernel.Surd → α := LeanKernel.Arith.of;
+    have h : α := of ((1 : LeanKernel.Surd) / LeanKernel.V3.dot a a) * (LeanKernel.V3.of a).dot d;
+    have r2 : α := d.dot d - of (LeanKernel.V3.dot a a) * (h * h);
+    (of q.xy * h + of q.x, of q.xx * r2 + of q.yy * (h * h) + of q.y * h + of q.o, r2)
+
+def LeanKernel.Surf.twice : {α : Type} →
+      [LeanKernel.Arith α] → LeanKernel.P3 → LeanKernel.Surd → LeanKernel.Surd → LeanKernel.V3 α → α :=
+  fun {α : Type} [LeanKernel.Arith α] (c : LeanKernel.P3) (R r : LeanKernel.Surd)
+      (p : LeanKernel.V3 α) =>
+    have w : LeanKernel.V3 α := p - LeanKernel.V3.of c;
+    w.dot w + LeanKernel.Arith.of (R * R - r * r)
+
+def LeanKernel.Surf.varies : LeanKernel.Surf → Bool :=
+  fun (s : LeanKernel.Surf) =>
+    match s.frame with
+    | (o, l) =>
+      have axes : List LeanKernel.P3 :=
+        [LeanKernel.vec (1 : LeanKernel.Surd) (0 : LeanKernel.Surd) (0 : LeanKernel.Surd),
+          LeanKernel.vec (0 : LeanKernel.Surd) (1 : LeanKernel.Surd) (0 : LeanKernel.Surd),
+          LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd) (1 : LeanKernel.Surd)];
+      (l ++ axes ++
+            List.flatMap
+              (fun (v : LeanKernel.P3) =>
+                List.flatMap (fun (e : LeanKernel.P3) => [v + e, v - e]) axes)
+              l).any
+        fun (d : LeanKernel.P3) => Decidable.decide ((s.onLine o d).c.length > (1 : ℕ))
+
+constructor LeanKernel.Surf.wall : LeanKernel.P3 →
+      LeanKernel.P3 → LeanKernel.P3 → LeanKernel.Surd → LeanKernel.Surf
+
+constructor LeanKernel.Swing.mk : LeanKernel.Weight →
+      LeanKernel.Surd →
+        LeanKernel.Surd → LeanKernel.Surd → LeanKernel.Surd → LeanKernel.Surd → LeanKernel.Swing
+
+def LeanKernel.V3.cross : {α : Type} →
+      [LeanKernel.Arith α] → LeanKernel.V3 α → LeanKernel.V3 α → LeanKernel.V3 α :=
+  fun {α : Type} [LeanKernel.Arith α] (a b : LeanKernel.V3 α) =>
+    { x := a.y * b.z - a.z * b.y, y := a.z * b.x - a.x * b.z, z := a.x * b.y - a.y * b.x }
+
+def LeanKernel.V3.dot : {α : Type} → [LeanKernel.Arith α] → LeanKernel.V3 α → LeanKernel.V3 α → α :=
+  fun {α : Type} [LeanKernel.Arith α] (a b : LeanKernel.V3 α) => a.x * b.x + a.y * b.y + a.z * b.z
+
+def LeanKernel.V3.fits : LeanKernel.P3 → Bool :=
+  fun (a : LeanKernel.P3) => a.x.fits && a.y.fits && a.z.fits
+
+def LeanKernel.V3.instAdd : {α : Type} → [LeanKernel.Arith α] → Add (LeanKernel.V3 α) :=
+  fun {α : Type} [LeanKernel.Arith α] =>
+    { add := fun (a b : LeanKernel.V3 α) => { x := a.x + b.x, y := a.y + b.y, z := a.z + b.z } }
+
+def LeanKernel.V3.instSub : {α : Type} → [LeanKernel.Arith α] → Sub (LeanKernel.V3 α) :=
+  fun {α : Type} [LeanKernel.Arith α] =>
+    { sub := fun (a b : LeanKernel.V3 α) => { x := a.x - b.x, y := a.y - b.y, z := a.z - b.z } }
+
+def LeanKernel.V3.isZero : LeanKernel.P3 → Bool :=
+  fun (a : LeanKernel.P3) => a.x.isZero && a.y.isZero && a.z.isZero
+
+constructor LeanKernel.V3.mk : {α : Type} → α → α → α → LeanKernel.V3 α
+
+def LeanKernel.V3.of : {α : Type} →
+      [LeanKernel.Arith α] → LeanKernel.V3 LeanKernel.Surd → LeanKernel.V3 α :=
+  fun {α : Type} [LeanKernel.Arith α] (a : LeanKernel.V3 LeanKernel.Surd) =>
+    { x := LeanKernel.Arith.of a.x, y := LeanKernel.Arith.of a.y, z := LeanKernel.Arith.of a.z }
 
 def LeanKernel.Val.IsTurn : (ℝ → ℝ) → (ℝ → ℝ) → LeanKernel.Surd × LeanKernel.Surd → ℝ → Prop :=
   fun (C S : ℝ → ℝ) (z : LeanKernel.Surd × LeanKernel.Surd) (t : ℝ) =>
     z.1.Fit ∧ z.2.Fit ∧ z.1.val = C t ∧ z.2.val = S t
+
+constructor LeanKernel.Val.mk : List (LeanKernel.Mono × LeanKernel.Surd) → LeanKernel.Val
+
+constructor LeanKernel.Weight.cos : LeanKernel.Weight
+
+constructor LeanKernel.Weight.one : LeanKernel.Weight
+
+constructor LeanKernel.Weight.over : LeanKernel.Surd → LeanKernel.Weight
+
+constructor LeanKernel.Weight.square : LeanKernel.Weight
+
+constructor Sketch.Axis.line : String → Sketch.Axis
+
+constructor Sketch.Axis.x : Sketch.Axis
+
+constructor Sketch.Axis.y : Sketch.Axis
 
 constructor Sketch.Budget.mk : ℕ → ℕ → ℕ → Sketch.Budget
 
@@ -455,6 +1811,226 @@ def Sketch.Values.point? : Sketch.Values → ℕ → Option LeanKernel.Solid.P2 
 def Sketch.Values.radius? : Sketch.Values → ℕ → Option LeanKernel.Surd :=
   fun (v : Sketch.Values) (i : ℕ) => v.radii.getD i Option.none
 
+def LeanKernel.Flat.invIn._f : (x : ℕ) →
+      Nat.below (motive := fun (x : ℕ) => LeanKernel.Flat → LeanKernel.Flat) x →
+        LeanKernel.Flat → LeanKernel.Flat :=
+  fun (x : ℕ) (f : Nat.below (motive := fun (x : ℕ) => LeanKernel.Flat → LeanKernel.Flat) x)
+      (x_1 : LeanKernel.Flat) =>
+    (match (motive :=
+        (x : ℕ) →
+          LeanKernel.Flat →
+            Nat.below (motive := fun (x : ℕ) => LeanKernel.Flat → LeanKernel.Flat) x →
+              LeanKernel.Flat)
+        x, x_1 with
+      | (0 : ℕ), x =>
+        fun
+          (x_2 : Nat.below (motive := fun (x : ℕ) => LeanKernel.Flat → LeanKernel.Flat) (0 : ℕ)) =>
+        LeanKernel.Flat.ofRat x.whole⁻¹
+      | fuel.succ, x =>
+        fun
+          (x_2 :
+            Nat.below (motive := fun (x : ℕ) => LeanKernel.Flat → LeanKernel.Flat) fuel.succ) =>
+        match x.prime? with
+        | Option.none => LeanKernel.Flat.ofRat x.whole⁻¹
+        | Option.some p =>
+          match LeanKernel.Flat.part p x with
+          | (a, b) =>
+            let norm : LeanKernel.Flat := a * a - LeanKernel.Flat.ofRat (↑p : ℚ) * b * b;
+            if LeanKernel.Flat.signIn fuel norm = (0 : ℤ) then
+              if LeanKernel.Flat.signIn (fuel + (1 : ℕ)) x = (0 : ℤ) then
+                LeanKernel.Flat.ofRat (0 : ℚ)
+              else x_2.1 (a + a)
+            else (a - { terms := [LeanKernel.Flat.tidy Bool.true p (1 : ℚ)] } * b) * x_2.1 norm)
+      f
+
+def LeanKernel.Flat.put._f : ℕ → ℚ → (x : List (ℕ × ℚ)) → List.below x → List (ℕ × ℚ) :=
+  fun (n : ℕ) (q : ℚ) (x : List (ℕ × ℚ)) (f : List.below x) =>
+    (match (motive := (x : List (ℕ × ℚ)) → List.below x → List (ℕ × ℚ)) x with
+      | [] => fun (x : List.below []) => if q = (0 : ℚ) then [] else [(n, q)]
+      | (m, r) :: rest => fun (x : List.below ((m, r) :: rest)) =>
+        if q = (0 : ℚ) then (m, r) :: rest
+        else
+          if n < m then (n, q) :: (m, r) :: rest
+          else
+            if n = m then if q + r = (0 : ℚ) then rest else (m, q + r) :: rest else (m, r) :: x.1)
+      f
+
+def LeanKernel.Flat.rootFrom._f : ℕ → (x : ℕ) → Nat.below (motive := fun (x : ℕ) => ℕ → ℕ) x → ℕ → ℕ :=
+  fun (n x : ℕ) (f : Nat.below (motive := fun (x : ℕ) => ℕ → ℕ) x) (x_1 : ℕ) =>
+    (match (motive := (x : ℕ) → ℕ → Nat.below (motive := fun (x : ℕ) => ℕ → ℕ) x → ℕ) x, x_1 with
+      | (0 : ℕ), r => fun (x : Nat.below (motive := fun (x : ℕ) => ℕ → ℕ) (0 : ℕ)) =>
+        LeanKernel.Flat.isqrt n + (0 : ℕ) * r
+      | fuel.succ, r => fun (x : Nat.below (motive := fun (x : ℕ) => ℕ → ℕ) fuel.succ) =>
+        let t : ℕ := (r + n / r) / (2 : ℕ);
+        if t < r then x.1 t else r)
+      f
+
+def LeanKernel.Flat.rootParts.go : ℕ → ℕ → ℕ → ℕ → ℕ → Option (ℕ × ℕ) :=
+  fun (a a_1 a_2 a_3 a_4 : ℕ) =>
+    Nat.brecOn (motive := fun (a : ℕ) => ℕ → ℕ → ℕ → ℕ → Option (ℕ × ℕ)) a
+      LeanKernel.Flat.rootParts.go._f a_1 a_2 a_3 a_4
+
+def LeanKernel.Flat.settled._f : List (ℕ × ℚ) →
+      (x : ℕ) → Nat.below (motive := fun (x : ℕ) => ℕ → ℕ) x → ℕ → ℕ :=
+  fun (l : List (ℕ × ℚ)) (x : ℕ) (f : Nat.below (motive := fun (x : ℕ) => ℕ → ℕ) x) (x_1 : ℕ) =>
+    (match (motive := (x : ℕ) → ℕ → Nat.below (motive := fun (x : ℕ) => ℕ → ℕ) x → ℕ) x, x_1 with
+      | (0 : ℕ), p => fun (x : Nat.below (motive := fun (x : ℕ) => ℕ → ℕ) (0 : ℕ)) => p
+      | fuel.succ, p => fun (x : Nat.below (motive := fun (x : ℕ) => ℕ → ℕ) fuel.succ) =>
+        let q : ℕ := LeanKernel.Flat.commonAll l p;
+        if q = p then p else x.1 q)
+      f
+
+def LeanKernel.Flat.signIn._f : (x : ℕ) →
+      Nat.below (motive := fun (x : ℕ) => LeanKernel.Flat → ℤ) x → LeanKernel.Flat → ℤ :=
+  fun (x : ℕ) (f : Nat.below (motive := fun (x : ℕ) => LeanKernel.Flat → ℤ) x)
+      (x_1 : LeanKernel.Flat) =>
+    (match (motive :=
+        (x : ℕ) → LeanKernel.Flat → Nat.below (motive := fun (x : ℕ) => LeanKernel.Flat → ℤ) x → ℤ)
+        x, x_1 with
+      | (0 : ℕ), x =>
+        fun (x_2 : Nat.below (motive := fun (x : ℕ) => LeanKernel.Flat → ℤ) (0 : ℕ)) =>
+        LeanKernel.Flat.signRat x.whole
+      | fuel.succ, x =>
+        fun (x_2 : Nat.below (motive := fun (x : ℕ) => LeanKernel.Flat → ℤ) fuel.succ) =>
+        match x.prime? with
+        | Option.none => LeanKernel.Flat.signRat x.whole
+        | Option.some p =>
+          match LeanKernel.Flat.part p x with
+          | (a, b) =>
+            let sa : ℤ := x_2.1 a;
+            let sb : ℤ := x_2.1 b;
+            if sb = (0 : ℤ) then sa
+            else
+              if sa = (0 : ℤ) then sb
+              else
+                if sa = sb then sa else sa * x_2.1 (a * a - LeanKernel.Flat.ofRat (↑p : ℚ) * b * b))
+      f
+
+def LeanKernel.Flat.strip._f : ℕ →
+      (x : ℕ) → Nat.below (motive := fun (x : ℕ) => ℕ → ℕ → ℕ × ℕ) x → ℕ → ℕ → ℕ × ℕ :=
+  fun (p x : ℕ) (f : Nat.below (motive := fun (x : ℕ) => ℕ → ℕ → ℕ × ℕ) x) (x_1 x_2 : ℕ) =>
+    (match (motive :=
+        (x : ℕ) → ℕ → ℕ → Nat.below (motive := fun (x : ℕ) => ℕ → ℕ → ℕ × ℕ) x → ℕ × ℕ) x, x_1,
+        x_2 with
+      | (0 : ℕ), n, k => fun (x : Nat.below (motive := fun (x : ℕ) => ℕ → ℕ → ℕ × ℕ) (0 : ℕ)) =>
+        (n, k)
+      | fuel.succ, n, k => fun (x : Nat.below (motive := fun (x : ℕ) => ℕ → ℕ → ℕ × ℕ) fuel.succ) =>
+        if n % p = (0 : ℕ) then x.1 (n / p) (k + (1 : ℕ)) else (n, k))
+      f
+
+def LeanKernel.Poly.both._f : (LeanKernel.Surd → LeanKernel.Surd → LeanKernel.Surd) →
+      (x : List LeanKernel.Surd) →
+        List.below (motive := fun (x : List LeanKernel.Surd) =>
+            List LeanKernel.Surd → List LeanKernel.Surd) x →
+          List LeanKernel.Surd → List LeanKernel.Surd :=
+  fun (f : LeanKernel.Surd → LeanKernel.Surd → LeanKernel.Surd) (x : List LeanKernel.Surd)
+      (f_1 :
+        List.below (motive := fun (x : List LeanKernel.Surd) =>
+          List LeanKernel.Surd → List LeanKernel.Surd) x)
+      (x_1 : List LeanKernel.Surd) =>
+    (match (motive :=
+        (x : List LeanKernel.Surd) →
+          List LeanKernel.Surd →
+            List.below (motive := fun (x : List LeanKernel.Surd) =>
+                List LeanKernel.Surd → List LeanKernel.Surd) x →
+              List LeanKernel.Surd)
+        x, x_1 with
+      | [], b =>
+        fun
+          (x :
+            List.below (motive := fun (x : List LeanKernel.Surd) =>
+              List LeanKernel.Surd → List LeanKernel.Surd) []) =>
+        List.map (f (0 : LeanKernel.Surd)) b
+      | x :: a, b =>
+        fun
+          (x_2 :
+            List.below (motive := fun (x : List LeanKernel.Surd) =>
+              List LeanKernel.Surd → List LeanKernel.Surd) (x :: a)) =>
+        f x (b.headD (0 : LeanKernel.Surd)) :: x_2.1 b.tail)
+      f_1
+
+constructor LeanKernel.Refusal.Kind.contradicted : LeanKernel.Refusal.Kind
+
+constructor LeanKernel.Refusal.Kind.digits : LeanKernel.Refusal.Kind
+
+constructor LeanKernel.Refusal.Kind.invalid : LeanKernel.Refusal.Kind
+
+constructor LeanKernel.Refusal.Kind.noRoot : LeanKernel.Refusal.Kind
+
+constructor LeanKernel.Refusal.Kind.tooClose : LeanKernel.Refusal.Kind
+
+constructor LeanKernel.Refusal.Kind.unclassified : LeanKernel.Refusal.Kind
+
+constructor LeanKernel.Refusal.Kind.unclosed : LeanKernel.Refusal.Kind
+
+constructor LeanKernel.Refusal.Kind.undecided : LeanKernel.Refusal.Kind
+
+constructor LeanKernel.Refusal.Kind.unsupported : LeanKernel.Refusal.Kind
+
+constructor LeanKernel.Refusal.Operand.measure : LeanKernel.Val → LeanKernel.Refusal.Operand
+
+constructor LeanKernel.Refusal.Operand.number : LeanKernel.Surd → LeanKernel.Refusal.Operand
+
+constructor LeanKernel.Refusal.Operand.point : LeanKernel.P3 → LeanKernel.Refusal.Operand
+
+constructor LeanKernel.Refusal.Operand.surf : LeanKernel.Surf → LeanKernel.Refusal.Operand
+
+def LeanKernel.Solid.no._f : (x : LeanKernel.Solid) →
+      LeanKernel.Solid.below x → Option LeanKernel.Refusal :=
+  fun (x : LeanKernel.Solid) (f : LeanKernel.Solid.below x) =>
+    (match (motive := (x : LeanKernel.Solid) → LeanKernel.Solid.below x → Option LeanKernel.Refusal)
+        x with
+      | LeanKernel.Solid.prim sides box =>
+        fun (x : LeanKernel.Solid.below (LeanKernel.Solid.prim sides box)) =>
+        Option.map
+          (fun (x : LeanKernel.Surf × Bool) =>
+            match x with
+            | (s, snd) =>
+              if s.fits = Bool.true then
+                { kind := LeanKernel.Refusal.Kind.invalid,
+                  why :=
+                    ToString.toString s.told ++
+                      ToString.toString
+                        " whose numbers are not those of a surface of its kind: a size, a radius or a distance of 0 or less gives one",
+                  operands := [LeanKernel.Refusal.Operand.surf s] }
+              else
+                { kind := LeanKernel.Refusal.Kind.invalid,
+                  why :=
+                    ToString.toString s.told ++
+                      ToString.toString
+                        " with a number that is not well formed, as a root of a number below zero is not",
+                  operands := [LeanKernel.Refusal.Operand.surf s] })
+          (List.find?
+            (fun (x : LeanKernel.Surf × Bool) =>
+              match x with
+              | (s, snd) => !s.fits || !s.proper)
+            sides)
+      | a.union b => fun (x : LeanKernel.Solid.below (a.union b)) => x.1.1 <|> x.2.1
+      | a.inter b => fun (x : LeanKernel.Solid.below (a.inter b)) => x.1.1 <|> x.2.1
+      | a.diff b => fun (x : LeanKernel.Solid.below (a.diff b)) => x.1.1 <|> x.2.1
+      | LeanKernel.Solid.refused why =>
+        fun (x : LeanKernel.Solid.below (LeanKernel.Solid.refused why)) => Option.some why
+      | LeanKernel.Solid.note n s => fun (x : LeanKernel.Solid.below (LeanKernel.Solid.note n s)) =>
+        x.1)
+      f
+
+def LeanKernel.Solid.surfsOf._f : (x : LeanKernel.Solid) →
+      LeanKernel.Solid.below x → List LeanKernel.Surf :=
+  fun (x : LeanKernel.Solid) (f : LeanKernel.Solid.below x) =>
+    (match (motive := (x : LeanKernel.Solid) → LeanKernel.Solid.below x → List LeanKernel.Surf)
+        x with
+      | LeanKernel.Solid.prim sides box =>
+        fun (x : LeanKernel.Solid.below (LeanKernel.Solid.prim sides box)) =>
+        List.map (fun (x : LeanKernel.Surf × Bool) => x.1) sides
+      | a.union b => fun (x : LeanKernel.Solid.below (a.union b)) => x.1.1 ++ x.2.1
+      | a.inter b => fun (x : LeanKernel.Solid.below (a.inter b)) => x.1.1 ++ x.2.1
+      | a.diff b => fun (x : LeanKernel.Solid.below (a.diff b)) => x.1.1 ++ x.2.1
+      | LeanKernel.Solid.refused why =>
+        fun (x : LeanKernel.Solid.below (LeanKernel.Solid.refused why)) => []
+      | LeanKernel.Solid.note n s => fun (x : LeanKernel.Solid.below (LeanKernel.Solid.note n s)) =>
+        x.1)
+      f
+
 def LeanKernel.Surd.Fit._f : (x : LeanKernel.Surd) → LeanKernel.Surd.below x → Prop :=
   fun (x : LeanKernel.Surd) (f : LeanKernel.Surd.below x) =>
     (match (motive := (x : LeanKernel.Surd) → LeanKernel.Surd.below x → Prop) x with
@@ -465,6 +2041,97 @@ def LeanKernel.Surd.Fit._f : (x : LeanKernel.Surd) → LeanKernel.Surd.below x �
           x.2.1.1 ∧ x.2.2.1 ∧ (0 : ℝ) < r.val ∧ ∀ g ∈ a.roots ∪ b.roots, g.before r = Bool.true)
       f
 
+def LeanKernel.Surd.addExt._f : LeanKernel.Surd →
+      LeanKernel.Surd →
+        LeanKernel.Surd →
+          (LeanKernel.Surd → LeanKernel.Surd) →
+            (LeanKernel.Surd → LeanKernel.Surd) →
+              (x : LeanKernel.Surd) → LeanKernel.Surd.below x → LeanKernel.Surd :=
+  fun (a b r : LeanKernel.Surd) (addA addB : LeanKernel.Surd → LeanKernel.Surd)
+      (x : LeanKernel.Surd) (f : LeanKernel.Surd.below x) =>
+    (match (motive := (x : LeanKernel.Surd) → LeanKernel.Surd.below x → LeanKernel.Surd) x with
+      | LeanKernel.Surd.flat y => fun (x : LeanKernel.Surd.below (LeanKernel.Surd.flat y)) =>
+        (addA (LeanKernel.Surd.flat y)).ext b r
+      | c.ext d s => fun (x : LeanKernel.Surd.below (c.ext d s)) =>
+        if r = s then (addA c).join (addB d) r
+        else
+          if r.before s = Bool.true then LeanKernel.Surd.ext x.1.1 d s
+          else (addA (c.ext d s)).ext b r)
+      f
+
+def LeanKernel.Surd.addFlat._f : LeanKernel.Flat →
+      (x : LeanKernel.Surd) → LeanKernel.Surd.below x → LeanKernel.Surd :=
+  fun (x : LeanKernel.Flat) (x_1 : LeanKernel.Surd) (f : LeanKernel.Surd.below x_1) =>
+    (match (motive := (x : LeanKernel.Surd) → LeanKernel.Surd.below x → LeanKernel.Surd) x_1 with
+      | LeanKernel.Surd.flat y => fun (x_2 : LeanKernel.Surd.below (LeanKernel.Surd.flat y)) =>
+        LeanKernel.Surd.flat (x + y)
+      | c.ext d s => fun (x : LeanKernel.Surd.below (c.ext d s)) => LeanKernel.Surd.ext x.1.1 d s)
+      f
+
+def LeanKernel.Surd.addIn._f : (x : LeanKernel.Surd) →
+      LeanKernel.Surd.below (motive := fun (x : LeanKernel.Surd) =>
+          LeanKernel.Surd → LeanKernel.Surd) x →
+        LeanKernel.Surd → LeanKernel.Surd :=
+  fun (x : LeanKernel.Surd)
+      (f :
+        LeanKernel.Surd.below (motive := fun (x : LeanKernel.Surd) =>
+          LeanKernel.Surd → LeanKernel.Surd) x) =>
+    (match (motive :=
+        (x : LeanKernel.Surd) →
+          LeanKernel.Surd.below (motive := fun (x : LeanKernel.Surd) =>
+              LeanKernel.Surd → LeanKernel.Surd) x →
+            LeanKernel.Surd → LeanKernel.Surd)
+        x with
+      | LeanKernel.Surd.flat x =>
+        fun
+          (x_1 :
+            LeanKernel.Surd.below (motive := fun (x : LeanKernel.Surd) =>
+              LeanKernel.Surd → LeanKernel.Surd) (LeanKernel.Surd.flat x)) =>
+        LeanKernel.Surd.addFlat x
+      | a.ext b r =>
+        fun
+          (x :
+            LeanKernel.Surd.below (motive := fun (x : LeanKernel.Surd) =>
+              LeanKernel.Surd → LeanKernel.Surd) (a.ext b r)) =>
+        a.addExt b r x.1.1 x.2.1.1)
+      f
+
+def LeanKernel.Surd.between._f : ℕ → (x : LeanKernel.Surd) → LeanKernel.Surd.below x → ℤ × ℤ :=
+  fun (p : ℕ) (x : LeanKernel.Surd) (f : LeanKernel.Surd.below x) =>
+    (match (motive := (x : LeanKernel.Surd) → LeanKernel.Surd.below x → ℤ × ℤ) x with
+      | LeanKernel.Surd.flat x => fun (x_1 : LeanKernel.Surd.below (LeanKernel.Surd.flat x)) =>
+        List.foldl
+          (fun (x : ℤ × ℤ) (t : ℕ × ℚ) =>
+            match x with
+            | (lo, hi) =>
+              let a : ℤ := (↑(LeanKernel.Flat.about (↑p : ℤ) t.1 t.2) : ℤ);
+              if t.2.num < (0 : ℤ) then (lo - a - (2 : ℤ), hi - a) else (lo + a, hi + a + (2 : ℤ)))
+          ((0 : ℤ), (0 : ℤ)) x.terms
+      | a.ext b r => fun (x : LeanKernel.Surd.below (a.ext b r)) =>
+        match x.2.2.1 with
+        | (lo, hi) =>
+          let root : ℤ → ℕ := fun (x : ℤ) => LeanKernel.Flat.isqrt (x.toNat <<< p);
+          match ((↑(root lo) : ℤ), (↑(root hi) : ℤ) + (1 : ℤ)) with
+          | (u, v) =>
+            match x.2.1.1 with
+            | (c, d) =>
+              let one : ℤ := (↑((1 : ℕ) <<< p) : ℤ);
+              let ends : List ℤ := [c * u, c * v, d * u, d * v];
+              match x.1.1 with
+              | (e, f) =>
+                (e + (List.foldl Min.min (c * u) ends).fdiv one,
+                  f - (-List.foldl Max.max (c * u) ends).fdiv one))
+      f
+
+def LeanKernel.Surd.count._f : (x : LeanKernel.Surd) → LeanKernel.Surd.below x → ℕ :=
+  fun (x : LeanKernel.Surd) (f : LeanKernel.Surd.below x) =>
+    (match (motive := (x : LeanKernel.Surd) → LeanKernel.Surd.below x → ℕ) x with
+      | LeanKernel.Surd.flat x => fun (x : LeanKernel.Surd.below (LeanKernel.Surd.flat x)) =>
+        (0 : ℕ)
+      | a.ext b r => fun (x : LeanKernel.Surd.below (a.ext b r)) =>
+        x.1.1 + x.2.1.1 + x.2.2.1 + (1 : ℕ))
+      f
+
 def LeanKernel.Surd.depth._f : (x : LeanKernel.Surd) → LeanKernel.Surd.below x → ℕ :=
   fun (x : LeanKernel.Surd) (f : LeanKernel.Surd.below x) =>
     (match (motive := (x : LeanKernel.Surd) → LeanKernel.Surd.below x → ℕ) x with
@@ -472,6 +2139,16 @@ def LeanKernel.Surd.depth._f : (x : LeanKernel.Surd) → LeanKernel.Surd.below x
         (0 : ℕ)
       | a.ext b r => fun (x : LeanKernel.Surd.below (a.ext b r)) =>
         Max.max (Max.max x.1.1 x.2.1.1) (x.2.2.1 + (1 : ℕ)))
+      f
+
+def LeanKernel.Surd.fits._f : (x : LeanKernel.Surd) → LeanKernel.Surd.below x → Bool :=
+  fun (x : LeanKernel.Surd) (f : LeanKernel.Surd.below x) =>
+    (match (motive := (x : LeanKernel.Surd) → LeanKernel.Surd.below x → Bool) x with
+      | LeanKernel.Surd.flat x => fun (x_1 : LeanKernel.Surd.below (LeanKernel.Surd.flat x)) =>
+        x.terms.all fun (x : ℕ × ℚ) => x.1 != (0 : ℕ)
+      | a.ext b r => fun (x : LeanKernel.Surd.below (a.ext b r)) =>
+        x.1.1 && x.2.1.1 && x.2.2.1 && Decidable.decide (r.sign > (0 : ℤ)) &&
+          (a.rootList ++ b.rootList).all fun (x : LeanKernel.Surd) => x.before r)
       f
 
 def LeanKernel.Surd.flatOrder._f : (x : List (ℕ × ℚ)) →
@@ -501,6 +2178,110 @@ def LeanKernel.Surd.flatOrder._f : (x : List (ℕ × ℚ)) →
               ((n, p) :: a)) =>
         (Ord.compare n m).then
           ((Ord.compare p.num q.num).then ((Ord.compare p.den q.den).then (x.1 b))))
+      f
+
+def LeanKernel.Surd.invIn._f : (x : ℕ) →
+      Nat.below (motive := fun (x : ℕ) => LeanKernel.Surd → LeanKernel.Surd) x →
+        LeanKernel.Surd → LeanKernel.Surd :=
+  fun (x : ℕ) (f : Nat.below (motive := fun (x : ℕ) => LeanKernel.Surd → LeanKernel.Surd) x)
+      (x_1 : LeanKernel.Surd) =>
+    (match (motive :=
+        (x : ℕ) →
+          LeanKernel.Surd →
+            Nat.below (motive := fun (x : ℕ) => LeanKernel.Surd → LeanKernel.Surd) x →
+              LeanKernel.Surd)
+        x, x_1 with
+      | x, LeanKernel.Surd.flat x_2 =>
+        fun (x : Nat.below (motive := fun (x : ℕ) => LeanKernel.Surd → LeanKernel.Surd) x) =>
+        LeanKernel.Surd.flat x_2.inv
+      | (0 : ℕ), x =>
+        fun (x : Nat.below (motive := fun (x : ℕ) => LeanKernel.Surd → LeanKernel.Surd) (0 : ℕ)) =>
+        Inhabited.default
+      | n.succ, a.ext b r =>
+        fun (x : Nat.below (motive := fun (x : ℕ) => LeanKernel.Surd → LeanKernel.Surd) n.succ) =>
+        let norm : LeanKernel.Surd := a * a - b * b * r;
+        if norm.isZero = Bool.true then
+          if (a.ext b r).sign = (0 : ℤ) then (0 : LeanKernel.Surd) else x.1 (a + a)
+        else a.ext (-b) r * x.1 norm)
+      f
+
+def LeanKernel.Surd.mulFlat._f : LeanKernel.Flat →
+      (x : LeanKernel.Surd) → LeanKernel.Surd.below x → LeanKernel.Surd :=
+  fun (y : LeanKernel.Flat) (x : LeanKernel.Surd) (f : LeanKernel.Surd.below x) =>
+    (match (motive := (x : LeanKernel.Surd) → LeanKernel.Surd.below x → LeanKernel.Surd) x with
+      | LeanKernel.Surd.flat x => fun (x_1 : LeanKernel.Surd.below (LeanKernel.Surd.flat x)) =>
+        LeanKernel.Surd.flat (x * y)
+      | a.ext b r => fun (x : LeanKernel.Surd.below (a.ext b r)) =>
+        LeanKernel.Surd.ext x.1.1 x.2.1.1 r)
+      f
+
+def LeanKernel.Surd.mulIn._f : (x : ℕ) →
+      Nat.below (motive := fun (x : ℕ) => LeanKernel.Surd → LeanKernel.Surd → LeanKernel.Surd) x →
+        LeanKernel.Surd → LeanKernel.Surd → LeanKernel.Surd :=
+  fun (x : ℕ)
+      (f :
+        Nat.below (motive := fun (x : ℕ) => LeanKernel.Surd → LeanKernel.Surd → LeanKernel.Surd) x)
+      (x_1 x_2 : LeanKernel.Surd) =>
+    (match (motive :=
+        (x : ℕ) →
+          LeanKernel.Surd →
+            LeanKernel.Surd →
+              Nat.below (motive := fun (x : ℕ) =>
+                  LeanKernel.Surd → LeanKernel.Surd → LeanKernel.Surd) x →
+                LeanKernel.Surd)
+        x, x_1, x_2 with
+      | x, LeanKernel.Surd.flat x_3, LeanKernel.Surd.flat y =>
+        fun
+          (x :
+            Nat.below (motive := fun (x : ℕ) => LeanKernel.Surd → LeanKernel.Surd → LeanKernel.Surd)
+              x) =>
+        LeanKernel.Surd.flat (x_3 * y)
+      | (0 : ℕ), x, y =>
+        fun
+          (x_3 :
+            Nat.below (motive := fun (x : ℕ) => LeanKernel.Surd → LeanKernel.Surd → LeanKernel.Surd)
+              (0 : ℕ)) =>
+        x.mulOut y
+      | n.succ, LeanKernel.Surd.flat x, c.ext d s =>
+        fun
+          (x_3 :
+            Nat.below (motive := fun (x : ℕ) => LeanKernel.Surd → LeanKernel.Surd → LeanKernel.Surd)
+              n.succ) =>
+        (x_3.1 (LeanKernel.Surd.flat x) c).join (x_3.1 (LeanKernel.Surd.flat x) d) s
+      | n.succ, a.ext b r, LeanKernel.Surd.flat y =>
+        fun
+          (x :
+            Nat.below (motive := fun (x : ℕ) => LeanKernel.Surd → LeanKernel.Surd → LeanKernel.Surd)
+              n.succ) =>
+        (x.1 a (LeanKernel.Surd.flat y)).join (x.1 b (LeanKernel.Surd.flat y)) r
+      | n.succ, a.ext b r, c.ext d s =>
+        fun
+          (x :
+            Nat.below (motive := fun (x : ℕ) => LeanKernel.Surd → LeanKernel.Surd → LeanKernel.Surd)
+              n.succ) =>
+        if r = s then ((x.1 a c).add (x.1 (x.1 b d) r)).join ((x.1 a d).add (x.1 b c)) r
+        else
+          if r.before s = Bool.true then (x.1 (a.ext b r) c).join (x.1 (a.ext b r) d) s
+          else (x.1 a (c.ext d s)).join (x.1 b (c.ext d s)) r)
+      f
+
+def LeanKernel.Surd.mulOut._f : LeanKernel.Surd →
+      (x : LeanKernel.Surd) → LeanKernel.Surd.below x → LeanKernel.Surd :=
+  fun (x x_1 : LeanKernel.Surd) (f : LeanKernel.Surd.below x_1) =>
+    (match (motive := (x : LeanKernel.Surd) → LeanKernel.Surd.below x → LeanKernel.Surd) x_1 with
+      | LeanKernel.Surd.flat y => fun (x_2 : LeanKernel.Surd.below (LeanKernel.Surd.flat y)) =>
+        LeanKernel.Surd.mulFlat y x
+      | c.ext d s => fun (x : LeanKernel.Surd.below (c.ext d s)) =>
+        LeanKernel.Surd.ext x.1.1 x.2.1.1 s)
+      f
+
+def LeanKernel.Surd.neg._f : (x : LeanKernel.Surd) → LeanKernel.Surd.below x → LeanKernel.Surd :=
+  fun (x : LeanKernel.Surd) (f : LeanKernel.Surd.below x) =>
+    (match (motive := (x : LeanKernel.Surd) → LeanKernel.Surd.below x → LeanKernel.Surd) x with
+      | LeanKernel.Surd.flat x => fun (x_1 : LeanKernel.Surd.below (LeanKernel.Surd.flat x)) =>
+        LeanKernel.Surd.flat (-x)
+      | a.ext b r => fun (x : LeanKernel.Surd.below (a.ext b r)) =>
+        LeanKernel.Surd.ext x.1.1 x.2.1.1 r)
       f
 
 def LeanKernel.Surd.order._f : (x : LeanKernel.Surd) →
@@ -541,6 +2322,36 @@ def LeanKernel.Surd.order._f : (x : LeanKernel.Surd) →
             LeanKernel.Surd.below (motive := fun (x : LeanKernel.Surd) =>
               LeanKernel.Surd → Ordering) (a.ext b r)) =>
         (x.2.2.1 s).then ((x.1.1 c).then (x.2.1.1 d)))
+      f
+
+def LeanKernel.Surd.parts._f : (x : LeanKernel.Surd) →
+      LeanKernel.Surd.below x → List ((ℕ × List LeanKernel.Surd) × ℚ) :=
+  fun (x : LeanKernel.Surd) (f : LeanKernel.Surd.below x) =>
+    (match (motive :=
+        (x : LeanKernel.Surd) → LeanKernel.Surd.below x → List ((ℕ × List LeanKernel.Surd) × ℚ))
+        x with
+      | LeanKernel.Surd.flat x => fun (x_1 : LeanKernel.Surd.below (LeanKernel.Surd.flat x)) =>
+        List.map
+          (fun (x : ℕ × ℚ) =>
+            match x with
+            | (n, q) => ((n, []), q))
+          x.terms
+      | a.ext b r => fun (x : LeanKernel.Surd.below (a.ext b r)) =>
+        x.1.1 ++
+          List.map
+            (fun (x : (ℕ × List LeanKernel.Surd) × ℚ) =>
+              match x with
+              | ((n, l), q) => ((n, r :: l), q))
+            x.2.1.1)
+      f
+
+def LeanKernel.Surd.rootList._f : (x : LeanKernel.Surd) →
+      LeanKernel.Surd.below x → List LeanKernel.Surd :=
+  fun (x : LeanKernel.Surd) (f : LeanKernel.Surd.below x) =>
+    (match (motive := (x : LeanKernel.Surd) → LeanKernel.Surd.below x → List LeanKernel.Surd) x with
+      | LeanKernel.Surd.flat x => fun (x : LeanKernel.Surd.below (LeanKernel.Surd.flat x)) => []
+      | a.ext b r => fun (x : LeanKernel.Surd.below (a.ext b r)) =>
+        r :: (x.1.1 ++ x.2.1.1 ++ x.2.2.1))
       f
 
 def LeanKernel.Surd.roots._f : (x : LeanKernel.Surd) →
@@ -586,6 +2397,43 @@ def LeanKernel.Surd.same._f : (x : LeanKernel.Surd) →
         Bool.false)
       f
 
+def LeanKernel.Surd.signIn._f : (x : ℕ) →
+      Nat.below (motive := fun (x : ℕ) => LeanKernel.Surd → ℤ) x → LeanKernel.Surd → ℤ :=
+  fun (x : ℕ) (f : Nat.below (motive := fun (x : ℕ) => LeanKernel.Surd → ℤ) x)
+      (x_1 : LeanKernel.Surd) =>
+    (match (motive :=
+        (x : ℕ) → LeanKernel.Surd → Nat.below (motive := fun (x : ℕ) => LeanKernel.Surd → ℤ) x → ℤ)
+        x, x_1 with
+      | x, LeanKernel.Surd.flat x_2 =>
+        fun (x : Nat.below (motive := fun (x : ℕ) => LeanKernel.Surd → ℤ) x) => x_2.sign
+      | (0 : ℕ), x => fun (x : Nat.below (motive := fun (x : ℕ) => LeanKernel.Surd → ℤ) (0 : ℕ)) =>
+        (0 : ℤ)
+      | n.succ, a.ext b r =>
+        fun (x : Nat.below (motive := fun (x : ℕ) => LeanKernel.Surd → ℤ) n.succ) =>
+        ((LeanKernel.Surd.signBy (64 : ℕ) (a.ext b r)).orElse fun (x : Unit) =>
+              LeanKernel.Surd.signBy (256 : ℕ) (a.ext b r)).getD
+          (let sa : ℤ := x.1 a;
+          let sb : ℤ := x.1 b;
+          if sb = (0 : ℤ) then sa
+          else if sa = (0 : ℤ) then sb else if sa = sb then sa else sa * x.1 (a * a - b * b * r)))
+      f
+
+def LeanKernel.Surd.toString._f : (x : LeanKernel.Surd) → LeanKernel.Surd.below x → String :=
+  fun (x : LeanKernel.Surd) (f : LeanKernel.Surd.below x) =>
+    (match (motive := (x : LeanKernel.Surd) → LeanKernel.Surd.below x → String) x with
+      | LeanKernel.Surd.flat x => fun (x_1 : LeanKernel.Surd.below (LeanKernel.Surd.flat x)) =>
+        x.toString
+      | a.ext b r => fun (x : LeanKernel.Surd.below (a.ext b r)) =>
+        let root : String :=
+          ToString.toString "(" ++ ToString.toString x.2.1.1 ++ ToString.toString ")·√(" ++
+              ToString.toString x.2.2.1 ++
+            ToString.toString ")";
+        if b.parts.isEmpty = Bool.true then x.1.1
+        else
+          if a.parts.isEmpty = Bool.true then root
+          else ToString.toString x.1.1 ++ ToString.toString " + " ++ ToString.toString root)
+      f
+
 def LeanKernel.Surd.val._f : (x : LeanKernel.Surd) → LeanKernel.Surd.below x → ℝ :=
   fun (x : LeanKernel.Surd) (f : LeanKernel.Surd.below x) =>
     (match (motive := (x : LeanKernel.Surd) → LeanKernel.Surd.below x → ℝ) x with
@@ -593,6 +2441,26 @@ def LeanKernel.Surd.val._f : (x : LeanKernel.Surd) → LeanKernel.Surd.below x �
         x.val
       | a.ext b r => fun (x : LeanKernel.Surd.below (a.ext b r)) => x.1.1 + x.2.1.1 * √x.2.2.1)
       f
+
+constructor LeanKernel.Surf.Tame.mk : ∀ {f : LeanKernel.Surf},
+      IsOpen {x : LeanKernel.Space | f.sideAt (LeanKernel.coords x) < (0 : SignType)} →
+        IsOpen {x : LeanKernel.Space | (0 : SignType) < f.sideAt (LeanKernel.coords x)} →
+          (MeasureTheory.MeasureSpace.volume : Set LeanKernel.Space → ENNReal)
+                {x : LeanKernel.Space | f.sideAt (LeanKernel.coords x) = (0 : SignType)} =
+              (0 : ENNReal) →
+            f.Tame
+
+def LeanKernel.Surf.Twin.arith : {α : Type} →
+      [LeanKernel.Arith α] → α → LeanKernel.Arith (LeanKernel.Surf.Twin α) :=
+  fun {α : Type} [LeanKernel.Arith α] (m : α) =>
+    { add := fun (a b : LeanKernel.Surf.Twin α) => { x := a.x + b.x, y := a.y + b.y },
+      sub := fun (a b : LeanKernel.Surf.Twin α) => { x := a.x - b.x, y := a.y - b.y },
+      mul := fun (a b : LeanKernel.Surf.Twin α) =>
+        { x := a.x * b.x + m * (a.y * b.y), y := a.x * b.y + a.y * b.x },
+      of := fun (s : LeanKernel.Surd) =>
+        { x := LeanKernel.Arith.of s, y := LeanKernel.Arith.of (0 : LeanKernel.Surd) } }
+
+constructor LeanKernel.Surf.Twin.mk : {α : Type} → α → α → LeanKernel.Surf.Twin α
 
 constructor Sketch.Refusal.Kind.ambiguous : Sketch.Refusal.Kind
 
@@ -612,10 +2480,42 @@ constructor Sketch.Refusal.Kind.tooLarge : Sketch.Refusal.Kind
 
 constructor Sketch.Refusal.Kind.underDetermined : Sketch.Refusal.Kind
 
+def LeanKernel.Flat.rootParts.go._f : (a : ℕ) →
+      Nat.below (motive := fun (a : ℕ) => ℕ → ℕ → ℕ → ℕ → Option (ℕ × ℕ)) a →
+        ℕ → ℕ → ℕ → ℕ → Option (ℕ × ℕ) :=
+  fun (a : ℕ) (f : Nat.below (motive := fun (a : ℕ) => ℕ → ℕ → ℕ → ℕ → Option (ℕ × ℕ)) a)
+      (a_1 a_2 a_3 a_4 : ℕ) =>
+    (match (motive :=
+        (x : ℕ) →
+          ℕ →
+            ℕ →
+              ℕ →
+                ℕ →
+                  Nat.below (motive := fun (a : ℕ) => ℕ → ℕ → ℕ → ℕ → Option (ℕ × ℕ)) x →
+                    Option (ℕ × ℕ))
+        a, a_1, a_2, a_3, a_4 with
+      | (0 : ℕ), x, s, k, m =>
+        fun (x : Nat.below (motive := fun (a : ℕ) => ℕ → ℕ → ℕ → ℕ → Option (ℕ × ℕ)) (0 : ℕ)) =>
+        let r : ℕ := LeanKernel.Flat.isqrt m;
+        Option.some (if r * r = m then (s * r, k) else (s, k * m))
+      | fuel.succ, d, s, k, m =>
+        fun (x : Nat.below (motive := fun (a : ℕ) => ℕ → ℕ → ℕ → ℕ → Option (ℕ × ℕ)) fuel.succ) =>
+        if d * d * d > m then
+          let r : ℕ := LeanKernel.Flat.isqrt m;
+          Option.some (if r * r = m then (s * r, k) else (s, k * m))
+        else
+          if m % (d * d) = (0 : ℕ) then x.1 d (s * d) k (m / (d * d))
+          else
+            if m % d = (0 : ℕ) then x.1 (d + (1 : ℕ)) s (k * d) (m / d)
+            else x.1 (d + (1 : ℕ)) s k m)
+      f
+
 -- The theorem of each statement
 
 theorem Sketch.check_sound : Sketch.Spec.CheckSound
 theorem Sketch.cosSin_spec : Sketch.Spec.CosSin
+theorem Sketch.tame_extrudeCutter : Sketch.Spec.ExtrudeCutterTame
 theorem Sketch.fits_spec : Sketch.Spec.Fits
 theorem Sketch.proposal_unique : Sketch.Spec.ProposalUnique
+theorem Sketch.tame_revolveCutter : Sketch.Spec.RevolveCutterTame
 theorem Sketch.solve_unique : Sketch.Spec.SolveUnique
