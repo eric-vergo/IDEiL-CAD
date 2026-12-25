@@ -19,7 +19,7 @@ tag := "api-Ideil.UI.CadBodyColor"
 shortTitle := "UI.CadBodyColor"
 %%%
 
-*Layer:* {ref "api-layer-ui"}[UI]
+*Layer:* {ref "api-layer-ui"}[UI] · *Architecture:* {ref "arch-cad"}[CAD Inside IDEiL]
 
 {apiModule Ideil.UI.CadBodyColor}
 

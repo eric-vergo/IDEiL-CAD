@@ -57,6 +57,8 @@ tag := "api-Ideil.UI.PxRows-defs"
 
 {apiDecl Ideil.UI.PxRows.headerOps}
 
+{apiDecl Ideil.UI.PxRows.cutWords?}
+
 {apiDecl Ideil.UI.PxRows.groupOps}
 
 {apiDecl Ideil.UI.PxRows.ops}
@@ -66,3 +68,5 @@ tag := "api-Ideil.UI.PxRows-defs"
 {apiDecl Ideil.UI.PxRows.blockPlace?}
 
 {apiDecl Ideil.UI.PxRows.targets}
+
+{apiDecl Ideil.UI.PxRows.tip?}
