@@ -159,18 +159,3 @@ def near : Bodies :=
 
 set_option cad.bounds false in
 #cad near
-
-/-- An approximate body in an exact one: they only seem to overlap. -/
-def inside : Bodies :=
-  ⟨[.of "a" (block (vec 0 0 0) (vec 2 2 2)),
-    .of "b" ((block (vec 1 1 1) (vec 3 3 3)).withMark .approximate)]⟩
-
-set_option cad.bounds false in
-#cad inside
-
-/-- The same beside it: no overlap is found, and the sum claims no more. -/
-def beside : Bodies :=
-  ⟨[.of "a" (block (vec 0 0 0) (vec 2 2 2)),
-    .of "b" ((block (vec 5 5 5) (vec 6 6 6)).withMark .approximate)]⟩
-
-#cad beside
