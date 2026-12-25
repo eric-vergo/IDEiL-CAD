@@ -8,7 +8,7 @@ expect 60000 cad ~ stale=false
 wait 3000
 shot cad_grid_before.png
 mouse click @row:holes 2
-expect 60000 targets ~ form.ok
+expect 60000 targets ~ form.field:count2
 wait 300
 mouse click @form.field:count
 key C-a
@@ -18,8 +18,8 @@ key C-a
 type 3
 wait 3500
 shot cad_grid_form.png
-mouse click @form.ok
-expect 60000 targets !~ form.ok
+key Enter
+expect 60000 targets !~ form.close
 expect 60000 cadrows ~ *holes
 expect 120000 cad ~ stale=false
 wait 4000

@@ -533,7 +533,10 @@ private def partShown (s : State) : State := Id.run do
     return s
   let s := s.cadShowPart src (some f.decl)
   -- a new sketch is drawn in at once
-  if f.kind != .sketch then return s
+  if f.kind != .sketch then
+    -- (the camera fits the scene before, which can be another part)
+    return s.modifyCad src fun p =>
+      if p.scene.isNone && !p.manualFrame then { p with fitted := false } else p
   return (s.sketchTool src .run).1
 
 /-- The form `f` of a new feature after a change of the text to the features `fs`: when its name is

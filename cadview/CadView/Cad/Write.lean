@@ -1745,8 +1745,10 @@ partial def meansTheSame (es : Array Ed) (aim : Aim) (patience : Nat := proofPat
   let n := aim.feature
   let isRename := aim matches .renamed ..
   let short := lastPart n
-  -- (a command with a blank behind it in the new text is not reached by an edit that starts there)
-  let apart := (String.Pos.Raw.get? new ⟨e0.start⟩).any (·.isWhitespace)
+  -- (an edit that starts where a command stops does not reach it if the new text goes on at the
+  -- start of a line; an argument added at the end of the command does reach it)
+  let on := afterBlank new e0.start
+  let apart := on > e0.start && String.Pos.Raw.get? new ⟨on - 1⟩ == some '\n'
   let first := (f.cmds.findIdx? fun c => c.stop > e0.start || c.stop == e0.start && !apart).getD
     f.cmds.size
   let (st0, root) ← stateBefore first
@@ -2034,7 +2036,11 @@ def insert (m : Make) (name after : String) (follow : Follow) : W Answer := do
   let value ← valueText inner m call
   let text := definitionText name gives.typeText value opens
   -- those that take it as their input, and `#cad`
-  let changes := !m.input.isEmpty && (after.isEmpty || m.input == after)
+  -- (only sketches may stand between the input and the new feature: it goes on from its input then)
+  let goesOn := (f.commandOf? m.input.toName).any fun i => i ≤ k &&
+    (f.cmds.extract (i + 1) (k + 1)).all fun c =>
+      c.decls.all fun (n, _, _) => (gives? f.env n).all (· == .sketch)
+  let changes := !m.input.isEmpty && (after.isEmpty || goesOn)
   let input := m.input.toName
   -- (one that only names a face of it stays as it is: the face keeps its name)
   let refs ← if changes then refsOf input else pure #[]

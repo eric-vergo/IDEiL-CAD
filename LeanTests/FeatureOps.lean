@@ -128,6 +128,22 @@ def failures (env : Environment) : IO (Array String) := do
         p.camera.fit sc.scene.box == p.camera)
       texts := texts.push (← text)
     check "the command shows the last one" (has (← text) "#cad rim")
+    -- a part that stands alone, far larger than the one in the picture
+    command (.cadOperation "ball")
+    fill "result" (.choice "new")
+    fill "r" (.text "500")
+    fill "name" (.text "globe")
+    ok
+    let p ← pane
+    check "a new part that stands alone is seen whole" (p.shownScene?.any fun sc =>
+      sc.decl.toString == "globe" && p.camera.fit sc.scene.box == p.camera)
+    onText
+    command .undo
+    rest
+    modify fun w => { w with st := w.st.setAllRows false }
+    clickRow "rim"
+    clickRow "rim"
+    check "the last row again" ((← text) == texts.back! && (← selected) == ("rim", false))
     -- a form with an Apply button stays, for one more
     command (.cadOperation "ball")
     modify fun w => { w with st := w.st.modifyForm fun f =>
@@ -694,7 +710,7 @@ def copyFailures (env : Environment) : IO (Array String) := do
           has (← text) "Approx.thread 10 (3 / 2) 20")
         check "the plane is turned over" (has (← text) "(plane := .over .xy)")
         press "row:thread1" 2
-        check "and read back" ((← field "way") == "into" && (← field "plane") == "XY plane")
+        check "and read back" ((← field "way") == "into" && (← field "plane") == "XY")
       press "form.cancel"
   -- in the middle of the part, and moved
   within flange do
