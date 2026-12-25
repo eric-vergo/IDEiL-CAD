@@ -190,8 +190,8 @@ def places (check : Check) : IO Unit := do
     fix o 0 0
     horizontal ab; vertical bc; horizontal cd; vertical da
     place a (-x) (-y); place b x (-y); place c x y; place d (-x) y
-    distanceTo o ab.line 15; distanceTo o bc.line 15
-    distanceTo o cd.line 15; distanceTo o da.line 15
+    distanceTo o ab 15; distanceTo o bc 15
+    distanceTo o cd 15; distanceTo o da 15
   settles check "a rectangle by the distances of its edges stays on its sides" (framed 14 13)
     [("A", pt (-15) (-15)), ("B", pt 15 (-15)), ("C", pt 15 15), ("D", pt (-15) 15)]
   settles check "and goes with its drawing to the other sides" (framed (-14) 13)
