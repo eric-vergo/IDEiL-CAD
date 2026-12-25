@@ -1300,7 +1300,8 @@ def table : Array Op := #[
   { id := "setback", title := "Set Back Faces", icon := "feature-setback", group := .detail
     help := "Moves faces into the part, such as the cut faces of a split: a gap between its bodies"
     decl := "LeanKernel.Solid.setback", several := "LeanKernel.Bodies.setback", shape := .changes
-    others := #[{ decl := "LeanKernel.Solid.setbackOn", when_ := #[("which", #["picked", "both"])] }]
+    others := #[{ decl := "LeanKernel.Solid.setbackOn"
+                  when_ := #[("which", #["picked", "both"])] }]
     stem := "setback"
     fields := #[inputField,
       { id := "which", label := "Faces", default? := some (.chosen "made")

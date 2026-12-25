@@ -128,8 +128,8 @@ def size? (op : String) (vs : Values) (why : String) : Option (String × Fix) :=
 
 /-- The row that has to come after the operation, when `why` says that a face picked runs on
 smoothly into the face of a round: the features of `fs` with their places. The name of the face
-that is not picked says which one it is; a face of a round has the sides beside its edge in its name.
--/
+that is not picked says which one it is; a face of a round has the sides beside its edge in its
+name. -/
 def behind? (fs : Features) (why : String) : Option (Nat × Feature) := do
   let rest ← after? why " runs on smoothly into " ", which is not picked"
   let name := ((rest.splitOn " ").findRev? fun w => (w.splitOn ".").length > 1).getD ""
