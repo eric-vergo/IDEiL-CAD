@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Released under Apache 2.0 license as described in the file LICENSE.
 # Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
-# Build the IDEiL manual on this machine and publish it to the `gh-pages` branch, which GitHub Pages
-# serves at https://eric-vergo.github.io/IDEIL/. There is no CI: this script is the only way the site
-# is updated.
+# Build the IDEiL manual on this machine, push it to the `gh-pages` branch and have GitHub deploy it to
+# https://eric-vergo.github.io/IDEiL-CAD/. This script is the only way the site is updated: the build
+# and every check run on this machine, and the workflow .github/workflows/pages.yml only deploys the
+# finished site that the branch holds.
 #
-#   bash scripts/docs-publish.sh            refused in this checkout (exit 2): it publishes nothing
+#   bash scripts/docs-publish.sh            build, check, commit, push and deploy
 #   bash scripts/docs-publish.sh --no-push  build, check and commit in a temporary worktree, then stop
 #                                           (the worktree and its branch are kept, the path printed)
 #
@@ -16,7 +17,7 @@
 #    builds the manual into manual/_out/html-multi (or finds it fresh by its fingerprint, which
 #    covers every input and the list of tracked paths) and always runs its site checks and
 #    scripts/docs-coverage.sh. The place is given back on every exit.
-# 3. Checks the site for what does not work under the /IDEIL/ subpath or leaks this machine:
+# 3. Checks the site for what does not work under the /IDEiL-CAD/ subpath or leaks this machine:
 #    - an address from the server's root: an attribute (`href`, `src`, `srcset`, `poster`,
 #      `data`, `action`) or a CSS `url(…)` whose value starts with `/`. This covers `/…` and
 #      `//host/…`, in double quotes, in single quotes or in none;
@@ -33,18 +34,21 @@
 #    own footer. `html` stamps the other footers and the "This Build" page; `srclinks` points the Source links at the commit).
 #    It refuses a page that is still unstamped, then commits "Manual built from <short sha>".
 #    manual/_out stays unstamped, so the build's fingerprint check is not changed. An unchanged
-#    site commits nothing and removes the worktree.
+#    site commits and pushes nothing.
 # 5. Pushes that commit to origin's gh-pages as a fast-forward (never a force-push), then removes
 #    the worktree and its temporary branch.
-# Exit status: 0 when published (or unchanged, or committed with --no-push), 1 on a refusal or a
-# failed build or check, 2 on a bad option.
+# 6. Starts the workflow pages.yml on main with `gh` (which must be logged in; step 1 checks it),
+#    waits for that run and says whether it succeeded. An unchanged site is deployed again, so a
+#    second run repairs a deployment that failed.
+# Exit status: 0 when deployed (or committed, or unchanged, with --no-push), 1 on a refusal or a
+# failed build, check, push or deployment, 2 on a bad option.
 # Shell, not Lean: it drives git, scripts/docs-build.sh and grep over the generated site, and must
 # run without a built IDEiL.
 set -euo pipefail
 
 push=1
 case "${1:-}" in
-  "") echo "docs-publish: this checkout publishes nothing; --no-push builds and checks the site" >&2; exit 2 ;;
+  "") ;;
   --no-push) push=0 ;;
   *) echo "usage: bash scripts/docs-publish.sh [--no-push]" >&2; exit 2 ;;
 esac
@@ -64,6 +68,12 @@ if [ "$(git rev-parse HEAD)" != "$(git rev-parse refs/remotes/origin/main)" ]; t
   exit 1
 fi
 rev="$(git rev-parse --short HEAD)"
+# The repository that the deployment runs in, from origin's address (`account/name`).
+repo="$(git remote get-url origin | sed -E 's#^(https://github\.com/|git@github\.com:)##; s#\.git$##')"
+if [ "$push" = 1 ] && ! gh workflow view pages.yml --repo "$repo" >/dev/null; then
+  echo "docs-publish: gh cannot see the workflow pages.yml of $repo (gh auth status)" >&2
+  exit 1
+fi
 
 # 2. Build and check the site, holding a gate place.
 id="docs-publish-$$"
@@ -144,12 +154,14 @@ fi
 echo "docs-publish: stamped $ident; Source links at $links"
 
 git -C "$wt" add -A
+changed=0
 if git -C "$wt" diff --cached --quiet; then
-  echo "docs-publish: the site is unchanged; nothing to publish"
-  [ "$push" = 1 ] || cleanup
-  exit 0
+  echo "docs-publish: the site is unchanged; nothing to commit"
+  if [ "$push" = 0 ]; then cleanup; exit 0; fi
+else
+  git -C "$wt" commit --quiet -m "Manual built from $rev"
+  changed=1
 fi
-git -C "$wt" commit --quiet -m "Manual built from $rev"
 
 if [ "$push" = 0 ]; then
   echo "docs-publish: committed in $wt (branch $branch); not pushed"
@@ -157,5 +169,31 @@ if [ "$push" = 0 ]; then
 fi
 
 # 5. Fast-forward origin's gh-pages.
-git -C "$wt" push --quiet origin "HEAD:refs/heads/gh-pages"
-echo "docs-publish: published the manual built from $rev ($(git -C "$wt" rev-parse --short HEAD) on gh-pages)"
+if [ "$changed" = 1 ]; then
+  git -C "$wt" push --quiet origin "HEAD:refs/heads/gh-pages"
+  echo "docs-publish: pushed the manual built from $rev ($(git -C "$wt" rev-parse --short HEAD) on gh-pages)"
+fi
+
+# 6. Deploy what gh-pages holds, and wait for the result.
+# newest_run: the id of the workflow's newest run, 0 when it has none.
+newest_run() {
+  gh run list --repo "$repo" --workflow pages.yml --event workflow_dispatch --limit 1 \
+    --json databaseId --jq '.[0].databaseId // 0'
+}
+before="$(newest_run)"
+gh workflow run pages.yml --repo "$repo" --ref main
+run="$before"
+for _ in $(seq 1 30); do
+  sleep 2
+  run="$(newest_run)"
+  [ "$run" = "$before" ] || break
+done
+if [ "$run" = "$before" ]; then
+  echo "docs-publish: the deployment did not start (https://github.com/$repo/actions)" >&2
+  exit 1
+fi
+if ! gh run watch "$run" --repo "$repo" --exit-status >/dev/null; then
+  echo "docs-publish: the deployment failed: https://github.com/$repo/actions/runs/$run" >&2
+  exit 1
+fi
+echo "docs-publish: deployed (https://github.com/$repo/actions/runs/$run)"

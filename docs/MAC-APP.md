@@ -267,7 +267,7 @@ What you need:
 The commands, in order, in a new folder:
 
 ```
-git clone https://github.com/eric-vergo/IDEIL.git ideil-check
+git clone https://github.com/eric-vergo/IDEiL-CAD.git ideil-check
 cd ideil-check
 git checkout --detach <commit>
 git rev-parse 'HEAD^{tree}'

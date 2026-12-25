@@ -47,7 +47,7 @@ The line is `<version> (commit <c>, source <s>, inputs <i>, Lean <l>, <date>)`:
 * *Lean*: the Lean toolchain that the app was built with (and needs in `~/.elan`).
 * *date*: the day on which the app was assembled (UTC).
 
-The published copy of this manual (`https://eric-vergo.github.io/IDEIL/`) carries the same line
+The published copy of this manual (`https://eric-vergo.github.io/IDEiL-CAD/`) carries the same line
 without *inputs*, because no app was assembled. Its *date* is the day of the commit, and its
 *Source* links go to that commit. A build that was not made into an app or published (a binary run
 from a checkout) says *development build, not stamped* instead.
