@@ -58,7 +58,8 @@ The modules:
 - `Sketch.Status`: which entities and constraints are fixed, free or in conflict.
 - `SketchNumeric` supplies the numeric solver and drag interface. It imports `Sketch`.
   The standalone test checks that the exact modules do not import it.
-- `Sketch.Profile`: a solved sketch's closed profile, and the solids made from it.
+- `Sketch.Profile`: the outlines of a solved sketch with their holes, and its open chains.
+- `Sketch.Feature`: a sketch in a plane of space, extruded, revolved, or as what splits bodies.
 - `SketchView`: the command `#sketch`, the ranges of a sketch's statements, and the entry points of the
   CAD worker.
 
@@ -80,6 +81,10 @@ holds when its sign is above zero. A choice about a point that its step finds in
 (a line touching a circle, two lines crossing) decides nothing; it holds when its sign is not
 below zero, so that a choice written for a point that comes out on the boundary does not refuse the
 sketch.
+
+`construction x` marks a segment, an arc or a circle as construction: constraints hold for it like
+for any other entity, and it is no edge of a profile. The solver and the checker do not read the
+mark. A `line` is never an edge.
 
 A place (`place p x y`) says where a point goes as far as the constraints leave it free. It is no
 constraint: `solve`, `plan`, `check` and `malformed` do not read it ("Places" below).
@@ -279,28 +284,72 @@ offers no edit.
 Each command leaves a record in the environment, as `#cad` does. IDEiL's CAD worker sets
 `sketch.evaluate` to false, so the command only records, and evaluates a sketch when a view asks
 (`Ideil.Engine.SketchAnswer`), through `SketchView.View`: `sketches` lists the records, `data` gives one
-sketch with its states, its numbers and the ranges of its statements as JSON, and `drag` gives the
+sketch with its states, its numbers, its outlines and the ranges of its statements as JSON, and `drag` gives the
 function of a move. The numbers of `data` are the exact solution's when there is one
-(`Numeric.drawing`), and else a fit, which the answer marks as not exact. During a drag the worker keeps
+(`Numeric.drawing`), and else a fit, which the answer marks as not exact. The view fills the places in
+an odd number of outlines, and draws construction in dashes. During a drag the worker keeps
 the sketch evaluated. It works out one move at a time, and a move after which another one came before
 its turn is not worked out.
 
 ## Out to solids
 
-A solved sketch's segments and arcs, chained end to end by exact equality of their end points, form
-its profile: one closed loop, or a refusal (an open end, three or more edges at one point, a second
-loop). Before the edges are followed, the coordinates of their ends and centres are counted against
-the budget the sketch was solved within (kept in the solution): a profile written with more
-independent roots than an exact check may read (7 by default) is refused as too large. Each edge
-alone is within that, since the solver checked its two ends; the whole loop can combine more. Every
-two edges of the loop are then met in exact numbers (a line or a circle against a line or a circle,
-and whether the meeting point lies on both edges by signs): a loop where two edges meet other than
-at the corner they share, or run along each other, is refused. A loop that passes is a simple
-closed curve and bounds a region of positive area; a loop of zero area (two segments between the
-same two points) or a bow tie is refused. The work grows with the square of the number of edges. A
-profile of segments only goes to `Solid.extrude` / `Solid.revolve` as a polygon; one with arcs goes
-to `Solid.extrudePath` / `Solid.revolvePath` as lines and arcs. Lines and circles are construction
-entities and never edges. Holes are not handled: a profile is one outer loop.
+The edges of a profile are the segments, the arcs and the whole circles that are not construction.
+They are followed end to end, by exact equality of their end points, into chains
+(`Solution.chains`). A closed chain is an outline, and a whole circle is one by itself. Three or more
+edges at one point are refused. A chain runs in the direction in which the first of its edges in the
+source is drawn, whatever the dimensions are.
+
+Before the edges are followed, the coordinates of their ends and centres are counted against the
+budget the sketch was solved within (kept in the solution): a profile written with more independent
+roots than an exact check may read (7 by default) is refused as too large. Each edge alone is within
+that, since the solver checked its two ends; the whole profile can combine more. Every two edges are
+then met in exact numbers (a line or a circle against a line or a circle, and whether the meeting
+point lies on both edges by signs). A chain where two edges meet other than at the corner they share,
+or run along each other, is refused, and so are two chains that meet anywhere, also where they only
+touch. A closed chain that passes is a simple closed curve and bounds a region of positive area. The
+work grows with the square of the number of edges.
+
+Closed chains that do not meet lie in one another or apart. An outline in an even number of others
+bounds a region, and the outlines directly in it are its holes (`Sketch.regions`), so an island in a
+hole is a region again, and several separate regions make one solid. Whether a point is in an
+outline is decided with a ray along x: each edge is cut into parts that rise or fall all along, and
+signs of differences and of products tell whether a part crosses the ray. No root is taken. The test
+suite compares this with polygons in floating point.
+
+An open chain bounds nothing. It is refused for a solid, with the places of its two ends, and it is
+what a cutting surface is drawn as (below).
+
+### Features
+
+A sketch lies in a plane, given as leancad's frame of a flat face (`LeanKernel.FaceFrame`: an origin
+and three exact unit vectors, right-handed). The point `(x, y)` of the sketch is at `o + x i + y j`,
+and `k = i × j` is the normal. `.xy`, `.xz` and `.yz` have the first axis to the right and the second
+up, so the normal of `.xz` is against y. `.offset f d` moves a plane along its normal, `.turned f n`
+turns the drawing by quarter turns, and `s.faceFrame (.face "slab.top")` is the plane of a face. Extrude,
+revolve and the cutting surfaces take the plane in the same way, as `(plane := …)`.
+
+- `s.extrude lo hi` is between two heights over the plane, in either order and on either side.
+- `s.revolve axis degrees` turns about `.x` or `.y` of the sketch or about `.line "name"`, a segment or
+  a line of the sketch, construction or not. A positive angle is right-handed about the line as drawn,
+  from its first point to its second. The profile has to lie on one side of the axis, and may touch it.
+  The direction is brought to length one, which needs the square root of the sum of two squares: where
+  that is not written within the sketch's budget, the revolution is refused.
+- `s.extrudeCutter` and `s.revolveCutter axis` give what `split` takes (`LeanKernel.Cutter`): one open
+  chain, which leancad carries on past the bodies, or outlines that are all closed. The inside of an
+  open chain is to its left. A point of the sketch beside the axis goes to its distance from the axis
+  and its place along it by a turn, never by a reflection, so left stays left on either side.
+
+Each wall has the name of its entity (`slab.AB` in the feature `slab`; a dot in the name is written
+`_`), an extrusion has the ends `top` and `bottom`, and a turn of less than 360° has `start`, the face
+in the plane of the sketch, and `end`.
+
+A sketch with freedom left is taken as `settle` gives it, with the places as they are written. The
+recipe then has a remark that says so (`LeanKernel.Note.remarks`), which `#cad` shows beside its
+values, also for a part made from that solid. A sketch in conflict is refused.
+
+An angle that has no exact cosine and sine is rounded by leancad, and the solid is marked rounded.
+
+### Budgets
 
 For either kind of extrusion the solver counts both heights against the solution budget.
 The joint root count must fit one comparison before the solver checks the signs of the heights.
@@ -311,13 +360,9 @@ them. A triangle on the base of a strip and the strip's last corner, extruded, s
 and its measure 0.6 s; with a last corner of 16 terms, solving and the profile take 0.05 s,
 leancad's solid 0.3 s and its measure (`Brep.measure`, which the report runs) 183 s.
 
-Both the sketcher and leancad check a revolved profile for crossings of the axis. The sketcher
-first checks for a simple loop. `Solution.revolve` refuses a corner with `x < 0` and an arc that
-passes its circle's leftmost point while that point has `x < 0`. An edge on the axis is allowed.
-A refusal here starts with “sketch profile”. A refusal from `revolvePath` says “leancad refuses it”.
-An extrusion from `lo` to `hi` needs `lo < hi`. The stub suite builds each sample's solid and reads
-its exact volume from leancad's report (the plate with a rounded corner, extruded by 10:
-`7750 + 125/2·π`).
+A refusal of the profile starts with “sketch profile”; one of leancad's own operations has its
+words. The stub suite builds each sample's solid and reads its exact volume from leancad's report
+(the plate with a rounded corner, extruded by 10: `7750 + 125/2·π`).
 
 ## Independent checks in Lean
 

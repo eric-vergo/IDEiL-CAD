@@ -106,9 +106,15 @@ def checkSketch (text : String) (d : CadSketchData) : Except String CadSketchDat
   if d.values.size != d.entities.foldl (fun k e => k + valuesOf e.kind) 0 then
     throw "the sketch has a wrong number of values"
   unless finiteValues d.values do throw "a value of the sketch is not a finite number"
+  -- an entity is in one outline, once
+  let round := d.outlines.flatten
+  if round.size > n || round.any (fun (i, _) => !d.entities[i]?.any fun e =>
+      e.kind != .point && e.kind != .line) then
+    throw "an outline names an edge that is not there"
   let lines := (text.splitOn "\n").toArray
   let keep (r? : Option Range) : Option Range := r?.filter (rangeIn lines)
-  let entities := d.entities.map fun e => { e with range? := keep e.range? }
+  let entities := d.entities.map fun e =>
+    { e with range? := keep e.range?, marked? := keep e.marked? }
   let constraints := d.constraints.map fun c =>
     { c with range? := keep c.range?, dimension? := keep c.dimension? }
   let places := d.places.map fun p =>

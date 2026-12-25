@@ -95,7 +95,7 @@ def status (s : Sketch) (budget : Budget := {}) : Status :=
     let (f, stop) := match Solve.angles s budget with
       | .ok _ => Place.advance cx budget fuel start
       | .error _ => (start, none)
-    let oneCurve := stop.any fun (_, r) => r.kind == Refusal.Kind.underDetermined
+    let oneCurve := stop.any fun (_, r) => r.kind matches .underDetermined
     let known := fun
       | Unknown.point p => (f.values.point? p).isSome || (!oneCurve && Plan.flag planned.placed p)
       | Unknown.radius o => (f.values.radius? o).isSome || (!oneCurve && Plan.flag planned.sized o)
@@ -103,7 +103,7 @@ def status (s : Sketch) (budget : Budget := {}) : Status :=
     let places := List.range cx.cons.size
     let decided := Plan.dirDecided cx (places.filter used ++ places.filter (!used ·))
     let failed := match stop with
-      | some (_, r) => if r.kind == Refusal.Kind.inconsistent then r.constraints else []
+      | some (_, r) => if r.kind matches .inconsistent then r.constraints else []
       | none => []
     -- whether each constraint holds, where all it reads is found and small enough to compare
     let holds := cx.cons.map fun c =>

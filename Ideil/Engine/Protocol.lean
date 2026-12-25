@@ -308,6 +308,10 @@ structure CadSketchEntity where
   state : CadSketchState := .free
   /-- The statement that makes it. -/
   range? : Option Range := none
+  /-- True for a segment, a circle or an arc that is marked as construction. -/
+  construction : Bool := false
+  /-- The statement that marks it. -/
+  marked? : Option Range := none
   deriving BEq, Repr, Inhabited, ToJson, FromJson
 
 /-- A constraint of a sketch. -/
@@ -365,6 +369,10 @@ structure CadSketchData where
   /-- The line where a new entity is written, the line where a new constraint is, and the column of
   their indentation; `none` when the sketch is not a `sketch do` block of the document. -/
   insert? : Option (Nat × Nat × Nat) := none
+  /-- The outlines of the sketch, when its edges are closed outlines: for each one its edges in
+  order, as the place in `entities` and whether the outline goes from the start of the entity to its
+  stop. A place in an odd number of outlines is in a region of the profile. -/
+  outlines : Array (Array (Nat × Bool)) := #[]
   deriving BEq, Repr, Inhabited, ToJson, FromJson
 
 /-- One choice for a loft (`CadLoftData`). -/

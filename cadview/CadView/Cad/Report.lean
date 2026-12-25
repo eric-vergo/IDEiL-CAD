@@ -540,6 +540,10 @@ def boundsAloneText (a : VolumeBounds) (confirmed : Bool) (why : String) (compil
   s!"volume {boundsNumbers a}, {boundsWords a confirmed}{atBuildText compilation}\n{why}{meaning}\
     {replayText compilation}"
 
+/-- The remarks `l` of a recipe (`LeanKernel.Solid.remarks`) as a message, at most eight of them. -/
+def remarksText (l : List String) : String :=
+  "\n".intercalate (l.take 8 ++ if l.length ≤ 8 then [] else [s!"and {l.length - 8} more remarks"])
+
 /-- The counts `c` of a boundary that leancad does not measure, as a line of a message. -/
 def countsText (c : Counts) : String :=
   s!"boundary {boundaryText c}: {labelWords .approximate}"

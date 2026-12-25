@@ -25,11 +25,14 @@ private def otherBox : Solid :=
   match sample with
   | .prim sides _ => .prim sides (some ⟨(0, 0, 0), (2, 3, 5)⟩)
   | s => s
-private def namedBlock : Solid := .note ⟨.rounded, ["width", "高さ", "width"], [], false⟩ sample
-private def otherNames : Solid := .note ⟨.rounded, ["width", "width", "高さ"], [], false⟩ sample
-private def otherMark : Solid := .note ⟨.exact, ["width", "高さ", "width"], [], false⟩ sample
-private def otherNamed : Solid := .note ⟨.rounded, ["width", "高さ", "width"], [], true⟩ sample
-private def nestedMarks : Solid := .note ⟨.approximate, [], [], false⟩ (namedBlock ∪ otherMark)
+private def namedBlock : Solid := .note ⟨.rounded, ["width", "高さ", "width"], [], false, []⟩ sample
+private def otherNames : Solid := .note ⟨.rounded, ["width", "width", "高さ"], [], false, []⟩ sample
+private def otherMark : Solid := .note ⟨.exact, ["width", "高さ", "width"], [], false, []⟩ sample
+private def otherRemark : Solid :=
+  .note ⟨.rounded, ["width", "高さ", "width"], [], false, ["loose"]⟩ sample
+private def otherNamed : Solid := .note ⟨.rounded, ["width", "高さ", "width"], [], true, []⟩ sample
+private def nestedMarks : Solid :=
+  .note ⟨.approximate, [], [], true, ["loose"]⟩ (namedBlock ∪ otherMark)
 
 -- `spawnWith` reads a result only from a definition declared with the type `solidType true`.
 private def success : Except Refusal Solid := .ok sample
@@ -106,7 +109,7 @@ private def every : Solid :=
 
 private def refused : Solid :=
   .refused ⟨.invalid, "The part is empty.", [.number radical, .point p, .surf (.sphere q 4),
-    .measure ⟨[(⟨1, [2], [⟨.over 3, 4, 5, 6, 7, 8⟩]⟩, 9)]⟩], none, some "高さ"⟩
+    .measure ⟨[(⟨1, [2], [⟨.over 3, 4, 5, 6, 7, 8⟩]⟩, 9)]⟩], none, some "slab"⟩
 
 private def awkward : Solid := .diff (.union every refused) (.inter sample changed)
 
@@ -177,13 +180,14 @@ run_cmd Elab.Command.liftCoreM do
 run_cmd Elab.Command.liftCoreM do
   onThread <| limits (← proposal ``sample false)
   for n in [``sample, ``changed, ``otherBox, ``slotSolid, ``enumBlock, ``clipped, ``badPart,
-      ``namedBlock, ``otherNames, ``otherMark, ``otherNamed, ``nestedMarks,
+      ``namedBlock, ``otherNames, ``otherMark, ``otherRemark, ``otherNamed, ``nestedMarks,
       ``awkward, ``right, ``eqBlock, ``beqBlock, ``indexBlock, ``elseBlock, ``listBlock] do
     check n (← proposal n false)
   for n in [``success, ``failureResult] do check n (← proposal n true) (result := true)
   let original ← proposal ``sample false
   let named ← proposal ``namedBlock false
   check ``otherNames named (some .recipe)
+  check ``otherRemark named (some .recipe)
   check ``otherMark named (some .recipe)
   check ``otherNamed named (some .recipe)
   check ``namedBlock original (some .recipe)
