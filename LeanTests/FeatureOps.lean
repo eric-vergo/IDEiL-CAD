@@ -373,7 +373,8 @@ def dressFailures (env : Environment) : IO (Array String) := do
   let out ← IO.mkRef #[]
   let check (name : String) (ok : Bool) : T Unit := do
     unless ok do out.modify (·.push s!"{name}: {(← get).st.message}; row {← selected}; form \
-      {(← get).st.form?.map fun f => (f.spec.title, f.note, f.status.say, f.values)}\n{← text}")
+      {repr ((← get).st.form?.map fun f => (f.spec.title, f.note, f.status.say, f.values))}\n\
+      {← text}")
   let picks (id : String) : T (Array Form.Picked) := return (← form).values.picks id
   let shot : T Nat := return ((← pane).sel.shown).size
   let begin (id input : String) : T Unit := do
