@@ -29,7 +29,7 @@ move 5 5
 wait 1500
 shot cad_layout_on.png
 # an entry of the ribbon
-move @ribbon.cadJoin
+move @ribbon.cadUnion
 wait 1200
 shot cad_layout_tip.png
 mouse press @corner.cadTop
