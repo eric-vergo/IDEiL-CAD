@@ -57,7 +57,8 @@ def states : List Built :=
 def edits : List FeatureEdit :=
   let make : Make := { op := "o", stem := "s", decl := "d", sign := "∪", input := "i",
                        other := "p", method := true,
-                       args := #[⟨"a", "1", true, false⟩, ⟨"b", "2", false, true⟩] }
+                       args := #[⟨"a", "1", true, false⟩, ⟨"b", "2", false, true⟩],
+                       on := "plan", several := "e", bodies := #["top.inside", "rest"] }
   [.insert make "n" "f" .one, .insert make "n" "f" .all, .insert make "n" "f" .none,
     .change "f" make, .rename "f" "n", .delete "f" true, .delete "f" false, .suppress "f" true]
 
