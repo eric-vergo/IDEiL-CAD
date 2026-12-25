@@ -788,7 +788,8 @@ private def axisPeek (s : State) : State :=
 /-- The feature whose edges or faces the form `f` picks, when the picture shows another shape: the
 picks are names of that feature's own faces. -/
 private def inputWanted? (s : State) (f : Form) : Option Lean.Name := do
-  if !s.formShown || !#["round", "chamfer", "shell", "draft", "setback"].contains f.spec.op then none
+  if !s.formShown then none
+  if !#["round", "chamfer", "shell", "draft", "setback"].contains f.spec.op then none
   let p ← s.formPane? f.src
   let fs ← p.parts.list?
   let #[q] := f.values.picks "input" | none
