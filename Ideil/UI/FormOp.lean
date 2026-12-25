@@ -84,6 +84,7 @@ private def kindOf (d : Core.Cad.Field) : FieldKind × Value :=
     (.choice (os.map fun o => (o.id, o.title)), .choice ((os[0]?.map (·.id)).getD ""))
   | .check => (.check, .flag false)
   | .name => (.name, .text "")
+  | .term | .texts => (.term, .text "")
   | .feature many => pick .feature many
   | .body many => pick .body many
   | .edges => pick .edges true
@@ -92,10 +93,22 @@ private def kindOf (d : Core.Cad.Field) : FieldKind × Value :=
   | .axis => pick .axis false (offers .axis #["X", "Y", "Z"])
   | .plane => pick .plane false (offers .plane #["XY", "XZ", "YZ"])
 
+/-- The default `v` of the table as the value of a field of the kind `k`. In a field for things
+picked, an axis or a plane of the coordinates (`.z`, `.xy`) is the offer with its name (`Z`,
+`XY`). -/
+private def initOf (k : FieldKind) (v : Core.Cad.Value) : Value :=
+  match k, v with
+  | .pick what _ _ os, .text t =>
+    let word := (t.dropPrefix ".").toString.toUpper
+    .picks ((os.find? (·.label == word)).elim (if t.isEmpty then #[] else #[RunForm.named what t])
+      (#[·]))
+  | .pick what .., .names ns => .picks (ns.map (RunForm.named what))
+  | _, _ => ofOpValue v
+
 /-- The field of a form for the field `d` of the table. -/
 def ofOpField (d : Core.Cad.Field) : Field :=
   let (kind, empty) := kindOf d
-  { id := d.id, label := d.label, kind, init := (d.default?.map ofOpValue).getD empty
+  { id := d.id, label := d.label, kind, init := (d.default?.map (initOf kind)).getD empty
     optional := d.check == .optional
     note := if d.note.isEmpty || d.note.endsWith "." then d.note else d.note ++ "."
     check := fun vs =>

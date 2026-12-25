@@ -210,10 +210,12 @@ instance : FromJson MakeArg := ⟨fun j => do
   let dflt ← j.getObjValAs? _ "dflt"
   return { param, text, named, dflt }⟩
 
-instance : ToJson Make := ⟨fun ⟨op, stem, decl, sign, input, other, method, args⟩ =>
+instance : ToJson Make := ⟨fun ⟨op, stem, decl, sign, input, other, method, args, on, several,
+    bodies⟩ =>
   Json.mkObj <| [("op", toJson op), ("stem", toJson stem), ("decl", toJson decl),
     ("sign", toJson sign), ("input", toJson input), ("other", toJson other),
-    ("method", toJson method), ("args", toJson args)]⟩
+    ("method", toJson method), ("args", toJson args), ("on", toJson on),
+    ("several", toJson several), ("bodies", toJson bodies)]⟩
 instance : FromJson Make := ⟨fun j => do
   let op ← j.getObjValAs? _ "op"
   let stem ← j.getObjValAs? _ "stem"
@@ -223,7 +225,10 @@ instance : FromJson Make := ⟨fun j => do
   let other ← j.getObjValAs? _ "other"
   let method ← j.getObjValAs? _ "method"
   let args ← j.getObjValAs? _ "args"
-  return { op, stem, decl, sign, input, other, method, args }⟩
+  let on ← j.getObjValAs? _ "on"
+  let several ← j.getObjValAs? _ "several"
+  let bodies ← j.getObjValAs? _ "bodies"
+  return { op, stem, decl, sign, input, other, method, args, on, several, bodies }⟩
 
 instance : ToJson Follow := ⟨fun
   | .one => "one"

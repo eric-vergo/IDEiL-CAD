@@ -83,11 +83,15 @@ tag := "api-Ideil.UI.Form.Basic-defs"
 
 {apiDecl Ideil.UI.Form.above0}
 
+{apiDecl Ideil.UI.Form.termProblem?}
+
 {apiDecl Ideil.UI.Form.nameProblem?}
 
 {apiDecl Ideil.UI.Form.PickKind.word}
 
 {apiDecl Ideil.UI.Form.PickKind.count}
+
+{apiDecl Ideil.UI.Form.named}
 
 {apiDecl Ideil.UI.Form.PickKind.where_}
 

@@ -244,7 +244,7 @@ def sheet (s : State) (f : Form) (w : Nat) : Sheet := Id.run do
       for k in [0:ts.size] do
         hits := hits.push (.text i k, ⟨valueX + k * (tw + 4), y, tw, rowH⟩)
       y := y + rowH
-    | .name, _ =>
+    | .name, _ | .term, _ =>
       hits := hits.push (.text i 0, ⟨valueX, y, valueW, rowH⟩)
       y := y + rowH
     | .choice _, _ =>
