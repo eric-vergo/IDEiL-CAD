@@ -19,12 +19,12 @@ expect cad !~ edges=0
 expect cad ~ restricted=false
 expect cadtext ~ the picture and its edges
 expect cadtext !~ Out of date
-expect cadtext ~ within 2.19427e-3
+expect cadtext ~ within 1.88248e-3
 expect cadtext ~ derived with one assumed step
 expect screen ~ Mesh bound
 expect screen ~ assumed
 expect screen ~ step
-expect screen ~ 2.19427e-3
+expect screen ~ 1.88248e-3
 shot cad_view.png
 mouse click @text:[Iso]
 expect 120000 cad ~ pixels=96
@@ -48,7 +48,7 @@ wait 400
 expect screen ~ Mesh bound
 expect screen ~ assumed
 expect screen ~ step
-expect screen ~ 2.19427e-3
+expect screen ~ 1.88248e-3
 shot cad_view_narrow.png
 resize 1300 800 pt
 wait 400
@@ -67,7 +67,7 @@ key C-s
 expect 120000 cad ~ stale=false
 expect 120000 cad ~ refined=true
 expect cadtext ~ derived with one assumed step
-expect cadtext !~ within 2.19427e-3
+expect cadtext !~ within 1.88248e-3
 # The save notification must not cover the visible rows.
 key Esc
 expect 5000 targets !~ toast.close

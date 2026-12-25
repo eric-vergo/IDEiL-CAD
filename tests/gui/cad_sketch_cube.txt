@@ -127,7 +127,7 @@ key Esc
 key Esc
 expect 60000 cadtext ~ 1 open chain
 shot cad_sketch_cube_xz.png
-mouse click @ribbon.cadSketchFinish
+mouse click @sketch.cadSketchFinish
 mouse click @ribbon.cadSketch
 expect 60000 targets ~ form.ok
 expect targets ~ plane.YZ
