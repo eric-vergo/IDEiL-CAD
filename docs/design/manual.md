@@ -186,15 +186,19 @@ It is shell, not Lean, because it must run before anything is built and its inpu
 
 ### Publishing the site
 
-`scripts/docs-publish.sh` publishes the site to GitHub Pages at <https://eric-vergo.github.io/IDEIL/>, from
+`scripts/docs-publish.sh` publishes the site to GitHub Pages at <https://eric-vergo.github.io/IDEiL-CAD/>, from
 the branch `gh-pages`. It refuses a working tree with a modified or untracked file, and a HEAD that is not
 `origin/main`, so the site always comes from a pushed commit; the commit on `gh-pages` ("Manual built from
 <sha>") names it. It runs `scripts/docs-build.sh` with a gate place (the fingerprint covers every input and
 the tracked paths, so a fresh site needs no second build; the site checks and the coverage gate always run),
 then refuses a page or style sheet with an address from the server's root or out of the site (the
-site is served below `/IDEIL/`), a `file:` address, or this machine's home or repository path. It copies the site into a temporary
+site is served below `/IDEiL-CAD/`), a `file:` address, or this machine's home or repository path. It copies the site into a temporary
 worktree of `gh-pages`, adds `.nojekyll` (Jekyll would hide the folders whose names start with `-`, such as
-`-verso-search/`), commits and pushes as a fast-forward. `--no-push` keeps the worktree to inspect.
+`-verso-search/`), commits and pushes as a fast-forward. `--no-push` keeps the worktree to inspect. After the push it starts the
+workflow `.github/workflows/pages.yml` on `main` and waits for it. That workflow is all that GitHub runs: it
+checks out `gh-pages`, refuses a site without its first page or its build identity, and deploys it. The build,
+the checks and the tests stay on the Mac. The workflow starts by hand only (`workflow_dispatch`), because the
+environment `github-pages` takes deployments from `main` alone and a push to `gh-pages` would not run the file.
 
 `scripts/site-browser-check.py` reads a built site in WebKit and in Chromium: every page at the width of a
 phone (390 points) is no wider than the window, and the search box is on the page, takes the keys and gives

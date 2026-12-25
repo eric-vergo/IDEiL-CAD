@@ -19,7 +19,7 @@ tag := "api-Ideil.UI.PxPlanes"
 shortTitle := "UI.PxPlanes"
 %%%
 
-*Layer:* {ref "api-layer-ui"}[UI]
+*Layer:* {ref "api-layer-ui"}[UI] · *Architecture:* {ref "arch-cad"}[CAD Inside IDEiL]
 
 {apiModule Ideil.UI.PxPlanes}
 

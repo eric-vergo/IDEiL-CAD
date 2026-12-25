@@ -55,6 +55,10 @@ tag := "api-Ideil.UI.PxRows-defs"
 
 {apiDecl Ideil.UI.PxRows.pickColor}
 
+{apiDecl Ideil.UI.PxRows.markSize}
+
+{apiDecl Ideil.UI.PxRows.stateMark?}
+
 {apiDecl Ideil.UI.PxRows.headerOps}
 
 {apiDecl Ideil.UI.PxRows.cutWords?}

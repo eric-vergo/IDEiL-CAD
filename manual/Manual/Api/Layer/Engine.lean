@@ -31,6 +31,7 @@ import Manual.Api.Ideil.Engine.FeatureJson
 import Manual.Api.Ideil.Engine.LinksAnswer
 import Manual.Api.Ideil.Engine.LoftAnswer
 import Manual.Api.Ideil.Engine.Pool
+import Manual.Api.Ideil.Engine.PrintAnswer
 import Manual.Api.Ideil.Engine.Protocol
 import Manual.Api.Ideil.Engine.RuntimePins
 import Manual.Api.Ideil.Engine.SharedRuntime
@@ -102,6 +103,8 @@ module's docstring:
 * {ref "api-Ideil.Engine.LoftAnswer"}[`Ideil.Engine.LoftAnswer`] — The CAD worker's answer to which
   kinds a loft can have
 * {ref "api-Ideil.Engine.Pool"}[`Ideil.Engine.Pool`] — Document pool
+* {ref "api-Ideil.Engine.PrintAnswer"}[`Ideil.Engine.PrintAnswer`] — The CAD worker's answer with
+  files for a 3D printer
 * {ref "api-Ideil.Engine.Protocol"}[`Ideil.Engine.Protocol`] — Worker protocol
 * {ref "api-Ideil.Engine.RuntimePins"}[`Ideil.Engine.RuntimePins`] — The runtime libraries that
   IDEiL was built against, pinned
@@ -172,6 +175,8 @@ module's docstring:
 {include 1 Manual.Api.Ideil.Engine.LoftAnswer}
 
 {include 1 Manual.Api.Ideil.Engine.Pool}
+
+{include 1 Manual.Api.Ideil.Engine.PrintAnswer}
 
 {include 1 Manual.Api.Ideil.Engine.Protocol}
 

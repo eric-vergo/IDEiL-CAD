@@ -36,6 +36,8 @@ tag := "api-Ideil.UI.Form.Geo-types"
 
 {apiDecl Ideil.UI.PxForm.Line}
 
+{apiDecl Ideil.UI.PxForm.Chip}
+
 {apiDecl Ideil.UI.PxForm.Sheet}
 
 # Definitions
@@ -62,6 +64,10 @@ tag := "api-Ideil.UI.Form.Geo-defs"
 {apiDecl Ideil.UI.PxForm.inset}
 
 {apiDecl Ideil.UI.PxForm.chipH}
+
+{apiDecl Ideil.UI.PxForm.chipLine}
+
+{apiDecl Ideil.UI.PxForm.chipLines}
 
 {apiDecl Ideil.UI.PxForm.optionH}
 
@@ -92,6 +98,8 @@ tag := "api-Ideil.UI.Form.Geo-defs"
 {apiDecl Ideil.UI.PxForm.listBox?}
 
 {apiDecl Ideil.UI.PxForm.hits}
+
+{apiDecl Ideil.UI.PxForm.Sheet.chipAt?}
 
 {apiDecl Ideil.UI.PxForm.textSize}
 

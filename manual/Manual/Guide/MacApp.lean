@@ -14,7 +14,7 @@ tag := "mac-app"
 htmlSplit := .never
 %%%
 
-IDEiL.app is a native Mac application. It has these features:
+IDEiL-CAD.app is a native Mac application. It has these features:
 
 * a real menu bar
 * the file dialogs of the system
@@ -57,7 +57,7 @@ versions, use a right click and {menu}[Open].
 tag := "mac-open"
 %%%
 
-IDEiL.app declares `.lean` files and folders as documents that it can open. Thus you have these
+IDEiL-CAD.app declares `.lean` files and folders as documents that it can open. Thus you have these
 ways to open them:
 
 * Drop a folder or a `.lean` file on the Dock icon of the app, or choose

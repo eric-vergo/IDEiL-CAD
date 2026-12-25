@@ -1218,13 +1218,14 @@ file := "Build-bundle-and-gate-scripts"
   `scripts/docs-build.sh`, refuses a site with an address from the server's root, a file: address
   or a path of this machine, and commits the site with .nojekyll in a temporary worktree of
   gh-pages. It stamps that copy with the build identity (`scripts/identity.sh`), so the foot of
-  each page names the commit. Then it pushes the commit as a fast-forward; in this checkout it
-  refuses to run without --no-push, which stops before the push.
+  each page names the commit. Then it pushes the commit as a fast-forward, starts the workflow
+  `.github/workflows/pages.yml`, which deploys the site, and waits for its result; --no-push stops
+  before the push.
 
   Why not Lean: Shell, not Lean: it controls git, `scripts/docs-build.sh` and grep over the
   generated site, and must run without a built IDEiL.
 
-  License: Apache-2.0. The file defines `free_slot`, `cleanup`.
+  License: Apache-2.0. The file defines `free_slot`, `cleanup`, `newest_run`.
 
 : `scripts/docs-reference.sh` (code)
 
@@ -5412,6 +5413,15 @@ file := "Configuration"
   What git does not track (build output, cloned dependencies, scratch files).
 
   Why not Lean: The format of git.
+
+  License: Apache-2.0.
+
+: `.github/workflows/pages.yml` (config)
+
+  The workflow that deploys the finished site of the branch gh-pages to GitHub Pages. It builds and
+  tests nothing. It refuses a site without its first page or without the build identity.
+
+  Why not Lean: The format of GitHub Actions.
 
   License: Apache-2.0.
 

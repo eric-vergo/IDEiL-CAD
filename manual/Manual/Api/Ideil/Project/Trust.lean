@@ -58,6 +58,32 @@ tag := "api-Ideil.Project.Trust-defs"
 
 {apiDecl Ideil.Project.Trust.gitSubject}
 
+{apiDecl Ideil.Project.Trust.file?}
+
+{apiDecl Ideil.Project.Trust.restrictedFile?}
+
+{apiDecl Ideil.Project.Trust.sameAsTrustFile}
+
+{apiDecl Ideil.Project.Trust.restrictedEntries}
+
+{apiDecl Ideil.Project.Trust.forgetNamed}
+
+{apiDecl Ideil.Project.Trust.ownFile?}
+
+{apiDecl Ideil.Project.Trust.sessionOwn}
+
+{apiDecl Ideil.Project.Trust.ownCap}
+
+{apiDecl Ideil.Project.Trust.ownEntries}
+
+{apiDecl Ideil.Project.Trust.forgetOwn}
+
+{apiDecl Ideil.Project.Trust.importsBeside}
+
+{apiDecl Ideil.Project.Trust.ownHeld}
+
+{apiDecl Ideil.Project.Trust.writingOwn}
+
 {apiDecl Ideil.Project.Trust.forWorkspace}
 
 {apiDecl Ideil.Project.Trust.forText}
@@ -80,21 +106,11 @@ tag := "api-Ideil.Project.Trust-defs"
 
 {apiDecl Ideil.Project.Trust.recordsFor}
 
-{apiDecl Ideil.Project.Trust.file?}
-
-{apiDecl Ideil.Project.Trust.restrictedFile?}
-
-{apiDecl Ideil.Project.Trust.sameAsTrustFile}
-
-{apiDecl Ideil.Project.Trust.restrictedEntries}
-
 {apiDecl Ideil.Project.Trust.remembered}
 
 {apiDecl Ideil.Project.Trust.rememberNamed}
 
 {apiDecl Ideil.Project.Trust.rememberRestricted}
-
-{apiDecl Ideil.Project.Trust.forgetNamed}
 
 {apiDecl Ideil.Project.Trust.forgetRestricted}
 

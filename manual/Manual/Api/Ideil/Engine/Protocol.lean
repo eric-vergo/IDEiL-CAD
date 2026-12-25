@@ -31,6 +31,8 @@ tag := "api-Ideil.Engine.Protocol-types"
 
 {apiDecl Ideil.Engine.Protocol.Req}
 
+{apiDecl Ideil.Engine.Protocol.CadPrintFile}
+
 {apiDecl Ideil.Engine.Protocol.CadStepCheck}
 
 {apiDecl Ideil.Engine.Protocol.CadSolid}

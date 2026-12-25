@@ -12,7 +12,5 @@ manual/Manual/Api/Layer/App.lean @@ Manual\.Api\.Ideil\}    # the include of tha
 scripts/api-coverage.sh @@ --wfail Ideil IdeilGui    # Lake targets: the libraries named Ideil and IdeilGui
 
 ** @@ github\.com/eric-vergo/IDEIL    # the repository's address: the repository keeps its directory name
-** @@ eric-vergo\.github\.io/IDEIL    # the manual's address on GitHub Pages: the repository's name
-** @@ `?/IDEIL/    # the manual's path on GitHub Pages: the repository's name
 docs/design/gates.md @@ `IDEIL`    # the note on the gates names the token the brand gate refuses
 docs/design/terminal.md @@ `IDEIL`    # the terminal's IDEIL variable (name kept on purpose)

@@ -60,14 +60,14 @@ expect cadtrial = none
 operation split
 expect 60000 targets ~ form.choice:by
 mouse click @form.choice:by
-expect targets ~ form.option:by.plane
-mouse click @form.option:by.plane
+expect targets ~ form.option:by.point
+mouse click @form.option:by.point
 expect targets ~ form.field:point.2
 mouse click @form.field:point.2
 key C-a
 type 5
 expect 120000 cadtrial ~ settled=
-expect screen ~ 2 bodies, each in its color
+expect screen ~ Yellow is the inside
 expect screen !~ cut away
 expect cadsource ~ undo=1
 probe cadtrial

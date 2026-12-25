@@ -63,7 +63,7 @@ def axes (c : Cad.Camera) : Array (String × Color × Float × Float) :=
     let (u, w) := c.project v
     (u * axisLength, -w * axisLength)
   #[("x", .rgb 0xCD 0x31 0x31, to ⟨1, 0, 0⟩), ("y", .rgb 0x0D 0xA3 0x6B, to ⟨0, 1, 0⟩),
-    ("z", .rgb 0x3B 0x82 0xD6, to ⟨0, 0, 1⟩)]
+    ("z", .rgb 0x3B 0x8E 0xEA, to ⟨0, 0, 1⟩)]
 
 /-- The sign of the axes in the picture `r`. -/
 private def sign (s : State) (r : PxRect) : Array ChromeOp := Id.run do

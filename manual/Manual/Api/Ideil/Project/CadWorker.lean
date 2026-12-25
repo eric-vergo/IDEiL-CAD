@@ -157,6 +157,20 @@ tag := "api-Ideil.Project.CadWorker-defs"
 
 {apiDecl Ideil.Project.CadWorker.Session.fetch}
 
+{apiDecl Ideil.Project.CadWorker.maxPrintFiles}
+
+{apiDecl Ideil.Project.CadWorker.maxPrintWords}
+
+{apiDecl Ideil.Project.CadWorker.maxPrintText}
+
+{apiDecl Ideil.Project.CadWorker.printRefusal?}
+
+{apiDecl Ideil.Project.CadWorker.stoppedText}
+
+{apiDecl Ideil.Project.CadWorker.Session.prints}
+
+{apiDecl Ideil.Project.CadWorker.Session.interrupt}
+
 {apiDecl Ideil.Project.CadWorker.Session.isCurrent}
 
 {apiDecl Ideil.Project.CadWorker.Session.stale?}

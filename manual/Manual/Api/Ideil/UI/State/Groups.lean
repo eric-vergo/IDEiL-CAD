@@ -46,6 +46,10 @@ tag := "api-Ideil.UI.State.Groups-defs"
 
 {apiDecl Ideil.UI.State.infoTab}
 
+{apiDecl Ideil.UI.State.fileView}
+
+{apiDecl Ideil.UI.State.fileDone}
+
 {apiDecl Ideil.UI.State.focusGroup}
 
 {apiDecl Ideil.UI.State.mapAllDocs}

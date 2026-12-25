@@ -71,6 +71,8 @@ tag := "api-IdeilGui.Loop-defs"
 
 {apiDecl IdeilGui.targetOffset}
 
+{apiDecl IdeilGui.cadSpot?}
+
 {apiDecl IdeilGui.resolveTargets}
 
 {apiDecl IdeilGui.pxEvents}
