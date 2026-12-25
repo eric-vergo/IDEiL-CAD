@@ -142,6 +142,23 @@ private def angles (test : Check) : IO Unit := do
         (·.contains "no exact cosine and sine") && match s.solve with
           | .error r => r.kind == .notExact
           | _ => false) ""
+  -- 72.1° and 107.9° have the same lengths beside the first line, and 1/1000° has none so short
+  for (a, words) in ([(721/10, "5.2 along the first line and 16.1 square to it"),
+      (-721/10, "5.2 along the first line and 16.1 square to it"),
+      (1079/10, "make an angle near it with the first line carried on backwards"),
+      (20, "square to it make an angle near it")] : List (Rat × String)) do
+    test s!"sketch angles: the refusal of {a} gives two lengths in its place"
+      (match (SketchSolve.atAngle a).solve with
+        | .error r => r.message.contains words
+        | _ => false) (match (SketchSolve.atAngle a).solve with | .error r => r.message | _ => "")
+  test "sketch angles: the two lengths make the angle within a tenth of a degree"
+    ((List.range 89).all fun k =>
+      match Sketch.Solve.triangle? (k + 1 : Nat) with
+      | some (x, y) => (Float.atan2 y.toFloat x.toFloat * 180 / 3.141592653589793 -
+          (k + 1).toFloat).abs < 0.1
+      | none => false) ""
+  test "sketch angles: no lengths for a thousandth of a degree"
+    (Sketch.Solve.triangle? (1/1000)).isNone ""
   test "sketch angles: supported but deeply nested roots"
     (((SketchSolve.atAngle (3/32)).rejection (SketchSolve.atAngle 45).proposal.1 []).any
       (·.contains "nested more than 4 deep")) ""
