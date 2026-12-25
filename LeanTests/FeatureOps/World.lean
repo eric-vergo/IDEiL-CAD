@@ -773,6 +773,12 @@ def dressFailures (env : Environment) : IO (Array String) := do
     -- a face set back
     below "setback" "wall"
     check "a part without a split takes picked faces" ((← field "which") == "picked")
+    fill "which" (.choice "made")
+    fill "makers" (picked .feature #["base"])
+    rest
+    let seen := String.join ((← form).spec.fields.map (·.seen)).toList
+    check "the form counts the faces that a feature made" (seen.endsWith " faces made by base.")
+    fill "which" (.choice "picked")
     liveAt "faces"
     clickSolid 60 20 5
     check "a click takes the face" ((← picks "faces").size == 1 && (← shot) == 1)

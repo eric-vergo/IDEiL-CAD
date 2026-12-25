@@ -364,7 +364,8 @@ def value (s : State) (scr : Screen) (key : String) : String :=
     | some t, some f =>
       let shown := (t.shown?.map fun r => s!"{r.marks.size} at {r.scene.divisions}").getD "none"
       let why := (t.why?.map (" / " ++ ·)).getD ""
-      s!"{f.status.say} / shown={shown} / {t.stepsText}{why}"
+      let seen := String.join ((f.spec.fields.filter (!·.seen.isEmpty)).toList.map (" / " ++ ·.seen))
+      s!"{f.status.say} / shown={shown} / {t.stepsText}{why}{seen}"
     | _, _ => "none"
   | ["imagesource"] => match s.cur.kind with  -- the image tab's lines (`State.imageLines`)
     | .image info =>
