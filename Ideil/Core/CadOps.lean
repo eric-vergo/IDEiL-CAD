@@ -1537,6 +1537,9 @@ def read (o : Op) (texts : Array (String × String)) (isNumber : String → Bool
     (decl : String := "") :
     Except String (Array (String × Value) × Array String) := do
   let field? (id : String) : Option Field := o.fields.find? (·.id == id)
+  let choices : Array String :=
+    (o.args.flatMap (fun a => #[a.when?, a.also?]) ++
+      o.fields.flatMap fun f => #[f.when?, f.also?]).filterMap (·.map (·.1))
   let textOf (param : String) : Option String :=
     ((texts.find? (·.1 == param)).map (·.2)).filter (!·.trimAscii.isEmpty)
   let mut values : Array (String × Value) := #[]
@@ -1582,6 +1585,9 @@ def read (o : Op) (texts : Array (String × String)) (isNumber : String → Bool
       match v? with
       | some v => values := values.push (id, v)
       | none =>
+        -- (a term in the place of a choice does not say which other values there are)
+        if choices.contains id then
+          throw s!"has no form: {((field? id).elim id (·.label)).toLower} is code of its own"
         let asWord := (field? id).any (·.kind.hasWords)
         values := values.push (id, .text (if asWord then s!"({t})" else t))
         terms := terms.push id

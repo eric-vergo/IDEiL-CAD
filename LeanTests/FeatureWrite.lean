@@ -340,6 +340,8 @@ def run (check : Check) : IO Unit := do
             "true", "false", "vec", "skips", "a.b", "X + Y", "(X) + (Y)", "f X", "(f X).axis",
             "[\" 3\"]", "[\"3\", \"2-2\"]",
             "N.X"] do
+          -- (a face is one pick, and the form has it as a list with one member)
+          if a.param == "face" && word.startsWith "[" then continue
           -- (also inside a call that several fields give)
           let own := [".y", ".xy", ".xz", "10"].filter fun t =>
             (a.text.splitOn " ").contains t
