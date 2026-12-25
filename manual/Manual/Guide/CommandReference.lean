@@ -1182,17 +1182,17 @@ tag := "commands-cad"
   * {menu}[View ▸ CAD Layout]
   * —
   * app only
-  * {ref "cad-layout"}[The CAD Layout]
+  * {ref "cad-view"}[The CAD View]
 * * {cmd}[CAD: Lean Text]
   * {menu}[View ▸ CAD: Lean Text]
   * —
   * app only
-  * {ref "cad-layout"}[The CAD Layout]
+  * {ref "cad-view"}[The CAD View]
 * * {cmd}[File: New Part…]
   * {menu}[File ▸ New Part…]
   * —
   * app only
-  * {ref "cad-layout"}[The CAD Layout]
+  * {ref "cad-view"}[The CAD View]
 * * {cmd}[File: Export STEP…]
   * {menu}[File ▸ Export STEP…]
   * —
@@ -1213,6 +1213,16 @@ tag := "commands-cad"
   * {kbd}[Cmd-/]
   * app only
   * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Move Feature Up]
+  * {menu}[Part ▸ Move Feature Up]
+  * {kbd}[Option-Up]
+  * app only
+  * {ref "cad-order"}[The Order of a Part]
+* * {cmd}[Part: Move Feature Down]
+  * {menu}[Part ▸ Move Feature Down]
+  * {kbd}[Option-Down]
+  * app only
+  * {ref "cad-order"}[The Order of a Part]
 * * {cmd}[Part: Delete Feature]
   * {menu}[Part ▸ Delete Feature]
   * {kbd}[Backspace], {kbd}[Delete]
@@ -1248,6 +1258,36 @@ tag := "commands-cad"
   * —
   * app only
   * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Extrude…]
+  * {menu}[Part ▸ Extrude…]
+  * —
+  * app only
+  * {ref "cad-dialogs"}[Solids and Cuts from a Sketch]
+* * {cmd}[Part: Revolve…]
+  * {menu}[Part ▸ Revolve…]
+  * —
+  * app only
+  * {ref "cad-dialogs"}[Solids and Cuts from a Sketch]
+* * {cmd}[Part: Hole…]
+  * {menu}[Part ▸ Hole…]
+  * —
+  * app only
+  * {ref "cad-dialogs"}[Solids and Cuts from a Sketch]
+* * {cmd}[Part: Split…]
+  * {menu}[Part ▸ Split…]
+  * —
+  * app only
+  * {ref "cad-dialogs"}[Solids and Cuts from a Sketch]
+* * {cmd}[Part: Mirror…]
+  * {menu}[Part ▸ Mirror…]
+  * —
+  * app only
+  * {ref "cad-copies"}[Mirrors and Patterns]
+* * {cmd}[Part: Pattern…]
+  * {menu}[Part ▸ Pattern…]
+  * —
+  * app only
+  * {ref "cad-copies"}[Mirrors and Patterns]
 * * {cmd}[Part: Join…]
   * {menu}[Part ▸ Join…]
   * —
@@ -1263,6 +1303,26 @@ tag := "commands-cad"
   * —
   * app only
   * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Loft…]
+  * {menu}[Part ▸ Loft…]
+  * —
+  * app only
+  * {ref "cad-loft-form"}[A Loft by Clicks]
+* * {cmd}[Part: Thread…]
+  * {menu}[Part ▸ Thread…]
+  * —
+  * app only
+  * {ref "cad-approximate-forms"}[Their Forms]
+* * {cmd}[Part: Pipe…]
+  * {menu}[Part ▸ Pipe…]
+  * —
+  * app only
+  * {ref "cad-approximate-forms"}[Their Forms]
+* * {cmd}[Part: Smooth Outline…]
+  * {menu}[Part ▸ Smooth Outline…]
+  * —
+  * app only
+  * {ref "cad-approximate-forms"}[Their Forms]
 :::
 
 # Markdown
@@ -1527,10 +1587,65 @@ tag := "commands-other"
   * App
   * Terminal
   * See
+* * {cmd}[Sketch: Draw Arc through Three Points]
+  * —
+  * —
+  * app only
+  * —
+* * {cmd}[Sketch: Draw Rectangle]
+  * —
+  * —
+  * app only
+  * —
+* * {cmd}[Sketch: Take Edge of the Part]
+  * —
+  * —
+  * app only
+  * —
+* * {cmd}[Sketch: Mark or Unmark as Construction]
+  * —
+  * —
+  * app only
+  * —
+* * {cmd}[Sketch: Change Plane…]
+  * —
+  * —
+  * app only
+  * —
+* * {cmd}[Sketch: Finish Sketch]
+  * —
+  * —
+  * app only
+  * —
 * * {cmd}[Help: Verify This Build]
   * {menu}[Help ▸ Verify This Build]
   * —
   * —
+  * —
+* * {cmd}[Part: Sketch…]
+  * {menu}[Part ▸ Sketch…]
+  * —
+  * app only
+  * —
+* * {cmd}[Part: Round…]
+  * {menu}[Part ▸ Round…]
+  * —
+  * app only
+  * —
+* * {cmd}[Part: Chamfer…]
+  * {menu}[Part ▸ Chamfer…]
+  * —
+  * app only
+  * —
+* * {cmd}[Part: Shell…]
+  * {menu}[Part ▸ Shell…]
+  * —
+  * app only
+  * —
+* * {cmd}[Part: Draft…]
+  * {menu}[Part ▸ Draft…]
+  * —
+  * app only
   * —
 :::
 
@@ -1695,12 +1810,29 @@ menu of the terminal has the same menus and entries, without the app-only entrie
   * {menu}[Cone…]: {cmd}[Part: Cone…]
   * {menu}[Ball…]: {cmd}[Part: Ball…]
   * {menu}[Ring…]: {cmd}[Part: Ring…]
+  * {menu}[Sketch…]: {cmd}[Part: Sketch…]
+  * {menu}[Extrude…]: {cmd}[Part: Extrude…]
+  * {menu}[Revolve…]: {cmd}[Part: Revolve…]
   * {menu}[Join…]: {cmd}[Part: Join…]
   * {menu}[Cut…]: {cmd}[Part: Cut…]
   * {menu}[Common…]: {cmd}[Part: Common…]
+  * {menu}[Hole…]: {cmd}[Part: Hole…]
+  * {menu}[Round…]: {cmd}[Part: Round…]
+  * {menu}[Chamfer…]: {cmd}[Part: Chamfer…]
+  * {menu}[Shell…]: {cmd}[Part: Shell…]
+  * {menu}[Draft…]: {cmd}[Part: Draft…]
+  * {menu}[Split…]: {cmd}[Part: Split…]
+  * {menu}[Mirror…]: {cmd}[Part: Mirror…]
+  * {menu}[Pattern…]: {cmd}[Part: Pattern…]
+  * {menu}[Loft…]: {cmd}[Part: Loft…]
+  * {menu}[Thread…]: {cmd}[Part: Thread…]
+  * {menu}[Pipe…]: {cmd}[Part: Pipe…]
+  * {menu}[Smooth Outline…]: {cmd}[Part: Smooth Outline…]
   * {menu}[Edit Feature…]: {cmd}[Part: Edit Feature…]
   * {menu}[Rename Feature…]: {cmd}[Part: Rename Feature…]
   * {menu}[Suppress or Unsuppress Feature]: {cmd}[Part: Suppress or Unsuppress Feature]
+  * {menu}[Move Feature Up]: {cmd}[Part: Move Feature Up]
+  * {menu}[Move Feature Down]: {cmd}[Part: Move Feature Down]
   * {menu}[Delete Feature]: {cmd}[Part: Delete Feature]
   * {menu}[Show the Part up to This Feature]: {cmd}[CAD: Show the Part up to This Feature]
   * {menu}[Show the Whole Part]: {cmd}[CAD: Show the Whole Part]
