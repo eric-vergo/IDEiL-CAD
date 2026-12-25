@@ -16,6 +16,12 @@ why there are none:
 * the volume that they enclose is that of the solid, as leancad gives it, within what the accuracy
   allows: the area of the triangles times the accuracy.
 
+**When a body is refused at the wanted accuracy**, `finest` tries a short list of finer ones
+(`shares`), never a coarser one, as long as the time allows. Every try goes through the same checks.
+The triangles near an edge where two faces touch smoothly can cross at one accuracy and not at the
+next, so that an ordinary part is refused at a few numbers only. The words say which accuracy was
+used, and a refusal gives the reason of the first try.
+
 `Printed.words` tells what was found. **The accuracy** is stated only where the mesh has a bound
 (`CadView.Cad.Mesh.Mesh.bound?`), with the rounding of the file added to it, and the words say how
 good that bound is: it assumes one step, and it is computed in floating point. Otherwise the words
@@ -27,6 +33,7 @@ say that the boundary is approximate.
 
 * `CadView.Cad.Print.Printed`: the triangles of a body, and what is known of them.
 * `CadView.Cad.Print.Printed.ofSolid`, `CadView.Cad.Print.Printed.ofBuilt`: they are made.
+* `CadView.Cad.Print.finest`: the wanted accuracy, then finer ones.
 * `CadView.Cad.Print.Printed.words`: what a user is told.
 
 ## References
@@ -51,6 +58,19 @@ inductive Accuracy where
   | notStated (why : String) (measured : Option Float)
   deriving Inhabited
 
+/-- Why a body has no triangles. -/
+structure Refusal where
+  /-- The reason, for a user. -/
+  why : String
+  /-- Whether a finer accuracy can give another answer. -/
+  finer : Bool := true
+  deriving Inhabited
+
+instance : ToString Refusal := ⟨Refusal.why⟩
+
+/-- A refusal that no finer accuracy changes. -/
+private def never {α : Type} (why : String) : Except Refusal α := .error { why, finer := false }
+
 /-- A body in triangles, and what is known of them. -/
 structure Printed where
   /-- The triangles. -/
@@ -65,6 +85,10 @@ structure Printed where
   volume : Except String Float
   /-- The thinnest wall measured. -/
   wall : Option Wall
+  /-- The accuracy that the triangles were made for. -/
+  made : Float
+  /-- Why there are none for the wanted accuracy, where `made` is a finer one. -/
+  first : Option String := none
   deriving Inhabited
 
 /-- How far the numbers of 32 bits, and the zeros for tiny numbers, move a point of a body whose
@@ -125,54 +149,59 @@ def checked (shell : Shell) (accuracy : Accuracy) (exact : Bool) (volume : Excep
   let tree := Tree.of shell
   if let some p := tree.crossing? then
     throw s!"two faces come so close at {placeText p} that their triangles pass through each \
-      other. Another accuracy, finer or coarser, may help"
+      other"
   if let .ok v := volume then
     if !((facts.volume - v).abs ≤ facts.area * δ + 1e-9 * v.abs) then
       throw s!"the triangles enclose {shortDecimal facts.volume} mm³ and leancad gives \
         {shortDecimal v} mm³ for the volume of the body. That is more apart than the accuracy \
         allows, so one of the two is wrong"
-  return { shell, facts, accuracy, exact, volume, wall := (tree.thinnest facts.area).1 }
+  return { shell, facts, accuracy, exact, volume, made := δ
+           wall := (tree.thinnest facts.area).1 }
+
+/-- The refusal of a mesh for the reason `why`. One that has too many triangles, or an edge with too
+many steps, has more of them at a finer accuracy. -/
+private def ofMeshError (why : String) : Refusal :=
+  if (why.splitOn "needs more than").length > 1 then
+    { why := why ++ ". Choose a coarser accuracy", finer := false }
+  else { why }
 
 /-- The triangles of the solid `s`, whose boundary is `b`, within `δ` of its surface where the mesh
 has a bound, or why there are none. -/
-def Printed.ofSolid (s : Solid) (b : Brep) (δ : Float) : Except String Printed := do
-  if !Mesh.deviationValid δ then throw "the accuracy has to be a number above 0"
-  if !b.closed then throw "the boundary of the body does not close"
+def Printed.ofSolid (s : Solid) (b : Brep) (δ : Float) : Except Refusal Printed := do
+  if !Mesh.deviationValid δ then never "the accuracy has to be a number above 0"
+  if !b.closed then never "the boundary of the body does not close"
   let size := match s.extent with
     | some x => Rat.float (max (max (max x.hi.1.abs x.lo.1.abs) (max x.hi.2.1.abs x.lo.2.1.abs))
         (max x.hi.2.2.abs x.lo.2.2.abs))
     | none => 0
   let slack := roundingOf size
   if !(slack * 4 ≤ δ) then
-    throw s!"a file for a body of this size holds places to about {Mesh.upperDecimal slack} mm. \
+    never s!"a file for a body of this size holds places to about {Mesh.upperDecimal slack} mm. \
       Choose an accuracy of at least {Mesh.upperDecimal (4 * slack)} mm"
   let δ' := δ - slack
   let m ← (Mesh.remaining b δ' roomy).bind (Mesh.tessellateWithin b δ') |>.mapError fun e =>
-    if e == Mesh.budgetError then "the body needs too many triangles. Choose a coarser accuracy"
-    else e
-  let shell ← Shell.ofMesh m (faceText b (b.faceTags s) m)
+    if e == Mesh.budgetError then
+      { why := "the body needs too many triangles. Choose a coarser accuracy", finer := false }
+    else { why := e }
+  let shell ← (Shell.ofMesh m (faceText b (b.faceTags s) m)).mapError ofMeshError
   let accuracy := match m.bound? with
     | some d => Accuracy.within (d + slack)
     | none => .notStated (noBoundText b m) ((measuredGap m).map (· + slack))
-  checked shell accuracy (kernelWord b).exact (volumeOf b) δ
+  (checked shell accuracy (kernelWord b).exact (volumeOf b) δ).mapError ({ why := · })
 
 /-- The triangles of the loft with solids `b`, whose sides leancad steps so finely that they stay
 about within `δ`, or why there are none. Nothing states how far they are from the surface. -/
-def Printed.ofBuilt (b : Loft.Built) (δ : Float) : Except String Printed := do
-  if !Mesh.deviationValid δ then throw "the accuracy has to be a number above 0"
-  let some (low, high) := b.room | throw "the body goes on without end"
+def Printed.ofBuilt (b : Loft.Built) (δ : Float) : Except Refusal Printed := do
+  if !Mesh.deviationValid δ then never "the accuracy has to be a number above 0"
+  let some (low, high) := b.room | never "the body goes on without end"
   let size := (high - low).len
-  let m ← (b.mesh (min (1 / 100) (δ / size))).mapError toString
-  let shell ← Shell.settled (m.points.map fun p => ⟨p.x, p.y, p.z⟩) m.triangles
-  checked shell (.notStated "the body has a surface that leancad computes in floating point only"
-    none) false (.error "it is approximate") δ
+  let m ← (b.mesh (min (1 / 100) (δ / size))).mapError fun e => { why := toString e }
+  Except.mapError ({ why := · }) do
+    let shell ← Shell.settled (m.points.map fun p => ⟨p.x, p.y, p.z⟩) m.triangles
+    checked shell (.notStated "the body has a surface that leancad computes in floating point only"
+      none) false (.error "it is approximate") δ
 
-/-- `n` with a comma after each three digits, from the right. -/
-def grouped (n : Nat) : String :=
-  let ds := (toString n).toList
-  let marked := ds.zipIdx.flatMap fun (c, i) =>
-    if i > 0 && (ds.length - i) % 3 == 0 then [',', c] else [c]
-  String.ofList marked
+/-! ### The accuracy that works -/
 
 /-- `x`, which is above 0, rounded up to three digits that count. -/
 def upText (x : Float) : String := Id.run do
@@ -182,6 +211,49 @@ def upText (x : Float) : String := Id.run do
     scale := scale * 10
     places := places + 1
   return shortDecimal ((x * scale).ceil / scale) places
+
+/-- The accuracies that are tried when the wanted one is refused, as shares of it: finer ones only.
+The first are cheap, as a finer mesh has more triangles. -/
+def shares : List Float := [0.8, 0.5, 0.4, 0.25, 0.2, 0.625, 0.125, 0.1]
+
+/-- The time in milliseconds after which no further accuracy is tried for a body. -/
+def triesMs : Nat := 600000
+
+/-- The triangles that `make` gives for the accuracy `δ` or, when that is refused, for the first of
+`shares` of it that is not. None is started that would end after about `limit` milliseconds, as the
+one before tells. A refusal has the reason of the first try. -/
+def finest (make : Float → Except Refusal Printed) (δ : Float) (limit : Nat := triesMs) :
+    BaseIO (Except String Printed) := do
+  let start ← IO.monoMsNow
+  let first ← match make δ with
+    | .ok x => return .ok x
+    | .error e => if e.finer then pure e.why else return .error e.why
+  let mut last := (δ, (← IO.monoMsNow) - start)
+  let mut tried : Array Float := #[]
+  let mut skipped := false
+  for share in shares do
+    let x := δ * share
+    let now ← IO.monoMsNow
+    -- The number of triangles, and the time with it, grows at least as the accuracy gets finer.
+    if (now - start).toFloat + last.2.toFloat * last.1 / x ≥ limit.toFloat then
+      skipped := true
+      continue
+    match make x with
+    | .ok p => return .ok { p with first := some first }
+    | .error e =>
+      last := (x, (← IO.monoMsNow) - now)
+      if e.finer then tried := tried.push x
+  let best := tried.foldl min δ
+  return .error <| first ++ (if tried.isEmpty then "" else
+      s!". The finer accuracies that were tried, down to {shortDecimal best 6} mm, did not help") ++
+    if skipped then ". Others were not tried, as they take too long" else ""
+
+/-- `n` with a comma after each three digits, from the right. -/
+def grouped (n : Nat) : String :=
+  let ds := (toString n).toList
+  let marked := ds.zipIdx.flatMap fun (c, i) =>
+    if i > 0 && (ds.length - i) % 3 == 0 then [',', c] else [c]
+  String.ofList marked
 
 /-- The lines that tell a user what was found, for a body in triangles with the wanted accuracy
 `δ`. -/
@@ -195,10 +267,13 @@ def Printed.words (x : Printed) (δ : Float) : Array String := Id.run do
   let size := f.high - f.low
   let mut out := #[s!"{pieces}{hollows}, {grouped x.shell.tris.size} triangles, \
     {shortDecimal size.x} × {shortDecimal size.y} × {shortDecimal size.z} mm."]
+  if let some why := x.first then
+    out := out.push s!"Accuracy used: {shortDecimal x.made 6} mm, finer than the \
+      {shortDecimal δ 6} mm chosen. For {shortDecimal δ 6} mm the body cannot be written: {why}."
   let from_ := if x.exact then "the solid" else
     "the boundary that leancad found, which is itself approximate"
   out := out.push <| match x.accuracy with
-    | .within d => s!"The triangles are within {upText (min d δ)} mm of {from_}. This is a \
+    | .within d => s!"The triangles are within {upText (min d x.made)} mm of {from_}. This is a \
         bound computed in floating point, with one assumed step."
     | .notStated why gap => s!"How far the triangles are from the solid is not stated: {why}." ++
         match gap with

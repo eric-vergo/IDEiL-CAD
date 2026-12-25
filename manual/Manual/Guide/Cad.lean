@@ -968,8 +968,10 @@ IDEiL then tells you what it found, before it writes anything:
 *Write* writes the files. When a file with that name exists, the button is *Replace*, and the dialog
 names the file.
 
-If a body has a gap or touches itself along an edge, IDEiL writes no file and gives the place. When
-two faces come too close, another accuracy, finer or coarser, can help.
+Sometimes the triangles of a body are not closed at the accuracy that you chose. Then IDEiL tries
+some finer ones, never a coarser one, and the words tell which it used. If none of them works, for
+instance because the body touches itself along an edge, IDEiL writes no file and gives the reason
+and the place.
 
 # The Words Beside a Number
 %%%

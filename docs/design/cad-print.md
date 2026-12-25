@@ -33,7 +33,16 @@ triangle whose corners become equal is left out. Then each of these is a refusal
   floating point is not sure;
 - a volume that differs from leancad's by more than the area times the accuracy.
 
-Nothing is repaired. One body that is refused refuses the export, so no file lacks a body.
+Nothing is repaired. The triangles near an edge where two faces touch smoothly, such as the end of a
+round, can cross by less than a micrometre at one accuracy and not at the next. So when a body is
+refused, `finest` in `cadview/CadView/Cad/Print/Body.lean` makes the triangles again at a short list
+of finer accuracies (`shares`), never at a coarser one, with the same checks each time. It starts no
+try that would end more than ten minutes after the first began, as the time of the one before tells.
+A reason that a finer mesh cannot change, such as too many triangles, ends the search. The words say
+which accuracy was used and why the wanted one was not. When none works, the reason is that of the
+first try. Cancel ends the worker in the middle of a try as at any other time.
+
+One body that is refused refuses the export, so no file lacks a body.
 
 ## The accuracy
 
