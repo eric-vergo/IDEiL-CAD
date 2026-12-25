@@ -25,6 +25,7 @@ wait 300
 mouse click @form.choice:result
 expect targets ~ form.option:result.new
 mouse click @form.option:result.new
+wait 500
 mouse click @form.field:p.0
 key C-a
 type 30
@@ -56,6 +57,7 @@ wait 300
 mouse click @form.choice:layout
 expect targets ~ form.option:layout.round
 mouse click @form.option:layout.round
+wait 500
 mouse click @form.pick:axis
 wait 300
 mouse click @tile:editor2 by 0 120

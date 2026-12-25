@@ -17,6 +17,7 @@ shot cad_loft_form_first.png
 mouse click @form.choice:above
 expect targets ~ form.option:above.square
 mouse click @form.option:above.square
+wait 500
 mouse click @form.choice:skin
 expect targets ~ form.option:skin.straight
 mouse click @form.option:skin.straight
@@ -25,6 +26,7 @@ shot cad_loft_form_refused.png
 mouse click @form.choice:skin
 expect targets ~ form.option:skin.smooth
 mouse click @form.option:skin.smooth
+wait 500
 mouse click @form.field:name
 key C-a
 type horn
@@ -42,6 +44,7 @@ shot cad_loft_form_again.png
 mouse click @form.choice:above
 expect targets ~ form.option:above.lean
 mouse click @form.option:above.lean
+wait 500
 mouse click @form.ok
 expect 60000 targets !~ form.ok
 wait 4000

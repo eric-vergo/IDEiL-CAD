@@ -1442,16 +1442,16 @@ LEAN
       printf '%s\n' "$w/flange" "$w/bracket" "$w/grid" > "$w/trust"; ok=1; e="IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home"
       printf '%s\n' 'import CadView' 'open LeanKernel Solid' '' \
         'def bracket : Res Solid := feature do' '  return block (vec 0 0 0) (vec 30 20 4) ∪ block (vec 0 0 0) (vec 4 20 24)' '' \
-        '#cad bracket' > "$w/bracket/Bracket.lean"
+        '#cad bracket' > "$w/Bracket.lean"
       printf '%s\n' 'import CadView' 'open LeanKernel Solid' '' \
         'def plate : Res Solid := feature do return block (vec 0 0 0) (vec 60 40 6)' '' \
         'def drill : Res Solid := feature do return cylinder (vec 8 8 (-1)) (vec 8 8 7) 3' '' \
         'def holes : Res Solid := feature do' '  return (← plate).cutAlong (← drill) (vec 1 0 0) 14 3 (distance2 := 12) (count2 := 2)' '' \
         'def eased : Res Solid := feature do' '  return (← holes).filletedOn [.edge "drill.side2" "plate.top"] 1' '' \
-        '#cad eased' > "$w/grid/Grid.lean"
+        '#cad eased' > "$w/Grid.lean"
       GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-900} run cad_copies "$w/flange" "$e" "$w/flange" || ok=0
-      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_mirror "$w/bracket" "$e" "$w/bracket/Bracket.lean" || ok=0
-      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_grid "$w/grid" "$e" "$w/grid/Grid.lean" || ok=0
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_mirror "$w/bracket" "$e" "$w/Bracket.lean" || ok=0
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_grid "$w/grid" "$e" "$w/Grid.lean" || ok=0
       [ $ok = 1 ] && rm -rf "$w" ;;
     cad-loft-form)  # a loft through two sketches by the form, the engine on
       w="$(mktemp -d /tmp/ideil-app-cad-loft-form.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
@@ -1460,9 +1460,9 @@ LEAN
         'def foot : Sketch := open Sketch.Build in sketch do' '  let c ← point "C"' '  let k ← circle "ring" c' \
         '  fix c 0 0' '  radius k 20' '' \
         'def mouth : Sketch := open Sketch.Build in sketch (plane := .offset .xy 40) do' '  let c ← point "C"' \
-        '  let k ← circle "ring" c' '  fix c 0 0' '  radius k 8' '' '#sketch mouth' > "$w/part/Horn.lean"
+        '  let k ← circle "ring" c' '  fix c 0 0' '  radius k 8' '' '#sketch mouth' > "$w/Horn.lean"
       if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-900} run cad_loft_form "$w/part" \
-          "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/part/Horn.lean"; then rm -rf "$w"; fi ;;
+          "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/Horn.lean"; then rm -rf "$w"; fi ;;
     cad-bolt)  # a head and a thread on its face by clicks, the engine on
       w="$(mktemp -d /tmp/ideil-app-cad-bolt.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
       printf '%s\n' "$w/part" > "$w/trust"
@@ -1475,9 +1475,9 @@ LEAN
         'def plate : Res Solid := feature do return block (vec 0 0 0) (vec 40 30 6)' '' \
         'def bored : Res Solid := feature do' '  return (← plate) \ cylinder (vec 10 15 (-1)) (vec 10 15 7) 5' '' \
         '-- stands on the plate' 'def pin : Res Solid := feature do return cylinder (vec 30 15 0) (vec 30 15 20) 4' '' \
-        'def rim : Res Solid := feature do return (← bored) ∪ (← pin)' '' '#cad rim' > "$w/part/Order.lean"
+        'def rim : Res Solid := feature do return (← bored) ∪ (← pin)' '' '#cad rim' > "$w/Order.lean"
       if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_reorder "$w/part" \
-          "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/part/Order.lean"; then rm -rf "$w"; fi ;;
+          "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/Order.lean"; then rm -rf "$w"; fi ;;
     cad-beside)  # a file beside its CAD view and beside its sketch, with the engine on: its results come without a click
       w="$(mktemp -d /tmp/ideil-app-cad-beside.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part" "$w/sketch"
       printf '%s\n' "$w/part" "$w/sketch" > "$w/trust"; ok=1
