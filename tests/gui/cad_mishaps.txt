@@ -79,7 +79,7 @@ type window
 expect 90000 cadtrial ~ misses the part
 mouse click @form.ok
 expect 60000 targets !~ form.ok
-expect 60000 cadrows ~ knob: join: ball, radius 5 | built; *window: cut
+expect 60000 cadrows ~ knob: join: ball, radius 5 | built / *window: cut
 expect 60000 cadrows ~ removes nothing
 wait 1500
 shot cad_mishaps_misses.png

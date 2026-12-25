@@ -58,7 +58,7 @@ def signed? (fs : Cad.Features) (f : Form) : Option (String × Option Nat) := do
     | .changes => none
     | .makes => if !o.sign.isEmpty then some o.sign else
       Cad.Ops.placing.findSome? fun d => match d.kind with
-        | .choice os => (os.find? (·.id == vs.text d.id)).map (·.text)
+        | .choice os => (os.find? (·.id == vs.choice d.id)).map (·.text)
         | _ => none
   if o.shape matches .makes && !sign?.any (!·.isEmpty) then none
   return (sign?.getD "",

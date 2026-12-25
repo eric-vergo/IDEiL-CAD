@@ -386,8 +386,9 @@ def value (s : State) (scr : Screen) (key : String) : String :=
   | ["cadsaid"] =>  -- the sentences in the rows of the text column on screen
     let t := if s.cur.kind == .text then s else s.swapped
     " / ".intercalate ((t.rowsShown t.editorRows).filterMap fun v =>
-      if v.header.said.isEmpty then none else
-      some s!"{v.header.name}: {" ".intercalate v.header.said.toList}").toList
+      let said := v.header.said ++ if v.header.tone == .bad then v.header.notes else #[]
+      if said.isEmpty then none else
+      some s!"{v.header.name}: {" ".intercalate said.toList}").toList
   | ["cadparts"] =>  -- what the view knows of the features, and the requests that failed
     match s.allDocs.find? (·.kind.isCad) with
     | none => "none"
