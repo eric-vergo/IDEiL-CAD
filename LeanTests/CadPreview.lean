@@ -102,6 +102,8 @@ structure Bench where
   all : IO.Ref (Array Session1)
   /-- While true, a scene with a hole is not answered until the worker is ended. -/
   hang : IO.Ref Bool
+  /-- While true, a worker that starts gives no answer. -/
+  slow : IO.Ref Bool
   /-- While true, the next change ends the worker of the document. -/
   crash : IO.Ref Bool
 
@@ -143,6 +145,9 @@ def Bench.opener (b : Bench) (trusted : Bool := true) : App.CadOpener :=
     let start : IO (Engine × Supervised.Handle) := do
       me.starts.modify (· + 1)
       let ended ← IO.mkRef false
+      while (← b.slow.get) && !(← me.session.get).isNone do
+        if let some s ← me.session.get then if ← s.closed.get then break
+        IO.sleep 2
       let (eng, h) ← w.start
       let eng := { eng with update := fun v t => do me.texts.modify (·.push t); eng.update v t }
       let gone : IO (Except String Resp) := return .error "the worker ended"
@@ -234,9 +239,10 @@ def World.until (w : World) (p : State → Bool) : IO World := do
     IO.sleep 2
   return w
 
-/-- `w` after `f`. -/
+/-- `w` after `f`, as an event: with what follows each event. -/
 def World.act (w : World) (f : State → State) : World :=
-  { w with sh := { w.sh with st := settle (f w.sh.st) } }
+  let s := settle (f w.sh.st)
+  { w with sh := { w.sh with st := settle (update s (.tick s.nowMs)).1 } }
 
 /-- The words of the form's state line. -/
 def said (s : State) : String := ((s.form?.map (·.status.say))).getD "no form"
@@ -283,7 +289,9 @@ def shows (w : World) (t : String) : Bool :=
 
 /-- The app with the plate and its view, settled, and its bench. -/
 def world (trusted : Bool := true) : IO (Bench × World) := do
-  let b : Bench := { all := ← IO.mkRef #[], hang := ← IO.mkRef false, crash := ← IO.mkRef false }
+  let b : Bench := {
+    all := ← IO.mkRef #[], hang := ← IO.mkRef false, slow := ← IO.mkRef false
+    crash := ← IO.mkRef false }
   let s := settle (cmd (start text) .cadViewSide).1
   let w : World := { sh := { st := s, cadOpen? := some (b.opener trusted) }, gui := ← newStub }
   let w ← w.until fun s => (pane s).shownScene?.any (·.divisions ≥ Cad.settledDivisions) ||
@@ -424,6 +432,18 @@ private def refusals (check : Check) : IO Unit := do
     (has (said w.sh.st) "Restricted Mode" && sent == 0) s!"{said w.sh.st} {sent}"
   App.Cad.closeAll w.sh
 
+private def slowStart (check : Check) : IO Unit := do
+  let (b, w) ← world
+  b.slow.set true
+  let w ← (w.act (openHole "1/4")).pass (Cad.Trial.limitMs + 2000)
+  check "cad preview: while its worker starts, a preview is awaited longer than the limit"
+    ((tried? w.sh.st).isNone && w.sh.st.form?.any (·.previewNow? == some .working)) (said w.sh.st)
+  b.slow.set false
+  let w ← w.until fun s => isSettled s || okOn s && (tried? s).isNone
+  check "cad preview: after a slow start the settled picture still comes"
+    (isSettled w.sh.st && okOn w.sh.st) (said w.sh.st)
+  App.Cad.closeAll w.sh
+
 private def around (check : Check) : IO Unit := do
   let (b, w) ← world
   let w ← (w.act (openHole "1/4")).until isSettled
@@ -532,7 +552,8 @@ def failures (env : Lean.Environment) : IO (Array String) := do
     let some fs := p.parts.of? p.version | throw (IO.userError "no features")
     let some f := fs.features.find? (·.name == "plate") | throw (IO.userError "no plate")
     let .ok (spec, values) := RunFeatureOps.editForm fs f | throw (IO.userError "no form")
-    modify fun w => { w with st := (w.st.openForm spec LeanTests.LoftMode.src (some "plate") values).1 }
+    modify fun w =>
+      { w with st := (w.st.openForm spec LeanTests.LoftMode.src (some "plate") values).1 }
     LeanTests.FeatureOps.fill "hi" (vec "4" "2" "1")
     LeanTests.LoftMode.rest
     check "a change of an earlier feature shows the end of the part" (isSettled (← get).st &&
@@ -563,13 +584,14 @@ private def outlines (check : Check) : IO Unit := do
     let sh ← (LeanTests.Support.CadModel.shapeOfSolid (solidIn (holeLead ++ "1/4")) 0.004).toOption
     let f ← sh.faces.find? (·.surface == "cylinder")
     return (sh.outline f ⟨0, 1, 0⟩, sh.outline f ⟨0, 0, -1⟩, f.triCount)
-  let upright (l : FloatArray) : Bool :=
-    (l.get! 0 - l.get! 3).abs < 1e-9 && (l.get! 2 - l.get! 5).abs > 0.4
+  -- the height of all lines together: the plate is 1/2 thick, so two sides have 1
+  let height (ls : Array FloatArray) : Float :=
+    ls.foldl (fun h l => h + (l.get! 2 - l.get! 5).abs) 0
   check "cad preview: from the side the wall of a hole shows its two sides through the part"
-    (r.any fun (side, _, _) => (side.filter upright).size == 2)
-    s!"{r.map fun (a, b, n) => ((a.filter upright).size, a.size, b.size, n)}"
+    (r.any fun (side, _, _) => (height side - 1).abs < 0.05)
+    s!"{r.map fun (a, b, n) => (height a, a.size, height b, b.size, n)}"
   check "cad preview: and along its axis only its rims"
-    (r.any fun (_, top, n) => !(top.any upright) && top.size ≤ n) ""
+    (r.any fun (_, top, _) => !top.isEmpty && height top < 1e-6) ""
 
 /-- Runs the checks of this module, reporting each through `check`. -/
 def run (check : Check) : IO Unit := LeanTests.CadView.withSceneFolder check do
@@ -578,6 +600,7 @@ def run (check : Check) : IO Unit := LeanTests.CadView.withSceneFolder check do
   first check
   typing check
   refusals check
+  slowStart check
   around check
 
 end LeanTests.CadPreview

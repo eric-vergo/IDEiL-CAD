@@ -115,7 +115,7 @@ private def trialEdits (s : State) (p : Cad.Pane) (serial : Nat) : State × Arra
     | some text => (s.modifyTrial fun t =>
         { t.step "edits" s.nowMs with
           version := t.version + 1, text := Cad.trialText text, readAt := p.readAt
-          textAt := s.nowMs, why? := none, stage := .shape }, #[.redraw])
+          textAt := s.nowMs, limitFrom := s.nowMs, why? := none, stage := .shape }, #[.redraw])
     | none => s.trialEnd (.unfinished RunCad.changeDroppedText)
   | some { result := .error why, .. } =>
     s.trialEnd (if why.startsWith RunCad.lostLead || why == RunCad.changeDroppedText then
@@ -175,8 +175,9 @@ def trialFollow (s : State) : State × Array Cmd := Id.run do
     return s.trialEdits p serial
   | .shape =>
     let limit := if t.ready then Cad.Trial.limitMs else Cad.Trial.startMs
-    if s.nowMs > max t.since t.textAt + limit then
+    if s.nowMs > t.limitFrom + limit then
       -- (a coarse picture that is there stays)
+      let s := s.modifyTrial (·.step "late" s.nowMs)
       return s.trialEnd (if t.shown?.isSome then .built else
         .unfinished (Cad.Trial.lateText limit)) true
     if let some r := t.shown? then
@@ -211,8 +212,9 @@ private def trialFailed (s : State) (t : Cad.Trial) (ask : Cad.Ask) (why : Strin
   match ask with
   | .scene .. =>
     -- a finer scene that fails leaves the coarse one
-    if t.shown?.isSome then s.trialEnd .built else
-    (s.modifyTrial ({ · with why? := some words }), #[])
+    if t.shown?.isSome then
+      (s.modifyTrial fun t => { t.step "kept" s.nowMs with why? := some words }).trialEnd .built
+    else (s.modifyTrial ({ · with why? := some words }), #[])
   | .state .. => s.trialEnd (.unfinished (t.why?.getD words))
   | _ =>
     if t.stage == .shape then s.trialEnd (.unfinished words) else
@@ -248,7 +250,10 @@ def trialMsg? (s : State) (m : AppMsg) : Option (State × Array Cmd) := do
   return match m with
   | .cadListed _ _ _ v ss =>
     if v != t.version then (s, #[]) else
-    let s := s.modifyTrial ({ ·.step "list" s.nowMs with solids? := some (v, ss), ready := true })
+    let s := s.modifyTrial fun t => { t.step "list" s.nowMs with
+      solids? := some (v, ss), ready := true
+      -- (the start of the worker does not count for the limit)
+      limitFrom := if t.ready then t.limitFrom else s.nowMs }
     if t.stage == .shape && !ss.any (!·.sketch) then s.trialEnd (.unfinished noSolidText)
     else (s, #[.redraw])
   | .cadSceneRead _ _ _ v d sc =>
