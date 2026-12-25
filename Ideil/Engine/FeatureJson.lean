@@ -232,8 +232,8 @@ instance : FromJson MakeArg := ⟨fun j => do
   let dflt ← j.getObjValAs? _ "dflt"
   return { param, text, named, dflt }⟩
 
-instance : ToJson Make := ⟨fun ⟨op, stem, decl, sign, input, other, method, args, on, several, bodies,
-    also⟩ =>
+instance : ToJson Make := ⟨fun ⟨op, stem, decl, sign, input, other, method, args, on, several,
+    bodies, also⟩ =>
   Json.mkObj <| [("op", toJson op), ("stem", toJson stem), ("decl", toJson decl),
     ("sign", toJson sign), ("input", toJson input), ("other", toJson other),
     ("method", toJson method), ("args", toJson args), ("on", toJson on),

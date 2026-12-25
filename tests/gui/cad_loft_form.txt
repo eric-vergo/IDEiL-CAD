@@ -6,7 +6,7 @@ menu View CAD Layout
 expect 120000 cadrows ~ mouth
 expect 60000 cad ~ stale=false
 wait 1500
-mouse click @ribbon.cadLoft
+menu Part Loft…
 expect 60000 targets ~ form.ok
 expect targets !~ sketch.cadDrawRun
 wait 300

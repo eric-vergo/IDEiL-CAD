@@ -392,13 +392,13 @@ values and keeps those that you changed in it. If the feature is gone, the form 
 tag := "cad-dialogs"
 %%%
 
-These operations are also in the ribbon and in the {menu}[Part] menu. While a sketch is open, they use
-that sketch. The same sketch can be used by more than one feature. Until you press {menu}[OK], the
-picture shows a preview of the result, and the file does not change.
+These operations are also in the ribbon and in the {menu}[Part] menu. While a sketch is open, they
+use that sketch. The same sketch can be used by more than one feature. Until you press {menu}[OK],
+the picture shows a preview of the result, and the file does not change.
 
 The field {menu}[Result] has five values. {menu}[New part] makes a solid that stands alone.
-{menu}[Join], {menu}[Cut] and {menu}[Common part] change an earlier feature. {menu}[New body] puts the
-solid beside the bodies of an earlier feature.
+{menu}[Join], {menu}[Cut] and {menu}[Common part] change an earlier feature. {menu}[New body] puts
+the solid beside the bodies of an earlier feature.
 
 *Extrude* draws a sketch up to a solid. {menu}[Extent] says how far:
 
@@ -417,10 +417,10 @@ solid beside the bodies of an earlier feature.
   * Through the full part. This is for a cut and for a common part.
 :::
 
-*Revolve* turns a sketch about an axis in its plane. The axis is the X or the Y axis of the sketch, or
-a line of it. Click the field {menu}[Axis]: the picture then shows the sketch, and you can click the line.
-A line that you mark as construction can be the axis. Turns of 90°, 180°, 270° and a full turn are
-exact. Other angles are approximate, and `#cad` says so.
+*Revolve* turns a sketch about an axis in its plane. The axis is the X or the Y axis of the sketch,
+or a line of it. Click the field {menu}[Axis]: the picture then shows the sketch, and you can click
+the line. A line that you mark as construction can be the axis. Turns of 90°, 180°, 270° and a full
+turn are exact. Other angles are approximate, and `#cad` says so.
 
 *Hole* makes round holes in a feature. The places are the points of a sketch and the centers of its
 circles, or places that you type for a flat face. The hole goes through the part or to a depth. Its
@@ -446,9 +446,9 @@ and the row of `#cad` says so until then.
 *Keep Bodies* makes a part from some of the bodies. Click the bodies, and select if they stay or go.
 Later steps use the bodies that stay.
 
-*Bodies.* If a part has more than one body, the forms have the field {menu}[Bodies]. Click the bodies
-that the operation changes, in the picture or in the list. If you pick none, a split and a cut change
-all bodies, also those that come later when you change a size.
+*Bodies.* If a part has more than one body, the forms have the field {menu}[Bodies]. Click the
+bodies that the operation changes, in the picture or in the list. If you pick none, a split and a
+cut change all bodies, also those that come later when you change a size.
 
 # Edges and Faces by a Click
 %%%

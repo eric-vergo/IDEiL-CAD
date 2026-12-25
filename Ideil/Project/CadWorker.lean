@@ -42,8 +42,9 @@ the side of the GUI. The design is in `docs/design/cad-worker.md`.
   whole worker process (`SIGKILL`, `Supervised.Handle.kill`): at once when the document moves on
   while a scene or a picture of an older version is being computed (`Session.update`), and when an
   answer does not come within the bound (`Config.sceneMs`, `Config.lateMs`), or when the worker ends
-  by itself while it elaborates (`Supervised.Handle.ended?`). The next request starts a fresh worker, also after a
-  worker ended by itself while it was idle. Neither end depends on the worker's cooperation: the
+  by itself while it elaborates (`Supervised.Handle.ended?`). The next request starts a fresh
+  worker, also after a worker ended by itself while it was idle. Neither end depends on the worker's
+  cooperation: the
   signal comes first and takes no lock, and the rest of the end runs in a task of its own
   (`Session.endWorker`), so a close, Stop Trusting and the quit do not wait for the worker. A worker
   that does not read a text handed to it within `Config.writeMs` is ended. The worker keeps the
@@ -304,8 +305,8 @@ structure Config where
   the largest part of it on a busy computer: the bodies are worked out before the first one is
   drawn. -/
   sceneMs : Nat := 120000
-  /-- How long another answer about the document may take, in milliseconds: a state, links, the change
-  of a feature. -/
+  /-- How long another answer about the document may take, in milliseconds: a state, links, the
+  change of a feature. -/
   lateMs : Nat := 30000
   /-- How long the list of solids may take, in milliseconds. -/
   listMs : Nat := 20000

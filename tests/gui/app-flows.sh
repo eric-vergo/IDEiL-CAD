@@ -5,7 +5,7 @@
 # The runner also checks screenshots, including the changed drawing in both CAD renderers.
 # No GUI lock (background instances).
 # Usage: bash tests/gui/app-flows.sh [out-dir [flow…]]   flows: web lean gesture gate menupick policy staticmath ownsrc noper nodeview figures stats sitemarks replay fresh
-#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-preview cad-ring cad-bodies cad-print cad-controller cad-sketch cad-sketch-cube cad-sketched cad-loft cad-layout cad-own cad-tree cad-clicks cad-mishaps cad-suppress cad-cube cad-six cad-bracket cad-dressed cad-hollow cad-order cad-rims cad-halves cad-torus cad-copies cad-loft-form cad-bolt cad-reorder cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
+#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-preview cad-ring cad-bodies cad-print cad-controller cad-sketch cad-sketch-cube cad-sketched cad-loft cad-layout cad-own cad-tree cad-clicks cad-kept cad-mishaps cad-suppress cad-cube cad-six cad-bracket cad-dressed cad-hollow cad-order cad-rims cad-halves cad-torus cad-copies cad-loft-form cad-bolt cad-reorder cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
 #        recover-nohome saveconflict saveappears lineendings lonecr hotexit hotexit-quit hotexit-newline
 #        saved-verdict system-quit bidi books library launch-elan scaffold (default: all); docs (not in the default:
 #        the built manual and books, APP_FLOWS_DOCS and APP_FLOWS_BOOKS); trust-fsmonitor (not in the default: its
@@ -1439,6 +1439,30 @@ LEAN
       # the bytes of a new part (`RunCadLayout.partText`)
       printf 'import CadView\nimport SketchView\n\n/-!\n# A part\n-/\n\nopen LeanKernel Solid\n' | cmp - "$w/part/Part1.lean" || {
         echo "cad-clicks: FAIL (the undone part is not the empty part)"; ok=0; fail=1; }
+      [ $ok = 1 ] && rm -rf "$w" ;;
+    cad-kept)  # a second block as a new body; an axis `Z` of the file that a form leaves alone, the engine on
+      w="$(mktemp -d /tmp/ideil-app-cad-kept.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part" "$w/axis"; ok=1
+      printf '%s\n' "$w/part" "$w/axis" > "$w/trust"; e="IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home"
+      cat > "$w/Around.lean" <<'LEAN'
+import CadView
+
+open LeanKernel Solid
+
+/-- The axis of the holes, which is not the Z axis of the coordinates. -/
+def Z : Axis := ⟨vec 20 20 0, vec 0 0 1⟩
+
+def plate : Res Solid := feature do return block (vec 0 0 0) (vec 40 40 5)
+
+def drill : Res Solid := feature do return cylinder (vec 32 20 (-1)) (vec 32 20 6) 2
+
+def holes : Res Solid := feature do (← plate).cutAround (← drill) Z 6
+
+#cad holes
+LEAN
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_second_body "$w/part" "$e" "$w/part" || ok=0
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_axis_kept "$w/axis" "$e" "$w/Around.lean" || ok=0
+      sed 's/ Z 6$/ Z 4/' "$w/Around.lean" | cmp - "$w/axis/Around.lean" || {
+        echo "cad-kept: FAIL (more than the count changed)"; ok=0; fail=1; }
       [ $ok = 1 ] && rm -rf "$w" ;;
     cad-mishaps)  # what goes wrong while a part is made, the engine on: a cut that misses, refused values, two forms
       w="$(mktemp -d /tmp/ideil-app-cad-mishaps.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part" "$w/steps"; ok=1

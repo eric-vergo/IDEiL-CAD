@@ -466,8 +466,8 @@ def holes (check : Check) : IO Unit := do
     "4000 - 131·π"
   gives check "two holes with a wider mouth"
     (do (← base 5).drilledBy (places 5) (.through 2 (head := .counterbore 4 1))) "4000 - 141·π"
-  refused check "holes at the points of a sketch without any" (do (← base 5).drilledBy cut (.through 2))
-    "no place for it"
+  refused check "holes at the points of a sketch without any"
+    (do (← base 5).drilledBy cut (.through 2)) "no place for it"
   refused check "holes that go away from the part"
     (do (← base 5).drilledBy (places 5) (.through 2) (flip := true)) ""
   let bore := sketch do

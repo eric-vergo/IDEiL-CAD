@@ -183,7 +183,8 @@ def search (cx : Plan.Ctx) (b : Budget) (places : List (Nat × P2)) :
         | none => (none, tries - 1)
 
 /-- Choices about the point `p` and points placed before it, of `refs` first, that hold for the
-position `x` and together for none of `others`; as many as are found, each of which rules one out. -/
+position `x` and together for none of `others`; as many as are found, each of which rules one out.
+-/
 def telling (s : Sketch) (v : Values) (p : Nat) (refs : List Nat) (x : P2) (others : List P2) :
     List Choice :=
   let placed := (List.range s.entities.length).filter fun i => i != p && (v.point? i).isSome
@@ -249,8 +250,8 @@ end Place
 
 /-- The sketch with the choices that its places make: where the constraints leave a point several
 positions and the choices written do not pick one, the choices that hold only for the position that
-its place means (`Sketch.Place.meant`). Every other sketch stays as it is. The constraints are those of `s`, so what
-solves the new sketch solves `s`. -/
+its place means (`Sketch.Place.meant`). Every other sketch stays as it is. The constraints
+are those of `s`, so what solves the new sketch solves `s`. -/
 def sided (s : Sketch) (b : Budget := {}) : Sketch :=
   match s.solve b with
   | .error { kind := .ambiguous, .. } => Place.withSides b (s.places.length + 1) s

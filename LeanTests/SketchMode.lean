@@ -268,7 +268,7 @@ def failures (env : Environment) : IO (Array String) := do
   unless (Cad.namesOf edge #["  let _ ← edgeOf \"e1\" pick"] #[1, 2]).toOption.any fun (vs, g, _) =>
       vs == #["e2.stop", "e2.line"] && g.map (·.newText) == #["e2"] do
     out.modify (·.push "the end and the line of an edge taken have one name")
-  -- a length leaves two places for a corner: the one drawn is written too, and no other
+  -- a length leaves two positions for a corner: its place says which one is meant
   within env (file (triangle.map fun l =>
       (l.replace "place b 4 0" "place b (-4) 0").replace "place c" "fix c")) do
     click (-2) 0
@@ -276,9 +276,8 @@ def failures (env : Environment) : IO (Array String) := do
     command (.cadConstrain .distance)
     rest
     check "a length keeps the corner on its side"
-      (count (← text) "distance a b 5" == 1 && count (← text) "west b a" == 1 &&
+      (count (← text) "distance a b 5" == 1 && count (← text) "place b (-4) 0" == 1 &&
         (← pane).sketch.data?.any (fun d => d.at? 1 |>.any fun (x, _) => (x + 5).abs < 0.001))
-    check "and the message says so" (count (← pane).sketch.note "the one drawn" == 1)
   -- the row of tools: what fits the selection, and what the buttons do
   within env (file triangle) do
     let constraints := return (← bar).filterMap fun (_, b) => match b.command with

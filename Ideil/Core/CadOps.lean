@@ -428,7 +428,8 @@ def piecesOf (t : String) : Option (List String) := Id.run do
     rest := more.dropWhile Char.isWhitespace
   return none
 
-/-- The members of the text `t` with commas between them, those in brackets and quotes left whole. -/
+/-- The members of the text `t` with commas between them, those in brackets and quotes left
+whole. -/
 def membersOf (t : String) : Array String := Id.run do
   let mut rest := t.toList
   let mut out := #[]
@@ -722,8 +723,8 @@ private def turnWays : Field :=
 /-- The choices of `turnWays` that cut once. -/
 private def oneWay : Array String := #["drawn", "up", "down", "right", "left", "back", "front"]
 
-/-- The ways to write a hole: through or to a depth, each with a plain, a straight wider or a slanted
-mouth. -/
+/-- The ways to write a hole: through or to a depth, each with a plain, a straight wider or a
+slanted mouth. -/
 private def holeArgs : Array OpArg :=
   let heads : Array (String × Array ArgPart) := #[("plain", #[]),
     ("bore", #[.text " (head := .counterbore ", .value "wide", .text " ", .value "deep",
@@ -1313,7 +1314,8 @@ def table : Array Op := #[
       { decl := "LeanKernel.Bodies.without", when_ := #[("mode", #["delete"])] }]
     fields := #[inputField,
       { id := "mode", label := "The bodies picked", default? := some (.chosen "keep")
-        kind := .choice #[⟨"keep", "Stay, the others go", ""⟩, ⟨"delete", "Go, the others stay", ""⟩] },
+        kind := .choice #[⟨"keep", "Stay, the others go", ""⟩,
+          ⟨"delete", "Go, the others stay", ""⟩] },
       { id := "only", label := "Bodies", kind := .body true
         note := "Click them in the picture" }]
     args := #[{ param := "l", field := "only" }] }] ++ #[loft] ++ rounded

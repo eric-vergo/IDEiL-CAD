@@ -1,0 +1,36 @@
+# A block, and a second block beside it as a new body, by clicks (tests/gui/app-flows.sh flow cad-kept), the engine on:
+# both are in the picture, and the words below it count two bodies.
+resize 1440 900 pt
+wait 800
+menu File New Part…
+expect overlay ~ New part
+expect 10000 overlay ~ Part1.lean
+key Enter
+expect cadlayout ~ on text=427
+expect 60000 targets ~ begin.cadBlock
+mouse click @begin.cadBlock
+expect 60000 targets ~ form.ok
+mouse click @form.ok
+expect 60000 cadrows ~ block1: block 10 × 10 × 10 | built
+mouse click @ribbon.cadBlock
+expect 60000 targets ~ form.choice:result
+mouse click @form.choice:result
+expect targets ~ form.option:result.body
+mouse click @form.option:result.body
+mouse click @form.field:lo.0
+key C-a
+type 20
+mouse click @form.field:hi.0
+key C-a
+type 30
+expect 60000 cadtrial ~ Preview. Nothing is written yet
+wait 500
+shot cad_second_body_preview.png
+mouse click @form.ok
+expect 60000 targets !~ form.close
+expect 120000 cad ~ stale=false
+expect 60000 cadrows ~ block2
+expect 120000 screen ~ 2 bodies, volume 2000
+wait 1500
+shot cad_second_body.png
+quit
