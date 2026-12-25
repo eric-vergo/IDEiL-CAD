@@ -46,3 +46,5 @@ tag := "api-Ideil.UI.CadSketchKind-defs"
 {apiDecl Ideil.UI.Cad.ConstraintKind.all}
 
 {apiDecl Ideil.UI.Cad.ConstraintKind.word}
+
+{apiDecl Ideil.UI.Cad.SketchTool.chains}

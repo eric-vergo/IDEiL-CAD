@@ -95,6 +95,12 @@ tag := "api-Ideil.UI.CadPane-defs"
 
 {apiDecl Ideil.UI.Cad.Pane.failure?}
 
+{apiDecl Ideil.UI.Cad.Pane.picksSketch}
+
+{apiDecl Ideil.UI.Cad.Pane.behind?}
+
+{apiDecl Ideil.UI.Cad.Pane.sceneOf?}
+
 {apiDecl Ideil.UI.Cad.Pane.shownScene?}
 
 {apiDecl Ideil.UI.Cad.Pane.meshScene?}
@@ -117,7 +123,9 @@ tag := "api-Ideil.UI.CadPane-defs"
 
 {apiDecl Ideil.UI.Cad.Pane.shownLinks?}
 
-{apiDecl Ideil.UI.Cad.Pane.picksSketch}
+{apiDecl Ideil.UI.Cad.Pane.aboveSketch}
+
+{apiDecl Ideil.UI.Cad.Pane.ofAbove}
 
 {apiDecl Ideil.UI.Cad.Pane.asksLoft}
 

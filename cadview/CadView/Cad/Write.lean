@@ -1496,12 +1496,22 @@ def asSeveral? (env : Environment) (e : Expr) (decl : Name) : Option (Expr × Ar
   guard (ys[j]?.any has && (ys.filter has).size == 1)
   return (solid, ys, j)
 
+/-- The name that the term `e` is the literal of, as `decl_name%` writes it. -/
+def nameLit? (e : Expr) : Option Name := e.name?.orElse fun _ => do
+  let .str p s ← e.getAppFn.constName? | none
+  guard (p == ``Name && s.startsWith "mkStr" && !e.getAppArgs.isEmpty)
+  e.getAppArgs.foldlM (init := .anonymous) fun n a => do
+    let .lit (.strVal t) := a.consumeMData | none
+    return .str n t
+
 mutual
 
 /-- True if the new term `b` is the old term `a` under the rule `r`. The state has the pairs of
 constants made by Lean that were compared. -/
 partial def sameTerm (r : Rule) (a b : Expr) : StateM (Std.HashSet (Name × Name)) Bool := do
   let (a, b) := (a.consumeMData, b.consumeMData)
+  -- (a definition of a trial beside the file has its name there in it)
+  if let (some m, some n) := (nameLit? a, nameLit? b) then if n == r.name m then return true
   match a, b with
   | .const m us, .const n vs => return us == vs && (← sameConst r m n)
   | .lit (.strVal s), .lit (.strVal t) => return s == t || r.text? s == some t
@@ -1735,7 +1745,10 @@ partial def meansTheSame (es : Array Ed) (aim : Aim) (patience : Nat := proofPat
   let n := aim.feature
   let isRename := aim matches .renamed ..
   let short := lastPart n
-  let first := (f.cmds.findIdx? (·.stop ≥ e0.start)).getD f.cmds.size
+  -- (a command with a blank behind it in the new text is not reached by an edit that starts there)
+  let apart := (String.Pos.Raw.get? new ⟨e0.start⟩).any (·.isWhitespace)
+  let first := (f.cmds.findIdx? fun c => c.stop > e0.start || c.stop == e0.start && !apart).getD
+    f.cmds.size
   let (st0, root) ← stateBefore first
   -- the constants of the file from there on, each with the definition of the text that it is of
   let mut declared : Std.HashSet Name := {}

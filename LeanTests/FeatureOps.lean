@@ -5,6 +5,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 import Ideil.UI.RunFeatureOps
 import LeanTests.CadTree
 import Sketch
+import SketchView
 
 /-!
 # A part made by clicks alone: the ribbon, the forms, the rows and the undo
@@ -509,7 +510,11 @@ def copyFailures (env : Environment) : IO (Array String) := do
     ok
     check "another matching" (has (← text) "(matching := .inOrder)")
     undone "a matching" lofted
-    -- approximate shapes say so before OK
+  -- approximate shapes say so before OK
+  within flange do
+    modify fun w => { w with st := (w.st.switchTab 0).1 }
+    command .cadLayout
+    rest
     clickRow "disc"
     clickRow "disc"
     for id in ["thread", "pipe", "smooth"] do

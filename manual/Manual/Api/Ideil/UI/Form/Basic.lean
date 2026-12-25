@@ -50,6 +50,8 @@ tag := "api-Ideil.UI.Form.Basic-types"
 
 {apiDecl Ideil.UI.Form.Trouble}
 
+{apiDecl Ideil.UI.Form.AxisPeek}
+
 {apiDecl Ideil.UI.Form.Act}
 
 {apiDecl Ideil.UI.Form}
@@ -112,6 +114,8 @@ tag := "api-Ideil.UI.Form.Basic-defs"
 {apiDecl Ideil.UI.Form.problem?}
 
 {apiDecl Ideil.UI.Form.previewNow?}
+
+{apiDecl Ideil.UI.Form.approximateWord}
 
 {apiDecl Ideil.UI.Form.status}
 
