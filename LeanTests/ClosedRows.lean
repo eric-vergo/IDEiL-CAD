@@ -356,6 +356,12 @@ def signs (check : Check) (c : State) : IO Unit := do
   let r := c.modifyDoc fun d => RunDisk.reloadDoc d (x.doc "/w/a.lean" "a.lean") x.buf
   check "signs: after the file is read again the caret stands for its closed row"
     (r.caretHidden && (broken? r).isNone && r.selectedRow? == some 2) s!"{broken? r}"
+  let x := Document.decode ("\n\n-- a\n" ++ src)
+  let r := c.modifyDoc fun d => RunDisk.reloadDoc d (x.doc "/w/a.lean" "a.lean") x.buf
+  let head? := do (← r.cur.fold.rows[← r.selectedRow?]?).found.head
+  check "signs: … also when its line is inside another closed row now"
+    (r.caretHidden && (broken? r).isNone && head? == some r.buf.cur.line)
+    s!"{broken? r} {repr r.buf.cur} {head?}"
   -- a double click
   for wasOpen in [false, true] do
     let s := if wasOpen then PixelHitPath.settle (c.openRow 2) else c
@@ -373,6 +379,30 @@ def signs (check : Check) (c : State) : IO Unit := do
         b.selectedRow? == some 2) ""
     let d := (evs b [.mouse { m with clicks := 3 }]).1
     check s!"signs: a third press changes nothing (open {wasOpen})" (isOpen d == wasOpen) ""
+  -- the scroll position comes back too, at the end of a file with an open last row
+  let long := PixelHitPath.run1 (PixelHitPath.scene 1200 500 #["/w/a.lean"]
+    (text := "\n".intercalate (modelFile 60).toList)) .toggleRows
+  let n := long.cur.fold.rows.size - 1
+  let s := PixelHitPath.settle (keys (long.openRow n) [.ctrlEnd]).1
+  let some (_, t) := (PxTargets.targets s).filter (·.1.startsWith "row:") |>.back?
+    | check "signs: the header of the last row" false ""
+  let m := PaneScroll.at_ s .press (t.x + t.w / 2) (t.y + t.h / 2)
+  let a := (evs s [.mouse m, .mouse { m with kind := .release }]).1
+  let b := (evs a [.mouse { m with clicks := 2 }]).1
+  check "signs: a double click gives the scroll position back"
+    (a.cur.fold.rows[n]?.any (!·.isOpen) && b.cur.fold.rows[n]?.any (·.isOpen) &&
+      a.cur.topRow < s.cur.topRow && b.cur.topRow == s.cur.topRow)
+    s!"{s.cur.topRow} {a.cur.topRow} {b.cur.topRow}"
+  -- a long line ends inside the border of its card
+  let wide := PixelHitPath.scene 1200 900 #["/w/a.lean"]
+    (text := "def a := \"" ++ "".pushn 'q' 400 ++ "\"")
+  let s := PixelHitPath.settle ((PixelHitPath.run1 wide .toggleRows).openRow 0)
+  let l := layout s
+  let scr := frame s
+  let col? := (List.range (l.text.x + l.text.w)).find? fun x =>
+    (List.range l.text.h).any fun y => (scr.get (l.text.y + y) x).ch == '»'
+  check "signs: a line that is cut ends inside the border of its card"
+    (col? == some (l.text.x + l.text.w - 4)) s!"{col?} of {l.text.x + l.text.w}"
   -- a closed fold in an ordinary file
   let s := PixelHitPath.scene 1200 900 #["/w/a.lean"] (text := src)
   let bad : Diag := { start := ⟨11, 2⟩, stop := ⟨11, 7⟩, severity := .error, message := "no fit" }
