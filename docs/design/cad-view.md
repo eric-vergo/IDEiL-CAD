@@ -536,6 +536,10 @@ differs, rays from it count the faces of the old solid: inside it is a cut, outs
 edges of the old solid that the new one has no more are drawn too. The marks are runs of the draw
 (`CadGpu.marksOf`), as those of the selection are.
 
+The wall of a hole lies inside the part, so from most directions the part hides it. The outline of every
+face that is cut (`Cad.Shape.outline`: its border, and where it turns away from the eye) is therefore
+drawn over the picture in the colour of a cut.
+
 The preview needs the 3D pass. Without it the form says so and OK works.
 
 ## Labels

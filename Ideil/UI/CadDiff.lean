@@ -4,6 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.UI.CadColor
 import Ideil.UI.CadPick
+import Std.Data.HashMap
 
 /-!
 # What differs between two scenes of a part
@@ -28,6 +29,7 @@ rests on it.
 ## Main definitions
 
 * `Ideil.UI.Cad.Shape.touches`, `Ideil.UI.Cad.Shape.holds`: a point against the surface of a scene.
+* `Ideil.UI.Cad.Shape.outline`: the lines that show a face through the part.
 * `Ideil.UI.Cad.Diff.of`: the scene to draw, with its marks.
 
 ## References
@@ -114,6 +116,35 @@ def Shape.holds (s : Shape) (p : Vec3) : Bool :=
   let votes := #[inside ⟨0.5377, 0.7411, 0.4019⟩ ⟨0.1, 0.2, 1⟩,
     inside ⟨-0.6131, 0.3217, 0.7216⟩ ⟨1, 0.1, 0.3⟩, inside ⟨0.2843, -0.8387, 0.4645⟩ ⟨0.3, 0.2, 1⟩]
   (votes.filter id).size ≥ 2
+
+/-- The most triangles of a face whose outline is made. -/
+def Shape.maxOutline : Nat := 20000
+
+/-- The outline of the face `f` of `s` seen along `dir`: its border, and the sides of triangles at
+which it turns away from the eye. Each line has two points. Empty for a face with more than
+`maxOutline` triangles. -/
+def Shape.outline (s : Shape) (f : FacePart) (dir : Vec3) : Array FloatArray := Id.run do
+  if f.triCount > maxOutline then return #[]
+  -- a side is two places in space: the triangles need not share their vertices
+  let key (a b : Vec3) : UInt64 :=
+    let one (p : Vec3) : UInt64 := mixHash (hash (p.x + 0).toBits) <|
+      mixHash (hash (p.y + 0).toBits) (hash (p.z + 0).toBits)
+    let (x, y) := (one a, one b)
+    if x < y then mixHash x y else mixHash y x
+  let mut sides : Std.HashMap UInt64 (Vec3 × Vec3 × Option Bool) := ∅
+  for t in [f.firstTri:f.firstTri + f.triCount] do
+    let (a, b, c) := corners s t
+    let away := V.dot (V.cross (V.sub b a) (V.sub c a)) dir > 0
+    for (p, q) in [(a, b), (b, c), (c, a)] do
+      let k := key p q
+      match sides[k]? with
+      | none => sides := sides.insert k (p, q, some away)
+      -- two triangles that face the same way have no line between them
+      | some (_, _, some w) => if w == away then sides := sides.erase k else
+          sides := sides.insert k (p, q, none)
+      | some _ => pure ()
+  return (sides.toArray.map fun (_, p, q, _) => #[p.x, p.y, p.z, q.x, q.y, q.z]).map
+    fun l => ⟨l⟩
 
 namespace Diff
 

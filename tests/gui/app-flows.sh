@@ -1338,8 +1338,8 @@ LEAN
       if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_tree "$w/part" \
           "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/Bracket.lean"; then rm -rf "$w"; fi ;;
     cad-preview)  # the preview of an operation in the picture, with the engine on: a cut, a new radius, a join, Esc
-      w="$(mktemp -d /tmp/ideil-app-cad-preview.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
-      printf '%s\n' "$w/part" > "$w/trust"
+      w="$(mktemp -d /tmp/ideil-app-cad-preview.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part" "$w/edit"
+      printf '%s\n' "$w/part" "$w/edit" > "$w/trust"; ok=1
       cat > "$w/Bracket.lean" <<'LEAN'
 import CadView
 
@@ -1356,8 +1356,21 @@ def bracket : Res Solid := do return (← base) ∪ (← wall)
 
 theorem two : 1 + 1 = 2 := by decide
 LEAN
-      if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_preview "$w/part" \
-          "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/Bracket.lean"; then rm -rf "$w"; fi ;;
+      cat > "$w/Rounded.lean" <<'LEAN'
+import CadView
+
+open LeanKernel Solid
+
+def plate : Res Solid := .ok (block (vec 0 0 0) (vec 4 2 (1/2)))
+
+def soft : Res Solid := do (← plate).filleted (fun p => p.x == 4) (1/8)
+
+#cad soft
+LEAN
+      e="IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home"
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_preview "$w/part" "$e" "$w/Bracket.lean" || ok=0
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_preview_edit "$w/edit" "$e" "$w/Rounded.lean" || ok=0
+      [ $ok = 1 ] && rm -rf "$w" ;;
     cad-clicks)  # a part made by clicks alone, the engine on: five features, their commands, and all of it undone
       w="$(mktemp -d /tmp/ideil-app-cad-clicks.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
       printf '%s\n' "$w/part" > "$w/trust"; ok=1

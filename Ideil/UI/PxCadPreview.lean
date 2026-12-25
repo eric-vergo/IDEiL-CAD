@@ -2,6 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
+import Ideil.UI.CadDiff
 import Ideil.UI.CadDrawn
 import Ideil.UI.PxCadSelect
 
@@ -58,6 +59,24 @@ def label (s : State) (l : Layout) (r : Cad.Tried) : Array ChromeOp := Id.run do
     at_ := at_ + width t + pad
   return out
 
+/-- The lines `lines` of the scene `sc`, each in the colour of its mark, over the picture. -/
+private def drawn (p : Cad.Pane) (g : Cad.Pane.Geom) (sc : Cad.SceneData)
+    (lines : Array (FloatArray × Cad.Mark)) (width : Nat) : Array ChromeOp :=
+  let only := { sc with scene := { sc.scene with edges := lines.map (·.1) } }
+  let runs := { p with picture := none, overlay := .of only (.ofCamera p.camera) }.segments g
+  (runs.zip lines).flatMap fun (run, _, m) =>
+    run.filterMap fun (x0, y0, x1, y1) =>
+      if x0 == x1 && y0 == y1 then none else some (.line x0 y0 x1 y1 m.color width)
+
+/-- The outlines of the faces that the preview `r` cuts, also where the part hides them: the wall
+of a hole lies inside the part. -/
+def cuts (p : Cad.Pane) (g : Cad.Pane.Geom) (r : Cad.Tried) : Array ChromeOp :=
+  let lines := r.marks.flatMap fun
+    | (.face i, .cut) => ((r.scene.scene.faces[i]?).map fun f =>
+        (r.scene.scene.outline f p.camera.dir).map (·, Cad.Mark.cut)).getD #[]
+    | _ => #[]
+  drawn p g r.scene lines 1
+
 /-- The parts picked in the scene of the document, as lines over the picture. -/
 def picks (p : Cad.Pane) (g : Cad.Pane.Geom) : Array ChromeOp := Id.run do
   let some sc := p.shownScene? | return #[]
@@ -70,16 +89,13 @@ def picks (p : Cad.Pane) (g : Cad.Pane.Geom) : Array ChromeOp := Id.run do
       | .edge e => e == i
       | .face f => (parts[i]?).any (·.faces.contains f)
     if let some (_, m) := own then lines := lines.push (sc.scene.edges[i], m)
-  let only := { sc with scene := { sc.scene with edges := lines.map (·.1) } }
-  let runs := { p with picture := none, overlay := .of only (.ofCamera p.camera) }.segments g
-  return (runs.zip lines).flatMap fun (run, _, m) =>
-    run.map fun (x0, y0, x1, y1) => .line x0 y0 x1 y1 m.color 2
+  return drawn p g sc lines 2
 
 /-- What a preview puts over the picture of the active tab's CAD view, drawn in `g`. -/
 def ops (s : State) (l : Layout) (g : Cad.Pane.Geom) : Array ChromeOp :=
   match s.trialShown? s.cur.cad with
   | none => #[]
-  | some r => picks s.cur.cad g ++ label s l r
+  | some r => cuts s.cur.cad g r ++ picks s.cur.cad g ++ label s l r
 
 end PxCadPreview
 

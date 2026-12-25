@@ -63,7 +63,7 @@ what is picked is drawn as lines.
 * refused by the kernel, by Lean or by the writer: the reason is shown and OK is off;
 * given up, with a sentence, and OK works: the trial took longer than 10 seconds
   (`Cad.Trial.limitMs`), a worker ended, trust refuses the folder, the GPU's 3D pass does not draw the
-  scene, the view is not open, or the part was refused before the change too.
+  scene, the view is not open, nothing is left of the solid, or the part was refused before the change too.
 
 There is one worker for previews in the app. It starts with the form, so that it has read the imports
 when the first values come, and it ends with the form and after a trial that was given up for its

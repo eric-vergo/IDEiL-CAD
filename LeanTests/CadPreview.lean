@@ -5,6 +5,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 import Ideil.UI.App.CadPreview
 import LeanTests.CadViewGpu
 import LeanTests.CadPointer
+import LeanTests.FeatureOps
 
 /-!
 # The preview of an operation, as a user sees it
@@ -25,6 +26,10 @@ commands of the 3D pass, and what each worker was asked.
 * a worker that ends, one that takes too long, and a folder that is not trusted leave OK working;
 * the text edited meanwhile, another tab, Escape and OK; no worker stays;
 * `Diff.of`: an addition, a cut, both, nothing.
+
+A part that runs while this module is elaborated, in the window of `LeanTests.LoftMode`, takes the
+real writer and the real handlers of the CAD worker instead of the stand-ins: a hole, values that
+leancad refuses, and parts with `sorry`, an axiom or unsafe code, which get no picture.
 -/
 
 namespace LeanTests.CadPreview
@@ -58,7 +63,7 @@ def holeLead : String := "def hole : Solid := «radius» "
 
 /-- The radius of the hole in `text`, when it has one. -/
 def radiusOf (text : String) : Option String :=
-  (text.splitOn "\n").findSome? fun l =>
+  (text.splitOn "\n").reverse.findSome? fun l =>
     if l.startsWith holeLead then some (l.drop holeLead.length).toString else none
 
 /-- The solid of `text`. -/
@@ -109,9 +114,20 @@ def write (v : Nat) (text : String) (e : Ideil.Core.Cad.FeatureEdit) :
   if r == "77" then throw "leancad does not know this radius"
   let ls := (text.splitOn "\n").toArray
   let line := (ls.findIdx? (·.startsWith "#cad")).getD 0
-  let at_ : Pos := ⟨line, 0⟩
+  let at_ : Ideil.Engine.Pos := ⟨line, 0⟩
   return { version := v, title := "New feature hole", select := "", note := ""
            edits := #[{ range := ⟨at_, at_⟩, oldText := "", newText := s!"{holeLead}{r}\n\n" }] }
+
+/-- The features that a worker finds in `text`: the plate, in its command. -/
+def featuresIn (v : Nat) (text : String) : Ideil.Core.Cad.Features :=
+  let lines := (text.splitOn "\n").toArray
+  match lines.findIdx? (·.startsWith "def plate") with
+  | none => { version := v }
+  | some i =>
+    let span := ⟨⟨i, 0⟩, ⟨i, (lines.getD i "").length⟩⟩
+    { version := v
+      commands := #[{ span, kind := .feature, name := "plate", features := #[0] }]
+      features := #[{ decl := `plate, name := "plate", span }] }
 
 /-- Opens a session of a stand-in, as the shell does for a view and for a preview. -/
 def Bench.opener (b : Bench) (trusted : Bool := true) : App.CadOpener :=
@@ -146,6 +162,7 @@ def Bench.opener (b : Bench) (trusted : Bool := true) : App.CadOpener :=
           return .ok (.cadState v d (if radiusOf t == some "66" then
             .refused "the cylinder is larger than the plate" "cut" none
             else .built .approximate #[]))
+        | .cadFeatures v => return .ok (.cadFeatures (featuresIn v t))
         | .cadEdit v e =>
           if ← b.crash.get then
             b.crash.set false
@@ -242,7 +259,7 @@ def source (s : State) : String :=
 /-- Opens the form of a cylinder cut out of the plate, with the radius `r`. -/
 def openHole (r : String) (s : State) : State :=
   let preset : Form.Values := #[("p", .vector #["2", "1", "-1"]), ("q", .vector #["2", "1", "1"]),
-    ("r", .text r), ("result", .choice "cut"), ("input", .picks #[RunForm.named .feature "plate"])]
+    ("r", .text r), ("result", .choice "cut"), ("input", .picks #[Form.named .feature "plate"])]
   match Cad.Ops.find? "cylinder" with
   | some o => (s.openForm (Form.ofOp o true) samplePath none preset).1
   | none => s
@@ -428,6 +445,9 @@ private def around (check : Check) : IO Unit := do
   check "cad preview: OK waits for the preview" (w.sh.st.form?.isSome) ""
   let w ← w.until (·.form?.isNone)
   check "cad preview: and follows it" (w.sh.st.formAnswer?.any (·.values?.isSome)) (said w.sh.st)
+  check "cad preview: OK writes what the preview showed, as one undo step"
+    (radiusOf (source w.sh.st) == some "3/8" && w.sh.st.allDocs.any (·.undo.past.length == 2))
+    (source w.sh.st)
   let w ← w.pass 100
   check "cad preview: after OK its worker is ended" ((← b.live).size == 1) ""
   -- another form at once
@@ -475,9 +495,86 @@ private def differences (check : Check) : IO Unit := do
   go "a plate that is shorter is cut at its end" plate (block (vec 0 0 0) (vec 3 2 (1 / 2)))
     fun (m, _) => m == #[.cut]
 
+/-! ## With the worker's own handlers -/
+
+open LeanTests.LoftMode (T) in
+/-- The failures with the real writer and the real handlers. -/
+def failures (env : Lean.Environment) : IO (Array String) := do
+  let out ← IO.mkRef #[]
+  let check (name : String) (ok : Bool) : T Unit := do
+    unless ok do out.modify (·.push s!"{name}: {said (← get).st}\n{← LeanTests.LoftMode.text}")
+  let vec (x y z : String) : Form.Value := .vector #[x, y, z]
+  let part (plate : String) : String := s!"open LeanKernel Solid\n\n{plate}\n\n#cad plate\n"
+  let hole : T Unit := do
+    modify fun w => { w with st := (w.st.openOperation "cylinder").1 }
+    LeanTests.FeatureOps.fill "p" (vec "2" "1" "-1")
+    LeanTests.FeatureOps.fill "q" (vec "2" "1" "1")
+    LeanTests.FeatureOps.fill "r" (.text "1/4")
+    LeanTests.FeatureOps.fill "result" (.choice "cut")
+    LeanTests.LoftMode.rest
+  let good := part "def plate : Res Solid := .ok (block (vec 0 0 0) (vec 4 2 (1/2)))"
+  LeanTests.LoftMode.within (draws := true) (tries := true) env good do
+    hole
+    let r? := tried? (← get).st
+    check "the preview shows the hole as a cut" (isSettled (← get).st &&
+      r?.any fun r => !r.marks.isEmpty && r.marks.all (·.2 == .cut))
+    check "and the text stays" ((← LeanTests.LoftMode.text) == good)
+    LeanTests.FeatureOps.fill "r" (.text "10")
+    LeanTests.LoftMode.rest
+    check "a cut that leaves nothing is no refusal, and is said"
+      (has (said (← get).st) "nothing is left" && okOn (← get).st && (tried? (← get).st).isNone)
+  -- an earlier feature is changed: the picture shows the end of the part
+  let soft := part ("def plate : Res Solid := .ok (block (vec 0 0 0) (vec 4 2 (1/2)))\n\n" ++
+    "def soft : Res Solid := do (← plate).filleted (fun p => p.x == 4 && p.y == 2) (1/8)")
+    |>.replace "#cad plate" "#cad soft"
+  LeanTests.LoftMode.within (draws := true) (tries := true) env soft do
+    let p ← LeanTests.LoftMode.pane
+    let some fs := p.parts.of? p.version | throw (IO.userError "no features")
+    let some f := fs.features.find? (·.name == "plate") | throw (IO.userError "no plate")
+    let .ok (spec, values) := RunFeatureOps.editForm fs f | throw (IO.userError "no form")
+    modify fun w => { w with st := (w.st.openForm spec LeanTests.LoftMode.src (some "plate") values).1 }
+    LeanTests.FeatureOps.fill "hi" (vec "4" "2" "1")
+    LeanTests.LoftMode.rest
+    check "a change of an earlier feature shows the end of the part" (isSettled (← get).st &&
+      (tried? (← get).st).any fun r => r.marks.any (·.2 == .added) &&
+        r.scene.scene.faces.any (·.surface == "cylinder"))
+    LeanTests.FeatureOps.fill "hi" (vec "4" "1/16" "1")
+    LeanTests.LoftMode.rest
+    check "a refusal of the kernel is said, turns OK off and shows no preview"
+      (has (said (← get).st) "Refused: " && !okOn (← get).st && (tried? (← get).st).isNone)
+    check "and the text stays that of the user" ((← LeanTests.LoftMode.text) == soft)
+  for (what, plate) in [("sorry", "def plate : Res Solid := sorry"),
+      ("an axiom", "axiom side : Rat\n\nnoncomputable def plate : Res Solid := \
+        .ok (block (vec 0 0 0) (vec side 2 1))"),
+      ("unsafe code", "unsafe def plate : Res Solid := .ok (block (vec 0 0 0) (vec 4 2 1))")] do
+    LeanTests.LoftMode.within (draws := true) (tries := true) env (part plate) do
+      hole
+      check s!"a part with {what} gets no picture" ((tried? (← get).st).isNone &&
+        !has (said (← get).st) "Preview. ")
+  out.get
+
+run_cmd do
+  let bad ← failures (← Lean.getEnv)
+  unless bad.isEmpty do throwError String.intercalate "\n" bad.toList
+
+private def outlines (check : Check) : IO Unit := do
+  -- the wall of a hole through a plate, from the side and along its axis
+  let r : Option (Array FloatArray × Array FloatArray × Nat) := do
+    let sh ← (LeanTests.Support.CadModel.shapeOfSolid (solidIn (holeLead ++ "1/4")) 0.004).toOption
+    let f ← sh.faces.find? (·.surface == "cylinder")
+    return (sh.outline f ⟨0, 1, 0⟩, sh.outline f ⟨0, 0, -1⟩, f.triCount)
+  let upright (l : FloatArray) : Bool :=
+    (l.get! 0 - l.get! 3).abs < 1e-9 && (l.get! 2 - l.get! 5).abs > 0.4
+  check "cad preview: from the side the wall of a hole shows its two sides through the part"
+    (r.any fun (side, _, _) => (side.filter upright).size == 2)
+    s!"{r.map fun (a, b, n) => ((a.filter upright).size, a.size, b.size, n)}"
+  check "cad preview: and along its axis only its rims"
+    (r.any fun (_, top, n) => !(top.any upright) && top.size ≤ n) ""
+
 /-- Runs the checks of this module, reporting each through `check`. -/
 def run (check : Check) : IO Unit := LeanTests.CadView.withSceneFolder check do
   differences check
+  outlines check
   first check
   typing check
   refusals check

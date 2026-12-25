@@ -4,7 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.UI.CadDrawn
 import Ideil.UI.FormEdit
-import Ideil.UI.RunFeature
+import Ideil.UI.RunForm
 
 /-!
 # The preview of an operation
@@ -39,6 +39,9 @@ def noViewText : String := "the CAD view of this file is not open."
 
 /-- What the form says when the text of the trial shows no solid. -/
 def noSolidText : String := "the text shows no solid."
+
+/-- What the form says when the solid of the trial is empty. -/
+def nothingText : String := "nothing is left of the part with these values."
 
 /-- What the form says when the GPU does not draw the scene of the preview. -/
 def noPassText (why : String) : String := s!"{why}."
@@ -157,6 +160,14 @@ def trialFollow (s : State) : State × Array Cmd := Id.run do
   | .due at_ =>
     if s.nowMs < at_ || p.dueAt.isSome || p.srcGen != some aim.doc ||
         p.writing?.any (·.use == .write) then return (s, #[])
+    if p.restricted.isNone && (s.cadFeaturesNow? f.src).isNone then
+      -- the change is made from the features of the present text
+      if let some (_, why) := p.failed.find? fun (a, _) =>
+          a == .list p.version || a == .features p.version then
+        return s.trialEnd (.unfinished (RunCad.shownWords why))
+      if s.nowMs > at_ + Cad.Trial.startMs then
+        return s.trialEnd (.unfinished (Cad.Trial.lateText Cad.Trial.startMs))
+      return (s, #[])
     return s.trialStart f p
   | .edits serial =>
     if s.nowMs > t.since + Cad.Trial.startMs then
@@ -176,6 +187,7 @@ def trialFollow (s : State) : State × Array Cmd := Id.run do
 /-- The worker of the trial gave the scene `msg` of `decl`: it becomes the picture. -/
 private def trialScene (s : State) (t : Cad.Trial) (p : Cad.Pane) (decl : Lean.Name)
     (msg : Cad.SceneMsg) : State × Array Cmd :=
+  if !msg.scene.hasTriangles then s.trialEnd (.unfinished nothingText) else
   let id := p.scenes + 1
   let scene : Cad.SceneData :=
     { id, version := t.version, decl, scene := msg.scene, divisions := msg.divisions }
