@@ -125,6 +125,9 @@ def exempt : Array (Command × String) := #[
     if (c.isCadSelect || c.isCadSketch || c matches .cadLoft _) && !ctxCommands.contains c then
       some (c, "palette, in a CAD view") else none
 
+/-- The menus of the terminal's `≡` menu: those that have an entry for it. -/
+private def tuiMenus : List String := ((MenuTree.topItems false).map (·.title)).toList
+
 private def part1 (check : Check) : IO Unit := do
   -- 1. the bar and the tree
   check "bar: IDEiL, File, Edit, View, Go, Lean, Part, Git, Blueprint, Terminal, Window, Help"
@@ -283,7 +286,7 @@ private def part2 (check : Check) : IO Unit := do
       (scr.rowText 0)
   let (m1, _) := evs t (click 6 0)
   check "≡ press: the menu names on rows 1..9 at x 6, width 11, from the bar"
-      (menuTitles m1 == MenuTree.names.toList && menuRect m1 == ⟨6, 1, 11, 9⟩ &&
+      (menuTitles m1 == tuiMenus && menuRect m1 == ⟨6, 1, 11, 9⟩ &&
     ((menu? m1).map (·.«from»)) == some .commandBar && (menu? m1).any (·.parent?.isNone))
     s!"{repr (menuRect m1)} {menuTitles m1}"
   let scr1 := render m1 120 40
@@ -348,7 +351,7 @@ private def part2 (check : Check) : IO Unit := do
       (k3.overlay.isNone && c3k.contains .restartEngine) s!"{repr c3k}"
   let (k4, _) := keys k2 [.left]
   check "keys: Left goes back to the parent level with Lean selected"
-      (menuTitles k4 == MenuTree.names.toList && menuSel k4 == 4 &&
+      (menuTitles k4 == tuiMenus && menuSel k4 == 4 &&
         (menu? k4).any (·.parent?.isNone)) ""
   let (k5, _) := keys k2 [.right]
   check "keys: Right on a plain row: the next menu (Git)"
@@ -359,7 +362,7 @@ private def part2 (check : Check) : IO Unit := do
   check "keys: Esc closes everything" (k6.overlay.isNone) ""
   let (k7, _) := keys m1 [.left]
   check "keys: Left on the top level is swallowed (the cursor stays)"
-      (menuTitles k7 == MenuTree.names.toList && k7.buf.cur == t.buf.cur) ""
+      (menuTitles k7 == tuiMenus && k7.buf.cur == t.buf.cur) ""
   let (k8, _) := keys k2 [.endKey]
   check "keys: End selects the last row (Scratchpad)" (menuSel k8 == 8) s!"{menuSel k8}"
   let (k9, _) := keys m1 [.enter]

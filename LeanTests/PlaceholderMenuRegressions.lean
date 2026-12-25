@@ -202,7 +202,7 @@ private def part2 (check : Check) : IO Unit := do
     some "▸") s!"{menuTitles r1}"
   let (r2, _) := evs r1 (click (menuCell r1 "Menu").1 (menuCell r1 "Menu").2)
   check "Menu ▸ opens the menu names (File … Terminal) above the bar"
-    (menuTitles r2 == MenuTree.names.toList && (menuRect r2).y + (menuRect r2).h ≤ 23)
+    (menuTitles r2 == (MenuTree.topItems false).toList.map (·.title) && (menuRect r2).y + (menuRect r2).h ≤ 23)
       s!"{menuTitles r2} {repr (menuRect r2)}"
   let (r3, _) := evs r2 (click (menuCell r2 "File").1 (menuCell r2 "File").2)
   check "File opens its items beside the names (Open Folder… reachable)"

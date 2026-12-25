@@ -1345,7 +1345,7 @@ theorem two : 1 + 1 = 2 := by decide
 #cad bore
 LEAN
       if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_tree "$w/part" \
-          "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/part/Bracket.lean"; then rm -rf "$w"; fi ;;
+          "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/Bracket.lean"; then rm -rf "$w"; fi ;;
     cad-clicks)  # a part made by clicks alone, the engine on: five features, their commands, and all of it undone
       w="$(mktemp -d /tmp/ideil-app-cad-clicks.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
       printf '%s\n' "$w/part" > "$w/trust"; ok=1
