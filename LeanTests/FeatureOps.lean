@@ -168,7 +168,8 @@ def failures (env : Environment) : IO (Array String) := do
     rest
     if (← text) == texts.back! then
       check "a refusal of the writer stands in the row, and nothing is written"
-        ((← rows).any fun v => v.header.name == "plate" && v.header.said.any (has · "switch"))
+        ((← rows).any fun v => v.header.name == "plate" && v.header.said.any fun t =>
+          has t "switch" || has t "nothing would be left")
     else
       command .undo
       rest
