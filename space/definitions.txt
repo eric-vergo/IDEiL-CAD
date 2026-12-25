@@ -338,7 +338,7 @@ LeanKernel.Mono.mk 15495229040688639513
 LeanKernel.Mono.pow (leancad's kernel)
 LeanKernel.Mono.swings (leancad's kernel)
 LeanKernel.Note 12164989713219948811
-LeanKernel.Note.mk 14057880705657146378
+LeanKernel.Note.mk 4448533641377341423
 LeanKernel.P3 (leancad's kernel)
 LeanKernel.R3 11207217971493454189
 LeanKernel.Refusal 12164989713219948811
@@ -357,7 +357,7 @@ LeanKernel.Refusal.Operand.measure 1834694348073384277
 LeanKernel.Refusal.Operand.number 832129769544951916
 LeanKernel.Refusal.Operand.point 13011928778603626138
 LeanKernel.Refusal.Operand.surf 4375015952097779256
-LeanKernel.Refusal.mk 14675561335390869857
+LeanKernel.Refusal.mk 5224319707715701054
 LeanKernel.Report 12164989713219948811
 LeanKernel.Report.area (leancad's kernel)
 LeanKernel.Report.exactness (leancad's kernel)

@@ -8,7 +8,7 @@ import Proofs.Assembly.Examples
 /-!
 # A shaft in its hole, for every size in the tolerances
 
-A shaft and a hole of nominal diameter 10, with the tolerances H7/g6. The first two theorems are
+A shaft of a diameter from 9.986 to 9.995, and a hole from 10 to 10.015. The first two theorems are
 about sets and not about one part: the diameters `d` and `D` are any real numbers in the tolerances,
 and `z` says how far the shaft is pushed in. The third is about solids of the kernel, with any sizes
 in the tolerances that the kernel can write. The shaft is on the axis of the hole, and both are

@@ -36,8 +36,7 @@ theorem oring_torus : ∃ s, oring = .ok s ∧ s.no = none ∧
 #cad oring
 ```
 
-`cad_proves` links the theorem to the part. The app then shows the theorem beside the part, with the
-mark of its own check.
+`cad_proves` links the theorem to the part. The app then shows the theorem beside the part.
 
 # How to Read a Theorem of This Chapter
 %%%
@@ -79,6 +78,10 @@ In the list below, *Proved* tells you these things:
 * The gate of the package compared the statement, and the definitions that it uses, with a record in
   the repository (`space/gallery.txt`). The recipe of the part is one of these definitions.
 
+These marks are not the tick of the app. After each save, the app gives the theorems of the file to
+con-leche, and shows a tick when con-leche accepts them. For the O-ring, the export of the
+theorems is larger than the app can read. The status bar then shows this error, and there is no tick.
+
 The marks do not tell you that a statement says what you expect. For that, read the statement.
 
 The pictures come from the app. The CAD view draws triangles that are near the solid. Thus a picture
@@ -92,7 +95,11 @@ tag := "gallery-try"
 Each group of the list has a file in the folder `space/Gallery/` of the repository. These files
 use leancad's proofs and Mathlib, which are not in the app. Thus you must open the folder `space/`
 as the folder of the app, after its libraries are built. In a different place Lean does not find
-the import of the proofs. There you can remove this import and the theorem, and the app shows the
-part only.
+the import of the proofs, and the app shows no part. There you can remove this import and the
+theorem, and the app shows the part only.
+
+In the folder `space/`, the app uses the leancad of this folder, and not its own copy. Thus it marks
+the volume of each part *approximate*. In a file without the proofs, the app can mark the same
+volume *exact, not proved*.
 
 {include 1 Manual.GalleryTheorems}

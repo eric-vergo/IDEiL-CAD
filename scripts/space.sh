@@ -37,22 +37,24 @@ lake_in() {
 }
 
 # changed NAME SOURCE MODULE FROM TO WANT: MODULE compiled from SOURCE with the text FROM made TO,
-# in the place of the built one; axioms.lean must fail with a line that holds WANT.
+# in the place of the built one; axioms.lean must fail with a line that holds WANT. The copy has the
+# folders of a package, since axioms.lean finds the source of a part from the place of its library.
 changed() {
-  local dir="$t/$1" root="${3%%/*}" built text new
-  mkdir -p "$dir/$(dirname "$3")"
-  case "$root" in Proofs) built="$lib/.lake/build/lib/lean" ;; *) built="$PWD/.lake/build/lib/lean" ;; esac
+  local copy="$t/$1" dir="$t/$1/.lake/build/lib/lean" root="${3%%/*}" from built text new
+  mkdir -p "$dir/$(dirname "$3")" "$copy/$(dirname "$3")"
+  case "$root" in Proofs) from="$lib" ;; *) from="$PWD" ;; esac
+  built="$from/.lake/build/lib/lean"
   if [ -d "$built/$root" ]; then
-    mkdir -p "$dir/$root"; ln -s "$built/$root"/* "$dir/$root/"
+    ln -s "$built/$root"/* "$dir/$root/"; ln -s "$from/$root"/* "$copy/$root/"
   fi
   [ -e "$built/$root.olean" ] && ln -s "$built/$root.olean" "$dir/$root.olean"
-  rm -f "$dir/$3.olean"
+  rm -f "$dir/$3.olean" "$copy/$3.lean"
   text="$(<"$2")"; new="${text/"$4"/$5}"
-  printf '%s\n' "$new" >"$dir/$3.lean"
+  printf '%s\n' "$new" >"$copy/$3.lean"
   if [ "$new" = "$text" ]; then
     echo "space: selftest $1: the text to change is not there"; bad=1; return
   fi
-  if ! LEAN_PATH="$dir:$path" "$bin/lean" --root="$dir" -o "$dir/$3.olean" "$dir/$3.lean" >"$t/said" 2>&1; then
+  if ! LEAN_PATH="$dir:$path" "$bin/lean" --root="$copy" -o "$dir/$3.olean" "$copy/$3.lean" >"$t/said" 2>&1; then
     echo "space: selftest $1: the changed file does not compile"; head -5 "$t/said"; bad=1; return
   fi
   if LEAN_PATH="$dir:$path" "$bin/lean" --run axioms.lean >"$t/said" 2>&1; then

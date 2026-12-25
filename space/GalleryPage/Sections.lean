@@ -10,6 +10,7 @@ import Gallery.General
 import Gallery.Hollow
 import Gallery.NapkinRings
 import Gallery.ORing
+import Gallery.OwnCut
 import Gallery.Pegs
 import Gallery.Revolved
 import Gallery.Rings
@@ -345,8 +346,8 @@ def sections : Array Section := #[
           make with other numbers or with a sketch is a different part." }] },
   { title := "Cuts of Your Own"
     text := #["A block is cut by a plane, and then by a cone. The proof is one \
-        line, `by split_chain`. It stays the same when you change the sizes or add a cut. \
-        `Divides` and `Divide` are leancad's words for the statement below."]
+        line, `by split_chain`. The same line can prove other sequences \
+        of cuts. `Divides` and `Divide` are leancad's words for the statement below."]
     shots := #[
       { name := "gallery-owncut"
         alt := "A block cut into bodies by a plane and a cone, in the CAD view"
