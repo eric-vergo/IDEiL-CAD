@@ -429,6 +429,9 @@ def dressFailures (env : Environment) : IO (Array String) := do
     modify fun w => { w with st := (w.st.switchTab 0).1 }
     command .cadLayout
     rest
+    -- (from a corner, where no two of the edges clicked lie behind each other)
+    command .cadIso
+    rest
     begin "round" "wall"
     -- edges, one after the other
     clickSolid 60 0 5
@@ -536,6 +539,9 @@ def dressFailures (env : Environment) : IO (Array String) := do
   within halves do
     modify fun w => { w with st := (w.st.switchTab 0).1 }
     command .cadLayout
+    rest
+    -- (from a corner, where no two of the edges clicked lie behind each other)
+    command .cadIso
     rest
     begin "round" "halves"
     clickSolid 60 0 5
