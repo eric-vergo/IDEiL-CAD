@@ -793,6 +793,8 @@ structure State where
   /-- The command that wants to open a form while another one has values that are not written: it
   runs when the user drops them. -/
   formNext? : Option Command := none
+  /-- The feature below which the next form of a new feature writes, by its whole name. -/
+  partAfter? : Option String := none
   /-- A feature that was written and that the picture is to show, by its whole name, as soon as the
   text of the document is read. -/
   partNew? : Option (System.FilePath × String) := none

@@ -91,6 +91,8 @@ inductive PickAction where
   | codeAction (i : Nat)
   /-- Give the loft in the active CAD view the kind named `id` (`Cad.LoftChoice.id`). -/
   | cadLoft (id : String)
+  /-- Open the form of the operation `id` of a part for a feature below the one called `after`. -/
+  | cadInsert (id after : String)
   /-- Hide or show the body `name` of the part in the active CAD view. -/
   | cadBody (name : String)
   /-- Ask for the color of these bodies. -/

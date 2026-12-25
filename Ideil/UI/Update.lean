@@ -113,6 +113,7 @@ def quickPickAccept (s : State) (q : QuickPickState) : State × Array Cmd :=
         let (s, cs) := s0.loftChoose src id
         (s.noticed s0, cs)
       | none => (s0, #[])
+    | some (.cadInsert id after) => s0.insertOperation id after  -- a step of a part
     -- the bodies of the part in a CAD view
     | some (.cadBody n) => s0.cadBodyToggle n
     | some (.cadBodyColorOf ns) => s0.cadBodyColorPick ns

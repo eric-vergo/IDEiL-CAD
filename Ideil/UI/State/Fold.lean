@@ -335,11 +335,19 @@ def setRowFacts (s : State) (path : System.FilePath) (facts : Array RowFact) : S
   { s with docs := s.docs.map put,
            other? := s.other?.map fun g => { g with docs := g.docs.map put } }
 
+/-- The row that has a block below it. -/
+def blockRow? (s : State) : Option Nat :=
+  if s.asRows then s.cur.fold.rows.findIdx? (·.blockRows > 0) else none
+
 /-- `s` with a block of `height` points below row `i` of the active tab (the place of a form), and
 none below the other rows. The row can be open or closed. With `none`, the block goes away. The
-block has whole rows, so it can be some points higher than asked. -/
+block has whole rows, so it can be some points higher than asked. The row comes on screen with a new
+block. A block that only changes its height keeps the scroll, unless all of it was on screen. -/
 def setRowBlock (s : State) (block? : Option (Nat × Nat)) : State :=
   let unit := s.rowHund
+  let seen (i : Nat) : Bool := s.cur.fold.map.bands[i]?.any fun b =>
+    s.cur.topRow ≤ b.start && b.stop ≤ s.cur.topRow + max s.editorRows 1
+  let stays := block?.any fun (i, _) => s.blockRow? == some i && !seen i
   let s := s.modifyFold fun f =>
     let rows := f.rows.mapIdx fun k r =>
       { r with blockRows := match block? with
@@ -347,11 +355,7 @@ def setRowBlock (s : State) (block? : Option (Nat × Nat)) : State :=
           | none => 0 }
     ({ f with rows } : Folding).remap
   match block? with
-  | some (i, _) => s.revealRow i
+  | some (i, _) => if stays then s else s.revealRow i
   | none => s
-
-/-- The row that has a block below it. -/
-def blockRow? (s : State) : Option Nat :=
-  if s.asRows then s.cur.fold.rows.findIdx? (·.blockRows > 0) else none
 
 end Ideil.UI.State

@@ -88,6 +88,6 @@ tag := "api-Ideil.UI.State.Fold-defs"
 
 {apiDecl Ideil.UI.State.setRowFacts}
 
-{apiDecl Ideil.UI.State.setRowBlock}
-
 {apiDecl Ideil.UI.State.blockRow?}
+
+{apiDecl Ideil.UI.State.setRowBlock}

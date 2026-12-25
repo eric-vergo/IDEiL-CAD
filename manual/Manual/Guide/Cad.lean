@@ -356,6 +356,9 @@ menu, and on keys after a click on the row or on one of its faces.
 * * Give a new name, also where the feature is used
   * {cmd}[Part: Rename Feature…]
   * {kbd}[F2]
+* * Add a feature directly below this one
+  * {cmd}[Part: Insert After This Step…]
+  * the menu of the row
 * * Move up or down in the part
   * {cmd}[Part: Move Feature Up], {cmd}[Part: Move Feature Down]
   * {kbd}[Option] and an arrow key, or drag the row
@@ -642,8 +645,12 @@ tag := "cad-order"
 
 Each feature can use the features above it, and no feature below it.
 
-*A feature in the middle.* Select a row, and then add the new feature. It goes directly below that
-row. If it changes the feature of the row, the features below then use the new one.
+*A feature in the middle.* A new feature goes to the end of the part. To put one in the middle,
+right-click a row and use {menu}[Insert After This Step…], or select the row and use
+{cmd}[Part: Insert After This Step…]. Then choose the operation from the list. The form opens below
+that row, and the feature goes directly below it. If it changes the feature of the row, the features
+below then use the new one. A feature in the middle cannot use a feature below it: the form then
+says why, and does not write.
 
 *Move a feature.* Drag a row by its header. A thick line shows where the feature lands, and the
 message line says it. {kbd}[Esc] leaves the feature where it is. {cmd}[Part: Move Feature Up] and

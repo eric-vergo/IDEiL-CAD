@@ -906,11 +906,31 @@ def copyFailures (env : Environment) : IO (Array String) := do
     let order : T (List String) := return (← rows).toList.map (·.header.name)
     clickRow "disc"
     clickRow "disc"
+    let before ← text
     command (.cadOperation "ball")
     fill "result" (.choice "new")
     ok
+    check "a new feature goes to the end, whatever row is selected"
+      ((((← text).splitOn "def ball1")[0]!.splitOn "def drill").length == 2)
+    undone "a feature at the end" before
+    clickRow "disc"
+    clickRow "disc"
+    command .cadInsertAfter
+    let q? := match (← get).st.overlay with
+      | some (.quickPick q) => some q
+      | _ => none
+    check "Insert After This Step asks for the operation"
+      (q?.any fun q => q.titleOverride? == some "Insert after disc" &&
+        q.symbols.size == Core.Cad.Ops.table.size)
+    for c in "Ball".toList do send (.key (.char c))
+    send (.key .enter)
+    rest
+    check "the form begins with the step" ((← form).spec.op == "ball" &&
+      (← form).values.text FormEdit.afterId == "disc")
+    fill "result" (.choice "new")
+    ok
     let inserted ← text
-    check "a new feature stands below the selected row"
+    check "an inserted feature stands below its step"
       (((inserted.splitOn "def ball1")[0]!.splitOn "def drill").length == 1)
     command .cadFeatureUp
     rest
@@ -967,10 +987,7 @@ def copyFailures (env : Environment) : IO (Array String) := do
     check "a row does not land above what it uses" ((← text) == joined &&
       (← rows).any fun v => v.header.name == "cylinder1" &&
         v.header.said.any (has · "would come after it"))
-    clickRow "ball1"
-    clickRow "ball1"
-    command .cadFeatureDown
-    rest
+    drag "ball1" "cylinder1"
     check "nor below what uses it" ((← text) == joined &&
       (← rows).any fun v => v.header.name == "ball1" &&
         v.header.said.any (has · "would come before"))

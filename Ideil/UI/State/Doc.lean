@@ -400,11 +400,12 @@ def EditorDoc.atTopRow (d : EditorDoc) (r : Nat) (sub : Nat := 0) : EditorDoc :=
   { d with scrollLine := l, scrollRow := k, scrollSub := sub }
 
 /-- The deepest position of the tab: the first row of its last line, or of the closed row that
-holds it. -/
+holds it. With a block below that row (the place of a form), it is the last row of the block. -/
 def EditorDoc.lastTopRow (d : EditorDoc) : Nat :=
   let n := d.buf.lineCount
   let m := d.fold.map
-  if m.isEmpty then n - min n 1 else m.lineRow (n - min n 1)
+  if m.isEmpty then n - min n 1 else
+  if d.fold.rows.back?.any (·.blockRows > 0) then m.total n - 1 else m.lineRow (n - min n 1)
 
 /-- `d` pointed again at the file `path` (shown as `displayName`). This is the one way that an open
 tab comes to name a different file. Examples are the rename in the Explorer of its file or of a

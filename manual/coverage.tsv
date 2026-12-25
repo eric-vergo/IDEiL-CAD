@@ -187,6 +187,7 @@ command	cadSmooth	cad-approximate-forms
 command	cadFeatureEdit	cad-features
 command	cadFeatureRename	cad-features
 command	cadFeatureSuppress	cad-features
+command	cadInsertAfter	cad-order
 command	cadFeatureUp	cad-order
 command	cadFeatureDown	cad-order
 command	cadFeatureDelete	cad-features

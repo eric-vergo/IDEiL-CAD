@@ -40,6 +40,10 @@ tag := "api-Ideil.UI.RunFeatureOps-defs"
 
 {apiDecl Ideil.UI.State.openOperation}
 
+{apiDecl Ideil.UI.State.insertOperation}
+
+{apiDecl Ideil.UI.State.insertAfter}
+
 {apiDecl Ideil.UI.State.sketchPlane}
 
 {apiDecl Ideil.UI.State.editFeature}
