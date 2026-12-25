@@ -708,8 +708,8 @@ Two bodies cannot overlap. If they would, the form gives the reason and writes n
 *Pattern* makes copies. The field {menu}[Copy] says of what:
 
 * A hole of the part. Select its row before you open the form, or click the row with the field
-  {menu}[Hole] active. The pattern repeats all places of the hole. If you change the hole, the copies
-  change with it.
+  {menu}[Hole] active. The pattern repeats all places of the hole. If you change the hole, the
+  copies change with it.
 * A tool, which is cut away at each place. The tool is a solid that stands alone in the file, for
   example a cylinder with the result {menu}[New part].
 * A piece, which is joined at each place.

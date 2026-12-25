@@ -837,7 +837,8 @@ private def patternFields : Array Field :=
 private def patternArgs : Array OpArg :=
   let picked := some ("by", #["pick"])
   let typed := some ("by", #["typed"])
-  #[{ param := "features", field := "holes" }, plain "tool", plain "piece", { plain "dir" with when? := picked },
+  #[{ param := "features", field := "holes" }, plain "tool", plain "piece",
+    { plain "dir" with when? := picked },
     { param := "dir", field := "dirAt", when? := typed }, plain "distance",
     { plain "axis" with when? := picked },
     { param := "axis", field := "axisAt", when? := typed, also? := some ("layout", aroundLayouts)
@@ -1342,8 +1343,8 @@ def table : Array Op := #[
       option "only" "[]"] },
   mirror,
   { id := "pattern", title := "Pattern", icon := "pattern-copies", group := .copies
-    help := "Copies in rows, round an axis or in six directions: of a hole, of a tool cut away, of a \
-      piece joined, of a part"
+    help := "Copies in rows, round an axis or in six directions: of a hole, of a tool cut away, \
+      of a piece joined, of a part"
     decl := "LeanKernel.Solid.cutAlong", others := patternWays, shape := .changes
     stem := "pattern", fields := patternFields, args := patternArgs },
   { id := "union", title := "Join", icon := "solid-union", group := .combine
