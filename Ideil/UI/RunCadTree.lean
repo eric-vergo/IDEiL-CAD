@@ -58,17 +58,37 @@ def numbers (o : Cad.Op) (c : Call) : Array String :=
     let f ← o.fields.find? (·.id == x.field)
     return s!"{f.label.toLower} {bare a.text}"
 
-/-- The size of a block between two corners that are written as numbers: `4 × 2 × 1/2`. -/
+/-- The three numbers of the argument `name` of `c`, when it is a point or a vector of numbers. -/
+def triple? (c : Call) (name : String) : Option (Array Rat) := do
+  let a ← c.args.find? (·.name == name)
+  match (((bare a.text).split Char.isWhitespace).toList.map (·.toString)).filter (· != "") with
+  | "vec" :: words =>
+    if words.length == 3 then words.toArray.mapM fun w => Form.number? (bare w) else none
+  | _ => none
+
+/-- The numbers that tell a solid of the table at a glance, the most important ones first: the sides
+of a block, the two radii of a cone, and a height along a coordinate axis. For another operation, or
+when a number is computed, it is `none`. -/
 def size? (o : Cad.Op) (c : Call) : Option String := do
-  if o.id != "block" then none
-  let corner (name : String) : Option (Array Rat) := do
+  let text (name : String) : Option String := do
     let a ← c.args.find? (·.name == name)
-    match (((bare a.text).split Char.isWhitespace).toList.map (·.toString)).filter (· != "") with
-    | "vec" :: words => if words.length == 3 then words.toArray.mapM Form.number? else none
-    | _ => none
-  let lo ← corner "lo"
-  let hi ← corner "hi"
-  return " × ".intercalate ((hi.zip lo).map fun (h, l) => Form.writeNumber (h - l)).toList
+    if a.text.isEmpty then none else some (bare a.text)
+  let height : String := Id.run do
+    let some p := triple? c "p" | return ""
+    let some q := triple? c "q" | return ""
+    match ((q.zip p).map fun (y, x) => y - x).filter (· != 0) with
+    | #[h] => return s!", height {Form.writeNumber (if h < 0 then -h else h)}"
+    | _ => return ""
+  match o.id with
+  | "block" =>
+    let lo ← triple? c "lo"
+    let hi ← triple? c "hi"
+    return " " ++ " × ".intercalate ((hi.zip lo).map fun (h, l) => Form.writeNumber (h - l)).toList
+  | "cylinder" => return s!", radius {← text "r"}{height}"
+  | "cone" => return s!" {← text "r"} → {← text "s"}{height}"
+  | "ball" => return s!", radius {← text "r"}"
+  | "ring" => return s!", radius {← text "R"}, tube {← text "r"}"
+  | _ => none
 
 /-- The operation that the row of `f` is named for: that of the call that makes the feature. For two
 solids with a sign between them of which one is a call of its own, it is the call, with the title of
@@ -88,10 +108,10 @@ def looks (f : Feature) : String × String :=
   match operation? f with
   | some (o, c, before) =>
     let what := match size? o c with
-      | some t => s!"{o.title.toLower} {t}"
-      | none => o.title.toLower
+      | some t => o.title.toLower ++ t
+      | none => ", ".intercalate (o.title.toLower :: (numbers o c).toList)
     if f.kind == .function then ("symbol-method", s!"function: {before}{o.title.toLower}") else
-    (o.icon, before ++ ", ".intercalate (what :: (numbers o c).toList))
+    (o.icon, before ++ what)
   | none =>
     match f.kind with
     | .sketch => ("symbol-ruler", "sketch")
