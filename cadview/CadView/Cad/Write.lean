@@ -406,16 +406,19 @@ inductive Gives where
   | bodies
   /-- `Res Bodies`. -/
   | bodiesResult
+  /-- `Sketch`. -/
+  | sketch
   deriving BEq, Inhabited
 
 /-- True for the type of a result, which a `do` block reads with an arrow. -/
 def Gives.lifted : Gives → Bool
   | .result | .bodiesResult => true
-  | .solid | .bodies => false
+  | .solid | .bodies | .sketch => false
 
 /-- What the constant `n` gives, when it is a feature. -/
 def gives? (env : Environment) (n : Name) : Option Gives := do
   let t := (← env.find? n).type.consumeMData
+  if t.isConstOf `Sketch then return .sketch
   let one (e : Expr) : Option Bool :=
     if e.isConstOf ``LeanKernel.Solid then some false
     else if e.isConstOf `LeanKernel.Bodies then some true else none
@@ -995,6 +998,7 @@ def checkMake (m : Make) (k : Nat) : W Unit := do
     if n.isEmpty then continue
     let n := n.toName
     let some g := gives? f.env n | throw s!"{lastPart n} is not a solid of this file"
+    if g == .sketch && !m.sign.isEmpty then throw s!"{lastPart n} is a sketch, not a solid"
     if !m.sign.isEmpty && (g == .bodies || g == .bodiesResult) then throw (severalText n)
     if let some i := f.commandOf? n then
       if i ≥ k then throw (belowText n)
@@ -1594,7 +1598,7 @@ def meansTheSame (es : Array Ed) (aim : Aim) (patience : Nat := proofPatience) :
       unless same rule x y do other c
   if let .added m make _ _ := aim then
     let m := if root.isAnonymous then m else root ++ m
-    unless ← isMake env there (← cmdOf m) m make do other m
+    unless make.decl == "Sketch.Build.sketch" || (← isMake env there (← cmdOf m) m make) do other m
     expected := expected.insert m
   for (c, _) in env.constants.map₂.toList do
     let old := if root.isAnonymous then c else c.replacePrefix root .anonymous
@@ -1606,23 +1610,26 @@ def meansTheSame (es : Array Ed) (aim : Aim) (patience : Nat := proofPatience) :
 
 /-! ### The actions -/
 
+/-- The number of the command below which a new feature is written: that of the feature `after`, or
+of the last feature when `after` is empty. -/
+def commandBefore (after : String) : W Nat := do
+  let f ← read
+  let isFeature (c : Cmd) : Bool := c.decls.any fun (n, _, _) => (gives? f.env n).isSome
+  if after.isEmpty then
+    if let some (_, i) := (f.cmds.zipIdx.filter fun (c, _) => isFeature c).back? then return i
+    -- behind the last command that does not close a section
+    let mut i := f.cmds.size
+    while i > 0 && (f.cmds[i - 1]?).any (·.stx.isOfKind ``Command.end) do i := i - 1
+    if i == 0 then throw "this file has no command to write after: open leancad's names first"
+    return i - 1
+  let some i := f.commandOf? after.toName | throw s!"{after} is not a definition of this file"
+  return i
+
 /-- A new feature. -/
 def insert (m : Make) (name after : String) (follow : Follow) : W Answer := do
   let f ← read
-  -- the command that it stands after
   let isFeature (c : Cmd) : Bool := c.decls.any fun (n, _, _) => (gives? f.env n).isSome
-  let k ← if after.isEmpty then
-      match (f.cmds.zipIdx.filter fun (c, _) => isFeature c).back? with
-      | some (_, i) => pure i
-      | none =>
-        -- behind the last command that does not close a section
-        let mut i := f.cmds.size
-        while i > 0 && (f.cmds[i - 1]?).any (·.stx.isOfKind ``Command.end) do i := i - 1
-        if i == 0 then throw "this file has no command to write after: open leancad's names first"
-        pure (i - 1)
-    else match f.commandOf? after.toName with
-      | some i => pure i
-      | none => throw s!"{after} is not a definition of this file"
+  let k ← commandBefore after
   let some c := f.cmds[k]? | throw "no command"
   checkMake m (k + 1)
   let st ← scopeAt (k + 1) f.env
@@ -1897,11 +1904,90 @@ def suppress (n : Name) (off : Bool) : W Answer := do
   return { edits := es, select := n, title := s!"{short} is switched on"
            aim? := some (.switched n .anonymous false) }
 
+/-! ### Sketches
+
+A new sketch is `def sketch1 : Sketch := open Sketch.Build in sketch (plane := .xz) do …` with the
+origin of its plane as a fixed point. What is drawn is written by the sketcher; the writer of
+features only knows the plane. -/
+
+/-- The function that makes a sketch. A `Make` that calls it has the arguments `plane`, and
+`offset` (a length) and `turn` (a number of quarter turns), which are written into the plane. -/
+def sketchDecl : Name := `Sketch.Build.sketch
+
+/-- The plane that the arguments of `m` give, as the text of one term. -/
+def planeText (st : Command.State) (m : Make) : W String := do
+  let arg (n : String) (bare : Bool := false) : W (Option String) := do
+    let some a := m.args.find? (·.param == n) | return none
+    if a.dflt then return none
+    let (s, t) ← valueOf st a
+    return some (if bare then t.trimAscii.toString else argument s t)
+  let mut t := (← arg "plane" (bare := true)).getD ".xy"
+  if let some d := ← arg "offset" then t := s!".offset {← wrap t} {d}"
+  if let some n := ← arg "turn" then t := s!".turned {← wrap t} {n}"
+  return t
+where
+  /-- The term `t` as an argument. -/
+  wrap (t : String) : W String := return argument (← termOf st "plane" t) t
+
+/-- A new sketch without anything drawn, in the plane that `m` gives. -/
+def insertSketch (m : Make) (name after : String) : W Answer := do
+  let f ← read
+  unless f.env.contains sketchDecl do
+    throw "this file does not know sketches: it needs the line import SketchView"
+  let k ← commandBefore after
+  let some c := f.cmds[k]? | throw "no command"
+  let st ← scopeAt (k + 1) f.env
+  unless meanings st `Sketch == [(`Sketch, [])] do
+    throw "the name Sketch means something else at this place of the file, so nothing is written"
+  let name ← if name.isEmpty then freshName st m.stem else do checkName st name; pure name
+  let plane ← planeText st m
+  let head := s!"def {name} : Sketch := open Sketch.Build in"
+  let call := s!"sketch (plane := {plane}) do"
+  let text := if head.length + 1 + call.length ≤ 100 then
+      s!"{head} {call}\n  let o ← point \"O\"\n  fix o 0 0"
+    else s!"{head}\n  {call}\n    let o ← point \"O\"\n    fix o 0 0"
+  let place ← endOfLine c
+  tryChanged (k + 1) text (4, 4 + name.utf8ByteSize) f.env
+  let new := ((st.scopes.head?.map (·.currNamespace)).getD .anonymous) ++ name.toName
+  let close := if place < f.src.utf8ByteSize && !blankLine f.src (place + 1) then "\n" else ""
+  return { edits := #[⟨place, place, "\n\n" ++ text ++ close⟩], select := new
+           title := s!"New sketch {name}", aim? := some (.added new m .anonymous #[]) }
+
+/-- Another plane for a sketch. -/
+def changeSketch (n : Name) (m : Make) : W Answer := do
+  let f ← read
+  let ft ← featOf n
+  let short := lastPart n
+  let isSketch (s : Syntax) : Bool := s.isOfKind ``Term.app && s[0].isIdent &&
+    meaningOf ft.cmd s[0] == some sketchDecl
+  let some call := ft.value.find? isSketch
+    | throw s!"{short} is not written with the word sketch, so its plane is left to the text"
+  let st ← scopeAt ft.at_ f.env
+  let plane ← planeText st m
+  let old? := call[1].getArgs.find? fun a =>
+    a.isOfKind ``Term.namedArgument && a[1].getId == `plane
+  let edits ← match old? with
+    | some a => do
+      let (a', b) ← rangeOf a[3]
+      noComment a' b
+      pure (if slice f.src a' b == plane then #[] else #[(⟨a', b, plane⟩ : Ed)])
+    | none => do
+      if call[1].getArgs.any fun a => !a.isOfKind ``Term.do && !a.isOfKind ``Term.paren then
+        throw s!"the plane of {short} is not written by its name, so it is left to the text"
+      let (_, b) ← rangeOf call[0]
+      pure #[(⟨b, b, s!" (plane := {plane})"⟩ : Ed)]
+  if edits.isEmpty then return { edits, select := n, title := s!"{short} is as it was" }
+  tryEdits ft edits f.env
+  return { edits, select := n, title := s!"Changed the plane of {short}"
+           aim? := some (.changed n m #[(`plane, false)] false #[]) }
+
 /-- The edits for `e`, when the rest of the file means the same after them. -/
 def answer (e : FeatureEdit) : W Answer := do
   let a ← match e with
-    | .insert m name after follow => insert m name after follow
-    | .change n m => change n.toName m
+    | .insert m name after follow =>
+      if m.decl.toName == sketchDecl then insertSketch m name after else insert m name after follow
+    | .change n m =>
+      if m.decl.toName == sketchDecl then changeSketch n.toName m else change n.toName m
     | .rename n name => rename n.toName name
     | .delete n connect => delete n.toName connect
     | .suppress n off => suppress n.toName off

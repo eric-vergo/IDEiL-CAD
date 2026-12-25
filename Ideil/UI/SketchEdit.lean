@@ -215,12 +215,13 @@ def SketchData.locked? (d : SketchData) : Option String :=
   some "This sketch is not a sketch do block of this file with one statement on each line, so it \
     can be looked at here and not changed"
 
-private def change (r : (Nat × Nat) × (Nat × Nat)) (newText : String) : UITextEdit :=
+/-- The change that writes `t` at the range `r`. -/
+def change (r : (Nat × Nat) × (Nat × Nat)) (newText : String) : UITextEdit :=
   { start := ⟨r.1.1, r.1.2⟩, stop := ⟨r.2.1, r.2.2⟩, newText }
 
 /-- New lines before the line `line`, each with the indentation `col`. Past the last line they go
 to its end. -/
-private def newLines (lines : Array String) (line col : Nat) (texts : Array String) :
+def newLines (lines : Array String) (line col : Nat) (texts : Array String) :
     Gesture :=
   if texts.isEmpty then #[] else
   let pad := String.ofList (List.replicate col ' ')
@@ -233,7 +234,7 @@ private def newLines (lines : Array String) (line col : Nat) (texts : Array Stri
     #[{ start := p, stop := p, newText := texts.foldl (fun s t => s ++ "\n" ++ pad ++ t) "" }]
 
 /-- The words of the document, which no new name may be. -/
-private def wordsOf (lines : Array String) : List String :=
+def wordsOf (lines : Array String) : List String :=
   lines.toList.flatMap codeWords
 
 /-- The variable of the entity `i`, with the change that names it when its statement is
@@ -242,6 +243,7 @@ private def nameOf (d : SketchData) (lines : Array String) (words : List String)
     Except String (String × Gesture) := do
   let some e := d.entities[i]? | throw "The sketch has no such entity"
   unless e.var.isEmpty do return (e.var, #[])
+  if e.taken then throw s!"The statement that takes {e.name.quote} from the part gives it no name"
   let nameless := s!"The {e.kind.word.toLower} {e.name.quote} has no variable in the source, so no \
     statement can name it"
   let some ((l, c), _) := e.range? | throw nameless
@@ -252,7 +254,7 @@ private def nameOf (d : SketchData) (lines : Array String) (words : List String)
   return (v, #[change ((l, at_), (l, at_ + 1)) v])
 
 /-- The variables of `is`, each different entity named once. -/
-private def namesOf (d : SketchData) (lines : Array String) (is : Array Nat) :
+def namesOf (d : SketchData) (lines : Array String) (is : Array Nat) :
     Except String (Array String × Gesture × List String) := do
   let mut words := wordsOf lines
   let mut known : Array (Nat × String) := #[]
@@ -447,13 +449,18 @@ def SketchData.dimensioned (d : SketchData) (c : Nat) (number : String) :
   unless dimensionOk number do throw "This is not a number that a sketch can take"
   return #[change r (argument number)]
 
-/-- The entities that go when `picked` do: each one that stands on a point that goes too. -/
+/-- The entities that go when `picked` do: each one that stands on a point that goes too, and all
+that one statement takes from the part. -/
 def SketchData.goes (d : SketchData) (picked : Array Nat) : Array Nat :=
+  -- one statement takes an edge of the part with its ends
+  let ranges := (picked.filterMap (d.entities[·]?)).filter (·.taken) |>.map (·.range?)
+  let picked := (Array.range d.entities.size).filter fun i =>
+    picked.contains i || (d.entities[i]!.taken && ranges.contains d.entities[i]!.range?)
   (Array.range d.entities.size).filter fun i =>
     picked.contains i || (d.entities[i]!.points.any picked.contains)
 
 /-- The whole lines of the statement `r`. Outside a statement there must be only white space. -/
-private def wholeLines (lines : Array String) (r : (Nat × Nat) × (Nat × Nat)) :
+def wholeLines (lines : Array String) (r : (Nat × Nat) × (Nat × Nat)) :
     Except String (Nat × Nat) := do
   let ((l0, c0), (l1, c1)) := r
   let before := (lines.getD l0 "").toList.take c0

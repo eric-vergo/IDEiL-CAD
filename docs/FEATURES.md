@@ -224,6 +224,12 @@ and the command row says whether the behaviour is tested.
 | `cadConstrainTouches` | Sketch: Constrain Circles Touch | none | `SketchMode: a constraint is one statement more, and Lean reads it: ` | n.a. (GUI only) | none | none |
 | `cadSketchDelete` | Sketch: Delete Selection | none | `SketchMode: a point goes with its segments` | n.a. (GUI only) | none | none |
 | `cadSketchDimension` | Sketch: Change Number | none | `SketchMode: two numbers about one segment: the view asks which` | n.a. (GUI only) | none | none |
+| `cadDrawArc3` | Sketch: Draw Arc through Three Points | none | `SketchMode: an arc from the end of the run through three points: two clicks more` | n.a. (GUI only) | `cad_sketch_cube` | none |
+| `cadDrawRectangle` | Sketch: Draw Rectangle | none | `SketchMode: a rectangle: four sides with their directions` | n.a. (GUI only) | `cad_sketch_cube` | none |
+| `cadSketchTake` | Sketch: Take Edge of the Part | none | none | n.a. (GUI only) | `cad_sketch_cube` | none |
+| `cadSketchMark` | Sketch: Mark or Unmark as Construction | none | `SketchMode: the button marks a segment as construction`; `SketchMode: and clears the mark` | n.a. (GUI only) | none | none |
+| `cadSketchPlane` | Sketch: Change Plane… | none | none | n.a. (GUI only) | `cad_sketch_cube` | none |
+| `cadSketchFinish` | Sketch: Finish Sketch | none | `SketchMode: Finish leaves the sketch and writes nothing` | n.a. (GUI only) | `cad_sketch_cube` | none |
 | `toggleSpaceMouse` | CAD: Toggle SpaceMouse | none | `SpaceMouseCamera: controller: the palette switch stops the reader and persists` | n.a. (GUI only) | `cad_controller` | none |
 | `splitEditor` | View: Split Editor Right | none | `SplitEditor: script: the split at 140 × 36 (border at col 84, tab bars on row 1)`; `PlaceholderMenuRegressions: a Lean tab with a worker: allowed` | `85_split_editor` | `split_mouse` | none |
 | `joinEditors` | View: Join Editors | none | `SplitEditor: joinEditors: the other group's tabs after the focused group's`; `SplitEditor: joinEditors without a split: message` | `85_split_editor` | none | none |

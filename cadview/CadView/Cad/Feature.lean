@@ -250,7 +250,7 @@ inductive Built where
 def bodiesName : Name := `LeanKernel.Bodies
 
 /-- The type of a sketch, whose package this one does not import. -/
-def sketchName : Name := `Sketch.Sketch
+def sketchName : Name := `Sketch
 
 /-- What a value of the type `ty` is, `none` when it holds nothing that a view shows. -/
 def kindOf? (ty : Expr) : MetaM (Option Kind) := do
@@ -710,10 +710,11 @@ structure Draft where
   item : Item
 
 /-- True when the type written in `sig` names something that a view shows. -/
-partial def namesShape (sig : Syntax) : Bool :=
+partial def namesShape (sig : Syntax)
+    (types : List String := ["Solid", "Bodies", "Loft", "Built"]) : Bool :=
   match sig with
-  | .ident _ _ n _ => ["Solid", "Bodies", "Loft", "Built"].contains n.getString!
-  | .node _ _ as => as.any namesShape
+  | .ident _ _ n _ => types.contains n.getString!
+  | .node _ _ as => as.any (namesShape · types)
   | _ => false
 
 /-- The value written in the declaration `d` (`def …`), and its place. -/
@@ -744,7 +745,8 @@ def draft? (map : FileMap) (command : Nat) (whole : Syntax) (tree : InfoTree) (c
   let info? := decl?.bind env.find?
   let kind? ← match info? with
     | some info => try featureKind? info.type catch _ => pure none
-    | none => pure (if namesShape d[2] then some .solid else none)
+    | none => pure (if namesShape d[2] then some .solid
+        else if namesShape d[2] ["Sketch"] then some .sketch else none)
   let some kind := kind? | return none
   let some r := rangeOf? whole | return none
   let doc ← match decl? with

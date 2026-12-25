@@ -1,0 +1,237 @@
+# Sketches begun by clicks in the hidden app (tests/gui/app-flows.sh flow cad-sketch-cube), the engine on: in an empty
+# part, the open sketches of the cuts of a turning cube (a line, an arc, a line) in the three base planes, the first
+# one fully defined by typed dimensions; a rectangle with two circles; then a block with a circle on its top face, which
+# goes up with the face when the block grows. The points are offsets from the origin of the sketch, in window points.
+resize 1440 900 pt
+wait 800
+menu File New Part…
+expect overlay ~ New part
+key Enter
+expect tab = Part1.lean
+expect cadlayout ~ on text=427
+expect 60000 targets ~ begin.cadBlock
+wait 800
+mouse click @ribbon.cadSketch
+expect 60000 targets ~ form.ok
+expect targets ~ plane.XY
+wait 400
+shot cad_sketch_cube_planes.png
+mouse click @plane.XY
+wait 400
+shot cad_sketch_cube_plane_picked.png
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 120000 cadrows ~ *sketch1
+expect 120000 targets ~ sketch.origin
+expect 60000 cad ~ stale=false
+wait 500
+shot cad_sketch_cube_empty.png
+mouse click @sketch.origin by -200 50
+mouse click @sketch.origin by -80 50
+mouse click @sketch.cadDrawArc3
+expect 60000 cad ~ stale=false
+mouse click @sketch.origin by 80 50
+mouse click @sketch.origin by 0 -60
+expect 60000 cad ~ stale=false
+mouse click @sketch.cadDrawRun
+mouse click @sketch.origin by 200 50
+key Esc
+expect 60000 cad ~ stale=false
+key Esc
+key Esc
+expect 60000 cadtext ~ 1 open chain
+shot cad_sketch_cube_open.png
+mouse click @sketch.on:s1
+expect targets ~ sketch.cadConstrainHorizontal
+mouse click @sketch.cadConstrainHorizontal
+expect 60000 cad ~ stale=false
+key Esc
+mouse click @sketch.on:s2
+expect targets ~ sketch.cadConstrainHorizontal
+mouse click @sketch.cadConstrainHorizontal
+expect 60000 cad ~ stale=false
+key Esc
+mouse click @sketch.at:O
+mouse click @sketch.at:p4 shift
+expect targets ~ sketch.cadConstrainCoincident
+mouse click @sketch.cadConstrainCoincident
+expect 60000 cad ~ stale=false
+key Esc
+mouse click @sketch.on:a1
+expect targets ~ sketch.cadConstrainRadius
+mouse click @sketch.cadConstrainRadius
+expect overlay ~ :
+type 10
+key Enter
+expect 60000 cad ~ stale=false
+key Esc
+mouse click @sketch.on:s1
+expect targets ~ sketch.cadConstrainDistance
+mouse click @sketch.cadConstrainDistance
+expect overlay ~ :
+type 12
+key Enter
+expect 60000 cad ~ stale=false
+key Esc
+mouse click @sketch.on:s2
+expect targets ~ sketch.cadConstrainDistance
+mouse click @sketch.cadConstrainDistance
+expect overlay ~ :
+type 12
+key Enter
+expect 60000 cad ~ stale=false
+key Esc
+mouse click @sketch.at:p2
+mouse click @sketch.at:p3 shift
+expect targets ~ sketch.cadConstrainDistance
+mouse click @sketch.cadConstrainDistance
+expect overlay ~ :
+type 16
+key Enter
+expect 60000 cad ~ stale=false
+key Esc
+mouse click @sketch.at:p3
+mouse click @sketch.on:s1 shift
+expect targets ~ sketch.cadConstrainOnLine
+mouse click @sketch.cadConstrainOnLine
+expect 60000 cad ~ stale=false
+key Esc
+expect 60000 cadtext ~ the sketch is solved
+wait 600
+shot cad_sketch_cube_defined.png
+mouse click @sketch.cadSketchFinish
+expect 60000 cadrows ~ fully defined
+mouse click @ribbon.cadSketch
+expect 60000 targets ~ form.ok
+expect targets ~ plane.XZ
+mouse click @plane.XZ
+wait 400
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 120000 cadrows ~ *sketch2
+expect 120000 targets ~ sketch.origin
+expect 60000 cad ~ stale=false
+wait 500
+mouse click @sketch.origin by -200 50
+mouse click @sketch.origin by -80 50
+mouse click @sketch.cadDrawArc3
+expect 60000 cad ~ stale=false
+mouse click @sketch.origin by 80 50
+mouse click @sketch.origin by 0 -60
+expect 60000 cad ~ stale=false
+mouse click @sketch.cadDrawRun
+mouse click @sketch.origin by 200 50
+key Esc
+expect 60000 cad ~ stale=false
+key Esc
+key Esc
+expect 60000 cadtext ~ 1 open chain
+shot cad_sketch_cube_xz.png
+mouse click @ribbon.cadSketchFinish
+mouse click @ribbon.cadSketch
+expect 60000 targets ~ form.ok
+expect targets ~ plane.YZ
+mouse click @plane.YZ
+wait 400
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 120000 cadrows ~ *sketch3
+expect 120000 targets ~ sketch.origin
+expect 60000 cad ~ stale=false
+wait 500
+mouse click @sketch.origin by -200 50
+mouse click @sketch.origin by -80 50
+mouse click @sketch.cadDrawArc3
+expect 60000 cad ~ stale=false
+mouse click @sketch.origin by 80 50
+mouse click @sketch.origin by 0 -60
+expect 60000 cad ~ stale=false
+mouse click @sketch.cadDrawRun
+mouse click @sketch.origin by 200 50
+key Esc
+expect 60000 cad ~ stale=false
+key Esc
+key Esc
+expect 60000 cadtext ~ 1 open chain
+shot cad_sketch_cube_yz.png
+mouse click @sketch.cadSketchFinish
+mouse click @ribbon.cadSketch
+expect 60000 targets ~ form.ok
+expect targets ~ plane.XY
+mouse click @plane.XY
+wait 400
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 120000 cadrows ~ *sketch4
+expect 120000 targets ~ sketch.origin
+expect 60000 cad ~ stale=false
+wait 500
+mouse click @sketch.cadDrawRectangle
+mouse click @sketch.origin by -200 120
+mouse click @sketch.origin by 200 -120
+expect 60000 cad ~ stale=false
+mouse click @sketch.cadDrawCircle
+mouse click @sketch.origin by -100 0
+mouse click @sketch.origin by -60 0
+expect 60000 cad ~ stale=false
+mouse click @sketch.origin by 100 0
+mouse click @sketch.origin by 140 0
+expect 60000 cad ~ stale=false
+key Esc
+expect cadtext !~ open chain
+wait 600
+shot cad_sketch_cube_plate.png
+mouse click @sketch.cadSketchFinish
+# a block, and a circle on its top face
+mouse click @ribbon.cadBlock
+expect 60000 targets ~ form.ok
+mouse click @form.field:name
+key C-a
+type base
+mouse click @form.ok
+expect 60000 cadrows ~ *base: block 10 × 10 × 10
+expect 240000 cadtext ~ drawn by the GPU's 3D pass
+expect 60000 cadrows ~ base: block 10 × 10 × 10 | built
+wait 800
+mouse click @ribbon.cadSketch
+expect 60000 targets ~ form.ok
+wait 400
+shot cad_sketch_cube_face_form.png
+mouse click @tile:editor2 by 0 -100
+wait 400
+shot cad_sketch_cube_face_picked.png
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 120000 cadrows ~ *sketch5
+expect 120000 targets ~ sketch.origin
+expect 60000 cad ~ stale=false
+wait 1500
+mouse click @sketch.cadDrawCircle
+mouse click @sketch.origin by 60 -60
+mouse click @sketch.origin by 100 -60
+expect 60000 cad ~ stale=false
+key Esc
+wait 1500
+shot cad_sketch_cube_on_face.png
+mouse click @sketch.cadSketchFinish
+# the block grows, and the sketch goes with its face
+mouse click @row:base 2
+expect 60000 targets ~ form.field:z
+mouse click @form.field:z
+key C-a
+type 25
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 60000 cadrows ~ base: block 10 × 10 × 25 | built
+wait 1500
+mouse click @row:sketch5 2
+expect 120000 targets ~ sketch.origin
+expect 60000 cad ~ stale=false
+wait 2500
+shot cad_sketch_cube_face_grown.png
+mouse click @ribbon.cadIso
+wait 800
+shot cad_sketch_cube_face_grown_iso.png
+key C-s
+wait 500
+quit

@@ -418,6 +418,20 @@ def table : Array Op := #[
         ++ placing
     args := #[⟨"c", "c", false, none⟩, ⟨"a", "a", false, none⟩, ⟨"R", "R", false, none⟩,
       ⟨"r", "r", false, none⟩] },
+  { id := "sketch", title := "Sketch", icon := "sketch-new", group := .sketch
+    help := "A drawing in a plane or on a flat face"
+    decl := "Sketch.Build.sketch", shape := .makes, stem := "sketch"
+    fields := #[
+      { id := "plane", label := "Plane or flat face", kind := .plane
+        note := "Click a plane or a flat face in the picture" },
+      { id := "offset", label := "Distance from it", kind := .number, default? := num "0"
+        note := "Along the normal; below 0 it goes the other way" },
+      { id := "turn", label := "Turn the axes by", default? := some (.chosen "0")
+        kind := .choice #[⟨"0", "0°", "0"⟩, ⟨"1", "90°", "1"⟩, ⟨"2", "180°", "2"⟩,
+          ⟨"3", "270°", "3"⟩] }]
+    -- (the writer makes one term of the three)
+    args := #[⟨"plane", "plane", true, none⟩, ⟨"offset", "offset", true, some "0"⟩,
+      ⟨"turn", "turn", true, some "0"⟩] },
   { id := "union", title := "Join", icon := "solid-union", group := .combine
     help := "Two features as one"
     decl := "Union.union", shape := .joins "∪", stem := "joined"

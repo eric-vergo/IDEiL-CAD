@@ -117,7 +117,15 @@ def read (fs : Features) (f : Feature) : Except String Reading := do
   let nameOf (i : Nat) : String := (fs.features[i]?.map (·.name)).getD ""
   match f.kind with
   | .function => throw "is a function with parameters"
-  | .sketch => throw "is a sketch"
+  | .sketch =>
+    let some o := Cad.Ops.find? "sketch" | throw "is a sketch"
+    let some c := f.calls.find? (·.callee == o.decl)
+      | throw "is a sketch that the word sketch does not begin"
+    let text := ((c.args.find? (·.name == "plane")).map (·.text)).getD ".xy"
+    let text := oneLine (if text.isEmpty then ".xy" else text)
+    if (Form.ofSketchPlane? text).isNone then throw "has a plane that is code of its own"
+    -- (the plane whole, which `Form.ofSketchPlane?` takes apart)
+    return { op := o, values := #[("plane", .text text)] }
   | .group => throw "holds several solids"
   | .loft => throw "is a loft"
   | .solid | .bodies => pure ()
@@ -196,6 +204,14 @@ features `fs`. `target?` is the feature that is changed, `none` for a new one. -
 def edit (fs : Features) (o : Op) (target? : Option String) (vs : Form.Values) :
     Except String FeatureEdit := do
   let named := (Form.opValues vs).filter fun (id, _) => id != afterId && id != nameId
+  -- the plane of a sketch is a term of the sketch language
+  let planes := vs.filterMap fun
+    | (_, .picks ps) => ps[0]?.filter (·.kind == .plane)
+    | _ => none
+  let named ← if o.id != "sketch" then pure named else named.mapM fun (id, v) => do
+    if id != "plane" then return (id, v)
+    let some p := planes[0]? | return (id, v)
+    return (id, Cad.Value.text (← Form.sketchPlane p))
   let make ← (termed o named).make named
   let resolve (n : String) : Except String (Option Nat) :=
     if n.isEmpty then pure none else some <$> feature? fs n
@@ -210,11 +226,16 @@ def edit (fs : Features) (o : Op) (target? : Option String) (vs : Form.Values) :
     for j? in [input?, other?] do
       if j?.any (· ≥ i) then
         throw s!"{t} can only use features that stand above it"
+    if o.id == "sketch" then
+      if let some j := planes[0]?.bind fun p => (feature? fs p.decl).toOption then
+        if j ≥ i then throw s!"{t} can only lie on a face of a part that stands above it"
     return .change (whole (some i)) make
   | none =>
     -- below the row where the form was opened, and below what the feature uses
     let after? ← resolve (vs.text afterId)
-    let at_ := [after?, input?, other?].filterMap id |>.foldl max 0
+    let onto? := if o.id != "sketch" then none else
+      planes[0]?.bind fun p => (feature? fs p.decl).toOption
+    let at_ := [after?, input?, other?, onto?].filterMap id |>.foldl max 0
     let last := at_ + 1 ≥ fs.features.size || (vs.text afterId).isEmpty
     return .insert make (vs.text nameId).trimAscii.toString (if last then "" else whole (some at_))
       .all

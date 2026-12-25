@@ -44,7 +44,7 @@ structure Button where
 
 /-- The tools of the row, in their order. -/
 def tools : Array Cad.SketchTool :=
-  #[.select, .draw .point, .draw .segment, .run, .draw .circle, .draw .arc]
+  #[.select, .run, .rectangle, .draw .circle, .arc3, .draw .arc, .draw .segment, .draw .point, .take]
 
 /-- The buttons for the sketch `d` shown in the pane `p`. -/
 def buttons (d : Cad.SketchData) (p : Cad.SketchPane) : Array Button :=
@@ -52,7 +52,11 @@ def buttons (d : Cad.SketchData) (p : Cad.SketchPane) : Array Button :=
   (tools.map fun t =>
     { command := .cadSketchTool t, on := p.tool == t, able := free || t == .select }) ++
   #[{ command := .cadSketchDimension, able := free && (d.numbered? p.picked).isSome, gap := true },
-    { command := .cadSketchDelete, able := free && !p.picked.isEmpty }] ++
+    { command := .cadSketchMark, able := free && p.picked.any fun i =>
+        (d.entities[i]?).any fun e => e.kind != .point && e.kind != .line && !e.taken },
+    { command := .cadSketchDelete, able := free && !p.picked.isEmpty },
+    { command := .cadSketchPlane, able := d.plane?.isSome || free, gap := true },
+    { command := .cadSketchFinish }] ++
   if !free then #[] else
     (d.fitting p.picked).mapIdx fun i k => { command := .cadConstrain k, gap := i == 0 }
 

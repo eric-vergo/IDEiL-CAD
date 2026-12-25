@@ -329,6 +329,12 @@ inductive Command where
   | cadSketchDelete
   /-- Sketch: Change Number. -/
   | cadSketchDimension
+  /-- Sketch: Mark or Unmark as Construction. -/
+  | cadSketchMark
+  /-- Sketch: Change Plane… -/
+  | cadSketchPlane
+  /-- Sketch: Finish Sketch. -/
+  | cadSketchFinish
   -- The split editor (`RunSplit`): split right, join, focus a group, move the active tab to the
   -- other group, open the active tab to the side.
   /-- View: Split Editor Right. -/
@@ -590,13 +596,13 @@ def all : Array Command := #[
   cadRing 0, cadRing 1, cadRing 2,
   cadSketchMode, cadSketchTool .select, cadSketchTool (.draw .point), cadSketchTool (.draw .line),
   cadSketchTool (.draw .segment), cadSketchTool .run, cadSketchTool (.draw .circle),
-  cadSketchTool (.draw .arc),
+  cadSketchTool (.draw .arc), cadSketchTool .arc3, cadSketchTool .rectangle, cadSketchTool .take,
   cadConstrain .fix, cadConstrain .coincident, cadConstrain .distance, cadConstrain .distanceTo,
   cadConstrain .radius, cadConstrain .angle, cadConstrain .parallel, cadConstrain .perpendicular,
   cadConstrain .horizontal, cadConstrain .vertical, cadConstrain .equalLength,
   cadConstrain .equalRadius, cadConstrain .onLine, cadConstrain .onCircle, cadConstrain .tangent,
   cadConstrain .touches,
-  cadSketchDelete, cadSketchDimension,
+  cadSketchDelete, cadSketchDimension, cadSketchMark, cadSketchPlane, cadSketchFinish,
   splitEditor, joinEditors, focusGroup1, focusGroup2, focusOtherGroup, moveTabToOther, openToSide,
   restoreSession,
   openUrlInWebView, closeWebView,
@@ -641,7 +647,8 @@ def isCadRing : Command → Bool
 
 /-- True if the command is one of sketch mode. -/
 def isCadSketch : Command → Bool
-  | cadSketchMode | cadSketchTool _ | cadConstrain _ | cadSketchDelete | cadSketchDimension => true
+  | cadSketchMode | cadSketchTool _ | cadConstrain _ | cadSketchDelete | cadSketchDimension
+  | cadSketchMark | cadSketchPlane | cadSketchFinish => true
   | _ => false
 
 /-- True if the command makes or changes a feature of a part. -/
@@ -831,9 +838,15 @@ def title : Command → String
   | cadSketchTool .select => "Sketch: Select"
   | cadSketchTool (.draw k) => s!"Sketch: Draw {k.word}"
   | cadSketchTool .run => "Sketch: Draw Run of Segments"
+  | cadSketchTool .arc3 => "Sketch: Draw Arc through Three Points"
+  | cadSketchTool .rectangle => "Sketch: Draw Rectangle"
+  | cadSketchTool .take => "Sketch: Take Edge of the Part"
   | cadConstrain k => s!"Sketch: Constrain {k.word}"
   | cadSketchDelete => "Sketch: Delete Selection"
   | cadSketchDimension => "Sketch: Change Number"
+  | cadSketchMark => "Sketch: Mark or Unmark as Construction"
+  | cadSketchPlane => "Sketch: Change Plane…"
+  | cadSketchFinish => "Sketch: Finish Sketch"
   | cadLayout => "View: CAD Layout"
   | cadLeanText => "CAD: Lean Text"
   | cadNewPart => "File: New Part…"
@@ -929,6 +942,9 @@ def key (c : Command) : String :=
   | cadRing i => s!"cadRing{i.val + 1}"
   | cadSketchTool .select => "cadSketchSelect"
   | cadSketchTool .run => "cadDrawRun"
+  | cadSketchTool .arc3 => "cadDrawArc3"
+  | cadSketchTool .rectangle => "cadDrawRectangle"
+  | cadSketchTool .take => "cadSketchTake"
   | cadSketchTool (.draw k) => "cadDraw" ++ (last (repr k).pretty).capitalize
   | cadLoft k => "cadLoft" ++ (last (repr k).pretty).capitalize
   | cadConstrain k => "cadConstrain" ++ (last (repr k).pretty).capitalize

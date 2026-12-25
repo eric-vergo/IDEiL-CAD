@@ -102,7 +102,10 @@ def editForm (fs : Features) (f : Feature) : Except String (Form.Spec × Form.Va
   let r ← FormEdit.read fs f
   let spec := Form.ofOp r.op previews
   return ({ spec with title := s!"{spec.title} {f.name}" },
-    r.values.map fun (id, v) => (id, Form.ofOpValue v))
+    -- (the plane of a sketch comes with the things picked that its term names)
+    if r.op.id == "sketch" then
+      ((r.values.findSome? fun | ("plane", .text t) => Form.ofSketchPlane? t | _ => none).getD #[])
+    else r.values.map fun (id, v) => (id, Form.ofOpValue v))
 
 end RunFeatureOps
 
@@ -159,11 +162,44 @@ private def onFeature (s : State) (c : Command)
 
 /-! ### Forms -/
 
+/-- True when the document `src` imports the sketcher. -/
+private def knowsSketches (s : State) (src : System.FilePath) (fs : Features) : Bool :=
+  let stop := ((fs.commands.find? (·.kind == .header)).map (·.span.stop.line)).getD 0
+  match s.allDocs.find? (fun d => d.kind == .text && d.doc.path == src) with
+  | some d => (Core.codeWords ("\n".intercalate
+      (d.buf.lines.extract 0 (stop + 1)).toList)).contains "SketchView"
+  | none => true
+
+/-- `s` with the import of the sketcher after the imports of the document `src`. The form of a sketch
+opens when the new text is read. -/
+private def importSketches (s : State) (src : System.FilePath) (fs : Features) :
+    State × Array Cmd :=
+  match fs.commands.find? (·.kind == .header) with
+  | none => s.say "This file imports nothing: a sketch needs the line import SketchView"
+  | some h =>
+    let at_ : Pos := ⟨h.span.stop.line, h.span.stop.col⟩
+    let g : Cad.Gesture := #[{ start := at_, stop := at_, newText := "\nimport SketchView" }]
+    let (s, c) := s.writeSource src g
+    let (s, c') := { s with partWait? := some (src, .cadOperation "sketch") }.say
+      "The part takes sketches now (import SketchView); its text is being read"
+    (s, c ++ c')
+
+/-- `s` with the view of `src` as the form of a new sketch needs it: an open sketch is left, and a
+view without a solid shows the base planes from a corner. -/
+private def planesInView (s : State) (src : System.FilePath) : State :=
+  let s := if (s.cadPane? src).any (·.picksSketch) then (s.sketchFinish src).1 else s
+  s.modifyCad src fun p =>
+    if p.sceneOf?.isSome || p.shownScene?.isSome then p else
+    { p with camera := { p.camera.standard .iso with target := ⟨0, 0, 0⟩, half := 40 }
+             fitted := false }
+
 /-- Opens the form of a new feature by the operation of the table called `id`. -/
 def openOperation (s : State) (id : String) : State × Array Cmd :=
   match Cad.Ops.find? id with
   | none => s.say s!"There is no operation {id}"
   | some o => s.withFeatures (.cadOperation id) fun s src fs =>
+    if id == "sketch" && !s.knowsSketches src fs then s.importSketches src fs else
+    let s := if id == "sketch" then s.planesInView src else s
     let (spec, values, taken) := newForm fs o (s.featureAimed? fs)
     s.openForm spec src none values taken
 
@@ -176,9 +212,33 @@ private def openCode (s : State) (f : Feature) (why : String) : State × Array C
     | none => t
   (if other then t.swapped else t).say why
 
-/-- Opens the form of the feature that the command is about, or its code when it has no form. -/
+/-- Opens the sketch `f` of `src` to draw in it: the picture shows it square, and has the keys. -/
+private def openSketch (s : State) (src : System.FilePath) (f : Feature) : State × Array Cmd :=
+  let s := s.cadShowPart src (some f.decl)
+  let s := if s.cadLayout.on && !s.cur.kind.isCad && s.otherCur?.any (·.kind == .cad src) then
+    s.swapped else s
+  (s.withMessage s!"{f.name}: draw in the picture; Finish Sketch goes back to the part", #[.redraw])
+
+/-- Opens the form with the plane of the sketch shown, or of the sketch that the command is about. -/
+def sketchPlane (s : State) : State × Array Cmd :=
+  s.withFeatures .cadSketchPlane fun s src fs =>
+    let shown? := do
+      let p ← s.cadPane? src
+      if !p.picksSketch then none
+      fs.features.find? fun (x : Feature) => some x.decl == p.pick
+    let f? : Option Feature := shown?.orElse fun _ => (s.featureAimed? fs).bind (fs.features[·]?)
+    match f?.filter (·.kind == .sketch) with
+    | none => s.say "Open a sketch of the part first: its plane is the one to change"
+    | some f =>
+      match editForm fs f with
+      | .ok (spec, values) => s.openForm spec src (some f.decl.toString) values
+      | .error why => s.openCode f s!"{f.name} {why}, so its code is open"
+
+/-- Opens the form of the feature that the command is about, or its code when it has no form. A
+sketch opens to draw in it. -/
 def editFeature (s : State) : State × Array Cmd :=
   s.onFeature .cadFeatureEdit fun s src fs f =>
+    if f.kind == .sketch && !f.broken then s.openSketch src f else
     match editForm fs f with
     | .ok (spec, values) => s.openForm spec src (some f.decl.toString) values
     | .error why => s.openCode f s!"{f.name} {why}, so its code is open"
@@ -291,7 +351,7 @@ def featureRowMouse (run : Command → State → State × Array Cmd) (s : State)
   let f ← fs.features.find? (·.name == row.key)
   match s.formWants? src with
   | some what =>
-    if !(what matches .feature | .body) then none
+    if !(what matches .feature | .body) && !(what == .sketch && f.kind == .sketch) then none
     return ((s.formPicked src (Form.named what f.name)).modifyForm ({ · with focused := true }),
       #[.redraw])
   | none =>
@@ -322,7 +382,10 @@ private def partShown (s : State) : State := Id.run do
   let whole := ((s.cadPane? src).bind (·.parts.upTo?)).isNone
   if (noShape? f).isSome || (whole && (shownBy fs).any fun j => (restsOn fs j).contains i) then
     return s
-  return s.cadShowPart src (some f.decl)
+  let s := s.cadShowPart src (some f.decl)
+  -- a new sketch is drawn in at once
+  if f.kind != .sketch then return s
+  return (s.sketchTool src .run).1
 
 /-- The form `f` of a new feature after a change of the text to the features `fs`: when its name is
 in use now (as after Apply), it gets a free one and goes after the selected row, and the features
@@ -404,6 +467,7 @@ def handle (c : Command) (s : State) : Option (State × Array Cmd) :=
   match c with
   | .cadOperation id => some (s.openOperation id)
   | .cadFeatureEdit => some s.editFeature
+  | .cadSketchPlane => some s.sketchPlane
   | .cadFeatureRename => some s.renameFeature
   | .cadFeatureSuppress => some s.suppressFeature
   | .cadFeatureDelete => some (s.deleteFeature false)
