@@ -42,6 +42,8 @@ tag := "api-Ideil.UI.RunFold-defs"
 
 {apiDecl Ideil.UI.State.foldMark?}
 
+{apiDecl Ideil.UI.State.headerKey}
+
 {apiDecl Ideil.UI.State.foldMouse}
 
 {apiDecl Ideil.UI.State.foldClickable}

@@ -45,6 +45,8 @@ tag := "api-Ideil.UI.RowHeaders-defs"
 
 {apiDecl Ideil.UI.State.rowCheck}
 
+{apiDecl Ideil.UI.State.fitResults}
+
 {apiDecl Ideil.UI.State.rowsShown}
 
 {apiDecl Ideil.UI.State.rowPartAt?}

@@ -157,6 +157,8 @@ tag := "api-Ideil.UI.Reduce-defs"
 
 {apiDecl Ideil.UI.State.freshAfter}
 
+{apiDecl Ideil.UI.State.undoQuiet}
+
 {apiDecl Ideil.UI.State.doUndo}
 
 {apiDecl Ideil.UI.State.doRedo}
