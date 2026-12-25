@@ -931,6 +931,9 @@ the set that has none.
 {ref "workspace-is-real-space"}[Workspace is R^3] tells you which points a solid is, and lists the
 theorems about them.
 
+{ref "gallery"}[Parts and Their Theorems] shows parts with theorems about them: their shape, how they
+fit and move, and their volume.
+
 # A STEP File
 %%%
 tag := "cad-step"

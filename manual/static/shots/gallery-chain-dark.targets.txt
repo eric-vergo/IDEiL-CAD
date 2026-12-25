@@ -1,0 +1,33 @@
+#window 1200 700
+#cell 700 1800 163 37
+#tile 82 3 81 33 625 87
+#tile 0 3 81 33 53 87
+card:title 0 0 1200 32
+card:activity 4 32 44 664
+card:editor 52 32 1144 664
+tile:editor 625 87 567 594
+tile:editor2 53 87 567 608
+split.sash 622 32 4 664
+activity:explorer 4 32 44 44
+activity:search 4 76 44 44
+activity:scm 4 120 44 44
+activity:blueprint 4 164 44 44
+activity:docs 4 208 44 44
+activity:settings 4 652 44 44
+tab:CAD:_Chain.lean 625 33 157 32
+tab.close:CAD:_Chain.lean 758 39 20 20
+tabs.split 1141 38 22 22
+tabs.more 1167 38 22 22
+tab:2:Chain.lean 53 33 148 32
+tab.close:2:Chain.lean 177 39 20 20
+tabs.split2 570 38 22 22
+tabs.more2 596 38 22 22
+crumb:0 645 65 158 22
+crumb:2:0 73 65 86 22
+title.menu 88 5 22 22
+title.back 114 5 22 22
+title.forward 138 5 22 22
+title.sidebar 1114 5 22 22
+title.panel 1140 5 22 22
+title.infoview 1166 5 22 22
+title.centre 372 5 456 22

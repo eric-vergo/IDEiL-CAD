@@ -28,7 +28,11 @@ shortTitle := "Kernel.Verify"
 tag := "api-Ideil.Kernel.Verify-types"
 %%%
 
+{apiDecl Ideil.Kernel.Verify.Watch}
+
 {apiDecl Ideil.Kernel.Verify.Census}
+
+{apiDecl Ideil.Kernel.Verify.CensusReader}
 
 # Definitions
 %%%
@@ -55,11 +59,25 @@ tag := "api-Ideil.Kernel.Verify-defs"
 
 {apiDecl Ideil.Kernel.Verify.exportNdjson}
 
+{apiDecl Ideil.Kernel.Verify.chunkBytes}
+
+{apiDecl Ideil.Kernel.Verify.overError}
+
+{apiDecl Ideil.Kernel.Verify.exportTo}
+
 {apiDecl Ideil.Kernel.Verify.Census.declarations}
 
 {apiDecl Ideil.Kernel.Verify.declKeys}
 
+{apiDecl Ideil.Kernel.Verify.CensusReader.line}
+
+{apiDecl Ideil.Kernel.Verify.CensusReader.feed}
+
+{apiDecl Ideil.Kernel.Verify.CensusReader.finish}
+
 {apiDecl Ideil.Kernel.Verify.census}
+
+{apiDecl Ideil.Kernel.Verify.censusOf}
 
 {apiDecl Ideil.Kernel.Verify.coverageProblem?}
 
@@ -103,6 +121,8 @@ tag := "api-Ideil.Kernel.Verify-defs"
 
 {apiDecl Ideil.Kernel.Verify.runChecker}
 
+{apiDecl Ideil.Kernel.Verify.tooLargeReason}
+
 {apiDecl Ideil.Kernel.Verify.checkExport}
 
 {apiDecl Ideil.Kernel.Verify.nothingToCheck}
@@ -118,6 +138,8 @@ tag := "api-Ideil.Kernel.Verify-defs"
 {apiDecl Ideil.Kernel.Verify.noAnswerWords}
 
 {apiDecl Ideil.Kernel.Verify.Unjudged.text}
+
+{apiDecl Ideil.Kernel.Verify.Stage.label}
 
 {apiDecl Ideil.Kernel.Verify.Verdict.label}
 

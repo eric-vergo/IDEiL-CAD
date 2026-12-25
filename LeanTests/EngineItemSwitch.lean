@@ -17,6 +17,9 @@ tab's state for a frame: the engine poll runs in the tick of the switch (`App.ru
    switch, not the Lean tab's `supervised idle`.
 2. **To a Lean file that has no worker yet**, while the left file's engine is busy with an op:
    `supervised ⟳` in the tick of the switch.
+3. **A long re-check**: the check item says what it waits for as the engine says it (the export,
+   then the checker with the size). The answer then takes its place, here that of a file over the
+   limit, which has no tick.
 -/
 
 namespace LeanTests.EngineItemSwitch
@@ -64,6 +67,43 @@ def switchFrom (br : Bridge) (lean other : EditorDoc) (busy := false) :
   br.sh.opBusy.set false
   return (before, sh.st.engineLabel, sh.st.doc.path)
 
+/-- A long re-check on the Lean file `path`: the check items shown while the stub engine says each
+stage, the item as the bar shows it at the last one, and the item after the answer `v`. -/
+def longCheck (path : System.FilePath) (v : Ideil.Kernel.Verify.Verdict) :
+    IO (Array String × String × String) := do
+  let stage ← IO.mkRef (none : Option Ideil.Kernel.Verify.Stage)
+  let answer ← IO.mkRef false
+  let st ← Stub.new
+  let br ← idleBridge st path
+  let eng := stubEngine st
+  br.sh.engine.set (some { eng with
+    status := return { ← eng.status with checking? := ← stage.get }
+    verify := fun _ _ _ => do
+      -- (held until the test lets it answer, 20 s at most)
+      for _ in [0:4000] do
+        if ← answer.get then break
+        IO.sleep 5
+      return some { toVerdict := v } })
+  let hooks := EngineBridge.hooks br
+  let mut sh := freshShell (State.ofDoc (tab path "-- a\n") 160 40) 0
+  let wait (sh : Shell) (p : State → Bool) : IO Shell := do
+    let mut sh := sh
+    for _ in [0:200] do
+      sh ← afterTick hooks {} { sh with lastPoll := 0 } (pollMs := 0)
+      if p sh.st then break
+      IO.sleep 10
+    return sh
+  sh ← wait sh (·.checkLabel == "check: running")
+  let mut seen := #[sh.st.checkLabel]
+  for s in [Ideil.Kernel.Verify.Stage.exporting, .checking 596000000] do
+    stage.set (some s)
+    sh ← wait sh (·.checkLabel == s.label)
+    seen := seen.push sh.st.checkLabel
+  let bar := checkShown sh.st
+  answer.set true
+  sh ← wait sh fun s => !s.checkLabel.startsWith "check: running"
+  return (seen, bar, sh.st.checkLabel)
+
 /-- The checks (see the module docstring). -/
 def run (check : Check) : IO Unit := withRtTempDir fun dir => do
   let a := dir / "A.lean"
@@ -84,5 +124,13 @@ def run (check : Check) : IO Unit := withRtTempDir fun dir => do
     the switch, not the left file's check mark"
     (b2.startsWith "supervised idle" && p2 == c && a2.startsWith "supervised ⟳")
     s!"{b2} → {a2} ({p2})"
+  -- 3. a long re-check
+  let why := Ideil.Kernel.Verify.tooLargeReason Ideil.Kernel.Verify.exportMax
+  let (seen, bar, after) ← longCheck a { outcome := .tooLarge, reason := why }
+  check "check item: a long re-check says what it waits for"
+    (seen == #["check: running", "check: running: writing the declarations for con-leche",
+        "check: running: con-leche checks 596 MB"] && bar == seen[2]!) s!"{seen} {bar}"
+  check "check item: a file over the limit says so in a sentence, with no tick"
+    (after == s!"check: too large: {why}" && !hasTick after) after
 
 end LeanTests.EngineItemSwitch

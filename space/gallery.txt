@@ -1,0 +1,1141 @@
+-- Released under Apache 2.0 license as described in the file LICENSE.
+-- Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+-- What the theorems of the page "Parts and Their Theorems" say, and a digest of each definition
+-- behind them. A definition with another digest is to be read before this file is written
+-- again.
+-- Written by `bash scripts/space.sh record`; the gate fails when it differs.
+
+-- The statements
+
+Gallery.Archimedes.can_volume :
+  ∃ (s : LeanKernel.Solid),
+    Gallery.Archimedes.can = Except.ok s ∧
+      s.no = Option.none ∧
+        MeasureTheory.MeasureSpace.volume s.regular = ENNReal.ofReal ((54 : ℝ) * Real.pi)
+
+Gallery.Archimedes.cone_volume :
+  ∃ (s : LeanKernel.Solid),
+    Gallery.Archimedes.cone = Except.ok s ∧
+      s.no = Option.none ∧
+        MeasureTheory.MeasureSpace.volume s.regular = ENNReal.ofReal ((18 : ℝ) * Real.pi)
+
+Gallery.Archimedes.sphere_volume :
+  ∃ (s : LeanKernel.Solid),
+    Gallery.Archimedes.sphere = Except.ok s ∧
+      s.no = Option.none ∧
+        MeasureTheory.MeasureSpace.volume s.regular = ENNReal.ofReal ((36 : ℝ) * Real.pi)
+
+Gallery.Balls.corner_ball :
+  ∃ (s : LeanKernel.Solid),
+    Gallery.Balls.corner = Except.ok s ∧
+      s.no = Option.none ∧
+        Nonempty (↑s.regular ≃ₜ ↑(Metric.closedBall (0 : LeanKernel.Space) (1 : ℝ))) ∧
+          Nonempty
+            (↑(frontier s.regular) ≃ₜ ↑(Metric.sphere (0 : LeanKernel.Space) (1 : ℝ)))
+
+Gallery.Balls.crate_ball :
+  ∃ (s : LeanKernel.Solid),
+    Gallery.Balls.crate = Except.ok s ∧
+      s.no = Option.none ∧
+        Nonempty (↑s.regular ≃ₜ ↑(Metric.closedBall (0 : LeanKernel.Space) (1 : ℝ))) ∧
+          Nonempty
+            (↑(frontier s.regular) ≃ₜ ↑(Metric.sphere (0 : LeanKernel.Space) (1 : ℝ)))
+
+Gallery.Balls.lens_ball :
+  ∃ (s : LeanKernel.Solid),
+    Gallery.Balls.lens = Except.ok s ∧
+      s.no = Option.none ∧
+        Nonempty (↑s.regular ≃ₜ ↑(Metric.closedBall (0 : LeanKernel.Space) (1 : ℝ))) ∧
+          Nonempty
+            (↑(frontier s.regular) ≃ₜ ↑(Metric.sphere (0 : LeanKernel.Space) (1 : ℝ)))
+
+Gallery.Balls.pin_ball :
+  ∃ (s : LeanKernel.Solid),
+    Gallery.Balls.pin = Except.ok s ∧
+      s.no = Option.none ∧
+        Nonempty (↑s.regular ≃ₜ ↑(Metric.closedBall (0 : LeanKernel.Space) (1 : ℝ))) ∧
+          Nonempty
+            (↑(frontier s.regular) ≃ₜ ↑(Metric.sphere (0 : LeanKernel.Space) (1 : ℝ)))
+
+Gallery.Balls.point_ball :
+  ∃ (s : LeanKernel.Solid),
+    Gallery.Balls.point = Except.ok s ∧
+      s.no = Option.none ∧
+        Nonempty (↑s.regular ≃ₜ ↑(Metric.closedBall (0 : LeanKernel.Space) (1 : ℝ))) ∧
+          Nonempty
+            (↑(frontier s.regular) ≃ₜ ↑(Metric.sphere (0 : LeanKernel.Space) (1 : ℝ)))
+
+Gallery.Balls.wedge_ball :
+  ∃ (s : LeanKernel.Solid),
+    Gallery.Balls.wedge = Except.ok s ∧
+      s.no = Option.none ∧
+        Nonempty (↑s.regular ≃ₜ ↑(Metric.closedBall (0 : LeanKernel.Space) (1 : ℝ))) ∧
+          Nonempty
+            (↑(frontier s.regular) ≃ₜ ↑(Metric.sphere (0 : LeanKernel.Space) (1 : ℝ)))
+
+Gallery.ChainLinks.links_hold :
+  ∃ (s : LeanKernel.Solid) (t : LeanKernel.Solid),
+    Gallery.ChainLinks.link = Except.ok s ∧
+      Gallery.ChainLinks.nextLink = Except.ok t ∧
+        s.no = Option.none ∧
+          t.no = Option.none ∧
+            Disjoint (interior s.regular) (interior t.regular) ∧
+              ∀ (g : ↑unitInterval → LeanKernel.Space ≃ᵃⁱ[ℝ] LeanKernel.Space),
+                (Continuous fun (q : ↑unitInterval × LeanKernel.Space) => (g q.1) q.2) →
+                  (∀ (x : LeanKernel.Space), (g (0 : ↑unitInterval)) x = x) →
+                    (∀ (τ : ↑unitInterval),
+                        Disjoint (interior s.regular) (interior (⇑(g τ) '' t.regular))) →
+                      ∀ (τ : ↑unitInterval),
+                        ¬LeanKernel.Assembly.Separated s.regular (⇑(g τ) '' t.regular)
+
+Gallery.CrossedRods.shared_volume :
+  ∃ (s : LeanKernel.Solid),
+    Gallery.CrossedRods.shared = Except.ok s ∧
+      s.no = Option.none ∧
+        MeasureTheory.MeasureSpace.volume s.regular = ENNReal.ofReal (144 : ℝ)
+
+Gallery.General.archimedes :
+  ∀ (c p q : LeanKernel.P3) (r : LeanKernel.Surd),
+    LeanKernel.V3.Fit c →
+      LeanKernel.V3.Fit p →
+        LeanKernel.V3.Fit q →
+          r.Fit →
+            (0 : ℝ) < r.val →
+              LeanKernel.V3.toSpace c =
+                  midpoint ℝ (LeanKernel.V3.toSpace p) (LeanKernel.V3.toSpace q) →
+                Dist.dist (LeanKernel.V3.toSpace p) (LeanKernel.V3.toSpace q) =
+                    (2 : ℝ) * r.val →
+                  have cone :=
+                    (LeanKernel.Solid.frustum p q r (0 : LeanKernel.Surd)).regular;
+                  have ball := (LeanKernel.Solid.ball c r).regular;
+                  have cylinder := (LeanKernel.Solid.cylinder p q r).regular;
+                  have one := ENNReal.ofReal ((2 / 3 : ℝ) * Real.pi * r.val ^ (3 : ℕ));
+                  cone ⊆ cylinder ∧
+                    ball ⊆ cylinder ∧
+                      MeasureTheory.MeasureSpace.volume cone = one ∧
+                        MeasureTheory.MeasureSpace.volume ball = (2 : ENNReal) * one ∧
+                          MeasureTheory.MeasureSpace.volume cylinder = (3 : ENNReal) * one
+
+Gallery.General.ball :
+  ∀ {part : LeanKernel.Res LeanKernel.Solid},
+    Option.any LeanKernel.Solid.isConvex (Except.toOption part) = Bool.true →
+      ∃ (s : LeanKernel.Solid),
+        part = Except.ok s ∧
+          s.no = Option.none ∧
+            Nonempty (↑s.regular ≃ₜ ↑(Metric.closedBall (0 : LeanKernel.Space) (1 : ℝ))) ∧
+              Nonempty
+                (↑(frontier s.regular) ≃ₜ ↑(Metric.sphere (0 : LeanKernel.Space) (1 : ℝ)))
+
+Gallery.General.barInWindow :
+  ∀ (a b l h W T w : LeanKernel.Surd),
+    a.Fit →
+      b.Fit →
+        l.Fit →
+          h.Fit →
+            W.Fit →
+              T.Fit →
+                w.Fit →
+                  (0 : ℝ) < a.val →
+                    (0 : ℝ) < b.val →
+                      l.val < h.val →
+                        l.val ≤ T.val →
+                          (0 : ℝ) ≤ h.val →
+                            (0 : ℝ) < T.val →
+                              (0 : ℝ) < w.val →
+                                w.val < W.val →
+                                  have bar :=
+                                    (LeanKernel.Solid.block (LeanKernel.vec (-a) (-b) l)
+                                        (LeanKernel.vec a b h)).regular;
+                                  have window :=
+                                    (LeanKernel.Assembly.windowPlate W T w).regular;
+                                  (Disjoint bar window ↔ a.val < w.val ∧ b.val < w.val) ∧
+                                    ((∀ (θ : ℝ),
+                                        Disjoint
+                                          (LeanKernel.Assembly.turn (0 : LeanKernel.Space)
+                                              (LeanKernel.V3.toSpace
+                                                (LeanKernel.vec (0 : LeanKernel.Surd)
+                                                  (0 : LeanKernel.Surd)
+                                                  (1 : LeanKernel.Surd)))
+                                              θ ''
+                                            bar)
+                                          window) ↔
+                                      a.val ^ (2 : ℕ) + b.val ^ (2 : ℕ) < w.val ^ (2 : ℕ))
+
+Gallery.General.chainLink :
+  ∀ (R r : LeanKernel.Surd),
+    R.Fit →
+      r.Fit →
+        (0 : ℝ) < r.val →
+          (2 : ℝ) * r.val ≤ R.val →
+            have first :=
+              (LeanKernel.Solid.ring
+                  (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                    (0 : LeanKernel.Surd))
+                  (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                    (1 : LeanKernel.Surd))
+                  R r).regular;
+            have second :=
+              (LeanKernel.Solid.ring
+                  (LeanKernel.vec R (0 : LeanKernel.Surd) (0 : LeanKernel.Surd))
+                  (LeanKernel.vec (0 : LeanKernel.Surd) (1 : LeanKernel.Surd)
+                    (0 : LeanKernel.Surd))
+                  R r).regular;
+            Disjoint (interior first) (interior second) ∧
+              ∀ (g : ↑unitInterval → LeanKernel.Space ≃ᵃⁱ[ℝ] LeanKernel.Space),
+                (Continuous fun (q : ↑unitInterval × LeanKernel.Space) => (g q.1) q.2) →
+                  (∀ (x : LeanKernel.Space), (g (0 : ↑unitInterval)) x = x) →
+                    (∀ (t : ↑unitInterval),
+                        Disjoint (interior first) (interior (⇑(g t) '' second))) →
+                      ∀ (t : ↑unitInterval),
+                        ¬LeanKernel.Assembly.Separated first (⇑(g t) '' second)
+
+Gallery.General.convexOutline :
+  ∀ {l : List LeanKernel.Solid.P2},
+    LeanKernel.Solid.convexMissesAxis l = Bool.true →
+      ∃ (s : LeanKernel.Solid),
+        Except.ok (LeanKernel.Solid.revolve l) = Except.ok s ∧
+          s.no = Option.none ∧
+            Nonempty (↑s.regular ≃ₜ ↑(Metric.closedBall (0 : ℂ) (1 : ℝ)) × Circle) ∧
+              Nonempty (↑(frontier s.regular) ≃ₜ Circle × Circle)
+
+Gallery.General.crossedCylinders :
+  ∀ (c p q p' q' : LeanKernel.P3) (r : LeanKernel.Surd),
+    LeanKernel.V3.Fit c →
+      LeanKernel.V3.Fit p →
+        LeanKernel.V3.Fit q →
+          LeanKernel.V3.Fit p' →
+            LeanKernel.V3.Fit q' →
+              r.Fit →
+                (0 : ℝ) < r.val →
+                  LeanKernel.V3.toSpace c ∈
+                      segment ℝ (LeanKernel.V3.toSpace p) (LeanKernel.V3.toSpace q) →
+                    LeanKernel.V3.toSpace c ∈
+                        segment ℝ (LeanKernel.V3.toSpace p') (LeanKernel.V3.toSpace q') →
+                      Inner.inner ℝ (LeanKernel.V3.toSpace q - LeanKernel.V3.toSpace p)
+                            (LeanKernel.V3.toSpace q' - LeanKernel.V3.toSpace p') =
+                          (0 : ℝ) →
+                        (∀ e ∈ [p, q, p', q'],
+                            r.val ≤
+                              Dist.dist (LeanKernel.V3.toSpace e)
+                                (LeanKernel.V3.toSpace c)) →
+                          MeasureTheory.MeasureSpace.volume
+                              (LeanKernel.Solid.cylinder p q r ∩
+                                  LeanKernel.Solid.cylinder p' q' r).regular =
+                            ENNReal.ofReal ((16 / 3 : ℝ) * r.val ^ (3 : ℕ))
+
+Gallery.General.fitWithinTolerance :
+  ∀ (s₀ s₁ b₀ b₁ g L W T : ℝ),
+    (0 : ℝ) < s₀ →
+      s₀ ≤ s₁ →
+        (0 : ℝ) < b₀ →
+          b₀ ≤ b₁ →
+            (0 : ℝ) ≤ g →
+              (0 : ℝ) < L →
+                (0 : ℝ) < T →
+                  b₁ / (2 : ℝ) < W →
+                    (s₁ + (2 : ℝ) * g ≤ b₀ ↔
+                      ∀ s ∈ Set.Icc s₀ s₁,
+                        ∀ b ∈ Set.Icc b₀ b₁,
+                          ∀ (z : ℝ),
+                            Disjoint (interior (LeanKernel.Assembly.shaft s L z))
+                                (interior (LeanKernel.Assembly.holed W T b)) ∧
+                              ∀ x ∈ LeanKernel.Assembly.shaft s L z,
+                                ∀ y ∈ LeanKernel.Assembly.holed W T b, g ≤ Dist.dist x y)
+
+Gallery.General.hookedRings :
+  ∀ (c a c' a' : LeanKernel.P3) (R r R' r' : LeanKernel.Surd),
+    LeanKernel.V3.Fit c →
+      LeanKernel.V3.Fit a →
+        LeanKernel.V3.Fit c' →
+          LeanKernel.V3.Fit a' →
+            R.Fit →
+              r.Fit →
+                R'.Fit →
+                  r'.Fit →
+                    LeanKernel.V3.toSpace a ≠ (0 : LeanKernel.Space) →
+                      LeanKernel.V3.toSpace a' ≠ (0 : LeanKernel.Space) →
+                        (0 : ℝ) < R.val →
+                          (0 : ℝ) < r.val →
+                            (0 : ℝ) < R'.val →
+                              (0 : ℝ) < r'.val →
+                                LeanKernel.Assembly.Hooked (LeanKernel.V3.toSpace c)
+                                    (LeanKernel.V3.toSpace a) R.val
+                                    (LeanKernel.V3.toSpace c') (LeanKernel.V3.toSpace a')
+                                    R'.val →
+                                  have first := (LeanKernel.Solid.ring c a R r).regular;
+                                  have second :=
+                                    (LeanKernel.Solid.ring c' a' R' r').regular;
+                                  ∀
+                                    (f :
+                                      ↑unitInterval →
+                                        LeanKernel.Space → LeanKernel.Space),
+                                    (Continuous
+                                        fun (q : ↑unitInterval × LeanKernel.Space) =>
+                                        f q.1 q.2) →
+                                      (∀ (x : LeanKernel.Space),
+                                          f (0 : ↑unitInterval) x = x) →
+                                        (∀ (t : ↑unitInterval),
+                                            Disjoint first (f t '' second)) →
+                                          ∀ (t : ↑unitInterval),
+                                            ¬LeanKernel.Assembly.Separated first
+                                                (f t '' second)
+
+Gallery.General.napkinRing :
+  ∀ (c p q : LeanKernel.P3) (R r : LeanKernel.Surd),
+    LeanKernel.V3.Fit c →
+      LeanKernel.V3.Fit p →
+        LeanKernel.V3.Fit q →
+          R.Fit →
+            r.Fit →
+              (0 : ℝ) < r.val →
+                r.val < R.val →
+                  LeanKernel.V3.toSpace c ∈
+                      segment ℝ (LeanKernel.V3.toSpace p) (LeanKernel.V3.toSpace q) →
+                    R.val ≤
+                        Dist.dist (LeanKernel.V3.toSpace p) (LeanKernel.V3.toSpace c) →
+                      R.val ≤
+                          Dist.dist (LeanKernel.V3.toSpace q) (LeanKernel.V3.toSpace c) →
+                        have s :=
+                          (LeanKernel.Solid.ball c R \
+                              LeanKernel.Solid.cylinder p q r).regular;
+                        have h :=
+                          LeanKernel.heightAlong
+                            (LeanKernel.V3.toSpace q - LeanKernel.V3.toSpace p) s;
+                        h = (2 : ℝ) * √(R.val ^ (2 : ℕ) - r.val ^ (2 : ℕ)) ∧
+                          MeasureTheory.MeasureSpace.volume s =
+                            ENNReal.ofReal (Real.pi / (6 : ℝ) * h ^ (3 : ℕ))
+
+Gallery.General.pappus :
+  ∀ (start : LeanKernel.Solid.P2) (legs : List LeanKernel.Solid.Leg)
+    (s : LeanKernel.Solid),
+    start.1.Fit →
+      start.2.Fit →
+        (∀ l ∈ legs, LeanKernel.Spec.legFit l) →
+          (∀ l ∈ legs, LeanKernel.Spec.IsArc l) →
+            LeanKernel.Solid.revolvePath start legs = Except.ok s →
+              have P :=
+                LeanKernel.Spec.region start (legs ++ [LeanKernel.Solid.Leg.to start]);
+              s.regular = LeanKernel.Solid.axial ⁻¹' P ∧
+                (0 : ENNReal) < MeasureTheory.MeasureSpace.volume P ∧
+                  MeasureTheory.MeasureSpace.volume P < ⊤ ∧
+                    (0 : ℝ) < (LeanKernel.centroid P).1 ∧
+                      MeasureTheory.MeasureSpace.volume s.regular =
+                        MeasureTheory.MeasureSpace.volume P *
+                          ENNReal.ofReal ((2 : ℝ) * Real.pi * (LeanKernel.centroid P).1)
+
+Gallery.General.revolvedCircle :
+  ∀ (a c : LeanKernel.Solid.P2) (ccw : Bool) (s : LeanKernel.Solid),
+    a.1.Fit →
+      a.2.Fit →
+        c.1.Fit →
+          c.2.Fit →
+            LeanKernel.Solid.revolvePath a [LeanKernel.Solid.Leg.arc c ccw a] =
+                Except.ok s →
+              (0 : ℝ) < LeanKernel.Spec.radius c a ∧
+                LeanKernel.Spec.radius c a ≤ c.1.val ∧
+                  s.regular =
+                      Shapes.revolved
+                        (Shapes.disc (LeanKernel.Spec.pt2 c)
+                          (LeanKernel.Spec.radius c a)) ∧
+                    (Nonempty
+                          (↑s.regular ≃ₜ ↑(Metric.closedBall (0 : ℂ) (1 : ℝ)) × Circle) ↔
+                        LeanKernel.Spec.radius c a < c.1.val) ∧
+                      (Nonempty (↑(frontier s.regular) ≃ₜ Circle × Circle) ↔
+                        LeanKernel.Spec.radius c a < c.1.val)
+
+Gallery.General.revolvedCircleVolume :
+  ∀ {a c : LeanKernel.Solid.P2} {ccw : Bool} {s : LeanKernel.Solid},
+    a.1.Fit →
+      a.2.Fit →
+        c.1.Fit →
+          c.2.Fit →
+            LeanKernel.Solid.revolvePath a [LeanKernel.Solid.Leg.arc c ccw a] =
+                Except.ok s →
+              MeasureTheory.MeasureSpace.volume s.regular =
+                ENNReal.ofReal
+                  (Real.pi * LeanKernel.Spec.radius c a ^ (2 : ℕ) *
+                    ((2 : ℝ) * Real.pi * c.1.val))
+
+Gallery.General.ringIsNoBall :
+  ∀ {ring body : LeanKernel.Res LeanKernel.Solid},
+    Option.any LeanKernel.Solid.isTorus (Except.toOption ring) = Bool.true →
+      Option.any LeanKernel.Solid.isConvex (Except.toOption body) = Bool.true →
+        ∃ (s : LeanKernel.Solid) (t : LeanKernel.Solid),
+          ring = Except.ok s ∧
+            body = Except.ok t ∧
+              s.no = Option.none ∧
+                t.no = Option.none ∧
+                  IsEmpty (↑s.regular ≃ₜ ↑t.regular) ∧
+                    IsEmpty (↑(frontier s.regular) ≃ₜ ↑(frontier t.regular))
+
+Gallery.General.roundPegStraight :
+  ∀ (r L W T b : LeanKernel.Surd),
+    r.Fit →
+      L.Fit →
+        W.Fit →
+          T.Fit →
+            b.Fit →
+              (0 : ℝ) < r.val →
+                (0 : ℝ) < L.val →
+                  (0 : ℝ) < T.val →
+                    (0 : ℝ) < b.val →
+                      b.val < W.val →
+                        have peg :=
+                          (LeanKernel.Solid.cylinder
+                              (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                                (0 : LeanKernel.Surd))
+                              (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                                L)
+                              r).regular;
+                        have plate := (LeanKernel.Assembly.windowPlate W T b).regular;
+                        have hole :=
+                          (LeanKernel.Solid.block
+                              (LeanKernel.vec (-b) (-b) (-1 : LeanKernel.Surd))
+                              (LeanKernel.vec b b (T + (1 : LeanKernel.Surd)))).regular;
+                        (∃ (g : LeanKernel.Space ≃ᵃⁱ[ℝ] LeanKernel.Space),
+                            LeanKernel.Assembly.SlidesThrough g T.val peg plate hole) ↔
+                          r.val ≤ b.val ∨
+                            (2 : ℝ) * r.val + L.val ≤ (2 : ℝ) * √(2 : ℝ) * b.val
+
+Gallery.General.roundTorus :
+  ∀ {part : LeanKernel.Res LeanKernel.Solid},
+    Option.any LeanKernel.Solid.isTorus (Except.toOption part) = Bool.true →
+      ∃ (s : LeanKernel.Solid),
+        part = Except.ok s ∧
+          s.no = Option.none ∧
+            ∃ (c : LeanKernel.Space) (a : LeanKernel.Space) (R : ℝ) (r : ℝ),
+              a ≠ (0 : LeanKernel.Space) ∧
+                (0 : ℝ) < r ∧ r < R ∧ s.regular = LeanKernel.solidTorus c a R r
+
+Gallery.General.splitChain :
+  ∀ (s : LeanKernel.Solid) (b : LeanKernel.Bodies),
+    LeanKernel.Bodies.From s b →
+      ⋃ x ∈ b.list, x.solid.regular = s.regular ∧
+        List.Pairwise
+            (fun (x y : LeanKernel.Body) =>
+              Disjoint (interior x.solid.regular) (interior y.solid.regular))
+            b.list ∧
+          (List.map
+                (fun (x : LeanKernel.Body) =>
+                  MeasureTheory.MeasureSpace.volume x.solid.regular)
+                b.list).sum =
+            MeasureTheory.MeasureSpace.volume s.regular
+
+Gallery.General.squarePegStraight :
+  ∀ (a L W T r : LeanKernel.Surd),
+    a.Fit →
+      L.Fit →
+        W.Fit →
+          T.Fit →
+            r.Fit →
+              (0 : ℝ) < a.val →
+                (0 : ℝ) < L.val →
+                  (0 : ℝ) < T.val →
+                    (0 : ℝ) < r.val →
+                      r.val < W.val →
+                        have peg :=
+                          (LeanKernel.Solid.block
+                              (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                                (0 : LeanKernel.Surd))
+                              (LeanKernel.vec a a L)).regular;
+                        have plate := (LeanKernel.Assembly.boredPlate W T r).regular;
+                        have hole :=
+                          (LeanKernel.Solid.cylinder
+                              (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                                (-1 : LeanKernel.Surd))
+                              (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                                (T + (1 : LeanKernel.Surd)))
+                              r).regular;
+                        (∃ (g : LeanKernel.Space ≃ᵃⁱ[ℝ] LeanKernel.Space),
+                            LeanKernel.Assembly.SlidesThrough g T.val peg plate hole) ↔
+                          a.val ^ (2 : ℕ) ≤ (2 : ℝ) * r.val ^ (2 : ℕ) ∨
+                            a.val ^ (2 : ℕ) + L.val ^ (2 : ℕ) ≤
+                              ((2 : ℝ) * r.val) ^ (2 : ℕ)
+
+Gallery.General.torus :
+  ∀ {part : LeanKernel.Res LeanKernel.Solid},
+    Option.any LeanKernel.Solid.isTorus (Except.toOption part) = Bool.true →
+      ∃ (s : LeanKernel.Solid),
+        part = Except.ok s ∧
+          s.no = Option.none ∧
+            Nonempty (↑s.regular ≃ₜ ↑(Metric.closedBall (0 : ℂ) (1 : ℝ)) × Circle) ∧
+              Nonempty (↑(frontier s.regular) ≃ₜ Circle × Circle)
+
+Gallery.Hollow.casket_spheres :
+  ∃ (s : LeanKernel.Solid),
+    Gallery.Hollow.casket = Except.ok s ∧
+      s.no = Option.none ∧
+        Nonempty
+            (↑(frontier s.regular) ≃ₜ
+              ↑(Metric.sphere (0 : LeanKernel.Space) (1 : ℝ)) ⊕
+                ↑(Metric.sphere (0 : LeanKernel.Space) (1 : ℝ))) ∧
+          ¬IsPreconnected (frontier s.regular)
+
+Gallery.Hollow.float_spheres :
+  ∃ (s : LeanKernel.Solid),
+    Gallery.Hollow.float = Except.ok s ∧
+      s.no = Option.none ∧
+        Nonempty
+            (↑(frontier s.regular) ≃ₜ
+              ↑(Metric.sphere (0 : LeanKernel.Space) (1 : ℝ)) ⊕
+                ↑(Metric.sphere (0 : LeanKernel.Space) (1 : ℝ))) ∧
+          ¬IsPreconnected (frontier s.regular)
+
+Gallery.NapkinRings.large_volume :
+  ∃ (s : LeanKernel.Solid),
+    Gallery.NapkinRings.large = Except.ok s ∧
+      s.no = Option.none ∧
+        LeanKernel.heightAlong
+              (LeanKernel.V3.toSpace
+                  (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                    (5 : LeanKernel.Surd)) -
+                LeanKernel.V3.toSpace
+                  (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                    (-5 : LeanKernel.Surd)))
+              s.regular =
+            (8 : ℝ) ∧
+          MeasureTheory.MeasureSpace.volume s.regular =
+            ENNReal.ofReal ((256 / 3 : ℝ) * Real.pi)
+
+Gallery.NapkinRings.small_volume :
+  ∃ (s : LeanKernel.Solid),
+    Gallery.NapkinRings.small = Except.ok s ∧
+      s.no = Option.none ∧
+        LeanKernel.heightAlong
+              (LeanKernel.V3.toSpace
+                  (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                    (13 / 3 : LeanKernel.Surd)) -
+                LeanKernel.V3.toSpace
+                  (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                    (-13 / 3 : LeanKernel.Surd)))
+              s.regular =
+            (8 : ℝ) ∧
+          MeasureTheory.MeasureSpace.volume s.regular =
+            ENNReal.ofReal ((256 / 3 : ℝ) * Real.pi)
+
+Gallery.ORing.oring_torus :
+  ∃ (s : LeanKernel.Solid),
+    Gallery.ORing.oring = Except.ok s ∧
+      s.no = Option.none ∧
+        Nonempty (↑s.regular ≃ₜ ↑(Metric.closedBall (0 : ℂ) (1 : ℝ)) × Circle) ∧
+          Nonempty (↑(frontier s.regular) ≃ₜ Circle × Circle)
+
+Gallery.ORing.oring_volume :
+  ∃ (s : LeanKernel.Solid),
+    Gallery.ORing.oring = Except.ok s ∧
+      s.no = Option.none ∧
+        MeasureTheory.MeasureSpace.volume s.regular =
+          ENNReal.ofReal ((6 : ℝ) * Real.pi ^ (2 : ℕ))
+
+Gallery.OwnCut.core_divides :
+  Gallery.OwnCut.core.Divides Gallery.OwnCut.stock
+
+Gallery.Pegs.peg_fits :
+  ∃ (s : LeanKernel.Solid) (t : LeanKernel.Solid),
+    Gallery.Pegs.peg = Except.ok s ∧
+      Gallery.Pegs.bored = Except.ok t ∧
+        s.no = Option.none ∧
+          t.no = Option.none ∧
+            (∃ (g : LeanKernel.Space ≃ᵃⁱ[ℝ] LeanKernel.Space),
+                LeanKernel.Assembly.StandsThrough g (20 : ℝ) (2 : ℝ) s.regular t.regular
+                  Gallery.Pegs.drill.regular) ∧
+              ∃ (g : LeanKernel.Space ≃ᵃⁱ[ℝ] LeanKernel.Space),
+                LeanKernel.Assembly.SlidesThrough g (2 : ℝ) s.regular t.regular
+                  Gallery.Pegs.drill.regular
+
+Gallery.Pegs.peg_too_large :
+  ∃ (s : LeanKernel.Solid) (t : LeanKernel.Solid),
+    Gallery.Pegs.bigPeg = Except.ok s ∧
+      Gallery.Pegs.bored = Except.ok t ∧
+        s.no = Option.none ∧
+          t.no = Option.none ∧
+            (¬∃ (g : LeanKernel.Space ≃ᵃⁱ[ℝ] LeanKernel.Space),
+                  LeanKernel.Assembly.StandsThrough g (20 : ℝ) (2 : ℝ) s.regular t.regular
+                    Gallery.Pegs.drill.regular) ∧
+              ¬∃ (g : LeanKernel.Space ≃ᵃⁱ[ℝ] LeanKernel.Space),
+                  LeanKernel.Assembly.SlidesThrough g (2 : ℝ) s.regular t.regular
+                    Gallery.Pegs.drill.regular
+
+Gallery.Pegs.rod_fits :
+  ∃ (s : LeanKernel.Solid) (t : LeanKernel.Solid),
+    Gallery.Pegs.rod = Except.ok s ∧
+      Gallery.Pegs.window = Except.ok t ∧
+        s.no = Option.none ∧
+          t.no = Option.none ∧
+            (∃ (g : LeanKernel.Space ≃ᵃⁱ[ℝ] LeanKernel.Space),
+                LeanKernel.Assembly.StandsThrough g (20 : ℝ) (2 : ℝ) s.regular t.regular
+                  Gallery.Pegs.punch.regular) ∧
+              ∃ (g : LeanKernel.Space ≃ᵃⁱ[ℝ] LeanKernel.Space),
+                LeanKernel.Assembly.SlidesThrough g (2 : ℝ) s.regular t.regular
+                  Gallery.Pegs.punch.regular
+
+Gallery.Pegs.rod_too_large :
+  ∃ (s : LeanKernel.Solid) (t : LeanKernel.Solid),
+    Gallery.Pegs.bigRod = Except.ok s ∧
+      Gallery.Pegs.window = Except.ok t ∧
+        s.no = Option.none ∧
+          t.no = Option.none ∧
+            (¬∃ (g : LeanKernel.Space ≃ᵃⁱ[ℝ] LeanKernel.Space),
+                  LeanKernel.Assembly.StandsThrough g (20 : ℝ) (2 : ℝ) s.regular t.regular
+                    Gallery.Pegs.punch.regular) ∧
+              ¬∃ (g : LeanKernel.Space ≃ᵃⁱ[ℝ] LeanKernel.Space),
+                  LeanKernel.Assembly.SlidesThrough g (2 : ℝ) s.regular t.regular
+                    Gallery.Pegs.punch.regular
+
+Gallery.Pegs.short_peg_passes :
+  ∃ (s : LeanKernel.Solid) (t : LeanKernel.Solid),
+    Gallery.Pegs.shortPeg = Except.ok s ∧
+      Gallery.Pegs.bored = Except.ok t ∧
+        s.no = Option.none ∧
+          t.no = Option.none ∧
+            (¬∃ (g : LeanKernel.Space ≃ᵃⁱ[ℝ] LeanKernel.Space),
+                  LeanKernel.Assembly.StandsThrough g (6 : ℝ) (2 : ℝ) s.regular t.regular
+                    Gallery.Pegs.drill.regular) ∧
+              ∃ (g : LeanKernel.Space ≃ᵃⁱ[ℝ] LeanKernel.Space),
+                LeanKernel.Assembly.SlidesThrough g (2 : ℝ) s.regular t.regular
+                  Gallery.Pegs.drill.regular
+
+Gallery.Revolved.bushing_volume :
+  ∃ (s : LeanKernel.Solid),
+    Gallery.Revolved.bushing = Except.ok s ∧
+      s.no = Option.none ∧
+        MeasureTheory.MeasureSpace.volume s.regular =
+            ENNReal.ofReal ((92 / 3 : ℝ) * Real.pi + (3 : ℝ) * Real.pi ^ (2 : ℕ)) ∧
+          have P :=
+            LeanKernel.Spec.region ((3 : LeanKernel.Surd), (-1 : LeanKernel.Surd))
+              [LeanKernel.Solid.Leg.to ((5 : LeanKernel.Surd), (-1 : LeanKernel.Surd)),
+                LeanKernel.Solid.Leg.to ((5 : LeanKernel.Surd), (1 : LeanKernel.Surd)),
+                LeanKernel.Solid.Leg.to ((3 : LeanKernel.Surd), (1 : LeanKernel.Surd)),
+                LeanKernel.Solid.Leg.arc ((3 : LeanKernel.Surd), (0 : LeanKernel.Surd))
+                  Bool.true ((3 : LeanKernel.Surd), (-1 : LeanKernel.Surd)),
+                LeanKernel.Solid.Leg.to ((3 : LeanKernel.Surd), (-1 : LeanKernel.Surd))];
+          (0 : ENNReal) < MeasureTheory.MeasureSpace.volume P ∧
+            MeasureTheory.MeasureSpace.volume P < ⊤ ∧
+              (0 : ℝ) < (LeanKernel.centroid P).1 ∧
+                MeasureTheory.MeasureSpace.volume s.regular =
+                  MeasureTheory.MeasureSpace.volume P *
+                    ENNReal.ofReal ((2 : ℝ) * Real.pi * (LeanKernel.centroid P).1)
+
+Gallery.Revolved.halfDisc_volume :
+  ∃ (s : LeanKernel.Solid),
+    Gallery.Revolved.halfDisc = Except.ok s ∧
+      s.no = Option.none ∧
+        MeasureTheory.MeasureSpace.volume s.regular =
+            ENNReal.ofReal ((32 / 3 : ℝ) * Real.pi) ∧
+          have P :=
+            LeanKernel.Spec.region ((0 : LeanKernel.Surd), (-2 : LeanKernel.Surd))
+              [LeanKernel.Solid.Leg.arc ((0 : LeanKernel.Surd), (0 : LeanKernel.Surd))
+                  Bool.true ((0 : LeanKernel.Surd), (2 : LeanKernel.Surd)),
+                LeanKernel.Solid.Leg.to ((0 : LeanKernel.Surd), (-2 : LeanKernel.Surd)),
+                LeanKernel.Solid.Leg.to ((0 : LeanKernel.Surd), (-2 : LeanKernel.Surd))];
+          (0 : ENNReal) < MeasureTheory.MeasureSpace.volume P ∧
+            MeasureTheory.MeasureSpace.volume P < ⊤ ∧
+              (0 : ℝ) < (LeanKernel.centroid P).1 ∧
+                MeasureTheory.MeasureSpace.volume s.regular =
+                  MeasureTheory.MeasureSpace.volume P *
+                    ENNReal.ofReal ((2 : ℝ) * Real.pi * (LeanKernel.centroid P).1)
+
+Gallery.Rings.drawn_torus :
+  ∃ (s : LeanKernel.Solid),
+    Gallery.Rings.drawn = Except.ok s ∧
+      s.no = Option.none ∧
+        Nonempty (↑s.regular ≃ₜ ↑(Metric.closedBall (0 : ℂ) (1 : ℝ)) × Circle) ∧
+          Nonempty (↑(frontier s.regular) ≃ₜ Circle × Circle)
+
+Gallery.Rings.horn_not_torus :
+  ∃ (s : LeanKernel.Solid),
+    Gallery.Rings.horn = Except.ok s ∧
+      s.no = Option.none ∧
+        IsEmpty (↑s.regular ≃ₜ ↑(Metric.closedBall (0 : ℂ) (1 : ℝ)) × Circle) ∧
+          IsEmpty (↑(frontier s.regular) ≃ₜ Circle × Circle)
+
+Gallery.Rings.oring_not_crate :
+  ∃ (s : LeanKernel.Solid) (t : LeanKernel.Solid),
+    Gallery.Rings.oring = Except.ok s ∧
+      Gallery.Rings.crate = Except.ok t ∧
+        s.no = Option.none ∧
+          t.no = Option.none ∧
+            IsEmpty (↑s.regular ≃ₜ ↑t.regular) ∧
+              IsEmpty (↑(frontier s.regular) ≃ₜ ↑(frontier t.regular))
+
+Gallery.Rings.tilted_torus :
+  ∃ (s : LeanKernel.Solid),
+    Gallery.Rings.tilted = Except.ok s ∧
+      s.no = Option.none ∧
+        Nonempty (↑s.regular ≃ₜ ↑(Metric.closedBall (0 : ℂ) (1 : ℝ)) × Circle) ∧
+          Nonempty (↑(frontier s.regular) ≃ₜ Circle × Circle)
+
+Gallery.Rings.washer_torus :
+  ∃ (s : LeanKernel.Solid),
+    Gallery.Rings.washer = Except.ok s ∧
+      s.no = Option.none ∧
+        Nonempty (↑s.regular ≃ₜ ↑(Metric.closedBall (0 : ℂ) (1 : ℝ)) × Circle) ∧
+          Nonempty (↑(frontier s.regular) ≃ₜ Circle × Circle)
+
+Gallery.Shaft.shaft_not_more :
+  ¬∀ d ∈ Set.Icc 9.986 9.995,
+      ∀ D ∈ Set.Icc (10 : ℝ) 10.015,
+        ∀ (z : ℝ),
+          Disjoint (interior (LeanKernel.Assembly.shaft d (30 : ℝ) z))
+              (interior (LeanKernel.Assembly.holed (20 : ℝ) (12 : ℝ) D)) ∧
+            ∀ x ∈ LeanKernel.Assembly.shaft d (30 : ℝ) z,
+              ∀ y ∈ LeanKernel.Assembly.holed (20 : ℝ) (12 : ℝ) D, 3e-3 ≤ Dist.dist x y
+
+Gallery.Shaft.shaft_runs :
+  ∀ d ∈ Set.Icc 9.986 9.995,
+    ∀ D ∈ Set.Icc (10 : ℝ) 10.015,
+      ∀ (z : ℝ),
+        Disjoint (interior (LeanKernel.Assembly.shaft d (30 : ℝ) z))
+            (interior (LeanKernel.Assembly.holed (20 : ℝ) (12 : ℝ) D)) ∧
+          ∀ x ∈ LeanKernel.Assembly.shaft d (30 : ℝ) z,
+            ∀ y ∈ LeanKernel.Assembly.holed (20 : ℝ) (12 : ℝ) D, 25e-4 ≤ Dist.dist x y
+
+Gallery.Shaft.solids_run :
+  ∀ (d D z : LeanKernel.Surd),
+    d.Fit →
+      D.Fit →
+        z.Fit →
+          d.val ∈ Set.Icc 9.986 9.995 →
+            D.val ∈ Set.Icc (10 : ℝ) 10.015 →
+              Disjoint (interior (Gallery.Shaft.shaftOf d z).regular)
+                  (interior (Gallery.Shaft.plateOf D).regular) ∧
+                ∀ x ∈ (Gallery.Shaft.shaftOf d z).regular,
+                  ∀ y ∈ (Gallery.Shaft.plateOf D).regular, 25e-4 ≤ Dist.dist x y
+
+Gallery.SketchedRing.oring_torus :
+  ∃ (s : LeanKernel.Solid),
+    Gallery.SketchedRing.oring = Except.ok s ∧
+      s.no = Option.none ∧
+        Nonempty (↑s.regular ≃ₜ ↑(Metric.closedBall (0 : ℂ) (1 : ℝ)) × Circle) ∧
+          Nonempty (↑(frontier s.regular) ≃ₜ Circle × Circle)
+
+Gallery.TurningBar.bar_sticks :
+  ∃ (s : LeanKernel.Solid) (t : LeanKernel.Solid),
+    Gallery.TurningBar.bar = Except.ok s ∧
+      Gallery.TurningBar.narrow = Except.ok t ∧
+        s.no = Option.none ∧
+          t.no = Option.none ∧
+            Disjoint s.regular t.regular ∧
+              ∃ (θ : ℝ),
+                ¬Disjoint
+                    (LeanKernel.Assembly.turn (0 : LeanKernel.Space)
+                        (LeanKernel.V3.toSpace
+                          (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                            (1 : LeanKernel.Surd)))
+                        θ ''
+                      s.regular)
+                    t.regular
+
+Gallery.TurningBar.bar_turns :
+  ∃ (s : LeanKernel.Solid) (t : LeanKernel.Solid),
+    Gallery.TurningBar.bar = Except.ok s ∧
+      Gallery.TurningBar.wide = Except.ok t ∧
+        s.no = Option.none ∧
+          t.no = Option.none ∧
+            ∀ (θ : ℝ),
+              Disjoint
+                (LeanKernel.Assembly.turn (0 : LeanKernel.Space)
+                    (LeanKernel.V3.toSpace
+                      (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                        (1 : LeanKernel.Surd)))
+                    θ ''
+                  s.regular)
+                t.regular
+
+Gallery.TurningCube.bottom_bodies :
+  ∃ (b : LeanKernel.Bodies),
+    Examples.Features.TurningCube.bottom = Except.ok b ∧
+      b.list.length = (27 : ℕ) ∧
+        (∀ y ∈ b.list,
+            y.solid.no = Option.none ∧
+              (interior y.solid.regular).Nonempty ∧
+                (0 : ENNReal) < MeasureTheory.MeasureSpace.volume y.solid.regular ∧
+                  MeasureTheory.MeasureSpace.volume y.solid.regular < ⊤) ∧
+          ⋃ y ∈ b.list, y.solid.regular =
+              {x : LeanKernel.Space |
+                ∀ (i : Fin (3 : ℕ)), |x.ofLp i| ≤ (27 : (fun (x : Fin (3 : ℕ)) => ℝ) i)} ∧
+            List.Pairwise
+                (fun (y z : LeanKernel.Body) =>
+                  Disjoint (interior y.solid.regular) (interior z.solid.regular))
+                b.list ∧
+              (List.map
+                    (fun (y : LeanKernel.Body) =>
+                      MeasureTheory.MeasureSpace.volume y.solid.regular)
+                    b.list).sum =
+                ENNReal.ofReal ((54 : ℝ) ^ (3 : ℕ))
+
+-- The definitions behind them
+
+Examples.Features.TurningCube.back 8185974717843492383
+Examples.Features.TurningCube.bottom 5057620188174846011
+Examples.Features.TurningCube.cube 11924755763598656443
+Examples.Features.TurningCube.front 11348631542028905002
+Examples.Features.TurningCube.inner 6097708881776964344
+Examples.Features.TurningCube.left 60863845766935709
+Examples.Features.TurningCube.profile 10012852882601085342
+Examples.Features.TurningCube.right 4749839694875224611
+Examples.Features.TurningCube.side 14310986770332900788
+Examples.Features.TurningCube.top 6992022617705284233
+Gallery.Archimedes.can 17657501446341267911
+Gallery.Archimedes.cone 2531143021796322523
+Gallery.Archimedes.sphere 12691573660483265953
+Gallery.Balls.corner 17462108093467511652
+Gallery.Balls.crate 1609160003209295510
+Gallery.Balls.lens 3517963729235780417
+Gallery.Balls.pin 12117616593765220794
+Gallery.Balls.point 75605446698982996
+Gallery.Balls.wedge 7933692622925749121
+Gallery.ChainLinks.link 4709000360241929343
+Gallery.ChainLinks.nextLink 10785366685582524538
+Gallery.CrossedRods.shared 1435245587217860871
+Gallery.Hollow.casket 11321108954115435420
+Gallery.Hollow.float 8350108128538017647
+Gallery.Hollow.shell 14606824117013067760
+Gallery.NapkinRings.large 12714613132352315447
+Gallery.NapkinRings.small 14220814865577185763
+Gallery.ORing.oring 17938243771236524169
+Gallery.OwnCut.core 7058972812609729542
+Gallery.OwnCut.lid 16500124591377350138
+Gallery.OwnCut.stock 9650674533677066227
+Gallery.Pegs.bigPeg 2494268329793819353
+Gallery.Pegs.bigRod 6212608426086854797
+Gallery.Pegs.bored 315162641658988030
+Gallery.Pegs.drill 17981518408546159758
+Gallery.Pegs.peg 10349160823095489218
+Gallery.Pegs.punch 15233228233278587464
+Gallery.Pegs.rod 13814888680409626837
+Gallery.Pegs.shortPeg 7249890340778328761
+Gallery.Pegs.window 12489722695077146615
+Gallery.Revolved.bushing 14357075011958374582
+Gallery.Revolved.halfDisc 15914872174279270655
+Gallery.Rings.crate 8141991178167596004
+Gallery.Rings.drawn 14122959191829093300
+Gallery.Rings.horn 904999209893136392
+Gallery.Rings.oring 15158255277130139565
+Gallery.Rings.tilted 9421795318212551440
+Gallery.Rings.washer 12906642345423463389
+Gallery.Shaft.plateOf 5194506807560424981
+Gallery.Shaft.shaftOf 8989186428614940413
+Gallery.SketchedRing.oring 526087020940843070
+Gallery.SketchedRing.plan 8330748975640888476
+Gallery.TurningBar.bar 5674692441459629076
+Gallery.TurningBar.narrow 9315009941331086747
+Gallery.TurningBar.wide 3803791010740445585
+LeanKernel.Along 12164989713219948811
+LeanKernel.Along.mk 5837194855154083869
+LeanKernel.Angle 12164989713219948811
+LeanKernel.Angle.mk 3170936592291308607
+LeanKernel.Arc 12164989713219948811
+LeanKernel.Arc.mk 17570044918013565168
+LeanKernel.Arith 16092711009781318072
+LeanKernel.Arith.mk 7525543269655003987
+LeanKernel.Assembly.Hooked 5020892222970518263
+LeanKernel.Assembly.Separated 10530661453142322943
+LeanKernel.Assembly.SlidesThrough 4592292935068901753
+LeanKernel.Assembly.StandsThrough 8280290687008944867
+LeanKernel.Assembly.StandsThrough.mk 13289363895555978288
+LeanKernel.Assembly.boredPlate 9521239418878212963
+LeanKernel.Assembly.holed 11267804160250894529
+LeanKernel.Assembly.shaft 1955041073930801797
+LeanKernel.Assembly.turn 4128018450326928008
+LeanKernel.Assembly.windowPlate 178468964830888252
+LeanKernel.Bodies 12164989713219948811
+LeanKernel.Bodies.Divide 16991809660414169843
+LeanKernel.Bodies.Divide.mk 12429734461114568593
+LeanKernel.Bodies.From 7255026394777605849
+LeanKernel.Bodies.From.feature 12324239553357344609
+LeanKernel.Bodies.From.one 13050520952508740187
+LeanKernel.Bodies.From.split 9229219385888765566
+LeanKernel.Bodies.From.splitAs 4798479695393013089
+LeanKernel.Bodies.list (leancad's kernel)
+LeanKernel.Bodies.mk 10188914506055171854
+LeanKernel.Bodies.split (leancad's kernel)
+LeanKernel.Bodies.splitAs (leancad's kernel)
+LeanKernel.Body 12164989713219948811
+LeanKernel.Body.mk 4145969234689086000
+LeanKernel.Body.of (leancad's kernel)
+LeanKernel.Body.solid (leancad's kernel)
+LeanKernel.Box 12164989713219948811
+LeanKernel.Box.hi (leancad's kernel)
+LeanKernel.Box.lo (leancad's kernel)
+LeanKernel.Box.meet (leancad's kernel)
+LeanKernel.Box.mk 5944704940388447651
+LeanKernel.Brep 12164989713219948811
+LeanKernel.Brep.make (leancad's kernel)
+LeanKernel.Brep.measure (leancad's kernel)
+LeanKernel.Brep.mk 3160644942429456745
+LeanKernel.Carried 12164989713219948811
+LeanKernel.Carried.mk 9225319661109654643
+LeanKernel.Conic 12164989713219948811
+LeanKernel.Conic.mk 18133509269575042258
+LeanKernel.Curve 12164989713219948811
+LeanKernel.Curve.At 12164989713219948811
+LeanKernel.Curve.At.on 5599875871386014193
+LeanKernel.Curve.At.t 18197773185092237396
+LeanKernel.Curve.At.turn 17339489880828515114
+LeanKernel.Curve.beside 11807209038186955281
+LeanKernel.Curve.bow 14316846084464506978
+LeanKernel.Curve.circle 1498585430576006383
+LeanKernel.Curve.crossed 8624919956076037960
+LeanKernel.Curve.cube 11807209038186955281
+LeanKernel.Curve.ellipse 7740421476862562882
+LeanKernel.Curve.line 16858446204510485234
+LeanKernel.Curve.traced 6784230446770799678
+LeanKernel.Curve.tubed 16540688115231927277
+LeanKernel.Cutter 12164989713219948811
+LeanKernel.Cutter.Tame 5852288842017888379
+LeanKernel.Cutter.mk 18376228042222857621
+LeanKernel.Cutter.plane (leancad's kernel)
+LeanKernel.Cutter.revolved (leancad's kernel)
+LeanKernel.Cutter.solidFor (leancad's kernel)
+LeanKernel.Edge 12164989713219948811
+LeanKernel.Edge.mk 13138722615104717156
+LeanKernel.Exactness 12164989713219948811
+LeanKernel.Exactness.approximate 8498778793117133523
+LeanKernel.Exactness.exact 8498778793117133523
+LeanKernel.Exactness.rounded 8498778793117133523
+LeanKernel.FaceFrame.xz (leancad's kernel)
+LeanKernel.Flat 12164989713219948811
+LeanKernel.Flat.Fit 2909064885585557245
+LeanKernel.Flat.mk 13819600603028881501
+LeanKernel.Flat.terms (leancad's kernel)
+LeanKernel.Flat.val 6438336726104183624
+LeanKernel.Mono 12164989713219948811
+LeanKernel.Mono.mk 15495229040688639513
+LeanKernel.Note 12164989713219948811
+LeanKernel.Note.mk 4448533641377341423
+LeanKernel.P3 (leancad's kernel)
+LeanKernel.Refusal 12164989713219948811
+LeanKernel.Refusal.Kind 12164989713219948811
+LeanKernel.Refusal.Kind.contradicted 16782113749427234120
+LeanKernel.Refusal.Kind.digits 16782113749427234120
+LeanKernel.Refusal.Kind.invalid 16782113749427234120
+LeanKernel.Refusal.Kind.noRoot 16782113749427234120
+LeanKernel.Refusal.Kind.tooClose 16782113749427234120
+LeanKernel.Refusal.Kind.unclassified 16782113749427234120
+LeanKernel.Refusal.Kind.unclosed 16782113749427234120
+LeanKernel.Refusal.Kind.undecided 16782113749427234120
+LeanKernel.Refusal.Kind.unsupported 16782113749427234120
+LeanKernel.Refusal.Operand 12164989713219948811
+LeanKernel.Refusal.Operand.measure 1834694348073384277
+LeanKernel.Refusal.Operand.number 832129769544951916
+LeanKernel.Refusal.Operand.point 13011928778603626138
+LeanKernel.Refusal.Operand.surf 4375015952097779256
+LeanKernel.Refusal.mk 5224319707715701054
+LeanKernel.Report 12164989713219948811
+LeanKernel.Report.mk 9280391587233763082
+LeanKernel.Res (leancad's kernel)
+LeanKernel.Res.Divides 10457530078599726488
+LeanKernel.Solid 12164989713219948811
+LeanKernel.Solid.Leg 12164989713219948811
+LeanKernel.Solid.Leg.arc 6257335372861770307
+LeanKernel.Solid.Leg.bend 4081869150921585930
+LeanKernel.Solid.Leg.casesOn (leancad's kernel)
+LeanKernel.Solid.Leg.ctorIdx (leancad's kernel)
+LeanKernel.Solid.Leg.rec 15395668069720186885
+LeanKernel.Solid.Leg.stop (leancad's kernel)
+LeanKernel.Solid.Leg.to 14133637728968009237
+LeanKernel.Solid.P2 (leancad's kernel)
+LeanKernel.Solid.Tame 6535117216449251639
+LeanKernel.Solid.axial 5059960583125042823
+LeanKernel.Solid.ball (leancad's kernel)
+LeanKernel.Solid.bare (leancad's kernel)
+LeanKernel.Solid.below (leancad's kernel)
+LeanKernel.Solid.block (leancad's kernel)
+LeanKernel.Solid.boundedBy (leancad's kernel)
+LeanKernel.Solid.brecOn (leancad's kernel)
+LeanKernel.Solid.casesOn (leancad's kernel)
+LeanKernel.Solid.ccw (leancad's kernel)
+LeanKernel.Solid.convexMissesAxis 13174899040596421507
+LeanKernel.Solid.convexParts (leancad's kernel)
+LeanKernel.Solid.ctorIdx (leancad's kernel)
+LeanKernel.Solid.cylinder (leancad's kernel)
+LeanKernel.Solid.diff 13720151043942402585
+LeanKernel.Solid.extrude (leancad's kernel)
+LeanKernel.Solid.frustum (leancad's kernel)
+LeanKernel.Solid.hull (leancad's kernel)
+LeanKernel.Solid.instInter (leancad's kernel)
+LeanKernel.Solid.instSDiff (leancad's kernel)
+LeanKernel.Solid.inter 13720151043942402585
+LeanKernel.Solid.isConvex 3744500659595965919
+LeanKernel.Solid.isTorus 11968642342994447738
+LeanKernel.Solid.meetSides? 8326440604253155288
+LeanKernel.Solid.no (leancad's kernel)
+LeanKernel.Solid.note 14910765727942590396
+LeanKernel.Solid.placed (leancad's kernel)
+LeanKernel.Solid.points 1162706548675343051
+LeanKernel.Solid.prim 1380104542660361746
+LeanKernel.Solid.quarters 4146700278518665341
+LeanKernel.Solid.rec 5077435747910069408
+LeanKernel.Solid.refused 16244966873802795059
+LeanKernel.Solid.regular 14101781209641954345
+LeanKernel.Solid.revolve (leancad's kernel)
+LeanKernel.Solid.revolvePath (leancad's kernel)
+LeanKernel.Solid.ring (leancad's kernel)
+LeanKernel.Solid.sharedBox? 11071296427099953544
+LeanKernel.Solid.split (leancad's kernel)
+LeanKernel.Solid.surfsOf (leancad's kernel)
+LeanKernel.Solid.tidied (leancad's kernel)
+LeanKernel.Solid.union 13720151043942402585
+LeanKernel.Space 15663942618641747056
+LeanKernel.Spec.IsArc 871645963083506544
+LeanKernel.Spec.legFit 15141562757983699232
+LeanKernel.Spec.legPoints 11031390828818022531
+LeanKernel.Spec.pieces 14532044018142140265
+LeanKernel.Spec.pt2 13868971915090212086
+LeanKernel.Spec.radius 1670030047036324815
+LeanKernel.Spec.region 16812058115207802641
+LeanKernel.Spec.rot 5782206922524339284
+LeanKernel.Surd 12164989713219948811
+LeanKernel.Surd.Fit 12128861887469789382
+LeanKernel.Surd.before (leancad's kernel)
+LeanKernel.Surd.below (leancad's kernel)
+LeanKernel.Surd.brecOn (leancad's kernel)
+LeanKernel.Surd.casesOn (leancad's kernel)
+LeanKernel.Surd.ext 832961950335591011
+LeanKernel.Surd.fits (leancad's kernel)
+LeanKernel.Surd.flat 15212613497495526834
+LeanKernel.Surd.instAdd (leancad's kernel)
+LeanKernel.Surd.instDecidableEq (leancad's kernel)
+LeanKernel.Surd.instDiv (leancad's kernel)
+LeanKernel.Surd.instMul (leancad's kernel)
+LeanKernel.Surd.instNeg (leancad's kernel)
+LeanKernel.Surd.instOfNat (leancad's kernel)
+LeanKernel.Surd.lt (leancad's kernel)
+LeanKernel.Surd.ofRat (leancad's kernel)
+LeanKernel.Surd.roots 16361935272832704897
+LeanKernel.Surd.val 8364042643110119371
+LeanKernel.Surf 12164989713219948811
+LeanKernel.Surf.Tame 8865966809901243464
+LeanKernel.Surf.Tame.mk 2171559908130306440
+LeanKernel.Surf.bead 18186624274383080643
+LeanKernel.Surf.beadSide (leancad's kernel)
+LeanKernel.Surf.beaded (leancad's kernel)
+LeanKernel.Surf.cone 7052161930837392033
+LeanKernel.Surf.ctorIdx (leancad's kernel)
+LeanKernel.Surf.cyl 7052161930837392033
+LeanKernel.Surf.eave 8210616177442622481
+LeanKernel.Surf.eaveSide (leancad's kernel)
+LeanKernel.Surf.eaved (leancad's kernel)
+LeanKernel.Surf.egg 8210616177442622481
+LeanKernel.Surf.fits (leancad's kernel)
+LeanKernel.Surf.flat (leancad's kernel)
+LeanKernel.Surf.horn 8210616177442622481
+LeanKernel.Surf.husk 13253183114202903447
+LeanKernel.Surf.huskSide (leancad's kernel)
+LeanKernel.Surf.husked (leancad's kernel)
+LeanKernel.Surf.isRound 6210202655936684067
+LeanKernel.Surf.lathe 12661775507419563360
+LeanKernel.Surf.lathed (leancad's kernel)
+LeanKernel.Surf.plane 13084434503753864177
+LeanKernel.Surf.plate 4857028903769388490
+LeanKernel.Surf.plateSide (leancad's kernel)
+LeanKernel.Surf.plated (leancad's kernel)
+LeanKernel.Surf.points 9312292769519664181
+LeanKernel.Surf.poly (leancad's kernel)
+LeanKernel.Surf.proper (leancad's kernel)
+LeanKernel.Surf.quad 3765981181231095420
+LeanKernel.Surf.rec 14300995972551861283
+LeanKernel.Surf.saddle 8210616177442622481
+LeanKernel.Surf.side (leancad's kernel)
+LeanKernel.Surf.sideAt 3387121263694732978
+LeanKernel.Surf.sphere 13084434503753864177
+LeanKernel.Surf.spun 8474281500329346264
+LeanKernel.Surf.spunSide (leancad's kernel)
+LeanKernel.Surf.torus 13908573711975536381
+LeanKernel.Surf.trough 12714574058108653832
+LeanKernel.Surf.tube 12714574058108653832
+LeanKernel.Surf.turning (leancad's kernel)
+LeanKernel.Surf.twice (leancad's kernel)
+LeanKernel.Surf.wall 4857028903769388490
+LeanKernel.Swing 12164989713219948811
+LeanKernel.Swing.mk 15352458799052679208
+LeanKernel.Tubed 12164989713219948811
+LeanKernel.Tubed.mk 6527881758039985462
+LeanKernel.Use 12164989713219948811
+LeanKernel.Use.mk 12223136454949433974
+LeanKernel.V3 16092711009781318072
+LeanKernel.V3.Fit 18260405060099095690
+LeanKernel.V3.dot (leancad's kernel)
+LeanKernel.V3.fits (leancad's kernel)
+LeanKernel.V3.instSub (leancad's kernel)
+LeanKernel.V3.isZero (leancad's kernel)
+LeanKernel.V3.mk 16410438203405297655
+LeanKernel.V3.of (leancad's kernel)
+LeanKernel.V3.toSpace 3619854650211746596
+LeanKernel.V3.x (leancad's kernel)
+LeanKernel.V3.y (leancad's kernel)
+LeanKernel.V3.z (leancad's kernel)
+LeanKernel.Val 12164989713219948811
+LeanKernel.Val.mk 7360826215273528762
+LeanKernel.Weight 12164989713219948811
+LeanKernel.Weight.cos 7925789888058177634
+LeanKernel.Weight.one 7925789888058177634
+LeanKernel.Weight.over 8106972725692649478
+LeanKernel.Weight.square 7925789888058177634
+LeanKernel.centroid 1978317199940826800
+LeanKernel.coords 13680390085637979537
+LeanKernel.feature (leancad's kernel)
+LeanKernel.featureName (leancad's kernel)
+LeanKernel.heightAlong 9126842945700710178
+LeanKernel.instArithReal_proofs 3703898208250377352
+LeanKernel.instNamedBodies (leancad's kernel)
+LeanKernel.instNamedSolid (leancad's kernel)
+LeanKernel.solidTorus 8939510257179713831
+LeanKernel.termsVal 9985071913953226107
+LeanKernel.vec (leancad's kernel)
+Shapes.axial 15370738032171057354
+Shapes.disc 780394933123393109
+Shapes.revolved 8888656579248696379
+Sketch 12164989713219948811
+Sketch.Axis 12164989713219948811
+Sketch.Axis.line 17932307315851975389
+Sketch.Axis.x 13946670881082679084
+Sketch.Axis.y 13946670881082679084
+Sketch.Build (the library of sketches)
+Sketch.Build.circle (the library of sketches)
+Sketch.Build.fix (the library of sketches)
+Sketch.Build.line (the library of sketches)
+Sketch.Build.point (the library of sketches)
+Sketch.Build.radius (the library of sketches)
+Sketch.Build.sketch (the library of sketches)
+Sketch.Choice 12164989713219948811
+Sketch.Choice.ahead 17439502191761189485
+Sketch.Choice.behind 17439502191761189485
+Sketch.Choice.east 9569187582271952870
+Sketch.Choice.left 17439502191761189485
+Sketch.Choice.north 9569187582271952870
+Sketch.Choice.right 17439502191761189485
+Sketch.Choice.south 9569187582271952870
+Sketch.Choice.west 9569187582271952870
+Sketch.Constraint 12164989713219948811
+Sketch.Constraint.angle 14267771625678379998
+Sketch.Constraint.coincident 9446239271702515682
+Sketch.Constraint.distance 16200945081797675948
+Sketch.Constraint.equal 9446239271702515682
+Sketch.Constraint.fixed 3039331947502029262
+Sketch.Constraint.horizontal 10978886357549372470
+Sketch.Constraint.onObject 9446239271702515682
+Sketch.Constraint.parallel 9446239271702515682
+Sketch.Constraint.perpendicular 9446239271702515682
+Sketch.Constraint.radius 2174881439093459036
+Sketch.Constraint.tangent 1788961335628902064
+Sketch.Constraint.vertical 10978886357549372470
+Sketch.Entity 12164989713219948811
+Sketch.Entity.arc 8701234970644042228
+Sketch.Entity.circle 16918184185890556579
+Sketch.Entity.line 8644942237030466902
+Sketch.Entity.point 15065025791077579091
+Sketch.Entity.segment 8644942237030466902
+Sketch.Pt 12164989713219948811
+Sketch.Pt.mk 8126117292526852796
+Sketch.Round 12164989713219948811
+Sketch.Round.mk 423884841610925939
+Sketch.Straight 12164989713219948811
+Sketch.Straight.mk 7663136628343009371
+Sketch.Sweep 12164989713219948811
+Sketch.Sweep.full 2830311062174080678
+Sketch.Sweep.none 16722641488333231595
+Sketch.Sweep.part 7663802047098729785
+Sketch.mk 9704890211881835342
+Sketch.revolve (the library of sketches)

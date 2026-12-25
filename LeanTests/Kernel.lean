@@ -168,6 +168,26 @@ def main (args : List String) : IO UInt32 := do
     s!"records={(Verify.census oneThm).records}"
   report "a whole export covering the judged name passes"
     ((Verify.coverageProblem? c #[`t]).isNone && (Verify.coverageProblem? c #[`u]).isSome)
+  -- the export is read in pieces: where a piece ends changes nothing
+  let same (a b : Verify.Census) : Bool :=
+    a.records == b.records && a.complete == b.complete && a.problem? == b.problem? &&
+      a.declarations == b.declarations && a.declared.toArray.qsort Name.lt ==
+        b.declared.toArray.qsort Name.lt
+  let inPieces (n : Nat) (nd : String) : Verify.Census := Id.run do
+    let b := nd.toUTF8
+    let mut r : Verify.CensusReader := {}
+    for i in [0:(b.size + n - 1) / n] do
+      r := r.feed (b.extract (i * n) ((i + 1) * n))
+    return r.finish
+  let cutLine := (oneThm.take (oneThm.length - 5)).toString
+  report "census: pieces of every size give the census of the whole text"
+    ([oneThm, metaLine, "", "\n", "{\"in\":x}\n" ++ oneThm, cutLine, oneThm ++ "\n"].all fun nd =>
+      [1, 2, 3, 7, 64, 100000].all fun n => same (inPieces n nd) (Verify.census nd))
+  report "a declaration record after a line that cannot be read does not count"
+    (let c := Verify.census ("{\"in\":x}\n" ++ oneThm)
+     c.records == 0 && (Verify.coverageProblem? c #[]).isSome)
+  report "the checker gets more time for a large export"
+    (Verify.checkerTime 30000 0 == 30000 && Verify.checkerTime 30000 (600 * 1024 * 1024) == 183600)
   -- 3. the worker count and the pin
   report "jobs: half the threads, at most 8, at least 2"
     (Verify.jobsFor 0 == 2 && Verify.jobsFor 3 == 2 && Verify.jobsFor 8 == 4 &&
@@ -238,6 +258,61 @@ def main (args : List String) : IO UInt32 := do
   let v ← Verify.check .conLeche (← addUnchecked env q)
   report "con-leche accepts a declaration that uses the quotient package, its count reached"
     (v.outcome == .accepted && v.judged == 1 && v.accepted ≥ v.records && v.records > 0) v.line
+  -- the export goes to the file in pieces, and is the text that `exportNdjson` gives
+  let env2 ← addUnchecked (← addUnchecked env good) two
+  let whole ← Verify.exportNdjson env2 #[`good, `two]
+  let dir ← Ideil.Rt.IO.createTempDir (mode := 0o700)
+  let file := dir / "x.ndjson"
+  let write (names : Array Name) (max : Nat) (over : IO Bool := return false) :
+      IO (Option Nat) :=
+    Ideil.Rt.IO.withFd (Ideil.Rt.IO.Fd.openPrivate file)
+      (Verify.exportTo · env2 names max over)
+  let n ← write #[`good, `two] Verify.exportMax
+  let back ← Ideil.Rt.IO.readFile file
+  let read ← Verify.censusOf file
+  report "the export written in pieces is the export"
+    (n == some whole.utf8ByteSize && back == whole &&
+      read.any fun (c, k) => k == whole.utf8ByteSize && same c (Verify.census whole)) s!"{n}"
+  -- (a closure of several pieces)
+  let big ← Verify.exportNdjson env2 #[``Array.foldlM_toList, ``String.splitOn, ``ByteArray.hash]
+  let n ← write #[``Array.foldlM_toList, ``String.splitOn, ``ByteArray.hash] Verify.exportMax
+  report "an export of several pieces is the export, with its census"
+    (n == some big.utf8ByteSize && big.utf8ByteSize > 2 * Verify.chunkBytes &&
+      (← Ideil.Rt.IO.readFile file) == big &&
+      (← Verify.censusOf file).any fun (c, _) => same c (Verify.census big)) s!"{n}"
+  let over ← Verify.censusOf file 10
+  let small ← write #[`good, `two] (whole.utf8ByteSize - 1)
+  let exact ← write #[`good, `two] whole.utf8ByteSize
+  report "an export over the limit is given up, and so is the read of one"
+    (small.isNone && over.isNone && exact.isSome) s!"{small} {over.isSome} {exact}"
+  let gone ← try discard <| write #[``String.splitOn, ``Array.foldlM_toList] Verify.exportMax
+                  (return true); pure false catch _ => pure true
+  report "an export that nobody waits for stops" gone
+  let (said, _) ← IO.FS.withIsolatedStreams (isolateStderr := false) do
+    IO.println "before"
+    discard <| write #[`good, `two] Verify.exportMax
+    discard <| write #[`good, `two] 10
+    IO.println "after"
+  report "an export, also one that is given up, leaves the thread its standard output"
+    (said == "before\nafter\n") said
+  Ideil.Rt.IO.removeAll dir
+  let stages ← IO.mkRef #[]
+  let watch : Verify.Watch := { say := fun s => stages.modify (·.push s) }
+  let v ← Verify.check .conLeche env2 (watch := watch) (max := 200)
+  report "a file over the limit: no checker runs, no verdict, a plain sentence"
+    (v.outcome == .tooLarge && v.code.isNone && v.accepted == 0 && v.exitCode == 3 &&
+      v.label == s!"check: too large: {Verify.tooLargeReason 200}" &&
+      (← stages.get) == #[.exporting]) v.label
+  stages.set #[]
+  let v ← Verify.check .conLeche env2 (watch := watch)
+  report "the stages of a re-check: the export, then the checker with its size"
+    (v.outcome == .accepted && (← stages.get) == #[.exporting, .checking v.exportBytes] &&
+      v.exportBytes == whole.utf8ByteSize) s!"{repr (← stages.get)}"
+  let v ← Verify.check .conLeche env2 (watch := { over := return true })
+  report "a re-check that nobody waits for gives no acceptance" (v.outcome != .accepted) v.line
+  let t0 ← IO.monoMsNow
+  let r ← Verify.runWithTimeout "/bin/sleep" #["30"] 20000 (return (← IO.monoMsNow) > t0 + 200)
+  report "a checker that nobody waits for is ended" (r.isNone && (← IO.monoMsNow) < t0 + 15000)
   let v ← Verify.check .conLeche env
   report "a file that declares nothing is not re-checked" (v.outcome == .unavailable) v.line
   report "the C++ kernel also rejects the bad theorem"

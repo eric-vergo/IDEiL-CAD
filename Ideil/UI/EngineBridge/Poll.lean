@@ -1933,6 +1933,11 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
   if kernelRunning != loc.kernelRunning then
     loc := { loc with kernelRunning }
     declChanged := true
+  -- what the re-check waits for now: a file that uses much of Mathlib keeps the checker busy long
+  if kernelRunning && loc.lastCheckRun == some .running && out.checkLabel.isNone then
+    if let some stage := st?.bind (·.checking?) then
+      if loc.lastCheckLabel != some stage.label then
+        out := { out with checkLabel := some stage.label, checkRun := some .running }
   if declChanged && !switching then
     -- Even a late incremental answer with identical names and ranges can describe a
     -- different environment. Use the whole table from the judgement whenever it is present.

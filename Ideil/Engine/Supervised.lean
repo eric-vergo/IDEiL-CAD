@@ -192,6 +192,8 @@ structure State where
   workerError : IO.Ref (Option String)
   /-- The computations of leancad that run in the worker, from its latest current push. -/
   computing : IO.Ref Computing
+  /-- What the re-check in the worker does now, from its latest current push. -/
+  checking : IO.Ref (Option Ideil.Kernel.Verify.Stage)
   /-- The worker's diagnostics, from its latest current push (`Engine.diagnostics`). -/
   diags : IO.Ref (Nat × Nat × Array Diagnostic)
   /-- A failure at the level of the supervisor (the worker stopped, or the spawn failed). -/
@@ -333,6 +335,7 @@ def handleMsg (st : State) (c : Conn) : Msg → IO Unit
     st.progressLine.set s.progressLine
     st.workerError.set s.lastError
     st.computing.set s.computing
+    st.checking.set s.checking?
     -- the worker's statement, kept only for the version this side last gave it
     let version? := (← st.current.get).map (·.2.1)
     -- (with the worker that made it: a statement of a worker since replaced is never read as
@@ -477,6 +480,7 @@ partial def spawn (st : State) : IO Unit := do
   st.progressLine.set none
   st.workerError.set none
   st.computing.set {}
+  st.checking.set none
   st.diags.set (gen, 0, #[])
   st.rssMb.set none
   st.updateSentMs.set none
@@ -973,6 +977,7 @@ def createWith (exe : System.FilePath) (args : Array String) (goalTimeoutMs : Na
     progressLine := ← IO.mkRef none
     workerError := ← IO.mkRef none
     computing := ← IO.mkRef {}
+    checking := ← IO.mkRef none
     diags := ← IO.mkRef (0, 0, #[])
     lastError := ← IO.mkRef none
     note := ← IO.mkRef note?
@@ -1054,11 +1059,12 @@ def createWith (exe : System.FilePath) (args : Array String) (goalTimeoutMs : Na
           pure ((← st.finished.get).filter (·.2.2 == run))
         else pure none
       let computing ← if alive then st.computing.get else pure {}
+      let checking? ← if alive then st.checking.get else pure none
       return { busy := (alive && (← st.busy.get)) || ending,
                progressLine := ← st.progressLine.get,
                lastError, label := s!"supervised{pid}{rss}{if noAnswer then noAnswerTag else ""}",
                note?, finished := finished.map (·.1), imported? := finished.bind (·.2.1), run,
-               computing }
+               computing, checking? }
     runs := st.client.genCounter.get
     inputs := fun scope => do
       match ← call st (.inputs scope) q with
@@ -1145,8 +1151,10 @@ def createWith (exe : System.FilePath) (args : Array String) (goalTimeoutMs : Na
       | some (.audit a) => return a
       | _ => return none
     verify := fun text checker timeoutMs => do
-      -- the fresh elaboration and the export run before the checker's own timeout starts
-      match ← call st (.verify text checker timeoutMs) (timeoutMs + kernelTimeout) with
+      -- the fresh elaboration and the export run before the checker's own timeout starts, and that
+      -- one is longer for a large export
+      let limit := Ideil.Kernel.Verify.checkerTime timeoutMs Ideil.Kernel.Verify.exportMax
+      match ← call st (.verify text checker timeoutMs) (limit + kernelTimeout) with
       | some (.verdict v) => return v
       | _ => return none
     hoverGoalTerm := fun pos g part line col width => do

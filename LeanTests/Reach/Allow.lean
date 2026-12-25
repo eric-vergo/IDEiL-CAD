@@ -412,6 +412,9 @@ def classes : Array Class := #[
       ⟨`Ideil.Rt.CheckedWrite, `Ideil.Rt.IO.createAtName, .write,
         "a save's exclusive create of the user's file, on a volume without an exclusive rename; \
         nothing is read"⟩,
+      ⟨`Ideil.Kernel.Verify, `Ideil.Kernel.Verify.censusOf, .ownRules,
+        "the export IDEiL wrote for the second checker, a regular file by its descriptor, opened \
+        without blocking, read in pieces of 1 MiB up to a size cap"⟩,
       ⟨`Ideil.Project.Serve, `Ideil.Project.Serve.readSpan, .ownRules,
         "the site server: a span of a file at the real path that `respond` checked is inside a \
         served root, read in pieces of 64 KiB up to the bytes asked"⟩,
