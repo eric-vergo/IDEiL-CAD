@@ -211,7 +211,7 @@ and the command row says whether the behaviour is tested.
 | `cadSplit` | Part: Split… | none | `FeatureOps: a split gives bodies` | n.a. (GUI only) | `cad_cube` | none |
 | `cadSetback` | Part: Set Back Faces… | none | `FeatureOps: the cut faces of both splits are set back`; `FeatureOps: a face that is set back` | n.a. (GUI only) | `cad_setback`, `cad_clearance` | none |
 | `cadMirror` | Part: Mirror… | none | `FeatureOps: a mirror in a plane beside YZ` | n.a. (GUI only) | `cad_mirror` | none |
-| `cadPattern` | Part: Pattern… | none | `FeatureOps: a bolt circle with one hole left out` | n.a. (GUI only) | `cad_copies` | none |
+| `cadPattern` | Part: Pattern… | none | `FeatureOps: a bolt circle with one hole left out`; `FeatureOps: a hole in all six directions` | n.a. (GUI only) | `cad_copies`, `cad_repeat` | none |
 | `cadLoft` | Part: Loft… | none | `FeatureOps: a loft through two sketches` | n.a. (GUI only) | `cad_loft_form` | none |
 | `cadThread` | Part: Thread… | none | `FeatureOps: a thread into the part` | n.a. (GUI only) | `cad_bolt` | none |
 | `cadPipe` | Part: Pipe… | none | `FeatureOps: the form says approximate: ` | n.a. (GUI only) | none | none |
