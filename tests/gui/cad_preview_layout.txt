@@ -67,7 +67,7 @@ mouse click @form.field:point.2
 key C-a
 type 5
 expect 120000 cadtrial ~ settled=
-expect screen ~ 2 bodies, each in its color
+expect screen ~ Yellow is the inside
 expect screen !~ cut away
 expect cadsource ~ undo=1
 probe cadtrial

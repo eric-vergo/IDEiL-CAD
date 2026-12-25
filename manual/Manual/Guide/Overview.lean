@@ -14,7 +14,7 @@ tag := "overview"
 htmlSplit := .never
 %%%
 
-IDEiL is one program with two forms. *IDEiL.app* is a native macOS application. Its window has
+IDEiL is one program with two forms. *IDEiL-CAD.app* is a native macOS application. Its window has
 these parts:
 
 * tabs and a file tree

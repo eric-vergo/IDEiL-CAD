@@ -552,10 +552,10 @@ def failures (env : Lean.Environment) : IO (Array String) := do
     LeanTests.FeatureOps.fill "point" (vec "2" "0" "0")
     LeanTests.FeatureOps.fill "normal" (vec "1" "0" "0")
     LeanTests.LoftMode.rest
-    check "a split shows its bodies, each in its color" (isSettled (← get).st &&
+    check "a split shows its bodies, and which is inside" (isSettled (← get).st &&
       (tried? (← get).st).any fun r => r.marks.all (·.2 == .inside) && !r.same &&
         (r.scene.scene.bodies.map (·.color)).toList.eraseDups.length == 2 &&
-        r.scene.scene.coming == 0 && has (RunCadPreview.statusText r) "2 bodies" &&
+        r.scene.scene.coming == 0 && has (RunCadPreview.statusText r) "Yellow is the inside" &&
         !has (RunCadPreview.statusText r) "cut away")
     let seen := (tried? (← get).st).map fun r =>
       s!"{repr r.marks} {r.scene.scene.bodies.size} {r.scene.scene.coming} {r.same}"

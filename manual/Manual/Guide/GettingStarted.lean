@@ -33,7 +33,7 @@ tag := "requirements"
 
 : A Mac with Apple silicon, for the app
 
-  IDEiL.app is built for macOS 26 or later on Apple silicon. The terminal editor is built and
+  IDEiL-CAD.app is built for macOS 26 or later on Apple silicon. The terminal editor is built and
   tested only on macOS. Its C files also have code for Linux, but no test runs on Linux.
 
 # Install the App
@@ -44,24 +44,35 @@ tag := "install"
 No binary of this app is published. You build it from a clone of the repository, on your own Mac:
 
 ```
-source scripts/env.sh
+git clone https://github.com/eric-vergo/IDEiL-CAD.git
+cd IDEiL-CAD
+bash scripts/bootstrap.sh
 lake build
-bash scripts/bundle-app.sh
+bash scripts/fetch-packages.sh
+bash scripts/docs-build.sh
+bash scripts/generator-build.sh --fetch
+bash scripts/bundle-app.sh --no-books
 ```
+
+`bootstrap.sh` installs elan and the toolchain. If it installed elan, open a new terminal before you
+continue. `fetch-packages.sh` gets the full history of the pinned packages, which the build of the
+app examines.
 
 `bundle-app.sh` writes `dist/IDEiL-CAD.app`, with this manual in it. To install the app, copy it
 to `/Applications`. The script refuses `--dmg` and `--install`, because they would put the app
 there under the name `IDEiL.app` of another app. `bundle-app.sh` downloads nothing. A first
 `lake build` clones the pinned packages when they are not on the machine.
-{file}`scripts/generator-build.sh` builds the blueprint generator that the app includes from
-checkouts that are already on the machine. It looks for them in this order:
+{file}`scripts/generator-build.sh` builds the blueprint generator that the app includes. With
+`--fetch`, it clones a package that is not on the machine. Without `--fetch`, it uses only the
+checkouts that are already there. It looks for them in this order:
 
 1. the folders named in `IDEIL_GENERATOR_SOURCES` (colon-separated)
 2. the package folders of the checkout itself
 3. the clones of the forks next to the checkout.
 
-If a package is not there, the build stops and gives the name of the package. `--no-generator`
-builds the app without the generator.
+Without `--fetch`, if a package is not there, the build stops and gives the name of the package.
+`--no-generator` builds the app without the generator, and `--no-books` without the Lean Language
+Reference.
 
 A copy that you built on your own Mac opens directly. The app has an ad hoc signature (with no
 developer identity), and Apple does not notarize it. Thus macOS does not open a copy from a

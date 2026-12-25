@@ -32,11 +32,13 @@ page. The build is {file}`scripts/docs-build.sh` (stage `docs` of {file}`scripts
 {file}`scripts/docs-publish.sh` publishes the site to GitHub Pages, on the branch `gh-pages`. The
 script runs only when the working tree is clean and HEAD is `origin/main`. It runs the build and its
 checks. Then it refuses an address from the server's root or out of the site, because the site
-is below `/IDEIL/`.
+is below `/IDEiL-CAD/`.
 It also refuses a `file:` address and a path of this machine. It stamps its copy of the site with
 the build identity ({ref "this-build"}[This Build]) through {file}`scripts/identity.sh`. Thus the
 foot of each page names the commit. It commits the site with a `.nojekyll` file and pushes the
-commit.
+commit. Then it starts the workflow {file}`.github/workflows/pages.yml`, and tells you the result.
+The workflow builds nothing. It refuses a site without a first page or without a build identity, and
+deploys the site to GitHub Pages.
 
 {file}`scripts/site-browser-check.py` opens each page of a built site in WebKit and in Chromium. It
 makes sure that no page is wider than the window of a phone, and that the search box operates. It

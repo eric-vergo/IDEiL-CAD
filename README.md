@@ -11,6 +11,8 @@ are computed by [leancad](https://github.com/netrondev/leancad), a CAD kernel in
 van der Ende, in a [fork with changes](https://github.com/eric-vergo/leancad). The code and the
 manual use the name IDEiL for the editor itself.
 
+The manual is online: <https://eric-vergo.github.io/IDEiL-CAD/>.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="manual/static/shots/cad-first-dark.png">
   <img alt="A Lean file with a block, a hole and a chamfer, and the solid in the CAD view beside it"
@@ -103,6 +105,8 @@ lofts. The manual (*Help ▸ Documentation*) goes on from here in the chapter *C
 ## Build
 
 ```sh
+git clone https://github.com/eric-vergo/IDEiL-CAD.git
+cd IDEiL-CAD
 bash scripts/bootstrap.sh      # elan and Lean 4.36.0; the test suites' Python packages
 lake build                     # the terminal editor and the engine worker
 lake build ideil-gui           # the app's program
@@ -110,29 +114,32 @@ lake build ideil-gui           # the app's program
 .lake/build/bin/ideil path/to/a/lean/project
 ```
 
-Read `scripts/bootstrap.sh` before you run it: it downloads. It leaves elan's default toolchain as
-it is. IDEiL brings no Lean of its own: it uses the toolchains elan keeps in `~/.elan`. The first
+Read `scripts/bootstrap.sh` before you run it: it downloads. When it installs elan, open a new
+terminal after it, so that `lake` is found. It leaves elan's default toolchain as it is. IDEiL brings no Lean of its own: it uses the toolchains elan keeps in `~/.elan`. The first
 `lake build` clones LeAnTeX, PILean and leancad (below) at the revisions `lake-manifest.json` pins;
-later builds use no network.
+later builds use no network, except where a command below says so.
 
 The programs above are the test builds, which the suites drive through test hooks (environment
 variables). The product build honours none of them:
 
 ```sh
 lake build ideil-product ideil-gui-product ideil-engine
+bash scripts/fetch-packages.sh      # once, after the first build: the full history of the packages (network)
 bash scripts/bundle-app.sh --no-docs --no-generator   # dist/IDEiL-CAD.app and dist/ideil (it runs the app's worker)
 ```
+
+The bundle is built from the packages' git objects, and Lake's own clones hold only a part of them:
+without `fetch-packages.sh` the bundle stops at its check of the packages.
 
 With the manual and the blueprint site generator inside the app:
 
 ```sh
-bash scripts/docs-build.sh          # the manual (manual/, a Verso document)
-bash scripts/generator-build.sh     # the site generator (generator/)
+bash scripts/docs-build.sh                # the manual (manual/, a Verso document); clones its packages
+bash scripts/generator-build.sh --fetch   # the site generator (generator/); clones what is missing
 bash scripts/bundle-app.sh --no-books
 ```
 
-`scripts/bundle-app.sh` refuses `--dmg` and `--install` here, and `scripts/docs-publish.sh` publishes
-nothing: they would act under IDEiL's own name. To install the app, copy `dist/IDEiL-CAD.app` to
+`scripts/bundle-app.sh` refuses `--dmg` and `--install` here: they would act under IDEiL's own name. To install the app, copy `dist/IDEiL-CAD.app` to
 `/Applications`. It runs beside an installed IDEiL and keeps its settings in `~/.config/ideil-cad`.
 
 The manual and the generator are Lake packages of their own, with their own pinned dependencies.
