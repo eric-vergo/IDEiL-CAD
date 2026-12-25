@@ -293,6 +293,14 @@ partial def isNumbers (ty : Expr) : MetaM Bool := do
     return (← isNumbers ty.appFn!.appArg!) && (← isNumbers ty.appArg!)
   return false
 
+/-- The namespace of the functions of a value of the type `ty`, results aside: `LeanKernel.Bodies`
+for `Res Bodies`. -/
+def headOf (ty : Expr) : MetaM Name := do
+  let ty := ty.cleanupAnnotations
+  let whole ← whnfR ty
+  let inner := if whole.isAppOfArity ``Except 2 then whole.appArg!.cleanupAnnotations else ty
+  return inner.getAppFn.constName?.getD .anonymous
+
 /-- The kind of a parameter of the type `ty`. -/
 partial def argKind (ty : Expr) : MetaM ArgKind := do
   let ty := ty.cleanupAnnotations
@@ -336,6 +344,8 @@ structure Param where
   head : Name
   /-- True when the call may leave it out. -/
   optional : Bool
+  /-- For a function: the namespace of the value that it takes first. -/
+  takes : Name := .anonymous
   deriving Inhabited
 
 /-- What is known of a function. -/
@@ -344,6 +354,8 @@ structure Callee where
   params : Array Param
   /-- True when it gives something that a view shows. -/
   makes : Bool
+  /-- The namespace of the value that it gives (`headOf`). -/
+  gives : Name := .anonymous
   deriving Inhabited
 
 /-- What the reading of one file knows. -/
@@ -358,6 +370,8 @@ structure Ctx where
   currNamespace : Name := .anonymous
   /-- The open namespaces of the command. -/
   openDecls : List OpenDecl := []
+  /-- The names that `fun` gives to values inside the body, each with the namespace of its type. -/
+  locals : NameMap Name := {}
 
 /-- The state of the reading of one body. -/
 structure State where
@@ -383,6 +397,7 @@ def rangeOf? (stx : Syntax) : Option Lean.Syntax.Range := stx.getRange? (canonic
 /-- The constant and the fields after it that the identifier `stx` stands for. -/
 def constAt? (stx : Syntax) : ReadM (Option (Name × List String)) := do
   let ctx ← read
+  if ctx.locals.contains stx.getId.eraseMacroScopes then return none
   if stx.isIdent && ctx.features.contains stx.getId then return some (stx.getId, [])
   if let some r := rangeOf? stx then
     if let some c := ctx.names[(r.start.byteIdx, r.stop.byteIdx)]? then return some (c, [])
@@ -406,8 +421,9 @@ def callee (c : Name) : ReadM Callee := do
             params := params.push
               { name := d.userName.eraseMacroScopes.toString (escape := false), kind := ← argKind ty
                 head := inner.getAppFn.constName?.getD .anonymous
-                optional := d.type.isOptParam || d.type.isAutoParam }
-        return { params, makes := (← kindOf? last).isSome }
+                optional := d.type.isOptParam || d.type.isAutoParam
+                takes := ← if ty.isForall then headOf ty.bindingDomain! else pure .anonymous }
+        return { params, makes := (← kindOf? last).isSome, gives := ← headOf last }
     catch _ => pure default
   modify fun s => { s with callees := s.callees.insert c k }
   return k
@@ -421,15 +437,40 @@ structure Written where
   /-- The arguments. -/
   args : Array Syntax := #[]
 
-/-- The constant that `x.field` calls, where the elaborator did not say. `x?` is the constant `x`:
-a sketch has fields of its own with the names of those of a solid. -/
-def fieldOf? (field : String) (x? : Option Name := none) : ReadM (Option Name) := do
+/-- The functions that only hand on their last argument. -/
+def wrappers : List Name := [``Except.ok, ``Pure.pure, `LeanKernel.feature]
+
+/-- `suppressed input x`, which gives `input` in the place of `x`. -/
+def suppressor : Name := `LeanKernel.suppressed
+
+/-- The arguments of `args` that stand in their places, without those with names. -/
+def placed (args : Array Syntax) : Array Syntax :=
+  args.filter (·.getKind != ``Parser.Term.namedArgument)
+
+/-- The function `field` in the namespace `head`, the type of the value before the dot. When that is
+not known (`.anonymous`), it is the one type of a part that has such a function; where several have
+one, as `split` of a solid and of bodies, there is no telling. -/
+def fieldOf? (field : String) (head : Name) : ReadM (Option Name) := do
   let env ← getEnv
-  let ofSketch := ((x?.bind env.find?).map (·.type)).any (·.isConstOf sketchName)
-  let all := [``Solid, bodiesName, ``Loft, ``Loft.Built, sketchName]
-  return (if ofSketch then [sketchName] else all).findSome? fun ns =>
-    let c := ns ++ field.toName
-    if env.contains c then some c else none
+  let has (ns : Name) : Bool := env.contains (ns ++ field.toName)
+  if !head.isAnonymous then return if has head then some (head ++ field.toName) else none
+  match [``Solid, bodiesName, ``Loft, ``Loft.Built, sketchName].filter has with
+  | [ns] => return some (ns ++ field.toName)
+  | _ => return none
+
+mutual
+
+/-- The namespace of the type of the value `stx`, results aside: `LeanKernel.Bodies` for `(← two)`
+when `two` is a `Res Bodies`. It is `.anonymous` when that is not known. -/
+partial def typeAt (stx : Syntax) : ReadM Name := do
+  let stx ← peel stx
+  if [`«term_\_», `«term_∪_», `«term_∩_»].contains stx.getKind then return ``Solid
+  if stx.isIdent then
+    if let some head := (← read).locals.find? stx.getId.eraseMacroScopes then return head
+    if let some (c, []) ← constAt? stx then return (← callee c).gives
+  match ← written? stx with
+  | some w => return (← callee w.callee).gives
+  | none => return .anonymous
 
 /-- The call that `stx` is, when its function is a constant. -/
 partial def written? (stx : Syntax) : ReadM (Option Written) := do
@@ -448,7 +489,7 @@ partial def written? (stx : Syntax) : ReadM (Option Written) := do
     let field := stx[2].getId.eraseMacroScopes
     let ctx ← read
     let c? := (rangeOf? stx[2]).bind fun r => ctx.names[(r.start.byteIdx, r.stop.byteIdx)]?
-    let c? ← if c?.isSome then pure c? else fieldOf? field.toString
+    let c? ← if c?.isSome then pure c? else fieldOf? field.toString (← typeAt stx[0])
     let some c := c? | return none
     let args := if stx.getKind == ``Parser.Term.pipeProj then stx[4].getArgs else #[]
     return some { callee := c, receiver? := some stx[0], args }
@@ -459,9 +500,14 @@ partial def written? (stx : Syntax) : ReadM (Option Written) := do
     if let some c := known? then return some { callee := c }
     let id := stx[1].getId.eraseMacroScopes
     if id == `ok then return some { callee := ``Except.ok }
-    return (← fieldOf? id.toString).map ({ callee := · })
+    return (← fieldOf? id.toString .anonymous).map ({ callee := · })
   | `ident =>
     let ctx ← read
+    -- (`s.filletedOn` of a value `s` that `fun s => …` names)
+    if let .str x f := stx.getId.eraseMacroScopes then
+      if let some head := ctx.locals.find? x then
+        return (← fieldOf? f head).map
+          ({ callee := ·, receiver? := some (mkIdentFrom stx x) })
     let found ← constAt? stx
     -- `base.filleted`: the elaborator gives the function for the whole, the text the part before
     -- the dot
@@ -479,7 +525,7 @@ partial def written? (stx : Syntax) : ReadM (Option Written) := do
     | some (c, fields) =>
       let whole? := (rangeOf? stx).bind fun r => ctx.names[(r.start.byteIdx, r.stop.byteIdx)]?
       let f? ← if whole?.isSome then pure whole? else
-        fieldOf? (".".intercalate fields) (some c)
+        fieldOf? (".".intercalate fields) (← callee c).gives
       let some f := f? | return none
       let some r := rangeOf? stx | return none
       let short := (".".intercalate fields).utf8ByteSize + 1
@@ -488,16 +534,6 @@ partial def written? (stx : Syntax) : ReadM (Option Written) := do
       return some { callee := f, receiver? := some x }
     | none => return none
   | _ => return none
-
-/-- The functions that only hand on their last argument. -/
-def wrappers : List Name := [``Except.ok, ``Pure.pure, `LeanKernel.feature]
-
-/-- `suppressed input x`, which gives `input` in the place of `x`. -/
-def suppressor : Name := `LeanKernel.suppressed
-
-/-- The arguments of `args` that stand in their places, without those with names. -/
-def placed (args : Array Syntax) : Array Syntax :=
-  args.filter (·.getKind != ``Parser.Term.namedArgument)
 
 /-- `stx` without what only wraps it. -/
 partial def peel (stx : Syntax) : ReadM Syntax := do
@@ -524,6 +560,8 @@ partial def peel (stx : Syntax) : ReadM Syntax := do
         return ← peel args[1]!
     return stx
   | _ => return stx
+
+end
 
 /-- The feature that `stx` names, brackets and arrows aside. -/
 def featureAt? (stx : Syntax) : ReadM (Option Nat) := do
@@ -595,7 +633,13 @@ partial def argOf (parent : Nat) (p : Param) (stx : Syntax) (named : Bool) : Rea
     -- a function that is written out: the call that it makes
     let fn ← peel stx
     if fn.getKind == ``Parser.Term.fun && fn[1].getKind == ``Parser.Term.basicFun then
-      let i? ← callOf (← peel fn[1][3]) (some parent)
+      let bound := match fn[1][0].getArgs with
+        | #[x] => if x.isIdent && !p.takes.isAnonymous then some x.getId.eraseMacroScopes else none
+        | _ => none
+      let i? ← withReader (fun c => match bound with
+          | some x => { c with locals := c.locals.insert x p.takes }
+          | none => c) do
+        callOf (← peel fn[1][3]) (some parent)
       return { out with calls := i?.toArray }
   unless p.kind == .solid || p.kind == .list || p.kind == .other do return out
   out := { out with feature? := ← featureAt? stx }
@@ -644,10 +688,15 @@ partial def callOf (stx : Syntax) (parent? : Option Nat) : ReadM (Option Nat) :=
       if let some x := w.receiver? then
         let j := (k.params.findIdx? (·.head == w.callee.getPrefix)).getD 0
         if let some p := k.params[j]? then out := out.set! j (some (← argOf i p x false))
-      for (n, v) in named do
-        if let some j := k.params.findIdx? (·.name == n.toString (escape := false)) then
-          out := out.set! j (some (← argOf i k.params[j]! v true))
       let mut extra := #[]
+      for (n, v) in named do
+        let n := n.toString (escape := false)
+        if let some j := k.params.findIdx? (·.name == n) then
+          out := out.set! j (some (← argOf i k.params[j]! v true))
+        else
+          extra := extra.push (← argOf i
+            { name := s!"argument {n}", kind := .other, head := .anonymous, optional := false }
+            v true)
       for a in placed w.args do
         match out.findIdx? (·.isNone) with
         | some j => out := out.set! j (some (← argOf i k.params[j]! a false))

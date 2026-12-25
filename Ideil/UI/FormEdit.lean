@@ -14,7 +14,8 @@ for. OK writes that change and the preview shows it, so both ask for the same th
 `FormEdit.read` goes the other way: it gives the operation of a feature that the document has, and
 the values of its form. An argument that the field of the table cannot hold, such as a computed
 corner, becomes a field with its text (`Ideil.Core.Cad.Op.withTerms`). A feature that is no single
-operation of the table has no form; the sentence says why.
+operation of the table has no form; the sentence says why. Neither has one whose code holds more
+than the form would write back: OK changes what was changed in the form and nothing else.
 
 A form names features as the document writes them. Here they are looked up in the features that the
 CAD worker found in the text of now, and the writer gets their whole names.
@@ -47,12 +48,39 @@ def nameId : String := "name"
 def oneLine (t : String) : String :=
   " ".intercalate (((t.splitOn "\n").map (·.trimAscii.toString)).filter (!·.isEmpty))
 
+/-- The feature of `fs` that a form calls `name`: by its name in the document, by its whole name, or
+by the end of that. -/
+def feature? (fs : Features) (name : String) : Except String Nat := do
+  let one (p : Feature → Bool) : Option Nat :=
+    match (fs.features.zipIdx.filter fun (f, _) => p f).map (·.2) with
+    | #[i] => some i
+    | _ => none
+  let whole (f : Feature) : String := f.decl.toString
+  match (one (whole · == name)).orElse fun _ => (one (·.name == name)).orElse fun _ =>
+      one fun f => (whole f).endsWith s!".{name}" with
+  | some i => return i
+  | none =>
+    if fs.features.any fun f => f.name == name || (whole f).endsWith s!".{name}" then
+      throw s!"There are several features called {name}: change it in the text"
+    throw s!"{name} is no feature of this file"
+
+/-- The operation `o` with the fields as terms that have a text in `vs` where the table wants
+another value. -/
+private def termed (o : Op) (vs : Array (String × Cad.Value)) : Op :=
+  o.withTerms <| o.fields.filterMap fun d =>
+    match d.kind, (vs.find? (·.1 == d.id)).map (·.2) with
+    | .point, some (.text _) | .vector, some (.text _) | .choice _, some (.text _)
+    | .check, some (.text _) => some d.id
+    | _, _ => none
+
 /-- The operation and the values of a form. -/
 structure Reading where
   /-- The operation, with the fields that show a term. -/
   op : Op
   /-- The values. The features have the names that the document writes. -/
   values : Array (String × Cad.Value)
+  /-- The arguments of the call that they are read from, each a parameter and its text. -/
+  texts : Array (String × String) := #[]
 
 /-- The functions that apply an operation on one solid to bodies. -/
 def onBodies : List String := ["LeanKernel.Bodies.on", "LeanKernel.Bodies.onEach"]
@@ -75,17 +103,32 @@ private def ofCall (o : Op) (c : Call) : Except String Reading := do
   let on := if o.on.isEmpty then #[] else
     ((c.args.find? fun a => a.kind == .sketch && !taken.contains a.name).map fun a =>
       (o.on, Cad.Value.text (Cad.bare (oneLine a.text)))).toArray
-  return { op := o.withTerms terms, values := values ++ on }
+  return { op := o.withTerms terms, values := values ++ on, texts }
 
-/-- The names of bodies in the arguments of `c`. -/
-private def bodiesIn (c : Call) : Array String :=
-  (c.args.findSome? fun a =>
-    if a.kind == .solid then none else
-    (Cad.Op.textsOf? a.text).orElse fun _ => Cad.Op.textsOf? s!"[{Cad.bare a.text}]").getD #[]
+/-- The names of bodies in the arguments of `c`, a call of one of `onBodies` or `intoBodies`. The
+code can give them in another way than one by one; then there is no form. -/
+private def bodiesIn (c : Call) : Except String (Array String) := do
+  let some a := c.args.find? fun a => ["only", "t", "l"].contains a.name && !a.text.isEmpty
+    | return #[]
+  let some names := (Cad.Op.textsOf? a.text).orElse fun _ =>
+      Cad.Op.textsOf? s!"[{Cad.bare a.text}]"
+    | throw "has no form: its bodies are given by code of its own"
+  return names
 
-/-- The feature `f` of `fs` as an operation of the table with its values, or why it has no form. The
-sentence follows the name of the feature. -/
-def read (fs : Features) (f : Feature) : Except String Reading := do
+/-- Refuses the reading `r` when the call has an argument that the form does not show and would take
+away: OK without a change has to leave the call as it is. -/
+private def refuseLoss (r : Reading) : Except String Unit := do
+  -- (a form whose values are not complete writes nothing)
+  let .ok m := (termed r.op r.values).make r.values | return
+  for (param, text) in r.texts do
+    if text.isEmpty then continue
+    let some a := m.args.find? (·.param == param) | continue
+    if a.dflt && a.text.isEmpty &&
+        !r.op.args.any fun w => w.param == param && w.dflt? == some (Cad.bare text) then
+      throw s!"has no form: a form does not show its argument {param}"
+
+/-- `read` without the last look at what the form would take away. -/
+private def reading (fs : Features) (f : Feature) : Except String Reading := do
   let nameOf (i : Nat) : String := (fs.features[i]?.map (·.name)).getD ""
   match f.kind with
   | .function => throw "is a function with parameters"
@@ -101,12 +144,15 @@ def read (fs : Features) (f : Feature) : Except String Reading := do
   | .group => throw "holds several solids"
   | .solid | .bodies | .loft => pure ()
   let some c := f.calls[0]? | throw "is not made by one operation"
+  if let some a := f.calls.findSome? (·.args.find? (!·.fits)) then
+    throw s!"has no form: it is not clear what {oneLine a.text} is for in its call"
   let no := "takes more than one operation"
   let inputOf (c : Call) : Except String (String × Cad.Value) := do
     let some i := (c.args[0]?).bind (·.feature?) | throw "does not start with an earlier feature"
     return ("input", .names #[nameOf i])
   /- The feature with the values `more`, whose new part is the argument `a`: another feature, or the
   call of an operation that makes a solid. -/
+  let outer := c
   let made (a : Cad.Arg) (result : String) (more : Array (String × Cad.Value)) :
       Except String Reading := do
     if let some j := a.feature? then
@@ -122,15 +168,25 @@ def read (fs : Features) (f : Feature) : Except String Reading := do
     let some o := Cad.Ops.ofDecl? c.callee | throw no
     unless o.shape matches .makes do throw no
     let r ← ofCall o c
-    return { r with values := #[("result", .chosen result)] ++ more ++ r.values }
+    -- (through all of the feature that it changes, not of another one)
+    if let some (_, .names ns) := r.values.find? (·.1 == "input") then
+      for n in ns do
+        if (feature? fs n).toOption != (outer.args[0]?).bind (·.feature?) then
+          throw s!"has no form: it goes as far as {n}, which is not the feature that it changes"
+    let own := r.values.filter (·.1 != "input")
+    return { r with values := #[("result", .chosen result)] ++ more ++ own }
   if let some (_, result) := intoBodies.find? (·.1 == c.callee) then
     let some a := (c.args.extract 1 c.args.size).find? (·.kind == .solid) | throw no
-    return ← made a result #[← inputOf c, ("bodies", .names (bodiesIn c))]
+    return ← made a result #[← inputOf c, ("bodies", .names (← bodiesIn c))]
   let on := onBodies.contains c.callee
-  let (outer, c) ← if !on then pure (c, c) else do
+  let bodies ← if on then bodiesIn c else pure #[]
+  let c ← if !on then pure c else do
+    if bodies.isEmpty then throw "has no form: it names no body"
     let some k := c.args.findSome? (·.calls[0]?) | throw no
     let some inner := f.calls[k]? | throw no
-    pure (c, inner)
+    -- (the operation is on the body itself, `fun s => s.f a b`)
+    unless (inner.args[0]?).any fun a => a.text.isEmpty && a.calls.isEmpty do throw no
+    pure inner
   let some o := Cad.Ops.ofDecl? c.callee
     | throw (if c.operation == "call" then "calls a function of its own"
         else if c.operation == "same" then "is another feature under a new name"
@@ -142,7 +198,7 @@ def read (fs : Features) (f : Feature) : Except String Reading := do
   | .changes =>
     let r ← ofCall o c
     return { r with values := #[← inputOf outer] ++ (if on then
-      #[("bodies", .names (bodiesIn outer))] else #[]) ++ r.values }
+      #[("bodies", .names bodies)] else #[]) ++ r.values }
   | .joins sign =>
     let some a := c.args[1]? | throw no
     let some result := Cad.Ops.placing.findSome? fun d => match d.kind with
@@ -151,21 +207,12 @@ def read (fs : Features) (f : Feature) : Except String Reading := do
       | throw no
     made a result.id #[← inputOf c]
 
-/-- The feature of `fs` that a form calls `name`: by its name in the document, by its whole name, or
-by the end of that. -/
-def feature? (fs : Features) (name : String) : Except String Nat := do
-  let one (p : Feature → Bool) : Option Nat :=
-    match (fs.features.zipIdx.filter fun (f, _) => p f).map (·.2) with
-    | #[i] => some i
-    | _ => none
-  let whole (f : Feature) : String := f.decl.toString
-  match (one (whole · == name)).orElse fun _ => (one (·.name == name)).orElse fun _ =>
-      one fun f => (whole f).endsWith s!".{name}" with
-  | some i => return i
-  | none =>
-    if fs.features.any fun f => f.name == name || (whole f).endsWith s!".{name}" then
-      throw s!"There are several features called {name}: change it in the text"
-    throw s!"{name} is no feature of this file"
+/-- The feature `f` of `fs` as an operation of the table with its values, or why it has no form. The
+sentence follows the name of the feature. -/
+def read (fs : Features) (f : Feature) : Except String Reading := do
+  let r ← reading fs f
+  refuseLoss r
+  return r
 
 /-- The names that the document `fs` gives to anything. -/
 def taken (fs : Features) : Array String :=
@@ -179,15 +226,6 @@ def freeName (taken : Array String) (stem : String) : String := Id.run do
   for _ in [0:taken.size] do
     if taken.contains s!"{stem}{k}" then k := k + 1 else break
   return s!"{stem}{k}"
-
-/-- The operation `o` with the fields as terms that have a text in `vs` where the table wants
-another value. -/
-private def termed (o : Op) (vs : Array (String × Cad.Value)) : Op :=
-  o.withTerms <| o.fields.filterMap fun d =>
-    match d.kind, (vs.find? (·.1 == d.id)).map (·.2) with
-    | .point, some (.text _) | .vector, some (.text _) | .choice _, some (.text _)
-    | .check, some (.text _) => some d.id
-    | _, _ => none
 
 /-- The change that the values `vs` of a form of the operation `o` ask for, in a document with the
 features `fs`. `target?` is the feature that is changed, `none` for a new one. -/

@@ -1586,7 +1586,19 @@ def halves : Res Bodies := feature do
 LEAN
       case "$f" in cad-rims) part=Rims ;; cad-halves) part=Halves ;; *) part=Bracket ;; esac
       if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-900} run "${f/-/_}" "$w/part" \
-          "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/$part.lean"; then rm -rf "$w"; fi ;;
+          "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/$part.lean"; then
+        if [ "$f" = cad-halves ]; then  # the changed feature keeps what its form did not change
+          mkdir -p "$w/again"; echo "$w/again" >> "$w/trust"
+          { sed '/^#cad/d' "$w/Halves.lean"
+            printf '%s\n' 'def again : Res Bodies := feature do' \
+              '  (← halves).split (Cutter.plane (vec 30 0 0) (vec 1 0 0)) (only := ["halves.inside"])' '' \
+              '#cad again'; } > "$w/Again.lean"
+          run cad_again "$w/again" "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/Again.lean" || continue
+          grep -q '(vec 25 0 0) (vec 1 0 0)) (only := \["halves.inside"\])$' "$w/again/Again.lean" \
+            || { echo "cad-halves: FAIL (the split of one half became: $(grep -A1 'def again' "$w/again/Again.lean"))"; fail=1; continue; }
+        fi
+        rm -rf "$w"
+      fi ;;
     cad-torus)  # a circle turned about a line that is picked, the engine on
       w="$(mktemp -d /tmp/ideil-app-cad-torus.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
       printf '%s\n' "$w/part" > "$w/trust"
