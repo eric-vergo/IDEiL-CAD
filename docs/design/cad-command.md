@@ -1042,8 +1042,8 @@ out.
 `#cad` takes a part of several bodies: a term of type `LeanKernel.Bodies` or `LeanKernel.Res
 LeanKernel.Bodies`. The first line adds the bodies up, and each body has a line of its own:
 
-    27 bodies, volume about 216, approximate
-      cube.a.inside: volume about 8, approximate
+    27 bodies, volume 216, exact, not proved
+      cube.x1.inside.y1.inside.z1.inside: 8, exact, not proved
       …
 
 The message has each name on one line. A name that is empty, or that has a colon, a comma, a quote or
@@ -1057,6 +1057,11 @@ The sum is exact only when each volume is and its closed form is at most 120 cha
 are the sum of all bounds and are confirmed only when all are, for a recipe marked as the worst of
 them (`totalValue`, `totalBounds`). Without a volume of each body there is no sum, and the line says
 how many have none.
+
+Lean's kernel looks at the names and recipes of all bodies at once (`Measure.bindBodies`), so the
+splits and copies before them are worked out once. It works out a split where boxes tell on which
+side of the tool each body is. Where a boundary has to tell, the bodies are not confirmed, and their
+values are approximate.
 
 leancad looks at boxes, and where they do not tell at the boundary, to see which bodies a tool goes
 through. `Bodies.split` marks what it makes of a body as no more exact than the boundaries that it

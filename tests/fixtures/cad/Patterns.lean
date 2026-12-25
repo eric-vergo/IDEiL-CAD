@@ -8,6 +8,7 @@ import CadView
 Parts with copies: which of them keep the label "exact, not proved", and which uses of the same
 functions do not.
 -/
+set_option cad.timeout 600000 -- so that no message depends on how long leancad takes
 
 open LeanKernel Solid
 
@@ -35,6 +36,8 @@ def pegs : Res Bodies := feature do (block (vec 5 0 0) (vec 6 1 1)).apartAround 
 def loosePegs : Res Bodies := feature do (block (vec 5 0 0) (vec 6 1 1)).apartAround .z 7
 
 #cad loosePegs
+
+set_option cad.bounds false
 
 /-- Two linked rings: that they do not overlap is decided in floating point. -/
 def rings : Res Bodies := feature do
