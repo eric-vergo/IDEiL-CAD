@@ -358,7 +358,7 @@ def layoutTexts (p : Cad.Pane) : Array (String × Nat) :=
   let quiet := (failedWords p).isEmpty && p.shownScene?.all (·.scene.deviation > 0)
   let worker := if quiet then none else workerText? p
   let missing := missingText p
-  #[(shortLabel p, 0)] ++ (if missing.isEmpty then #[] else #[(missing, 1)]) ++
+  #[(shortLabel p, 0)] ++ (if missing.isEmpty then #[] else #[(missing, 4)]) ++
     (if plainly p then #[] else #[(statusText p, 1)]) ++
     (worker.map (·, 2)).toArray
 
@@ -369,21 +369,21 @@ def noteTip (p : Cad.Pane) : Option String :=
     (workerText? p).toList))
 
 /-- What the info rows of a view `w` columns wide hold, each line with its kind (0: the view's
-label, 1: status or controller, 2: the worker's words). Each text wraps to `w` columns in at
-most `rowsEach` rows, plus `deviceRows` for the controller. Longer texts end in `…`. The
-label comes first, so the worker's words can never stand in its place. -/
+label, 1: status or controller, 2: the worker's words, 4: the faces that the picture lacks). Each
+text wraps to `w` columns in at most `rowsEach` rows, plus `deviceRows` for the controller. Longer
+texts end in `…`. The label comes first, so the worker's words can never stand in its place. -/
 def infoLines (p : Cad.Pane) (w : Nat) : Array (String × Nat) := Id.run do
   let w := max w 2
   let extra := deviceRows p
   let texts := (if p.inLayout then layoutTexts p else
-      #[(labelText p, 0)] ++ (if (missingText p).isEmpty then #[] else #[(missingText p, 1)]) ++
+      #[(labelText p, 0)] ++ (if (missingText p).isEmpty then #[] else #[(missingText p, 4)]) ++
         #[(statusText p, 1)] ++ ((workerText? p).map (·, 2)).toArray) ++
     (if extra == 0 then #[] else #[(p.controller.text, 3)])
   let mut out := #[]
   for (t, k) in texts do
     let ls := QuickPickState.wrapWords w t
     let ls := ls.map fun l => if l.length ≤ w then l else (l.take w).copy
-    let rowsEach := if k == 3 then extra else if p.inLayout && k != 1 then 1 else rowsEach
+    let rowsEach := if k == 3 then extra else if p.inLayout && k != 1 && k != 4 then 1 else rowsEach
     let shown := ls.extract 0 rowsEach
     let shown := if ls.size ≤ rowsEach then shown else
       shown.modify (rowsEach - 1) fun l => (l.take (w - 1)).copy ++ "…"
