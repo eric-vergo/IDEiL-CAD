@@ -87,6 +87,8 @@ tag := "api-Ideil.Core.CadOps-defs"
 
 {apiDecl Ideil.Core.Cad.Op.defaults}
 
+{apiDecl Ideil.Core.Cad.Op.withTerms}
+
 {apiDecl Ideil.Core.Cad.Op.refusals}
 
 {apiDecl Ideil.Core.Cad.Op.make}

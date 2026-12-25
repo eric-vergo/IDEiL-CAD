@@ -46,6 +46,8 @@ tag := "api-Ideil.UI.Commands-defs"
 
 {apiDecl Ideil.UI.Command.isCadSketch}
 
+{apiDecl Ideil.UI.Command.isCadFeature}
+
 {apiDecl Ideil.UI.Command.isCadLayout}
 
 {apiDecl Ideil.UI.Command.guiOnly}
