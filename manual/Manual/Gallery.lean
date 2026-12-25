@@ -79,8 +79,9 @@ In the list below, *Proved* tells you these things:
   the repository (`space/gallery.txt`). The recipe of the part is one of these definitions.
 
 These marks are not the tick of the app. After each save, the app gives the theorems of the file to
-con-leche, and shows a tick when con-leche accepts them. For the O-ring, the export of the
-theorems is larger than the app can read. The status bar then shows this error, and there is no tick.
+con-leche, and shows a tick when con-leche accepts them. For the O-ring, and for other files of this
+chapter, the export of the theorems is larger than the app can read. The status bar then shows this
+error, and there is no tick.
 
 The marks do not tell you that a statement says what you expect. For that, read the statement.
 
