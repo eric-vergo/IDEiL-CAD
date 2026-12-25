@@ -272,7 +272,7 @@ inductive Drawn where
   | free
   /-- They do not hold together, or something that the sketch takes from its part is not there. -/
   | conflict
-  deriving Repr, BEq, Inhabited, FromJson
+  deriving Repr, BEq, Inhabited
 
 /-- What is known of one feature. -/
 inductive Built where

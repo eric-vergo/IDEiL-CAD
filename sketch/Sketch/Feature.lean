@@ -281,8 +281,9 @@ def extrudeCutter (s : Sketch) (plane : Plane := s.plane) : Res Cutter :=
   let site ← plane.found
   let f := site.frame
   f.check
-  let c ← toRes (do sol.cutter (← sol.chains) remarks fun o =>
-    .extruded o.start o.legs f.o f.i f.j (o.names s))
+  let l ← toRes sol.chains
+  let c ← toRes <| sol.cutter l remarks fun o =>
+    .extruded o.start o.legs f.o f.i f.j (o.names s)
   return c.withMark (s.markOn site)
 
 /-- What a sketch in the plane `plane` cuts when it is turned all the way round about the axis

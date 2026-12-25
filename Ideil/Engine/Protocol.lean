@@ -77,6 +77,7 @@ deriving instance ToJson, FromJson for Ideil.Core.Cad.CommandKind
 deriving instance ToJson, FromJson for Ideil.Core.Cad.Command
 deriving instance ToJson, FromJson for Ideil.Core.Cad.Features
 deriving instance ToJson, FromJson for Ideil.Core.Cad.ShapeMark
+deriving instance ToJson, FromJson for Ideil.Core.Cad.Drawn
 deriving instance ToJson, FromJson for Ideil.Core.Cad.Built
 deriving instance ToJson, FromJson for Core.Cad.MakeArg, Core.Cad.Make, Core.Cad.Follow,
   Core.Cad.FeatureEdit

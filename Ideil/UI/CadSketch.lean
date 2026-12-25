@@ -89,7 +89,10 @@ structure Frame where
   j : Vec3 := ⟨0, 1, 0⟩
   /-- The normal. -/
   k : Vec3 := ⟨0, 0, 1⟩
-  deriving Repr, BEq, Inhabited
+  deriving Repr, Inhabited
+
+instance : BEq Frame where
+  beq a b := V.same a.o b.o && V.same a.i b.i && V.same a.j b.j && V.same a.k b.k
 
 namespace Frame
 

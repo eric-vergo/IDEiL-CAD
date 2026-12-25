@@ -165,7 +165,7 @@ private def onFeature (s : State) (c : Command)
 /-- True when the document `src` imports the sketcher. -/
 private def knowsSketches (s : State) (src : System.FilePath) (fs : Features) : Bool :=
   let stop := ((fs.commands.find? (·.kind == .header)).map (·.span.stop.line)).getD 0
-  match s.allDocs.find? fun d => d.kind == .text && d.doc.path == src with
+  match s.allDocs.find? (fun d => d.kind == .text && d.doc.path == src) with
   | some d => (Core.codeWords ("\n".intercalate
       (d.buf.lines.extract 0 (stop + 1)).toList)).contains "SketchView"
   | none => true
@@ -174,13 +174,15 @@ private def knowsSketches (s : State) (src : System.FilePath) (fs : Features) : 
 opens when the new text is read. -/
 private def importSketches (s : State) (src : System.FilePath) (fs : Features) :
     State × Array Cmd :=
-  let some h := fs.commands.find? (·.kind == .header)
-    | s.say "This file imports nothing: a sketch needs the line import SketchView"
-  let at_ : Pos := ⟨h.span.stop.line, h.span.stop.col⟩
-  let (s, c) := s.writeSource src #[{ start := at_, stop := at_, newText := "\nimport SketchView" }]
-  let (s, c') := { s with partWait? := some (src, .cadOperation "sketch") }.say
-    "The part takes sketches now (import SketchView); its text is being read"
-  (s, c ++ c')
+  match fs.commands.find? (·.kind == .header) with
+  | none => s.say "This file imports nothing: a sketch needs the line import SketchView"
+  | some h =>
+    let at_ : Pos := ⟨h.span.stop.line, h.span.stop.col⟩
+    let g : Cad.Gesture := #[{ start := at_, stop := at_, newText := "\nimport SketchView" }]
+    let (s, c) := s.writeSource src g
+    let (s, c') := { s with partWait? := some (src, .cadOperation "sketch") }.say
+      "The part takes sketches now (import SketchView); its text is being read"
+    (s, c ++ c')
 
 /-- `s` with the view of `src` as the form of a new sketch needs it: an open sketch is left, and a
 view without a solid shows the base planes from a corner. -/
@@ -223,8 +225,8 @@ def sketchPlane (s : State) : State × Array Cmd :=
     let shown? := do
       let p ← s.cadPane? src
       if !p.picksSketch then none
-      fs.features.find? (some ·.decl == p.pick)
-    let f? := shown?.orElse fun _ => (s.featureAimed? fs).bind (fs.features[·]?)
+      fs.features.find? fun (x : Feature) => some x.decl == p.pick
+    let f? : Option Feature := shown?.orElse fun _ => (s.featureAimed? fs).bind (fs.features[·]?)
     match f?.filter (·.kind == .sketch) with
     | none => s.say "Open a sketch of the part first: its plane is the one to change"
     | some f =>

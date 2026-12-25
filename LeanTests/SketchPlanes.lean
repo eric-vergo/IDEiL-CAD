@@ -35,7 +35,7 @@ private def texts (check : Check) : IO Unit := do
   check "planes: code of its own has no form" ((Form.ofSketchPlane? "myPlane 3").isNone) ""
   let some vs := Form.ofSketchPlane? ".turned (.offset .xz 5) 2"
     | check "planes: the values of the form" false ""
-  check "planes: the values of the form" (vs.text "offset" == "5" && vs.choice "turn" == "2") ""
+  check "planes: the values of the form" (Form.Values.text vs "offset" == "5" && Form.Values.choice vs "turn" == "2") ""
 
 /-- Frames, which are those of leancad. -/
 private def frames (check : Check) : IO Unit := do

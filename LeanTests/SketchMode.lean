@@ -266,7 +266,7 @@ def failures (env : Environment) : IO (Array String) := do
       | _ => none
     let able (c : UI.Command) := return (← bar).any fun (_, b) => b.command == c && b.able
     check "the row has the tools, and no constraint before a selection"
-      ((← bar).size == 8 && (← constraints).isEmpty && !(← able .cadSketchDelete))
+      ((← bar).size == 14 && (← constraints).isEmpty && !(← able .cadSketchDelete))
     let t := (← get).st
     check "the icons of the row are drawn, and their masks are asked for"
       (let ops := PxSketch.ops t (layout t)

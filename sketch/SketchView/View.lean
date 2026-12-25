@@ -212,8 +212,9 @@ def refusedDef? (env : Environment) (decl : Name) : Option String := Id.run do
   if (env.getModuleIdxFor? decl).isSome then return some s!"{decl} is not of this file"
   unless info.type == .const ``Sketch [] do return some s!"{decl} is not declared as a sketch"
   if info.value.hasSyntheticSorry then return some s!"{decl} has an error"
-  let ((), found) := ((CollectAxioms.collect decl).run env).run {}
-  let other := found.axioms.filter fun a =>
+  let _ : MonadEnv (StateM Environment) := { getEnv := get, modifyEnv := modify }
+  let found : Array Name := ((Lean.collectAxioms (m := StateM Environment) decl).run env).1
+  let other := found.filter fun a =>
     !(#[``propext, ``Classical.choice, ``Quot.sound].contains a)
   if other.isEmpty then return none
   return some s!"{decl} rests on {", ".intercalate (other.map toString).toList}, so it is not \

@@ -230,8 +230,8 @@ def masks (s : State) (l : Layout) : Array MaskSpec :=
   | _, _ => #[]
 
 /-- The named targets of the sketch in the active tab: `sketch.<key>` for a button of the row of
-tools, `sketch.origin` for the origin of the plane, and `sketch.at:<name>` for each point with a
-name, two points across. -/
+tools, `sketch.origin` for the origin of the plane, `sketch.at:<name>` for each point with a name, and
+`sketch.on:<name>` for a place in the middle of each other entity with one, two points across. -/
 def targets (s : State) (l : Layout) : Array (String × PxRect) := Id.run do
   let p := s.cur.cad
   if !s.cur.kind.isCad || !p.picksSketch then return #[]
@@ -242,8 +242,11 @@ def targets (s : State) (l : Layout) : Array (String × PxRect) := Id.run do
     (s!"sketch.{b.command.key}", (⟨x, r.y + Cad.barTop, SketchBar.size, SketchBar.size⟩ : PxRect))
   let named := (Array.range d.entities.size).filterMap fun i => do
     let e := d.entities[i]!
-    guard (e.kind == .point && !e.name.isEmpty)
-    return (s!"sketch.at:{e.name}", ← d.at? i)
+    guard !e.name.isEmpty
+    if e.kind == .point then return (s!"sketch.at:{e.name}", ← d.at? i)
+    let c := d.curve i (p.camera.half * 4)
+    let (a, b) := (← c[(c.size - 1) / 2]?, ← c[c.size / 2]?)
+    return (s!"sketch.on:{e.name}", ((a.1 + b.1) / 2, (a.2 + b.2) / 2))
   for (n, q) in #[("sketch.origin", ((0.0, 0.0) : Float × Float))] ++ named do
     let (x, y) := Cad.screenOf d.frame p.camera g q
     if x > g.sx + 1 && y > g.sy + 1 && x < g.sx + g.side && y < g.sy + g.side then

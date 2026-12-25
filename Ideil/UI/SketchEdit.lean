@@ -215,6 +215,7 @@ def SketchData.locked? (d : SketchData) : Option String :=
   some "This sketch is not a sketch do block of this file with one statement on each line, so it \
     can be looked at here and not changed"
 
+/-- The change that writes `t` at the range `r`. -/
 def change (r : (Nat × Nat) × (Nat × Nat)) (newText : String) : UITextEdit :=
   { start := ⟨r.1.1, r.1.2⟩, stop := ⟨r.2.1, r.2.2⟩, newText }
 
