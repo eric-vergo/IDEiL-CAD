@@ -162,8 +162,14 @@ def headerOps (s : State) (v : RowView) (w h : Nat) : Array ChromeOp := Id.run d
   -- from the right end: the state word, then the marks
   let mut right := w - min w 12
   if !hd.state.isEmpty then
-    -- (a state can be a label of an amount, so the other words give way first)
-    let word := m.ellipsize 12 400 hd.state (w - min w 120)
+    -- The name has its room first, up to half of the row: "approximate" loses what stands in brackets
+    -- after it. Any other label could say more without its end, so there the other words give way.
+    let counts := [v.warnings, v.errors].foldl (init := 0) fun n k =>
+      if k > 0 then n + 25 + m.widthPt 12 400 (toString k) else n
+    let taken := x + min (m.widthPt 13 600 hd.name) (w / 2) + 10 + counts + markSize + 26
+    let state := if hd.state.startsWith "approximate (" &&
+      m.widthPt 12 400 hd.state > w - min w taken then "approximate" else hd.state
+    let word := m.ellipsize 12 400 state (w - min w 120)
     let ww := m.widthPt 12 400 word
     right := right - min right ww
     out := out.push (.text right (textY 12) word 12 (toneColor s hd.tone))
@@ -217,7 +223,7 @@ def headerOps (s : State) (v : RowView) (w h : Nat) : Array ChromeOp := Id.run d
 private def noteX (s : State) : Nat := if s.uiMetrics.icons then 48 else 8
 
 /-- The words of the row `v` of a card `w` points wide that its header or the lines under it have no
-room for, whole: the name with what the row is, and those lines. -/
+room for, whole: the name with what the row is, its state, and those lines. -/
 def cutWords? (s : State) (v : RowView) (w : Nat) : Option String :=
   let shown (t : String) : Bool := (headerOps s v w 30).any fun
     | .text _ _ u .. => u == t
@@ -226,7 +232,9 @@ def cutWords? (s : State) (v : RowView) (w : Nat) : Option String :=
   let head := if hd.detail.isEmpty then hd.name else s!"{hd.name}: {hd.detail}"
   let headCut := !shown hd.name || !(hd.detail.isEmpty || shown hd.detail)
   let notes := v.notes.filter fun n => s.uiMetrics.widthPt 12 400 n > w - min w 60
-  let lines := (if headCut then #[head] else #[]) ++ notes
+  let stateCut := !hd.state.isEmpty && !shown hd.state
+  let lines := (if headCut then #[head] else #[]) ++ (if stateCut then #[hd.state] else #[]) ++
+    notes
   if lines.isEmpty then none else some ("\n".intercalate lines.toList)
 
 /-- True if a key goes to the editor of `s`: no form, find bar, list or dialog has the keys. -/

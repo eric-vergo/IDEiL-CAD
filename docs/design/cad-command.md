@@ -1148,11 +1148,11 @@ from `filleted` or `chamfered` can need longer than all of this. The measuring p
 stopped when it holds more than 4 GB. leancad's own computation in the process of the file runs in a task
 of its own (dedicated thread). The command waits for it to the same limit, but at most 15 seconds
 in an engine that elaborates it again later, unless `cad.timeout` is above its default. That code cannot be stopped. A solid that takes
-longer gets a warning at the term, "leancad has not finished this solid after N ms", which says how to
-wait longer (`set_option cad.timeout`). In IDEiL's engines it also says that the solid is still being
-measured and that its number appears by itself (next section). Plain `lean` and the external engine
-do not elaborate a command again by themselves. There the warning says that no value is shown until
-the command is elaborated again after the end of the computation.
+longer gets a message at the term, "leancad has not finished this solid after N ms". In IDEiL's
+engines it is information: the solid is still being measured, and its number appears by itself (next
+section). Plain `lean` and the external engine do not elaborate a command again by themselves. There
+it is a warning, which says how to wait longer (`set_option cad.timeout`), and that no value is shown
+until the command is elaborated again after the end of the computation.
 
 The wait bounds the command, not the computation. Lean checks the rest of the file, and leancad goes
 on in the process of the engine, also when an edit has removed the command. The engine counts the

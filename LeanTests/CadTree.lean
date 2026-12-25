@@ -130,10 +130,34 @@ def failures (env : Environment) : IO (Array String) := do
     LoftMode.send (.tick (← get).st.nowMs)
     check "an edit makes every state out of date at once"
       ((← says "base").2 == "out of date" && (← says "big").2 == "out of date")
+    let read := (← pane).version
+    for _ in [0:20] do
+      let p ← pane
+      if p.version != read && (p.parts.of? p.version).isSome then break
+      LoftMode.send (.tick ((← get).st.nowMs + 400))
+      discard LoftMode.serveOne
+    check "the text is read: the rows wait for their states"
+      ((← says "base").2 == "checking…" && (← says "big").2 == "checking…" &&
+        (← rows).any fun v => v.header.name == "base" && v.header.tone == .muted)
     rest
     check "the states come back"
       ((← says "base").2 != "out of date" && (← says "big").2 == "refused")
     check "the feature of the row stays selected in the new solid" ((← lit) == some 0)
+    -- a header without room for all its words
+    let s := (← get).st
+    if let some v := (← rows)[0]? then
+      let long := "approximate (bounds on it are being computed)"
+      let with_ (state : String) := { v with
+        warnings := 4, header := { v.header with name := "#cad bodies1", detail := "", state } }
+      let texts (state : String) := (PxRows.headerOps s (with_ state) 407 30).filterMap fun
+        | .text _ _ t .. => some t
+        | _ => none
+      check "a long state gives way to the name of its row" ((texts long).contains "#cad bodies1" &&
+        (texts long).contains "approximate")
+      check "and the pointer shows it whole"
+        ((PxRows.cutWords? s (with_ long) 407).any (has · long))
+      check "a label that would say more without its end is not cut so"
+        (!(texts "exact, not proved (at compilation of this file)").contains "exact, not proved")
     -- the plain text
     command .cadLeanText
     check "Lean Text shows the text without rows" ((← rows).isEmpty)

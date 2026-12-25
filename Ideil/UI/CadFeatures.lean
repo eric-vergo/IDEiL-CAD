@@ -90,13 +90,19 @@ def stateOf (p : Parts) (version : Nat) (decl : Lean.Name) : Built :=
     | none => .notChecked
     | some k => if k.version == version then k.built else .outOfDate
 
+/-- True if the state of the feature `decl` at `version` is still to come: it has one and the worker
+has not given it. A feature that is no solid, loft or sketch has no state. -/
+def lacksState (p : Parts) (version : Nat) (decl : Lean.Name) : Bool :=
+  (p.of? version).any (·.features.any fun x =>
+    x.decl == decl && (x.shows || x.kind == .sketch) && !x.broken) &&
+  !p.states.any fun k => k.decl == decl && k.version == version
+
 /-- The feature whose state is to be asked for next at `version`: that of the feature shown first,
-then the wanted ones in their order. A feature that is no solid, loft or sketch has no state. -/
-def nextState? (p : Parts) (version : Nat) : Option Lean.Name := do
-  let f ← p.of? version
-  (p.upTo?.toArray ++ p.first ++ p.wanted).find? fun d =>
-    f.features.any (fun x => x.decl == d && (x.shows || x.kind == .sketch) && !x.broken) &&
-      !p.states.any fun k => k.decl == d && k.version == version
+then the wanted ones in their order, without those of which `failed` says that the request for
+their state failed. -/
+def nextState? (p : Parts) (version : Nat) (failed : Lean.Name → Bool := fun _ => false) :
+    Option Lean.Name :=
+  (p.upTo?.toArray ++ p.first ++ p.wanted).find? fun d => p.lacksState version d && !failed d
 
 /-- `p` with the state `built` of `decl` at `version`. -/
 def withState (p : Parts) (version : Nat) (decl : Lean.Name) (built : Built) : Parts :=

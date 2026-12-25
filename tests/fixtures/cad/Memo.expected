@@ -1,6 +1,6 @@
 35:6-35:35 info: volume -7 + 95/12·π = 17.870942, exact, not proved⏎area 18 + 29/2·π = 63.553093, exact, not proved⏎boundary 30 plane faces, 1 sphere face, 66 edges, 32 vertices: exact, not proved⏎Exact, not proved: closed forms from leancad's exact arithmetic, each with a decimal rounded to 6 places. No proof checks them.
 38:6-38:35 info: volume -7 + 95/12·π = 17.870942, exact, not proved⏎area 18 + 29/2·π = 63.553093, exact, not proved⏎boundary 30 plane faces, 1 sphere face, 66 edges, 32 vertices: exact, not proved⏎Exact, not proved: closed forms from leancad's exact arithmetic, each with a decimal rounded to 6 places. No proof checks them.
-41:6-41:14 warning: leancad has not finished this solid after 0 ms: it is still being measured, and its number appears here by itself when the computation has ended. leancad cannot be stopped.
+41:6-41:14 info: leancad has not finished this solid after 0 ms: it is still being measured, and its number appears here by itself when the computation has ended. leancad cannot be stopped.
 58:1-58:6 warning: Lean could not confirm that this recipe is the value of the term.
 58:1-58:6 warning: Lean could not confirm that this recipe is the value of the term.
 58:1-58:6 warning: Not exact here, so the values of this solid are approximate: side is an opaque constant, to which Lean's logic gives its type and no value, while compiled code runs the value it was declared with, so the code that runs need not compute a value that the term has in Lean's logic.

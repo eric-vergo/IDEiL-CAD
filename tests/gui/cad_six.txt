@@ -180,6 +180,8 @@ expect targets ~ form.option:plane.six
 mouse click @form.option:plane.six
 expect 240000 cadtrial ~ Preview. Nothing is written yet.
 expect cadtrial !~ shown=none
+expect screen ~ 27 bodies, each in its color
+expect screen !~ Yellow is the inside
 wait 500
 shot cad_six_split_form.png
 mouse click @form.ok
