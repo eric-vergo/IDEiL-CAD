@@ -288,6 +288,22 @@ def sdRing (R r : Float) (p : F3) : Float :=
   let (ρ, z) := meridian p
   ((ρ - R) ^ 2 + z * z).sqrt - r
 
+/-- The signed distance from `p` to the pointed cone about the z axis with its base of radius `r` at
+height 0 and its tip at height `h`. -/
+def sdCone (r h : Float) (p : F3) : Float :=
+  let (ρ, z) := meridian p
+  let d := min (turnedSeg r 0 0 h p) (turnedSeg 0 0 r 0 p)
+  if z > 0 && ρ / r + z / h < 1 then -d else d
+
+/-- The nearest point to `p` of the round surface of the cone of `sdCone r h`, or, for a point past
+the tip or the base, of the same line turned about the axis. -/
+def onCone (r h : Float) (p : F3) : F3 :=
+  let (ρ, z) := meridian p
+  let t := (ρ * r + (h - z) * h) / (r * r + h * h)
+  let (c, s) := if ρ == 0 then (1, 0) else (p.x / ρ, p.y / ρ)
+  let ρ' := (t * r).abs
+  p3 (ρ' * c) (ρ' * s) (h - t * h)
+
 /-- The nearest point to `p` of the plane `n · x = d`. -/
 def onPlane (n : F3) (d : Float) (p : F3) : F3 := p - V3.smul ((V3.dot n p - d) / V3.dot n n) n
 
@@ -1206,6 +1222,81 @@ private def cubeChecks (check : Check) : IO Unit := do
         check s!"cad mesh: the volume of the drawing of {what} is that of the solid"
           (v ≥ Rat.float a.lo - more && v ≤ Rat.float a.hi + more) s!"{v}"
 
+/-- Cones, balls and spindles placed on the corners, edges and faces of a block, and turned parts
+joined at their ends. The block's planes hold the axis, so an edge of the round face goes through
+its tip or pole, and the part of the face there turns through any angle about it, also more than
+half a turn. -/
+private def tipChecks (check : Check) : IO Unit := do
+  let o := vec 0 0 0
+  let cube := block o (vec 10 10 10)
+  let (lo, hi) := (p3 0 0 0, p3 10 10 10)
+  -- The volume and the area of the cone of radius `r` and height `h`.
+  let cone := fun (r h : Float) =>
+    (pi * r * r * h / 3, pi * r * r + pi * r * (r * r + h * h).sqrt)
+  let (v, a) := cone 5 10
+  for (h, top) in [((10 : Int), "at a corner"), (8, "within an edge"), (12, "above an edge")] do
+    let height := Rat.float h
+    let (w, b) := cone 5 height
+    -- What is above the block is not in it.
+    let over := if h > 10 then (cone (5 * (height - 10) / height) (height - 10)).1 else 0
+    for δ in [0.05, 0.01] do
+      let what := s!"a cone round an edge of a block, its tip {top}, at {δ}"
+      if let some m := ← solidChecks check what
+          (cube ∪ frustum o (vec 0 0 (Surd.ofRat h)) 5 0) δ (1000 + w - (w - over) / 4) (600 + b) []
+          then
+        csgChecks check what m (fun p => min (sdBox lo hi p) (sdCone 5 height p))
+          (boxSheets lo hi ++ #[onCone 5 height, onPlane (p3 0 0 1) 0])
+          (p3 (-5) (-5) 0) (p3 10 10 12)
+  let pointed := frustum o (vec 0 0 10) 5 0
+  let (va, aa) := spindle 2 4
+  let (vl, al) := spindle (-3) 5
+  let (vh, ah) := spindle 3 3
+  let ringed := fun (R r : Surd) => ring o (vec 0 0 1) R r
+  let behind := block (vec (-9) (-9) (-9)) (vec 9 0 9)
+  for (what, s, exact, area) in [
+      ("a cone less a block along its axis", pointed \ cube, 3 * v / 4, 2 * a),
+      ("the quarter of a cone in a block", pointed ∩ cube, v / 4, 2 * a),
+      ("a cone with its axis in a face of a block", cube ∪ frustum (vec 5 0 0) (vec 5 0 10) 5 0,
+        1000 + v / 2, 600 + a),
+      ("half a torus whose tube touches its axis", ringed 3 3 \ behind, vh / 2, 2 * ah),
+      ("a cone, a ball and a block", (Solid.ball (vec 10 10 10) 4 ∪ pointed) ∪ cube,
+        1000 + 3 * v / 4 + 7 / 8 * (4 / 3 * pi * 64), 600 + a + 64 * pi),
+      ("a ball about a corner of a block", cube ∪ Solid.ball o 5,
+        1000 + 7 / 8 * (4 / 3 * pi * 125), 600 + 100 * pi),
+      ("an apple less a block at its middle", ringed 2 4 \ cube, 7 * va / 8, 2 * aa),
+      ("half an apple", ringed 2 4 \ behind, va / 2, 2 * aa),
+      ("a lemon less a block at its middle", ringed (-3) 5 \ cube, 7 * vl / 8, 2 * al),
+      ("half a lemon", ringed (-3) 5 \ behind, vl / 2, 2 * al),
+      ("the eighth of a lemon in a block", ringed (-3) 5 ∩ cube, vl / 8, 2 * al),
+      ("a torus whose tube touches its axis", ringed 3 3, vh, ah)] do
+    let _ ← solidChecks check what s 0.05 exact area []
+  -- The four planes through the axis meet in one edge.
+  match meshOf ((pointed \ cube) \ block (vec (-9) (-9) 0) (vec 0 0 10)) 0.05 with
+  | .error e => check "cad mesh: two quarters of a cone on one axis have a boundary" false e
+  | .ok (_, m) =>
+    closedChecks check "two quarters of a cone on one axis" m 0.05 (touching := true)
+    check "cad mesh: the volume of two quarters of a cone on one axis is that of half a cone"
+      ((volume m - v / 2).abs ≤ 0.05 * 2 * a) s!"{volume m} against {v / 2}"
+  -- Turned parts: the circles at the two ends of a round face are sampled each on its own, and the
+  -- cut between them is a line of the cone or lies beside one, which is one long side.
+  let neck := frustum o (vec 0 0 10) 6 3
+  let body := cylinder (vec 0 0 (-10)) o 6
+  let (vn, an) := (210 * pi, 600 * pi)
+  for (what, s, exact) in [
+      ("a blunt cone and a narrower cylinder", neck ∪ cylinder (vec 0 0 10) (vec 0 0 20) 2,
+        vn + 40 * pi),
+      ("a blunt cone and a cylinder of its radius", neck ∪ cylinder (vec 0 0 10) (vec 0 0 20) 3,
+        vn + 90 * pi),
+      ("a cylinder and a blunt cone", body ∪ neck, vn + 360 * pi),
+      ("a bottle", ((body ∪ neck) ∪ cylinder (vec 0 0 10) (vec 0 0 20) 3) \
+        cylinder (vec 0 0 (-8)) (vec 0 0 20) 2, vn + (360 + 90 - 112) * pi)] do
+    for δ in [0.1, 0.05, 0.02] do
+      let _ ← solidChecks check s!"{what}, at {δ}" s δ exact an []
+  -- The hole of a ball in the face of a block touches an edge of the face, which has a vertex
+  -- there.
+  let _ ← solidChecks check "a ball that touches a side of a block"
+    (cube ∪ Solid.ball (vec 3 5 0) 3) 0.05 (1000 + 18 * pi) (600 + 36 * pi) []
+
 /-- Plates with holes in a row: the bridges that join the holes leave one point several times. -/
 private def rowChecks (check : Check) : IO Unit := do
   let tool := fun ((x, y) : Rat × Rat) =>
@@ -1230,6 +1321,7 @@ private def rowChecks (check : Check) : IO Unit := do
 def run (check : Check) : IO Unit := do
   recipeChecks check
   crossingChecks check
+  tipChecks check
   cubeChecks check
   rowChecks check
   let δ := 0.02

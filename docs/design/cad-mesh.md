@@ -22,6 +22,7 @@ estimate and the conversion of relative resolution to absolute deviation.
 | `cone c a k2` | angle about the axis, distance from the apex along the surface | the apex |
 | `torus c a R r`, ring (`r < R`) | angle about the axis, angle about the tube | none (both angles periodic) |
 | `torus`, apple (`r > R > 0`) or lemon (`R < 0`) | as the ring, the tube angle in `[-v₀, v₀]`, `cos v₀ = -R / r` | the two points on the axis |
+| `torus` whose tube touches its axis (`r = R`), a horn torus | as the ring, the tube angle in `[-π, π]` | its tip, which both ends of the tube angle map to |
 | `tube`, `trough`, `wall` | angle, linear or cubic parameter, and height along the extrusion | none |
 | `horn` | angle, scale from the tip | the tip |
 | `egg` | longitude, latitude | the two poles |
@@ -73,10 +74,20 @@ on the other side of its surface (a hole's wall), `u` runs the other way.
    An edge on a crossing of two surfaces is sampled by halving instead, first into steps of less
    than a quarter turn and then where a step is over one of the bounds above, or where two chords
    in a row turn by more than 45°. So its points lie closer where the curve bends more.
+   leancad gives a closed edge no vertex where it touches another edge of its face, as where a hole
+   touches the border of a plate, and no vertex where an edge goes through the tip of a horn torus.
+   The face is pinched there, so the edge's polyline gets the vertex, or the tip, as one of its
+   points (`through`).
 2. **Loops into the plane.** Each loop of a face is carried into the face's chart and unwrapped
    along its points (each step taken within half a turn of the last), which gives how many times
    it turns round the period. A point on a line that maps to one point (a pole, an apex) becomes a
-   stretch of that line, from the angle of the point before to that of the point after.
+   stretch of that line, from the angle of the point before to that of the point after. The angle
+   between the two is that of the face at the point, and it can be more than half a turn, as on a
+   cone round a block's edge that keeps three quarters of its side. So it is not taken as the
+   shorter way round but from the side on which the face lies: a loop has the face on its left, so
+   it runs forward along the lower line and back along the upper one. Where a face comes to such a
+   point several times, in one loop or in several, each stretch goes on to the next edge there that
+   the face reaches on its left (`joinStrands`).
 3. **Patches, holes and bands.** A loop that does not turn round the period bounds a region of
    the plane: counter-clockwise it is a patch, clockwise a hole. Loops that turn once bound bands:
    one that runs forward in `u` has the face above it, one that runs back has it below. The loops
@@ -85,7 +96,8 @@ on the other side of its surface (a hole's wall), `u` runs the other way.
    torus, whose `v` is periodic too, the window of `v` starts in a gap above a loop that runs
    back; a torus face whose loops turn round the tube rather than the axis is charted with the two
    angles exchanged. A band is opened along a straight cut in the plane from a point of its lower
-   end to the nearest point of its upper end that crosses no loop at any shift of the period; the
+   end to the nearest point of its upper end that crosses no loop at any shift of the period, and,
+   where there is such a cut, passes no other corner of one and runs along none (`cutTouches`); the
    cut is sampled within `δ / 8` and its two sides share their points. Each hole belongs to the
    smallest band or patch that holds it at some shift of the period; a face whose holes no patch
    holds, on a chart with two poles, is the whole surface less its holes, one band from pole to
@@ -109,7 +121,12 @@ on the other side of its surface (a hole's wall), `u` runs the other way.
    steps in `u` and `v` there (`Chart.scales`). For nonorthogonal charts these
    scales approximate lengths and influence only the choice of diagonal. At a pole or apex, a diagonal that avoids a triangle facing
    into the solid takes precedence over the Delaunay condition. A flip never makes a flat triangle, and a segment on the boundary of a region is
-   never flipped. A flat triangle that no flip removes makes the face refused.
+   never flipped. A flip for the Delaunay condition does not take the bound of its two triangles
+   further over `δ / 4`, unless one of them is a sliver whose normal makes more than 60° with the
+   surface's. A line of a cone on the boundary, an edge or a cut, is one long segment, since it lies
+   in the surface, and only thin triangles beside it are within the bound. The Delaunay condition
+   wants none of those, so the flips would undo each cut of the refinement there. A flat triangle
+   that no flip removes makes the face refused.
 6. **Refinement.** Round by round, each triangle whose bound is over `δ / 4`, or whose normal
    makes more than 90° with the surface's normal at its centre, is cut at the middle of its longest
    side (the largest bound `Chart.quad` of a side, then the longest in space), or of its longest
@@ -428,7 +445,9 @@ A scene with any of these states no bound (deviation 0) and says why in its mess
   lie in the plane: the face's bound includes its edges' chords.
 
 The tests also try a cone near its apex, a sphere cut close to its pole, a thin torus (`r = 1/20`)
-and a tiny cylinder (radius 1/100) on a large block. Solids of several parts (cut, united, less a
+and a tiny cylinder (radius 1/100) on a large block; cones, balls and spindles whose tip or pole lies
+on a corner, an edge or a face of a block; and turned parts, blunt cones and cylinders of equal and
+of different radii joined end to end. Solids of several parts (cut, united, less a
 part; a ring torus less a ball at four deviations; a block with a spherical hollow; the thin cap)
 are measured both ways against a signed distance built from the parts' exact ones (the least for a
 union, the largest for an intersection), whose size is at most the distance to the boundary, so a
