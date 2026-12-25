@@ -203,6 +203,14 @@ def picture (check : Check) : IO Unit := do
     ((PxCad.noteTip? solid).any fun t => t.contains (RunCad.statusText p) &&
       t.contains "Approximate" &&
       (PxTargets.targets solid).any (·.1 == "cad.note")) ""
+  let drawn (message : String) : String :=
+    let scene : Cad.SceneData :=
+      { id := 1, decl := `base, version := p.version, scene := { message } }
+    let q := { p with scene := some scene }
+    ((RunCad.infoLines q 80)[0]?.map (·.1)).getD ""
+  check "cad picture: the label says when a face is not drawn"
+    ((drawn "a face of kind cone has no triangles: flat").contains "a face is missing" &&
+      !(drawn "No bound on this drawing is stated").contains "missing") (drawn "")
   let off := run1 solid .cadLayout
   check "cad picture: without the layout a view has its toolbar again"
     ((off.allDocs.filter (·.kind.isCad)).all (!·.cad.inLayout)) ""

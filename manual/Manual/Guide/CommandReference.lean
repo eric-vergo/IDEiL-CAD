@@ -1507,6 +1507,111 @@ tag := "commands-other"
   * —
   * —
   * —
+* * {cmd}[Part: Extrude…]
+  * {menu}[Part ▸ Extrude…]
+  * —
+  * app only
+  * —
+* * {cmd}[Part: Revolve…]
+  * {menu}[Part ▸ Revolve…]
+  * —
+  * app only
+  * —
+* * {cmd}[Part: Hole…]
+  * {menu}[Part ▸ Hole…]
+  * —
+  * app only
+  * —
+* * {cmd}[Part: Round…]
+  * {menu}[Part ▸ Round…]
+  * —
+  * app only
+  * —
+* * {cmd}[Part: Chamfer…]
+  * {menu}[Part ▸ Chamfer…]
+  * —
+  * app only
+  * —
+* * {cmd}[Part: Shell…]
+  * {menu}[Part ▸ Shell…]
+  * —
+  * app only
+  * —
+* * {cmd}[Part: Draft…]
+  * {menu}[Part ▸ Draft…]
+  * —
+  * app only
+  * —
+* * {cmd}[Part: Split…]
+  * {menu}[Part ▸ Split…]
+  * —
+  * app only
+  * —
+* * {cmd}[Part: Mirror…]
+  * {menu}[Part ▸ Mirror…]
+  * —
+  * app only
+  * —
+* * {cmd}[Part: Mirror as Bodies…]
+  * {menu}[Part ▸ Mirror as Bodies…]
+  * —
+  * app only
+  * —
+* * {cmd}[Part: Mirror Bodies…]
+  * {menu}[Part ▸ Mirror Bodies…]
+  * —
+  * app only
+  * —
+* * {cmd}[Part: Hole Pattern in Rows…]
+  * {menu}[Part ▸ Hole Pattern in Rows…]
+  * —
+  * app only
+  * —
+* * {cmd}[Part: Hole Pattern in a Circle…]
+  * {menu}[Part ▸ Hole Pattern in a Circle…]
+  * —
+  * app only
+  * —
+* * {cmd}[Part: Pieces in Rows…]
+  * {menu}[Part ▸ Pieces in Rows…]
+  * —
+  * app only
+  * —
+* * {cmd}[Part: Pieces in a Circle…]
+  * {menu}[Part ▸ Pieces in a Circle…]
+  * —
+  * app only
+  * —
+* * {cmd}[Part: Part in Rows…]
+  * {menu}[Part ▸ Part in Rows…]
+  * —
+  * app only
+  * —
+* * {cmd}[Part: Part in a Circle…]
+  * {menu}[Part ▸ Part in a Circle…]
+  * —
+  * app only
+  * —
+* * {cmd}[Part: Bodies in Rows…]
+  * {menu}[Part ▸ Bodies in Rows…]
+  * —
+  * app only
+  * —
+* * {cmd}[Part: Bodies in a Circle…]
+  * {menu}[Part ▸ Bodies in a Circle…]
+  * —
+  * app only
+  * —
+* * {cmd}[Part: Copy Bodies in Rows…]
+  * {menu}[Part ▸ Copy Bodies in Rows…]
+  * —
+  * app only
+  * —
+* * {cmd}[Part: Copy Bodies in a Circle…]
+  * {menu}[Part ▸ Copy Bodies in a Circle…]
+  * —
+  * app only
+  * —
 :::
 
 # The Menus
@@ -1670,9 +1775,30 @@ menu of the terminal has the same menus and entries, without the app-only entrie
   * {menu}[Cone…]: {cmd}[Part: Cone…]
   * {menu}[Ball…]: {cmd}[Part: Ball…]
   * {menu}[Ring…]: {cmd}[Part: Ring…]
+  * {menu}[Extrude…]: {cmd}[Part: Extrude…]
+  * {menu}[Revolve…]: {cmd}[Part: Revolve…]
   * {menu}[Join…]: {cmd}[Part: Join…]
   * {menu}[Cut…]: {cmd}[Part: Cut…]
   * {menu}[Common…]: {cmd}[Part: Common…]
+  * {menu}[Hole…]: {cmd}[Part: Hole…]
+  * {menu}[Round…]: {cmd}[Part: Round…]
+  * {menu}[Chamfer…]: {cmd}[Part: Chamfer…]
+  * {menu}[Shell…]: {cmd}[Part: Shell…]
+  * {menu}[Draft…]: {cmd}[Part: Draft…]
+  * {menu}[Split…]: {cmd}[Part: Split…]
+  * {menu}[Mirror…]: {cmd}[Part: Mirror…]
+  * {menu}[Mirror as Bodies…]: {cmd}[Part: Mirror as Bodies…]
+  * {menu}[Mirror Bodies…]: {cmd}[Part: Mirror Bodies…]
+  * {menu}[Hole Pattern in Rows…]: {cmd}[Part: Hole Pattern in Rows…]
+  * {menu}[Hole Pattern in a Circle…]: {cmd}[Part: Hole Pattern in a Circle…]
+  * {menu}[Pieces in Rows…]: {cmd}[Part: Pieces in Rows…]
+  * {menu}[Pieces in a Circle…]: {cmd}[Part: Pieces in a Circle…]
+  * {menu}[Part in Rows…]: {cmd}[Part: Part in Rows…]
+  * {menu}[Part in a Circle…]: {cmd}[Part: Part in a Circle…]
+  * {menu}[Bodies in Rows…]: {cmd}[Part: Bodies in Rows…]
+  * {menu}[Bodies in a Circle…]: {cmd}[Part: Bodies in a Circle…]
+  * {menu}[Copy Bodies in Rows…]: {cmd}[Part: Copy Bodies in Rows…]
+  * {menu}[Copy Bodies in a Circle…]: {cmd}[Part: Copy Bodies in a Circle…]
   * {menu}[Edit Feature…]: {cmd}[Part: Edit Feature…]
   * {menu}[Rename Feature…]: {cmd}[Part: Rename Feature…]
   * {menu}[Suppress or Unsuppress Feature]: {cmd}[Part: Suppress or Unsuppress Feature]

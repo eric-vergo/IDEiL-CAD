@@ -320,9 +320,17 @@ def workerText? (p : Cad.Pane) : Option String :=
   | [] => none
   | ws => some s!"CAD worker: {shownWords ("; ".intercalate ws)}"
 
-/-- The label of the picture of the CAD layout. The whole text is its tooltip (`noteTip`). -/
+/-- True if the worker says that a face of the solid shown has no triangles
+(`CadView.Cad.Mesh.message`): the picture then has a gap where the solid has none. -/
+def lacksFace (p : Cad.Pane) : Bool :=
+  p.shownScene?.any (·.scene.message.contains "has no triangles")
+
+/-- The label of the picture of the CAD layout, which also says when a face is not drawn. The whole
+text is its tooltip (`noteTip`). -/
 def shortLabel (p : Cad.Pane) : String :=
-  if p.picksSketch then Cad.sketchLabel else "Approximate picture (the pointer here shows how)"
+  if p.picksSketch then Cad.sketchLabel else
+  if lacksFace p then "Approximate picture, a face is missing (the pointer here shows why)" else
+  "Approximate picture (the pointer here shows how)"
 
 /-- True if the view shows its solid and there is nothing else to say about it: the picture is of
 the text as it is, nothing is selected, awaited or failed, and the worker states how far the drawing
