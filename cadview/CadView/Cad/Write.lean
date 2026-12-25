@@ -843,7 +843,7 @@ def File.splits (f : File) : List String :=
 /-- True when the function `c` takes whole names of features or of bodies: a new body has the name of
 its feature. -/
 def takesNames (c : Name) : Bool :=
-  `LeanKernel.Bodies.isPrefixOf c ||
+  (`LeanKernel.Bodies).isPrefixOf c ||
     [`LeanKernel.Solid.setback, `LeanKernel.Solid.setbackOn].contains c
 
 /-- The places in the texts of the file where the feature `short` stands in the name of a face, an
