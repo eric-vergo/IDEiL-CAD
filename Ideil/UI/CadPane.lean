@@ -292,6 +292,10 @@ structure SceneMsg where
   scene : Shape
   /-- See `SceneData.divisions`. -/
   divisions : Nat := settledDivisions
+  /-- For a preview: what it adds and cuts away (`Diff.of`). -/
+  marks : Array (Part × Mark) := #[]
+  /-- For a preview: true when it changes nothing. -/
+  same : Bool := false
   deriving Inhabited
 
 instance : BEq SceneMsg where
@@ -692,7 +696,8 @@ def waitingText? (p : Pane) : Option String :=
         some s!"drawing the bodies… {sh.bodies.size - sh.coming} of {sh.bodies.size}"
     | none => some "computing the edges…"
   | some (.sketch ..) => some "solving the sketch…"
-  | some (.edit ..) => some "changing the part…"
+  | some (.edit ..) =>
+    if p.writing?.any (·.use == .keep) then none else some "changing the part…"
   | some (.step ..) => some "writing the STEP file and checking it…"
   | some (.links ..) | some (.loft ..) | some (.drag ..) | some (.features _)
   | some (.state ..) => none

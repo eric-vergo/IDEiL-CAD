@@ -6,6 +6,7 @@ import Ideil.UI.PxBegin
 import Ideil.UI.PxCadSelect
 import Ideil.UI.PxForm
 import Ideil.UI.PxRing
+import Ideil.UI.PxCadPreview
 import Ideil.UI.PxSketch
 import Ideil.UI.Ribbon
 import Ideil.UI.View
@@ -55,7 +56,8 @@ for another tab kind, under the key reference, and without pixel chrome. -/
 def groupOps (s : State) (l : Layout) : Array ChromeOp :=
   if !RunCad.drawsPixels s l then #[] else
   match RunCad.geom? l s.cur.cad with
-  | some g => overlay s.cur.cad g s.theme.editor.fg ++ PxCadSelect.ops s l ++ PxSketch.ops s l
+  | some g => overlay s.cur.cad g s.theme.editor.fg ++ PxCadSelect.ops s l ++
+      PxCadPreview.ops s l g ++ PxSketch.ops s l
   | none => #[]
 
 /-- The rows under the picture of the CAD layout, of both editor groups: `cad.note`. -/
@@ -70,9 +72,12 @@ def noteTargets (s : State) (l : Layout := layout s) : Array (String × PxRect) 
   group s l ++
     (if l.splitBorder.isEmpty then #[] else let s2 := s.inactiveLook; group s2 (layout s2))
 
-/-- The tooltip of `cad.note` (`RunCad.noteTip`). -/
+/-- The tooltip of `cad.note` (`RunCad.noteTip`), or that of a preview in the picture. -/
 def noteTip? (s : State) : Option String := do
-  RunCad.noteTip (← Ribbon.picture? s)
+  let p ← Ribbon.picture? s
+  match s.trialShown? p with
+  | some r => some s!"{RunCadPreview.labelText}\n{RunCadPreview.statusText r}"
+  | none => RunCad.noteTip p
 
 /-- What the CAD views of both editor groups draw in pixels, and the open ring over them. -/
 def ops (s : State) (l : Layout := layout s) : Array ChromeOp :=
@@ -123,7 +128,8 @@ for another tab kind, under the key reference, and without pixel chrome. -/
 def gpuGroup (s : State) (l : Layout) : Option GpuView := do
   if !RunCad.drawsPixels s l then none
   let src ← s.cur.kind.cadSrc?
-  let p := s.cur.cad
+  let tried? := s.trialShown? s.cur.cad
+  let p := s.cadDrawn s.cur.cad
   if s.cur.uid == 0 || !p.gpuWanted then none
   let scene ← p.meshScene?
   let g ← RunCad.geom? l p
@@ -131,7 +137,7 @@ def gpuGroup (s : State) (l : Layout) : Option GpuView := do
   if side == 0 then none
   return { src, uid := s.cur.uid, scene, camera := p.camera, x, y, side, stale := p.outOfDate,
            clear := s.theme.editor.bg, edge := s.theme.editor.fg,
-           marks := p.sel.marks }
+           marks := (tried?.map (·.marks)).getD p.sel.marks }
 
 /-- The CAD views of both editor groups that the 3D pass is to draw in the frame of `s`. The work
 is constant for each view: nothing here reads the scene's triangles. -/

@@ -222,6 +222,10 @@ def shownWords (t : String) : String :=
 def changeDroppedText : String :=
   "The text changed before the part did, so nothing is written: try once more"
 
+/-- What the words for a change begin with when the CAD worker gave no answer to it: they are no
+refusal of the change. -/
+def lostLead : String := "The CAD worker gave no answer: "
+
 /-- What the status of a view starts with while what it shows is of an older text of the document
 than its tab holds, or of the project before it changed. -/
 def staleLead : String :=
@@ -335,10 +339,12 @@ def plainly (p : Cad.Pane) : Bool :=
 
 /-- What the view says when a face of the solid shown has no triangles, so that the picture has a
 hole where the solid has none. It is empty when every face is drawn, and for a scene of edges alone,
-of which the status speaks. -/
+of which the status speaks. The faces of a hidden body are not counted. -/
 def missingText (p : Cad.Pane) : String :=
-  let faces := (p.meshScene?.map (·.scene.faces)).getD #[]
-  let names := (faces.filter (·.triCount == 0)).map fun f =>
+  let shape := (p.meshScene?.map (·.scene)).getD {}
+  let missing := shape.faces.filter fun f =>
+    f.triCount == 0 && (shape.bodies[f.body]?).all (·.visible)
+  let names := missing.map fun f =>
     if f.tags.isEmpty then f.kindText else f.nameText
   match names.toList with
   | [] => ""
@@ -356,7 +362,7 @@ def layoutTexts (p : Cad.Pane) : Array (String × Nat) :=
   let quiet := (failedWords p).isEmpty && p.shownScene?.all (·.scene.deviation > 0)
   let worker := if quiet then none else workerText? p
   let missing := missingText p
-  #[(shortLabel p, 0)] ++ (if missing.isEmpty then #[] else #[(missing, 1)]) ++
+  #[(shortLabel p, 0)] ++ (if missing.isEmpty then #[] else #[(missing, 4)]) ++
     (if plainly p then #[] else #[(statusText p, 1)]) ++
     (worker.map (·, 2)).toArray
 
@@ -366,22 +372,17 @@ def noteTip (p : Cad.Pane) : Option String :=
   some ("\n".intercalate ([labelText p, missingText p, statusText p].filter (!·.isEmpty) ++
     (workerText? p).toList))
 
-/-- What the info rows of a view `w` columns wide hold, each line with its kind (0: the view's
-label, 1: status or controller, 2: the worker's words). Each text wraps to `w` columns in at
-most `rowsEach` rows, plus `deviceRows` for the controller. Longer texts end in `…`. The
-label comes first, so the worker's words can never stand in its place. -/
-def infoLines (p : Cad.Pane) (w : Nat) : Array (String × Nat) := Id.run do
+/-- The texts `texts`, each with its kind, wrapped to `w` columns in at most `rowsEach` rows, those
+of the kind 3 in the rows of the controller. A longer text ends in `…`. -/
+def wrapLines (p : Cad.Pane) (texts : Array (String × Nat)) (w : Nat) : Array (String × Nat) :=
+    Id.run do
   let w := max w 2
   let extra := deviceRows p
-  let texts := (if p.inLayout then layoutTexts p else
-      #[(labelText p, 0)] ++ (if (missingText p).isEmpty then #[] else #[(missingText p, 1)]) ++
-        #[(statusText p, 1)] ++ ((workerText? p).map (·, 2)).toArray) ++
-    (if extra == 0 then #[] else #[(p.controller.text, 3)])
   let mut out := #[]
   for (t, k) in texts do
     let ls := QuickPickState.wrapWords w t
     let ls := ls.map fun l => if l.length ≤ w then l else (l.take w).copy
-    let rowsEach := if k == 3 then extra else if p.inLayout && k != 1 then 1 else rowsEach
+    let rowsEach := if k == 3 then extra else if p.inLayout && k != 1 && k != 4 then 1 else rowsEach
     let shown := ls.extract 0 rowsEach
     let shown := if ls.size ≤ rowsEach then shown else
       shown.modify (rowsEach - 1) fun l => (l.take (w - 1)).copy ++ "…"
@@ -391,6 +392,17 @@ def infoLines (p : Cad.Pane) (w : Nat) : Array (String × Nat) := Id.run do
       let own := out.size - min out.size extra
       out.extract 0 (min own (infoRows p - extra)) ++ out.extract own
     else out.extract 0 (infoRows p)
+
+/-- What the info rows of a view `w` columns wide hold, each line with its kind (0: the view's
+label, 1: status or controller, 2: the worker's words, 4: the faces that the picture lacks). Each
+text wraps to `w` columns in at most `rowsEach` rows, plus `deviceRows` for the controller. Longer
+texts end in `…`. The label comes first, so the worker's words can never stand in its place. -/
+def infoLines (p : Cad.Pane) (w : Nat) : Array (String × Nat) :=
+  let texts := (if p.inLayout then layoutTexts p else
+      #[(labelText p, 0)] ++ (if (missingText p).isEmpty then #[] else #[(missingText p, 4)]) ++
+        #[(statusText p, 1)] ++ ((workerText? p).map (·, 2)).toArray) ++
+    (if deviceRows p == 0 then #[] else #[(p.controller.text, 3)])
+  wrapLines p texts w
 
 /-- The solid of the `#cad` command on the line `l` of `p`'s text: the solid whose term starts on
 that line, else the first whose term starts after it with no other `#cad` command between, nor on
@@ -566,7 +578,8 @@ def cadListedMsg (s : State) (src : System.FilePath) (sid n version : Nat)
     RunCad.picked { p with solids, listed := some version }
 
 /-- A scene of the document at `version` (`AppMsg.cadSceneRead`). The first scene of the solid
-shown fits the camera to its box. -/
+shown fits the camera to its box. In the CAD layout a later one does too when it has grown out of
+the picture, unless the user has moved the camera. -/
 def cadSceneMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl : Lean.Name)
     (msg : Cad.SceneMsg) : State × Array Cmd :=
   s.cadAnswer src sid n fun p =>
@@ -584,7 +597,9 @@ def cadSceneMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl 
     let p := { p with
       scene := some { id, version, decl, scene := sc, divisions := msg.divisions }, scenes := id,
       load, links, sel := p.sel.follow sc links finer }
-    let p := if !p.fitted && p.pick == some decl then
+    -- a part of the CAD layout that a change made too large, while the camera is not the user's
+    let outgrown := p.inLayout && !p.manualFrame && sc.coming == 0 && !p.camera.shows sc.box
+    let p := if !p.fitted || outgrown then
         { p with camera := p.camera.fit sc.box, fitted := true, manualFrame := false } else p
     p.refreshOverlay
 

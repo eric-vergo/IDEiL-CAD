@@ -570,6 +570,29 @@ evaluation. Past the first and the last two there are no links, and the answer s
 and the boundary are computed again for the links, so they cost about as much as the scene without its
 triangles. Nothing here changes a label.
 
+## The preview of an operation
+
+While the form of an operation is open, the picture can show the scene of its preview
+(`docs/design/form.md`, "The preview"). `State.cadDrawn` gives the pane that is drawn: that of the view
+with the scene of the preview in place of its own. The 3D pass, the texture and the rows under the
+picture read it, and nothing else does: the pointer, the selection, the links and the features stay
+with the scene of the document. Both take their numbers from one counter (`Cad.Pane.scenes`), so no
+mesh is taken for another.
+
+`Cad.Diff.of` marks the faces that differ. Points of each new face are looked up in the box tree of
+the old scene. A flat face counts as the same when they lie on a flat face there, to within two
+millionths of the size of the part, and a curved one when they lie within the deviations that both
+scenes state. A change of a curved face that is smaller than those is not marked. For a face that
+differs, rays from it count the faces of the old solid: inside it is a cut, outside an addition. The
+edges of the old solid that the new one has no more are drawn too. The marks are runs of the draw
+(`CadGpu.marksOf`), as those of the selection are.
+
+The wall of a hole lies inside the part, so from most directions the part hides it. The outline of every
+face that is cut (`Cad.Shape.outline`: its border, and where it turns away from the eye) is therefore
+drawn over the picture in the colour of a cut.
+
+The preview needs the 3D pass. Without it the form says so and OK works.
+
 ## Labels
 
 Under the picture, the view's rows hold its label, its status, and the worker's words, each
@@ -656,6 +679,10 @@ text it would elaborate (`EngineBridge.guardEmbeddedCad`).
 
 The lane `cadlinks` of `tests/engine/run.sh` (`LeanTests/CadLinks.lean`) asks a worker for the links of
 small documents: a line of sight stands for a click, and the text that the links give is compared.
+- `LeanTests/CadPreview.lean` (stub suite): the preview of an operation: typing, a newer value, an older
+  answer, refusals, a worker that ends or takes too long, a folder without trust, an edit meanwhile,
+  Escape and OK, the workers that run, and what is marked as added and cut away. The flow `cad-preview`
+  does it in the app with the real worker.
 
 The lane `cadedits` (`LeanTests/CadEdits.lean`) asks a worker for changes of the features of a part,
 writes them and draws the new text. The fixture `tests/fixtures/cad/FeatureWrite.lean` compares the

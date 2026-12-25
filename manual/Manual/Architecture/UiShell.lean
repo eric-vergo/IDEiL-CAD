@@ -499,6 +499,10 @@ tag := "arch-ui-shell-modules"
   The CAD views' sessions with their CAD workers: the requests, each in a task of its own, the
   checks of a picture before it is decoded, and the pictures kept in the picture store.
 
+: {api}`Ideil.UI.App.CadPreview`
+
+  The one CAD worker for the preview of an operation: opened with the form, ended with it.
+
 : {api}`Ideil.UI.Launch`
 
   The engine choice and start message that the two executables share.

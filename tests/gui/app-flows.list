@@ -29,6 +29,7 @@ cad-gpu
 cad-pick
 cad-pick-cpu
 cad-form
+cad-preview
 cad-ring
 cad-bodies
 cad-controller
@@ -38,6 +39,7 @@ cad-loft
 cad-layout
 cad-tree
 cad-clicks
+cad-suppress
 cad-beside
 search
 outline

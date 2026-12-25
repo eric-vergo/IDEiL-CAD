@@ -1,0 +1,44 @@
+# The preview of a change of an earlier feature (tests/gui/app-flows.sh flow cad-preview), the engine on: the plate of a
+# part with a rounded edge is made thicker, and the picture shows the end of the part. A plate that is too thin for the
+# round is refused with leancad's reason: OK is off, and the picture is that of the document. Then a good value is
+# written by OK.
+resize 1500 900 pt
+wait 800
+expect tab = Rounded.lean
+menu View CAD: Open CAD View to the Side
+expect kind = cad
+expect 240000 cadtext ~ drawn by the GPU's 3D pass
+expect 60000 cad ~ stale=false
+mouse click @text:[Iso]
+mouse click @text:plate
+expect kind = text
+menu Part Edit Feature…
+expect 60000 targets ~ form.ok
+expect 90000 cadtrial ~ Preview. Nothing is written yet.
+mouse click @form.field:hi.2
+key C-a
+type 1
+expect 5000 cadtrial ~ shown=none
+expect 60000 cadtrial ~ settled=
+probe cadtrial
+wait 600
+shot cad_preview_earlier.png
+mouse click @form.field:hi.1
+key C-a
+type 1/16
+expect 60000 cadtrial ~ Refused:
+expect cadtrial ~ shown=none
+probe cadtrial
+wait 600
+shot cad_preview_refused.png
+mouse click @form.ok
+wait 300
+expect cadsource ~ dirty=false undo=0
+mouse click @form.field:hi.1
+key C-a
+type 3
+expect 60000 cadtrial ~ settled=
+mouse click @form.ok
+expect 60000 cadtrial = none
+expect 5000 cadsource ~ dirty=true undo=1
+quit

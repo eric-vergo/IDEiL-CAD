@@ -207,7 +207,7 @@ def picture (check : Check) : IO Unit := do
     { p with scene := some { id := 1, version := p.version, decl := `base, scene := shape } }
   let lines := RunCad.infoLines (withFaces 0) 80
   check "cad picture: a face that the picture lacks is named right under it, in a warning's row"
-    (lines[1]?.any (fun (t, k) => t.startsWith "A face is missing in this picture: " && k == 1) &&
+    (lines[1]?.any (fun (t, k) => t.startsWith "A face is missing in this picture: " && k == 4) &&
       (RunCad.missingText (withFaces 1)).isEmpty && (RunCad.missingText p).isEmpty) s!"{lines}"
   check "cad picture: the tooltip of the short words has the whole text"
     ((PxCad.noteTip? solid).any fun t => t.contains (RunCad.statusText p) &&

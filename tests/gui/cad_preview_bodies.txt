@@ -1,0 +1,37 @@
+# The preview of a part of many bodies (tests/gui/app-flows.sh flow cad-preview), the engine on: the block of a cube cut
+# into 27 bodies gets longer, and the picture shows all 27 bodies of the new part.
+resize 1500 900 pt
+wait 800
+expect tab = CutCube.lean
+menu View CAD: Open CAD View to the Side
+expect kind = cad
+expect 240000 cadtext ~ drawn by the GPU's 3D pass
+expect 120000 cadtext !~ drawing the bodies
+expect 60000 cad ~ stale=false
+mouse click @text:[Iso]
+mouse click @text:block
+expect kind = text
+menu Part Edit Feature…
+expect 60000 targets ~ form.ok
+expect 120000 cadtrial ~ settled=
+probe cadtrial
+mouse click @form.field:hi.0
+key C-a
+type 4
+expect 5000 cadtrial ~ shown=none
+expect 120000 cadtrial ~ settled=
+expect screen ~ 27 bodies, each in its color
+expect cadsource ~ dirty=false undo=0
+probe cadtrial
+wait 600
+shot cad_preview_bodies.png
+mouse click @form.field:hi.0
+key C-a
+type 5
+expect 5000 cadtrial ~ shown=none
+expect 120000 cadtrial ~ settled=
+probe cadtrial
+key Esc
+expect cadtrial = none
+expect cadsource ~ dirty=false undo=0
+quit

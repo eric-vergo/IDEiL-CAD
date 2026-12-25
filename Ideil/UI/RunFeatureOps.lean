@@ -43,8 +43,8 @@ open Ideil.Core.Cad (Feature Features FeatureEdit Op)
 
 namespace RunFeatureOps
 
-/-- True when the preview of a form is made (`State.formPreview`): OK then waits for it. -/
-def previews : Bool := false
+/-- True when the preview of a form is made (`State.trialFollow`): OK then waits for it. -/
+def previews : Bool := true
 
 /-- The question for a new name. -/
 def newNamePrompt : String := "New name of the feature (Enter renames it everywhere, Esc cancels)"

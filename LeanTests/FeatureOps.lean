@@ -156,6 +156,9 @@ def failures (env : Environment) : IO (Array String) := do
     ok
     check "OK changes the one dimension" (has (← text) "50" && (← text) != texts.back! &&
       (← selected) == ("base", false))
+    let p ← pane
+    check "a part that has grown is whole in the picture" ((p.shownScene?).any fun sc =>
+      sc.version == p.version && sc.scene.box.hi.x == 50 && p.camera.shows sc.scene.box)
     texts := texts.push (← text)
     -- a new name, by the key of the closed row
     send (.key (.fn 2))

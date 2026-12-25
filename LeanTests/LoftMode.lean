@@ -9,6 +9,7 @@ import Ideil.Engine.LoftAnswer
 import Ideil.Project.CadFeatures
 import Ideil.Engine.WriteAnswer
 import Ideil.UI.App.Cad
+import Ideil.UI.CadDiff
 import LeanTests.CadView
 
 /-!
@@ -50,6 +51,10 @@ structure World where
   links : Bool := false
   /-- Requests so far. -/
   asks : Nat := 0
+  /-- True when the worker of a preview draws; else each preview is given up, and OK works. -/
+  tries : Bool := false
+  /-- The text of the preview of a form as its own worker elaborated it, with its version. -/
+  trial? : Option ((Ideil.Kernel.ElabResult × String) × Nat) := none
 
 /-- A test: the world. -/
 abbrev T := StateT World IO
@@ -155,18 +160,68 @@ def answerTo (a : Cad.Ask) : T AppMsg := do
       | _ => pure (fail "another answer")
     | _ => pure (fail "not asked in these tests")
 
+/-- One answer of the worker of a preview (`Cad.Trial`), when there is one that asks for something:
+the handlers' answer to the text that OK would make. -/
+def serveTrial : T Bool := do
+  let some t := (← get).st.trial? | return false
+  if t.stopped then return false
+  -- (the shell opens its session with the form)
+  modify fun w => { w with st := { w.st with trial? := some { t with sid := 2 } } }
+  let some a := (← get).st.trialAsk? | return false
+  if (← get).tries && !(← get).trial?.any (fun x => x.2 == t.version && x.1.2 == t.text) then
+    let doc ← elaborate (← get).env t.text
+    modify fun w => { w with trial? := some ((doc, t.text), t.version) }
+  let w ← get
+  let n := w.asks + 1
+  set { w with asks := n, st := { w.st with trial? := some { t with sid := 2, asking := some n } } }
+  let made := (w.trial?.map (·.1)).getD w.doc
+  let answer (r : Req) : IO Resp := do
+    if !w.tries then return .error "no preview in this test"
+    let eng := engineOf { w with doc := made, version := t.version }
+    let doc := return (t.version, t.text)
+    let some r := CadAnswer.answer w.scenes eng doc r <|> FeatureAnswer.answer eng doc r
+      | return .error "no answer"
+    r
+  let fail (why : String) : AppMsg := .cadFailed src 2 n a why false
+  let v := t.version
+  let m : AppMsg ← match a with
+    | .list _ => match ← answer (.cadSolids v) with
+      | .cadSolids _ ss => pure (.cadListed src 2 n v (ss.map App.Cad.solidOf))
+      | .error e => pure (fail e)
+      | _ => pure (fail "another answer")
+    | .scene _ d k =>
+      match (← CadAnswer.sceneBytes made.1.finalEnv d 4).bind fun b =>
+          (CadView.Scene.decode b).mapError (·.text) with
+      | .ok sc =>
+        let new := App.Cad.shapeOf sc s!"trial {v} {d}"
+        let msg : Cad.SceneMsg := match (← pane).meshScene? with
+          | none => { scene := new, divisions := k }
+          | some old =>
+            let r := Cad.Diff.of old.scene new
+            { scene := r.shape, divisions := k, marks := r.marks, same := r.same }
+        pure (.cadSceneRead src 2 n v d msg)
+      | .error e => pure (fail e)
+    | .state _ d => match ← answer (.cadState v d) with
+      | .cadState _ _ b => pure (.cadStated src 2 n v d (App.Cad.builtOf b))
+      | .error e => pure (fail e)
+      | _ => pure (fail "another answer")
+    | _ => pure (fail "not asked for a preview")
+  send (.app m)
+  return true
+
 /-- One answer of the worker, when the view waits for nothing and asks for something. -/
 def serveOne : T Bool := do
   let some a := (← pane).next? | return false
   send (.app (← answerTo a))
   return true
 
-/-- Time passes and the worker answers until the view waits for nothing. -/
+/-- Time passes and the workers answer until the view and the preview of a form wait for nothing. -/
 def rest : T Unit := do
-  for _ in [0:40] do
+  for _ in [0:60] do
     send (.tick ((← get).st.nowMs + 400))
     unless ← serveOne do
-      if (← pane).dueAt.isNone then return
+      unless ← serveTrial do
+        if (← pane).dueAt.isNone && !(← get).st.trial?.any (·.stage != .rest) then return
 
 /-- A command. -/
 def command (c : UI.Command) : T Unit := send (.app (.command c))
@@ -221,12 +276,12 @@ def file (args : String) (eol := "\n") : String :=
 
 /-- `t` in a new world, in the CAD view of the document `text`. -/
 def within (env : Environment) (text : String) (t : T Unit) (draws := false)
-    (links := false) : IO Unit := do
+    (links := false) (tries := false) : IO Unit := do
   let st := (LeanTests.CadView.start text).openCadView false |>.1
   let go : T Unit := do rest; t
   discard <| go.run
     { st := LeanTests.CadView.settle st, env, doc := (← elaborate env "", "")
-      draws, links, scenes := ← IO.mkRef none }
+      draws, links, tries, scenes := ← IO.mkRef none }
 
 /-- True if `part` is in `t`. -/
 def has (t part : String) : Bool := (t.splitOn part).length > 1

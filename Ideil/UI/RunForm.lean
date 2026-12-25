@@ -53,8 +53,8 @@ private def isWritten (t : String) : Bool :=
     | c :: rest => c.isAlpha && rest.all fun c => c.isAlphanum || c == '_' || c == '\''
 
 /-- The name by which the document of `p` can speak of the solid or sketch `decl`, or why it has
-none. The definition that a `#cad` or `#sketch` command makes has a name of the command's own, so
-the name is read from the command: `plate` in `#cad plate`. -/
+none. The definition that a `#cad` or `#sketch` command makes has a name of the command's own,
+so the name is read from the command: `plate` in `#cad plate`. -/
 def writtenName (p : Cad.Pane) (decl : Lean.Name) : Except String String := do
   let own := toString decl
   let line? := (p.solids.find? (·.decl == decl)).bind (·.line?)
@@ -188,6 +188,8 @@ def openForm (s : State) (spec : Form.Spec) (src : System.FilePath)
     (target? : Option String := none) (preset : Form.Values := #[]) (taken : Array String := #[]) :
     State × Array Cmd :=
   if !s.isGui then s.say "The form of an operation is shown in the app's window only" else
+  -- (the values of one form are never taken for those of the form before it)
+  let gen := (s.form?.map (·.gen + 1)).getD 0
   let (s, c) := match s.form? with
     | some f => s.closeForm.formCancel f
     | none => (s, #[])
@@ -202,7 +204,7 @@ def openForm (s : State) (spec : Form.Spec) (src : System.FilePath)
       let ps := p.sel.shown.filterMap fun q => (pickedOf sc decl what q).toOption
       if !ps.isEmpty && most.all (ps.size ≤ ·) then return #[(d.id, .picks ps)]
     return #[]
-  let f := Form.start spec src (preset ++ chosen) (s.genOf src) target? taken
+  let f := { Form.start spec src (preset ++ chosen) (s.genOf src) target? taken with gen }
   let s := { s with form? := some f, focus := .editor }.formBlock
   let (s, c') := if s.formShown then (s, #[]) else
     s.say s!"{spec.title}: the form is beside the picture; show the CAD view of this file"
