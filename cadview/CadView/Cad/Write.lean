@@ -1745,8 +1745,10 @@ partial def meansTheSame (es : Array Ed) (aim : Aim) (patience : Nat := proofPat
   let n := aim.feature
   let isRename := aim matches .renamed ..
   let short := lastPart n
-  -- (a command with a blank behind it in the new text is not reached by an edit that starts there)
-  let apart := (String.Pos.Raw.get? new ⟨e0.start⟩).any (·.isWhitespace)
+  -- (an edit that starts where a command stops does not reach it if the new text goes on at the
+  -- start of a line; an argument added at the end of the command does reach it)
+  let on := afterBlank new e0.start
+  let apart := on > e0.start && String.Pos.Raw.get? new ⟨on - 1⟩ == some '\n'
   let first := (f.cmds.findIdx? fun c => c.stop > e0.start || c.stop == e0.start && !apart).getD
     f.cmds.size
   let (st0, root) ← stateBefore first
