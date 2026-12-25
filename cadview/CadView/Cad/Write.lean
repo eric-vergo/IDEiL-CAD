@@ -1893,6 +1893,7 @@ def commandBefore (after : String) : W Nat := do
 /-- A new feature. -/
 def insert (m : Make) (name after : String) (follow : Follow) : W Answer := do
   let f ← read
+  let m := m.settled f.env
   let isFeature (c : Cmd) : Bool := c.decls.any fun (n, _, _) => (gives? f.env n).isSome
   let k ← commandBefore after
   let k := if !after.isEmpty then k else

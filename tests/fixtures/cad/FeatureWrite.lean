@@ -461,9 +461,9 @@ def plan2 : Sketch := ⟨2⟩
     (put first "plan2 : Sketch := ⟨2⟩"
       s!"plan2 : Sketch := ⟨2⟩\n\ndef slab1 : Res Solid := {word}do plan.extrude 0 5\n") "slab1"
   gives env "a sketch drawn up" first (.insert (up "plan" "5") "" "plan" .none) one "slab1"
-  gives env "a sketch joined to a feature" first (.insert (up "plan" "5" "∪" "base") "" "plan" .one)
-    (put (put first "plan : Sketch := ⟨1⟩ -- a sketch"
-      s!"plan : Sketch := ⟨1⟩ -- a sketch\n\ndef slab1 : Res Solid := {word}do return (← base) ∪ \
+  gives env "a sketch joined to a feature" first (.insert (up "plan" "5" "∪" "base") "" "" .one)
+    (put (put first "plan2 : Sketch := ⟨2⟩"
+      s!"plan2 : Sketch := ⟨2⟩\n\ndef slab1 : Res Solid := {word}do return (← base) ∪ \
         (← plan.extrude 0 5)\n") "#cad base" "#cad slab1")
   refuses env "a sketch below the place" first (.insert (up "plan" "5") "" "base" .none)
     "plan stands below this place"
