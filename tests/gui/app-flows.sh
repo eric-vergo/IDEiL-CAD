@@ -5,7 +5,7 @@
 # The runner also checks screenshots, including the changed drawing in both CAD renderers.
 # No GUI lock (background instances).
 # Usage: bash tests/gui/app-flows.sh [out-dir [flow…]]   flows: web lean gesture gate menupick policy staticmath ownsrc noper nodeview figures stats sitemarks replay fresh
-#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-ring cad-bodies cad-controller cad-sketch cad-loft cad-layout cad-tree cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
+#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-ring cad-bodies cad-controller cad-sketch cad-sketched cad-loft cad-layout cad-tree cad-clicks cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
 #        recover-nohome saveconflict saveappears lineendings lonecr hotexit hotexit-quit hotexit-newline
 #        saved-verdict system-quit bidi books library launch-elan scaffold (default: all); docs (not in the default:
 #        the built manual and books, APP_FLOWS_DOCS and APP_FLOWS_BOOKS); trust-fsmonitor (not in the default: its
@@ -1319,6 +1319,15 @@ PY
         done
         rm -rf "$w" "$w/part.run"
       fi ;;
+    cad-sketched)  # solids and cuts from sketches: the sketch and the parts of each sample, with a picture of each
+      w="$(mktemp -d /tmp/ideil-app-cad-sketched.XXXXXX)"; w="$(cd "$w" && pwd -P)"; ok=1
+      for part in ring plate cut; do
+        mkdir -p "$w/$part"; printf '%s\n' "$w/$part" >> "$w/trust"
+        case $part in ring) file=SketchedRing ;; plate) file=SketchedPlate ;; cut) file=SketchedCut ;; esac
+        GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run "cad_sketched_$part" "$w/$part" \
+          "IDEIL_ENGINE=off IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "samples/$file.lean" || ok=0
+      done
+      [ $ok = 1 ] && rm -rf "$w" ;;
     cad-loft)  # the kinds of a loft: each choice of the ring, the menu and the list, in the text and the picture
       w="$(mktemp -d /tmp/ideil-app-cad-loft.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
       printf '%s\n' "$w/part" > "$w/trust"
@@ -1365,12 +1374,22 @@ theorem two : 1 + 1 = 2 := by decide
 LEAN
       if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_tree "$w/part" \
           "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/Bracket.lean"; then rm -rf "$w"; fi ;;
+    cad-clicks)  # a part made by clicks alone, the engine on: five features, their commands, and all of it undone
+      w="$(mktemp -d /tmp/ideil-app-cad-clicks.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
+      printf '%s\n' "$w/part" > "$w/trust"; ok=1
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_clicks "$w/part" \
+        "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/part" || ok=0
+      # the bytes of a new part (`RunCadLayout.partText`)
+      printf 'import CadView\n\n/-!\n# A part\n-/\n\nopen LeanKernel Solid\n' | cmp - "$w/part/Part1.lean" || {
+        echo "cad-clicks: FAIL (the undone part is not the empty part)"; ok=0; fail=1; }
+      [ $ok = 1 ] && rm -rf "$w" ;;
     cad-beside)  # a file beside its CAD view and beside its sketch, with the engine on: its results come without a click
-      w="$(mktemp -d /tmp/ideil-app-cad-beside.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part" "$w/sketch"
-      printf '%s\n' "$w/part" "$w/sketch" > "$w/trust"; ok=1
+      w="$(mktemp -d /tmp/ideil-app-cad-beside.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part" "$w/sketch" "$w/bodies"
+      printf '%s\n' "$w/part" "$w/sketch" "$w/bodies" > "$w/trust"; ok=1
       e="IDEIL_ERROR_LENS=on IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home"
       GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_beside "$w/part" "$e" samples/TracedCurve.lean || ok=0
       GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_beside_sketch "$w/sketch" "$e" samples/SketchTriangle.lean || ok=0
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_bodies_words "$w/bodies" "$e" tests/fixtures/cadview/TwoBodies.lean || ok=0
       [ $ok = 1 ] && rm -rf "$w" ;;
     cad-gpu)  # the live triangle mesh of the sample plate through the CAD view and the Metal pass
       w="$(mktemp -d /tmp/ideil-app-cad-gpu.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"

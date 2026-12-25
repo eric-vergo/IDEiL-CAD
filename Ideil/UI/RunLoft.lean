@@ -69,8 +69,9 @@ def loftChoose (s : State) (src : System.FilePath) (id : String) : State × Arra
       if let some why := c.why? then s.say s!"{c.title}: {RunCad.shownWords why}" else
       let ((a, b), (l, m)) := d.range
       let edit : UITextEdit := { start := ⟨a, b⟩, stop := ⟨l, m⟩, newText := c.newText }
-      let (s, cs) := s.writeSource src #[edit]
-      (s.withMessage c.title, cs)
+      match s.tryWriteSource src #[edit] with
+      | .error why => s.say s!"{c.title}: {why}"
+      | .ok (s, cs) => (s.withMessage c.title, cs)
 
 /-- The pick of every choice for the loft in the view of `src`, those that cannot be made with the
 reason. `none` when the choices are not known. -/

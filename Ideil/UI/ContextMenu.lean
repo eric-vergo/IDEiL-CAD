@@ -190,8 +190,19 @@ def forText (hasSel identUnder isGui writable : Bool) (quickFix : Bool := false)
   if reveal then out := MenuItem.group out #[cmdItem isGui .blueprintReveal "Reveal in Blueprint"]
   return MenuItem.group out #[c .selectAll]
 
-/-- The header of a row of the CAD layout: its code, then all rows. -/
-def forRow (isOpen : Bool) (isGui : Bool := true) : Array MenuItem :=
+/-- The header of a row of the CAD layout: what acts on its feature (`feature?`: whether that is
+switched off, and whether the picture shows the part up to it), its code, then all rows. -/
+def forRow (isOpen : Bool) (isGui : Bool := true) (feature? : Option (Bool × Bool) := none) :
+    Array MenuItem :=
+  let own := match feature? with
+    | none => #[]
+    | some (off, isEnd) =>
+      #[cmdItem isGui .cadFeatureEdit "Edit…", cmdItem isGui .cadFeatureRename "Rename…",
+        cmdItem isGui .cadFeatureSuppress (if off then "Unsuppress" else "Suppress"),
+        cmdItem isGui .cadFeatureDelete "Delete",
+        if isEnd then cmdItem isGui .cadShowWhole "Show the Whole Part"
+          else cmdItem isGui .cadShowUpTo "Show the Part up to Here"]
+  MenuItem.group own <|
   #[if isOpen then cmdItem isGui .fold "Close Code" else cmdItem isGui .unfold "Show Code",
     cmdItem isGui .unfoldAll "Open All Rows", cmdItem isGui .foldAll "Close All Rows",
     cmdItem isGui .toggleRows "Lean Text"]

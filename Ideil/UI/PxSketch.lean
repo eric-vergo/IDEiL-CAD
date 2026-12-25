@@ -46,6 +46,54 @@ def disc (g : Cad.Pane.Geom) (p : Float × Float) (size : Nat) (color : Color) (
   else #[.rect (Cad.roundInt (p.1 - r)).toNat (Cad.roundInt (p.2 - r)).toNat size size color
     (size / 2) alpha]
 
+/-- The height of a line of the fill of a region, in window points. -/
+def fillStep : Nat := 2
+
+/-- The regions of the profile of `d`, filled, in the view's square: the places in an odd number of
+its outlines, line by line. -/
+def fill (g : Cad.Pane.Geom) (c : Cad.Camera) (d : Cad.SketchData) (color : Color) (alpha : Nat) :
+    Array ChromeOp := Id.run do
+  if d.outlines.isEmpty then return #[]
+  let ps := d.outlines.map fun l => (d.polygon l).map (Cad.screenOf c g)
+  if ps.any (·.any fun (x, y) => !(x.isFinite && y.isFinite)) then return #[]
+  let (left, right) := (g.sx, g.sx + g.side)
+  let hundredths (x : Float) : Int := Cad.roundInt (x * 100)
+  let mut out := #[]
+  for k in [0:(g.side / fillStep.toFloat).floor.toUInt64.toNat] do
+    let y := g.sy + (k * fillStep).toFloat
+    for (a, b) in Cad.spansAt ps (y + fillStep.toFloat / 2) do
+      let (a, b) := (max a left, min b right)
+      if b > a then
+        out := out.push (.rule (hundredths a) (hundredths y) (hundredths (b - a)).toNat
+          (fillStep * 100) color alpha)
+  return out
+
+/-- A curve of construction, cut into dashes. -/
+def dashed (c : Array (Float × Float)) : Array (Array (Float × Float)) := Id.run do
+  let mut out := #[]
+  let mut gone := 0.0
+  let mut dash := #[]
+  -- a dash of six points and a gap of four, all along the curve
+  for k in [1:c.size] do
+    let ((x0, y0), (x1, y1)) := (c[k - 1]!, c[k]!)
+    let far := ((x1 - x0) ^ 2 + (y1 - y0) ^ 2).sqrt
+    if !far.isFinite || far > 20000 then return #[c]
+    let mut done := 0.0
+    while done < far do
+      let inDash := gone < 6
+      let step := min (far - done) ((if inDash then 6 else 10) - gone)
+      let at_ (t : Float) := (x0 + (x1 - x0) * t / far, y0 + (y1 - y0) * t / far)
+      if inDash then
+        if dash.isEmpty then dash := #[at_ done]
+        dash := dash.push (at_ (done + step))
+      else if !dash.isEmpty then
+        out := out.push dash
+        dash := #[]
+      done := done + max step 0.01
+      gone := gone + max step 0.01
+      if gone ≥ 10 then gone := 0
+  return if dash.isEmpty then out else out.push dash
+
 /-- Where the number of the constraint `c` stands, in the sketch's plane: between its points, or at
 the end of the curves it is about. -/
 def numberAt? (d : Cad.SketchData) (c : Cad.SketchConstraint) : Option (Float × Float) := do
@@ -68,7 +116,7 @@ def ops (s : State) (l : Layout) : Array ChromeOp := Id.run do
   if !p.picksSketch then return #[]
   let some d := p.sketch.data? | return #[]
   let some g := RunCad.geom? l p | return #[]
-  let some r := RunCad.picturePt? l (RunCad.deviceRows p) | return #[]
+  let some r := RunCad.picturePt? l p | return #[]
   let c := p.camera
   -- a drag keeps the sketch current; another edit makes it old
   let alpha := if p.outOfDate && p.sketch.drag?.isNone then 90 else 255
@@ -89,7 +137,10 @@ def ops (s : State) (l : Layout) : Array ChromeOp := Id.run do
         discs := discs ++ disc g q 8 e.state.color alpha
     else
       if let some m := marked i then bands := bands ++ lines g curve m 6 (min alpha 160)
-      strokes := strokes ++ lines g curve e.state.color (if e.kind == .line then 1 else 2) alpha
+      if e.construction then
+        for part in dashed curve do strokes := strokes ++ lines g part e.state.color 1 alpha
+      else
+        strokes := strokes ++ lines g curve e.state.color (if e.kind == .line then 1 else 2) alpha
   -- the numbers
   let source := (p.text.splitOn "\n").toArray
   let mut texts := #[]
@@ -129,13 +180,15 @@ def ops (s : State) (l : Layout) : Array ChromeOp := Id.run do
         list := list.push (.rect x y w Cad.rowHeight Cad.Mark.pointed.color 3 60)
       list := (list.push (.rect (x + 4) (y + 6) 7 7 state.color 3 alpha)).push
         (.text (x + 16) (y + 2) (Screen.safeText t) 12 fg 400 alpha)
-  return bands ++ strokes ++ discs ++ texts ++ draft ++ list ++ SketchBar.ops s r d p.sketch
+  let filled := fill g c d Cad.SketchState.fixed.color (min alpha 40)
+  return filled ++ bands ++ strokes ++ discs ++ texts ++ draft ++ list ++
+    SketchBar.ops s r d p.sketch
 
 /-- The masks of the icons that `ops` draws. -/
 def masks (s : State) (l : Layout) : Array MaskSpec :=
   let p := s.cur.cad
   if !p.picksSketch then #[] else
-  match p.sketch.data?, RunCad.picturePt? l (RunCad.deviceRows p) with
+  match p.sketch.data?, RunCad.picturePt? l p with
   | some d, some r => SketchBar.masks s r d p.sketch
   | _, _ => #[]
 

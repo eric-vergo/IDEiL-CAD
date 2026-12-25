@@ -3,8 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Lean.Data.Json
-import Ideil.Core.CadFeature
-import Ideil.Core.CadWrite
+import Ideil.Engine.FeatureJson
 import Ideil.Engine.Types
 
 /-!
@@ -55,31 +54,13 @@ mutation. Thus, an old `busy = false` never writes over the `busy = true` that t
 `update`.
 
 The JSON of `Req`, `Resp` and `Notify` is the derived `ToJson` and `FromJson`. Thus, a new name for
-a constructor or a parameter changes the wire format.
+a constructor or a parameter changes the wire format. The types about
+the features of a part are of the core; `Ideil.Engine.FeatureJson` writes and reads them.
 -/
 
 namespace Ideil.Engine.Protocol
 
 open Lean
-
-/-! The features of a part (`Ideil.Core.Cad.Features`), as JSON. -/
-
-deriving instance ToJson, FromJson for Ideil.Core.Pos
-deriving instance ToJson, FromJson for Ideil.Core.Cad.Span
-deriving instance ToJson, FromJson for Ideil.Core.Cad.Grade
-deriving instance ToJson, FromJson for Ideil.Core.Cad.FeatureKind
-deriving instance ToJson, FromJson for Ideil.Core.Cad.ArgKind
-deriving instance ToJson, FromJson for Ideil.Core.Cad.Arg
-deriving instance ToJson, FromJson for Ideil.Core.Cad.Call
-deriving instance ToJson, FromJson for Ideil.Core.Cad.LinkedTheorem
-deriving instance ToJson, FromJson for Ideil.Core.Cad.Feature
-deriving instance ToJson, FromJson for Ideil.Core.Cad.CommandKind
-deriving instance ToJson, FromJson for Ideil.Core.Cad.Command
-deriving instance ToJson, FromJson for Ideil.Core.Cad.Features
-deriving instance ToJson, FromJson for Ideil.Core.Cad.ShapeMark
-deriving instance ToJson, FromJson for Ideil.Core.Cad.Built
-deriving instance ToJson, FromJson for Core.Cad.MakeArg, Core.Cad.Make, Core.Cad.Follow,
-  Core.Cad.FeatureEdit
 
 /-- A request from the supervised engine to its worker. There is one constructor for each `Engine`
 field, except `status` and `diagnostics` (pushed as `Notify`) and `restart`. (The supervised engine
@@ -308,6 +289,10 @@ structure CadSketchEntity where
   state : CadSketchState := .free
   /-- The statement that makes it. -/
   range? : Option Range := none
+  /-- True for a segment, a circle or an arc that is marked as construction. -/
+  construction : Bool := false
+  /-- The statement that marks it. -/
+  marked? : Option Range := none
   deriving BEq, Repr, Inhabited, ToJson, FromJson
 
 /-- A constraint of a sketch. -/
@@ -365,6 +350,10 @@ structure CadSketchData where
   /-- The line where a new entity is written, the line where a new constraint is, and the column of
   their indentation; `none` when the sketch is not a `sketch do` block of the document. -/
   insert? : Option (Nat × Nat × Nat) := none
+  /-- The outlines of the sketch, when its edges are closed outlines: for each one its edges in
+  order, as the place in `entities` and whether the outline goes from the start of the entity to its
+  stop. A place in an odd number of outlines is in a region of the profile. -/
+  outlines : Array (Array (Nat × Bool)) := #[]
   deriving BEq, Repr, Inhabited, ToJson, FromJson
 
 /-- One choice for a loft (`CadLoftData`). -/

@@ -73,7 +73,7 @@ structure ScriptCells where
   /-- The palette list's first row, for the wheel. -/
   paletteWheel : Nat × Nat := (70, 6)
   /-- The number of wheel steps the palette test sends. -/
-  paletteWheelCount : Nat := 18
+  paletteWheelCount : Nat := 20
   /-- The palette's `Color Theme` row. -/
   colorThemeRow : Nat × Nat := (70, 9)
   /-- The palette's Light+ row. -/

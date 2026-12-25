@@ -56,13 +56,17 @@ def name : Group → String
   | .view => "View"
   | .file => "File"
 
+/-- The operations of the group `g` of the table, as commands. -/
+private def operations (g : Core.Cad.OpGroup) : Array Command :=
+  (Core.Cad.Ops.table.filter (·.group == g)).map fun o => .cadOperation o.id
+
 /-- The commands of the group, in their order. The tools of a sketch come after them while the
 picture shows a sketch (`sketchTools`). -/
 def commands : Group → Array Command
   | .sketch => #[.cadSketchMode]
-  | .solids => #[]
+  | .solids => operations .solids
   | .features => #[.cadLoftKind]
-  | .bodies => #[]
+  | .bodies => operations .combine
   | .view => #[.cadFit, .cadIso, .cadFront, .cadTop, .cadRight, .toggleInfoview, .cadLeanText]
   | .file => #[.cadNewPart, .cadExportStep, .undo, .redo]
 
@@ -72,6 +76,11 @@ end Group
 def sketchTools : Array Command :=
   #[.cadSketchTool .select, .cadSketchTool (.draw .segment), .cadSketchTool (.draw .circle),
     .cadSketchTool (.draw .arc), .cadSketchDimension]
+
+/-- What the overflow menu always has: the views and the tools of the picture that have no place in
+the band. -/
+def moreCommands : Array Command :=
+  #[.cadBack, .cadLeft, .cadBottom, .cadFitSelection, .cadRefresh]
 
 /-- The picture of the CAD layout: the CAD view in one of the two columns. -/
 def picture? (s : State) : Option Cad.Pane :=
@@ -93,8 +102,10 @@ def needs? (s : State) (c : Command) : Option String :=
       if p.restricted.isSome then some s!"{lead}: {RunCad.restrictedText}" else
       (test p).map fun w => s!"{lead} needs {w}"
   match c with
-  | .cadFit | .cadIso | .cadFront | .cadTop | .cadRight | .cadBack | .cadLeft | .cadBottom =>
-    picture fun _ => none
+  | .cadFit | .cadIso | .cadFront | .cadTop | .cadRight | .cadBack | .cadLeft | .cadBottom
+  | .cadRefresh => picture fun _ => none
+  | .cadFitSelection => picture fun p =>
+    if p.sel.shown.isEmpty then some "a selected part in the picture" else none
   | .cadSketchMode => picture fun p =>
     if p.solids.any (·.sketch) then none
     else some "a sketch in the file: a definition of type Sketch, shown with #sketch"
@@ -103,6 +114,13 @@ def needs? (s : State) (c : Command) : Option String :=
   | .cadExportStep => picture fun p =>
     if p.pick.isNone then some "a solid in the picture: a definition, shown with #cad"
     else if p.picksSketch then some "a solid: the picture shows a sketch" else none
+  | .cadOperation id => picture fun p =>
+    let several := (Core.Cad.Ops.find? id).any (·.shape matches .joins _)
+    if several && (p.parts.list?.map fun f => (f.features.filter (·.shows)).size).getD 2 < 2 then
+      some "two solids in the part" else none
+  | .cadFeatureEdit | .cadFeatureRename | .cadFeatureSuppress | .cadFeatureDelete
+  | .cadFeatureReconnect => picture fun p =>
+    if p.parts.list?.any (·.features.isEmpty) then some "a feature in the part" else none
   | .cadSketchDimension => picture fun p =>
     if (p.sketch.data?.bind (·.numbered? p.sketch.picked)).isSome then none
     else some "the selected entities of a constraint with a number"
@@ -146,6 +164,10 @@ def buttons (s : State) : Array Button := Id.run do
       let c := cs[i]
       out := out.push { command := c, on := isOn s c, needs? := needs? s c, first := i == 0 }
   return out
+
+/-- The entries of `moreCommands`, which the overflow menu has after those that do not fit. -/
+def moreButtons (s : State) : Array Button :=
+  moreCommands.mapIdx fun i c => { command := c, needs? := needs? s c, first := i == 0 }
 
 /-- The rows of the overflow menu for the entries `bs`. -/
 def menuItems (bs : Array Button) : Array MenuItem :=

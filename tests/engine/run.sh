@@ -1897,6 +1897,22 @@ else
     >"$out/cad-sketched.out" 2>&1
   expect_line "cad: the sketcher's slot is exact, not proved" \
     "^volume 600 \+ 50·π = 757\.079633, exact, not proved" "$out/cad-sketched.out"
+  # features made of sketches: each value is exact, and the sketch with freedom left has its remark
+  (cd "$root/tests/fixtures/cad/sketched" && LEAN_PATH="$sk:$plain_path" "$plain_lean" SketchedParts.lean) \
+    >"$out/cad-sketched-parts.out" 2>&1
+  expect_line "cad: a sketched circle, revolved, is exact, not proved" \
+    "^volume 40·π\^2 = 394\.784176, exact, not proved" "$out/cad-sketched-parts.out"
+  expect_line "cad: a quarter turn of it is exact, not proved" \
+    "^volume 10·π\^2 = 98\.696044, exact, not proved" "$out/cad-sketched-parts.out"
+  expect_line "cad: a sketched plate with a hole is exact, not proved" \
+    "^volume 24 - 2·π = 17\.716815, exact, not proved" "$out/cad-sketched-parts.out"
+  if [ "$(grep -c "^volume .* exact, not proved" "$out/cad-sketched-parts.out")" = 4 ] &&
+     [ "$(grep -c "has 2 degrees of freedom left: its places as drawn are taken" "$out/cad-sketched-parts.out")" = 1 ]; then
+    pass=$((pass+1))
+  else
+    fail=$((fail+1)); echo "FAIL cad: four exact parts, and one remark on the sketch with freedom left"
+    sed 's/^/    /' "$out/cad-sketched-parts.out" | head -40
+  fi
   for test in MeasureBinding MeasurePipe ClosedForms LoftChecks LoftKinds FeatureWrite; do
     case "$test" in
       MeasurePipe) args=(--run "$test.lean" "$cad_dist/bin/cad-measure") ;;
@@ -2226,8 +2242,8 @@ expect_line "cadworker: a requested mesh that exceeds the budget is refused" \
   "^error: the requested deviation would exceed the scene budget" "$out/cadw-plate.out"
 cp "$root/samples/TracedCurve.lean" "$cw/docs/"
 cadrun slant "$cw/docs/TracedCurve.lean" list scene:2
-expect_line "cadworker: a traced cut names the face that has no triangles and states no bound" \
-  "^scene .*meshed=false deviation=0\.000000 .*kind torus has no triangles.*traced curve.*placed approximately" "$out/cadw-slant.out"
+expect_line "cadworker: a traced cut has triangles on every face and states no bound" \
+  "^scene .*meshed=true deviation=0\.000000 .*No bound on this drawing is stated.*traced curve" "$out/cadw-slant.out"
 printf 'import CadView\nopen LeanKernel Solid\n#cad halfSpace (vec 1 0 0) 0\n' >"$cw/docs/Endless.lean"
 cadrun endless "$cw/docs/Endless.lean" list picture:0:0,0,-1,0,1,0:64
 expect_line "cadworker: a picture of an open part is refused" \

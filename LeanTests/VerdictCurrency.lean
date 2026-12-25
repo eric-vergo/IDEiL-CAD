@@ -152,7 +152,7 @@ def staleCases (check : Check) : IO Unit := do
   let r := { r with docs := r.docs.modify 0 fun d => { d with buf := Buffer.ofString "x y\n" } }
   let r := r.setSearch fun st => { st with query := "x", replacement := "z" }
   let hit : SearchHit := { path := a, pos := ⟨0, 0⟩, len := 1, text := "x y" }
-  let (r2, _, _, _) := r.replaceInBufs #[(0, #[hit])] "z"
+  let (r2, _) := r.replaceInBufs #[(0, #[hit])] "z"
   check "verdicts: Replace in Files in a tab that is not shown makes its report out of date"
     (r2.docs[0]!.editGen > g0 && r2.tabCheck? 0 == some .outdated)
     s!"{r2.docs[0]!.editGen} {repr (r2.tabCheck? 0)} {r2.docs[0]!.buf.lines}"
@@ -506,17 +506,27 @@ def boardRules (check : Check) : IO Unit := do
       (({ two with active := 1 }).verdictOf two.docs[0]!).engine == some (.seen, 0))
     s!"{repr (two.verdictOf two.docs[0]!).engine} {repr (two.verdictOf two.docs[1]!).engine}"
 
-/-- Results of `#cad` with the labels that `CadView.Cad.reportText` gives them. -/
+/-- Results of `#cad` with the labels that `CadView.Cad.reportText` gives them, and those of parts of
+several bodies in each form of the first line (`CadView.Cad.totalText`). -/
 def cadResults : Array String :=
   #["volume 24, exact, not proved\narea 52, exact, not proved",
     "volume about 0.181985, approximate\narea about 3.1, approximate",
     "volume 12.5664 ± 0.0005, guaranteed, for a recipe marked rounded",
-    "volume 12.5664 ± 0.0005, guaranteed"]
+    "volume 12.5664 ± 0.0005, guaranteed",
+    "2 bodies, volume 64, exact, not proved (64.0000 ± 0.0001, guaranteed)\n  a: 32, exact, not \
+      proved\n  b: 32, exact, not proved",
+    "1 body, volume about 3.1, approximate\n  a: about 3.1, approximate",
+    "2 bodies, 1 without a volume\n  a: 32.0000 ± 0.0001, guaranteed\n  b: no volume",
+    "12 bodies, 3 still being measured, 1 without a volume\n  a: 32, exact, not proved",
+    "2 bodies, 1 in floating point, so the volumes are not added up\n  a: 32, exact, not proved",
+    "2 bodies, no volume for all of them together\n  a: 32, exact, not proved"]
 
 /-- Messages that are no such results: without a label, without the volume at the start, or with
 the label on another line. -/
 def notResults : Array String :=
-  #["volume 24", "the volume 24, exact, not proved", "volume control\n8, exact, not proved"]
+  #["volume 24", "the volume 24, exact, not proved", "volume control\n8, exact, not proved",
+    "bodies, volume 24, exact, not proved", "2 bodies are here", "2 bodies, of course",
+    "the 2 bodies, volume 24, exact, not proved"]
 
 /-- Messages of a document, with `lead` before each result: the results, the others, and the texts
 of the results as errors. -/

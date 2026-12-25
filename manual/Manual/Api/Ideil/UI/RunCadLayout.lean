@@ -30,6 +30,8 @@ tag := "api-Ideil.UI.RunCadLayout-defs"
 
 {apiDecl Ideil.UI.State.wantsCadView}
 
+{apiDecl Ideil.UI.State.tellViews}
+
 {apiDecl Ideil.UI.State.arrangeCad}
 
 {apiDecl Ideil.UI.State.wantedCadLayout}

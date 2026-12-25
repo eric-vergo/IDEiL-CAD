@@ -163,8 +163,9 @@ again for a picture that failed.
 
 *The picture is always approximate.* The rows below the picture say how the view draws the solid:
 
-* Usually the graphics processor (GPU) draws triangles near the solid. A note can name faces that
-  have no triangles. You cannot select such a face, but you can select its edges.
+* Usually the graphics processor (GPU) draws triangles near the solid. If a face has no triangles,
+  the rows say that it is missing in the picture, with its name, although the solid has it. You
+  cannot select such a face, but you can select its edges.
 * Without triangles or without the GPU, the CAD worker calculates a picture. It has `z` up, so the
   top view then shows only the edges.
 
@@ -183,6 +184,35 @@ IDEiL itself contains a part of the library of the CAD view. In a project with i
 library, the embedded engine ({env}`IDEIL_ENGINE`=`embedded`) does not check a file whose imports go
 to that copy. It says so. This is also true when you add such an import, or when you go to such a
 file in a different tab. The supervised engine, the default, checks it.
+
+# The CAD Layout
+%%%
+tag := "cad-layout"
+%%%
+
+{cmd}[View: CAD Layout] shows the part at the left and its picture at the right, with a ribbon of
+tools above. The same command gives the ordinary window back. {cmd}[File: New Part…] makes a new
+file in this layout.
+
+The first picture of a part is from a corner. {menu}[More] at the end of the ribbon has the views
+and tools that have no button. The line below the picture says that the picture is approximate. Keep
+the pointer on it to see how the picture was made.
+
+The file is the list of features. Each definition, `#cad` command and theorem is a row, in the order
+of the text:
+
+* A row of a feature has its name, its operation, its numbers and its state. The states are from the
+  CAD worker: built, rounded, approximate, refused with the reason, not evaluated, or out of date.
+  Keep the pointer on a row that has no room for its words to see all of them.
+* *Built* says that leancad made the solid. It does not say that anything about it is proved.
+* A row of a `#cad` command has the volume and its label.
+* A row of a theorem has the tick of the editor's margin when IDEiL's check accepted it, and beside
+  it the state of the part that it is about.
+
+A click on a row opens its Lean text, and its faces become bright in the picture. Another click
+closes the row. You can edit the text in the open row. A click on a face in the picture selects the
+row of its feature, and the row stays closed. {cmd}[View: Lean Text / Rows] shows the whole file as
+text.
 
 # From a Face to the Text, and Back
 %%%
@@ -260,6 +290,66 @@ these steps. The text does not change, and the view keeps its direction.
 The view shows this step also after an edit, until you select another solid or delete the step. A
 function has no shape, and the status bar says so. A step that uses `sorry` or an axiom has no
 picture, for the same reason that `#cad` gives.
+
+# Solids by Clicks
+%%%
+tag := "cad-features"
+%%%
+
+A part can be made without writing Lean. Turn on {cmd}[View: CAD Layout]. Each definition of the
+file is then a row at the left, and the picture stands beside the rows. An empty part has buttons
+for the first solid in its picture.
+
+*A new solid.* Press {menu}[Block], {menu}[Cylinder], {menu}[Cone], {menu}[Ball] or {menu}[Ring] in
+the ribbon, or use the {menu}[Part] menu. A form opens below the selected row, with values to begin
+with and a free name. The field {menu}[Result] says what becomes of the solid: a new one, or joined
+to, cut from, or kept in common with another feature, which the next field names. To name it, press
+its row or one of its faces in the picture. {menu}[Join], {menu}[Cut] and {menu}[Common] do the same
+with two features that are there.
+
+*OK and Cancel.* The file does not change before you press {menu}[OK]. Then the definition is
+written and the line `#cad` shows it, as one change that one undo takes back. The new row is
+selected and stays closed. The picture then shows the whole part from the same direction, unless you
+have moved the view yourself. {menu}[Cancel] or {kbd}[Esc] closes the form and writes nothing. If
+the change is refused, the form stays open and says why.
+
+*The commands of a row.* They are in the menu of the right button on the row, in the {menu}[Part]
+menu, and on keys while the row is closed and selected.
+
+:::table +header
+* * To do this
+  * Command
+  * On a row
+* * Change the values
+  * {cmd}[Part: Edit Feature…]
+  * double click, or {kbd}[Shift] and {kbd}[Enter]
+* * Give a new name, also where the feature is used
+  * {cmd}[Part: Rename Feature…]
+  * {kbd}[F2]
+* * Delete
+  * {cmd}[Part: Delete Feature]
+  * {kbd}[Delete]
+* * Switch off, or on again
+  * {cmd}[Part: Suppress or Unsuppress Feature]
+  * {kbd}[Cmd] and {kbd}[/]
+* * Show the part up to here, or the full part again
+  * {cmd}[CAD: Show the Part up to This Feature]
+  * {kbd}[Cmd] and {kbd}[Enter]
+:::
+
+*Values that are computed.* A dimension can be an expression. If the text of a feature has an
+argument that is not a plain value, the form shows it as text, and you can edit it. A definition
+that no form knows opens its code, and the message line says why. No form rewrites such code.
+
+*Delete.* If other features use the one that you delete, a question names them and offers
+{cmd}[Part: Delete Feature and Reconnect]: they then take the input of the deleted feature. A
+feature without a single input is not deleted while others use it.
+
+*Switch off.* This needs a version of leancad that can switch a feature off. With an older one the
+row says so, and nothing changes.
+
+*Edits while a form is open.* If you change the text of the same feature, the form takes the new
+values and keeps those that you changed in it. If the feature is gone, the form closes.
 
 # Rings
 %%%

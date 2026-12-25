@@ -87,9 +87,11 @@ def foldMouse (s : State) (m : Mouse) : Option (State × Array Cmd) := do
   let r := s.textRowOf m
   let r := r - min r l.text.y
   if s.asRows then
-    let (i, part) ← s.rowPartAt? r
+    -- (the second press of a double click belongs to the row of the first)
+    if let some (i, clicks) := s.headerPress? m then
+      return ({ s.clickRow i clicks (m.col, m.row) with focus := .editor, drag := none }, #[])
+    let (_, part) ← s.rowPartAt? r
     match part with
-    | .header _ => return ({ s.pressRow i with focus := .editor, drag := none }, #[])
     | .block _ => return ({ s with focus := .editor, drag := none }, #[])
     | _ => none
   else

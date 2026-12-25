@@ -286,16 +286,21 @@ def replaceEnds (d : EditorDoc) (x : Document.Layout) : EndChange :=
   ⟨0, d.layout.separators.size, x.separators, x.finalNewline, x.crlf⟩
 
 /-- Apply a text command and its boundary edits in the same order. Without explicit cuts,
-a line-count change is a join or split at the caret.
+a line-count change is a join or split at the caret. The error says why the text did not change: a
+caller that reports what it did must not report it then.
 
-A command at a caret that stands for a closed row changes nothing: the row opens, so that the user
-sees the text first (`openParked`). `hidden` is for an edit that has its own places and does not
-need the caret (`editRanges`). -/
-def edit (s : State) (f : Buffer → Buffer) (kind : EditKind := .other)
-    (changes : Option (List EndChange) := none) (hidden : Bool := false) :
-    State × Array Cmd := Id.run do
-  if s.readOnly then return s.say readOnlyMessage
-  if !hidden && s.caretHidden && s.selection?.isNone then return (s.openParked, #[])
+The edit is made wherever the caret is. A caret that stands for a closed row stays at that row. A
+command that works at the caret goes through `atCaret` first, so that it changes nothing in a
+closed row. -/
+def tryEdit (s : State) (f : Buffer → Buffer) (kind : EditKind := .other)
+    (changes : Option (List EndChange) := none) : Except String (State × Array Cmd) := Id.run do
+  if s.readOnly then return .error readOnlyMessage
+  let stands := s.caretHidden && s.cur.fold.parked? == some s.buf.cur && s.selection?.isNone
+  let after (s : State) : State :=
+    if stands then s.stand else
+    -- (a closed row that the caret comes into opens when the change is shown, a fold at once)
+    let s := s.modifyFold ({ · with parked? := none })
+    if s.cur.fold.rowsOn then s else s.stand
   let b := f s.buf
   let old := s.cur.layout
   let o := s.buf.cur
@@ -309,17 +314,20 @@ def edit (s : State) (f : Buffer → Buffer) (kind : EditKind := .other)
         [⟨start, n - m, .uniform (if old.crlf then .crlf else .lf) (m - n),
           old.finalNewline, old.crlf⟩]
   let some (x, back) := old.editEnds b.lines cuts |
-    return s.say "Edit rejected: invalid line boundaries"
+    return .error "Edit rejected: invalid line boundaries"
   let physical := !cuts.isEmpty && (x.crlf != old.crlf || x.finalNewline != old.finalNewline ||
     x.separators.values != old.separators.values)
   let diff := LineDiff.of s.buf.lines b.lines
   if !physical && diff.pre == s.buf.lines.size && diff.pre == b.lines.size then
-    return (s.modifyDoc fun d => { d with buf := b, anchor := none }, #[])
+    -- nothing changed, so no row opens
+    let s := s.modifyDoc fun d => { d with buf := b, anchor := none }
+    return .ok (if s.caretHidden && s.cur.fold.rowsOn then
+      s.modifyFold ({ · with parked? := some s.buf.cur }) else s.stand, #[])
   let delta : Int := Int.ofNat b.lineCount - Int.ofNat s.buf.lineCount
   let lenDelta : Int :=
     Int.ofNat (b.getLine o.line).length - Int.ofNat (s.buf.getLine o.line).length
   let diagnostics := shiftDiags s.diagnostics o b.cur delta lenDelta
-  return (s.modifyDoc fun d =>
+  return .ok (after <| s.modifyDoc fun d =>
     let hlDiff := if sameLines d.hl.snap d.buf.lines then some diff
       else none
     let t := recordLayout d b x (if physical then back else []) kind s.nowMs diff
@@ -328,6 +336,13 @@ def edit (s : State) (f : Buffer → Buffer) (kind : EditKind := .other)
       hl := d.hl.invalidateFrom b.lines hlDiff },
    #[.docChanged])
 
+/-- `tryEdit`, with the reason in the message line when the text did not change. -/
+def edit (s : State) (f : Buffer → Buffer) (kind : EditKind := .other)
+    (changes : Option (List EndChange) := none) : State × Array Cmd :=
+  match s.tryEdit f kind changes with
+  | .ok r => r
+  | .error why => s.say why
+
 /-- The boundaries of the text `t` that is put into the active tab (a paste, a completion, a code
 action): one for each line break of `t` (`\n`, `\r\n` or `\r`), each the preferred separator of the
 tab. A terminal sends the line breaks of a paste as `\r`, which Lean does not read as a line end. -/
@@ -335,9 +350,10 @@ def insertedEnds (s : State) (t : String) : Separators :=
   .uniform (if s.cur.layout.crlf then .crlf else .lf) (LineScan.read t).ends.size
 
 /-- Insert the boundaries `inserted` (a paste, the preferred separator for Enter) after deleting the
-selection. Coordinates refer to the input buffer even if adjacent lines are identical. -/
+selection. Coordinates refer to the input buffer even if adjacent lines are identical. At a closed
+row it opens the row (`atCaret`). -/
 def editText (s : State) (f : Buffer → Buffer) (kind : EditKind := .other)
-    (inserted : Separators := .uniform .lf 0) : State × Array Cmd :=
+    (inserted : Separators := .uniform .lf 0) : State × Array Cmd := s.atCaret fun s =>
   let (a, c) := s.selection?.getD (s.buf.cur, s.buf.cur)
   let x := s.cur.layout
   let cuts := if a.line == c.line && inserted.size == 0 then [] else
@@ -348,24 +364,33 @@ def editText (s : State) (f : Buffer → Buffer) (kind : EditKind := .other)
 
 /-- Apply non-overlapping editor replacements from bottom to top. Each physical cut uses
 the same input range as its text operation, and the preferred separator of the tab for each line
-break of the replacement (`insertedEnds`). -/
-def editRanges (s : State) (edits : Array UITextEdit) (cursor : Option Pos) : State × Array Cmd :=
+break of the replacement (`insertedEnds`). The error says why the text did not change
+(`tryEdit`). -/
+def tryRanges (s : State) (edits : Array UITextEdit) (cursor : Option Pos) :
+    Except String (State × Array Cmd) :=
   let sorted := edits.qsort fun x y => decide (y.start < x.start)
   let x := s.cur.layout
   let cuts := sorted.toList.filterMap fun e =>
     let ends := s.insertedEnds e.newText
     if e.start.line == e.stop.line && ends.size == 0 then none
     else x.selection e.start.line e.stop.line ends
-  s.edit (fun b =>
+  s.tryEdit (fun b =>
     let b := sorted.foldl (fun b e =>
       (b.deleteRange e.start e.stop).insertText (Document.toLf e.newText)) b
-    b.setCursor (b.clamp (cursor.getD b.cur))) .other (some cuts) (hidden := true)
+    b.setCursor (b.clamp (cursor.getD b.cur))) .other (some cuts)
+
+/-- `tryRanges`, with the reason in the message line when the text did not change. -/
+def editRanges (s : State) (edits : Array UITextEdit) (cursor : Option Pos) : State × Array Cmd :=
+  match s.tryRanges edits cursor with
+  | .ok r => r
+  | .error why => s.say why
 
 /-- `editRanges` for an edit that another part of the app writes, such as a form: one undo step. The
 rows of the tab stay as they are, and a new row is closed. The caret goes to `cursor`, or stays at
-its place in the text. In a closed row it stands for the row, which does not open. -/
-def writeRanges (s : State) (edits : Array UITextEdit) (cursor : Option Pos := none) :
-    State × Array Cmd :=
+its place in the text. In a closed row it stands for the row, which does not open. The error says
+why the text did not change (`tryEdit`). -/
+def tryWrite (s : State) (edits : Array UITextEdit) (cursor : Option Pos := none) :
+    Except String (State × Array Cmd) := do
   let old := s.cur.fold
   let shown := (old.rows.filter (·.isOpen)).map (·.key)
   let cur := cursor.getD <| edits.foldl (init := s.buf.cur) fun p e =>
@@ -377,21 +402,36 @@ def writeRanges (s : State) (edits : Array UITextEdit) (cursor : Option Pos := n
       let last := (ls.getLastD "").length + (if ls.length == 1 then e.start.col else 0)
       ⟨line, p.col + last - e.stop.col⟩
     else p
-  let (s, cs) := s.editRanges edits (some cur)
-  if !s.asRows then (s, cs) else
+  let (s, cs) ← s.tryRanges edits (some cur)
+  if !s.asRows then return (s, cs)
   let s := s.modifyFold fun f =>
     let rows := f.rows.map fun r =>
       if r.isOpen && !shown.contains r.key then { r with isOpen := false } else r
     ({ f with rows } : Folding).remap
   match s.selectedRow? with
-  | some i => (if s.caretHidden then s.selectRow i else s, cs)
-  | none => (s, cs)
+  | some i => return (if s.caretHidden then s.selectRow i else s, cs)
+  | none => return (s, cs)
 
-/-- Backspace or Delete. It deletes the selection when there is one. -/
-def editDelete (s : State) (f : Buffer → Buffer) : State × Array Cmd :=
+/-- `tryWrite`, with the reason in the message line when the text did not change. -/
+def writeRanges (s : State) (edits : Array UITextEdit) (cursor : Option Pos := none) :
+    State × Array Cmd :=
+  match s.tryWrite edits cursor with
+  | .ok r => r
+  | .error why => s.say why
+
+/-- Deletes the selection from `a` to `c`. When that leaves the caret in a closed row, the caret
+stands for the row, which does not open. -/
+def deleteSelected (s : State) (a c : Pos) : State × Array Cmd :=
+  let (s, cs) := s.edit (·.deleteRange a c) .other
+  (if s.asRows then s.stand else s, cs)
+
+/-- Backspace or Delete, or a deletion `f` of another command. It deletes the selection when there
+is one. At a closed row it opens the row (`atCaret`). -/
+def editDelete (s : State) (f : Buffer → Buffer) (kind : EditKind := .deleting) :
+    State × Array Cmd := s.atCaret fun s =>
   match s.selection? with
-  | some (a, c) => s.edit (·.deleteRange a c) .other
-  | none => s.edit f .deleting
+  | some (a, c) => s.deleteSelected a c
+  | none => s.edit f kind
 
 /-- A plain movement. It removes the selection and closes the undo group. -/
 def move (s : State) (f : Buffer → Buffer) : State × Array Cmd :=
@@ -465,16 +505,17 @@ def copySel (s : State) (cut : Bool) : State × Array Cmd :=
     let t := s.buf.textRange a c
     let s := { s with clipboard := t }
     if cut && !s.readOnly then
-      let (s', cs) := s.edit (·.deleteRange a c) .other
+      let (s', cs) := s.deleteSelected a c
       (s', #[Cmd.setClipboard t] ++ cs)
     else (s, #[.setClipboard t])
 
 /-- Ctrl-A. It opens nothing: hidden text is a part of the selection. -/
 def selectAll (s : State) : State :=
-  s.modifyDoc fun d =>
+  let s := s.modifyDoc fun d =>
     let (a, b) := d.buf.selectAll
     { d with anchor := some a, buf := b, undo := d.undo.breakGroup,
              fold := { d.fold with parked? := some b.cur } }
+  s.wholeSelection
 
 /-! ## Tabs -/
 
@@ -646,8 +687,8 @@ private def restoreGroup (s : State) (redo : Bool) : State × Array Cmd := Id.ru
   let after := s.modifyDoc fun d =>
     let t := changedLayout d b x (LineDiff.of d.buf.lines b.lines) (!st.ends.isEmpty)
     { t with undo := u.pair back (!redo), anchor := none, declFresh := freshAfter d b }
-  -- with the caret on a closed row, a step back in a closed row opens nothing
-  return (if s.asRows && s.caretHidden then after.landed after.buf.cur else after, #[.docChanged])
+  -- the caret goes to the place of the change: a closed row there opens (`revealCaret`)
+  return (after.modifyFold ({ · with parked? := none }), #[.docChanged])
 
 /-- Undo the latest paired text and physical boundary group. -/
 def doUndo (s : State) : State × Array Cmd := restoreGroup s false
@@ -912,7 +953,7 @@ def abbrevPending (s : State) (p : Ideil.Edit.Abbrev.Pending) (k : Key) : State 
         (s1, c1, { p with len := p.len + 1 })
       | _, _ => (s, #[], p)
     let (s2, c2) := if Ideil.Edit.Abbrev.Pending.valid s1.buf p1 then
-        s1.edit (Ideil.Edit.Abbrev.applyReplace · p1 text off) .other
+        s1.atCaret (·.edit (Ideil.Edit.Abbrev.applyReplace · p1 text off) .other)
       else (s1, #[])
     match k? with
     | some k' => let (s3, c3) := s2.abbrevFresh k'; (s3, c1 ++ c2 ++ c3)
@@ -980,6 +1021,26 @@ def placeCursor (s : State) (col row : Nat) (frac : Nat := 0) : State :=
     if s.folded then s.placeCursorNear (s.buf.lineCount - 1) (row - t.y) col frac else
     s.placeCursorOn (min (s.scrollLine + (row - t.y)) (s.buf.lineCount - 1)) col frac
 
+/-- Takes the selection to the screen cell (`col`, `row`) of the text area, from the anchor or else
+from the caret: a drag, or a press with Shift. Over the header of a closed row, the selection takes
+the row. -/
+def selectTo (s : State) (col row : Nat) (frac : Nat := 0) : State :=
+  let a := s.anchor.getD s.buf.cur
+  let t := (layout s).text
+  let closed? : Option FoldRow := if !s.asRows then none else do
+    let (line, part) ← (s.viewRows (t.h + 2)).rowAt (row - t.y)
+    let r ← s.cur.fold.rows[← s.cur.fold.rowIdx? line]?
+    if part matches .header _ && !r.isOpen then some r else none
+  let s := match closed? with
+    | some r =>
+      -- (from a place in the row itself, the whole row too)
+      let (a, c) : Pos × Pos := if r.holds a.line then (⟨r.first, 0⟩, s.buf.clamp ⟨r.last, 0⟩)
+        else (a, ⟨r.first, 0⟩)
+      let c : Pos := if a == c then ⟨r.last, (s.buf.getLine r.last).length⟩ else c
+      { (s.setBuf (s.buf.setCursor c)).setAnchor (some a) with focus := .editor }
+    | none => (s.placeCursor col row frac).setAnchor (some a)
+  s.wholeSelection
+
 /-- True if the screen cell (`col`, `row`) of the text area is on the `Show more` marker of a line
 that the editor cuts (`LineMap.onMark`). -/
 def onLongLineMark (s : State) (col row : Nat) : Bool :=
@@ -1011,10 +1072,7 @@ where
   pressTextAt (s : State) (m : Mouse) (col row : Nat) : State :=
   let s := s.modifyDoc fun d => { d with undo := d.undo.breakGroup }
   if !m.mods.shift && s.onLongLineMark col row then s.showWholeLines else
-  if m.mods.shift then
-    let a := s.anchor.getD s.buf.cur
-    (s.placeCursor col row m.frac).setAnchor (some a)
-  else
+  if m.mods.shift then s.selectTo col row m.frac else
   let s := (s.placeCursor col row m.frac).setAnchor none
   let p := s.buf.cur
   match m.clicks with
@@ -1071,14 +1129,13 @@ def dragAutoScroll (s : State) : State :=
   | some .select, some (col, row) =>
     let t := (layout s).text
     if t.isEmpty then s else
-    let a := s.anchor.getD s.buf.cur
     let col := max col t.x
     if row < t.y then
       if s.cur.topRow == 0 then s else
-      ((s.scrollToRow (s.cur.topRow - 1)).placeCursor col t.y).setAnchor (some a)
+      (s.scrollToRow (s.cur.topRow - 1)).selectTo col t.y
     else if row ≥ t.y + t.h then
       if s.cur.topRow + t.h ≥ s.cur.fold.map.total s.buf.lineCount then s else
-      ((s.scrollToRow (s.cur.topRow + 1)).placeCursor col (t.y + t.h - 1)).setAnchor (some a)
+      (s.scrollToRow (s.cur.topRow + 1)).selectTo col (t.y + t.h - 1)
     else s
   | _, _ => s
 
@@ -1090,9 +1147,7 @@ def dragAfterWheel (s : State) : State :=
   match s.drag, s.dragMouse? with
   | some .select, some m =>
     let t := (layout s).text
-    let a := s.anchor.getD s.buf.cur
-    (s.placeCursor (max m.col t.x) (s.textRowOf m) (if m.col < t.x then 0 else m.frac)).setAnchor
-      (some a)
+    s.selectTo (max m.col t.x) (s.textRowOf m) (if m.col < t.x then 0 else m.frac)
   | _, _ => s
 
 private def mouseIn (s : State) (m : Mouse) : State × Array Cmd :=
@@ -1127,10 +1182,9 @@ private def mouseIn (s : State) (m : Mouse) : State × Array Cmd :=
       ({ s with prefs := { s.prefs with panelRows := some (s.rows - 2 - m.row) } }.clampScroll,
         #[])
     | some .select =>
-      let a := s.anchor.getD s.buf.cur
       -- the cell is kept; past the text's edge the tick keeps scrolling (`dragAutoScroll`)
-      ({ ((s.placeCursor (max m.col l.text.x) (s.textRowOf m) (if m.col < l.text.x then 0 else
-        m.frac)).setAnchor (some a)).ensureVisible with
+      ({ (s.selectTo (max m.col l.text.x) (s.textRowOf m) (if m.col < l.text.x then 0 else
+        m.frac)).ensureVisible with
          dragAt? := some (m.col, m.row), dragMouse? := some m }, #[])
     | _ => (s, #[])  -- `splitBorder` / `tab` are `RunSplit.splitMouse`'s
   -- the horizontal wheel (GUI x-offset; SGR 66/67) and Shift-wheel scroll the editor sideways

@@ -85,19 +85,34 @@ def place (p : Pt) (x y : Surd) : Build Unit :=
 /-- Adds a point. -/
 def point (name : String) : Build Pt := return ⟨← entity (.point name)⟩
 
-/-- Adds the segment from `a` to `b`, an edge of a profile. -/
+/-- Adds the segment from `a` to `b`, an edge of a profile (but see `construction`). -/
 def segment (name : String) (a b : Pt) : Build Straight :=
   return ⟨← entity (.segment name a.id b.id)⟩
 
-/-- Adds the infinite line through `a` and `b`, a construction line. -/
+/-- Adds the infinite line through `a` and `b`, which is no edge of a profile. -/
 def line (name : String) (a b : Pt) : Build Straight := return ⟨← entity (.line name a.id b.id)⟩
 
-/-- Adds the circle about `c`, a construction circle. -/
+/-- Adds the circle about `c`, an outline of its own or a hole in another (but see
+`construction`). -/
 def circle (name : String) (c : Pt) : Build Round := return ⟨← entity (.circle name c.id)⟩
 
 /-- Adds the arc about `c` from `a` to `b`, counter-clockwise unless `ccw` is `false`. -/
 def arc (name : String) (c a b : Pt) (ccw : Bool := true) : Build Round :=
   return ⟨← entity (.arc name c.id a.id b.id ccw)⟩
+
+/-- What is drawn: something that can be an edge of a profile. -/
+class Drawn (α : Type) where
+  /-- Its place among the entities. -/
+  entity : α → Nat
+
+instance : Drawn Straight := ⟨Straight.id⟩
+
+instance : Drawn Round := ⟨Round.id⟩
+
+/-- The segment, circle or arc `x` is construction: constraints hold for it like for any other, and
+it is no edge of a profile. It can be the line that a profile is revolved about. -/
+def construction {α : Type} [Drawn α] (x : α) : Build Unit :=
+  modify fun s => { s with construction := s.construction ++ [Drawn.entity x] }
 
 /-- The point `p` is at `(x, y)`. -/
 def fix (p : Pt) (x y : Surd) : Build Unit := constrain (.fixed p.id x y)

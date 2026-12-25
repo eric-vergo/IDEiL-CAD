@@ -48,6 +48,8 @@ structure CadLayout.Kept where
   text : Nat := 0
   /-- The tabs that were shown as rows. -/
   rows : Array Nat := #[]
+  /-- For each tab that the layout showed as rows: its caret before, and the caret on its row. -/
+  carets : Array (Nat × Core.Pos × Core.Pos) := #[]
   deriving Repr, BEq, Inhabited
 
 /-- What the rows of the text and the picture have of each other (`State.treeFollow`). It is
@@ -66,6 +68,9 @@ structure CadLayout.Tree where
   byRow : Bool := false
   /-- True if the text had the focus. -/
   onText : Bool := false
+  /-- Why the last command on a feature was refused: the document, its version in the view, the
+  whole name of the feature and the sentence. Its row shows it until the text changes. -/
+  said? : Option (System.FilePath × Nat × String × String) := none
   deriving Repr, BEq, Inhabited
 
 /-- The CAD layout of a window. -/

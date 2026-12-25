@@ -81,6 +81,10 @@ tag := "api-Ideil.UI.App.Files-defs"
 
 {apiDecl Ideil.UI.toldCopies}
 
+{apiDecl Ideil.UI.readCopyOf}
+
+{apiDecl Ideil.UI.noteTakenCopy}
+
 {apiDecl Ideil.UI.dropRecoveryOf}
 
 {apiDecl Ideil.UI.diskText}

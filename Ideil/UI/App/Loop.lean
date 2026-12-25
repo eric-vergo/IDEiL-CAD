@@ -168,6 +168,7 @@ def applyEvents (hooks : Hooks) (pf : Platform) (sh : Shell) (evs : Array Event)
     | .resize .. => sh := { sh with prev := none, needFrame := true }; noteCause "resize"
     | e => sh := { sh with needFrame := true }; noteCause (eventTag e)
     let (st, cmds) := update sh.st e
+    noteTakenCopy st e
     -- a Markdown preview re-renders on the tick its debounce ends
     if e matches .tick _ && sh.st.allDocs.any (·.md.dueAt.isSome) then
       sh :=

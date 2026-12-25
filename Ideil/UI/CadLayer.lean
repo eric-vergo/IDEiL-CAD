@@ -58,7 +58,7 @@ def mousePt? (l : Layout) (m : Mouse) : Option (Nat × Nat) :=
 
 /-- True when the window point `(x, y)` is over the picture of the active tab's CAD view. -/
 def cadOver (s : State) (l : Layout) (x y : Nat) : Bool :=
-  (RunCad.picturePt? l (RunCad.deviceRows s.cur.cad)).any (·.contains x y)
+  (RunCad.picturePt? l s.cur.cad).any (·.contains x y)
 
 /-- The place of the window point `(x, y)` in the active tab's CAD view, also outside its picture;
 `none` when the tab has no picture. -/

@@ -201,13 +201,28 @@ def clearMessage (s : State) : State := { s with message := "" }
 def addMessage (s : State) (m : String) : State :=
   if m.isEmpty then s else s.withMessage (if s.message.isEmpty then m else s!"{s.message}; {m}")
 
-/-- The selection as an ordered half-open range, when it is not empty. -/
+/-- The selection as an ordered half-open range, when it is not empty. It has each closed row of
+the CAD layout whole or not at all (`Folding.wholeRows`). -/
 def selection? (s : State) : Option (Pos × Pos) :=
   match s.anchor with
   | some a =>
-    let (x, y) := s.buf.ordered a s.buf.cur
+    let (a, c) := s.cur.fold.wholeRows s.buf.lines a s.buf.cur
+    let (x, y) := s.buf.ordered a c
     if x == y then none else some (x, y)
   | none => none
+
+/-- `s` with the anchor and the caret at the ends of the selection (`selection?`). A caret in a
+closed row stands for it, so the row does not open. -/
+def wholeSelection (s : State) : State :=
+  match s.anchor with
+  | none => s
+  | some a =>
+    let (a', c) := s.cur.fold.wholeRows s.buf.lines a s.buf.cur
+    let hidden := s.cur.fold.map.hides c.line
+    if a' == a && c == s.buf.cur && (!hidden || s.cur.fold.parked? == some c) then s else
+    s.modifyDoc fun d =>
+      let fold := if hidden then { d.fold with parked? := some c } else d.fold
+      { d with anchor := some a', buf := { d.buf with cursor := c }, fold }
 
 /-- Width of the line-number gutter (number + space) under 1000 lines
 (`Layout.gutterWidthFor`). -/

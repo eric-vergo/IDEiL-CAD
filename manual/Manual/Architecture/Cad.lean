@@ -583,20 +583,21 @@ that explains it. These are the modules of IDEiL:
 
 : {api}`Ideil.Engine.CadAnswer`, {api}`Ideil.Engine.LinksAnswer`,
   {api}`Ideil.Engine.SketchAnswer`, {api}`Ideil.Engine.LoftAnswer`,
-  {api}`Ideil.Engine.FeatureAnswer`, {api}`Ideil.Engine.WriteAnswer`,
+  {api}`Ideil.Engine.FeatureAnswer`, {api}`Ideil.Engine.FeatureJson`,
+  {api}`Ideil.Engine.WriteAnswer`,
   {api}`Ideil.Engine.StepAnswer`
 
   The answers of a CAD worker: the list of the solids of a document, and the scene and the picture
   of one solid. The answers about the source text of a scene, about a sketch,
-  about the kinds of a loft and about the features of a part. The edits that change the features, and
-  the STEP file of a solid.
+  about the kinds of a loft and about the features of a part. The edits that change the features,
+  and the STEP file of a solid.
 
 : {api}`Ideil.Core.CadFeature`, {api}`Ideil.Project.CadFeatures`, {api}`Ideil.UI.CadFeatures`,
   {api}`Ideil.UI.RunCadFeatures`, {api}`Ideil.UI.RunCadTree`
 
   The features of a part. The types that the worker and the view share. The check of an answer
-  against the text. The faces of a feature. The commands that show the part up to a feature. The rows
-  of the CAD layout, with the state of each feature, and the one selection of rows and picture.
+  against the text. The faces of a feature. The commands that show the part up to a feature. The
+  rows of the CAD layout, with the state of each feature, and the one selection of rows and picture.
 
 : {api}`Ideil.Core.CadOps`, {api}`Ideil.Core.CadWrite`, {api}`Ideil.UI.RunFeature`
 
@@ -638,7 +639,14 @@ that explains it. These are the modules of IDEiL:
 
   The open form in the window: below a row of the document or over the picture, its painting, its
   keys and picks, the form of an entry of the table of operations, and the place where its answer
-  arrives. A form writes nothing to the document.
+  arrives. A form writes nothing to the document. It asks the writer for a change, and closes when
+  the change is made.
+
+: {api}`Ideil.UI.FormEdit`, {api}`Ideil.UI.RunFeatureOps`, {api}`Ideil.UI.PxBegin`
+
+  The values of a form from the text of a feature, and the change of the text from the values. The
+  commands that make, edit, rename, switch off and delete features. The buttons in the picture of an
+  empty part.
 
 : {api}`Ideil.UI.CadLayer`, {api}`Ideil.UI.CadInput`, {api}`Ideil.UI.RunCadCamera`,
   {api}`Ideil.UI.RunCadSelect`, {api}`Ideil.UI.Ring`, {api}`Ideil.UI.RingSets`,

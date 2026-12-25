@@ -41,6 +41,9 @@ inductive Scope
   | editor
   /-- Only while the sidebar has the focus. -/
   | sidebar
+  /-- Only while a closed row of the CAD layout is selected and holds a feature
+  (`KeyMap.lookupRow`). -/
+  | row
 deriving Repr, BEq, Inhabited
 
 /-- One key binding: a key with its modifiers, the command that it runs, and where. -/
@@ -209,6 +212,16 @@ def table : Array Binding := #[
   { key := .fn 2, cmd := .rename, label := "F2", scope := .editor },
   -- F2 in the Explorer renames its selected file (VS Code's `renameFile`)
   { key := .fn 2, cmd := .treeRename, label := "F2", scope := .sidebar },
+  -- a closed row shows no text, so these keys act on its feature
+  { key := .fn 2, cmd := .cadFeatureRename, label := "F2", scope := .row, gui := true },
+  { key := .enter, mods := sh, cmd := .cadFeatureEdit, label := "Shift-Enter", scope := .row,
+    gui := true },
+  { key := .backspace, cmd := .cadFeatureDelete, label := "Backspace", scope := .row,
+    gui := true },
+  { key := .delete, cmd := .cadFeatureDelete, label := "Delete", scope := .row, gui := true },
+  { key := .ctrl '/', cmd := .cadFeatureSuppress, label := "Ctrl-/", scope := .row, gui := true },
+  { key := .enter, mods := ct, cmd := .cadShowUpTo, label := "Ctrl-Enter", scope := .row,
+    gui := true },
   { key := .ctrl ' ', cmd := .completion, label := "Ctrl-Space", scope := .editor },
   { key := .ctrl 'w', cmd := .closeTab, label := "Ctrl-W" },
   -- VS Code for Mac: the next / previous editor are Cmd-Option-Right / Left
@@ -305,6 +318,7 @@ def _root_.Ideil.UI.Scope.allows : Scope → Focus → Bool
   | .any, _ => true
   | .editor, f => f == .editor
   | .sidebar, f => f == .sidebar
+  | .row, _ => false
 
 /-- True if binding `b` matches key `k` with modifiers `m` (a `control` binding only without Cmd).
 -/
@@ -338,6 +352,14 @@ private def find? (bs : Array Binding) (f : Focus) (k : Key) (m : Mods) (mac : B
 def lookup (f : Focus) (e : Event) (mac : Bool := false) : Option Command :=
   match e with
   | .key k m => find? table f k m mac
+  | _ => none
+
+/-- The command bound to event `e` for the feature of a closed row that is selected. -/
+def lookupRow (e : Event) (mac : Bool := false) : Option Command :=
+  match e with
+  | .key k m =>
+    let (k, m) := normalize k m
+    (table.find? fun b => b.scope == .row && b.inShell mac && b.matches k m).map (·.cmd)
   | _ => none
 
 /-- The command bound to the second key of a `Ctrl-K` chord. -/
@@ -390,11 +412,13 @@ def guiKeysFor (c : Command) : Array String :=
   labels.foldl (fun acc l => if acc.contains l then acc else acc.push l) #[]
 
 /-- The binding whose key a GUI menu item shows as its key equivalent (the first label of
-`guiKeysFor`, GUI bindings first). It is `none` for chords. When the menu bar takes that key
+`guiKeysFor`, GUI bindings first). It is `none` for chords, and for the keys of a closed row, which
+do something else in a text. When the menu bar takes that key
 equivalent, the GUI turns the menu choice back into this key (`IdeilGui.Menu.eventOf`). Thus a
 pending chord, or a quit or close prompt, sees the key. -/
 def guiBindingFor (c : Command) : Option Binding :=
-  let bs := (table ++ chords).filter fun b => b.cmd == c && b.inShell (macGui true)
+  let bs := (table ++ chords).filter fun b =>
+    b.cmd == c && b.inShell (macGui true) && b.scope != .row
   match (bs.filter (·.gui) ++ bs.filter (!·.gui))[0]? with
   | some b => if b.label.contains ' ' then none else some b
   | none => none

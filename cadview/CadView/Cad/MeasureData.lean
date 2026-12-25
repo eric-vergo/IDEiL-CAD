@@ -38,7 +38,7 @@ def maxReply : Nat := 1024 * 1024
 def maxAngles : Nat := 256
 
 /-- The exact kernel revision whose constructors and results this format represents. -/
-def kernelRevision : String := "9523a8129a141801dd32bfcd84d7ee83e0c59100"
+def kernelRevision : String := "8c6ec6daa749559b08993145fa9ea87685d36b44"
 
 /-- Data shared by equal measurements in the same build. The host supplies a 32-byte identity
 of the verified build. The identity is a key and cannot authenticate a program. -/
@@ -556,12 +556,13 @@ private def putSolid : Solid → Put Unit :=
     | .inter a b => emit 2; return [a, b]
     | .diff a b => emit 3; return [a, b]
     | .refused why => emit 4; putRefusal (d + 1) why; return []
-    | .note ⟨mark, tags, sides, named⟩ child =>
+    | .note ⟨mark, tags, sides, named, remarks⟩ child =>
       emit 5
       putMark mark
       putList putText tags
       putList (fun (a, names) => do putSurf (d + 1) a; putList putText names) sides
       putBool named
+      putList putText remarks
       return [child]) 0
 
 private def getSolid : Get Solid :=
@@ -576,7 +577,8 @@ private def getSolid : Get Solid :=
     | 4 => return .leaf (.refused (← getRefusal (d + 1)))
     | 5 =>
       let note : Note := ⟨← getMark, ← getList getText,
-        ← getList (do return (← getSurf (d + 1), ← getList getText)), ← getBool⟩
+        ← getList (do return (← getSurf (d + 1), ← getList getText)), ← getBool,
+        ← getList getText⟩
       return .next fun child => .leaf (.note note child)
     | _ => failure) 0
 

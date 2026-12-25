@@ -487,13 +487,15 @@ def SketchData.deletion (d : SketchData) (lines : Array String) (picked cs : Arr
       let some r := p.range? | throw missing
       spans := spans.push (← wholeLines lines r)
   -- the choices are not among the parts of the sketch that the view has: they are read by their
-  -- lines, and any other line that names what goes stops the deletion
+  -- lines, as the marks of construction are, and any other line that names what goes stops the
+  -- deletion
   let vars := (gone.map (d.entities[·]!.var)).filter (!·.isEmpty)
   let first := d.entities.foldl (init := lastLine) fun m e =>
     match e.range? with
     | some r => min m r.1.1
     | none => m
-  let choices := ["left", "right", "ahead", "behind", "east", "west", "north", "south"]
+  let choices := ["left", "right", "ahead", "behind", "east", "west", "north", "south",
+    "construction"]
   for l in [first:min lastLine lines.size] do
     if spans.any fun (a, b) => a ≤ l && l ≤ b then continue
     let words := codeWords lines[l]!

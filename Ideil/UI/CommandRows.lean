@@ -70,7 +70,8 @@ inductive LineKind where
   | blank
   /-- A line that has only a comment, from its start on. -/
   | comment
-  /-- A line that starts with a doc comment, an attribute or a modifier and has no command word. -/
+  /-- A line that starts with a doc comment, an attribute, a modifier or a scope (`open Nat in`),
+  and has no command word. -/
   | lead
   /-- A line that starts a command. -/
   | command (kind : Kind) (word name : String)
@@ -85,6 +86,30 @@ def setupWords : Array String := #["namespace", "section", "end", "mutual", "reg
 private def restOf (s : String) (i : Nat) : String :=
   let r := extract s i s.utf8ByteSize
   ((r.splitOn "--").headD r).trimAscii.toString
+
+/-- The commands that can stand before another one with `in`. -/
+def scopeWords : Array String := #["open", "set_option", "omit", "include", "variable", "attribute",
+  "unseal"]
+
+/-- The byte after the word `in` of the scope command in line `s` whose words start at byte `i`
+(`open Nat in`), or `none` when the line has none. -/
+private def afterIn? (s : String) (i : Nat) : Option Nat := Id.run do
+  let n := s.utf8ByteSize
+  let mut j := i
+  let mut quoted := false
+  while j < n do
+    let b := byteAt s j
+    if quoted then
+      quoted := b != 34
+      j := j + 1
+    else if b == 34 then
+      quoted := true
+      j := j + 1
+    else if b == 45 && byteAt s (j + 1) == 45 then return none
+    else if b == 105 && byteAt s (j + 1) == 110 && j > 0 && isWsB (byteAt s (j - 1)) &&
+        (j + 2 ≥ n || isWsB (byteAt s (j + 2))) then return some (j + 2)
+    else j := j + 1
+  return none
 
 /-- What line `s` is when the scanner enters it in `mode`, and the mode at its end. -/
 def classify (s : String) (mode : Mode) : LineKind × Mode := Id.run do
@@ -142,6 +167,11 @@ def classify (s : String) (mode : Mode) : LineKind × Mode := Id.run do
           if w == "class" && (wordAt s j).1 == "inductive" then j := skipWs s (wordAt s j).2
           let name := if w != "example" && idStartAt s j then extract s j (nameEnd s j).1 else ""
           return (.command .decl w name, done)
+        else if let some j := (if (i == 0 || lead) && scopeWords.contains w then afterIn? s we
+            else none) then
+          -- `open Nat in` belongs to the command after it, on this line or on the next
+          lead := true
+          i := j
         else if (i == 0 || lead) && (setupWords.contains w || otherCommands.contains w) then
           return (.command .setup w "", done)
         else return (.inside, done)

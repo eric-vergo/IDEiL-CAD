@@ -5,9 +5,9 @@ the same program as the document's main worker, on the shared runtime, so the ke
 with the app (`LeanKernel`, with `CadView`: `docs/design/bundled-libraries.md`) runs natively in it,
 and it elaborates the same text. It answers eleven requests: the list of the document's solids, the
 scene of one solid, leancad's picture of one solid, which source text made each face of a scene, a
-sketch, the numbers of a sketch while a point is dragged, the kinds that a loft can have, the
-features of the part, the state of one feature (`docs/design/cad-features.md`), the edits of the
-text that change the features, and the STEP file of one solid.
+sketch, the numbers of a sketch while a point is dragged, the kinds that a loft can have, the features
+of the part, the state of one feature (`docs/design/cad-features.md`), the edits of the text that change
+the features, and the STEP file of one solid.
 leancad's computations cannot be stopped, so the worker never bounds them itself; its supervisor, on
 the side of the GUI, ends the whole process when an answer would be stale or late, and starts a new one for the next request. The main
 worker is never touched.
@@ -15,10 +15,10 @@ worker is never touched.
 The code:
 
 - `Ideil/Engine/CadAnswer.lean`: the worker's answers; `Ideil/Engine/LinksAnswer.lean`,
-  `Ideil/Engine/SketchAnswer.lean`, `Ideil/Engine/LoftAnswer.lean` and
-  `Ideil/Engine/WriteAnswer.lean`: those about the source text, about a sketch, about the kinds of a
-  loft and about changes of features; `Ideil/Engine/FeatureAnswer.lean`: those about the features;
-  `Ideil/Engine/StepAnswer.lean`: the STEP file;
+  `Ideil/Engine/SketchAnswer.lean`, `Ideil/Engine/LoftAnswer.lean` and `Ideil/Engine/WriteAnswer.lean`:
+  those about the source text, about a sketch, about the kinds of a loft and about changes of features;
+  `Ideil/Engine/FeatureAnswer.lean`: those about the features; `Ideil/Engine/StepAnswer.lean`: the
+  STEP file;
 - `Ideil/Engine/Worker.lean` (`Args.cad`, `--cad`), `Ideil/Engine/Protocol.lean` (`Req.cadSolids`,
   `Req.cadScene`, `Req.cadPicture`, `Req.cadLinks`, `Req.cadSketch`, `Req.cadDrag`, `Req.cadLoft`,
   `Req.cadFeatures`, `Req.cadState`, `Req.cadEdit`, `Req.cadStep` and their answers),

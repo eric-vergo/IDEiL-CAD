@@ -11,6 +11,7 @@ import Sketch.Check
 import Sketch.Place
 import Sketch.Status
 import Sketch.Profile
+import Sketch.Feature
 
 /-!
 # The sketcher
@@ -27,5 +28,6 @@ in leancad's exact numbers, then turned into solids by leancad. The design is in
 * `Sketch.Check`: independent checks of proposed values.
 * `Sketch.Place`: the exact solution of a sketch with freedom left, by its places.
 * `Sketch.Status`: what is fixed, free or in conflict.
-* `Sketch.Profile`: the closed profile and the solids.
+* `Sketch.Profile`: the outlines of a solved sketch, with their holes, and the open chains.
+* `Sketch.Feature`: a sketch in a plane of space, extruded or revolved.
 -/

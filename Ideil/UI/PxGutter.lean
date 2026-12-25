@@ -57,7 +57,7 @@ def groupOps (st : State) (p : PxLayout) (l? : Option Layout := none) : Array Ch
         out := out.push (.icon (if closed then Codicon.chevronRight else Codicon.chevronDown)
           (x - min x 2) (y + (p.geom.cellH / 100 - min (p.geom.cellH / 100) 11) / 2) 11
           st.theme.gutter.fg)
-    let diags := st.diagsOnLine line
+    let diags := st.marksOnLine line
     let strong := diags.any (·.severity != .info)
     let isBulb := bulb == some line
     let mark? : Option (Nat × Color) :=
@@ -87,6 +87,8 @@ def groupOps (st : State) (p : PxLayout) (l? : Option Layout := none) : Array Ch
           | .unjudged => "eye-closed"
           | .failed => "error" | .sorry => "question" | .warning => "warning" | .pending => "sync")
         let (x, y) := ptAt l.gutter.x (l.gutter.y + r)
+        -- (in the card of a row, inside its left border)
+        let x := if st.asRows then x + 10 else x
         let c := match (Chrome.markStyle st.theme k).fg with | .default => st.theme.dim.fg | c => c
         out :=
           out.push (.icon cp x (y + (p.geom.cellH / 100 - min (p.geom.cellH / 100) 12) / 2) 12 c)
@@ -118,7 +120,7 @@ def targets (s : State) (l : Layout := layout s) : Array (String × PxRect) := I
   let mut out := #[]
   for r in [0:l.gutter.h] do
     let some (line, part) := rows.rowAt r | break
-    if part != .text || (s.diagsOnLine line).isEmpty then continue
+    if part != .text || (s.marksOnLine line).isEmpty then continue
     let (x, y) := match tile? with
       | some t => p.tilePt t col (l.gutter.y + r)
       | none => p.cellPt p.tiles col (l.gutter.y + r)

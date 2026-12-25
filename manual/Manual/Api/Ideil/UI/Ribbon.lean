@@ -45,6 +45,8 @@ tag := "api-Ideil.UI.Ribbon-defs"
 
 {apiDecl Ideil.UI.Ribbon.sketchTools}
 
+{apiDecl Ideil.UI.Ribbon.moreCommands}
+
 {apiDecl Ideil.UI.Ribbon.picture?}
 
 {apiDecl Ideil.UI.Ribbon.text?}
@@ -54,6 +56,8 @@ tag := "api-Ideil.UI.Ribbon-defs"
 {apiDecl Ideil.UI.Ribbon.isOn}
 
 {apiDecl Ideil.UI.Ribbon.buttons}
+
+{apiDecl Ideil.UI.Ribbon.moreButtons}
 
 {apiDecl Ideil.UI.Ribbon.menuItems}
 

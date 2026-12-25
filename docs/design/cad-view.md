@@ -418,11 +418,13 @@ pointed at orange), the same in every theme. A color is never the only sign: eac
 
 ## The features of a part, changed in the text
 
-A part is a file in which each feature is a definition. A command or a form changes the features
-with `State.writeFeature` (`Ideil/UI/RunFeature.lean`): a new feature, other arguments, another
-name, a feature deleted, a feature switched off or on (`Ideil.Core.Cad.FeatureEdit`). What an
-operation is, is an entry in the table `Ideil.Core.Cad.Ops.table`, and no operation has code of its
-own.
+A part is a file in which each feature is a definition. A command or a form changes the features with
+`State.writeFeature` (`Ideil/UI/RunFeature.lean`): a new feature, other arguments, another name, a
+feature deleted, a feature switched off or on (`Ideil.Core.Cad.FeatureEdit`). What an operation is, is
+an entry in the table `Ideil.Core.Cad.Ops.table`, and no operation has code of its own. The entry has
+the fields of the form, how they become the arguments of the call (`Op.make`), and by the same data
+the way back from a call in the text to the values of the form (`Op.read`). An argument that the form
+does not show, such as the second size of an even chamfer, goes back to its default.
 
 * The CAD worker computes the edits (`Req.cadEdit`, `CadView.Cad.Write.write`), since syntax and
   types are known there. All edits of an answer are of one version of the text and touch only the
@@ -433,12 +435,25 @@ own.
   comment behind it on its last line.
 * Before it answers, it elaborates each definition that it wrote or changed, in a copy of the
   environment. What Lean does not accept is refused with Lean's words.
+* Then it compares what the file means (`CadView.Cad.Write.meansTheSame`). The new text is read from
+  the first change on, and the commands that name the changed feature are elaborated again, each in
+  the environment that it has in the file; the others are carried over. A `#cad` that the change does
+  not touch is left out, also behind `set_option … in`. When a later command runs a definition that was
+  carried over, all is tried again with each definition elaborated. Each definition, also a `private`
+  one, has the type and the value that it had, but for what was asked: the other name, the input in the
+  place of the deleted feature, the changed argument. If not, nothing is written, with the definition
+  named. The proofs that name a renamed feature are tried for some seconds; one that takes longer is
+  named in the message.
+* A split may come to stand on the bodies of another split, or on one solid in their place. The split
+  of one solid is then compared as the split of several that leancad defines it by. Its bodies get
+  other names, so the change is refused when a step names one of them, and the step is named.
 * A name is changed wherever Lean resolved it, and in the names of faces and bodies that start with
-  it. If the name stands at a place that Lean did not resolve, the change is refused. Other files
-  are not looked at.
+  it. If the name stands at a place that Lean did not resolve, the change is refused. A comment or a
+  docstring stays, and the message names its line. Other files are not looked at.
 * The editor checks the answer (`Ideil.Core.Cad.editsRefusal?`: the old text of each edit, their
-  order, their number and size) and writes it as one undo step, only into the text for which the
-  change was asked. If the text changed in between, nothing is written and the view says so.
+  order, no two insertions at one place, their number and size) and writes it as one
+  undo step, only into the text for which the change was asked. If the text changed in between,
+  nothing is written and the view says so.
 * With `EditUse.keep` the edits stay with the view for a preview (`State.tentative?`).
 
 ## The kind of a loft

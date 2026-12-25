@@ -155,7 +155,8 @@ def verdictOf (s : State) (d : EditorDoc) : DocVerdict :=
 label of bounds on a volume, "computed bounds, …" or "guaranteed".
 
 A message does not say which command wrote it. Thus IDEiL knows a CAD result only by the words that
-`CadView.Cad.reportText` gives it. This function and `isCadResult` are the only place of the editor
+`CadView.Cad.reportText` and `CadView.Cad.bodiesText` give it. This function,
+`startsPartResult` and `isCadResult` are the only place of the editor
 that reads these words. -/
 def quotesCadResult (t : String) : Bool :=
   -- (the colon stands before the label of the counts, and of every value in a message that another
@@ -163,12 +164,26 @@ def quotesCadResult (t : String) : Bool :=
   #[", exact, not proved", ", approximate", ": exact, not proved", ": approximate",
     ", computed bounds, ", ", guaranteed"].any fun label => t.contains label
 
+/-- True if `line` is the first line of the result for a part of several bodies: how many bodies it
+has, then their volume or why there is none for all of them (`CadView.Cad.totalText`), as in
+"27 bodies, volume 216, …", "2 bodies, 1 without a volume" and "1 body, no volume for all of them
+together". The lines below it have the volume and the label of each body, so it counts without a
+label of its own. -/
+def startsPartResult (line : String) : Bool :=
+  let n := line.takeWhile Char.isDigit
+  let rest := (line.drop n.utf8ByteSize).toString
+  !n.isEmpty && [" body, ", " bodies, "].any fun word =>
+    rest.startsWith word &&
+      let told := (rest.drop word.length).toString
+      told.startsWith "volume " || told.startsWith "no volume " || told.front.isDigit
+
 /-- True if the message `x` is the result of a `#cad` command, or a failed `#guard_msgs` that quotes
 one. The first line of a result is the volume of the solid and the label of the volume
-(`quotesCadResult`). -/
+(`quotesCadResult`), or it is that of a part of several bodies (`startsPartResult`). -/
 def isCadResult (x : Diag) : Bool :=
-  (x.severity == .info && x.message.startsWith "volume " &&
-    quotesCadResult (x.message.takeWhile (· != '\n')).toString) ||
+  (x.severity == .info &&
+    let line := (x.message.takeWhile (· != '\n')).toString
+    (line.startsWith "volume " && quotesCadResult line) || startsPartResult line) ||
   (x.severity == .error && x.message.startsWith "❌️ Docstring on `#guard_msgs`" &&
     quotesCadResult x.message)
 

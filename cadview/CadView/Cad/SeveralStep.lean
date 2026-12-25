@@ -63,7 +63,7 @@ what the check of the file gave. -/
 def ofBodies (name : String) (l : List (String × Brep)) : Res (String × Reread.Verdict) := do
   if l.isEmpty then refuse .invalid "no body is chosen"
   if let some (n, _) := l.find? (!·.2.closed) then
-    refuse .unclosed s!"the boundary of the body \"{n}\" does not close"
+    refuse .unclosed s!"the boundary of the body {n.quote} does not close"
   LeanKernel.Step.checked name do
     return (← l.mapM fun (n, b) => named n (LeanKernel.Step.body b)).flatten
 

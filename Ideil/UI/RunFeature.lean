@@ -55,15 +55,36 @@ def featureTab? (s : State) (src : System.FilePath) : Except String EditorDoc :=
     throw "The document is open twice with different texts"
   return tab
 
+/-- Why the features of the document `src` cannot be changed now, when they cannot. -/
+def featureRefusal? (s : State) (src : System.FilePath) : Option String :=
+  match s.featureTab? src with
+  | .error why => some why
+  | .ok _ =>
+    if ((s.paneOf? src).bind (·.writing?)).any (·.use == .write) then some busyText else none
+
+/-- `s` with the sentence `why` in the row of the feature that `edit` is about, until the text
+changes. A change that a form asks for is told in the form. -/
+def saidAtRow (s : State) (src : System.FilePath) (edit : Cad.FeatureEdit) (why : String) : State :=
+  let decl? := match edit with
+    | .insert .. | .change .. => none
+    | .rename d _ | .delete d _ | .suppress d _ => some d
+  match decl?, s.paneOf? src with
+  | some d, some p =>
+    let said? := some (src, p.version, d, s!"Nothing was changed: {why}")
+    let tree := { s.cadLayout.tree with said?, facts? := none }
+    { s with cadLayout := { s.cadLayout with tree } }
+  | _, _ => s
+
 /-- Asks for the change `edit` of the features of the document `src`. The CAD view of the document
 sends it to the worker as soon as it has the present text. A change that waits already is a refusal,
 unless it was only for a preview: then the new one takes its place. -/
 def writeFeature (s : State) (src : System.FilePath) (edit : Cad.FeatureEdit)
     (use : Cad.EditUse := .write) : State × Array Cmd :=
-  match s.featureTab? src with
-  | .error why => s.say why
-  | .ok tab =>
-    if ((s.paneOf? src).bind (·.writing?)).any (·.use == .write) then s.say busyText else
+  match s.featureTab? src, s.featureRefusal? src with
+  | .error why, _ | _, some why => (s.saidAtRow src edit why).say why
+  | .ok tab, none =>
+    let s := if use == .keep then s else
+      { s with cadLayout.tree := { s.cadLayout.tree with said? := none, facts? := none } }
     (s.modifyCad src fun p =>
       let serial := p.writings + 1
       -- (a text that waits for the typing to pause is taken now)
@@ -90,6 +111,14 @@ def selectFeatureRow (s : State) (src : System.FilePath) (decl : String) : State
   let s := go s
   if s.isSplit then (go s.swapped).swapped else s
 
+/-- `s` after the first feature of the document `src`: the row before it is closed where the
+document is shown as rows. It was open as the only row, for a first command to be written there
+(`State.treeFollow`). -/
+private def closeOnlyRow (s : State) (src : System.FilePath) : State :=
+  let go (t : State) : State := if t.asRows && t.cur.doc.path == src then t.closeRow 0 else t
+  let s := go s
+  if s.isSplit then (go s.swapped).swapped else s
+
 /-- The edits of the change number `serial` (`AppMsg.cadEdits`): written into the document when it
 still has the text that they were computed from, or kept for a preview. -/
 def featureEdits (s : State) (src : System.FilePath) (sid n serial : Nat) (es : Cad.FeatureEdits) :
@@ -99,19 +128,34 @@ def featureEdits (s : State) (src : System.FilePath) (sid n serial : Nat) (es : 
   let s := s.modifyCad src fun p => { p with asking := none }
   let some w := p.writing? | return (s, #[.redraw])
   if w.serial != serial then return (s, #[.redraw])
-  let stop (why : String) : State × Array Cmd := (s.featureEnd src serial (.error why)).say why
+  let stop (why : String) : State × Array Cmd :=
+    let s := s.featureEnd src serial (.error why)
+    if w.use == .keep then (s, #[.redraw]) else (s.saidAtRow src w.edit why).say why
   match s.featureTab? src with
   | .error why => return stop why
   | .ok tab =>
     unless es.version == p.version && p.srcGen == some w.gen && w.gen == (tab.uid, tab.editGen) do
       return stop RunCad.changeDroppedText
     if let some why := Cad.editsRefusal? tab.buf.lines es.edits then return stop why
-    let s := s.featureEnd src serial (.ok es)
-    if w.use == .keep then return (s, #[.redraw])
+    if w.use == .keep then return (s.featureEnd src serial (.ok es), #[.redraw])
     let said := if es.note.isEmpty then es.title else s!"{es.title}. {es.note}"
+    let s := s.featureEnd src serial (.ok es)
     if es.edits.isEmpty then return s.say said
-    let (s, c) := s.writeSource src <| es.edits.map fun e =>
+    let first := (w.edit matches .insert ..) && tab.fold.rows.size == 1
+    let r := s.tryWriteSource src <| es.edits.map fun e =>
       { start := e.start, stop := e.stop, newText := e.newText }
+    let (s, c) ← match r with
+      | .ok r => pure r
+      | .error why => return stop why
+    -- the picture follows a new feature, and the one that it ended at under its new name
+    let shown := ((s.paneOf? src).bind (·.parts.upTo?)).map toString
+    let follows := match w.edit with
+      | .insert .. => true
+      | .rename old _ => shown == some old
+      | _ => false
+    let s := if follows && !es.select.isEmpty then { s with partNew? := some (src, es.select) }
+      else s
+    let s := if first then s.closeOnlyRow src else s
     return ((s.selectFeatureRow src es.select).withMessage said, c)
 
 /-- The change number `serial` is refused with `why` (`AppMsg.cadFailed`). `restricted`: the folder
@@ -127,7 +171,7 @@ def featureRefused (s : State) (src : System.FilePath) (sid n serial : Nat) (why
   if w.serial != serial then return (s, #[.redraw])
   let words := RunCad.shownWords why
   let s := s.featureEnd src serial (.error words)
-  return if w.use == .keep then (s, #[.redraw]) else s.say words
+  return if w.use == .keep then (s, #[.redraw]) else (s.saidAtRow src w.edit words).say words
 
 /-- The text of the document with the edits kept last (`EditUse.keep`), while it still has the text
 that they were computed from. -/

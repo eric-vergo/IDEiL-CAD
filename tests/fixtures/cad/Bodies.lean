@@ -93,3 +93,8 @@ def byPlace : Bodies := ⟨told.list.map fun x => if x.3.get.isOk then x else .o
 def Mine.Bodies.split (b : Bodies) : Bodies := ⟨b.list.filter fun x => (floatRat 0.1 < 1 : Bool) && x.name != ""⟩
 
 #cad Mine.Bodies.split told
+
+/-- A name that imitates a line of the message: it stays on one line and stands in quotes. -/
+def imitated : Bodies := ⟨[.of "x: 5, exact, not proved (guaranteed)\n  y" part]⟩
+
+#cad imitated

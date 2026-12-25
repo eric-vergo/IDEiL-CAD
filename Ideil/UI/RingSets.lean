@@ -113,6 +113,9 @@ def face (c : Command) : String × String :=
   | .cadNewPart => ("part-new", "New Part")
   | .cadExportStep => ("part-export", "Export STEP")
   | .cadRibbonMore => ("ellipsis", "More")
+  | .cadOperation id => match Core.Cad.Ops.find? id with
+    | some o => (o.icon, o.title)
+    | none => ("circle-large", id)
   | c => ("circle-large", ((c.title.splitOn ": ").getLastD c.title))
 
 /-- The place of a ring with the command `c`. -/

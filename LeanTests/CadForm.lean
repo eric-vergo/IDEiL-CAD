@@ -76,7 +76,7 @@ private def source (s : State) : String :=
   ((s.allDocs.find? (·.kind == .text)).map (·.buf.toString)).getD ""
 
 private def round : Form.Spec where
-  op := "round"
+  op := "no-entry" -- (a form of the test alone, which no writer takes)
   title := "Round edges"
   icon := "sketch-circle"
   fields := #[
@@ -97,7 +97,7 @@ private def everything : Form.Spec where
   fields := #[
     { id := "body", label := "Body", kind := .pick .body (most := some 1), init := .picks #[] },
     { id := "face", label := "Start face", kind := .pick .plane (most := some 1)
-        (offers := #["XY", "XZ", "YZ"].map (RunForm.named .plane)), init := .picks #[] },
+        (offers := #["XY", "XZ", "YZ"].map (Form.named .plane)), init := .picks #[] },
     { id := "faces", label := "Faces", kind := .pick .faces (least := 0), init := .picks #[] },
     { id := "at", label := "Middle", kind := .vector, init := .vector #["1", "0.5", "0"] },
     { id := "d", label := "Diameter", kind := .number, init := .text "0.5" }]
@@ -230,7 +230,7 @@ private def picks (check : Check) (s0 : State) : IO Unit := do
   let done := key two [.enter]
   check "cad form: Enter is OK, and the answer has every value"
     (done.form?.isNone && (pane done).sel.shown.isEmpty && done.formAnswer?.any fun a =>
-      a.op == "round" && a.gen.isSome && a.values?.any fun vs =>
+      a.op == "no-entry" && a.gen.isSome && a.values?.any fun vs =>
         (vs.picks "edges").size == 2 && vs.text "r" == "1/8" && vs.choice "end" == "stop" &&
           vs.flag "chain" && vs.text "name" == "rounded" && vs.text "far" == "1") ""
   let mid (n : Nat) (s : State) : State :=
@@ -404,17 +404,24 @@ private def rows (check : Check) (s0 : State) : IO Unit := do
 
 private def table (check : Check) (s0 : State) : IO Unit := do
   for o in Cad.Ops.table do
-    let s := settle (evs s0 [.app (.openOperation o.id)]).1
+    let s := settle (s0.openForm (Form.ofOp o) samplePath).1
     let opened := says s o.title && s.form?.any (·.spec.op == o.id)
-    -- fill what the defaults leave open: the features
+    -- fill what the defaults leave open: the things picked
     let f := s.form?.getD default
-    let vs := (f.values.zip f.spec.fields).mapIdx fun i ((id, v), d) => match d.kind with
-      | .pick .. => (id, Form.Value.picks #[RunForm.named .feature s!"part{i}"])
-      | _ => (id, v)
+    let vs := (f.values.zip f.spec.fields).mapIdx fun i ((id, v), d) => match d.kind, v with
+      | .pick what .., .picks #[] => (id, Form.Value.picks #[Form.named what s!"part{i}"])
+      | _, _ => (id, v)
     let made := o.make (Form.opValues vs)
     let bad := match f.spec.fields.findIdx? (·.id == "r") with
       | some i => (f.mapText (.at i) (·.selectAll.replace "-1")).changed.troubles.any (!·.missing)
       | none => true
+    check s!"cad form: a default of {o.title} for a thing picked is a thing picked"
+      (o.fields.all fun d => d.default?.isNone || match f.spec.fields.find? (·.id == d.id) with
+        | some { kind := .pick .., init := .picks ps, .. } => !ps.isEmpty
+        | some { kind := .pick .., .. } => false
+        | x => x.isSome) ""
+    check s!"cad form: the form of {o.title} asks for no field that may stay empty"
+      (f.troubles.all fun x => !(f.spec.fields[x.field]?).any (·.optional)) ""
     check s!"cad form: the form of {o.title} gives the table what it needs"
       (opened && bad && made matches .ok _) s!"{repr made.toOption} {line s}"
 

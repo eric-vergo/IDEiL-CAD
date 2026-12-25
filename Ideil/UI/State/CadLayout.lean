@@ -131,11 +131,15 @@ def enterCadLayout (s : State) : State :=
   let text := activeUid s.sides.1
   { s with cadLayout := { s.cadLayout with kept? := some { kept with text } } }
 
-/-- `s` with the tabs that `keep` accepts shown as rows as they are, and the others as plain
-text. -/
-def keepRows (s : State) (keep : EditorDoc → Bool) : State :=
+/-- `s` with the tabs that were rows in the ordinary window `k` as they are, and the others as plain
+text. A caret that did not move since the layout showed the rows goes back to where it was. -/
+def keepRows (s : State) (k : CadLayout.Kept) : State :=
   let put (d : EditorDoc) : EditorDoc :=
-    if !d.fold.rowsOn || keep d then d else
+    if !d.fold.rowsOn || k.rows.contains d.uid then d else
+    let d := match k.carets.find? (·.1 == d.uid) with
+      | some (_, was, onRow) =>
+        if d.buf.cur == onRow then { d with buf := d.buf.setCursor was } else d
+      | none => d
     { d with fold := { d.fold with rowsOn := false, parked? := none }.remap }
   { s with docs := s.docs.map put
            other? := s.other?.map fun g => { g with docs := g.docs.map put } }
