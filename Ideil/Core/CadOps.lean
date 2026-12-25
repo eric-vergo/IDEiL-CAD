@@ -919,7 +919,11 @@ def valueOf? (f : Field) (isNumber : String → Bool) (t : String) : Option Valu
     if isNumber x && isNumber y && isNumber z then some (.triple x y z) else none
   | .choice os => (os.find? (·.text == t)).map (.chosen ·.id)
   | .check => if t == "true" || t == "false" then some (.flag (t == "true")) else none
-  | .texts => (textsOf? t).map fun ts => .text (", ".intercalate ts.toList)
+  | .texts => do
+    -- (a blank at the end of a text would not come back)
+    let ts ← textsOf? t
+    let words := ", ".intercalate ts.toList
+    if wordsOf words == ts then some (.text words) else none
   | .body true => (textsOf? t).map .names
   | .body false => (textsOf? s!"[{t}]").map .names
   | .feature _ =>

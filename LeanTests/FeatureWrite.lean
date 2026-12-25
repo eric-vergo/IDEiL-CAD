@@ -279,6 +279,7 @@ def run (check : Check) : IO Unit := do
       for a in m.args do
         for word in ["X", "Y", "Z", "XY", "XZ", "YZ", "new", "join", "all", "whole", "one", "even",
             "true", "false", "vec", "skips", "a.b", "X + Y", "(X) + (Y)", "f X", "(f X).axis",
+            "[\" 3\"]", "[\"3\", \"2-2\"]",
             "N.X"] do
           -- (also inside a call that several fields give)
           let own := [".y", ".xy", ".xz", "10"].filter fun t => (a.text.splitOn t).length > 1
