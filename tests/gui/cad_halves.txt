@@ -29,4 +29,18 @@ expect 60000 cadrows ~ *round1
 expect 60000 cad ~ stale=false
 wait 3000
 shot cad_halves_round.png
+# the round in one body opens in its form again, and takes another radius
+mouse click @row:round1 2
+expect 60000 targets ~ form.ok
+expect targets ~ form.drop:bodies.0
+mouse click @form.field:r
+key C-a
+type 3
+wait 3000
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 60000 cad ~ stale=false
+expect cadrows ~ round1
+wait 2000
+shot cad_halves_smaller.png
 quit

@@ -77,6 +77,8 @@ def rowDragMouse (s : State) (m : Mouse) : Option (State × Array Cmd) := do
     | some fs =>
       let decl? (n : String) : Option String :=
         (fs.features.find? (·.name == n)).map (·.decl.toString)
+      if let some n := [d.key, to].find? fun n => (fs.features.filter (·.name == n)).size > 1 then
+        return ended.say s!"There are several features called {n}: move it in the text"
       let some a := decl? d.key | return (ended, #[.redraw])
       let some b := decl? to | return (ended, #[.redraw])
       return ended.writeFeature src (FeatureEdit.move a b below)
