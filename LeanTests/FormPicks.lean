@@ -36,6 +36,12 @@ private def reading (check : Check) : IO Unit := do
   same "[.edge \"base.top\" \"wall.front\", .face \"base.top\"]"
     #["top of base and front of wall", "top of base"]
   same "[]" #[]
+  same "[.face \"soft.base:front&base:right&wall:front\"]"
+    #["soft at front and right of base and front of wall"]
+  let told := Ideil.Core.Cad.plainNames
+    "the face base.right is 1.5 off, not hole.3.wall, at (0.5, 2)."
+  check "form picks: leancad's names in a sentence are told in words"
+    (told == "the face right of base is 1.5 off, not wall of hole.3, at (0.5, 2).") told
   same "[.around \"base.top\" 4]" #["all 4 edges of top of base"]
   for bad in ["edges", "[.edge \"a\"]", "[fun e => true]", "[.edge \"a\" \"b\"] ++ more",
       "[.vertex \"a\"]"] do
@@ -56,7 +62,8 @@ private def named (feature : Nat → String) : IO FormPick.Named := do
     { edges := old.edges.map fun e =>
         { e with pick.text := swap e.pick.text, group.text := swap e.group.text }
       faces := old.faces.map fun f =>
-        { f with pick.text := swap f.pick.text, around.text := swap f.around.text } }
+        { f with pick.text := swap f.pick.text
+                 around := f.around.map fun g => { g with text := swap g.text } } }
   let faces := sh.faces.mapIdx fun i f => { f with tags := #[name i] }
   return { sc := { id := 1, version := 1, text := "", shape := { sh with faces } }
            picks, decl := "part" }
@@ -101,7 +108,7 @@ private def answers (check : Check) : IO Unit := do
       (-0.5 + 1.5 * Float.sqrt 5) && (v "√(2 + √3)").isNone) s!"{v "-1/2 + 3/2·√5"}"
   check "form picks: a number with a root is rounded down"
     (FormFix.rounded (Float.sqrt 2) == "1.41" && FormFix.rounded 3.5 == "3.5" &&
-      FormFix.rounded 3.5 (below := true) == "3.49") (FormFix.rounded 3.5 true)
+      FormFix.rounded 18 == "18") (FormFix.rounded 18)
   -- leancad refuses, and what the button puts in is not refused
   let box : LeanKernel.Res LeanKernel.Solid := .ok
     ((LeanKernel.Solid.block (LeanKernel.vec 0 0 0) (LeanKernel.vec 6 4 2)).called "base")

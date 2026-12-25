@@ -75,8 +75,8 @@ structure EdgeWay where
 structure FaceWay where
   /-- The pick for it. -/
   pick : PickText := {}
-  /-- The pick for all its edges. -/
-  around : GroupPick := {}
+  /-- The picks for its edges, one for each of its names. -/
+  around : Array GroupPick := #[]
   /-- Its direction, out of the solid. -/
   heading : Heading := {}
   deriving ToJson, Inhabited
@@ -187,18 +187,20 @@ def ofBrep (s : Solid) (b : Brep) : PartPicks := Id.run do
     let heading := match (edges[k]?).map (·.curve) with
       | some (.line _ v) => headingOf v
       | _ => {}
-    out := { out with edges := out.edges.push
-      { pick := told edgeText r, group := alike, chain := runs[k]?.getD #[], heading } }
+    let way : EdgeWay :=
+      { pick := told edgeText r, group := alike, chain := runs[k]?.getD #[], heading }
+    out := { out with edges := out.edges.push way }
   for (r, k) in (b.facePicks s (List.range sides.size)).zipIdx do
-    let around : GroupPick := match r with
-      | .ok (.face a ..) =>
+    let around : List GroupPick := match r with
+      | .ok (.face a also _) => (a :: also).filterMap fun a =>
         let n := (Brep.fittingEdges [] names false (.around a 0)).length
-        if n == 0 then {} else group (.around a n) none
-      | .error _ => {}
+        if n == 0 then none else some (group (.around a n) none)
+      | .error _ => []
     let heading := match (sides[k]?).bind fun (i, o) => (b.surfs[i]?).map (·.facingOut o) with
       | some (.plane n d) => headingOf n (some d)
       | _ => {}
-    out := { out with faces := out.faces.push { pick := told faceText r, around, heading } }
+    let way : FaceWay := { pick := told faceText r, around := around.toArray, heading }
+    out := { out with faces := out.faces.push way }
   return out
 
 /-- `x` with its edges `n` places further on. -/
@@ -206,8 +208,8 @@ def shifted (x : PartPicks) (n : Nat) : PartPicks :=
   let far (l : Array Nat) : Array Nat := l.map (· + n)
   { edges := x.edges.map fun e =>
       { e with chain := far e.chain, group := { e.group with edges := far e.group.edges } }
-    faces := x.faces.map fun f => { f with around := { f.around with edges := far f.around.edges } }
-  }
+    faces := x.faces.map fun f =>
+      { f with around := f.around.map fun g => { g with edges := far g.edges } } }
 
 /-- The picks of the solid `decl` (`CadView.Cad.View.shapeOf`) as the JSON text of a `PartPicks`. Of
 a part of several bodies each body has its own picks, one body after the other as in the scene; a

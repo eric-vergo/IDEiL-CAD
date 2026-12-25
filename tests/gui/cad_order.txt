@@ -1,0 +1,54 @@
+# The order rule by clicks in the hidden app (tests/gui/app-flows.sh flow cad-order), the engine on: a round with two radii,
+# then a shell open at a face that runs on smoothly into it, which the form says with the row that stands in the way and a
+# button that puts the shell before it. `@cad:x,y,z` is a point of the solid.
+resize 1440 900 pt
+wait 800
+expect tab = Bracket.lean
+menu View CAD Layout
+expect 120000 cadrows ~ *wall
+expect 120000 cad ~ stale=false
+wait 1500
+mouse click @ribbon.cadRound
+expect 60000 targets ~ form.ok
+wait 2500
+mouse click @cad:60,0,5
+expect 60000 targets ~ form.drop:edges.0
+mouse click @form.field:r
+key C-a
+type 6
+mouse click @form.choice:sets
+expect targets ~ form.option:sets.two
+mouse click @form.option:sets.two
+expect targets ~ form.field:edges2
+mouse click @form.field:edges2
+mouse click @cad:60,40,5
+expect 60000 targets ~ form.drop:edges2.0
+mouse click @form.field:r2
+key C-a
+type 12
+wait 4000
+shot cad_order_radii.png
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 60000 cadrows ~ *round1
+expect 60000 cad ~ stale=false
+wait 3000
+shot cad_order_round.png
+mouse click @ribbon.cadShell
+expect 60000 targets ~ form.ok
+wait 2500
+mouse click @cad:60,20,5
+expect 60000 targets ~ form.drop:faces.0
+expect 60000 targets ~ form.fix
+wait 500
+shot cad_order_rule.png
+mouse click @form.fix
+wait 5000
+shot cad_order_before.png
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 60000 cadrows ~ shell1
+expect 60000 cad ~ stale=false
+wait 5000
+shot cad_order_done.png
+quit

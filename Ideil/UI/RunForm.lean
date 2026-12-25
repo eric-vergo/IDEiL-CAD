@@ -325,7 +325,10 @@ private def taken (x : Named) (f : Form) (hits : Array Cad.Part) : Form := Id.ru
           -- the pick for all that look the same is offered as a button
           return { f.setOffers i more?.toArray with note := why }
       | .edges, .face k => match toggledAround x (f.picksAt i) k with
-        | .ok ps => return withEdges x g i ps
+        | .ok (ps, n) =>
+          let out := withEdges x g i ps
+          return if n == 0 then out else
+            { out with note := s!"{n} of its edges stay out: they have no name of their own." }
         | .error why => return say why
       | _, .face k => match face x what k with
         | .ok p => return g.pick p
@@ -777,10 +780,10 @@ private def suggested (x : Named) (f : Form) : Form := Id.run do
   let edges := f.values.picks "edges"
   if edges.isEmpty then return f
   let now := f.picksAt i
-  let own := (now.map (·.text)) == f.firstFaces
-  if !now.isEmpty && !own then return f
   let new := firstFaces x edges
-  if new.map (·.text) == now.map (·.text) then return f
+  -- (those of a chamfer that is opened again can be the form's own choice too)
+  if new.map (·.text) == now.map (·.text) then return { f with firstFaces := now.map (·.text) }
+  if !now.isEmpty && now.map (·.text) != f.firstFaces then return f
   let live := f.live
   return { f.setPicks i new with live, firstFaces := new.map (·.text) }
 

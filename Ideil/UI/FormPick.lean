@@ -35,7 +35,7 @@ all edges between the two features that made the faces beside the last edge.
 
 namespace Ideil.UI.FormPick
 
-open Ideil.Core.Cad (PartPicks PickTerm pickTermsOf? featureOfName)
+open Ideil.Core.Cad (PartPicks PickTerm pickTermsOf? featureOfName plainNames)
 open Form (Picked)
 
 /-- The first name of a face for a user, or the kind of its surface. -/
@@ -127,27 +127,45 @@ def edge (x : Named) (e : Nat) : Except (String × Option Picked) Picked := do
     let more? := if way.group.text.isEmpty then none else
       some (group x way.group.text (if n == 2 then "Take both" else s!"Take all {n}")
         way.group.edges)
-    throw (s!"This edge cannot be picked: {way.pick.why}.", more?)
+    -- (the button says that a pick can take all of them)
+    let why := (way.pick.why.splitOn "; a pick with (count").headD ""
+    throw (s!"This edge cannot be picked: {plainNames why}.", more?)
   let base ← (pickedOf x.sc x.decl .edges (.edge e)).mapError (·, none)
   let label := ((Named.term? way.pick.text).map (·.words)).getD base.label
   let n := way.chain.size
   let label := if n == 0 then label else s!"{label}, with {edgesText n} that run on smoothly"
   return { base with text := way.pick.text, label, more := x.refs way.chain }
 
-/-- All edges of the face `i` as one thing picked, or why not. -/
-def around (x : Named) (i : Nat) : Except String Picked := do
+/-- All edges of the face `i` as things picked, and the number of those that no pick means alone and
+that stay out; or why there is none. A name of the face stands for its edges at once; one that no
+name of the face reaches is picked for itself. -/
+def around (x : Named) (i : Nat) : Except String (Array Picked × Nat) := do
   let way := x.picks.faces.getD i {}
-  if way.around.text.isEmpty then
-    let why := if way.pick.why.isEmpty then "" else s!" ({way.pick.why})"
+  let own := (Array.range x.sc.shape.edgeParts.size).filter fun e =>
+    (x.sc.shape.edgeParts.getD e {}).faces.contains i
+  let mut out := #[]
+  let mut held : Array Nat := #[]
+  for g in way.around do
+    if g.text.isEmpty || g.edges.all held.contains || !g.edges.all own.contains then continue
+    let label := ((Named.term? g.text).map (·.words)).getD "all edges of a face"
+    out := out.push (group x g.text label g.edges)
+    held := held ++ g.edges
+  let mut lost := 0
+  for e in own do
+    if held.contains e then continue
+    match edge x e with
+    | .ok p => out := out.push p
+    | .error _ => lost := lost + 1
+  if out.isEmpty then
+    let why := if way.pick.why.isEmpty then "" else s!" ({plainNames way.pick.why})"
     throw s!"This is a face, and no name stands for all its edges{why}. Pick its edges one by one."
-  let label := ((Named.term? way.around.text).map (·.words)).getD "all edges of a face"
-  return group x way.around.text label way.around.edges
+  return (out, lost)
 
 /-- The face `i` as a thing picked of the kind `kind`, or why not. -/
 def face (x : Named) (kind : Form.PickKind) (i : Nat) : Except String Picked := do
   let way := x.picks.faces.getD i {}
   let base ← pickedOf x.sc x.decl kind (.face i)
-  if way.pick.text.isEmpty then throw s!"This face cannot be picked: {way.pick.why}."
+  if way.pick.text.isEmpty then throw s!"This face cannot be picked: {plainNames way.pick.why}."
   let label := ((Named.term? way.pick.text).map (·.words)).getD base.label
   return { base with text := way.pick.text, label }
 
@@ -184,14 +202,15 @@ def lostWith (x : Named) (old new : Array Picked) (e : Nat) : Nat :=
   ((old.flatMap x.covers).filter fun q => !there.contains q && !gone.contains q).size
 
 /-- The edges `ps` of a field after a click on the face `i`: with all its edges, or without them
-when all were there. -/
-def toggledAround (x : Named) (ps : Array Picked) (i : Nat) : Except String (Array Picked) := do
-  let p ← around x i
-  let mine := x.covers p
+when all were there. The number is that of the edges that stay out (`around`). -/
+def toggledAround (x : Named) (ps : Array Picked) (i : Nat) :
+    Except String (Array Picked × Nat) := do
+  let (new, lost) ← around x i
+  let mine := new.flatMap x.covers
   let there := ps.flatMap x.covers
-  -- what lies in the face goes, since the new pick stands for it
+  -- what lies in the face goes, since the new picks stand for it
   let rest := ps.filter fun q => !(x.covers q).all mine.contains
-  return if mine.all there.contains then rest else rest.push p
+  return if mine.all there.contains then (rest, 0) else (rest ++ new, lost)
 
 /-- The features that made the two faces beside the edge that `text` picks, in their order as
 words. -/

@@ -197,7 +197,7 @@ def picksOf (x : Ideil.Core.Cad.PartPicks) : Ideil.Core.Cad.PartPicks :=
   { edges := x.edges.map fun e =>
       { e with pick := one e.pick, group := group e.group, heading := way e.heading }
     faces := x.faces.map fun f =>
-      { f with pick := one f.pick, around := group f.around, heading := way f.heading } }
+      { f with pick := one f.pick, around := f.around.map group, heading := way f.heading } }
 
 /-- The checked sketch `d` as the view keeps it, its texts visible-safe. -/
 def sketchOf (d : Ideil.Engine.Protocol.CadSketchData) : Cad.SketchData :=

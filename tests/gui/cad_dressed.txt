@@ -103,4 +103,13 @@ wait 2500
 shot cad_dressed_renamed_round.png
 mouse click @form.cancel
 expect 60000 targets !~ form.ok
+# the feature that made the edges of the chamfer goes: the row of the chamfer says what is missing
+mouse click @row:wall
+wait 600
+key Delete
+expect 60000 overlay ~ wall
+key Enter
+expect 60000 cadrows !~ wall
+wait 5000
+shot cad_dressed_deleted.png
 quit

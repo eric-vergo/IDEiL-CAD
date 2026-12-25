@@ -110,9 +110,15 @@ def faceWords (n : String) : String :=
   match (side.splitOn "&").map inner with
   | [("", _)] => plain f side
   | [(g, s)] => s!"{f} behind {plain g s}"
-  | [(g, s), (h, t)] =>
-    if g == h then s!"{f} at {plain g s!"{s} and {t}"}" else s!"{f} at {plain g s} and {plain h t}"
-  | _ => plain f side
+  | l =>
+    -- the sides of one feature together: `front and right of base and front of wall`
+    let made := l.foldl (init := (#[] : Array (String × Array String))) fun out (g, s) =>
+      match out.findIdx? (·.1 == g) with
+      | some i => out.modify i fun (g, ss) => (g, ss.push s)
+      | none => out.push (g, #[s])
+    let one : String × Array String → String := fun (g, ss) =>
+      plain g (" and ".intercalate ss.toList)
+    s!"{f} at {" and ".intercalate (made.map one).toList}"
 
 /-- The faces called `a` and `b` in words: `top and right of base`. -/
 def pairWords (a b : String) : String :=
@@ -120,6 +126,20 @@ def pairWords (a b : String) : String :=
   if f == g && !f.isEmpty && !(s ++ t).any (fun c => c == ':' || c == '&') then
     s!"{s} and {t} of {f}"
   else s!"{faceWords a} and {faceWords b}"
+
+/-- The sentence `t` of leancad with each name of a face in it told in words (`faceWords`):
+`the face base.right` becomes `the face right of base`. -/
+def plainNames (t : String) : String :=
+  let word (w : String) : String :=
+    let core := (w.dropEndWhile fun c => c == ',' || c == ';' || c == '.' || c == ':').toString
+    let isName : Bool := match core.splitOn "." with
+      | a :: b :: rest => (a :: b :: rest).all (fun s => !s.isEmpty) &&
+          (a.toList.headD '0').isAlpha && ((rest.getLast?.getD b).toList.headD '0').isAlpha &&
+          core.all fun c => c.isAlphanum || c == '_' || c == '.' || c == ':' || c == '&' ||
+            c == '\'' || c == '-'
+      | _ => false
+    if isName then faceWords core ++ (w.drop core.length).toString else w
+  " ".intercalate ((t.splitOn " ").map word)
 
 /-- The pick in words, as a line of a form. -/
 def PickTerm.words : PickTerm → String

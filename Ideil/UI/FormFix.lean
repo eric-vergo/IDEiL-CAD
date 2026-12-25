@@ -60,18 +60,15 @@ def value? (t : String) : Option Float := do
       sum := sum + s * (← term? w)
   return sum
 
-/-- `x` above 0 rounded down to three digits, written with a point. With `below` the result is less
-than `x`. -/
-def rounded (x : Float) (below : Bool := false) : String := Id.run do
+/-- `x` above 0 rounded down to three digits, written with a point. -/
+def rounded (x : Float) : String := Id.run do
   if !(x > 1e-6 && x < 1e9) then return ""
   let mut places := 0
   let mut top := x
   while places < 9 && top < 100 do
     top := top * 10
     places := places + 1
-  let mut n := (top + 1e-9).floor.toUInt64.toNat
-  if below && n.toFloat ≥ top - 1e-6 then n := n - 1
-  return Form.writeNumber (mkRat n (10 ^ places)) true
+  return Form.writeNumber (mkRat (top + 1e-9).floor.toUInt64.toNat (10 ^ places)) true
 
 /-- True when `t` is a number that a field can show as it stands. -/
 private def isPlain (t : String) : Bool := (Form.number? t).isSome
@@ -97,7 +94,7 @@ private def fitting? (t : String) : Option String :=
 
 /-- A number below the bound `t`: nine tenths of it. -/
 private def under? (t : String) : Option String :=
-  (value? t).map (fun x => rounded (0.9 * x) (below := true)) |>.filter (!·.isEmpty)
+  (value? t).map (fun x => rounded (0.9 * x)) |>.filter (!·.isEmpty)
 
 /-- The largest size that the sentence `why` gives for the operation `op` with the values `vs`: the
 sentence with numbers for a person, and the values that would fit. -/
@@ -143,8 +140,9 @@ def about (fs : Features) (f : Form) (why : String) : String × Option Fix := Id
   let why := match own.find? fun (s : String) => why.startsWith s with
     | some s => (why.drop s.length).toString
     | none => why
-  if let some (words, x) := size? f.spec.op f.values why then return (words, some x)
-  let some (i, row) := behind? fs why | return (why, none)
+  if let some (words, x) := size? f.spec.op f.values why then
+    return (Core.Cad.plainNames words, some x)
+  let some (i, row) := behind? fs why | return (Core.Cad.plainNames why, none)
   let what := f.spec.title.toLower
   let face := match f.spec.op with
     | "shell" => "an open face"

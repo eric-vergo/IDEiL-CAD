@@ -313,7 +313,7 @@ def picks : Ideil.Core.Cad.PartPicks where
     { pick := { why := "two edges have these names" }
       group := { text := ".edge \"a.top\" \"a.side\" (count := 2)", edges := #[0, 1] } }]
   faces := #[{ pick := { text := ".face \"a.top\"" }
-               around := { text := ".around \"a.top\" 2", edges := #[0, 1] }
+               around := #[{ text := ".around \"a.top\" 2", edges := #[0, 1] }]
                heading := { numbers := #["0", "0", "1"], level := "3/2" } }]
 
 /-- The requests and the answers, and the checks of an answer's places. -/

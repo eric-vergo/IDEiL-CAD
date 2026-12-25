@@ -110,7 +110,8 @@ def checkPicks (x : Ideil.Core.Cad.PartPicks) : Except String Ideil.Core.Cad.Par
   let group (g : Ideil.Core.Cad.GroupPick) : Ideil.Core.Cad.GroupPick :=
     if g.text.utf8ByteSize > maxPickBytes then {} else g
   return { edges := x.edges.map fun e => { e with pick := one e.pick, group := group e.group }
-           faces := x.faces.map fun f => { f with pick := one f.pick, around := group f.around } }
+           faces := x.faces.map fun f =>
+             { f with pick := one f.pick, around := f.around.map group } }
 
 /-- The picks that mean the edges and faces of the solid `decl` of the document, with the version of
 the document. -/

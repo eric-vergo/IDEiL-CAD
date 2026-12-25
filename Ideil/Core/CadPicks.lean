@@ -71,8 +71,9 @@ structure EdgeWay where
 structure FaceWay where
   /-- The pick for it. -/
   pick : PickText := {}
-  /-- The pick for all its edges. -/
-  around : GroupPick := {}
+  /-- The picks for its edges, one for each of its names: a face that lies in one plane
+  with others and is one face with them has the edges of each. -/
+  around : Array GroupPick := #[]
   /-- Its direction, out of the solid. -/
   heading : Heading := {}
   deriving Repr, BEq, Inhabited
@@ -88,6 +89,7 @@ structure PartPicks where
 /-- True when each place in `x` is one of its edges. -/
 def PartPicks.closed (x : PartPicks) : Bool :=
   let ok (l : Array Nat) : Bool := l.all (· < x.edges.size)
-  x.edges.all (fun e => ok e.chain && ok e.group.edges) && x.faces.all fun f => ok f.around.edges
+  x.edges.all (fun e => ok e.chain && ok e.group.edges) &&
+    x.faces.all fun f => f.around.all (ok ·.edges)
 
 end Ideil.Core.Cad

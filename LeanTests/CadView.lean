@@ -209,7 +209,7 @@ def picksIn (sh : Cad.Shape) : Ideil.Core.Cad.PartPicks :=
     faces := (Array.range sh.faces.size).map fun i =>
       let mine := all.filter fun e => (beside e).contains i
       { pick := { text := s!".face {name i}" }
-        around := { text := s!".around {name i} {mine.size}", edges := mine } } }
+        around := #[{ text := s!".around {name i} {mine.size}", edges := mine }] } }
 
 /-- The stand-in's engine (it finishes every version at once) and its handle, which answers the
 CAD requests from the text it was given. -/
