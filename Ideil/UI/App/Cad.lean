@@ -183,7 +183,7 @@ def builtOf : Ideil.Core.Cad.Built → Ideil.Core.Cad.Built
   | .built mark bodies effect =>
     let safe := Ideil.Term.Screen.safeText
     .built mark (bodies.map safe) <| match effect with
-      | .overlap pairs => .overlap (pairs.map fun (a, b) => (safe a, safe b))
+      | .overlap pairs seems => .overlap (pairs.map fun (a, b) => (safe a, safe b)) seems
       | e => e
   | .sketched st n why => .sketched st n (Ideil.Term.Screen.safeText why)
   | b => b

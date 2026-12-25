@@ -279,8 +279,8 @@ inductive Effect where
   /-- Its boundary is empty: nothing is left. -/
   | nothing
   /-- It has several bodies, and in each of these pairs the two are shown to have some volume in
-  common. -/
-  | overlap (pairs : Array (String × String))
+  common. With `seems` that rests on recipes that are not exact. -/
+  | overlap (pairs : Array (String × String)) (seems : Bool := false)
 deriving Repr, BEq, Inhabited
 
 /-- What the constraints of a sketch leave. -/
