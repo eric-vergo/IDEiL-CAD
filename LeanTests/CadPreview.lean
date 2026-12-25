@@ -5,7 +5,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 import Ideil.UI.App.CadPreview
 import LeanTests.CadViewGpu
 import LeanTests.CadPointer
-import LeanTests.FeatureOps
+import LeanTests.FeatureOps.World
 
 /-!
 # The preview of an operation, as a user sees it
@@ -532,7 +532,9 @@ def failures (env : Lean.Environment) : IO (Array String) := do
     LeanTests.FeatureOps.fill "r" (.text "1/4")
     LeanTests.FeatureOps.fill "result" (.choice "cut")
     LeanTests.LoftMode.rest
-  let good := part "def plate : Res Solid := .ok (block (vec 0 0 0) (vec 4 2 (1/2)))"
+  -- (a split needs the sketcher)
+  let good := "import SketchView\n" ++
+    part "def plate : Res Solid := .ok (block (vec 0 0 0) (vec 4 2 (1/2)))"
   LeanTests.LoftMode.within (draws := true) (tries := true) env good do
     hole
     -- (this window draws so roughly that nothing small is marked)
@@ -546,7 +548,7 @@ def failures (env : Lean.Environment) : IO (Array String) := do
     -- a split takes nothing away: two bodies, and no face or edge is marked
     LeanTests.FeatureOps.press "form.cancel"
     modify fun w => { w with st := (w.st.openOperation "split").1 }
-    LeanTests.FeatureOps.fill "by" (.choice "plane")
+    LeanTests.FeatureOps.fill "by" (.choice "point")
     LeanTests.FeatureOps.fill "point" (vec "2" "0" "0")
     LeanTests.FeatureOps.fill "normal" (vec "1" "0" "0")
     LeanTests.LoftMode.rest
