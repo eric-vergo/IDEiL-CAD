@@ -56,6 +56,12 @@ inductive PickKind
   | axis
   /-- A plane: a flat face, or a base plane. -/
   | plane
+  /-- A direction or an axis in space: a coordinate axis, an edge, a round face or a flat one. -/
+  | along
+  /-- A place in space: a base plane, a flat face, or a round edge. -/
+  | place
+  /-- A copy of the pattern that the form makes. -/
+  | copy
 deriving Repr, BEq, DecidableEq, Inhabited
 
 /-- One thing picked. -/
@@ -73,6 +79,9 @@ structure Picked where
   decl : String := ""
   /-- What tells the part again in another scene. -/
   ref? : Option Cad.PartRef := none
+  /-- What the source reads from the edge or the face for a place in space (`Core.Cad.Read.word`);
+  empty for a thing of another kind. -/
+  read : String := ""
 deriving Repr, Inhabited
 
 /-- True when `a` and `b` tell the same face of one solid. Faces without a name and without a known
@@ -189,6 +198,8 @@ structure Spec where
   apply : Bool := false
   /-- True when a preview answers each change of the values (`Form.preview?`). -/
   previews : Bool := false
+  /-- True when the shape is only near the one meant. The title and the state line say so. -/
+  approximate : Bool := false
 deriving Inhabited
 
 /-- What a form gives back. -/
@@ -321,6 +332,9 @@ def PickKind.word (k : PickKind) (n : Nat := 1) : String :=
   | .sketch => if one then "sketch" else "sketches"
   | .axis => if one then "axis" else "axes"
   | .plane => if one then "plane" else "planes"
+  | .along => if one then "axis or edge" else "axes or edges"
+  | .place => if one then "place" else "places"
+  | .copy => if one then "copy" else "copies"
 
 /-- `2 edges`, `one edge`. -/
 def PickKind.count (k : PickKind) (n : Nat) : String :=
@@ -335,12 +349,15 @@ def PickKind.where_ : PickKind → String
   | .edges | .faces => "in the picture"
   | .plane => "in the picture: a flat face"
   | .axis => "in the picture: a line of a sketch"
+  | .along => "in the picture: an edge, or a round or flat face"
+  | .place => "in the picture: a flat face or a round edge"
+  | .copy => "in the preview"
   | .feature | .body | .sketch => "in the list or in the picture"
 
 /-- The sentence that asks for a pick. -/
 def askPick (k : PickKind) (least : Nat) (most : Option Nat) (have_ : Nat) : String :=
   let what :=
-    if most == some 1 then (if k == .edges || k == .axis then s!"an {k.word}" else s!"a {k.word}")
+    if most == some 1 then (if k matches .edges | .axis | .along then s!"an {k.word}" else s!"a {k.word}")
     else if have_ == 0 && least ≤ 1 then s!"one or more {k.word 2}"
     else s!"at least {k.count least}"
   s!"Pick {what} {k.where_}."
@@ -557,9 +574,13 @@ structure Status where
   ok : Bool := false
 deriving Repr, BEq, Inhabited
 
+/-- The word of the title and the state line for a shape that is only near the one meant. -/
+def approximateWord : String := "approximate"
+
 /-- The state line, and whether OK works. While it does not, the line has the reason. -/
 def status (f : Form) : Status :=
   let ts := f.troubles
+  let shape := if f.spec.approximate then s!" The shape is {approximateWord}." else ""
   let base : Status :=
     match ts.find? (!·.missing) with
     | some t =>
@@ -570,15 +591,15 @@ def status (f : Form) : Status :=
       | some t => { say := t.say }
       | none =>
         match f.previewNow? with
-        | none => { say := "Nothing is written yet.", ok := true }
+        | none => { say := s!"Nothing is written yet.{shape}", ok := true }
         | some .working =>
           { say := if f.waiting?.isSome then
               "Working on the preview. OK follows it; press OK again to write without it."
-              else "Working on the preview. Nothing is written yet.", ok := true }
-        | some .built => { say := "Preview. Nothing is written yet.", ok := true }
+              else s!"Working on the preview. Nothing is written yet.{shape}", ok := true }
+        | some .built => { say := s!"Preview. Nothing is written yet.{shape}", ok := true }
         | some (.refused why) => { say := s!"Refused: {stopped why}", bad := true }
         | some (.unfinished why) =>
-          { say := s!"No preview: {stopped why} OK writes it all the same.", ok := true }
+          { say := s!"No preview: {stopped why} OK writes it all the same.{shape}", ok := true }
   if f.note.isEmpty then base else { base with say := f.note, bad := false }
 
 /-- The answer with the present values. -/

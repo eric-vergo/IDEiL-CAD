@@ -65,8 +65,9 @@ picture shows a sketch (`sketchTools`). -/
 def commands : Group → Array Command
   | .sketch => operations .sketch ++ #[.cadSketchMode]
   | .solids => operations .solids
-  | .features => #[.cadOperation "hole", .cadOperation "split", .cadLoftKind]
-  | .bodies => operations .combine
+  | .features => #[.cadOperation "hole", .cadOperation "split", .cadOperation "thread",
+      .cadOperation "loft", .cadLoftKind]
+  | .bodies => operations .combine ++ operations .copies
   | .view => #[.cadFit, .cadIso, .cadFront, .cadTop, .cadRight, .toggleInfoview, .cadLeanText]
   | .file => #[.cadNewPart, .cadExportStep, .undo, .redo]
 
@@ -121,7 +122,7 @@ def needs? (s : State) (c : Command) : Option String :=
     if (Core.Cad.Ops.find? id).any (·.shape matches .changes) &&
         p.parts.list?.any (!·.features.any (·.shows)) then some "a solid in the part" else none
   | .cadFeatureEdit | .cadFeatureRename | .cadFeatureSuppress | .cadFeatureDelete
-  | .cadFeatureReconnect => picture fun p =>
+  | .cadFeatureReconnect | .cadFeatureUp | .cadFeatureDown => picture fun p =>
     if p.parts.list?.any (·.features.isEmpty) then some "a feature in the part" else none
   | .cadSketchDimension => picture fun p =>
     if (p.sketch.data?.bind (·.numbered? p.sketch.picked)).isSome then none

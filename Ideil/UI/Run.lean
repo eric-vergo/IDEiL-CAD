@@ -32,6 +32,7 @@ import Ideil.UI.RunCadBodies
 import Ideil.UI.RunCadFeatures
 import Ideil.UI.RunLoft
 import Ideil.UI.RunFeatureOps
+import Ideil.UI.RunRowDrag
 import Ideil.UI.RunRing
 import Ideil.UI.RunSketch
 import Ideil.UI.RunSplit

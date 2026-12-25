@@ -336,12 +336,234 @@ def sketchFailures (env : Environment) : IO (Array String) := do
     check "to a depth, with a plain mouth" (has (← text) "(← base).drilledBy round (.blind 2 5)")
   out.get
 
+/-- A flange with a drill beside it, and two outlines at two heights. -/
+def flange : String := "section SketchView
+open LeanKernel Solid
+
+def disc : Res Solid := feature do return cylinder (vec 0 0 0) (vec 0 0 8) 40
+
+def drill : Res Solid := feature do return cylinder (vec 30 0 (-1)) (vec 30 0 9) 4
+
+def foot : Sketch := open Sketch.Build in sketch do
+  let c ← point \"C\"
+  let k ← circle \"ring\" c
+  fix c 0 0
+  radius k 20
+
+def mouth : Sketch := open Sketch.Build in sketch (plane := .offset .xy 30) do
+  let c ← point \"C\"
+  let k ← circle \"ring\" c
+  fix c 0 0
+  radius k 10
+
+#cad disc
+"
+
+/-- The failures of the forms for copies, lofts and approximate shapes, and of moved features. -/
+def copyFailures (env : Environment) : IO (Array String) := do
+  let out ← IO.mkRef #[]
+  let check (name : String) (ok : Bool) : T Unit := do
+    unless ok do out.modify (·.push s!"{name}: {(← get).st.message}; row {← selected}; form \
+      {(← get).st.form?.map fun f => (f.spec.title, f.note, f.values)}\n{← text}")
+  let picked (k : Form.PickKind) (names : Array String) : Form.Value :=
+    .picks (names.map (Form.named k))
+  let undone (what before : String) : T Unit := do
+    onText
+    command .undo
+    check s!"one undo takes it back: {what}" ((← text) == before)
+    rest
+  let refused (what word : String) : T Unit := do
+    let before ← text
+    press "form.ok"
+    check s!"refused in the form: {what}" ((← get).st.form?.isSome && (← text) == before &&
+      (← form).values.size > 0 && has (reprStr ((← form).spec.refusals (← form).values)) word)
+  within (links := true) env flange do
+    modify fun w => { w with st := (w.st.switchTab 0).1 }
+    command .cadLayout
+    rest
+    -- a bolt circle
+    clickRow "disc"
+    clickRow "disc"
+    command (.cadOperation "pattern")
+    check "a pattern begins with the solid beside the part as its tool"
+      ((← field "what") == "cut" && (← field "tool") == "drill" && (← field "input") == "disc")
+    fill "layout" (.choice "round")
+    fill "count" (.text "1/2")
+    refused "half a copy" "whole number"
+    fill "count" (.text "201")
+    refused "too many copies" "at most 200"
+    fill "count" (.text "8")
+    fill "without" (.text "3")
+    ok
+    let bolted ← text
+    check "a bolt circle with one hole left out" (has bolted
+      "(← disc).cutAround (← drill) .z 8 (without := [\"3\"])")
+    press "row:pattern1" 2
+    check "a double click reads it back" ((← field "layout") == "round" &&
+      (← field "count") == "8" && (← field "without") == "3" && (← field "tool") == "drill")
+    fill "count" (.text "12")
+    ok
+    check "another count, and the same copy left out" (has (← text) ".z 12 (without := [\"3\"])")
+    undone "a count" bolted
+    -- the same as a grid
+    press "row:pattern1" 2
+    fill "layout" (.choice "grid")
+    fill "count" (.text "20")
+    fill "count2" (.text "11")
+    refused "too many in all" "in all"
+    fill "count2" (.text "3")
+    fill "without" (.text "")
+    ok
+    check "another layout is another function" (has (← text) "(← disc).cutAlong (← drill) " &&
+      has (← text) "(count2 := 3)" && !has (← text) "cutAround")
+    undone "a layout" bolted
+    -- the mirror
+    clickRow "pattern1"
+    clickRow "pattern1"
+    command (.cadOperation "mirror")
+    check "a mirror begins with the row" ((← field "input") == "pattern1")
+    fill "where" (.choice "off")
+    fill "offset" (.text "-50")
+    ok
+    check "a mirror in a plane beside YZ"
+      (has (← text) "(← pattern1).mirrored (.offset .yz (-50))")
+    let mirrored ← text
+    press "row:mirror1" 2
+    check "and read back" ((← field "where") == "off" && (← field "offset") == "-50" &&
+      (← field "keeps") == "joined")
+    fill "keeps" (.choice "image")
+    ok
+    check "only the image" (has (← text) "(keep := false)")
+    undone "the result" mirrored
+    press "row:mirror1" 2
+    fill "keeps" (.choice "apart")
+    ok
+    check "as bodies" (has (← text) "def mirror1 : Res Bodies := " &&
+      has (← text) ".mirroredApart (.offset .yz (-50))")
+    undone "bodies" mirrored
+    -- a loft
+    command (.cadOperation "loft")
+    check "a loft begins with the sketches that nothing uses"
+      ((← field "from") == "sketch" && (← field "sketches") == "foot mouth")
+    fill "result" (.choice "new")
+    fill "skin" (.choice "straight")
+    fill "below" (.choice "square")
+    refused "a straight skin with a square end" "straight skin"
+    fill "skin" (.choice "smooth")
+    fill "above" (.choice "lean")
+    ok
+    let lofted ← text
+    check "a loft through two sketches" (has lofted "Sketch.loft [foot, mouth]" &&
+      has lofted "(below := .square)" && has lofted "(above := .leaning 15)")
+    press "row:loft1" 2
+    check "and read back" ((← field "sketches") == "foot mouth" && (← field "above") == "lean" &&
+      (← field "aboveLean") == "15")
+    fill "matching" (.choice "inOrder")
+    ok
+    check "another matching" (has (← text) "(matching := .inOrder)")
+    undone "a matching" lofted
+    -- approximate shapes say so before OK
+    clickRow "disc"
+    clickRow "disc"
+    for id in ["thread", "pipe", "smooth"] do
+      command (.cadOperation id)
+      check s!"the form says approximate: {id}" (has (← form).spec.title Form.approximateWord &&
+        (← form).spec.approximate)
+      if id == "thread" then
+        fill "result" (.choice "new")
+        fill "way" (.choice "into")
+        ok
+        check "a thread into the part" (has (← text) "Approx.thread 10 (3/2) 20" ||
+          has (← text) "Approx.thread 10 (3 / 2) 20")
+        check "the plane is turned over" (has (← text) "(plane := .over .xy)")
+        press "row:thread1" 2
+        check "and read back" ((← field "way") == "into" && (← field "plane") == "XY plane")
+      press "form.cancel"
+  -- in the middle of the part, and moved
+  within (links := true) env flange do
+    modify fun w => { w with st := (w.st.switchTab 0).1 }
+    command .cadLayout
+    rest
+    let order : T (List String) := return (← rows).toList.map (·.header.name)
+    clickRow "disc"
+    clickRow "disc"
+    command (.cadOperation "ball")
+    fill "result" (.choice "new")
+    ok
+    let inserted ← text
+    check "a new feature stands below the selected row"
+      ((inserted.splitOn "def ball1")[0]!.splitOn "def drill" |>.length) == 1
+    command .cadFeatureUp
+    rest
+    check "Move Up puts it above the row before" ((← text) != inserted &&
+      (((← text).splitOn "def disc")[0]!.splitOn "def ball1").length == 2 &&
+      (← selected).1 == "ball1")
+    let up ← text
+    command .cadFeatureUp
+    rest
+    check "the first row goes no further up" ((← text) == up && !(← get).st.message.isEmpty)
+    command .cadFeatureDown
+    rest
+    check "Move Down puts it back" ((← text) == inserted)
+    undone "a move" up
+    undone "the move before" inserted
+    -- dragged
+    let place (row : String) : T (Nat × Nat) := do
+      let some (_, r) := (PxTargets.targets (← get).st).find? (·.1 == s!"row:{row}")
+        | throw (IO.userError s!"no row {row}: {← order}")
+      return (r.x + r.w / 2, r.y + r.h / 2)
+    let drag (row to : String) (letGo : Bool := true) : T Unit := do
+      let (x, y) ← place row
+      let (u, v) ← place to
+      let m := PaneScroll.at_ (← get).st .press x y
+      let n := PaneScroll.at_ (← get).st .drag u v
+      send (.mouse m)
+      send (.mouse n)
+      if letGo then send (.mouse { n with kind := .release })
+      rest
+    drag "ball1" "drill" (letGo := false)
+    check "the place where the row lands is marked and said" ((← get).st.rowDrag?.any
+      (·.over? == some ("drill", true)) && has (← get).st.message "ball1 goes below drill")
+    send (.key .esc)
+    check "Escape leaves it" ((← text) == inserted && (← get).st.rowDrag?.isNone)
+    let (u, v) ← place "drill"
+    send (.mouse { PaneScroll.at_ (← get).st .press u v with kind := .release })
+    check "and letting go then moves nothing" ((← text) == inserted)
+    drag "ball1" "drill"
+    check "let go below another row" ((← text) != inserted &&
+      (((← text).splitOn "def ball1")[0]!.splitOn "def drill").length == 2 &&
+      (← get).st.rowDrag?.isNone)
+    undone "a drag" inserted
+    -- a round of the ball stands on it
+    clickRow "ball1"
+    clickRow "ball1"
+    command (.cadOperation "cylinder")
+    fill "input" (picked .feature #["ball1"])
+    ok
+    let joined ← text
+    check "a feature that uses the one above" (has joined "(← ball1) ∪ cylinder")
+    drag "cylinder1" "disc"
+    check "a row does not land above what it uses" ((← text) == joined &&
+      (← rows).any fun v => v.header.name == "cylinder1" &&
+        v.header.said.any (has · "would come after it"))
+    clickRow "ball1"
+    clickRow "ball1"
+    command .cadFeatureDown
+    rest
+    check "nor below what uses it" ((← text) == joined &&
+      (← rows).any fun v => v.header.name == "ball1" && v.header.said.any (has · "would come before"))
+  out.get
+
 run_cmd do
   let bad ← failures (← getEnv)
   unless bad.isEmpty do throwError String.intercalate "\n" bad.toList
 
 run_cmd do
   let bad ← sketchFailures (← getEnv)
+  unless bad.isEmpty do throwError String.intercalate "\n" bad.toList
+
+run_cmd do
+  let bad ← copyFailures (← getEnv)
   unless bad.isEmpty do throwError String.intercalate "\n" bad.toList
 
 /-- The checks of keys, menus and first values. -/
@@ -355,6 +577,8 @@ def run (check : Check) : IO Unit := do
   check "feature ops: the keys of a closed row are not those of a text"
     (KeyMap.lookupRow (.key .delete {}) == some .cadFeatureDelete &&
       KeyMap.lookup .editor (.key .delete {}) != some .cadFeatureDelete &&
+      KeyMap.lookupRow (.key .up { alt := true }) == some .cadFeatureUp &&
+      KeyMap.lookupRow (.key .down { alt := true }) == some .cadFeatureDown &&
       (KeyMap.guiBindingFor .cadFeatureDelete).isNone) ""
 
 end LeanTests.FeatureOps

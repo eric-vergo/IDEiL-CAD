@@ -263,6 +263,18 @@ structure QuoteOf where
   diags : Array Diag
 deriving Repr, Inhabited
 
+/-- The row of a feature under the left button. -/
+structure RowDrag where
+  /-- The tab. -/
+  uid : Nat
+  /-- The key of the row. -/
+  key : String
+  /-- The place of the press, in cells. -/
+  start : Nat × Nat
+  /-- Where the feature lands when the button goes up: the key of a row, and true for below it. -/
+  over? : Option (String × Bool) := none
+  deriving Repr, BEq, Inhabited
+
 /-- The full state of the editor UI. The pure reducer (`Ideil.UI.update`) transforms it, and the
 views draw it. The shells hold one, and they run the commands that each step returns. -/
 structure State where
@@ -783,6 +795,9 @@ structure State where
   /-- A press on the row of a feature that opens or closes it unless a second press makes it a
   double click: the uid of the tab, the key of the row, and the time that decides. -/
   rowPress? : Option (Nat × String × Nat) := none
+  /-- The row of a feature that the left button holds, to take it to another place
+  (`Ideil/UI/RunRowDrag.lean`). -/
+  rowDrag? : Option RowDrag := none
   -- The CAD layout (`Ideil/UI/RunCadLayout.lean`)
   /-- The CAD layout of the window, and the ordinary window kept while it is on. -/
   cadLayout : CadLayout := {}

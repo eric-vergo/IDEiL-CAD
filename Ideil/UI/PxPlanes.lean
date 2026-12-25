@@ -26,14 +26,14 @@ def form? (s : State) : Option Form := do
   let src ← s.cur.kind.cadSrc?
   let f ← s.form?
   guard (f.src == src && f.spec.fields.zipIdx.any fun (d, i) =>
-    f.isShown i && (d.kind matches .pick .plane ..))
+    f.isShown i && (d.kind matches .pick .plane .. | .pick .place ..))
   return f
 
 /-- The frame that the values `vs` of a form give to a sketch in the view `p`: of the first plane
 picked, moved and turned. `none` without a plane, and for a face that is not in the picture. -/
 def frame? (p : Cad.Pane) (vs : Form.Values) : Option Cad.Frame := do
   let q ← vs.findSome? fun
-    | (_, .picks ps) => ps[0]?.filter (·.kind == .plane)
+    | (_, .picks ps) => ps[0]?.filter (·.kind matches .plane | .place)
     | _ => none
   let base ← if q.decl.isEmpty then
       (Cad.BasePlane.all.find? (·.title == q.label)).map (·.frame)
@@ -41,7 +41,9 @@ def frame? (p : Cad.Pane) (vs : Form.Values) : Option Cad.Frame := do
       let sc ← p.shownScene?
       let names ← q.names[0]?
       sc.scene.faceFrame? (← sc.scene.faces.findIdx? (·.names == names))
-  let d := (Core.Cad.plainNumber? (vs.text "offset")).getD 0
+  -- (a mirror has a distance only when it asks for one)
+  let d := if vs.choice "where" == "on" then 0 else
+    (Core.Cad.plainNumber? (vs.text "offset")).getD 0
   return (base.offset d).turned (((vs.choice "turn").toNat?.getD 0 : Nat) : Int)
 
 /-- An arrow of the view `g` from `a` to `b` in space with the name `name` at its end. -/

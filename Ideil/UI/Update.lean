@@ -281,7 +281,7 @@ def commandKey (s : State) (k : Key) (m : Mods) : State × Array Cmd :=
         #[])
     else
     -- the theme editor tab and its picker, an image tab, a Markdown preview
-    match s.featureRowKey Command.run k m <|> s.themeEditorKey k m <|> s.imageSourceKey k m <|>
+    match s.rowDragKey k <|> s.featureRowKey Command.run k m <|> s.themeEditorKey k m <|> s.imageSourceKey k m <|>
       s.imageKey k m <|> s.mdKey k m <|>
         s.cadLayerKey Command.run k m <|> s.cadKey k m with
     | some r => r
@@ -614,7 +614,7 @@ def updateCore (s : State) (e : Event) (fuel : Nat := 1) : State × Array Cmd :=
     let s := { s.navMouseClose m with centerJump := false }
     -- scrollbars, the gutter's marks, the tab strip's wheel / middle press / ‹ ›, the
     -- breadcrumbs' file menu, the panel header's buttons and Build rows, the outline's wheel
-    match s.featureRowMouse Command.run m <|> s.barsMouse Command.run m with
+    match s.rowDragMouse m <|> s.featureRowMouse Command.run m <|> s.barsMouse Command.run m with
     | some r => r
     | none =>
     -- the split editor (border, tab drag); a press in the other group focuses it and goes
