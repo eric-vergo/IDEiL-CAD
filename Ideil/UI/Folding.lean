@@ -218,7 +218,8 @@ def longDetail? (f : Folding) (i : Nat) (r : FoldRow) (x? : Option RowFact) : Op
   let (detail, state) := match f.results.find? (·.1 == i) with
     | some (_, value, label) => (value, label)
     | none =>
-      (if h.detail.isEmpty && r.found.kind == .setup then r.found.name else h.detail, h.state)
+      let plain := h.detail.isEmpty && r.found.kind == CommandRows.Kind.setup
+      (if plain then r.found.name else h.detail, h.state)
   -- (the chevron, the icon, the ends, and a mark or `out of date`)
   let need := 12 + 2 * h.indent + name.length + detail.length + max state.length 11
   -- (the font of a drawn header, which has two rows, is narrower than a cell)

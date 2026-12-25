@@ -177,19 +177,24 @@ def failures (env : Environment) : IO (Array String) := do
     -- a second form goes to the card of its own row
     press "row:pin" 2
     press "row:base" 2
-    check "the form of another row is in that row" ((← get).st.blockRow?.any fun i =>
-      ((← get).st.cur.fold.rows[i]?.map (·.key)) == some "base")
+    let s := (← get).st
+    check "the form of another row is in that row" (s.blockRow?.any fun i =>
+      (s.cur.fold.rows[i]?.map (·.key)) == some "base")
     press "form.cancel"
-    -- the keys in the picture are for the selected row
+    -- the keys in the picture are for the selected row, whose faces are selected
+    clickRow "knob"
+    rest
     modify fun w => { w with st := w.st.swapped }
     send (.key (.fn 2))
     check "F2 in the picture is about the selected row" ((← get).st.cur.kind.isCad &&
       match (← get).st.overlay with
-      | some (.quickPick q) => q.query == "base"
+      | some (.quickPick q) => q.query == "knob"
       | _ => false)
     modify fun w => { w with st := { w.st with overlay := none } }
     onText
-    modify fun w => { w with st := { w.st with overlay := none, pickAccepted? := some "plate" } }
+    clickRow "knob"
+    clickRow "base"
+    modify fun w => { w with st := { w.st with pickAccepted? := some "plate" } }
     command .cadFeatureRename
     rest
     check "every use has the new name" (has (← text) "def plate" && !has (← text) "base" &&
