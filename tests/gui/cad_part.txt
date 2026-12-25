@@ -23,8 +23,7 @@ wait 1000
 shot cad_part_block.png
 key C-s
 expect dirty = false
-mouse press @ribbon.cadExportStep
-mouse release @ribbon.cadExportStep
+menu File Export STEP…
 expect overlay ~ Export STEP
 wait 400
 shot cad_part_export_ask.png
@@ -34,8 +33,7 @@ wait 500
 shot cad_part_export_done.png
 expect message ~ Part1.step: written
 key Esc
-mouse press @ribbon.cadExportStep
-mouse release @ribbon.cadExportStep
+menu File Export STEP…
 expect overlay ~ Export STEP
 key Enter
 expect 60000 message ~ already exists

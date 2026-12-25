@@ -119,16 +119,25 @@ def circleThrough? (a b m : Float × Float) : Option ((Float × Float) × Bool) 
   guard (x.isFinite && y.isFinite)
   return ((a.1 + x, a.2 + y), cross < 0)
 
-/-- The arc from `a` over `m` to `b` as points joined by straight lines. -/
-def arcCurve (a b m : Float × Float) : Option (Array (Float × Float)) := do
+/-- The number of straight pieces for a turn of `turn` radians on a circle of radius `r`, when a
+point of the window is `unit` long: 96 for a circle, and as many more as it takes for no piece to
+leave the curve by a tenth of a point, up to 4096. -/
+def turnSteps (r turn unit : Float) : Nat :=
+  let near := if unit > 0 && r > 0 then 3.141592653589793 * (r / (0.2 * unit)).sqrt else 0
+  let whole := min 4096 (max 96 near)
+  max 8 (turn.abs / 6.283185307179586 * whole).ceil.toUInt64.toNat
+
+/-- The arc from `a` over `m` to `b` as points joined by straight lines (`turnSteps`). -/
+def arcCurve (a b m : Float × Float) (unit : Float := 0) : Option (Array (Float × Float)) := do
   let (c, ccw) ← circleThrough? a b m
   let r := ((a.1 - c.1) ^ 2 + (a.2 - c.2) ^ 2).sqrt
   let full := 6.283185307179586
   let s := Float.atan2 (a.2 - c.2) (a.1 - c.1)
   let t := Float.atan2 (b.2 - c.2) (b.1 - c.1) - s
   let t := if ccw then (if t ≤ 0 then t + full else t) else (if t ≥ 0 then t - full else t)
-  return (Array.range 65).map fun k =>
-    let x := s + t * k.toFloat / 64
+  let n := turnSteps r t unit
+  return (Array.range (n + 1)).map fun k =>
+    let x := s + t * k.toFloat / n.toFloat
     (c.1 + r * x.cos, c.2 + r * x.sin)
 
 /-- An arc from `a` to `b` over the place `m`, with a new point for its centre. -/

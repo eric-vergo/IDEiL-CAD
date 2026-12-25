@@ -1,7 +1,8 @@
 /* Released under Apache 2.0 license as described in the file LICENSE.
  * Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
  * The draws of the 3D pass (c/ideil_r_3d.h) on Metal. A draw is a render pass into the 3D target (RGBA8) and
- * a depth texture of its size (c/ideil_r_metal_mesh.m keeps it), cleared at every draw and stored
+ * a depth texture of its size (c/ideil_r_metal_mesh.m keeps it), cleared at every draw (the target only when
+ * the clear color has an alpha) and stored
  * (docs/design/pass3d.md says why). The triangles are shaded with the depth test and its write on, each once,
  * in the mesh's order and in the color of its span or the faces' color, so a marked face never meets a second
  * drawing of itself at its own depth. Each is pushed back by its depth slope times the edge width plus one
@@ -62,7 +63,7 @@ int ideil_r_pass3d_draw(uint32_t mesh, IdeilRTex *t, const float clip[16], const
   U u = {{0}}; memcpy(u.clip, clip, sizeof u.clip);
   u.vp[0] = (float)t->w; u.vp[1] = (float)t->h; u.width = width; for (int c = 0; c < 3; c++) memcpy(u.nrm + 4 * c, nrm + 3 * c, 3 * sizeof *nrm);
   MTLRenderPassDescriptor *rp = [MTLRenderPassDescriptor renderPassDescriptor];
-  rp.colorAttachments[0].texture = (__bridge id<MTLTexture>)t->mtl; rp.colorAttachments[0].loadAction = MTLLoadActionClear;
+  rp.colorAttachments[0].texture = (__bridge id<MTLTexture>)t->mtl; rp.colorAttachments[0].loadAction = rgba[0] & 255 ? MTLLoadActionClear : MTLLoadActionLoad;
   float k[4]; color(k, rgba[0]); rp.colorAttachments[0].clearColor = MTLClearColorMake(k[0], k[1], k[2], k[3]);
   rp.colorAttachments[0].storeAction = MTLStoreActionStore; rp.depthAttachment.texture = (__bridge id<MTLTexture>)dt;
   rp.depthAttachment.loadAction = MTLLoadActionClear; rp.depthAttachment.clearDepth = 1.0; rp.depthAttachment.storeAction = MTLStoreActionStore;

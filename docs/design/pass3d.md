@@ -123,8 +123,14 @@ model accepts a well-formed draw and that no run of an accepted draw passes the 
 
 ## Shading, edges and hidden edges
 
-A face is shaded by the angle of its normal to the view: its color times `0.3 + 0.7 |n_z|`, both
-sides lit. The triangles draw with the depth test `less` and depth writes. The edges are screen
+A face is shaded by the angle of its normal to the light: its color times
+`0.3 + 0.7 (0.5 + 0.5 n·l)`, where `l` is the direction to the light. The CAD view has a light that
+stands still in the scene (`CadGpu.lightDir`), above, in front and a little to the right, so that
+each of the six directions of a block has a brightness of its own: 0.94 for the top, then 0.83, 0.72,
+0.58, 0.48 for front, right, left and back, and 0.36 for the bottom. A light at the viewer
+(`Camera.light? = none`) gives the three faces of a block that are seen from its corner one and the
+same grey. The cosine goes over the whole range, with no edge where a face turns away from the light,
+so a round wall has no dark stripe. The triangles draw with the depth test `less` and depth writes. The edges are screen
 space quads of the given width in pixels with square ends, and they write no depth.
 
 An edge's quad has the depth of the segment's line across its whole width, but a face around the

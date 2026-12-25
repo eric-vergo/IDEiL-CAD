@@ -167,7 +167,7 @@ def onPicture (c : Command) : Bool :=
   c.isCadSketch || c.isCadRing || c == .cadRevealSource || c == .cadClearSelection ||
   c == .cadSelectNext || c == .cadFitSelection || c == .cadLoftKind || c matches .cadLoft _ ||
   #[.cadFront, .cadTop, .cadRight, .cadIso, .cadBack, .cadLeft, .cadBottom, .cadFit,
-    .cadRefresh].contains c
+    .cadRefresh, .cadTurnLeft, .cadTurnRight, .cadZoomIn, .cadZoomOut].contains c
 
 /-- True for a command that acts on the text, also while the picture has the focus. -/
 def onText (c : Command) : Bool :=

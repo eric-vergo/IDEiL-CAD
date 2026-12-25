@@ -22,6 +22,11 @@ does this; `Held` is what it keeps from frame to frame.
   its mesh, made from the scene only then (`meshOf`); each later frame sends one draw, with the
   camera's matrices. A frame whose draw would be the view's last draw again, into a target that
   holds it, sends nothing. A camera change thus costs one draw and asks the CAD worker for nothing.
+* **The ground.** The picture of the CAD layout has a grid on the plane under the part
+  (`groundOf`): a mesh of lines of its own, held under `groundKey` as long as the scene's. It is a
+  second draw into the same target. The part is wholly on one side of the plane, so the draws need
+  no common depth: seen from above the grid is drawn first, seen from below the part is, and the
+  second draw keeps the colors of the first (`Pass3D.Style.clear` with alpha 0).
 * **Marks.** The marked parts of a view (`Ideil.UI.PxCad.GpuView.marks`) become runs of the mesh's
   triangles and segments with a color of their own (`marksOf`), which go with the draw: a change of
   the marks costs one draw and never an upload.
@@ -47,6 +52,7 @@ does this; `Held` is what it keeps from frame to frame.
 
 * `Held`, `step`, `run`.
 * `meshKey`, `targetKey`, `meshOf`, `styleOf`, `spansOf`, `marksOf`.
+* `groundOf`, `lightDir`.
 
 ## References
 
@@ -94,15 +100,58 @@ def styleOf (v : PxCad.GpuView) (pal : Array UInt32) (dpi : Nat) : Style :=
   { clear := clear ||| 0xFF, face, edge := edge ||| 0xFF, hidden := hiddenColor,
     width := (Float.ofNat (max dpi 100) / 100).toFloat32.toBits }
 
+/-- The box of `b` in the camera's numbers. -/
+def boundsOf (b : Cad.Box) : Bounds := ⟨⟨b.lo.x, b.lo.y, b.lo.z⟩, ⟨b.hi.x, b.hi.y, b.hi.z⟩⟩
+
+/-- The direction in the scene from which the light comes: each of the six directions of a block has
+a brightness of its own. -/
+def lightDir : Vec3 := ⟨0.2, -0.5, 0.84⟩
+
+/-- The distance between two lines of the grid under a part `size` wide: the least of 1, 2 and 5
+times a power of ten that is an eighth of it or more. -/
+def groundStep (size : Float) : Float :=
+  let least := size / 8
+  let ten := (10 : Float) ^ (Float.log10 least).floor
+  if least ≤ ten then ten else if least ≤ 2 * ten then 2 * ten
+  else if least ≤ 5 * ten then 5 * ten else 10 * ten
+
+/-- The box and the lines of the grid under a part in the box `b`: on the plane of its lowest point,
+three steps wider than the part on each side, each line at a multiple of the step. `none` for a box
+without a size. -/
+def groundOf (b : Bounds) : Option (Bounds × Array FloatArray) := do
+  let size := max (b.hi.x - b.lo.x) (b.hi.y - b.lo.y)
+  let z := b.lo.z
+  guard (size > 0 && size.isFinite && z.isFinite && b.lo.x.isFinite && b.lo.y.isFinite)
+  let step := groundStep size
+  let first (v : Float) : Float := (v / step).floor - 3
+  let last (v : Float) : Float := (v / step).ceil + 3
+  let (x0, x1, y0, y1) := (first b.lo.x, last b.hi.x, first b.lo.y, last b.hi.y)
+  -- (a step below the last digit of the numbers has no lines)
+  guard (x1 - x0 < 64 && y1 - y0 < 64 && x0 + 1 > x0 && y0 + 1 > y0)
+  let count (a b : Float) : Nat := (b - a).toUInt64.toNat + 1
+  let lines := (Array.range (count x0 x1)).map (fun i =>
+      let x := (x0 + i.toFloat) * step
+      (⟨#[x, y0 * step, z, x, y1 * step, z]⟩ : FloatArray)) ++
+    (Array.range (count y0 y1)).map fun i =>
+      let y := (y0 + i.toFloat) * step
+      ⟨#[x0 * step, y, z, x1 * step, y, z]⟩
+  return (⟨⟨x0 * step, y0 * step, z⟩, ⟨x1 * step, y1 * step, z⟩⟩, lines)
+
+/-- The key of the grid under the scene whose mesh has the key `key`. -/
+def groundKey (key : String) : String := key ++ " ground"
+
+/-- The color of the grid: the clear color `clear` with a twelfth of the edges' color `edge`. -/
+def groundColor (clear edge : UInt32) : UInt32 :=
+  let ch (w s : UInt32) : UInt32 := (w >>> s) &&& 0xFF
+  let mix (s : UInt32) : UInt32 := ((11 * ch clear s + ch edge s) / 12) <<< s
+  mix 24 ||| mix 16 ||| mix 8 ||| 0xFF
+
 /-- The mesh of the scene `s`, its hidden bodies left out (`Ideil.UI.Cad.Shape.drawn`), recentered
 on the center of its box (`Pass3D.Mesh.ofTable`). The work
 is linear in the scene; `Pass3DMeshes` makes it once, at the upload. -/
 def meshOf (s : Ideil.UI.Cad.Shape) : Mesh :=
   let (tris, edges) := s.drawn
   Mesh.ofTable (Bounds.center (boundsOf s.box)) s.verts tris edges
-where
-  /-- The box of `b` in the camera's numbers. -/
-  boundsOf (b : Cad.Box) : Bounds := ⟨⟨b.lo.x, b.lo.y, b.lo.z⟩, ⟨b.hi.x, b.hi.y, b.hi.z⟩⟩
 
 /-- The runs `runs` of a mesh (first, count, color) as the spans of a draw: in the order of the
 mesh, runs of one color that follow each other joined, empty runs left out, and a run that starts
@@ -176,7 +225,7 @@ def marksOf (v : PxCad.GpuView) (pal : Array UInt32) : Array Span × Array Span 
 side of its square, the target's). -/
 def cameraOf (c : Cad.Camera) : Camera :=
   { target := ⟨c.target.x, c.target.y, c.target.z⟩, dir := ⟨c.dir.x, c.dir.y, c.dir.z⟩,
-    up := ⟨c.up.x, c.up.y, c.up.z⟩, scale := c.half }
+    up := ⟨c.up.x, c.up.y, c.up.z⟩, scale := c.half, light? := some lightDir }
 
 /-- Why the view shows the picture of the CPU when the pass is not available. -/
 def unavailableText : String :=
@@ -201,9 +250,9 @@ structure ViewHeld where
   uid : Nat
   /-- The key of the mesh of its scene, while it has one. -/
   key : Option String := none
-  /-- Its last draw sent, while its target holds it. -/
-  last : Option Draw := none
-  /-- The number of its draws. -/
+  /-- The draws of its last frame sent, while its target holds them. -/
+  last : Array Draw := #[]
+  /-- The number of its frames drawn. -/
   draws : Nat := 0
   /-- True when its last draw leaves out some marks: there were more than `Pass3D.maxSpans` runs. -/
   marksCut : Bool := false
@@ -237,16 +286,30 @@ def releaseStale (b : Backend) (held : Held) (live : Array (Nat × Option String
     let now := live.find? (·.1 == v.uid)
     if let some k := v.key then
       if now.all (·.2 != some k) then
-        let (c, m) := meshes.release k
-        frees := frees ++ c
-        meshes := m
+        for k in [k, groundKey k] do
+          let (c, m) := meshes.release k
+          frees := frees ++ c
+          meshes := m
     match now with
     | none => b.pass3dTargetFree (targetKey v.uid)
     | some (_, none) => b.pass3dTargetFree (targetKey v.uid)
     | some (_, some k) =>
-      views := views.push (if some k == v.key then v else { v with key := none, last := none })
+      views := views.push (if some k == v.key then v else { v with key := none, last := #[] })
   let (m, _) ← send b meshes frees
   return { meshes := m, views }
+
+/-- The commands `cmds` of one frame of one target, with only the first draw clearing its colors. -/
+def overFirst (cmds : Array Pass3D.Cmd) : Array Pass3D.Cmd := Id.run do
+  let mut out := #[]
+  let mut first := true
+  for c in cmds do
+    match c with
+    | .draw d =>
+      out := out.push (.draw (if first then d else
+        { d with style := { d.style with clear := d.style.clear &&& 0xFFFFFF00 } }))
+      first := false
+    | c => out := out.push c
+  return out
 
 /-- One view's frame: its target made or kept, its commands sent, the answers read; the report for
 the view and what is kept after it. -/
@@ -264,43 +327,59 @@ def drawView (b : Backend) (held : Held) (v : PxCad.GpuView) (pal : Array UInt32
   if tid == 0 then return (note targetText, held)
   let vh := (held.views.find? (·.uid == v.uid)).getD { uid := v.uid }
   let cam := cameraOf v.camera
-  let b3 : Bounds :=
-    ⟨⟨v.scene.scene.box.lo.x, v.scene.scene.box.lo.y, v.scene.scene.box.lo.z⟩,
-      ⟨v.scene.scene.box.hi.x, v.scene.scene.box.hi.y, v.scene.scene.box.hi.z⟩⟩
+  let b3 := boundsOf v.scene.scene.box
   let style := styleOf v pal dpi
+  -- the grid of the ground, but not where its plane is seen from its edge
+  let slope := v.camera.dir.z / (Cad.V.norm v.camera.dir)
+  let ground? := if v.grid && slope.abs > 0.05 then groundOf b3 else none
   let (faces, edges, marksCut) := marksOf v pal
   let mut meshes := held.meshes
   let mut last := vh.last
   let mut draws := vh.draws
   let mut why := ""
   -- twice at most: a draw refused for a mesh that the C side no longer holds uploads it again
-  for _ in [0:2] do
-    let (cmds, m) := meshes.frame key (fun _ => meshOf v.scene.scene) cam b3 tid side side style
+  for again in [false, true] do
+    let part (m : Meshes) := m.frame key (fun _ => meshOf v.scene.scene) cam b3 tid side side style
       faces edges
-    let same := match cmds with
-      | #[.draw d] => !fresh && last == some d
-      | _ => false
-    if same then
+    let ground (m : Meshes) := match ground? with
+      | none => (#[], m)
+      | some (box, lines) =>
+        m.frame (groundKey key) (fun _ => Mesh.ofTable box.center .empty #[] lines) cam box tid
+          side side { style with edge := groundColor style.clear style.edge }
+    let (cmds, m) := if slope < 0 then
+        let (c, m) := ground meshes
+        let (c', m) := part m
+        (c ++ c', m)
+      else
+        let (c, m) := part meshes
+        let (c', m) := ground m
+        (c ++ c', m)
+    let cmds := overFirst cmds
+    let sent := cmds.filterMap fun | .draw d => some d | _ => none
+    if !fresh && !sent.isEmpty && sent.size == cmds.size && last == sent then
       meshes := m
       break
     let (m, ans) ← send b m cmds
     meshes := m
     if let some a := meshes.failure? key then
       why := if a == .unavailable then unavailableText else refusedText
-      last := none
+      last := #[]
       break
-    let drew := (cmds.zip ans).find? fun (c, _) => match c with | .draw _ => true | _ => false
-    match drew with
-    | some (.draw d, .done) =>
-      last := some d
+    let id := meshes.idOf key
+    let drawn (d : Draw) : Bool := (cmds.zip ans).any fun
+      | (.draw d', .done) => d'.mesh == d.mesh
+      | _ => false
+    -- a grid that the C side refused may leave the target uncleared: the second time is without it
+    if (sent.any fun d => some d.mesh == id && drawn d) && (again || sent.all drawn) then
+      last := sent
       draws := draws + 1
       break
-    | _ => last := none
+    last := #[]
   let vh := { vh with key := some key, last, draws, marksCut }
   let views := (held.views.filter (·.uid != v.uid)).push vh
   let held := { held with meshes, views }
   if !why.isEmpty then return (note why, held)
-  if last.isNone then return (note refusedText, held)
+  if last.isEmpty then return (note refusedText, held)
   return ({ scene := v.scene.id, target := tkey, draws, marksCut }, held)
 
 /-- The 3D pass's part of the frame of `st` in the layout `l`, on the backend `b`: the meshes and

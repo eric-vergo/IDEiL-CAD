@@ -152,6 +152,10 @@ and the command row says whether the behaviour is tested.
 | `cadTop` | CAD: Top View | none | `CadView: cad view: top shows a preview with its edges` | n.a. (GUI only) | `cad_view` | none |
 | `cadRight` | CAD: Right View | none | `CadView: cad view: Right View looks along -x, with a picture again` | n.a. (GUI only) | none | none |
 | `cadIso` | CAD: Isometric View | none | `CadView: cad view: drawn, one run of lines for each edge at the golden positions: ` | n.a. (GUI only) | none | none |
+| `cadTurnLeft` | CAD: Turn View Left | none | `CadPicture: cad picture: the turn buttons turn the camera to one side and back` | n.a. (GUI only) | `cad_own` | none |
+| `cadTurnRight` | CAD: Turn View Right | none | `CadPicture: cad picture: the turn buttons turn the camera to one side and back` | n.a. (GUI only) | none | none |
+| `cadZoomIn` | CAD: Zoom In | none | `CadPicture: cad picture: + shows less of the scene, larger` | n.a. (GUI only) | `cad_own` | none |
+| `cadZoomOut` | CAD: Zoom Out | none | `CadPicture: cad picture: − shows more of the scene, smaller` | n.a. (GUI only) | none | none |
 | `cadRing1` | CAD: Open Ring 1 | none | `RingsMouse: rings: the command opens the ring at once`; `RingsMouse: rings: Up and Enter show the top view` | n.a. (GUI only) | `cad_ring` | none |
 | `cadRing2` | CAD: Open Ring 2 | none | `RingsMouse: rings: each default ring has eight different commands` | n.a. (GUI only) | none | none |
 | `cadRing3` | CAD: Open Ring 3 | none | `RingsMouse: rings: each default ring has eight different commands` | n.a. (GUI only) | none | none |

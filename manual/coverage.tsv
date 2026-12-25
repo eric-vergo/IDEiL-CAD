@@ -125,6 +125,10 @@ command	cadFront	cad-view
 command	cadTop	cad-view
 command	cadRight	cad-view
 command	cadIso	cad-view
+command	cadTurnLeft	cad-layout
+command	cadTurnRight	cad-layout
+command	cadZoomIn	cad-layout
+command	cadZoomOut	cad-layout
 command	cadBack	cad-view
 command	cadLeft	cad-view
 command	cadBottom	cad-view

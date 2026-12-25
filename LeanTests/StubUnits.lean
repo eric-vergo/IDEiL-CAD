@@ -25,6 +25,7 @@ import LeanTests.CadLayoutUI
 import LeanTests.CadLoad
 import LeanTests.CadMesh
 import LeanTests.CadPick
+import LeanTests.CadPicture
 import LeanTests.CadPointer
 import LeanTests.CadPreview
 import LeanTests.CadSave
@@ -598,6 +599,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.Rings.run ck  -- the rings: strokes, places, icons, drawing, settings
   LeanTests.RingsMouse.run ck  -- the rings over a CAD view: gestures through the reducer
   LeanTests.CadLoad.run ck  -- the CAD view: a coarse scene, then the settled one
+  LeanTests.CadPicture.run ck  -- the picture of the CAD layout: grid, axes, buttons, light
   LeanTests.CadViewGpu.run ck  -- the CAD view on the 3D pass: one upload, draws, fallbacks, label
   LeanTests.CadBodies.run ck  -- a part of several bodies: show, hide, color, merge, picture
   LeanTests.CadPick.run ck  -- the part under the pointer: a cube by hand, edges, the box tree

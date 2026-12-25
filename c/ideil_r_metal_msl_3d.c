@@ -4,8 +4,8 @@
  * first use: the machine builds with the Command Line Tools, which have no Metal compiler, so a .metal
  * file cannot be compiled when IDEiL is built. U is a draw's numbers (the struct of the same name in
  * c/ideil_r_metal_3d.m). tri_vs maps a vertex (position, normal: six floats) by the clip matrix and turns
- * its normal into the view's frame; tri_fs shades the color it is passed by the angle of the normal to the view
- * (C.low when it is across the view, 1 when it faces it, either side; 1 for a zero normal). edge_vs draws
+ * its normal into the light's frame; tri_fs shades the color it is passed by the angle of the normal to the light,
+ * the z axis (1 when it faces it, C.low when it faces away, evenly between with the cosine; 1 for a zero normal). edge_vs draws
  * segment i (points s[i] and s[i] + 1) as a quad of width pixels about it with square ends, at the depth
  * of the segment's line across its width, moved toward the viewer by 2e-4 of the depth range: an edge
  * whose points round to a depth just behind the face they lie on still draws in front of it (the slant
@@ -23,7 +23,7 @@ const char *ideil_m_msl_3d =
   "vertex TO tri_vs(const device V *v [[buffer(0)]], constant U &u [[buffer(2)]], uint i [[vertex_id]]) {\n"
   "  TO o; o.pos = u.clip * float4(float3(v[i].p), 1.0); o.n = u.nrm * float3(v[i].n); return o; }\n"
   "fragment float4 tri_fs(TO in [[stage_in]], constant C &c [[buffer(0)]]) {\n"
-  "  float q = dot(in.n, in.n), l = q > 0.0 ? c.low + (1.0 - c.low) * abs(in.n.z) * rsqrt(q) : 1.0;\n"
+  "  float q = dot(in.n, in.n), l = q > 0.0 ? c.low + (1.0 - c.low) * (0.5 + 0.5 * in.n.z * rsqrt(q)) : 1.0;\n"
   "  return float4(c.c.rgb * min(l, 1.0), c.c.a); }\n"
   "vertex EO edge_vs(const device packed_float3 *p [[buffer(0)]], const device uint *s [[buffer(1)]],\n"
   "    constant U &u [[buffer(2)]], uint v [[vertex_id]], uint i [[instance_id]]) {\n"

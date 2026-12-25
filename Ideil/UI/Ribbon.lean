@@ -28,7 +28,7 @@ open Ideil.Core
 
 /-- A group of the ribbon. -/
 inductive Group where
-  /-- The sketch, and its tools while the picture shows one. -/
+  /-- The sketch. -/
   | sketch
   /-- New solids. -/
   | solids
@@ -60,8 +60,8 @@ def name : Group → String
 private def operations (g : Core.Cad.OpGroup) : Array Command :=
   (Core.Cad.Ops.table.filter (·.group == g)).map fun o => .cadOperation o.id
 
-/-- The commands of the group, in their order. The tools of a sketch come after them while the
-picture shows a sketch (`sketchTools`). -/
+/-- The commands of the group, in their order. The tools of a sketch are not among them: they stand
+over the sketch (`Ideil.UI.SketchBar`), with the constraints that fit what is selected. -/
 def commands : Group → Array Command
   | .sketch => operations .sketch ++ #[.cadSketchMode]
   | .solids => operations .solids
@@ -71,11 +71,6 @@ def commands : Group → Array Command
   | .file => #[.cadNewPart, .cadExportStep, .undo, .redo]
 
 end Group
-
-/-- The tools of a sketch that the ribbon has while the picture shows one. -/
-def sketchTools : Array Command :=
-  #[.cadSketchFinish, .cadSketchTool .select, .cadSketchTool .run, .cadSketchTool .rectangle,
-    .cadSketchTool (.draw .circle), .cadSketchTool .arc3, .cadSketchDimension, .cadSketchMark]
 
 /-- What the overflow menu always has: the views and the tools of the picture that have no place in
 the band. -/
@@ -121,9 +116,6 @@ def needs? (s : State) (c : Command) : Option String :=
   | .cadFeatureEdit | .cadFeatureRename | .cadFeatureSuppress | .cadFeatureDelete
   | .cadFeatureReconnect => picture fun p =>
     if p.parts.list?.any (·.features.isEmpty) then some "a feature in the part" else none
-  | .cadSketchDimension => picture fun p =>
-    if (p.sketch.data?.bind (·.numbered? p.sketch.picked)).isSome then none
-    else some "the selected entities of a constraint with a number"
   | .undo => match text? s with
     | none => some s!"{lead} needs {noPart}"
     | some d => if d.undo.past.isEmpty then some "Nothing to undo" else none
@@ -138,7 +130,6 @@ def isOn (s : State) (c : Command) : Bool :=
   | .toggleInfoview => s.showGoals
   | .cadLeanText => s.cadLayout.leanText
   | .cadSketchMode => (picture? s).any (·.picksSketch)
-  | .cadSketchTool t => (picture? s).any fun p => p.picksSketch && p.sketch.tool == t
   | _ => false
 
 /-- An entry of the ribbon as it is drawn. -/
@@ -155,11 +146,9 @@ structure Button where
 
 /-- The entries of the ribbon for `s`, in their order. -/
 def buttons (s : State) : Array Button := Id.run do
-  let inSketch := (picture? s).any (·.picksSketch)
   let mut out : Array Button := #[]
   for g in Group.all do
-    let cs := g.commands ++ (if g == .sketch && inSketch then sketchTools else #[])
-    let cs := cs.filter (!·.hidden)
+    let cs := g.commands.filter (!·.hidden)
     for h : i in [0:cs.size] do
       let c := cs[i]
       out := out.push { command := c, on := isOn s c, needs? := needs? s c, first := i == 0 }

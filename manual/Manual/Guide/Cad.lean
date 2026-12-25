@@ -28,7 +28,7 @@ tag := "cad-first"
 
 Make a block with a hole and a chamfer, and read its volume.
 
-1. Open a folder that you trust ({ref "workspace-trust"}[Workspace Trust]).
+1. Open a folder. If IDEiL asks, trust it ({ref "workspace-trust"}[Workspace Trust]).
 2. Run {cmd}[File: New File], and save the file as `Plate.lean`.
 3. Write this text in the file:
 
@@ -194,8 +194,17 @@ tag := "cad-layout"
 tools above. The same command gives the ordinary window back. {cmd}[File: New Part…] makes a new
 file in this layout.
 
-The first picture of a part is from a corner. {menu}[More] at the end of the ribbon has the views
-and tools that have no button. The line below the picture says that the picture is approximate. Keep
+The first picture of a part is from a corner. The buttons at the lower right of the picture show it
+from a corner, from the front and from the top, turn it by a step ({cmd}[CAD: Turn View Left],
+{cmd}[CAD: Turn View Right]) and change its size ({cmd}[CAD: Zoom In], {cmd}[CAD: Zoom Out]). The
+lines at the lower left are the directions of x, y and z. {menu}[More] at the end of the ribbon has
+the views and tools that have no button. The grid lies at the height of the lowest point of the
+part.
+
+{cmd}[File: Save] saves the text of the part, also when the picture, a row or a form has the
+keyboard.
+
+The line below the picture says that the picture is approximate. Keep
 the pointer on it to see how the picture was made.
 
 The file is the list of features. Each definition, `#cad` command and theorem is a row, in the order

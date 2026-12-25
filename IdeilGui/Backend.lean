@@ -334,6 +334,9 @@ structure Backend where
   /-- A filled rectangle `w × h` at (x, y), each edge on the nearest device pixel and at least one
   device pixel thick when not empty (`ChromeOp.rule`). -/
   drawRuleSub : (x y : Int) → (w h : Nat) → (color : UInt32) → IO Unit := fun _ _ _ _ _ => pure ()
+  /-- A line from (x0, y0) to (x1, y1), `thick` wide (`ChromeOp.seg`). -/
+  drawSegSub : (x0 y0 x1 y1 : Int) → (thick : Nat) → (color : UInt32) → IO Unit :=
+    fun _ _ _ _ _ _ => pure ()
   /-- Character `ch` of glyph face `face` at an em of `size`, with its baseline origin at (x, y) on
   the nearest device pixel. It is `mirror`ed in the vertical through the origin (`ChromeOp.glyph`).
   -/

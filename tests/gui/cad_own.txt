@@ -1,6 +1,6 @@
 # A part of one's own with workspace trust on and an empty trust file (tests/gui/app-flows.sh flow cad-own). New Part in
 # a folder that nobody trusted asks for no trust, and the picture comes, so its code runs. Then the picture has the
-# keyboard after a click on a face, and the key of Save writes the part.
+# keyboard after a click on a face, and the key of Save writes the part; the buttons in the corner turn the picture.
 resize 1440 900 pt
 wait 800
 menu File New Part…
@@ -33,4 +33,19 @@ expect message !~ Not saved
 expect kind = cad
 expect overlay = none
 key Esc
+mouse press @corner.cadTop
+mouse release @corner.cadTop
+expect camera ~ dir=0.000000,0.000000,-1.000000
+mouse press @corner.cadTurnLeft
+mouse release @corner.cadTurnLeft
+mouse press @corner.cadIso
+mouse release @corner.cadIso
+mouse press @corner.cadZoomIn
+mouse release @corner.cadZoomIn
+wait 800
+shot cad_own_corner.png
+menu View IDEiL Light Theme
+expect 5000 theme ~ IDEiL Light
+wait 1200
+shot cad_own_light.png
 quit

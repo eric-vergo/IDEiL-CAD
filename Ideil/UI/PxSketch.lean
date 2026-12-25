@@ -26,16 +26,17 @@ open Ideil.Term
 
 namespace PxSketch
 
-/-- The window points of the curve `c`, cut to the view's square, as lines of the thickness
-`thick`. -/
+/-- The window points of the curve `c`, cut to the view's square, as lines `thick` points wide.
+Their ends are not rounded to whole points: the short pieces of an arc would then make corners. -/
 def lines (g : Cad.Pane.Geom) (c : Array (Float × Float)) (color : Color) (thick alpha : Nat) :
     Array ChromeOp := Id.run do
-  let whole (x : Float) : Nat := (Cad.roundInt x).toNat
+  let hundredths (x : Float) : Int := Cad.roundInt (x * 100)
   let mut out := #[]
   for k in [1:c.size] do
     let ((x0, y0), (x1, y1)) := (c[k - 1]!, c[k]!)
     if let some (a, b, u, v) := Cad.Pane.clip g x0 y0 x1 y1 then
-      out := out.push (.line (whole a) (whole b) (whole u) (whole v) color thick alpha)
+      out := out.push (.seg (hundredths a) (hundredths b) (hundredths u) (hundredths v) color
+        (thick * 100) alpha)
   return out
 
 /-- A disc `size` points across at the window point `p`, when it is in the view's square. -/
@@ -70,7 +71,8 @@ def fillOf (g : Cad.Pane.Geom) (ps : Array (Array (Float × Float))) (color : Co
 its outlines. -/
 def fill (g : Cad.Pane.Geom) (c : Cad.Camera) (d : Cad.SketchData) (color : Color) (alpha : Nat) :
     Array ChromeOp :=
-  fillOf g (d.outlines.map fun l => (d.polygon l).map (Cad.screenOf d.frame c g)) color alpha
+  fillOf g (d.outlines.map fun l =>
+    (d.polygon l (Cad.unitOf c g)).map (Cad.screenOf d.frame c g)) color alpha
 
 /-- A curve of construction, cut into dashes. -/
 def dashed (c : Array (Float × Float)) : Array (Array (Float × Float)) := Id.run do
@@ -142,6 +144,7 @@ def ops (s : State) (l : Layout) : Array ChromeOp := Id.run do
   let some r := RunCad.picturePt? l p | return #[]
   let c := p.camera
   let screenOf := Cad.screenOf d.frame c g
+  let unit := Cad.unitOf c g
   -- a drag keeps the sketch current; another edit makes it old
   let alpha := if p.outOfDate && p.sketch.drag?.isNone then 90 else 255
   let fg := s.theme.editor.fg
@@ -149,7 +152,7 @@ def ops (s : State) (l : Layout) : Array ChromeOp := Id.run do
     if p.sketch.picked.contains i then some Cad.Mark.selected.color else
     if p.sketch.pointed.contains i then some Cad.Mark.pointed.color else none
   let curves := (Array.range d.entities.size).map fun i =>
-    (d.curve i (c.half * 4)).map screenOf
+    (d.curve i (c.half * 4) unit).map screenOf
   let mut bands := #[]
   let mut strokes := #[]
   let mut discs := #[]
@@ -185,15 +188,16 @@ def ops (s : State) (l : Layout) : Array ChromeOp := Id.run do
     if p.sketch.tool == .draw .circle || p.sketch.tool == .draw .arc then
       if let (some a, some b) := (placed[0]?, placed[1]?) then
         let rad := ((b.1 - a.1) ^ 2 + (b.2 - a.2) ^ 2).sqrt
-        let round := (Array.range 65).map fun k =>
-          let t := 6.283185307179586 * k.toFloat / 64
+        let n := Cad.turnSteps rad 6.283185307179586 unit
+        let round := (Array.range (n + 1)).map fun k =>
+          let t := 6.283185307179586 * k.toFloat / n.toFloat
           screenOf (a.1 + rad * t.cos, a.2 + rad * t.sin)
         draft := draft ++ lines g round fg 1 160
     else if p.sketch.tool == .rectangle then
       if let (some a, some b) := (placed[0]?, placed[1]?) then
         draft := draft ++ lines g (#[a, (b.1, a.2), b, (a.1, b.2), a].map screenOf) fg 1 200
     else if p.sketch.tool == .arc3 then
-      let arc? := do Cad.arcCurve (← placed[0]?) (← placed[1]?) (← placed[2]?)
+      let arc? := do Cad.arcCurve (← placed[0]?) (← placed[1]?) (← placed[2]?) unit
       draft := draft ++ lines g ((arc?.getD placed).map screenOf) fg 1 200
     else if p.sketch.tool != .take then
       if p.sketch.tool != .draw .point then

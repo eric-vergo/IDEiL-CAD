@@ -4,6 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.UI.PxBegin
 import Ideil.UI.PxCadSelect
+import Ideil.UI.PxCorner
 import Ideil.UI.PxForm
 import Ideil.UI.PxPlanes
 import Ideil.UI.PxRing
@@ -27,8 +28,9 @@ the triangles, and no line is drawn here (`Cad.Pane.gpuWanted`).
 editor group whose scene has triangles, with its square in points.
 
 `overlay` is the one function that makes the lines of a view. Over them come the selection
-(`PxCadSelect.ops`), the sketch (`PxSketch.ops`), the planes that a form can take (`PxPlanes.ops`)
-and the open ring (`PxRing.ops`).
+(`PxCadSelect.ops`), the sketch (`PxSketch.ops`), the planes that a form can take (`PxPlanes.ops`),
+the sign of the axes with the buttons of the camera (`PxCorner.ops`) and the open ring
+(`PxRing.ops`).
 
 ## References
 
@@ -83,7 +85,7 @@ def noteTip? (s : State) : Option String := do
 
 /-- What the CAD views of both editor groups draw in pixels, and the open ring over them. -/
 def ops (s : State) (l : Layout := layout s) : Array ChromeOp :=
-  let group (s : State) (l : Layout) := groupOps s l ++ PxBegin.ops s l
+  let group (s : State) (l : Layout) := groupOps s l ++ PxCorner.ops s l ++ PxBegin.ops s l
   group s l ++
     (if l.splitBorder.isEmpty then #[] else let s2 := s.inactiveLook; group s2 (layout s2)) ++
     (if s.ring.isSome then PxRing.ops s l else #[])
@@ -123,6 +125,9 @@ structure GpuView where
   edge : Color
   /-- The marked parts of the scene, each with its mark. -/
   marks : Array (Cad.Part × Cad.Mark) := #[]
+  /-- True for a view with the grid of the ground under the part: the picture of the CAD layout
+  while it shows no sketch. -/
+  grid : Bool := false
 
 /-- The CAD view of the state `s` (its active tab) when the 3D pass is to draw it: a scene with
 triangles that the pass did not refuse, a tab with its identity, and a square in points; `none`
@@ -139,7 +144,8 @@ def gpuGroup (s : State) (l : Layout) : Option GpuView := do
   if side == 0 then none
   return { src, uid := s.cur.uid, scene, camera := p.camera, x, y, side, stale := p.outOfDate,
            clear := s.theme.editor.bg, edge := s.theme.editor.fg,
-           marks := (tried?.map (·.marks)).getD p.sel.marks }
+           marks := (tried?.map (·.marks)).getD p.sel.marks
+           grid := p.inLayout && !p.picksSketch }
 
 /-- The CAD views of both editor groups that the 3D pass is to draw in the frame of `s`. The work
 is constant for each view: nothing here reads the scene's triangles. -/

@@ -181,6 +181,8 @@ def drawOp (b : Backend) : ChromeOp → IO Unit
   | .tiles => b.chromeTilesMark
   | .shadow x y w h col r blur a => do b.shadowPx x y w h r blur (← b.resolveColor col a false)
   | .image p x y w h => b.drawImagePx p x y w h
+  | .seg x0 y0 x1 y1 col t a => do
+    b.drawSegSub x0 y0 x1 y1 t (← b.resolveColor col a false)
   | .rule x y w h col a => do b.drawRuleSub x y w h (← b.resolveColor col a false)
   | .glyph x y ch face size col m a => do
     b.drawGlyphSub x y ch face size m (← b.resolveColor col a true)

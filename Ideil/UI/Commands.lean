@@ -315,6 +315,15 @@ inductive Command where
   | cadSelectNext
   /-- CAD: Fit Selection. -/
   | cadFitSelection
+  -- The camera of a CAD view in steps, as its keys move it (`RunCadCamera`).
+  /-- CAD: Turn View Left. -/
+  | cadTurnLeft
+  /-- CAD: Turn View Right. -/
+  | cadTurnRight
+  /-- CAD: Zoom In. -/
+  | cadZoomIn
+  /-- CAD: Zoom Out. -/
+  | cadZoomOut
   -- The bodies of a part in a CAD view (`RunCadBodies`).
   /-- CAD: Hide Body. -/
   | cadHideBody
@@ -604,6 +613,7 @@ def all : Array Command := #[
   cadRefresh, toggleSpaceMouse,
   cadShowUpTo, cadShowWhole, cadSelectFeature,
   cadRevealSource, cadRevealInView, cadClearSelection, cadSelectNext, cadFitSelection,
+  cadTurnLeft, cadTurnRight, cadZoomIn, cadZoomOut,
   cadHideBody, cadOnlyBody, cadAllBodies, cadBodies, cadBodyColor,
   cadRing 0, cadRing 1, cadRing 2,
   cadSketchMode, cadSketchTool .select, cadSketchTool (.draw .point), cadSketchTool (.draw .line),
@@ -846,6 +856,10 @@ def title : Command → String
   | cadClearSelection => "CAD: Clear Selection"
   | cadSelectNext => "CAD: Select Next Part under the Pointer"
   | cadFitSelection => "CAD: Fit Selection"
+  | cadTurnLeft => "CAD: Turn View Left"
+  | cadTurnRight => "CAD: Turn View Right"
+  | cadZoomIn => "CAD: Zoom In"
+  | cadZoomOut => "CAD: Zoom Out"
   | cadHideBody => "CAD: Hide Body"
   | cadOnlyBody => "CAD: Show Only This Body"
   | cadAllBodies => "CAD: Show All Bodies"

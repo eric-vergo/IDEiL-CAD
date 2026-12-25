@@ -101,7 +101,7 @@ is `none` for ops without a color. -/
 def opColor (op : ChromeOp) : Option (Color × Nat × Nat) :=
   match (opBase op).2.2 with
   | .rect _ _ _ _ c _ a | .stroke _ _ _ _ c _ _ a | .line _ _ _ _ c _ a | .shadow _ _ _ _ c _ _ a
-  | .rule _ _ _ _ c a => some (c, a, defaultBg)
+  | .rule _ _ _ _ c a | .seg _ _ _ _ c _ a => some (c, a, defaultBg)
   | .text _ _ _ _ c _ a | .icon _ _ _ _ c a | .glyph _ _ _ _ _ c _ a => some (c, a, defaultFg)
   | _ => none
 
@@ -122,6 +122,8 @@ def sameOpShape (a b : ChromeOp) : Bool :=
     x == x' && y == y' && w == w' && h == h' && r == r' && bl == bl' && al == al'
   | .rule x y w h _ al, .rule x' y' w' h' _ al' =>
     x == x' && y == y' && w == w' && h == h' && al == al'
+  | .seg x0 y0 x1 y1 _ t al, .seg x0' y0' x1' y1' _ t' al' =>
+    x0 == x0' && y0 == y0' && x1 == x1' && y1 == y1' && t == t' && al == al'
   | .glyph x y ch f sz _ m al, .glyph x' y' ch' f' sz' _ m' al' =>
     x == x' && y == y' && ch == ch' && f == f' && sz == sz' && m == m' && al == al'
   | .shift dx dy o, .shift dx' dy' o' => dx == dx' && dy == dy' && sameOpShape o o'
@@ -361,6 +363,9 @@ def opBox (m : UiMetrics) (op : ChromeOp) : Box :=
     | .text x y t size _ wt _ => textBox m x y size wt t
     | .icon _ x y size .. => ⟨x, y, size, size⟩
     | .rule x y w h .. => ⟨ptOf x, ptOf y, (w + 99) / 100, (h + 99) / 100⟩
+    | .seg x0 y0 x1 y1 _ t _ =>
+      let (x, y) := (min x0 x1, min y0 y1)
+      ⟨ptOf x, ptOf y, ptOf (max x0 x1 - x + t + 99), ptOf (max y0 y1 - y + t + 99)⟩
     | .glyph x y _ _ size .. =>
       let e := (size + 99) / 100
       ⟨ptOf (x - 0), ptOf (y - size), e, e⟩
@@ -375,7 +380,7 @@ def opRole (op : ChromeOp) : Role :=
   | .icon .. => .icon
   | .glyph _ _ _ face size .. =>
     if face == ChromeOp.faceIcons then .icon else .text (size / 100) false
-  | .line .. | .stroke .. => .line
+  | .line .. | .seg .. | .stroke .. => .line
   | _ => .surface
 
 /-- A decoration's box in cells and its palette default. -/
