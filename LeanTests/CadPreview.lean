@@ -544,6 +544,7 @@ def failures (env : Lean.Environment) : IO (Array String) := do
     check "a cut that leaves nothing is no refusal, and is said"
       (has (said (← get).st) "Nothing is left" && okOn (← get).st && (tried? (← get).st).isNone)
     -- a split takes nothing away: two bodies, and no face or edge is marked
+    LeanTests.FeatureOps.press "form.cancel"
     modify fun w => { w with st := (w.st.openOperation "split").1 }
     LeanTests.FeatureOps.fill "by" (.choice "plane")
     LeanTests.FeatureOps.fill "point" (vec "2" "0" "0")
