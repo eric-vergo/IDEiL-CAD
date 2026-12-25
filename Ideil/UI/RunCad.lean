@@ -335,10 +335,12 @@ def plainly (p : Cad.Pane) : Bool :=
 
 /-- What the view says when a face of the solid shown has no triangles, so that the picture has a
 hole where the solid has none. It is empty when every face is drawn, and for a scene of edges alone,
-of which the status speaks. -/
+of which the status speaks. The faces of a hidden body are not counted. -/
 def missingText (p : Cad.Pane) : String :=
-  let faces := (p.meshScene?.map (·.scene.faces)).getD #[]
-  let names := (faces.filter (·.triCount == 0)).map fun f =>
+  let shape := (p.meshScene?.map (·.scene)).getD {}
+  let missing := shape.faces.filter fun f =>
+    f.triCount == 0 && (shape.bodies[f.body]?).all (·.visible)
+  let names := missing.map fun f =>
     if f.tags.isEmpty then f.kindText else f.nameText
   match names.toList with
   | [] => ""
