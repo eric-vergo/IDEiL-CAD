@@ -159,6 +159,7 @@ def optionals (env : Environment) (c : Name) : Array (String × Array String) :=
 the end of the text. -/
 def bodies (known : Command.State) (o : Ideil.Core.Cad.Op) : IO (Array String) := do
   let mut out := #[]
+  let mut made : Array Make := #[]
   for vs in variants o do
     for input in ["base", "top"] do
       let named := set vs "input" (.names #[input])
@@ -166,6 +167,9 @@ def bodies (known : Command.State) (o : Ideil.Core.Cad.Op) : IO (Array String) :
       for vs in [named, set named "bodies" (.names #["top.inside"]),
           set named "only" (.names #[])] do
         let .ok (m : Make) := o.make vs | continue
+        -- (forms that differ only in a field that the call has no use for)
+        if made.contains m then continue
+        made := made.push m
         let .ok text ← written known before (.insert m "t" "" .none) | continue
         -- (a new part is shown at once; the call has to be the last of the text)
         let text := (text.splitOn "\n#cad").headD text
