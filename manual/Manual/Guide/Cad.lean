@@ -414,7 +414,8 @@ two. {menu}[Sketch's Y axis to] uses the sketch in another direction, so that on
 part from six sides. *All six directions* does this in one step. Then a body has the names of the
 directions that it is in: `split1.up`, `split1.up.right`, `split1.up.right.back`. The body in the
 middle is `split1.core`. If the tool does not go fully through a body, the split is refused, and the
-form says where.
+form says where. If a part is cut into many bodies, the picture comes first. The volumes come later,
+and the row of `#cad` says so until then.
 
 *Keep Bodies* makes a part from some of the bodies. Click the bodies, and select if they stay or go.
 Later steps use the bodies that stay.
@@ -488,7 +489,8 @@ view draws a free point. It is not a constraint.
 {cmd}[CAD: Sketch Mode] shows the sketch, square to its plane.
 
 *A new sketch by clicks.* In the CAD layout, {cmd}[Part: Sketch…] shows three planes in the picture:
-XY, XZ and YZ. Click one of them, or a flat face of the part. The form has a distance from it and a
+XY, XZ and YZ. Click one of them, or a flat face of the part. If the part hides a plane, use the
+buttons XY, XZ and YZ in the form. The form has a distance from it and a
 turn by quarters. Two arrows, x and y, show how the sketch will lie. OK writes the sketch as a row
 of the part and opens it. If the file has no `import SketchView`, the command adds it.
 
