@@ -383,6 +383,11 @@ def value (s : State) (scr : Screen) (key : String) : String :=
       let marks := (if v.ticked then " ✓✓" else "") ++ (if v.row.isOpen then " (open)" else "")
       s!"{if v.selected then "*" else ""}{v.header.name}{marks}: {v.header.detail} | \
         {v.header.state}").toList
+  | ["cadsaid"] =>  -- the sentences in the rows of the text column on screen
+    let t := if s.cur.kind == .text then s else s.swapped
+    " / ".intercalate ((t.rowsShown t.editorRows).filterMap fun v =>
+      if v.header.said.isEmpty then none else
+      some s!"{v.header.name}: {" ".intercalate v.header.said.toList}").toList
   | ["cadparts"] =>  -- what the view knows of the features, and the requests that failed
     match s.allDocs.find? (·.kind.isCad) with
     | none => "none"

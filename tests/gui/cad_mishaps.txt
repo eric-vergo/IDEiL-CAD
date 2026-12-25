@@ -41,17 +41,13 @@ expect 5000 cadtrial ~ OK waits for this value
 mouse click @form.field:hi.2
 key C-a
 type 10
+# (the line under the field goes, and the fields below it move up)
+wait 400
 mouse click @form.field:name
 key C-a
 type base
 # OK at once, before the values are tried
 mouse click @form.ok
-wait 200
-probe cadtrial
-probe targets
-wait 6000
-probe cadtrial
-shot cad_mishaps_at_once.png
 expect 60000 cadrows ~ base: block 10 × 10 × 10 | built
 # two steps more, then a cut while the first row is selected: it goes to the end, and misses the part
 mouse click @ribbon.cadBall

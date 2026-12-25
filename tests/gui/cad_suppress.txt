@@ -34,7 +34,7 @@ expect cadrows ~ *halves:
 menu Part Suppress or Unsuppress Feature
 expect 60000 cadrows ~ | suppressed
 expect 60000 cadrows ~ | refused
-expect cadrows ~ halves.inside
+expect 60000 cadsaid ~ halves.inside
 expect 60000 cad ~ stale=false
 expect 60000 cadtext ~ drawn by the GPU's 3D pass
 wait 1500
