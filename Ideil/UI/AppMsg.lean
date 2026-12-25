@@ -354,6 +354,8 @@ inductive AppMsg where
   | cadEdits (src : System.FilePath) (sid n serial : Nat) (edits : Ideil.Core.Cad.FeatureEdits)
   /-- What became of the STEP file for `path` that the view asked for. -/
   | cadStepped (src : System.FilePath) (sid n : Nat) (path : System.FilePath) (r : Cad.StepEnd)
+  /-- What became of the files for a 3D printer that the change `serial` of the view asked for. -/
+  | cadPrinted (src : System.FilePath) (sid n serial : Nat) (r : Cad.PrintEnd)
   /-- The request `ask` failed with `why`; `restricted`: workspace trust refuses the folder. -/
   | cadFailed (src : System.FilePath) (sid n : Nat) (ask : Cad.Ask) (why : String)
       (restricted : Bool)

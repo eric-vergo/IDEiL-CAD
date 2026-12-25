@@ -1,0 +1,35 @@
+# An export for printing that takes minutes: the form stays open and answers, Cancel stops it, the picture comes back,
+# and a coarse export of the same part works after it.
+resize 1500 900 pt
+wait 800
+expect tab = SlowPrint.lean
+menu View CAD: Open CAD View to the Side
+expect kind = cad
+expect 240000 cadtext ~ drawn by the GPU's 3D pass
+menu File Export for Printing…
+expect targets ~ form.ok
+mouse click @form.choice:accuracy
+expect targets ~ form.option:accuracy.own
+mouse click @form.option:accuracy.own
+expect targets ~ form.field:own
+mouse click @form.field:own
+key C-a
+type 0.005
+mouse click @form.ok
+wait 4000
+expect targets ~ form.ok
+expect message !~ nothing is written yet
+shot cad_print_working.png
+mouse click @form.cancel
+expect targets !~ form.ok
+wait 1000
+menu File Export for Printing…
+expect 240000 targets ~ form.ok
+mouse click @form.choice:accuracy
+expect targets ~ form.option:accuracy.coarse
+mouse click @form.option:accuracy.coarse
+mouse click @form.ok
+expect 240000 message ~ nothing is written yet
+key Enter
+expect 60000 message ~ SlowPrint.3mf: written
+quit

@@ -152,6 +152,8 @@ inductive FieldKind
   | check
   /-- A name for a new definition (`Value.text`). -/
   | name
+  /-- Any text on one line, such as a folder (`Value.text`). -/
+  | line
   /-- A term of Lean that the document computes, shown as its text (`Value.text`). -/
   | term
   /-- Things picked (`Value.picks`): at least `least`, at most `most`. `offers` are shown as buttons
@@ -539,6 +541,10 @@ private def troubleOf (taken : Array String) (vs : Values) (i : Nat) (d : Field)
       if d.optional then none else
         some { field := i, say := s!"{d.label}: write a name.", missing := true }
     else (nameProblem? taken t.text).elim checked fun say => some { field := i, say }
+  | .line, .text t =>
+    if t.text.trimAscii.isEmpty && !d.optional then
+      some { field := i, say := s!"{d.label}: write something.", missing := true }
+    else checked
   | .term, .text t =>
     if t.text.trimAscii.isEmpty then
       if d.optional then none else

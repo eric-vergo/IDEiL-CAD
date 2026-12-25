@@ -663,8 +663,9 @@ theorems about them.
 tag := "cad-step"
 %%%
 
-leancad writes a solid as a STEP file for other CAD programs. The app has no menu item for this. Add
-these lines at the end of the file of {ref "cad-first"}[the first part]:
+leancad writes a solid as a STEP file for other CAD programs. {cmd}[File: Export STEP…] does this
+for the part in the CAD view. To have Lean write the file, add these lines at the end of the file of
+{ref "cad-first"}[the first part]:
 
 ```
 #eval show IO Unit from do
@@ -696,6 +697,40 @@ near the start of the file has the result:
   necessarily wrong. Compare the volume in the other program with the volume that `#cad` shows.
 
 When the comparison finds a difference, leancad refuses the file, and the reason is at `#eval`.
+
+# Files for a 3D Printer
+%%%
+tag := "cad-print"
+%%%
+
+{cmd}[File: Export for Printing…] writes the part in the CAD view as triangles, for the program that
+prepares a print (the slicer). It opens a form:
+
+* *Bodies*: all of them, those that the picture shows, or some of them. One file holds them all, or
+  each body gets a file of its own.
+* *Format*: 3MF keeps the unit and the name and color of each body. STL has triangles only. Its
+  numbers are millimeters.
+* *Accuracy*: how far the triangles may be from the solid. Coarse is 0.2 mm, normal 0.05 mm and fine
+  0.01 mm, or you write a number. A finer file is larger.
+* *Folder* and *Name*: where the files go.
+
+*OK* makes the triangles and checks them. This can take a while. You can continue to look at the
+text, and *Cancel* stops the work. An edit of the document stops it too.
+
+IDEiL then tells you what it found, before it writes anything:
+
+* that each body is closed: the triangles have no gap, and no two of them pass through each other;
+* the number of triangles, the size, and the volume beside the volume that leancad gives;
+* how far the triangles are from the solid. When the words are *not stated*, IDEiL knows no limit,
+  and gives the largest distance that it measured;
+* the thinnest wall. This is an estimate from many places on the surface, and a thinner place is
+  possible. The tip of an edge sharper than 45° counts as a wall, so look at the place too.
+
+*Write* writes the files. When a file with that name exists, the button is *Replace*, and the dialog
+names the file.
+
+If a body has a gap or touches itself along an edge, IDEiL writes no file and gives the place. When
+two faces come too close, another accuracy, finer or coarser, can help.
 
 # The Words Beside a Number
 %%%

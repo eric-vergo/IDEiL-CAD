@@ -109,6 +109,48 @@ structure Solid where
   stop? : Option (Nat × Nat) := none
   deriving Repr, BEq, Inhabited
 
+/-- The files for a 3D printer that the user asks for. -/
+structure PrintJob where
+  /-- The definition of the solid, the loft or the part. -/
+  decl : Lean.Name
+  /-- The name of the files, without an extension: the title of the whole. -/
+  name : String
+  /-- The folder that they go into. -/
+  folder : System.FilePath
+  /-- 3MF files, else STL files. -/
+  threeMf : Bool
+  /-- The wanted accuracy in millimetres, as a binary64 word. -/
+  deviation : UInt64
+  /-- The bodies, by name; empty for all of them. -/
+  only : Array String := #[]
+  /-- One file with all bodies, else one for each. -/
+  joined : Bool := true
+  deriving Repr, BEq, Inhabited
+
+/-- A file for a 3D printer that is made and not yet written. -/
+structure PrintFile where
+  /-- Where it goes. -/
+  path : System.FilePath
+  /-- Its size in bytes. -/
+  bytes : Nat
+  /-- The number of its triangles. -/
+  triangles : Nat
+  /-- What was found of its bodies, in lines for the user. -/
+  words : Array String
+  /-- What is at the path now. -/
+  found : Ideil.Core.Found := .absent
+  deriving Repr, BEq, Inhabited
+
+/-- What became of the files for a 3D printer (`Ask.print`, `Ask.printSave`). -/
+inductive PrintEnd where
+  /-- They are made, and nothing is written. -/
+  | made (files : Array PrintFile)
+  /-- They are written. -/
+  | saved (paths : Array System.FilePath)
+  /-- It stopped for the reason `why`; the files `saved` are written, and no other. -/
+  | refused (why : String) (saved : Array System.FilePath := #[])
+  deriving Repr, BEq, Inhabited
+
 /-- A request of a CAD view to the CAD worker. -/
 inductive Ask where
   /-- The solids and sketches of the document at `version`. -/
@@ -137,6 +179,11 @@ inductive Ask where
   bodies, of those named in `only`, or of all of them when that is empty. -/
   | step (version : Nat) (decl : Lean.Name) (path : System.FilePath)
       (found : Ideil.Core.Recorded) (only : Array String := #[])
+  /-- The files for a 3D printer of `job`, made and not yet written. -/
+  | print (version : Nat) (job : PrintJob)
+  /-- The files for a 3D printer that were made last, as the change `serial`, are written: each when
+  what is at its path is the one of `found`. -/
+  | printSave (version serial : Nat) (found : Array Ideil.Core.Recorded)
   deriving Repr, BEq, Inhabited
 
 /-- What became of a STEP file that the view asked for (`Ask.step`). -/
@@ -169,7 +216,8 @@ structure Export where
 /-- The version a request is about. -/
 def Ask.version : Ask → Nat
   | .list v | .scene v .. | .picture v .. | .links v .. | .loft v _ | .sketch v _
-  | .drag v .. | .features v | .state v _ | .edit v .. | .step v .. => v
+  | .drag v .. | .features v | .state v _ | .edit v .. | .step v .. | .print v _
+  | .printSave v .. => v
 
 /-- What becomes of the edits that the worker computes. -/
 inductive EditUse where
@@ -461,6 +509,9 @@ structure Pane where
   wantFeatures : Bool := Ready.features
   /-- The STEP file that waits to be written (`Ask.step`). -/
   exporting : Option Export := none
+  /-- The files for a 3D printer that are to be made or written (`Ask.print`, `Ask.printSave`), with
+  the number of the change of the view that asked. -/
+  printing : Option (Nat × Ask) := none
   /-- The scenes to ask for. -/
   load : Load := {}
   /-- The layer that took a press and gets every event until the release. -/
@@ -639,6 +690,7 @@ def nextShown? (p : Pane) : Option Ask := do
         p.sketch.dragAt.2.toBits
       if open_ a then return a
   if let some e := p.exporting then return .step e.version e.decl e.path e.found e.only
+  if let some (_, a) := p.printing then return a
   if p.listed != some p.version then
     let a := Ask.list p.version
     if !open_ a then none
@@ -726,6 +778,8 @@ def waitingText? (p : Pane) : Option String :=
   | some (.edit ..) =>
     if p.writing?.any (·.use == .keep) then none else some "changing the part…"
   | some (.step ..) => some "writing the STEP file and checking it…"
+  | some (.print ..) => some "making the triangles for the printer and checking them…"
+  | some (.printSave ..) => some "writing the files…"
   | some (.links ..) | some (.loft ..) | some (.drag ..) | some (.features _)
   | some (.state ..) => none
   | some (.picture _ _ _ size ..) =>

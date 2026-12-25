@@ -1198,6 +1198,11 @@ tag := "commands-cad"
   * —
   * app only
   * {ref "cad-view"}[The CAD View]
+* * {cmd}[File: Export for Printing…]
+  * {menu}[File ▸ Export for Printing…]
+  * —
+  * app only
+  * {ref "cad-print"}[Files for a 3D Printer]
 * * {cmd}[Part: Edit Feature…]
   * {menu}[Part ▸ Edit Feature…]
   * {kbd}[Shift-Enter]
@@ -1722,6 +1727,7 @@ menu of the terminal has the same menus and entries, without the app-only entrie
   * {menu}[Save All]: {cmd}[File: Save All]
   * {menu}[Revert File]: {cmd}[File: Revert File]
   * {menu}[Export STEP…]: {cmd}[File: Export STEP…]
+  * {menu}[Export for Printing…]: {cmd}[File: Export for Printing…]
   * {menu}[Explorer: New File…]: {cmd}[Explorer: New File…]
   * {menu}[Explorer: New Folder…]: {cmd}[Explorer: New Folder…]
   * {menu}[Explorer: Rename…]: {cmd}[Explorer: Rename…]

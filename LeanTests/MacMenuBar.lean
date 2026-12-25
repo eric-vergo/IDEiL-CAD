@@ -45,10 +45,10 @@ def run (check : Check) : IO Unit := do
       ((Menu.menus.find? (·.1 == "File")).map fun (_, es) => es.map (·.title)).getD #[]
   check "menus: File = New File, New Part…, Open File…, Open Folder…, …, Close Folder, —, Save, …"
     (fileTitles == #["New File", "New Part…", "Open File…", "Open Folder…", "Open Recent…",
-      "Close Folder", "", "Save", "Save All", "Revert File", "Export STEP…", "",
-      "Explorer: New File…", "Explorer: New Folder…", "Explorer: Rename…", "Explorer: Delete…",
-      "Explorer: Refresh", "", "Copy Path", "Reveal in Sidebar", "", "Restore from Recovery Copy",
-      "", "Close Tab", "Close Other Tabs"] &&
+      "Close Folder", "", "Save", "Save All", "Revert File", "Export STEP…",
+      "Export for Printing…", "", "Explorer: New File…", "Explorer: New Folder…",
+      "Explorer: Rename…", "Explorer: Delete…", "Explorer: Refresh", "", "Copy Path",
+      "Reveal in Sidebar", "", "Restore from Recovery Copy", "", "Close Tab", "Close Other Tabs"] &&
      (Menu.flatWithMenu.any fun (m, e) => m == "Go" && e.cmd == some .quickOpen)) s!"{fileTitles}"
   check "menus: Quit runs Command.quit (IDEiL's confirmation), not terminate:"
     ((Menu.flat.find? (·.title == "Quit IDEiL")).bind (·.cmd) == some .quit) ""

@@ -68,7 +68,7 @@ def commands : Group → Array Command
   | .features => #[.cadLoftKind]
   | .bodies => operations .combine
   | .view => #[.cadFit, .cadIso, .cadFront, .cadTop, .cadRight, .toggleInfoview, .cadLeanText]
-  | .file => #[.cadNewPart, .cadExportStep, .undo, .redo]
+  | .file => #[.cadNewPart, .cadExportStep, .cadExportPrint, .undo, .redo]
 
 end Group
 
@@ -111,7 +111,7 @@ def needs? (s : State) (c : Command) : Option String :=
     else some "a sketch in the part (Sketch makes one)"
   | .cadLoftKind => picture fun p =>
     if p.loft.any (!·.choices.isEmpty) then none else some "a loft in the picture"
-  | .cadExportStep => picture fun p =>
+  | .cadExportStep | .cadExportPrint => picture fun p =>
     if p.pick.isNone then some "a solid in the picture: a definition, shown with #cad"
     else if p.picksSketch then some "a solid: the picture shows a sketch" else none
   | .cadOperation id => picture fun p =>

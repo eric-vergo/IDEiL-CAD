@@ -42,6 +42,10 @@ namespace RunForm
 /-- What the form says while its change of the document is being made. -/
 def writingText : String := "Writing it into the part…"
 
+/-- What the form of `op` says while it waits for what OK asked for. -/
+def waitText (op : String) : String :=
+  if op == CadPrint.formOp then CadPrint.workText else writingText
+
 /-- What the form says when its change of the document was given up. -/
 def lostText : String := "Nothing was written. Press OK once more."
 
@@ -136,6 +140,7 @@ private def dropWriting (s : State) (f : Form) : State :=
   match f.writing? with
   | none => s
   | some (n, _) => s.modifyCad f.src fun p =>
+    let p := if p.printing.any (·.1 == n) then { p with printing := none } else p
     if p.writing?.any (·.serial == n) then { p with writing? := none } else p
 
 /-- `s` after an answer of its form that is done with: the form closes, or with `again` (Apply)
@@ -173,12 +178,14 @@ def formAct (s : State) (f : Form) (act : Form.Act) : State × Array Cmd :=
     let f := { f with waiting? := none }
     if a.values?.isNone then s.closeForm.formCancel f else
     if f.writing?.isSome then
-      ({ s with form? := some { f with note := writingText } }, #[]) else
+      let f := { f with note := waitText f.spec.op }
+      ({ s with form? := some f }, #[]) else
     match s.formAnswered a with
     | .error why => ({ s with form? := some { f with note := why } }, #[.redraw])
     | .ok (s, c, none) => (s.formDone a.again, c)
     | .ok (s, c, some n) =>
-      ({ s with form? := some { f with writing? := some (n, a.again), note := writingText } }, c)
+      let f := { f with writing? := some (n, a.again), note := waitText f.spec.op }
+      ({ s with form? := some f }, c)
 
 /-- Opens the form `spec` about the document `src`. An open form is cancelled first. `target?` is
 the definition that is edited, `preset` the values that differ from the fields' own, and `taken` the
@@ -507,7 +514,7 @@ private def formWritten (s : State) : State := Id.run do
   let some f := s.form? | return s
   let some (n, again) := f.writing? | return s
   let p? := s.formPane? f.src
-  if p?.any fun p => p.writing?.any (·.serial == n) then return s
+  if p?.any fun p => p.writing?.any (·.serial == n) || p.printing.any (·.1 == n) then return s
   let stay (why : String) : State :=
     { s with form? := some { f with writing? := none, note := why } }
   match p?.bind (·.written?) with
