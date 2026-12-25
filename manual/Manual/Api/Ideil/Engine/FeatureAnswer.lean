@@ -36,6 +36,10 @@ tag := "api-Ideil.Engine.FeatureAnswer-defs"
 
 {apiDecl Ideil.Engine.FeatureAnswer.featuresAt}
 
+{apiDecl Ideil.Engine.FeatureAnswer.sketchState}
+
+{apiDecl Ideil.Engine.FeatureAnswer.readSketch}
+
 {apiDecl Ideil.Engine.FeatureAnswer.stateAt}
 
 {apiDecl Ideil.Engine.FeatureAnswer.answer}

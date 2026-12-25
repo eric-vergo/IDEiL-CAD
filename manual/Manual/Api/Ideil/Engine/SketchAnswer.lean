@@ -59,6 +59,8 @@ tag := "api-Ideil.Engine.SketchAnswer-defs"
 
 {apiDecl Ideil.Engine.SketchAnswer.sketchOf}
 
+{apiDecl Ideil.Engine.SketchAnswer.definedType}
+
 {apiDecl Ideil.Engine.SketchAnswer.sketchAt}
 
 {apiDecl Ideil.Engine.SketchAnswer.beginDrag}

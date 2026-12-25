@@ -35,12 +35,18 @@ tag := "api-Ideil.UI.PxSketch-defs"
 
 {apiDecl Ideil.UI.PxSketch.fillStep}
 
+{apiDecl Ideil.UI.PxSketch.fillOf}
+
 {apiDecl Ideil.UI.PxSketch.fill}
 
 {apiDecl Ideil.UI.PxSketch.dashed}
 
 {apiDecl Ideil.UI.PxSketch.numberAt?}
 
+{apiDecl Ideil.UI.PxSketch.frameOps}
+
 {apiDecl Ideil.UI.PxSketch.ops}
 
 {apiDecl Ideil.UI.PxSketch.masks}
+
+{apiDecl Ideil.UI.PxSketch.targets}

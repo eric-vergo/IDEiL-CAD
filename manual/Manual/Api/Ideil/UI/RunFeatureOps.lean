@@ -44,6 +44,8 @@ tag := "api-Ideil.UI.RunFeatureOps-defs"
 
 {apiDecl Ideil.UI.State.openOperation}
 
+{apiDecl Ideil.UI.State.sketchPlane}
+
 {apiDecl Ideil.UI.State.editFeature}
 
 {apiDecl Ideil.UI.State.renameFeature}

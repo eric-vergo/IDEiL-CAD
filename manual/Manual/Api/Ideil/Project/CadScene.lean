@@ -42,6 +42,10 @@ tag := "api-Ideil.Project.CadScene-defs"
 
 {apiDecl Ideil.Project.CadWorker.finiteValues}
 
+{apiDecl Ideil.Project.CadWorker.sideWords}
+
+{apiDecl Ideil.Project.CadWorker.turnWords}
+
 {apiDecl Ideil.Project.CadWorker.checkSketch}
 
 {apiDecl Ideil.Project.CadWorker.textIn}
