@@ -32,6 +32,8 @@ def feature (x : Res α) (name : String := by exact toString decl_name%) : Res �
 inductive EdgePick where
   | edge (a b : String) (nth : Nat := 0) (count : Nat := 1) (ends : List String := [])
   | around (a : String) (count : Nat)
+inductive FacePick where
+  | face (a : String) (also : List String := []) (count : Nat := 1)
 structure Bodies where
   list : List (String × Solid)
 structure Cutter where
@@ -39,13 +41,29 @@ structure Cutter where
 instance : Coe Solid Cutter := ⟨fun s => ⟨fun _ => .ok s⟩⟩
 def Bodies.on (b : Bodies) (t : String) (change : Solid → Res Solid) : Res Bodies :=
   if t.isEmpty then (change (.ball (vec 0 0 0) 1)).map fun _ => b else .ok b
+def Bodies.onEach (b : Bodies) (l : List String) (change : Solid → Res Solid) : Res Bodies :=
+  if l.isEmpty then .ok b else b.on \"\" change
+def Res.whole (x : Res Solid) : Res Bodies := x.map fun s => ⟨[(\"\", s)]⟩
 def Bodies.split (b : Bodies) (tool : Cutter) (only : List String := []) : Res Bodies :=
   if only.isEmpty then .ok ⟨b.list ++ (tool.solidFor none).toOption.toList.map ((\"\", ·))⟩ else .ok b
 namespace Solid
-def filletedOn (s : Solid) (_edges : List EdgePick) (_r : Surd) : Res Solid := .ok s
+def filletedOn (s : Solid) (edges : List EdgePick) (r : Surd) : Res Solid := .ok s
+def chamferedOn (s : Solid) (edges : List EdgePick) (b : Bevel) (first : List FacePick := []) :
+    Res Solid := .ok s
+def copiedAround (s : Solid) (count : Nat) (angle : Rat := 360 / count)
+    (without : List String := []) : Res Solid := .ok s
 def split (s : Solid) (tool : Cutter) : Res Bodies := Bodies.split ⟨[(\"\", s)]⟩ tool
 end Solid
 end LeanKernel
+"
+
+/-- A sketch as it stands in a file, with the functions that make a solid of it. -/
+def sketchWords : String := "structure Sketch where
+  size : Nat
+def Sketch.extrude (s : Sketch) (lo hi : LeanKernel.Surd) (deep : Bool := false) :
+    LeanKernel.Res LeanKernel.Solid :=
+  if s.size == 0 || deep then .ok (.ball (LeanKernel.vec 0 0 0) 1) else
+    .ok (.block (LeanKernel.vec 0 0 lo) (LeanKernel.vec 1 1 hi))
 "
 
 /-- The state after the commands of `src`, read in `env` in place of what its header imports. -/
@@ -371,7 +389,10 @@ def eased2 : Res Bodies := feature do
   refuses env "a dot of a function" two (.change "eased2" on) "of its own"
   refuses env "a solid joined to several bodies" two (.insert
     (cylinder "vec 0 0 0" "vec 1 0 0" "1" "∪" "halves") "" "" .none) "has several bodies"
-  refuses env "a split of one solid off" two (.suppress "halves" true) "makes several bodies"
+  if env.contains `LeanKernel.Res.whole then
+    gives env "a split of one solid off" two (.suppress "halves" true)
+      (put two "halves : Res Bodies := " "halves : Res Bodies := suppressed core.whole <| ")
+  else refuses env "a split of one solid off" two (.suppress "halves" true) "makes several bodies"
   gives env "a split of several bodies off" two (.suppress "core2" true)
     (put two "core2 : Res Bodies := " "core2 : Res Bodies := suppressed halves <| ")
   refuses env "a name of a face in a definition with an error"
@@ -381,6 +402,134 @@ def eased2 : Res Bodies := feature do
   unless featuresIn "core" "top.outside.core.inside" == [12] && featuresIn "top" "cube.top" == [] &&
       featuresIn "hole" "hole.3.wall" == [0] && featuresIn "base" "base" == [] do
     throwError "features in the names of faces and bodies"
+
+/-! ### Sketches, bodies, and values that several fields give -/
+
+run_cmd do
+  let env ← wordsEnv
+  let word := if env.contains `LeanKernel.feature then "feature " else ""
+  let first := sketchWords ++ "open LeanKernel Solid
+def base : Res Solid := .ok (block (vec 0 0 0) (vec 4 2 1))
+def plan : Sketch := ⟨1⟩ -- a sketch
+def plan2 : Sketch := ⟨2⟩
+#cad base
+"
+  let up (on hi : String) (sign := "") (input := "") : Make :=
+    { op := "extrude", stem := "slab", decl := "Sketch.extrude", sign, input, other := ""
+      method := false, args := #[arg "lo" "0", arg "hi" hi, arg "deep" "" true true], on }
+  -- the sketch stands below the last feature, so the new one goes below the sketch
+  let one := put first "plan : Sketch := ⟨1⟩ -- a sketch"
+    s!"plan : Sketch := ⟨1⟩ -- a sketch\n\ndef slab1 : Res Solid := {word}do plan.extrude 0 5\n"
+  gives env "a sketch drawn up" first (.insert (up "plan" "5") "" "" .none) one "slab1"
+  gives env "a sketch joined to a feature" first (.insert (up "plan" "5" "∪" "base") "" "" .one)
+    (put (put first "plan : Sketch := ⟨1⟩ -- a sketch"
+      s!"plan : Sketch := ⟨1⟩ -- a sketch\n\ndef slab1 : Res Solid := {word}do return (← base) ∪ \
+        (← plan.extrude 0 5)\n") "#cad base" "#cad slab1")
+  refuses env "a sketch below the place" first (.insert (up "plan" "5") "" "base" .none)
+    "plan stands below this place"
+  refuses env "no sketch" first (.insert (up "base" "5") "" "" .none) "base is not a sketch"
+  -- another height and another sketch; the input of a method call stays apart from its sketch
+  let two := put one "#cad" "def slab2 : Res Solid := do return (← base) ∪ (← plan.extrude (deep := \
+    true) 0 (5)) -- here\n#cad"
+  gives env "another height" two (.change "slab1" (up "plan" "6")) (put two "0 5\n" "0 6\n")
+  refuses env "a sketch that stands below" two (.change "slab1" (up "plan2" "5"))
+    "plan2 stands below"
+  gives env "another sketch, and a value that goes" two
+    (.change "slab2" (up "plan2" "7" "\\" "slab1"))
+    (put two "(← base) ∪ (← plan.extrude (deep := true) 0 (5))"
+      "(← slab1) \\ (← plan2.extrude 0 7)")
+  gives env "a sketch in front of a function" (put two "do plan.extrude 0 5" "do Sketch.extrude plan 0 5")
+    (.change "slab1" (up "plan" "9")) (put two "do plan.extrude 0 5" "do Sketch.extrude plan 0 9")
+  -- parts of several bodies
+  let part := "open LeanKernel Solid
+def cube : Res Solid := .ok (block (vec 0 0 0) (vec 4 4 4))
+def lid : Res Solid := .ok (ball (vec 2 2 4) 1)
+def top : Res Bodies := do (← cube).split (← lid)
+#cad top
+"
+  let split (tool input : String) (only := "") : Make :=
+    { op := "split", stem := "split", decl := "LeanKernel.Solid.split", sign := "", input
+      other := "", method := true, several := "LeanKernel.Bodies.split"
+      args := #[arg "tool" tool, arg "only" only only.isEmpty true] }
+  let round (r : String) (bodies : Array String) (input := "top") : Make :=
+    { op := "round", stem := "round", decl := "LeanKernel.Solid.filletedOn", sign := "", input
+      other := "", method := true, bodies
+      args := #[arg "edges" "[.edge \"cube.top\" \"cube.left\"]", arg "r" r] }
+  let edges := "filletedOn [.edge \"cube.top\" \"cube.left\"]"
+  let more (text : String) : String :=
+    put part "(← lid)\n" s!"(← lid)\n\ndef {text}\n\n"
+  gives env "a split of several bodies" part
+    (.insert (split "lid" "top" "[\"top.inside\"]") "core" "" .one)
+    (put (more s!"core : Res Bodies := {word}do (← top).split (← lid) (only := [\"top.inside\"])")
+      "#cad top" "#cad core")
+  let rounded := put (more s!"soft : Res Bodies :=\n  \
+    {word}do (← top).on \"top.inside\" fun s => s.{edges} (1 / 2)") "#cad top" "#cad soft"
+  gives env "a round of one body" part (.insert (round "1 / 2" #["top.inside"]) "soft" "" .one)
+    rounded
+  refuses env "a round of a part of several bodies" part (.insert (round "1" #[]) "" "" .one)
+    "top has several bodies: pick those that change"
+  refuses env "a body of one solid" part (.insert (round "1" #["a.b"] "cube") "" "" .none)
+    "cube is one solid"
+  gives env "another radius of a body" rounded (.change "soft" (round "1 / 3" #["top.inside"]))
+    (put rounded "(1 / 2)" "(1 / 3)")
+  let both := #["top.inside", "top.outside"]
+  gives env "other bodies" rounded (.change "soft" (round "1 / 2" both))
+    (put rounded "on \"top.inside\"" "onEach [\"top.inside\", \"top.outside\"]")
+  gives env "one body again" (put rounded "on \"top.inside\"" "onEach [\"top.inside\", \"top.outside\"]")
+    (.change "soft" (round "1 / 2" #["top.outside"])) (put rounded "top.inside" "top.outside")
+  gives env "another name of a part with bodies" rounded (.rename "top" "halves")
+    ("halves".intercalate (rounded.splitOn "top" |>.foldl (init := []) fun l t =>
+      match l.reverse with
+      | last :: before => if last.endsWith "cube." then (before.reverse ++ [last ++ "top" ++ t])
+        else l ++ [t]
+      | [] => [t]))
+  -- an argument with an arrow in it for one without
+  let plain := put part "split (← lid)" "split (ball (vec 0 0 0) 1)"
+  for (a, b) in [("lid", "ball (vec 0 0 0) 1"), ("← .ok (ball (vec 0 0 0) 2)", "ball (vec 0 0 0) 1"),
+      ("lid", "← .ok (ball (vec 0 0 0) 2)")] do
+    let text (t : String) := put plain "(ball (vec 0 0 0) 1)" (if t == "lid" then "(← lid)" else s!"({t})")
+    gives env "a tool with an arrow" (text a) (.change "top" (split b "cube")) (text b)
+    gives env "a tool without one" (text b) (.change "top" (split a "cube")) (text a)
+  -- names of faces of copies, and a name in the middle that is told and not changed
+  for (t, places) in [("lid.wall", [0]), ("copies.2.lid.3.wall", [9]), ("copies.3-2.lid.wall", [11]),
+      ("a.inside.lid.outside", [9]), ("lid.2.lid.wall", [0, 6]), ("wire.lid.2", []), ("cube.lid", []),
+      ("lid", [])] do
+    unless featuresIn "lid" t == places do throwError "lid in {t}: {featuresIn "lid" t}"
+  let named := part ++ "def w : Res Bodies := do (← top).on \"wire.lid.2\" fun s => .ok s\n\
+    def e := EdgePick.edge \"copies.2.lid.wall\" \"cube.lid\"\n"
+  match ← act env named (.rename "lid" "cap") with
+  | .error why => throwError why
+  | .ok (t, a) =>
+    let want := put (put named "copies.2.lid.wall" "copies.2.cap.wall") "def lid" "def cap"
+    unless t == put want "(← lid)" "(← cap)" do throwError t
+    unless a.note == "A text at line 6 still has the old name" do throwError a.note
+  -- a split of one solid stands for one body while it is off
+  let off := put part "do (← cube)" "suppressed cube.whole <| do (← cube)"
+  if env.contains `LeanKernel.Res.whole then
+    gives env "a split of one solid off" part (.suppress "top" true) off
+    gives env "a split of one solid on" off (.suppress "top" false) part
+    gives env "another name of the input of a split that is off" off (.rename "cube" "die")
+      ("die".intercalate (off.splitOn "cube"))
+  -- an input that is no result
+  let bare := "open LeanKernel Solid
+def raw : Solid := block (vec 0 0 0) (vec 4 2 1)
+def bored : Res Solid := do return raw \\ ball (vec 0 0 0) 1
+#cad bored
+"
+  let bareOff := put bare "Res Solid := do" "Res Solid := suppressed (.ok raw) <| do"
+  gives env "a feature of a plain solid off" bare (.suppress "bored" true) bareOff
+  gives env "a feature of a plain solid on" bareOff (.suppress "bored" false) bare
+  gives env "another name of a plain solid" bareOff (.rename "raw" "blank") (put bareOff "raw" "blank")
+  -- a default that follows another argument
+  if let some params := (env.find? `LeanKernel.Solid.copiedAround).map (·.type.bindingBody!) then
+    let count := toString (if params.bindingName! == `axis then params.bindingBody!.bindingName!
+      else params.bindingName!)
+    let axis := if params.bindingName! == `axis then ".z " else ""
+    let wheel := put part "def top" s!"def wheel : Res Solid := do (← lid).copiedAround {axis}6\ndef top"
+    let copies (n : String) (others : Array MakeArg) : Make :=
+      { op := "copies", stem := "copies", decl := "LeanKernel.Solid.copiedAround", sign := ""
+        input := "lid", other := "", method := true, args := #[arg count n] ++ others }
+    gives env "another count" wheel (.change "wheel" (copies "8" #[])) (put wheel "6\n" "8\n")
 
 /-! ### What the rest of the file means -/
 
