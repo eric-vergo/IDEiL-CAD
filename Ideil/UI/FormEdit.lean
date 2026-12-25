@@ -177,6 +177,8 @@ private def reading (fs : Features) (f : Feature) : Except String Reading := do
     return { r with values := #[("result", .chosen result)] ++ more ++ own }
   if let some (_, result) := intoBodies.find? (·.1 == c.callee) then
     let some a := (c.args.extract 1 c.args.size).find? (·.kind == .solid) | throw no
+    if c.args.any fun a => a.name == "name" && !a.text.isEmpty then
+      throw "has no form: its new part has a name that is given by code"
     return ← made a result #[← inputOf c, ("bodies", .names (← bodiesIn c))]
   let on := onBodies.contains c.callee
   let bodies ← if on then bodiesIn c else pure #[]
