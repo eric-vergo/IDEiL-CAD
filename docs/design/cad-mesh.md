@@ -483,7 +483,14 @@ Each of these, planted in the code, fails the unit:
   closed;
 * a requested deviation of 0, below 0, NaN or infinite let through: those cases draw faces;
 * the bound of a chord on a crossing with 40 in place of 8: the check of its arcs fails;
-* that bound taken as the diagonal of the arc's box alone: the check of its fall fails.
+* that bound taken as the diagonal of the arc's box alone: the check of its fall fails;
+* the way along a tip or a pole taken as the shorter way round: the cones, apples and lemons on a
+  block's edge lose faces;
+* those stretches joined in the order of their loops: half a horn torus loses its round face;
+* flips for the Delaunay condition whatever they do to the bound: the turned parts lose cones;
+* a band's cut along another edge: the cone whose tip is above the block's edge loses its side;
+* no point on a closed edge where it touches the border of its face: the block with the ball that
+  touches a side loses a plane.
 
 Two faults that no test finds: leaving out the flips that remove flat triangles (the Delaunay flips
 remove them too, and `refine` refuses a face where one is left), and dropping the factor 2 on the
