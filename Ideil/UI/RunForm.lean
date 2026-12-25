@@ -103,7 +103,11 @@ def pickedOf (sc : Cad.SceneFacts) (decl : String) (kind : Form.PickKind) (part 
     let name := (((sc.shape.faces.getD i {}).names[0]?).map fun t =>
       ".".intercalate (t.splitOn ".").dropLast).getD ""
     return Form.named kind (if name.isEmpty then decl else name)
-  | .feature, .edge _ | .body, _ => return Form.named kind decl
+  | .feature, .edge _ => return Form.named kind decl
+  | .body, _ =>
+    let some b := (sc.shape.bodyOf? part).bind (sc.shape.bodies[·]?)
+      | throw "This part is one solid, so it has no bodies to pick."
+    return { Form.named kind b.name with label := b.name, decl }
   | _, _ => throw s!"This is {word}. The field takes {kind.word 2} {kind.where_}."
 
 end RunForm
@@ -401,8 +405,11 @@ private def formPress (s : State) (F : PxForm.Frame) (t : PxForm.Target) (x : Na
   | .offer i k =>
     match f.kindAt? i with
     | some (.pick _ _ _ offers) =>
-      let f := f.focusOn (.at i)
-      set ((offers[k]?.map f.pick).getD f)
+      -- (one that is there already stays, and the clicks in the picture go to this field)
+      let some p := offers[k]? | set f
+      let there := (f.picksAt i).any fun q => q.kind == p.kind && q.label == p.label
+      if there && (f.pickField? i).any (·.2.2 == some 1) then set f else
+      set ({ f with live := some i }.pick p)
     | _ => set f
   | .close | .cancel => let (f, act) := f.press .cancel; s.formAct f act
   | .apply => let (f, act) := f.press .apply; s.formAct f act
@@ -526,8 +533,16 @@ private def formMarks (s : State) (f : Form) : State :=
       let found := refs.filterMap fun r => match sc.find none r with
         | .one q => some (r, q)
         | _ => none
+      -- (a body is marked by all its faces)
+      let bodies := f.entries.flatMap fun
+        | .picks ps => ps.filterMap fun q => if q.kind == .body then some q.label else none
+        | _ => #[]
+      let ofBodies := if bodies.isEmpty then #[] else
+        (Array.range sc.shape.faces.size).filterMap fun i =>
+          let b? := (sc.shape.bodyOf? (.face i)).bind (sc.shape.bodies[·]?)
+          if b?.any (bodies.contains ·.name) then some (Cad.Part.face i) else none
       { p with sel := { p.sel.cleared with
-          picked := found.map (·.1), shown := found.map (·.2), scene := sc.id,
+          picked := found.map (·.1), shown := found.map (·.2) ++ ofBodies, scene := sc.id,
           version := sc.version, text := sc.text, linked := sc.links?.isSome } }
 
 /-- The fields of the form in the frame `F` scrolled so that the place with the keys shows, and its
@@ -549,10 +564,41 @@ private def formReveal (s : State) (F : PxForm.Frame) : Form := Id.run do
   let at_ := if low > at_ + view then low - view else at_
   return { f with scroll := min at_ (r.y - min r.y 8) }
 
+/-- The sketch of the form `f` while its field for an axis has the keys: the field, the sketch, and
+the axis there. -/
+private def axisWanted? (s : State) (f : Form) : Option (Lean.Name × Array Form.Picked) := do
+  if !f.focused || !s.formShown then none
+  let .at i _ := f.focus | none
+  if f.live != some i || (f.wants? != some .axis) then none
+  let .picks ps ← f.values.get? "sketch" | none
+  let fs ← (← s.formPane? f.src).parts.list?
+  let x ← fs.features.find? (·.name == (← ps[0]?).label)
+  return (x.decl, f.picksAt i)
+
+/-- A field for an axis that is clicked has the sketch of its form in the picture, so that a line of
+it can be picked. With an axis picked, or the keys elsewhere, the part comes back. -/
+private def axisPeek (s : State) : State :=
+  let want? := s.form?.bind s.axisWanted?
+  match s.axisPeek?, want? with
+  | none, none => s
+  | none, some (decl, was) =>
+    let some f := s.form? | s
+    let back := (s.formPane? f.src).bind (·.parts.upTo?)
+    if (s.formPane? f.src).any (·.pick == some decl) then s else
+    { s.cadShowPart f.src (some decl) with
+      axisPeek? := some { src := f.src, back, was := was.map (·.label) } }
+  | some k, none =>
+    let s := { s with axisPeek? := none }
+    if k.over then s else s.cadShowPart k.src k.back
+  | some k, some (_, now) =>
+    if k.over || now.map (·.label) == k.was then s else
+    { s.cadShowPart k.src k.back with axisPeek? := some { k with over := true } }
+
 /-- `s` after an event, `old` being the state before it: the things picked are marked in the
 picture, the place with the keys is in view, and the form gives up the keys when the event went to
 another pane or tab. A form whose document and view are both closed is cancelled. -/
 def formFollow (s old : State) : State × Array Cmd := Id.run do
+  let s := s.axisPeek
   let some f := s.form? | return (if old.form?.isSome then s.formBlock else s, #[])
   if !s.allDocs.any (fun d => d.kind == .cad f.src || (d.kind == .text && d.doc.path == f.src)) then
     return { s with form? := none }.formBlock.formCancel f

@@ -50,16 +50,19 @@ inductive Mark where
   | added
   /-- In a preview: where the change cuts material away. -/
   | cut
+  /-- In a preview of a split: a face of the body on the inside. -/
+  | inside
   deriving Repr, BEq, Inhabited
 
 /-- The colour of a mark: orange, strong for `selected` and lighter for `pointed`; in a preview
 green for `added` and purple for `cut`, which also those tell apart who do not see red and green
-well. -/
+well, and yellow for the `inside` of a split. -/
 def Mark.color : Mark → Ideil.Term.Color
   | .pointed => .rgb 0xDB 0x74 0x28
   | .selected => .rgb 0xD0 0x50 0x00
   | .added => .rgb 0x2E 0xA0 0x4E
   | .cut => .rgb 0xC4 0x2B 0x78
+  | .inside => .rgb 0xE3 0xA8 0x00
 
 /-- The colour of a state: green, blue, red. -/
 def SketchState.color : SketchState → Ideil.Term.Color

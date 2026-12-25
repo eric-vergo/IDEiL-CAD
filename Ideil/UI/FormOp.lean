@@ -54,6 +54,38 @@ def ofSketchPlane? (text : String) : Option (Array (String × Value)) := do
       some { kind := .plane, names := #[names], label := names[0]?.getD "", decl := part }
   return #[("plane", .picks #[plane]), ("offset", .text t.offset), ("turn", .choice s!"{t.turn}")]
 
+/-- The axis picked as the source writes it: `.line "s2"` for a line of a sketch. A coordinate axis is
+its plain name. -/
+def axisText (p : Picked) : String :=
+  match p.names[0]? with
+  | some #[_, line] => s!".line {line.quote}"
+  | _ => p.label
+
+/-- The thing picked that the text `t` of the field `d` stands for, with the sketch `sketch` for a
+line; `none` when a form has no pick for it. -/
+def pickedOfText? (d : Core.Cad.Field) (sketch t : String) : Option Value :=
+  let t := Core.Cad.bare t
+  let one (p : Picked) : Option Value := some (.picks #[p])
+  match d.kind with
+  | .sketch => one (named .sketch t)
+  | .axis | .line =>
+    if [".x", ".y", ".z"].contains t then
+      one { named .axis (t.drop 1).toString.toUpper with decl := "" }
+    else match Core.Cad.piecesOf t with
+      | some [".line", q] =>
+        let line := ((q.drop 1).dropEnd 1).toString
+        if q.quote != line.quote.quote || sketch.isEmpty then none else
+        one { named .axis s!"{sketch}.{line}" with names := #[#[sketch, line]], decl := sketch }
+      | _ => none
+  | .face => match Core.Cad.piecesOf t with
+    | some [".face", q] =>
+      let name := ((q.drop 1).dropEnd 1).toString
+      if q != name.quote then none else
+      one { kind := .faces, names := #[#[name]], label := name, decl := "" }
+    | _ => none
+  | .plane => (ofSketchPlane? t).bind fun vs => (vs.find? (·.1 == "plane")).map (·.2)
+  | _ => none
+
 /-- The value `v` as a value of the table. -/
 def opValue : Value → Core.Cad.Value
   | .text t => .text t.trimAscii.toString
@@ -66,7 +98,8 @@ def opValue : Value → Core.Cad.Value
     | some .edges | some .faces => .text (selectorText ps)
     | some .plane => .text (if ps.all (·.decl.isEmpty) then
         ((ps[0]?.map fun p => s!".{p.label.toLower}")).getD "" else selectorText ps)
-    | some .sketch | some .axis => .text ((ps[0]?.map (·.label)).getD "")
+    | some .sketch => .text ((ps[0]?.map (·.label)).getD "")
+    | some .axis => .text (((ps[0]?).map axisText).getD "")
 
 /-- The values `vs` as values of the table. -/
 def opValues (vs : Values) : Array (String × Core.Cad.Value) :=
@@ -106,19 +139,25 @@ private def kindOf (d : Core.Cad.Field) : FieldKind × Value :=
     (.choice (os.map fun o => (o.id, o.title)), .choice ((os[0]?.map (·.id)).getD ""))
   | .check => (.check, .flag false)
   | .name => (.name, .text "")
-  | .term => (.term, .text "")
+  | .term | .texts | .places => (.term, .text "")
   | .feature many => pick .feature many
   | .body many => pick .body many
   | .edges => pick .edges true
   | .faces => pick .faces true
+  | .face => pick .faces false
   | .sketch => pick .sketch false
   | .axis => pick .axis false (offers .axis #["X", "Y", "Z"])
+  | .line => pick .axis false (offers .axis #["X", "Y"])
   | .plane => pick .plane false (offers .plane #["XY", "XZ", "YZ"])
 
 /-- The field of a form for the field `d` of the table. -/
 def ofOpField (d : Core.Cad.Field) : Field :=
   let (kind, empty) := kindOf d
-  { id := d.id, label := d.label, kind, init := (d.default?.map ofOpValue).getD empty
+  -- (a pick has its first value as the text of a term)
+  let first (v : Core.Cad.Value) : Value := match empty, v with
+    | .picks _, .text t => (pickedOfText? d "" t).getD empty
+    | _, v => ofOpValue v
+  { id := d.id, label := d.label, kind, init := (d.default?.map first).getD empty
     optional := d.check == .optional
     note := if d.note.isEmpty || d.note.endsWith "." then d.note else d.note ++ "."
     check := fun vs =>

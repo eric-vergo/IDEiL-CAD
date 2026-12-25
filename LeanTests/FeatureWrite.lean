@@ -57,13 +57,13 @@ def filled (o : Op) : Array (String × Value) := o.fields.filterMap fun f =>
     | .feature _ => some (.names #[if f.id == "input" then "base" else "drilled"])
     | .body _ => some (.names #["top.inside", "top.outside"])
     | .edges => some (.text "[.edge \"base.top\" \"base.left\"]")
-    | .faces => some (.text "[.face \"base.top\"]")
+    | .faces | .face => some (.text "[.face \"base.top\"]")
     | .sketch => some (.text "plan")
     | .texts => some (.text "3, 2-2")
     | _ => none).map (f.id, ·)
 
 /-- The form of `o` with every choice, with the boxes ticked and not, with a face as a plane, and
-without each field that can stay empty. -/
+without each field that can stay empty. What the form refuses to go together is left out. -/
 def variants (o : Op) : Array (Array (String × Value)) := Id.run do
   let mut out := #[filled o]
   for f in o.fields do
@@ -75,7 +75,10 @@ def variants (o : Op) : Array (Array (String × Value)) := Id.run do
       out := out ++ out.map (set · f.id (.text "← (← slab).faceFrame (.face \"slab.top\")"))
     | _ => if f.check == .optional then
         if let some vs := out[0]? then out := out.push (vs.filter (·.1 != f.id))
-  return out
+  let bound := o.fields.filterMap fun f => match f.check with
+    | .only _ _ _ why => some why
+    | _ => none
+  return out.filter fun vs => !(o.refusals vs).any fun (_, why) => bound.any (has why ·)
 
 /-- The commands of `text` after the header `env`; `#cad` evaluates nothing, as in the CAD
 worker. -/
@@ -284,14 +287,15 @@ def run (check : Check) : IO Unit := do
   for op in Ops.table do
     for vs in variants op do
       let m ← make op.id vs
-      match op.read (texts m) number with
+      match op.read (texts m) number m.decl with
       | .error e => check s!"features: {op.id} is read back" false s!"{e}: {texts m}"
       | .ok (ws, terms) =>
         let rest := vs.filter fun (id, _) => !ws.any (·.1 == id) &&
           ["input", "other", "sketch", "result", "bodies"].contains id
         let again := op.make (ws ++ rest)
         check s!"features: {op.id} is read back" (terms.isEmpty &&
-          (again.toOption.map texts) == some (texts m)) s!"{texts m}: {repr ws}"
+          (again.toOption.map fun k => (k.decl, texts k)) == some (m.decl, texts m))
+          s!"{m.decl} {texts m}: {repr ws}"
   let written (id : String) (vs : Array (String × Value)) (param : String) : IO String := do
     let some op := Ops.find? id | throw (IO.userError id)
     let m ← make id (vs.foldl (fun out (k, v) => set out k v) (filled op))
@@ -306,9 +310,29 @@ def run (check : Check) : IO Unit := do
       ("chamfer", #[("how", .chosen "two"), ("e", .text "W / 2")], "b", ".two 1 (W / 2)"),
       ("chamfer", #[("how", .chosen "angle")], "b", ".angled 1 (.ofDegrees 45)"),
       ("draft", #[("a", .text "-5")], "a", ".ofDegrees (-5)"),
-      ("split", #[("by", .chosen "plane")], "tool", "Cutter.plane (vec 0 0 0) (vec 0 0 1)"),
-      ("split", #[("by", .chosen "turned"), ("plane", .text "XZ")], "tool",
-        "(← plan.revolveCutter .y (plane := .xz))"),
+      ("split", #[("by", .chosen "point")], "tool", "Cutter.plane (vec 0 0 0) (vec 0 0 1)"),
+      ("split", #[("by", .chosen "plane"), ("offset", .text "3"), ("swap", .flag true)], "tool",
+        "(← Sketch.Plane.cutter .xy (offset := 3) (swap := true))"),
+      ("split", #[], "tool", "(← plan.revolveCutter .y)"),
+      ("split", #[("plane", .chosen "down"), ("axis", .text ".line \"s1\"")], "tool",
+        "(← plan.revolveCutter (.line \"s1\") (plane := .turned .xz 2))"),
+      ("split", #[("by", .chosen "sketch"), ("swap", .flag true)], "tool",
+        "(← plan.extrudeCutter (swap := true))"),
+      ("extrude", #[], "lo", "0"),
+      ("extrude", #[("extent", .chosen "even"), ("d", .text "W")], "lo", "-W / 2"),
+      ("extrude", #[("extent", .chosen "both"), ("back", .text "a + 1")], "lo", "-(a + 1)"),
+      ("extrude", #[("extent", .chosen "through"), ("result", .chosen "cut")], "reach",
+        "(← base).extent"),
+      ("revolve", #[], "degrees", ""),
+      ("revolve", #[("turn", .chosen "angle")], "degrees", "90"),
+      ("hole", #[], "h", ".through 2"),
+      ("hole", #[("goes", .chosen "blind"), ("head", .chosen "bore")], "h",
+        ".blind 2 5 (head := .counterbore 4 1)"),
+      ("hole", #[("head", .chosen "sink"), ("d", .text "W / 2")], "h",
+        ".through (W / 2) (head := .countersink 4 90)"),
+      ("hole", #[("at", .chosen "typed"), ("places", .text "5 5, 15 -5")], "places",
+        "[(5, 5), (15, -5)]"),
+      ("hole", #[("at", .chosen "typed")], "face", ".face \"base.top\""),
       ("cutAlong", #[("without", .text " 3 ,2-2,")], "without", "[\"3\", \"2-2\"]"),
       ("cutAround", #[("axis", .text "X")], "axis", ".x"),
       ("bodiesAlong", #[("only", .names #["a.\"b"])], "only", "[\"a.\\\"b\"]")] do
@@ -319,6 +343,14 @@ def run (check : Check) : IO Unit := do
   check "features: even sizes with a first face are two sizes" (has two "two") two
   let own := reads "chamfer" #[edges, ("b", "slant")]
   check "features: a value of its own has no form" (has own "has no form: size") own
+  let refused (id : String) (vs : Array (String × Value)) (field : String) : IO Unit := do
+    let some op := Ops.find? id | throw (IO.userError id)
+    check s!"features: {id}: a value of {field} is refused"
+      ((op.refusals (vs.foldl (fun out (k, v) => set out k v) (filled op))).any (·.1 == field)) ""
+  refused "extrude" #[("extent", .chosen "through"), ("result", .chosen "new")] "extent"
+  refused "extrude" #[("d", .text "0")] "d"
+  refused "hole" #[("at", .chosen "typed"), ("places", .text "5 5, 15")] "places"
+  refused "hole" #[("d", .text "-2")] "d"
   for (field, v) in [("count", Value.text "2.5"), ("count", .text "0"),
       ("tool", .names #["base"])] do
     let some op := Ops.find? "cutAlong" | throw (IO.userError "cutAlong")

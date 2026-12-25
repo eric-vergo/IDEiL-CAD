@@ -401,6 +401,18 @@ structure Trouble where
   missing : Bool := false
 deriving Repr, BEq, Inhabited
 
+/-- A sketch shown in the picture while a line of it is picked as an axis. -/
+structure AxisPeek where
+  /-- The document. -/
+  src : System.FilePath
+  /-- The feature up to which the picture showed the part, `none` for the whole. -/
+  back : Option Lean.Name
+  /-- The axis that the form had. -/
+  was : Array String
+  /-- True when the picture shows the part again, while the field still has the keys. -/
+  over : Bool := false
+deriving Repr, BEq, Inhabited
+
 /-- What the host of a form does after a key or a click. -/
 inductive Act
   /-- Nothing. -/
