@@ -40,8 +40,10 @@ def screenOf (f : Frame) (c : Camera) (g : Pane.Geom) (p : Float × Float) : Flo
 
 /-- The points of the entity `i` in the sketch's plane, joined by straight lines on the screen: one
 for a point, two for a segment and a line (a line goes `reach` past its points), and enough for a
-circle or an arc to look round. Empty when the sketch has no finite numbers for it. -/
-def SketchData.curve (d : SketchData) (i : Nat) (reach : Float := 0) : Array (Float × Float) :=
+circle or an arc to look round where a point of the window is `unit` long (`turnSteps`). Empty when
+the sketch has no finite numbers for it. -/
+def SketchData.curve (d : SketchData) (i : Nat) (reach : Float := 0) (unit : Float := 0) :
+    Array (Float × Float) :=
   (do
     let e ← d.entities[i]?
     match e.kind with
@@ -66,15 +68,21 @@ def SketchData.curve (d : SketchData) (i : Nat) (reach : Float := 0) : Array (Fl
         let t := if e.ccw then (if t ≤ 0 then t + full else t)
           else (if t ≥ 0 then t - full else t)
         pure (s, t)
-      let n := max 8 (turn.abs / full * 96).ceil.toUInt64.toNat
+      let n := turnSteps r turn unit
       return (Array.range (n + 1)).map fun k =>
         let a := start + turn * k.toFloat / n.toFloat
         (c.1 + r * a.cos, c.2 + r * a.sin) : Option _).getD #[]
 
-/-- The outline `loop` of `SketchData.outlines` as a polygon in the sketch's plane. -/
-def SketchData.polygon (d : SketchData) (loop : Array (Nat × Bool)) : Array (Float × Float) :=
+/-- The length of a point of the window in the camera's plane, for a view in `g`. -/
+def unitOf (c : Camera) (g : Pane.Geom) : Float :=
+  if g.side > 0 then 2 * g.zoom * c.half / g.side else 0
+
+/-- The outline `loop` of `SketchData.outlines` as a polygon in the sketch's plane, where a point of
+the window is `unit` long. -/
+def SketchData.polygon (d : SketchData) (loop : Array (Nat × Bool)) (unit : Float := 0) :
+    Array (Float × Float) :=
   loop.flatMap fun (i, forwards) =>
-    let c := d.curve i
+    let c := d.curve i (unit := unit)
     (if forwards then c else c.reverse).pop
 
 /-- The parts of the horizontal line at the height `y` that are in an odd number of the closed
@@ -117,7 +125,7 @@ def SketchData.under? (d : SketchData) (c : Camera) (g : Pane.Geom) (at_ : Float
   if best.isSome || pointsOnly then return best.map (·.1)
   for (e, i) in d.entities.zipIdx do
     if e.kind == .point then continue
-    let line := (d.curve i (c.half * 4)).map (screenOf d.frame c g)
+    let line := (d.curve i (c.half * 4) (unitOf c g)).map (screenOf d.frame c g)
     for k in [1:line.size] do
       let far := distanceTo at_ line[k - 1]! line[k]!
       if far ≤ curveReach && best.all (far < ·.2) then best := some (i, far)

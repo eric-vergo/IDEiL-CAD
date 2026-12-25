@@ -317,7 +317,7 @@ def bpSaveSeen (s : State) (cmds : Array Cmd) : State :=
       p.endsWith "lean-toolchain"
   let all := cmds.any (· matches .saveAll)
   let relevant := if all then s.allDocs.any fun d => d.doc.dirty && leanish d.doc.path.toString
-    else leanish s.doc.path.toString
+    else leanish s.fileView.doc.path.toString
   { s with bpAuto := s.bpAuto.noteSave s.nowMs relevant }
 
 /-- A blueprint tab finished its load. This puts its scroll back after a keep-reload, and shows the

@@ -223,7 +223,14 @@ def table : Array (String × Icon) := #[
     lines := "M2 3H8.5M4.5 6.35H14M4.5 9.7H11.5M2 13H7" }),
   ("pane-cad-layout", {
     fills := #[("M1.75 2.75H14.25V5.75H1.75Z", 60)],
-    lines := "M1.75 2.75H14.25V13.25H1.75ZM1.75 5.75H14.25M6.25 5.75V13.25" })]
+    lines := "M1.75 2.75H14.25V13.25H1.75ZM1.75 5.75H14.25M6.25 5.75V13.25" }),
+  -- the marks beside the state of a row: squares for solids, round ones for theorems
+  ("mark-built", { fills := #[("M4 4H12V12H4Z", 100)] }),
+  ("mark-refused", { lines := "M3 3H13V13H3ZM5.5 5.5L10.5 10.5M10.5 5.5L5.5 10.5" }),
+  ("mark-suppressed", { dashes := "M3 3H13V13H3Z" }),
+  ("mark-outdated", { lines := "M3 3H13V13H3ZM8 5.5V8.5H10.5" }),
+  ("mark-open", { lines := "M12.3 10.5A5 5 0 1 1 12.3 5.5" }),
+  ("mark-unchecked", { lines := "M3 8A5 5 0 1 1 13 8A5 5 0 1 1 3 8ZM6 8H10" })]
 
 /-- The drawn icon `name`. -/
 def icon? (name : String) : Option Icon := (table.find? (·.1 == name)).map (·.2)

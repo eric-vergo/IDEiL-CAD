@@ -333,7 +333,7 @@ def savesStatementsSource (s : State) (cmds : Array Cmd) (root : String) : Bool 
       (!p.endsWith ".lean" || challenges.contains p)
   if cmds.any (· matches .saveAll) then
     s.allDocs.any fun d => d.doc.dirty && counts d.doc.path.toString
-  else (cmds.any (· matches .save) && counts s.doc.path.toString) ||
+  else (cmds.any (· matches .save) && counts s.fileView.doc.path.toString) ||
     cmds.any fun | .saveAs p _ => counts p.toString | _ => false
 
 /-- The update hook:

@@ -147,6 +147,8 @@ inductive PxOp where
   | image (path : String) (x y w h : Nat)
   /-- A rule, each edge on the nearest device pixel. -/
   | rule (x y : Int) (w h : Nat) (rgba : UInt32)
+  /-- A line `t` wide, in hundredths of a point. -/
+  | seg (x0 y0 x1 y1 : Int) (t : Nat) (rgba : UInt32)
   /-- Glyph `cp` of glyph face `face` at an em of `size`, its baseline origin at (`x`, `y`). -/
   | glyph (x y : Int) (cp face size : Nat) (mirror : Bool) (rgba : UInt32)
   /-- The canvas cells (`col`, `row`, `cols`, `rows`) with their top-left at (`x`, `y`). -/
@@ -279,6 +281,9 @@ def drawOp (g : Geom) (faces : UInt32) (v : View) (ox oy : Float32) (out : Array
       let y1 := if y1 ≤ y0 then y0 + 1 else y1
       let kp := g.kp
       out.push (.rect (bx (fi x0 / kp) (fi y0 / kp) (fi (x1 - x0) / kp) (fi (y1 - y0) / kp)) c)
+  | .seg x0 y0 x1 y1 t c =>
+    let pt (v : Int) := (fi (clamp32 v) / 100).toBits
+    out.push (.line (pt x0) (pt y0) (pt x1) (pt y1) (fi (i32 t) / 100).toBits c)
   | .glyph x y cp face size m c =>
     let fid := glyphFid faces face
     let r := glyphReq g cp fid size
@@ -771,6 +776,7 @@ def withStore (r : IO.Ref Store) (b : Backend) : Backend :=
     shadowPx := fun x y w h rad bl col => st (·.push (.shadow x y w h rad bl col))
     drawImagePx := fun p x y w h => st (·.push (.image p x y w h))
     drawBitmapSub := fun k x y col => st (·.push (.mask k x y col))
+    drawSegSub := fun x0 y0 x1 y1 t col => st (·.push (.seg x0 y0 x1 y1 t col))
     drawRuleSub := fun x y w h col => st (·.push (.rule x y w h col))
     drawGlyphSub := fun x y ch face size m col => st (·.push (.glyph x y ch.toNat face size m col))
     drawTileSub := fun c rw cs rs x y => st (·.push (.tile c rw cs rs x y))

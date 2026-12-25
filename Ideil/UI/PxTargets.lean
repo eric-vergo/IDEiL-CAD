@@ -159,6 +159,7 @@ def targets (s : State) (l : Layout := layout s) : Array (String × PxRect) := I
   out := out ++ PxPick.targets s l
   out := out ++ PxTitle.targets s l
   out := out ++ PxTrust.targets s l ++ PxRibbon.targets s l ++ PxBegin.targets s l ++
+    PxCorner.targets s l ++
     PxCad.noteTargets s l
   let sketch (s : State) (l : Layout) := PxSketch.targets s l ++ PxPlanes.targets s l
   out := out ++ sketch s l ++
@@ -272,13 +273,14 @@ where
     on more than one line);
   * the check state of a tab (`tabCheckTip`);
   * an entry of the ribbon (`PxRibbon.tip?`), and the rows under the picture of the CAD layout
-    (`PxCad.noteTip?`);
+    (`PxCad.noteTip?`), and its buttons in the corner (`PxCorner.tip?`);
   * the header of a row whose words are cut (`PxRows.tip?`);
   * a toast whose lines do not hold its whole message (`PxDialog.toastFull?`). -/
   tipOf (s : State) (n : String) : Option String :=
     if n == "status:engine" then engineTip s
     else if n.startsWith "ribbon." then PxRibbon.tip? s n
     else if n == "cad.note" then PxCad.noteTip? s
+    else if n.startsWith "corner." then PxCorner.tip? n
     else if n.startsWith "row:" then PxRows.tip? s n
     else if n.startsWith "tab.check:2:" then
       (n.drop 12).toString.toNat?.bind (tabCheckTip s.inactiveLook)

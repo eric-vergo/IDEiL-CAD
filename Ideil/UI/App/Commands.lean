@@ -94,8 +94,8 @@ private def quitNow (sh : Shell) : IO Shell := do
   Ideil.Project.Library.stopAll
   return { sh with quit := true }
 
-/-- Runs one command, except `requestPaste` (see `runCmds`). -/
-private def runCmd (hooks : Hooks) (pf : Platform) (sh : Shell) (cmd : Cmd) : IO Shell := do
+/-- Runs one command on the active tab, except `requestPaste` (see `runCmds`). -/
+private def runCmdHere (hooks : Hooks) (pf : Platform) (sh : Shell) (cmd : Cmd) : IO Shell := do
   let mut sh := sh
   match cmd with
   | .save =>
@@ -141,7 +141,7 @@ private def runCmd (hooks : Hooks) (pf : Platform) (sh : Shell) (cmd : Cmd) : IO
       return { sh with st := sh.st.withMessage s!"{p} is open in another tab ({other})" }
     let named := RunDisk.adoptPath sh.st p
     try
-      match ← named.cur.publish recorded with
+      match ← named.cur.publish recorded (fresh := true) with
       | .saved saved =>
         sh ← afterSaved hooks pf { sh with st := named.modifyDoc fun _ => saved } saved.doc
         -- the tab has another path: the engine follows it
@@ -276,6 +276,17 @@ private def runCmd (hooks : Hooks) (pf : Platform) (sh : Shell) (cmd : Cmd) : IO
   | .requestPaste => pure ()
   | .io job => sh ← runJob pf sh job
   return sh
+
+/-- Runs one command, except `requestPaste` (see `runCmds`). Save, Save As and Revert are about a
+file: while the picture of the CAD layout has the focus, they act on the text beside it
+(`State.fileView`), and the focus stays on the picture. -/
+private def runCmd (hooks : Hooks) (pf : Platform) (sh : Shell) (cmd : Cmd) : IO Shell := do
+  let onFile := match cmd with
+    | .save | .saveAs .. | .checkDisk false _ => true
+    | _ => false
+  if !onFile || !sh.st.infoBeside then runCmdHere hooks pf sh cmd else
+  let done ← runCmdHere hooks pf { sh with st := sh.st.fileView } cmd
+  return { done with st := sh.st.fileDone done.st }
 
 /-- Runs the commands of the reducer in order, and stops at `.quit`. `requestPaste` reads the
 clipboard of the platform and feeds it back through `update` as a bracketed paste. -/

@@ -16,6 +16,9 @@ The pointer turns, moves and zooms the camera of the view (`Cad.Camera.orbit`, `
 * on a trackpad two fingers turn, two fingers with Shift move, and a pinch zooms at the pointer. The
   solid stops when the fingers are lifted.
 
+The commands *Turn View Left*, *Turn View Right*, *Zoom In* and *Zoom Out*, and the buttons in the
+corner of the picture that run them (`Ideil.UI.PxCorner`), are steps of the keys.
+
 The keys `1` to `7` show the front, back, left, right, top, bottom and isometric view, the arrows
 turn by `keyTurn`, and `+` and `-` zoom at the middle.
 
@@ -188,5 +191,19 @@ def cadCameraKey (s : State) (k : Key) : Option (State × Array Cmd) :=
   | _, _ => none
 
 end State
+
+/-- The commands of the camera: each is the step of a key. -/
+def RunCadCamera.handle (c : Command) (s : State) : Option (State × Array Cmd) := do
+  let k ← key? c
+  if !s.cur.kind.isCad then return s.say "Not a CAD view"
+  return (s.cadCameraKey k).getD (s, #[])
+where
+  /-- The key whose step the command `c` is. -/
+  key? : Command → Option Key
+    | .cadTurnLeft => some .left
+    | .cadTurnRight => some .right
+    | .cadZoomIn => some (.char '+')
+    | .cadZoomOut => some (.char '-')
+    | _ => none
 
 end Ideil.UI

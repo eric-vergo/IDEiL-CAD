@@ -158,6 +158,7 @@ def resolveOp (pal : Array UInt32) (f : Ideil.Core.Color.Rgb → Ideil.Core.Colo
   | .icon cp x y size c a => .icon cp x y size (resolveColor pal f c defaultFg) a
   | .shadow x y w h c r b a => .shadow x y w h (resolveColor pal f c defaultBg) r b a
   | .rule x y w h c a => .rule x y w h (resolveColor pal f c defaultBg) a
+  | .seg x0 y0 x1 y1 c t a => .seg x0 y0 x1 y1 (resolveColor pal f c defaultBg) t a
   | .glyph x y ch face size c m a => .glyph x y ch face size (resolveColor pal f c defaultFg) m a
   | .shift dx dy op => .shift dx dy (resolveOp pal f op)
   | op => op

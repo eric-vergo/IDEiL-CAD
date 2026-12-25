@@ -102,8 +102,10 @@ def columns (check : Check) : IO Unit := do
   check "cad layout: beside a text that is not Lean the last picture stays"
     (tabs notes == s!"/w/a.lean /w/b.lean */w/notes.md | *{view "/w/b.lean"} | 0") (tabs notes)
   let pic := run1 on .focusGroup2
-  check "cad layout: a tab of the picture's column does not close by itself"
-    (tabs (run1 pic .closeTab) == tabs pic && pic.cur.kind.isCad) (tabs (run1 pic .closeTab))
+  let closed := run1 pic .closeTab
+  check "cad layout: Close Tab in the picture closes the part, and another text brings its picture"
+    (pic.cur.kind.isCad && !(tabs closed).contains "/w/a.lean" && closed.cur.kind == .text &&
+      (Ribbon.picture? closed).isSome) (tabs closed)
   let split := run1 on .splitEditor
   check "cad layout: a split says why it is not made"
     (tabs split == tabs on && (split.message.splitOn "keeps the text at the left").length == 2)
@@ -118,8 +120,8 @@ def columns (check : Check) : IO Unit := do
 
 /-- The ribbon. -/
 def ribbon (check : Check) : IO Unit := do
-  -- (a window of 1440 points has the last entries in the menu)
-  let on := run1 (window 1760 900) .cadLayout
+  -- (the names are wider in the tests' font: the app needs less room for them)
+  let on := run1 (window 2000 900) .cadLayout
   let names := (PxTargets.targets on).filterMap fun (n, _) =>
     if n.startsWith "ribbon." then some n else none
   check "ribbon: with room for them every entry is shown, and the menu has only what has no place"
@@ -130,7 +132,7 @@ def ribbon (check : Check) : IO Unit := do
   check "ribbon: no entry in the ordinary window"
     (!(PxTargets.targets (window 1440 900)).any (·.1.startsWith "ribbon.")) ""
   check "ribbon: every icon is drawn or is a codicon"
-    ((Ribbon.Group.all.flatMap (·.commands) ++ Ribbon.sketchTools).all fun c =>
+    ((Ribbon.Group.all.flatMap (·.commands)).all fun c =>
       let (icon, name) := RingSets.face c
       !name.isEmpty && ((RingIcons.icon? icon).isSome || Codicon.cp icon != 0)) ""
   -- what is needed
@@ -142,9 +144,11 @@ def ribbon (check : Check) : IO Unit := do
     ((Ribbon.needs? solid .cadExportStep).isNone &&
       (Ribbon.needs? solid .cadSketchMode).isSome) ""
   let sketch := withSolid on "/w/a.lean" (sketch := true)
-  check "ribbon: with a sketch in the picture its tools are there, and no solid to export"
-    ((Ribbon.buttons sketch).any (·.command == .cadSketchTool (.draw .circle)) &&
-      !(Ribbon.buttons solid).any (·.command == .cadSketchTool (.draw .circle)) &&
+  let tools := SketchBar.tools.map Command.cadSketchTool ++
+    #[.cadSketchFinish, .cadSketchDimension, .cadSketchMark, .cadSketchDelete]
+  check "ribbon: a sketch in the picture adds no tool to it, and there is no solid to export"
+    ((Ribbon.buttons sketch).map (·.command) == (Ribbon.buttons solid).map (·.command) &&
+      (Ribbon.buttons sketch ++ Ribbon.moreButtons sketch).all (!tools.contains ·.command) &&
       (Ribbon.needs? sketch .cadExportStep).isSome) ""
   -- the picture's commands from the text
   let top := run1 solid .cadTop

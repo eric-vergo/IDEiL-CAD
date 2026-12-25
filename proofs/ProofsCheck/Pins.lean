@@ -304,7 +304,7 @@ def metaSites : Array (String × String × Nat) := #[
   ("Ideil/UI/App/ImageStore.lean", "initialize", 1),
   ("Ideil/Rt/Sysroot.lean", "initialize", 1),
   ("Ideil/Rt/Sysroot.lean", "extern", 1),
-  ("Ideil/Project/Trust.lean", "initialize", 3),
+  ("Ideil/Project/Trust.lean", "initialize", 4),
   ("Ideil/Project/Trust.lean", "builtin_initialize", 1),
   ("Ideil/Project/Setup.lean", "builtin_initialize", 3),
   ("Ideil/Project/LakeTurns.lean", "initialize", 1),

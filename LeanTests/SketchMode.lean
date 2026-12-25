@@ -710,10 +710,10 @@ def filled (check : Check) : IO Unit := do
   let area := rules.foldl (fun n (_, _, w, h) => n + w.toFloat * h.toFloat) 0 / (unit * unit)
   check "sketch mode: the fill has the area of the region" ((area - 71.726).abs < 1) s!"{area}"
   let strokes := fun (state : Cad.SketchState) => (ops.filterMap fun
-    | .line a b c d color .. => if color == state.color then
-        some (((c.toFloat - a.toFloat) ^ 2 + (d.toFloat - b.toFloat) ^ 2).sqrt) else none
+    | .seg a b c d color .. => if color == state.color then
+        some (((Float.ofInt (c - a)) ^ 2 + (Float.ofInt (d - b)) ^ 2).sqrt) else none
     | _ => none).foldl (· + ·) 0
-  let whole := 6.283185 * 4 * unit / 100
+  let whole := 6.283185 * 4 * unit
   check "sketch mode: construction is drawn in dashes"
     (strokes .conflict > 0.45 * whole && strokes .conflict < 0.75 * whole)
     s!"{strokes .conflict} of {whole}"
@@ -721,9 +721,38 @@ def filled (check : Check) : IO Unit := do
   check "sketch mode: a sketch without outlines has no fill"
     ((PxSketch.ops plain (layout plain)).all fun | .rule .. => false | _ => true) ""
 
+/-- A circle is drawn round, at the first size and enlarged: the middle of each straight piece and
+its ends are nowhere further than 0.15 points from the circle. -/
+def roundCurves (check : Check) : IO Unit := do
+  let round : Cad.SketchData :=
+    { decl := `D, entities := #[{ kind := .point }, { kind := .circle, points := #[0] }],
+      values := ⟨#[0, 0, 4]⟩, exact := true }
+  for zoom in [1.0, 6.0, 40.0] do
+    let s := shown round
+    let s := { s with docs := s.docs.modify s.active fun d =>
+      let c := d.cad.camera
+      -- (enlarged about the right end of the circle)
+      { d with cad := { d.cad with camera :=
+          { c with half := c.half / zoom, target := if zoom > 1 then ⟨4, 0, 0⟩ else c.target } } } }
+    let some g := RunCad.geom? (layout s) s.cur.cad | check "sketch mode: a view" false ""
+    let at_ := Cad.screenOf {} s.cur.cad.camera g
+    let (cx, cy) := at_ (0, 0)
+    let r := (at_ (4, 0)).1 - cx
+    let off (x y : Float) : Float := (((x - cx) ^ 2 + (y - cy) ^ 2).sqrt - r).abs
+    let pieces := (PxSketch.ops s (layout s)).filterMap fun
+      | .seg a b c d color .. => if color == Cad.SketchState.free.color then
+          some (Float.ofInt a / 100, Float.ofInt b / 100, Float.ofInt c / 100, Float.ofInt d / 100)
+        else none
+      | _ => none
+    let far := pieces.foldl (init := 0) fun m (a, b, c, d) =>
+      max m (max (off a b) (max (off c d) (off ((a + c) / 2) ((b + d) / 2))))
+    check s!"sketch mode: a circle {r.round} points in radius is drawn round"
+      (pieces.size > 0 && far < 0.15) s!"{pieces.size} pieces, {far} points off"
+
 /-- The frame of a sketch: its colours, its list and its words. -/
 def run (check : Check) : IO Unit := do
   filled check
+  roundCurves check
   -- every selection of up to three kinds has room in a ring beside what works on all
   let kinds := Cad.EntityKind.all.toList
   let some_ := kinds.map ([·]) ++ kinds.flatMap (fun a => kinds.map ([a, ·]))
@@ -734,7 +763,7 @@ def run (check : Check) : IO Unit := do
   let s := shown sample
   let ops := PxSketch.ops s (layout s)
   let has (state : Cad.SketchState) : Bool := ops.any fun
-    | .line _ _ _ _ c .. => c == state.color
+    | .seg _ _ _ _ c .. => c == state.color
     | .rect _ _ _ _ c .. => c == state.color
     | _ => false
   check "sketch mode: fixed, free and conflicting parts are drawn in their colours"

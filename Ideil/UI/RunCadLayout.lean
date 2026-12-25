@@ -185,11 +185,11 @@ def onPicture (c : Command) : Bool :=
   c.isCadSketch || c.isCadRing || c == .cadRevealSource || c == .cadClearSelection ||
   c == .cadSelectNext || c == .cadFitSelection || c == .cadLoftKind || c matches .cadLoft _ ||
   #[.cadFront, .cadTop, .cadRight, .cadIso, .cadBack, .cadLeft, .cadBottom, .cadFit,
-    .cadRefresh].contains c
+    .cadRefresh, .cadTurnLeft, .cadTurnRight, .cadZoomIn, .cadZoomOut].contains c
 
 /-- True for a command that acts on the text, also while the picture has the focus. -/
 def onText (c : Command) : Bool :=
-  #[.undo, .redo, .save, .pinInfoview].contains c
+  #[.undo, .redo, .save, .revertFile, .pinInfoview].contains c
 
 /-- What the CAD layout says to a command that would change its two columns. -/
 def columnsText (c : Command) : Option String :=
@@ -213,6 +213,12 @@ def routed (c : Command) (run : State → State × Array Cmd) (s : State) : Stat
       let (s, c₂) := run s
       (s, c₁ ++ c₂)
     else back s (run s.swapped)
+  -- the part is closed, not its picture; the question about unsaved changes is about the text, so
+  -- the text has the focus from then on
+  else if c == .closeTab && s.infoBeside then
+    let (s, c₁) := s.focusGroup 0
+    let (s, c₂) := run s
+    (s, c₁ ++ c₂)
   else if onText c && s.cur.kind.isCad && otherIs (·.kind == .text) then back s (run s.swapped)
   else run s
 where

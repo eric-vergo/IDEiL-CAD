@@ -15,7 +15,8 @@ the place of the blank cells above its code. The header has, from the left:
 * a chevron, right for a closed row and down for an open one;
 * the icon of the operation, the name in bold, the words after it;
 * at the right end the marks of the problems in the row (errors, warnings, `sorry`), then the state
-  word in its color.
+  word in its color. A small mark stands before the word (`stateMark?`): a square for a solid, a
+  circle for a theorem. The mark says no more than the word.
 
 The notes of a row are under its header. The card of the selected row has the color of the selection
 in the CAD view. The code of an open row is drawn by the editor, in cells, as in any other tab.
@@ -109,6 +110,34 @@ def pickColor (s : State) : Color :=
     (ThemePalette.wordIn pal Cad.Mark.selected.color ThemePalette.defaultBg)
   .rgb c.r c.g c.b
 
+/-- The side of the mark before a state word. -/
+def markSize : Nat := 12
+
+/-- The icon of the mark before the state word `word`, `none` for a word that has none: a filled
+square for a solid that the kernel made, whatever its numbers are, an empty one with a cross, a
+clock or a dashed edge for one that it refused, that is of an older text or that is suppressed; an
+open circle for a proof that is missing and one with a dash for what Lean did not check. -/
+def stateMark? : String → Option String
+  | "built" | "built, rounded" | "approximate" => some "mark-built"
+  | "refused" => some "mark-refused"
+  | "suppressed" => some "mark-suppressed"
+  | "out of date" => some "mark-outdated"
+  | "sorry" => some "mark-open"
+  | "not checked" | "not confirmed" | "Lean stopped" => some "mark-unchecked"
+  | _ => none
+
+/-- The mark of `word` drawn with its right edge at `right` in a header of the height `h`, in the
+color `c`, and the edge for what stands left of it. -/
+private def markOps (s : State) (word : String) (right h : Nat) (c : Color) :
+    Array ChromeOp × Nat :=
+  match stateMark? word with
+  | some n =>
+    if !s.uiMetrics.icons || right < markSize + 4 then (#[], right) else
+    let x := right - markSize - 4
+    (RingIcons.ops n (x * 100 : Nat) ((h - min h markSize) / 2 * 100 : Nat) markSize
+      (PxRing.ctx s).dpi c 255, x)
+  | none => (#[], right)
+
 /-- The header of `v` drawn with its top left corner at (0, 0), `w` points wide and `h` high. -/
 def headerOps (s : State) (v : RowView) (w h : Nat) : Array ChromeOp := Id.run do
   let m := s.uiMetrics
@@ -138,7 +167,9 @@ def headerOps (s : State) (v : RowView) (w h : Nat) : Array ChromeOp := Id.run d
     let ww := m.widthPt 12 400 word
     right := right - min right ww
     out := out.push (.text right (textY 12) word 12 (toneColor s hd.tone))
-    right := right - min right 10
+    let (mark, left) := markOps s hd.state right h (toneColor s hd.tone)
+    out := out ++ mark
+    right := left - min left 10
   if v.ticked then
     let c := toneColor s .proved
     if m.icons then
@@ -152,12 +183,16 @@ def headerOps (s : State) (v : RowView) (w h : Nat) : Array ChromeOp := Id.run d
     let ww := m.widthPt 12 400 "sorry"
     right := right - min right ww
     out := out.push (.text right (textY 12) "sorry" 12 (toneColor s .warn))
-    right := right - min right 10
+    let (mark, left) := markOps s "sorry" right h (toneColor s .warn)
+    out := out ++ mark
+    right := left - min left 10
   if !v.check.isEmpty then
     let ww := m.widthPt 12 400 v.check
     right := right - min right ww
     out := out.push (.text right (textY 12) v.check 12 (toneColor s .muted))
-    right := right - min right 10
+    let (mark, left) := markOps s v.check right h (toneColor s .muted)
+    out := out ++ mark
+    right := left - min left 10
   for (n, cp, sev) in [(v.warnings, Codicon.warning, Severity.warning),
       (v.errors, Codicon.error, Severity.error)] do
     if n > 0 then
@@ -253,16 +288,19 @@ def ops (s : State) (l : Layout := layout s) : Array ChromeOp :=
 ops, nothing without such an icon. -/
 def formulaMasks (s : State) (l : Layout := layout s) : Array FormulaDraw := Id.run do
   let some p := l.px | return #[]
-  let of (st : State) (l : Layout) : Array String :=
+  let of (st : State) (l : Layout) : Array (String × Nat) :=
     match column? st l p with
-    | some c => (st.rowsShown c.rows).map (·.header.icon)
+    | some c => (st.rowsShown c.rows).flatMap fun v =>
+      #[(v.header.icon, iconSize)] ++
+        (#[v.header.state, v.check] ++ (if v.hasSorry then #["sorry"] else #[])).filterMap
+          fun w => (stateMark? w).map (·, markSize)
     | none => #[]
   let names := of s l ++ (if l.splitBorder.isEmpty then #[] else
     let st := s.inactiveLook
     of st (layout st))
   let names := names.foldl (fun ns n => if ns.contains n then ns else ns.push n) #[]
-  let ms := names.flatMap fun n =>
-    if (RingIcons.icon? n).isSome then RingIcons.masks n iconSize (PxRing.ctx s).dpi else #[]
+  let ms := names.flatMap fun (n, size) =>
+    if (RingIcons.icon? n).isSome then RingIcons.masks n size (PxRing.ctx s).dpi else #[]
   return if ms.isEmpty then #[] else #[{ x := 0, y := 0, w := 0, h := 0, masks := ms }]
 
 /-- The place of the block below a row of the active tab, when a part of it is on screen

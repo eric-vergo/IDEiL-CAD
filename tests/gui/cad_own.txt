@@ -1,0 +1,51 @@
+# A part of one's own with workspace trust on and an empty trust file (tests/gui/app-flows.sh flow cad-own). New Part in
+# a folder that nobody trusted asks for no trust, and the picture comes, so its code runs. Then the picture has the
+# keyboard after a click on a face, and the key of Save writes the part; the buttons in the corner turn the picture.
+resize 1440 900 pt
+wait 800
+menu File New Part…
+expect overlay ~ New part
+key Enter
+expect tab = Part1.lean
+expect cadlayout ~ on text=427
+expect overlay = none
+key Enter
+key Enter
+type def base : Res Solid := feature do return block (vec 0 0 0) (vec 4 2 1)
+key Enter
+type #cad base
+expect 240000 cadtext ~ drawn by the GPU's 3D pass
+expect overlay = none
+expect chrome !~ Restricted mode
+expect filecount $IDEIL_TRUST.own /Part1.lean = 1
+wait 1500
+shot cad_own_block.png
+mouse press @cad.note by 0 -330
+mouse release @cad.note by 0 -330
+expect kind = cad
+expect cadtext ~ Selected:
+wait 500
+shot cad_own_face.png
+expect filecount $OWN_PART base = 0
+key C-s
+expect 5000 filecount $OWN_PART base = 2
+expect message !~ Not saved
+expect kind = cad
+expect overlay = none
+key Esc
+mouse press @corner.cadTop
+mouse release @corner.cadTop
+expect camera ~ dir=0.000000,0.000000,-1.000000
+mouse press @corner.cadTurnLeft
+mouse release @corner.cadTurnLeft
+mouse press @corner.cadIso
+mouse release @corner.cadIso
+mouse press @corner.cadZoomIn
+mouse release @corner.cadZoomIn
+wait 800
+shot cad_own_corner.png
+menu View IDEiL Light Theme
+expect 5000 theme ~ IDEiL Light
+wait 1200
+shot cad_own_light.png
+quit

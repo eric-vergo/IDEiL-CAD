@@ -25,9 +25,11 @@ import LeanTests.CadLayoutUI
 import LeanTests.CadLoad
 import LeanTests.CadMesh
 import LeanTests.CadPick
+import LeanTests.CadPicture
 import LeanTests.CadPointer
 import LeanTests.CadPreview
 import LeanTests.CadPrint
+import LeanTests.CadSave
 import LeanTests.CadScene
 import LeanTests.CadSelect
 import LeanTests.CadTree
@@ -128,6 +130,7 @@ import LeanTests.NoSettingsFolder
 import LeanTests.OpaqueTimes
 import LeanTests.OutlineHelpScratch
 import LeanTests.OutlineSash
+import LeanTests.OwnFiles
 import LeanTests.OwnSourceLinks
 import LeanTests.PaletteEngineRegressions
 import LeanTests.PaneMath
@@ -424,6 +427,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.TreeWalks.run ck  -- one set of rules for every tree walk; .git never reached
   LeanTests.LakefileDefaults.run ck  -- a lakefile's default targets, read from its code
   LeanTests.TrustRecords.run ck  -- trust records as agreed, git's subject, the terminal title
+  LeanTests.OwnFiles.run ck  -- the Lean files that the user made here need no question
   LeanTests.TrustFixes.run ck  -- the banner's colours, the close request, Stop Trusting, names
   QuitFromDialog.run ck  -- the quit key while a dialog is open quits
   GuiFlowHarness.run ck  -- the flows' harness: target offsets, a quit step with a dialog open
@@ -598,6 +602,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.Rings.run ck  -- the rings: strokes, places, icons, drawing, settings
   LeanTests.RingsMouse.run ck  -- the rings over a CAD view: gestures through the reducer
   LeanTests.CadLoad.run ck  -- the CAD view: a coarse scene, then the settled one
+  LeanTests.CadPicture.run ck  -- the picture of the CAD layout: grid, axes, buttons, light
   LeanTests.CadViewGpu.run ck  -- the CAD view on the 3D pass: one upload, draws, fallbacks, label
   LeanTests.CadBodies.run ck  -- a part of several bodies: show, hide, color, merge, picture
   LeanTests.CadPick.run ck  -- the part under the pointer: a cube by hand, edges, the box tree
@@ -624,6 +629,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.FeatureJson.run ck  -- the features of a part as JSON, as the CAD worker derives it
   LeanTests.CadTree.run ck  -- the rows of the CAD layout and its picture: one selection, the states
   LeanTests.FeatureOps.run ck  -- a part made by clicks: forms, rows, keys, the undo
+  LeanTests.CadSave.run ck  -- a part is saved while its picture, a row or a form has the keyboard
   LeanTests.CadLayoutUI.run ck  -- the CAD layout: on and off, its ribbon, New Part, Export STEP
   LeanTests.CadPrint.run ck  -- files for 3D printing: closed surfaces, STL and 3MF, the form
   LeanTests.SketchFeatures.run ck  -- sketches as features: planes, turns, holes, cuts

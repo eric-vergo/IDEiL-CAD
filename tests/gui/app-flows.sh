@@ -5,7 +5,7 @@
 # The runner also checks screenshots, including the changed drawing in both CAD renderers.
 # No GUI lock (background instances).
 # Usage: bash tests/gui/app-flows.sh [out-dir [flow…]]   flows: web lean gesture gate menupick policy staticmath ownsrc noper nodeview figures stats sitemarks replay fresh
-#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-preview cad-ring cad-bodies cad-print cad-controller cad-sketch cad-sketch-cube cad-sketched cad-loft cad-layout cad-tree cad-clicks cad-mishaps cad-suppress cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
+#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-preview cad-ring cad-bodies cad-print cad-controller cad-sketch cad-sketch-cube cad-sketched cad-loft cad-layout cad-own cad-tree cad-clicks cad-mishaps cad-suppress cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
 #        recover-nohome saveconflict saveappears lineendings lonecr hotexit hotexit-quit hotexit-newline
 #        saved-verdict system-quit bidi books library launch-elan scaffold (default: all); docs (not in the default:
 #        the built manual and books, APP_FLOWS_DOCS and APP_FLOWS_BOOKS); trust-fsmonitor (not in the default: its
@@ -1358,6 +1358,18 @@ PY
         echo "cad-layout: FAIL (no STEP file in $w/new)"; ok=0; fail=1; }
       GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-300} run cad_part_again "$w/new" "$e" "$w/new" || ok=0
       [ $ok = 1 ] && rm -rf "$w" ;;
+    cad-own)  # a part of one's own with trust on: no question, also when it is opened again; the question once another
+      # program changed it or a lakefile lies beside it; and the save while the picture has the keyboard
+      w="$(mktemp -d /tmp/ideil-app-cad-own.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/new"; : > "$w/trust"; ok=1
+      e="IDEIL_ENGINE=off IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home IDEIL_SESSION=$w/sessions OWN_PART=$w/new/Part1.lean"
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-300} run cad_own "$w/new" "$e" "$w/new" || ok=0
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-300} run cad_own_again "$w/new" "$e" "$w/new" || ok=0
+      [ -s "$w/trust" ] && { echo "cad-own: FAIL (the trust file got a record)"; ok=0; fail=1; }
+      cp "$w/new/Part1.lean" "$w/kept"; printf '#eval 1\n' >> "$w/new/Part1.lean"
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-300} run cad_own_asked "$w/new" "$e" "$w/new" || ok=0
+      cp "$w/kept" "$w/new/Part1.lean"; printf 'name = "p"\n' > "$w/new/lakefile.toml"
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-300} run cad_own_asked "$w/new" "$e" "$w/new" || ok=0
+      [ $ok = 1 ] && rm -rf "$w" "$w/new.run" ;;
     cad-tree)  # the rows of a part in the CAD layout, with the engine on: states, one selection, an edit in a row
       w="$(mktemp -d /tmp/ideil-app-cad-tree.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
       printf '%s\n' "$w/part" > "$w/trust"
@@ -1500,7 +1512,7 @@ LEAN
       printf '%s\n' "$w/part" > "$w/trust"
       rm -f "$out/cad_gpu.png" "$out/cad_gpu_slice.png" "$out/cad_gpu_top.png" "$out/cad_gpu_iso.png" "$out/cad_gpu_edited.png"
       if run cad_gpu "$w/part" "IDEIL_ENGINE=off IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" samples/PlateWithHoles.lean; then
-        cad_drawing_changed "$out/cad_gpu_iso.png" "$out/cad_gpu_edited.png" 127 137 148 "$out/cad_gpu_slice.png" || fail=1
+        cad_drawing_changed "$out/cad_gpu_iso.png" "$out/cad_gpu_edited.png" 170 184 198 "$out/cad_gpu_slice.png" || fail=1
         # The front at 2x. The side of the fitted plate starts at x=1652 in the shot.
         python3 -I - "$out/cad_gpu.png" <<'PY' || fail=1
 import runpy, sys
@@ -1508,7 +1520,7 @@ import runpy, sys
 width, height, stride, rows = runpy.run_path("tests/gui/png_probe.py")["read_png"](sys.argv[1])
 if (width, height) != (2600, 1600):
     sys.exit(f"cad-gpu: FAIL (shot is {width} by {height})")
-for name, x, y, rgb in [("face", 2106, 780, (180, 195, 210)), ("background", 2106, 620, (18, 19, 20)),
+for name, x, y, rgb in [("face", 2106, 780, (149, 161, 173)), ("background", 2106, 620, (18, 19, 20)),
                         ("left edge", 1652, 780, (187, 190, 191))]:
     color = tuple(rows[y][x*stride:x*stride+3])
     if any(abs(a-b) > 2 for a, b in zip(color, rgb)):

@@ -3,6 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.Project.Document
+import Ideil.Project.Trust
 import Ideil.UI.State.Doc
 
 /-!
@@ -37,8 +38,11 @@ private def published (d : EditorDoc) (t : SavedTab) (id : FileId) : IO Publicat
     restored := none, reloadFailed := none, diskNoticed := none, unreadPath := false } t)
 
 /-- Write an exact snapshot with conflict checks. A missing baseline starts a fresh tab only
-after success. Check the visible buffer before writing to reject an unpaired edit. -/
-def publish (d : EditorDoc) (recorded : Recorded := d.doc.recorded) : IO Publication :=
+after success. Check the visible buffer before writing to reject an unpaired edit. `fresh` says that
+the user made the document here: workspace trust then knows the file as one that the app wrote
+(`Ideil.Project.Trust.writingOwn`). -/
+def publish (d : EditorDoc) (recorded : Recorded := d.doc.recorded) (fresh : Bool := false) :
+    IO Publication :=
   publicationLock.atomically do
     let x := d.layout
     if x.lines != d.buf.lines || x.finalNewline != d.doc.finalNewline || x.crlf != d.doc.crlf then
@@ -53,13 +57,16 @@ def publish (d : EditorDoc) (recorded : Recorded := d.doc.recorded) : IO Publica
         return .failed d (IO.userError "The tab changed or has a pending save")
       let finish (ok : Bool) := pending.step (.finish key pending.serial ok)
       try
-        match ← d.doc.savePending pending key pending.serial recorded with
+        let write := d.doc.savePending pending key pending.serial recorded
+        let (text, last) := (request.image.baseline.text, t.file.saved.baseline.text)
+        match ← Project.Trust.writingOwn d.doc.path text last fresh write with
         | .ok id => return ← published d (finish true) id
         | .error found => return .conflict (d.installTab (finish false)) found
       catch e => return .failed (d.installTab (finish false)) e
     let .ok image := FileImage.prepare x | return .failed d invalid
     try
-      match ← d.doc.saveImage key image recorded with
+      let write := d.doc.saveImage key image recorded
+      match ← Project.Trust.writingOwn d.doc.path image.baseline.text none fresh write with
       | .error found => return .conflict d found
       | .ok id =>
         let t := SavedTab.load key image.baseline.text x.finalNewline

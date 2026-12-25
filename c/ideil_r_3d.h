@@ -36,7 +36,7 @@ int ideil_r_pass3d_ready(void);
 int ideil_r_pass3d_upload(uint32_t id, const void *verts, uint32_t nv, const void *tris, uint32_t nt,
                     const void *pts, uint32_t np, const void *segs, uint32_t ns);
 int ideil_r_pass3d_free(uint32_t id);  /* mesh `id` let go (done also when it is not held) */
-/* Mesh `id` drawn into the 3D target `t`: cleared to rgba[0], the depth cleared, the faces in rgba[1]
+/* Mesh `id` drawn into the 3D target `t`: cleared to rgba[0] (alpha 0: its colors kept), the depth cleared, the faces in rgba[1]
  * shaded by their normal (`nrm`, 3 x 3 by columns), the edges `width` pixels wide in rgba[2] in front of
  * the faces and rgba[3] behind them (alpha 0: not drawn); `clip` is 4 x 4 by columns. A span is three words: its first triangle or
  * segment, their count, its color. The triangles of the `nf` spans at `faces` take their span's color in place of

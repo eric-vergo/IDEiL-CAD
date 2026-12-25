@@ -277,6 +277,8 @@ def backend (r : Rec) : Backend where
   clipPx x y w h := r.log.modify (·.push s!"ui clip {x} {y} {w} {h}")
   unclipPx := r.log.modify (·.push "ui unclip")
   drawImagePx p x y w h := r.log.modify (·.push s!"ui image {x} {y} {w} {h} {p}")
+  drawSegSub x0 y0 x1 y1 t col :=
+    r.log.modify (·.push s!"ui seg {x0} {y0} {x1} {y1} t{t} {hex8 col}")
   drawRuleSub x y w h col := r.log.modify (·.push s!"ui rule {x} {y} {w} {h} {hex8 col}")
   drawGlyphSub x y ch face size m col :=
     r.log.modify (·.push (s!"ui glyph {x} {y} {String.ofList (Nat.toDigits 16 ch.toNat)} \

@@ -6,7 +6,9 @@ import Ideil.Core.Document
 import Ideil.Project.ConfigDir
 import Ideil.Project.Setup
 import Ideil.Rt.Permit
+import Ideil.Rt.SharedRuntime
 import Ideil.Rt.TestHooks
+import Ideil.UI.OwnFiles
 import Ideil.UI.TrustPolicy
 
 /-!
@@ -72,6 +74,24 @@ Its records only stop the prompt from an automatic open. A record matches exactl
 reads the trust file alone). Thus a changed file can at most make IDEiL ask again or not ask, but
 never run anything. **Trust** forgets the choice for what it records. With no settings folder, the
 choice is kept in memory for this run (`sessionRestricted`), as trust is.
+
+**The Lean files that the app wrote itself** (`ownHeld`). A Lean file that the user made here (New
+Part, New File and its save) is trusted without a question, and only that one file. Its record is a
+third file next to the trust file (`ownFile?`, `Ideil.UI.OwnFiles`), with the canonical real path
+and the sha256 of what IDEiL wrote. The record counts only while all of these are true:
+
+* the file at that real path has exactly the recorded text now. A file that was changed or replaced
+  by another program is a file of somebody else, and IDEiL asks about it;
+* the file is in no Lake workspace, by its real path and by the path that opened it. Else the
+  lakefile would run, and the question is about the workspace;
+* no import of the file names a file next to it (`importsBeside`);
+* no **Stay restricted** is remembered for the file.
+
+A save by IDEiL keeps the record of a file, but only when the text that the tab last read or wrote
+has a record too (`writingOwn`). Thus a save never makes the text of somebody else an own one.
+**Stop Trusting** removes the record. The record is about what the disk has. It does not tell who
+wrote a file whose text is the recorded one, and it says nothing about the programs and libraries
+that the text uses.
 -/
 
 namespace Ideil.Project.Trust
@@ -278,13 +298,188 @@ def gitSubject (root : System.FilePath) : IO System.FilePath := do
     | none => break
   return abs
 
+/-- The trust store file in use. The result is `none` when trust is off or there is no file. -/
+def file? : IO (Option System.FilePath) := do
+  match ← mode with
+  | .store (some f) => return some f
+  | _ => return none
+
+/-- The file of the remembered **Stay restricted** records: the path of the trust file with
+`.restricted` added. The result is `none` when trust is off or there is no trust file. -/
+def restrictedFile? : IO (Option System.FilePath) := do
+  return (← file?).map fun f => System.FilePath.mk (f.toString ++ ".restricted")
+
+/-- True if `f` is the trust file itself under a different name (a link to it). Then IDEiL does not
+read or write it as the remembered records. Thus a link cannot make a grant erase its own record. -/
+def sameAsTrustFile (f : System.FilePath) : IO Bool := do
+  let some t ← file? | return false
+  match ← ConfigDir.realPath? f.toString, ← ConfigDir.realPath? t.toString with
+  | some a, some b => return a == b
+  | _, _ => return false
+
+/-- The remembered **Stay restricted** records. There are none when trust is off, there is no file,
+or the file cannot be read. When `sessionOnly`, they are the `sessionRestricted` of this run. -/
+def restrictedEntries : IO (Array String) := do
+  match ← restrictedFile? with
+  | some f =>
+    if ← sameAsTrustFile f then return #[]
+    return ((← ConfigDir.readText? f ConfigDir.smallCap
+      "IDEiL asks again about the folders it was told to keep restricted").map
+      TrustStore.parse).getD #[]
+  | none => if ← sessionOnly (← mode) then sessionRestricted.get else return #[]
+
+/-- Edits the text of the remembered records with `f`, for exactly the path `c`. The result is
+`false` in these cases:
+
+* there is no file for them;
+* the file cannot be read (it is kept as it is), or cannot be written;
+* `c` is not recordable. -/
+private def editRestricted (c : String) (f : String → String → String)
+    (session : Array String → String → Array String) : IO Bool := do
+  unless TrustStore.recordable c do return false
+  let some file ← restrictedFile? | do
+    if !(← sessionOnly (← mode)) then return false
+    sessionRestricted.modify (session · (TrustStore.dropSlashes c))
+    return true
+  if ← sameAsTrustFile file then return false
+  let text ← match ← ConfigDir.read file ConfigDir.smallCap with
+    | .ok t => pure t
+    | .absent => pure ""
+    | .refused _ | .notText _ => return false
+  ConfigDir.writeText file (f text c)
+
+/-- Forgets the remembered **Stay restricted** of exactly the path `c`, as a check named it. The
+result is `true` when there was none. -/
+def forgetNamed (c : String) : IO Bool := do
+  if (← mode) == .off || !TrustStore.remembers (← restrictedEntries) c then return true
+  editRestricted c TrustStore.remove fun rs c => rs.filter (· != c)
+
+/-! ### The Lean files that the app wrote itself -/
+
+/-- The record of the files that the app wrote: the path of the trust file with `.own` added. The
+result is `none` when trust is off or there is no trust file. -/
+def ownFile? : IO (Option System.FilePath) := do
+  return (← file?).map fun f => System.FilePath.mk (f.toString ++ ".own")
+
+/-- The text of the record of this run when there is no settings directory (`sessionOnly`). It is
+gone when the process ends. -/
+initialize sessionOwn : IO.Ref String ← IO.mkRef ""
+
+/-- The largest file that `ownHeld` reads, in bytes. IDEiL asks about a larger one. -/
+def ownCap : Nat := 16 * 1024 * 1024
+
+/-- The records of the files that the app wrote. There are none when trust is off, there is no file,
+or the file cannot be read. When `sessionOnly`, they are the `sessionOwn` of this run. -/
+def ownEntries : IO (Array OwnFile) := do
+  match ← ownFile? with
+  | some f =>
+    if ← sameAsTrustFile f then return #[]
+    return ((← ConfigDir.readText? f ConfigDir.smallCap
+      "IDEiL asks about the files that it wrote until it can be read").map OwnFiles.parse).getD #[]
+  | none =>
+    if ← sessionOnly (← mode) then return OwnFiles.parse (← sessionOwn.get) else return #[]
+
+/-- Edits the text of the record with `f`. The result is `false` when there is no file for it, and
+when the file cannot be read (it is kept as it is) or written. -/
+private def editOwn (f : String → String) : IO Bool := do
+  let some file ← ownFile? | do
+    if !(← sessionOnly (← mode)) then return false
+    sessionOwn.modify f
+    return true
+  if ← sameAsTrustFile file then return false
+  let text ← match ← ConfigDir.read file ConfigDir.smallCap with
+    | .ok t => pure t
+    | .absent => pure ""
+    | .refused _ | .notText _ => return false
+  let new := f text
+  if new == text then return true
+  ConfigDir.writeText file new
+
+/-- Forgets that the app wrote the file `c`, or the files below the folder `c`. The result is `true`
+when there was nothing to forget. -/
+def forgetOwn (c : String) : IO Bool := do
+  let c := TrustStore.dropSlashes c
+  if !(← ownEntries).any (TrustStore.coversOne c ·.path) then return true
+  editOwn (OwnFiles.forget · c)
+
+/-- True if an import of `text` names a file in one of the folders `dirs`: its source, or what Lean
+made of it. The reader is that of Lake. A header that it cannot read is an error, and then IDEiL
+asks. -/
+def importsBeside (text : String) (dirs : Array System.FilePath) : IO Bool := do
+  let header ← Lean.parseImports' text ""
+  for i in header.imports do
+    for d in dirs do
+      for ext in ["lean", "olean"] do
+        if ← Ideil.Rt.IO.fileExists (Lean.modToFilePath d i.module ext) then return true
+  return false
+
+/-- True if `path` leads to a Lean file that the app wrote itself, with exactly the text that it
+wrote, and nothing else in its folder runs with it (see the module docstring for the conditions).
+The file is found by its real path and read again at each call. All that fails gives `false`. -/
+def ownHeld (path : System.FilePath) : IO Bool := do
+  try
+    let abs ← absolutize path
+    let some real ← Ideil.Rt.IO.exactPath? abs | return false
+    let mine := (← ownEntries).filter (·.path == real.toString)
+    if mine.isEmpty then return false
+    if TrustStore.remembers (← restrictedEntries) real.toString then return false
+    for p in #[abs, real] do
+      if (← find? p (toolchain := false)).isSome then return false
+    let .ok bytes _ ← Ideil.Rt.IO.readUser real ownCap | return false
+    unless OwnFiles.holds mine real.toString (Ideil.Rt.sha256Bytes bytes) do return false
+    let some text := String.fromUTF8? bytes | return false
+    return !(← importsBeside text #[← folderOf abs, ← folderOf real])
+  catch _ => return false
+
+/-- Runs `write`, which puts `text` at `path`, and keeps the record of the files that the app wrote.
+The record is for a Lean file in these two cases:
+
+* `fresh`: the user made this document here, so nothing in it comes from a file. A remembered
+  **Stay restricted** was about another file at this path, and it is forgotten;
+* `last?`, the text that the tab last read from the file or wrote to it, has a record. Else the text
+  that is saved can come from somebody else.
+
+The new text has its record before the write, and the old one loses its record after it. When
+nothing was written, or the file is at another place than before, the new record goes again. An
+error of the record never stops the save: IDEiL asks about the file then. -/
+def writingOwn {ε α : Type} (path : System.FilePath) (text : String) (last? : Option String)
+    (fresh : Bool) (write : IO (Except ε α)) : IO (Except ε α) := do
+  let started ← (try start catch _ => pure none)
+  let finish (ok : Bool) : IO Unit := do
+    let some (r, had) := started | return
+    try
+      if ok && (← canonical (← absolutize path)) == r.path then
+        discard <| editOwn (OwnFiles.only · r)
+        if fresh then discard <| forgetNamed r.path
+      else unless had do discard <| editOwn (OwnFiles.drop · r)
+    catch _ => pure ()
+  try
+    let answer ← write
+    finish answer.isOk
+    return answer
+  catch e =>
+    finish false
+    throw e
+where
+  /-- The new record, and if it was there before. The value is `none` for a file without one. -/
+  start : IO (Option (OwnFile × Bool)) := do
+    if (← mode) == .off || path.extension != some "lean" then return none
+    let digest (t : String) : String := Ideil.Rt.sha256Bytes t.toUTF8
+    let r : OwnFile := { path := ← canonical (← absolutize path), digest := digest text }
+    let there ← ownEntries
+    unless fresh || last?.any (OwnFiles.holds there r.path <| digest ·) do return none
+    let had := there.contains r
+    if !had then unless ← editOwn (OwnFiles.add · r) do return none
+    return some (r, had)
+
 /-- The trust for an elaboration or a build of `path`: that of its subjects (`codeSubjects`), and
-restricted when one of them is. -/
+restricted when one of them is. A Lean file outside each workspace that the app wrote itself is
+trusted (`ownHeld`). -/
 def forWorkspace (path : System.FilePath) : IO Trust := do
   if (← mode) == .off then return .unchecked
-  for (p, _) in ← codeSubjects path do
+  for (p, kind) in ← codeSubjects path do
     let t ← levelOf p
-    if t == .restricted then return t
+    if t == .restricted && !(kind == .file && (← ownHeld p)) then return t
   return .trusted
 
 /-- The trust for an elaboration of the text that the tab of `path` holds: that of `path` now
@@ -375,61 +570,11 @@ def recordsFor (p : System.FilePath) : IO (Array String) := do
   let c ← canonical p
   return (← entries m).filter (TrustStore.coversOne · c)
 
-/-- The trust store file in use. The result is `none` when trust is off or there is no file. -/
-def file? : IO (Option System.FilePath) := do
-  match ← mode with
-  | .store (some f) => return some f
-  | _ => return none
-
-/-- The file of the remembered **Stay restricted** records: the path of the trust file with
-`.restricted` added. The result is `none` when trust is off or there is no trust file. -/
-def restrictedFile? : IO (Option System.FilePath) := do
-  return (← file?).map fun f => System.FilePath.mk (f.toString ++ ".restricted")
-
-/-- True if `f` is the trust file itself under a different name (a link to it). Then IDEiL does not
-read or write it as the remembered records. Thus a link cannot make a grant erase its own record. -/
-def sameAsTrustFile (f : System.FilePath) : IO Bool := do
-  let some t ← file? | return false
-  match ← ConfigDir.realPath? f.toString, ← ConfigDir.realPath? t.toString with
-  | some a, some b => return a == b
-  | _, _ => return false
-
-/-- The remembered **Stay restricted** records. There are none when trust is off, there is no file,
-or the file cannot be read. When `sessionOnly`, they are the `sessionRestricted` of this run. -/
-def restrictedEntries : IO (Array String) := do
-  match ← restrictedFile? with
-  | some f =>
-    if ← sameAsTrustFile f then return #[]
-    return ((← ConfigDir.readText? f ConfigDir.smallCap
-      "IDEiL asks again about the folders it was told to keep restricted").map
-      TrustStore.parse).getD #[]
-  | none => if ← sessionOnly (← mode) then sessionRestricted.get else return #[]
-
 /-- True if **Stay restricted** is remembered for exactly `p`, by its canonical path
 (`TrustStore.remembers`), never for a folder above it. -/
 def remembered (p : System.FilePath) : IO Bool := do
   if (← mode) == .off then return false
   return TrustStore.remembers (← restrictedEntries) (← canonical p)
-
-/-- Edits the text of the remembered records with `f`, for exactly the path `c`. The result is
-`false` in these cases:
-
-* there is no file for them;
-* the file cannot be read (it is kept as it is), or cannot be written;
-* `c` is not recordable. -/
-private def editRestricted (c : String) (f : String → String → String)
-    (session : Array String → String → Array String) : IO Bool := do
-  unless TrustStore.recordable c do return false
-  let some file ← restrictedFile? | do
-    if !(← sessionOnly (← mode)) then return false
-    sessionRestricted.modify (session · (TrustStore.dropSlashes c))
-    return true
-  if ← sameAsTrustFile file then return false
-  let text ← match ← ConfigDir.read file ConfigDir.smallCap with
-    | .ok t => pure t
-    | .absent => pure ""
-    | .refused _ | .notText _ => return false
-  ConfigDir.writeText file (f text c)
 
 /-- Remembers **Stay restricted** for exactly the path `c`, a subject as a check named it
 (`editRestricted`; no link is followed). There is nothing to do (`true`) when `c` is not restricted
@@ -440,12 +585,6 @@ def rememberNamed (c : String) : IO Bool := do
 
 /-- Remembers **Stay restricted** for `p`, by its canonical path (`rememberNamed`). -/
 def rememberRestricted (p : System.FilePath) : IO Bool := do rememberNamed (← canonical p)
-
-/-- Forgets the remembered **Stay restricted** of exactly the path `c`, as a check named it. The
-result is `true` when there was none. -/
-def forgetNamed (c : String) : IO Bool := do
-  if (← mode) == .off || !TrustStore.remembers (← restrictedEntries) c then return true
-  editRestricted c TrustStore.remove fun rs c => rs.filter (· != c)
 
 /-- Forgets the remembered **Stay restricted** of `p`, by its canonical path (`forgetNamed`). -/
 def forgetRestricted (p : System.FilePath) : IO Bool := do forgetNamed (← canonical p)
@@ -480,10 +619,13 @@ def grantNamed (c : String) : IO Bool := do
 def grant (p : System.FilePath) : IO Bool := do grantNamed (← canonical p)
 
 /-- Removes exactly the record `c`, as the store has it (records above or below it stay), and a
-remembered **Stay restricted** of it. No link is followed: a record stays the same record when a
-link takes the place of its folder. The result is `false` when there is no store file, or the file
-was not written. It is also `false` when the file cannot be read (it is kept as it is). -/
+remembered **Stay restricted** of it. The records of the files that the app wrote at or below `c` go
+too (`forgetOwn`), so that nothing there still runs. No link is followed: a record stays the same
+record when a link takes the place of its folder. The result is `false` when there is no store file,
+or the file was not written. It is also `false` when the file cannot be read (it is kept as it is).
+-/
 def revokeNamed (c : String) : IO Bool := do
+  unless ← forgetOwn c do return false
   let some f ← file? | do
     if !(← sessionOnly (← mode)) then return false
     let c := TrustStore.dropSlashes c
@@ -530,6 +672,10 @@ def subjectsOf (path : System.FilePath) (file : Bool)
     let c ← canonical p
     unless out.any (·.path == c) do
       let level ← levelOf p
+      if level == .restricted && kind == .file && (← ownHeld p) then
+        -- (its own path is the record that Stop Trusting removes)
+        out := out.push { path := c, kind, level := .trusted, records := #[c] }
+        continue
       let kept ← if level == .restricted then remembered p else pure false
       out := out.push { path := c, kind, level, records := ← recordsFor p, remembered := kept }
   if let some readAt := readAt? then
