@@ -935,10 +935,11 @@ def shown? (c : Cmd) : Option (Name × Syntax) := do
 
 /-! ### Writing -/
 
-/-- True when `t` stands as one argument without brackets. -/
+/-- True when `s` stands as one argument without brackets, as in `(← base).extent`. -/
 def standsAlone (s : Syntax) : Bool :=
   s.isIdent || [numLitKind, scientificLitKind, strLitKind, ``Term.paren, ``Term.tuple,
-    ``Term.anonymousCtor, ``Term.dotIdent, `«term[_]», ``Term.typeAscription].contains s.getKind
+    ``Term.anonymousCtor, ``Term.dotIdent, `«term[_]», ``Term.typeAscription].contains s.getKind ||
+    (s.getKind == ``Term.proj && s[0].getKind == ``Term.paren)
 
 /-- The term `s` with the text `t` as an argument. -/
 def argument (s : Syntax) (t : String) : String :=

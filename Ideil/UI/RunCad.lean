@@ -247,10 +247,10 @@ def noneText (l : Nat) (others : Bool) : String :=
 
 /-- What the picture of the CAD layout says in place of a solid when the text beside it shows none:
 how to begin a part. The first solids stand as buttons between the two lines
-(`Ideil.UI.PxBegin`). Empty in every other case. -/
+(`Ideil.UI.PxBegin`). Empty in every other case, also while the picture shows a sketch. -/
 def beginLines (p : Cad.Pane) : Array String :=
   if p.restricted.isSome || p.srcGone || p.dueAt.isSome || p.listed != some p.version ||
-      !p.solids.isEmpty then #[] else
+      !p.solids.isEmpty || p.picksSketch then #[] else
   #["This part has no solid yet. Begin with one of these:",
     "The ribbon has them too, and Lean Text shows the file."]
 
