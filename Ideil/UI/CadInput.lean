@@ -46,11 +46,12 @@ structure Cad.LayerHandler where
   /-- Its keys. -/
   key : State → Key → Option (State × Array Cmd)
 
-/-- The layers of a CAD view, in their order. The ring runs its command with `run`
-(`Command.run`). The open form of an operation takes its clicks in the picture. -/
+/-- The layers of a CAD view, in their order. The ring and the tools of a sketch run
+their commands with `run` (`Command.run`). The open form of an operation takes its clicks in the
+picture. -/
 def cadLayers (run : Command → State → State × Array Cmd) : Array Cad.LayerHandler :=
   #[{ layer := .ring, mouse := State.ringMouse run, key := State.ringKey run },
-    { layer := .sketch, mouse := State.formSketch, key := State.sketchKey },
+    { layer := .sketch, mouse := State.formSketch run, key := State.sketchKey },
     { layer := .camera, mouse := State.formCamera, key := State.cadCameraKey },
     { layer := .select, mouse := State.formSelect, key := State.cadSelectKey }]
 

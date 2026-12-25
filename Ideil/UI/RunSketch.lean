@@ -660,9 +660,10 @@ def handle (c : Command) (s : State) : Option (State × Array Cmd) := do
 
 end RunSketch
 
-/-- The mouse of sketch mode: the row of tools, then the sketch. `none` means that the event is not
-for it. -/
-def State.sketchLayer (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cmd) := do
+/-- The mouse of sketch mode: the row of tools, whose commands `run` runs (`Command.run`), then the
+sketch. `none` means that the event is not for it. -/
+def State.sketchLayer (run : Command → State → State × Array Cmd) (s : State) (a : Cad.At)
+    (m : Mouse) : Option (State × Array Cmd) := do
   let p := s.cur.cad
   if !p.picksSketch then none
   let hit? : Option (Nat × SketchBar.Button) := do
@@ -676,7 +677,7 @@ def State.sketchLayer (s : State) (a : Cad.At) (m : Mouse) : Option (State × Ar
     s.modifyCad a.src fun p => { p with sketch := { p.sketch with barAt := at_ } }
   match m.kind, hit? with
   | .press, some (i, b) =>
-    if m.button == .left then RunSketch.handle b.command (bar i) else (bar i).sketchMouse a m
+    if m.button == .left then run b.command (bar i) else (bar i).sketchMouse a m
   | .drag, some (i, _) =>
     -- nothing of the sketch is under the pointer
     return ((bar i).modifyCad a.src fun p =>

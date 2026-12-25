@@ -184,6 +184,16 @@ def failures (env : Environment) : IO (Array String) := do
     check "a sketch on a face stands below the part" (has on
       "def plan : Sketch := open Sketch.Build in sketch (plane := .face base (.face \"base.top\")) do"
       && (← errors env on) == 0)
+    let m ← answerTo (.features (← pane).version)
+    modify fun w => { w with st := (update w.st (.app m)).1 }
+    let p ← pane
+    let faces : Array Form.Picked := Option.getD (dflt := #[]) do
+      let fs ← p.parts.of? p.version
+      let f ← fs.features.find? fun (f : Feature) => f.name == "plan"
+      let (_, vs) ← (RunFeatureOps.editForm fs f).toOption
+      return Form.Values.picks vs "plane"
+    check "its form has the face" (faces.map (·.names) == #[#[#["base.top"]]] &&
+      faces.map (·.decl) == #["base"])
     ask (.change "plan" (← plane ".xz" "3" "1"))
     rest
     let moved ← text

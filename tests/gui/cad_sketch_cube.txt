@@ -238,8 +238,8 @@ wait 1000
 mouse click @row:base 2
 wait 500
 shot cad_sketch_cube_grow.png
-expect 60000 targets ~ form.field:z
-mouse click @form.field:z
+expect 60000 targets ~ form.field:hi.2
+mouse click @form.field:hi.2
 key C-a
 type 25
 mouse click @form.ok
@@ -249,10 +249,11 @@ wait 1500
 mouse click @row:sketch5 2
 expect 120000 targets ~ sketch.origin
 expect 60000 cad ~ stale=false
+expect 60000 cadtext ~ 1 degree of freedom left
 wait 2500
 shot cad_sketch_cube_face_grown.png
-mouse click @ribbon.cadIso
-wait 800
+key 7
+wait 1200
 shot cad_sketch_cube_face_grown_iso.png
 # another plane for the same sketch: 5 above the face
 mouse click @sketch.cadSketchPlane

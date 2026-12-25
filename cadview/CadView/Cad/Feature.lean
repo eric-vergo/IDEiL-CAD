@@ -492,6 +492,8 @@ partial def peel (stx : Syntax) : ReadM Syntax := do
     | #[item] => peel item[0]
     | _ => return stx
   | ``Parser.Term.doReturn => if stx[1].getNumArgs == 1 then peel stx[1][0] else return stx
+  -- `open Sketch.Build in …`
+  | ``Parser.Term.open => peel stx[3]
   | ``Parser.Term.app | `«term_<|_» | `«term_$__» | `«term_|>_» =>
     let some w ← written? stx | return stx
     let args := placed w.args
