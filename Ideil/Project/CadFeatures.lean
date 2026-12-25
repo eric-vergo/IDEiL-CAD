@@ -97,4 +97,29 @@ def Session.state (s : Session) (decl : Lean.Name) : IO (Except String (Nat × B
         | b => b)
     | _ => .error "the CAD worker gave another answer"
 
+/-- The longest text of a pick, in bytes. A longer one gives no pick. -/
+def maxPickBytes : Nat := 2000
+
+/-- `x` with its sentences cut short and without a pick that is too long, or why it cannot be read.
+-/
+def checkPicks (x : Ideil.Core.Cad.PartPicks) : Except String Ideil.Core.Cad.PartPicks := do
+  if !x.closed then throw "a pick names an edge that is not there"
+  let one (p : Ideil.Core.Cad.PickText) : Ideil.Core.Cad.PickText :=
+    if p.text.utf8ByteSize > maxPickBytes then { why := "its names are too long for a pick" }
+    else { p with why := shortened p.why }
+  let group (g : Ideil.Core.Cad.GroupPick) : Ideil.Core.Cad.GroupPick :=
+    if g.text.utf8ByteSize > maxPickBytes then {} else g
+  return { edges := x.edges.map fun e => { e with pick := one e.pick, group := group e.group }
+           faces := x.faces.map fun f => { f with pick := one f.pick, around := group f.around } }
+
+/-- The picks that mean the edges and faces of the solid `decl` of the document, with the version of
+the document. -/
+def Session.picks (s : Session) (decl : Lean.Name) :
+    IO (Except String (Nat × Ideil.Core.Cad.PartPicks)) :=
+  s.answerOf (.cadPicks · decl) s.cfg.lateMs "names of the edges and faces" fun resp v _ =>
+    match resp with
+    | .cadPicks w d x =>
+      if w != v || d != decl then .error staleText else (checkPicks x).map (v, ·)
+    | _ => .error "the CAD worker gave another answer"
+
 end Ideil.Project.CadWorker

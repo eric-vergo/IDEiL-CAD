@@ -147,6 +147,12 @@ def answerTo (a : Cad.Ask) : T AppMsg := do
       | .cadState _ _ b => pure (.cadStated src 1 n v d (App.Cad.builtOf b))
       | .error e => pure (fail e)
       | _ => pure (fail "another answer")
+    | .picks _ d => match ← ask (.cadPicks v d) with
+      | .cadPicks _ _ x => match Ideil.Project.CadWorker.checkPicks x with
+        | .ok x => pure (.cadPicked src 1 n v d (App.Cad.picksOf x))
+        | .error e => pure (fail e)
+      | .error e => pure (fail e)
+      | _ => pure (fail "another answer")
     | .links _ d h => if !w.links then pure (fail "not asked in these tests") else
       match ← ask (.cadLinks v d h) with
       | .cadLinks l => pure (.cadLinked src 1 n v d (App.Cad.linksOf l))

@@ -65,7 +65,8 @@ picture shows a sketch (`sketchTools`). -/
 def commands : Group → Array Command
   | .sketch => operations .sketch ++ #[.cadSketchMode]
   | .solids => operations .solids
-  | .features => #[.cadOperation "hole", .cadOperation "split", .cadLoftKind]
+  | .features => #["hole", "round", "chamfer", "shell", "draft", "split"].map .cadOperation ++
+    #[.cadLoftKind]
   | .bodies => operations .combine
   | .view => #[.cadFit, .cadIso, .cadFront, .cadTop, .cadRight, .toggleInfoview, .cadLeanText]
   | .file => #[.cadNewPart, .cadExportStep, .undo, .redo]

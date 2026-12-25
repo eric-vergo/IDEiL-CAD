@@ -2,6 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
+import Ideil.Core.CadPicks
 import Ideil.Core.CadWrite
 import Ideil.Core.CodeWords
 import Ideil.Lang.Lex
@@ -131,6 +132,8 @@ inductive Ask where
   | features (version : Nat)
   /-- What leancad gives for the feature `decl`. -/
   | state (version : Nat) (decl : Lean.Name)
+  /-- The picks that mean the edges and faces of the solid `decl`. -/
+  | picks (version : Nat) (decl : Lean.Name)
   /-- The edits that change the features of the document; `serial` counts the changes asked. -/
   | edit (version serial : Nat) (edit : Ideil.Core.Cad.FeatureEdit)
   /-- The STEP file of `decl`, written to `path` when `found` is what is there: of a part of several
@@ -148,6 +151,16 @@ inductive StepEnd where
   | taken (found : Ideil.Core.Found)
   /-- Nothing was written, for the reason `why`. -/
   | refused (why : String)
+  deriving Repr, BEq, Inhabited
+
+/-- The picks of a solid, as the CAD worker gave them. -/
+structure PartNames where
+  /-- The version of the document. -/
+  version : Nat
+  /-- The solid. -/
+  decl : Lean.Name
+  /-- What a click on each of its edges and faces can write. -/
+  picks : Ideil.Core.Cad.PartPicks
   deriving Repr, BEq, Inhabited
 
 /-- A STEP file that the view is to write. -/
@@ -169,7 +182,7 @@ structure Export where
 /-- The version a request is about. -/
 def Ask.version : Ask → Nat
   | .list v | .scene v .. | .picture v .. | .links v .. | .loft v _ | .sketch v _
-  | .drag v .. | .features v | .state v _ | .edit v .. | .step v .. => v
+  | .drag v .. | .features v | .state v _ | .picks v _ | .edit v .. | .step v .. => v
 
 /-- What becomes of the edits that the worker computes. -/
 inductive EditUse where
@@ -453,6 +466,10 @@ structure Pane where
   links : Option Links := none
   /-- Ask for the links of the scene shown. -/
   wantLinks : Bool := Ready.links
+  /-- What a click on the edges and faces of a solid can write (`shownPicks?`). -/
+  picks : Option PartNames := none
+  /-- Ask for the picks of the scene shown: a form takes edges or faces. -/
+  wantPicks : Bool := false
   /-- The kinds that the loft shown can have, of the text of its version. -/
   loft : Option LoftData := none
   /-- The features of the document, and the one up to which the part is shown. -/
@@ -591,6 +608,17 @@ def shownLinks? (p : Pane) : Option Links := do
   let sc ← p.shownScene?
   p.links.filter fun l => !l.sceneHash.isEmpty && l.sceneHash == sc.scene.sceneHash
 
+/-- The picks of the edges and faces of the scene shown, `none` while the view is out of date or
+they have not come. A list of another length than the scene's belongs to another drawing of it. -/
+def shownPicks? (p : Pane) : Option Ideil.Core.Cad.PartPicks := do
+  if p.outOfDate then none
+  let sc ← p.shownScene?
+  let x ← p.picks
+  if x.version != sc.version || x.decl != sc.decl then none
+  if x.picks.edges.size != sc.scene.edgeParts.size || x.picks.faces.size != sc.scene.faces.size then
+    none
+  return x.picks
+
 /-- The text above the sketch picked, as a hash. -/
 def aboveSketch (p : Pane) : UInt64 :=
   let line := ((p.pick.bind p.parts.find?).map (·.span.start.line)).getD 0
@@ -668,6 +696,9 @@ def nextShown? (p : Pane) : Option Ask := do
   if p.wantLinks && !hash.isEmpty && !(p.links.any (·.sceneHash == hash)) then
     let a := Ask.links p.version d hash
     if open_ a then return a
+  if p.wantPicks && sc.isSome && !(p.picks.any fun x => x.version == p.version && x.decl == d) then
+    let a := Ask.picks p.version d
+    if open_ a then return a
   if p.asksLoft && !(p.loft.any fun l => l.version == p.version && l.decl == d) then
     let a := Ask.loft p.version d
     if open_ a then return a
@@ -727,7 +758,7 @@ def waitingText? (p : Pane) : Option String :=
     if p.writing?.any (·.use == .keep) then none else some "changing the part…"
   | some (.step ..) => some "writing the STEP file and checking it…"
   | some (.links ..) | some (.loft ..) | some (.drag ..) | some (.features _)
-  | some (.state ..) => none
+  | some (.state ..) | some (.picks ..) => none
   | some (.picture _ _ _ size ..) =>
     if size > previewSize then some "preview while computing the full picture…"
     else some "computing the picture…"

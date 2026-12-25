@@ -1,0 +1,66 @@
+# A bracket hollowed out and drafted by clicks in the hidden app (tests/gui/app-flows.sh flow cad-hollow), the engine on: a
+# shell open at two faces, a wall that is too thick, the feature below it deleted with its faces picked, and a draft whose
+# direction is a click on a flat face. `@cad:x,y,z` is a point of the solid.
+resize 1440 900 pt
+wait 800
+expect tab = Bracket.lean
+menu View CAD Layout
+expect 120000 cadrows ~ *wall
+expect 120000 cad ~ stale=false
+wait 1500
+mouse click @ribbon.cadShell
+expect 60000 targets ~ form.ok
+wait 2500
+mouse click @cad:60,20,5
+expect 60000 targets ~ form.drop:faces.0
+mouse click @cad:5,20,50
+expect 60000 targets ~ form.drop:faces.1
+wait 2500
+shot cad_hollow_faces.png
+mouse click @form.field:t
+key C-a
+type 40
+expect 60000 targets ~ form.fix
+wait 300
+shot cad_hollow_too_thick.png
+mouse click @form.field:t
+key C-a
+type 2
+wait 4000
+shot cad_hollow_form.png
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 60000 cadrows ~ *shell1
+expect 60000 cad ~ stale=false
+wait 4000
+shot cad_hollow_shell.png
+menu Edit Undo
+expect 60000 cadrows !~ shell1
+wait 1000
+mouse click @row:wall
+wait 600
+mouse click @ribbon.cadDraft
+expect 60000 targets ~ form.ok
+wait 2500
+mouse click @cad:60,20,5
+expect 60000 targets ~ form.drop:faces.0
+mouse click @form.field:pull.0
+mouse click @cad:35,20,10
+wait 3000
+shot cad_hollow_draft_form.png
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 60000 cadrows ~ *draft1
+expect 60000 cad ~ stale=false
+wait 3000
+shot cad_hollow_draft.png
+# the feature that made a face goes, and what is built on it takes the plate
+mouse click @row:wall
+wait 600
+key Delete
+expect 60000 overlay ~ wall
+key Enter
+expect 60000 cadrows !~ wall
+wait 5000
+shot cad_hollow_deleted.png
+quit

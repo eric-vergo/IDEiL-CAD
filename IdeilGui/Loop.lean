@@ -326,6 +326,20 @@ def targetOffset (t : String) : String × Int × Int :=
     | _ => (t, 0, 0)
   | _ => (t, 0, 0)
 
+/-- The place of a scripted target `cad:<x>,<y>,<z>`: where the picture of the CAD view on screen
+shows that point of the solid, as a rectangle of one point. -/
+def cadSpot? (st : State) (name : String) : Option PxRect := do
+  if !name.startsWith "cad:" then none
+  let [x, y, z] ← ((name.drop 4).toString.splitOn ",").mapM Cad.plainNumber? | none
+  let st := if st.cur.kind.isCad then st else st.swapped
+  if !st.cur.kind.isCad then none
+  let g ← RunCad.geom? (layout st) st.cur.cad
+  let (u, v) := st.cur.cad.camera.project ⟨x, y, z⟩
+  let (a, b) := g.ofView u v
+  if a < 0 || b < 0 then none
+  let whole (t : Float) : Nat := (t + 0.5).floor.toUInt64.toNat
+  return { x := whole a, y := whole b, w := 0, h := 0 }
+
 /-- Scripted mouse events at a named target (`Mouse.target`, `PxTargets`) get a point and a cell.
 The point is the center of the target, moved by the offset of the target (`targetOffset`). The cell
 is the cell for which the point stands. The names not found are returned, and their events dropped.
@@ -338,7 +352,7 @@ def resolveTargets (st : State) (evs : Array Event) (anchoredShifted : Bool := f
     | .mouse m =>
       if m.target.isEmpty then (out.push (.mouse (legacyCell st m anchoredShifted)), bad) else
       let (name, dx, dy) := targetOffset m.target
-      match h.get.find? name with
+      match (h.get.find? name).orElse fun _ => cadSpot? st name with
       | some r =>
         let (cx, cy) := r.centre
         let pt := ((cx + dx).toNat, (cy + dy).toNat)

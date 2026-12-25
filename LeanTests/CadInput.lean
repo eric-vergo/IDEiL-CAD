@@ -30,7 +30,7 @@ namespace LeanTests.CadInput
 open Lean (toJson fromJson? ToJson FromJson)
 open Ideil.Core Ideil.Term Ideil.UI Ideil.UI.Cad
 open Ideil.Engine Ideil.Engine.Protocol
-open Ideil.Project.CadWorker (checkLinks checkSketch)
+open Ideil.Project.CadWorker (checkLinks checkPicks checkSketch maxPickBytes)
 open LeanTests.Support (Check cmd evs)
 
 /-! ## The camera -/
@@ -305,20 +305,40 @@ def sketch : CadSketchData :=
     values := #[bits 0, bits 0.5, bits (-1), bits 1e300, bits 2], freedom := 3
     refusal := "no", insert? := some (1, 1, 2), outlines := #[#[(3, true)]] }
 
+/-- The picks of a part with two edges and a face, every field filled. -/
+def picks : Ideil.Core.Cad.PartPicks where
+  edges := #[
+    { pick := { text := ".edge \"a.top\" \"a.right\"" }, chain := #[1]
+      heading := { numbers := #["0", "-1", "0"] } },
+    { pick := { why := "two edges have these names" }
+      group := { text := ".edge \"a.top\" \"a.side\" (count := 2)", edges := #[0, 1] } }]
+  faces := #[{ pick := { text := ".face \"a.top\"" }
+               around := { text := ".around \"a.top\" 2", edges := #[0, 1] }
+               heading := { numbers := #["0", "0", "1"], level := "3/2" } }]
+
 /-- The requests and the answers, and the checks of an answer's places. -/
 def messages (check : Check) : IO Unit := do
   let v : UInt64 := (0.1 : Float).toBits
   let reqs : Array Req := #[.cadScene 1 `a "/tmp/x" 40, .cadLinks 2 `a "ab", .cadSketch 3 `a.b,
-    .cadDrag 4 `a 7 1 v 0xFFFFFFFFFFFFFFFF, .cadFeatures 5, .cadState 6 `a.b]
+    .cadDrag 4 `a 7 1 v 0xFFFFFFFFFFFFFFFF, .cadFeatures 5, .cadState 6 `a.b,
+    .cadPicks 7 `a.b]
   for (r, i) in reqs.zipIdx do
     check s!"cad input: request {i} to the CAD worker comes back the same" (tripText r)
       (toJson r).compress
   check "cad input: links and a sketch come back the same" (trip links && trip sketch) ""
   let resps : Array Resp := #[.cadLinks links, .cadSketch sketch, .cadDrag 7 #[v] "note",
     .cadFeatures features, .cadState 6 `a.b (.refused "too large" "filleted" (some `a)),
-    .cadState 6 `a (.built .rounded #["x"])]
+    .cadState 6 `a (.built .rounded #["x"]), .cadPicks 7 `a.b picks]
   for (r, i) in resps.zipIdx do
     check s!"cad input: answer {i} of the CAD worker comes back the same" (tripText r) ""
+  let one (f : Ideil.Core.Cad.EdgeWay → Ideil.Core.Cad.EdgeWay) : Ideil.Core.Cad.PartPicks :=
+    { picks with edges := picks.edges.modify 0 f }
+  check "cad input: a pick of an edge that is not there is refused, and a long one is no pick"
+    ((checkPicks picks).toOption == some picks &&
+      (checkPicks (one ({ · with chain := #[2] }))).toOption.isNone &&
+      match checkPicks (one ({ · with pick.text := "".pushn 'x' (maxPickBytes + 1) })) with
+        | .ok x => x.edges[0]?.any fun e => e.pick.text.isEmpty && !e.pick.why.isEmpty
+        | .error _ => false) ""
   -- the places of an answer
   let ok := checkLinks text links
   check "cad input: a range outside the text is dropped, and one of another module kept"

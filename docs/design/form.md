@@ -24,6 +24,20 @@ A thing picked (`Form.Picked`) carries names: those of the face, or for an edge 
 that meets in it, with its place among the parts of the same names and their number. Its `ref?`
 finds the part again in a later scene, for the mark in the picture.
 
+For edges and faces the names are never put together here. While a form takes them, the view asks its
+CAD worker once for each scene what a click on each edge and face can write (`Ask.picks`,
+`Pane.shownPicks?`). The worker's `CadView.Cad.Picks.list` takes the picks from leancad
+(`Brep.edgePicks`, `Brep.facePicks`), which has tried each of them against the solid, or has the
+sentence that says why there is none. `Ideil/UI/FormPick.lean` makes a `Form.Picked` of it, with the
+term as the source writes it (`Form.Picked.text`) and the parts that it stands for. Clicks that come
+before the answer wait for it (`Form.held`). The picks of the document are read back by
+`Ideil.Core.Cad.pickTermsOf?`, said in words, and found in the scene (`FormPick.resolved`). A pick that
+is not found says so and stays in the list until the user takes it out.
+
+The names are those of the feature that the operation changes. So the picture shows that feature
+while the form of a round, a chamfer, a shell or a draft is open (`State.inputPeek?`), and the preview is
+of the feature that the form makes, not of the end of the part.
+
 ## What is checked
 
 A number is screened as a dimension of a sketch is (`Cad.dimensionOk`): one line without a string, a
@@ -33,6 +47,10 @@ Lean.
 
 A value that is missing gives a sentence in the state line, without red. A value that is wrong gives
 a red sentence under its field. OK does nothing while there is either, and goes to that field.
+
+A refusal of leancad can hold what would do: the largest radius that fits, or the round that has to
+come later. `Ideil/UI/FormFix.lean` reads these sentences, and the form has a button that puts the
+answer in (`Form.fix?`). It is an ordinary change of the values, so the preview tries it.
 
 ## The preview
 
@@ -79,6 +97,10 @@ its own box. Everything else goes on: the solid can be turned, the text read and
   press elsewhere, and a command that moves the focus to another pane or tab, take them away.
 - A key that no field takes runs its command unless that command edits the text. The commands of the
   Edit menu act on the text field.
+- A click on an edge or a face that is picked already takes it out. In a field for edges, a face is
+  all its edges. The line of a thing picked, while the pointer is on it, is the only one marked.
+- A vector can take a click too (`FieldKind.vector`): a flat face gives its direction and level, a
+  straight edge its direction.
 - In the picture, `State.formSelect`, `State.formSketch` and `State.formCamera` stand before the
   layers of the CAD view (`docs/design/cad-view.md`, "Layers"). A left click goes to the pick field
   that takes clicks. A click of the middle button is OK; a drag of it turns the solid.

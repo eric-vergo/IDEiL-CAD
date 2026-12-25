@@ -111,6 +111,12 @@ def cadStatedMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl
     if version != p.version then p else
     { p with parts := p.parts.withState version decl built }
 
+/-- The picks of the edges and faces of a solid (`AppMsg.cadPicked`). -/
+def cadPickedMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl : Lean.Name)
+    (picks : Ideil.Core.Cad.PartPicks) : State × Array Cmd :=
+  s.cadAnswer src sid n fun p =>
+    if version != p.version then p else { p with picks := some { version, decl, picks } }
+
 /-- Shows `decl?` in the view `src`: the part up to that feature, or with `none` the solid of a
 `#cad` command. The camera stays. -/
 def cadShowPart (s : State) (src : System.FilePath) (decl? : Option Lean.Name) : State :=

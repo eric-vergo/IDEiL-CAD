@@ -330,13 +330,6 @@ def plainNumber? (t : String) : Option Float :=
     if y == 0 then none else some (x / y)
   | _ => none
 
-/-- `t` as an argument of a call: with brackets unless it is one numeral or one name. -/
-def asArgument (t : String) : String :=
-  let t := t.trimAscii.toString
-  let plain := t.all fun c => c.isAlphanum || c == '.' || c == '_' || c == '\''
-  let dot := t.startsWith "." && !((t.toList[1]?).any Char.isAlpha)
-  if plain && !dot && !t.endsWith "." then t else s!"({t})"
-
 /-- The first piece of the text `t` and the rest: what stands before a blank or a closing bracket
 outside of all brackets and quotes. -/
 def firstPiece (t : List Char) : String × List Char := Id.run do
@@ -357,6 +350,14 @@ def firstPiece (t : List Char) : String × List Char := Id.run do
     out := out.push c
     rest := rest.drop 1
   return (out, rest)
+
+/-- `t` as an argument of a call: with brackets unless it is one numeral, one name or one list. -/
+def asArgument (t : String) : String :=
+  let t := t.trimAscii.toString
+  let plain := t.all fun c => c.isAlphanum || c == '.' || c == '_' || c == '\''
+  let dot := t.startsWith "." && !((t.toList[1]?).any Char.isAlpha)
+  let list := t.startsWith "[" && (firstPiece t.toList).2.isEmpty
+  if list || (plain && !dot && !t.endsWith ".") then t else s!"({t})"
 
 /-- `t` without the round brackets around it. -/
 def bare (t : String) : String := Id.run do
@@ -611,6 +612,19 @@ private def withoutField : Field :=
   { id := "without", label := "Leave out", kind := .texts, check := .optional
     note := "Numbers of copies: 3, or 2-2 for the second in the second row" }
 
+/-- The edges of one more radius of a round, and that radius: the fields `edgesk` and `rk`. -/
+private def roundSet (k : String) (ways : Array String) : Array Field := #[
+  { id := "edges" ++ k, label := s!"Edges {k}", kind := .edges, when? := some ("sets", ways) },
+  { id := "r" ++ k, label := s!"Radius {k}", kind := .number, default? := num "2"
+    check := .positive, when? := some ("sets", ways) }]
+
+/-- The argument of a round with several radii: a pair of edges and a radius for each of `ks`. -/
+private def roundSets (way : String) (ks : Array String) : OpArg :=
+  let pairs := ks.mapIdx fun i k =>
+    #[.text (if i == 0 then "[(" else "), ("), .value ("edges" ++ k), .text ", ", .value ("r" ++ k)]
+  { param := "rounds", field := "edges", when? := some ("sets", #[way])
+    form := pairs.flatten.push (.text ")]") }
+
 /-- The bodies that an operation on a part of several bodies is about. -/
 private def onlyField : Field :=
   { id := "only", label := "Bodies", kind := .body true, check := .optional
@@ -795,10 +809,17 @@ def table : Array Op := #[
   { id := "round", title := "Round", icon := "feature-round", group := .detail
     help := "Rounds the edges picked"
     decl := "LeanKernel.Solid.filletedOn", shape := .changes, stem := "round"
+    others := #[("LeanKernel.Solid.filletedOnEach", "sets", #["two", "three", "four"])]
     fields := #[inputField, { id := "edges", label := "Edges", kind := .edges },
       { id := "r", label := "Radius", kind := .number, default? := num "1", check := .positive },
-      bodiesField]
-    args := #[plain "edges", plain "r"] },
+      { id := "sets", label := "Radii", default? := some (.chosen "one")
+        kind := .choice #[⟨"one", "One for all", ""⟩, ⟨"two", "Two", ""⟩, ⟨"three", "Three", ""⟩,
+          ⟨"four", "Four", ""⟩] }] ++ roundSet "2" #["two", "three", "four"] ++
+      roundSet "3" #["three", "four"] ++ roundSet "4" #["four"] ++ #[bodiesField]
+    args := #[{ plain "edges" with when? := some ("sets", #["one"]) },
+      { plain "r" with when? := some ("sets", #["one"]) },
+      roundSets "two" #["", "2"], roundSets "three" #["", "2", "3"],
+      roundSets "four" #["", "2", "3", "4"]] },
   { id := "chamfer", title := "Chamfer", icon := "feature-chamfer", group := .detail
     help := "Cuts the edges picked off at a slant"
     decl := "LeanKernel.Solid.chamferedOn", shape := .changes, stem := "chamfer"
@@ -837,9 +858,10 @@ def table : Array Op := #[
     decl := "LeanKernel.Solid.draftedOn", shape := .changes, stem := "draft"
     fields := #[inputField, { id := "faces", label := "Faces", kind := .faces },
       { id := "pull", label := "Direction of pull", kind := .vector, default? := at_ "0" "0" "1"
-        check := .notZero },
+        check := .notZero, note := "Click a flat face or a straight edge, or type it" },
       { id := "level", label := "Level", kind := .number, default? := num "0"
-        note := "Where the size of the part stays: direction · point = level" },
+        note := "Where the size of the part stays: direction · point = level. A click on a flat \
+          face for the direction gives that of the face" },
       { id := "a", label := "Angle", kind := .number, default? := num "3"
         note := "In degrees. The faces lean in along the pull, below 0 out" }, bodiesField]
     args := #[plain "faces", plain "pull", plain "level",

@@ -170,6 +170,10 @@ command	cadIntersection	cad-features
 command	cadExtrude	cad-dialogs
 command	cadRevolve	cad-dialogs
 command	cadHole	cad-dialogs
+command	cadRound	cad-edges
+command	cadChamfer	cad-edges
+command	cadShell	cad-edges
+command	cadDraft	cad-edges
 command	cadSplit	cad-dialogs
 command	cadFeatureEdit	cad-features
 command	cadFeatureRename	cad-features

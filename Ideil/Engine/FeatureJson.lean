@@ -4,15 +4,17 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Lean.Data.Json
 import Ideil.Core.CadFeature
+import Ideil.Core.CadPicks
 import Ideil.Core.CadWrite
 
 /-!
 # The features of a part as JSON
 
 The types that the interface and the CAD worker share about the features of a part
-(`Ideil.Core.Cad.Features`, `Ideil.Core.Cad.Built`, `Ideil.Core.Cad.FeatureEdit`) belong to the
-core, which imports nothing of the `Lean` library. Their `ToJson` and `FromJson` are here, for
-`Ideil.Engine.Protocol` and for the entries of the package `cadview`.
+(`Ideil.Core.Cad.Features`, `Ideil.Core.Cad.Built`, `Ideil.Core.Cad.PartPicks`,
+`Ideil.Core.Cad.FeatureEdit`) belong to the core, which imports nothing of the `Lean` library. Their
+`ToJson` and `FromJson` are here, for `Ideil.Engine.Protocol` and for the entries of the package
+`cadview`.
 
 `cadview` has these types as well, and derives their JSON, so the instances here are what Lean
 derives. A structure is the object of its fields, each under its name without a `?` at its end, and
@@ -273,5 +275,51 @@ instance : FromJson FeatureEdit := ⟨fun j => do
   if let some d := (j.getObjVal? "suppress").toOption then
     return .suppress (← d.getObjValAs? _ "feature") (← d.getObjValAs? _ "off")
   throw "no change of a feature"⟩
+
+instance : ToJson PickText := ⟨fun ⟨text, why⟩ =>
+  Json.mkObj <| [("text", toJson text), ("why", toJson why)]⟩
+instance : FromJson PickText := ⟨fun j => do
+  let text ← j.getObjValAs? _ "text"
+  let why ← j.getObjValAs? _ "why"
+  return { text, why }⟩
+
+instance : ToJson GroupPick := ⟨fun ⟨text, edges⟩ =>
+  Json.mkObj <| [("text", toJson text), ("edges", toJson edges)]⟩
+instance : FromJson GroupPick := ⟨fun j => do
+  let text ← j.getObjValAs? _ "text"
+  let edges ← j.getObjValAs? _ "edges"
+  return { text, edges }⟩
+
+instance : ToJson Heading := ⟨fun ⟨numbers, level⟩ =>
+  Json.mkObj <| [("numbers", toJson numbers), ("level", toJson level)]⟩
+instance : FromJson Heading := ⟨fun j => do
+  let numbers ← j.getObjValAs? _ "numbers"
+  let level ← j.getObjValAs? _ "level"
+  return { numbers, level }⟩
+
+instance : ToJson EdgeWay := ⟨fun ⟨pick, group, chain, heading⟩ =>
+  Json.mkObj <| [("pick", toJson pick), ("group", toJson group), ("chain", toJson chain),
+    ("heading", toJson heading)]⟩
+instance : FromJson EdgeWay := ⟨fun j => do
+  let pick ← j.getObjValAs? _ "pick"
+  let group ← j.getObjValAs? _ "group"
+  let chain ← j.getObjValAs? _ "chain"
+  let heading ← j.getObjValAs? _ "heading"
+  return { pick, group, chain, heading }⟩
+
+instance : ToJson FaceWay := ⟨fun ⟨pick, around, heading⟩ =>
+  Json.mkObj <| [("pick", toJson pick), ("around", toJson around), ("heading", toJson heading)]⟩
+instance : FromJson FaceWay := ⟨fun j => do
+  let pick ← j.getObjValAs? _ "pick"
+  let around ← j.getObjValAs? _ "around"
+  let heading ← j.getObjValAs? _ "heading"
+  return { pick, around, heading }⟩
+
+instance : ToJson PartPicks := ⟨fun ⟨edges, faces⟩ =>
+  Json.mkObj <| [("edges", toJson edges), ("faces", toJson faces)]⟩
+instance : FromJson PartPicks := ⟨fun j => do
+  let edges ← j.getObjValAs? _ "edges"
+  let faces ← j.getObjValAs? _ "faces"
+  return { edges, faces }⟩
 
 end Ideil.Engine.Protocol

@@ -56,6 +56,9 @@ inductive PickKind
   | axis
   /-- A plane: a flat face, or a base plane. -/
   | plane
+  /-- A direction: that of a flat face or of a straight edge. It is not kept as a thing picked; its
+  numbers go into a vector (`FieldKind.vector`). -/
+  | heading
 deriving Repr, BEq, DecidableEq, Inhabited
 
 /-- One thing picked. -/
@@ -73,6 +76,14 @@ structure Picked where
   decl : String := ""
   /-- What tells the part again in another scene. -/
   ref? : Option Cad.PartRef := none
+  /-- For edges and faces: the pick as the source writes it, from the CAD worker or from the
+  document. -/
+  text : String := ""
+  /-- The other parts that it stands for: the edges that a round goes along with it, or all edges of
+  a group. -/
+  more : Array Cad.PartRef := #[]
+  /-- True for a pick of several edges, each of which could be picked by itself. -/
+  grouped : Bool := false
 deriving Repr, Inhabited
 
 /-- True when `a` and `b` tell the same face of one solid. Faces without a name and without a known
@@ -84,6 +95,7 @@ private def sameFace (a b : Cad.FaceRef) : Bool :=
 
 /-- True when `a` and `b` are the same thing of the same shape. -/
 def Picked.same (a b : Picked) : Bool :=
+  if !a.text.isEmpty && !b.text.isEmpty then a.kind == b.kind && a.text == b.text else
   a.kind == b.kind && a.decl == b.decl && a.names == b.names && a.place == b.place &&
     match a.ref?, b.ref? with
     | some (.face x), some (.face y) => sameFace x y
@@ -136,8 +148,9 @@ end Values
 inductive FieldKind
   /-- A number or an expression (`Value.text`); its buttons change a plain number by `step`. -/
   | number (step : Rat := 1 / 8)
-  /-- A point or a vector (`Value.vector`): a number for each of `parts`. -/
-  | vector (parts : Array String := #["x", "y", "z"]) (step : Rat := 1 / 8)
+  /-- A point or a vector (`Value.vector`): a number for each of `parts`. With `clicks` a click on a
+  flat face or a straight edge gives the numbers, once the field had the keys. -/
+  | vector (parts : Array String := #["x", "y", "z"]) (step : Rat := 1 / 8) (clicks : Bool := false)
   /-- One of some options (`Value.choice`), each with its id and its words. -/
   | choice (options : Array (String × String))
   /-- A check box (`Value.flag`). -/
@@ -321,6 +334,7 @@ def PickKind.word (k : PickKind) (n : Nat := 1) : String :=
   | .sketch => if one then "sketch" else "sketches"
   | .axis => if one then "axis" else "axes"
   | .plane => if one then "plane" else "planes"
+  | .heading => if one then "direction" else "directions"
 
 /-- `2 edges`, `one edge`. -/
 def PickKind.count (k : PickKind) (n : Nat) : String :=
@@ -334,6 +348,7 @@ def named (kind : PickKind) (name : String) : Picked :=
 def PickKind.where_ : PickKind → String
   | .edges | .faces => "in the picture"
   | .plane => "in the picture: a flat face"
+  | .heading => "in the picture: a flat face or a straight edge"
   | .axis => "in the picture: a line of a sketch"
   | .feature | .body | .sketch => "in the list or in the picture"
 
@@ -413,6 +428,25 @@ structure AxisPeek where
   over : Bool := false
 deriving Repr, BEq, Inhabited
 
+/-- The part up to the feature that a form changes, shown in the picture while its edges or faces
+are picked. -/
+structure InputPeek where
+  /-- The document. -/
+  src : System.FilePath
+  /-- The feature up to which the picture showed the part before, `none` for the whole. -/
+  back : Option Lean.Name
+  /-- The feature shown for the form. -/
+  shown : Lean.Name
+deriving Repr, BEq, Inhabited
+
+/-- A change of the values that answers a refusal, offered as a button at the foot. -/
+structure Fix where
+  /-- The words of the button. -/
+  label : String
+  /-- The new values of the fields. -/
+  values : Values
+deriving Repr, Inhabited
+
 /-- What the host of a form does after a key or a click. -/
 inductive Act
   /-- Nothing. -/
@@ -455,6 +489,19 @@ structure Form where
   gen : Nat := 0
   /-- The last word of the preview, and the generation that it is about. -/
   preview? : Option (Nat × Form.Preview) := none
+  /-- What answers the refusal of the preview, and the generation of the values that it is about. -/
+  fix? : Option (Nat × Form.Fix) := none
+  /-- The thing picked whose line is under the pointer: the field and its place. The picture marks
+  it alone. -/
+  over? : Option (Nat × Nat) := none
+  /-- The generation and the scene (`Cad.SceneData.id`) for which the edges and faces picked have
+  their names. -/
+  named? : Option (Nat × Nat) := none
+  /-- The first faces of a chamfer as the form chose them, by their texts. -/
+  firstFaces : Array String := #[]
+  /-- Clicks that wait for the picks of the scene with this number (`Cad.SceneData.id`): for each
+  the parts under the pointer, the front one first. -/
+  held : Array (Nat × Array Cad.Part) := #[]
   /-- OK was pressed while the preview was being made; `true` for Apply. -/
   waiting? : Option Bool := none
   /-- What the form says of the last click, such as a part that the field does not take. -/
@@ -469,8 +516,9 @@ structure Form where
   middle? : Option (Nat × Nat) := none
   /-- The last key or click may have moved the caret or the focus: they are brought into view. -/
   reveal : Bool := true
-  /-- The generation of the values whose picks are marked in the picture. -/
-  marked : Option Nat := none
+  /-- The generation of the values whose picks are marked in the picture, with the line under the
+  pointer then (`over?`) and the scene (`Cad.SceneData.id`). -/
+  marked : Option (Nat × Option (Nat × Nat) × Nat) := none
   /-- After Apply: the next change of the document is the form's own, so `srcGen` follows it. -/
   renew : Bool := false
   /-- The values that the form opened with. When the text changes, a value that is still the same
@@ -503,7 +551,7 @@ private def troubleOf (taken : Array String) (vs : Values) (i : Nat) (d : Field)
       if d.optional then none else
         some { field := i, say := s!"{d.label}: write a number, such as 3/8.", missing := true }
     else (numberProblem? t.text).elim checked fun say => some { field := i, say }
-  | .vector parts _, .vector ts =>
+  | .vector parts _ _, .vector ts =>
     let bad := ts.mapIdx fun k t =>
       let name := parts.getD k ""
       if t.text.trimAscii.isEmpty then
@@ -630,10 +678,14 @@ def pickField? (f : Form) (i : Nat) : Option (PickKind × Nat × Option Nat) :=
 def picksAt (f : Form) (i : Nat) : Array Picked :=
   match f.entries[i]? with | some (.picks ps) => ps | _ => #[]
 
+/-- True when the field `i` is a vector whose numbers a click can give (`FieldKind.vector`). -/
+def takesHeading (f : Form) (i : Nat) : Bool := (f.kindAt? i) matches some (.vector _ _ true)
+
 /-- The kind that a click gives to the form; `none` when no field takes clicks. -/
 def wants? (f : Form) : Option PickKind := do
   let i ← f.live
   if !f.isShown i then none
+  if f.takesHeading i then return .heading
   return (← f.pickField? i).1
 
 /-- The first pick field shown that has too little. -/
@@ -647,12 +699,13 @@ private def emptyPick? (f : Form) : Option Nat :=
     f.isShown i && (f.pickField? i).isSome && (f.picksAt i).isEmpty
 
 /-- The form with the keys at `s`. The text there is selected when `select` holds. A pick field
-that gets them takes the clicks from then on. -/
+that gets them takes the clicks from then on, and so does a vector that a click can give. -/
 def focusOn (f : Form) (s : Spot) (select : Bool := true) : Form :=
   let f := { f with focus := s, focused := true, list? := none, note := "", reveal := true }
   let f := if select then f.mapText s (·.selectAll) else f
   match s with
-  | .at i _ => if (f.pickField? i).isSome then { f with live := some i } else f
+  | .at i _ =>
+    if (f.pickField? i).isSome || f.takesHeading i then { f with live := some i } else f
   | _ => f
 
 /-- The form after a change of a value. -/
@@ -697,7 +750,7 @@ def nudge (f : Form) (s : Spot) (by_ : Int) : Form :=
   match s, f.textAt? s with
   | .at i _, some t =>
     let step? := match f.kindAt? i with
-      | some (.number d) | some (.vector _ d) => some d
+      | some (.number d) | some (.vector _ d _) => some d
       | _ => none
     match step?, number? t.text with
     | some d, some x =>
@@ -724,6 +777,21 @@ def chosen (f : Form) (i : Nat) : Nat × Nat :=
 /-- The check box `i` the other way. -/
 def toggle (f : Form) (i : Nat) : Form :=
   { f with entries := f.entries.modify i fun | .flag b => .flag !b | e => e }.changed
+
+/-- The fields named in `vs` with their new values. -/
+def withValues (f : Form) (vs : Values) : Form :=
+  { f with entries := (f.spec.fields.zip f.entries).map fun ((d, e) : Field × Entry) =>
+      ((vs.get? d.id).map Entry.of).getD e }.changed
+
+/-- The buttons under the pick field `i` changed to `ps`. The values stay as they are. -/
+def setOffers (f : Form) (i : Nat) (ps : Array Picked) : Form :=
+  let own (d : Field) : Field := match d.kind with
+    | .pick what least most _ => { d with kind := .pick what least most ps }
+    | _ => d
+  { f with spec := { f.spec with fields := f.spec.fields.modify i own } }
+
+/-- The change that answers the refusal of the present values. -/
+def fixNow? (f : Form) : Option Fix := (f.fix?.filter (·.1 == f.gen)).map (·.2)
 
 /-- The things picked in the field `i` changed to `ps`. -/
 def setPicks (f : Form) (i : Nat) (ps : Array Picked) : Form :=
@@ -758,7 +826,7 @@ def drop (f : Form) (i : Nat) (k : Option Nat := none) : Form :=
   let ps := match k with
     | some k => (f.picksAt i).eraseIdxIfInBounds k
     | none => #[]
-  { f.setPicks i ps with live := some i }
+  { f.setPicks i ps with live := some i, over? := none }
 
 /-- What OK does (`again`: Apply). A form with a wrong or missing value stays, with the keys at that
 value. While the preview is being made, the first press waits for it and the second does not. -/

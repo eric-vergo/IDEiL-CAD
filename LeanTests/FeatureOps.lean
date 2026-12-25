@@ -339,12 +339,156 @@ def sketchFailures (env : Environment) : IO (Array String) := do
     check "to a depth, with a plain mouth" (has (← text) "(← base).drilledBy round (.blind 2 5)")
   out.get
 
+/-- A plate with an upright. -/
+def bracket : String := "open LeanKernel Solid
+
+/-- The plate. -/
+def base : Res Solid := feature do
+  return block (vec 0 0 0) (vec 60 40 10)
+
+/-- The upright. -/
+def wall : Res Solid := feature do
+  return (← base) ∪ block (vec 0 0 10) (vec 10 40 40)
+
+#cad wall
+"
+
+/-- A click in the picture where the point `(x, y, z)` of the solid is seen. -/
+def clickSolid (x y z : Float) : T Unit := do
+  let s := (← get).st
+  let s := if s.cur.kind.isCad then s else s.swapped
+  let some g := RunCad.geom? (layout s) s.cur.cad | throw (IO.userError "no picture")
+  let (u, v) := s.cur.cad.camera.project ⟨x, y, z⟩
+  let (a, b) := g.ofView u v
+  clickAt (LeanTests.CadView.rnd a) (LeanTests.CadView.rnd b)
+
+/-- The failures of the forms that take edges and faces, with leancad's own scenes, picks and
+refusals. -/
+def dressFailures (env : Environment) : IO (Array String) := do
+  let out ← IO.mkRef #[]
+  let check (name : String) (ok : Bool) : T Unit := do
+    unless ok do out.modify (·.push s!"{name}: {(← get).st.message}; row {← selected}; form \
+      {(← get).st.form?.map fun f => (f.spec.title, f.note, f.status.say, f.values)}\n{← text}")
+  let picks (id : String) : T (Array Form.Picked) := return (← form).values.picks id
+  let shot : T Nat := return ((← pane).sel.shown).size
+  let begin (id input : String) : T Unit := do
+    clickRow input
+    rest
+    command (.cadOperation id)
+    rest
+  within (draws := true) (links := true) (tries := true) env bracket do
+    modify fun w => { w with st := (w.st.switchTab 0).1 }
+    command .cadLayout
+    rest
+    begin "round" "wall"
+    -- edges, one after the other
+    clickSolid 60 0 5
+    clickSolid 60 40 5
+    check "two clicks take two edges, each marked" ((← picks "edges").size == 2 && (← shot) == 2)
+    check "a line says between which faces the edge is"
+      ((← picks "edges").all fun p => has p.label "right" && has p.label "base")
+    clickSolid 60 40 5
+    check "a second click takes the edge out" ((← picks "edges").size == 1 && (← shot) == 1)
+    press "form.offer:edges.0"
+    check "a button takes all edges of the plate alone" ((← picks "edges").size > 2)
+    press "form.clear:edges"
+    clickSolid 60 0 5
+    clickSolid 60 40 5
+    -- a radius that does not fit
+    fill "r" (.text "30")
+    rest
+    check "leancad's largest radius is offered while the form is open" ((← form).fixNow?.isSome &&
+      !(← form).status.ok)
+    press "form.fix"
+    rest
+    check "and it is not refused" ((← form).fixNow?.isNone && (← form).status.ok)
+    fill "r" (.text "4")
+    fill "name" (.text "soft")
+    ok
+    let one ← text
+    check "a round on edges clicked in the picture" (has one "def soft : Res Solid := " &&
+      has one ".filletedOn [.edge \"base." && has one "] 4" && has one "#cad soft")
+    -- read back, with a second radius
+    press "row:soft" 2
+    rest
+    check "a double click reads the edges back and marks them"
+      ((← picks "edges").size == 2 && (← shot) == 2 && (← field "r") == "4")
+    check "the picture shows the feature that is rounded"
+      ((← pane).parts.upTo?.any (·.toString == "wall"))
+    fill "sets" (.choice "two")
+    press "form.pick:edges2"
+    clickSolid 5 0 40
+    fill "r2" (.text "2")
+    ok
+    check "two radii in one feature" (has (← text) ".filletedOnEach [([.edge " &&
+      has (← text) "], 4), ([.edge " && has (← text) "], 2)]")
+    check "and the picture shows the part again" ((← pane).parts.upTo?.isNone)
+    onText
+    command .undo
+    check "one undo" ((← text) == one)
+    rest
+    -- a chamfer with two sizes: the first faces come by themselves
+    begin "chamfer" "soft"
+    fill "how" (.choice "two")
+    clickSolid 5 0 40
+    rest
+    check "the form chooses a first face for the edge" ((← picks "first").size == 1)
+    fill "e" (.text "2")
+    ok
+    check "a chamfer with two sizes" (has (← text) ".chamferedOn [.edge " &&
+      has (← text) "(.two 1 2) (first := [.face ")
+    onText
+    command .undo
+    rest
+    -- a shell that a round stands before
+    begin "shell" "wall"
+    clickSolid 60 20 5
+    fill "t" (.text "2")
+    ok
+    check "a shell open at a face" (has (← text) ".shelledOn [.face \"base.right\"] 2")
+    onText
+    command .undo
+    rest
+    -- a draft along a face that is clicked
+    begin "draft" "wall"
+    clickSolid 60 20 5
+    press "form.field:pull.0"
+    clickSolid 30 20 10
+    check "a click on a flat face gives the direction and the level"
+      ((← field "pull") == "0 0 1" && (← field "level") == "10")
+    ok
+    check "a draft along a face" (has (← text)
+      ".draftedOn [.face \"base.right\"] (vec 0 0 1) 10 ")
+  -- a part of two bodies: the body of the edge clicked is the one that changes
+  let halves := bracket.replace "#cad wall" "def halves : Res Bodies := feature do
+  return (← base).split (halfSpace (vec 0 1 0) 20)
+
+#cad halves"
+  within (draws := true) (links := true) (tries := true) env halves do
+    modify fun w => { w with st := (w.st.switchTab 0).1 }
+    command .cadLayout
+    rest
+    begin "round" "halves"
+    clickSolid 60 0 5
+    let bodies := (← picks "bodies").map (·.label)
+    check "the body of the edge is filled in" (bodies.size == 1)
+    clickSolid 60 40 5
+    check "an edge of another body is not taken, with the reason"
+      ((← picks "edges").size == 1 && has (← form).note "one body at a time")
+    ok
+    check "the round is of that body" (has (← text) s!"(← halves).on \"{bodies[0]?.getD ""}\"")
+  out.get
+
 run_cmd do
   let bad ← failures (← getEnv)
   unless bad.isEmpty do throwError String.intercalate "\n" bad.toList
 
 run_cmd do
   let bad ← sketchFailures (← getEnv)
+  unless bad.isEmpty do throwError String.intercalate "\n" bad.toList
+
+run_cmd do
+  let bad ← dressFailures (← getEnv)
   unless bad.isEmpty do throwError String.intercalate "\n" bad.toList
 
 /-- The checks of keys, menus and first values. -/

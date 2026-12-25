@@ -23,7 +23,8 @@ tick, `sync` keeps them in step:
 * When the session has the view's version and no request is under way, the view's next request
   (`Cad.Pane.next?`) runs in a task of its own, never on the thread of the GUI; its answer comes
   back as a message (`AppMsg.cadListed`, `cadSceneRead`, `cadPictured`, `cadLinked`, `cadLofted`,
-  `cadFeatured`, `cadStated`, `cadEdits`, `cadSketched`, `cadDragged`, `cadStepped`, `cadFailed`).
+  `cadFeatured`, `cadStated`, `cadPicked`, `cadEdits`, `cadSketched`, `cadDragged`, `cadStepped`,
+  `cadFailed`).
 * A view that waits for nothing asks for everything again when its project changed,
   although its document is the same (`outdated`): a module was built again, or what Lake missed can
   be there.
@@ -182,6 +183,22 @@ def builtOf : Ideil.Core.Cad.Built → Ideil.Core.Cad.Built
   | .sketched st n why => .sketched st n (Ideil.Term.Screen.safeText why)
   | b => b
 
+/-- The checked picks `x` with their sentences visible-safe. A term goes into the document as it is,
+so one with a character that is not shown is no pick. -/
+def picksOf (x : Ideil.Core.Cad.PartPicks) : Ideil.Core.Cad.PartPicks :=
+  let safe := Ideil.Term.Screen.safeText
+  let one (p : Ideil.Core.Cad.PickText) : Ideil.Core.Cad.PickText :=
+    if safe p.text != p.text then { why := "its names hold a character that is not shown" }
+    else { p with why := safe p.why }
+  let group (g : Ideil.Core.Cad.GroupPick) : Ideil.Core.Cad.GroupPick :=
+    if safe g.text != g.text then {} else g
+  let way (h : Ideil.Core.Cad.Heading) : Ideil.Core.Cad.Heading :=
+    { numbers := h.numbers.map safe, level := safe h.level }
+  { edges := x.edges.map fun e =>
+      { e with pick := one e.pick, group := group e.group, heading := way e.heading }
+    faces := x.faces.map fun f =>
+      { f with pick := one f.pick, around := group f.around, heading := way f.heading } }
+
 /-- The checked sketch `d` as the view keeps it, its texts visible-safe. -/
 def sketchOf (d : Ideil.Engine.Protocol.CadSketchData) : Cad.SketchData :=
   { version := d.version, decl := d.decl, freedom := d.freedom, exact := d.exact,
@@ -322,6 +339,11 @@ def answer (live : CadLive) (a : Cad.Ask) (n : Nat) : IO Event := do
     | .error e => fail e
     | .ok (v', b) => if v' != v then fail staleText else
       return .app (.cadStated src sid n v d (builtOf b))
+  | .picks v d =>
+    match ← s.picks d with
+    | .error e => fail e
+    | .ok (v', x) => if v' != v then fail staleText else
+      return .app (.cadPicked src sid n v d (picksOf x))
   | .edit v serial e =>
     match ← s.edits e with
     | .error e =>

@@ -3,6 +3,8 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.UI.FormAnswer
+import Ideil.UI.FormFix
+import Ideil.UI.FormPick
 import Ideil.UI.FormPlace
 import Ideil.UI.RunCadSelect
 import Ideil.UI.RunSketch
@@ -72,49 +74,11 @@ def writtenName (p : Cad.Pane) (decl : Lean.Name) : Except String String := do
   let place := (line?.map fun l => s!"The one of line {l + 1}").getD "This one"
   throw s!"{place} has no name in the document. Give it one with def, and show that."
 
-/-- The first name of a face for a user, or the kind of its surface. -/
-private def faceWord (f : Cad.FacePart) : String := f.names[0]?.getD f.kindText
-
-/-- The part `part` of the scene `sc` of the definition `decl` as a thing of the kind `kind`, or why
-it is none. -/
-def pickedOf (sc : Cad.SceneFacts) (decl : String) (kind : Form.PickKind) (part : Cad.Part) :
-    Except String Form.Picked := do
-  let ref? := sc.refOf part
-  let word := match part with | .face _ => "a face" | .edge _ => "an edge"
-  match kind, part with
-  | .edges, .edge e =>
-    let own := (sc.shape.edgeParts.getD e {}).faces
-    let faces := own.map (sc.shape.faces.getD · {})
-    let all := sc.shape.edgesBetween own
-    let place := ((all.findIdx? (· == e)).getD 0, max 1 all.size)
-    let label := " – ".intercalate (faces.map faceWord).toList
-    let label := if faces.isEmpty then "edge" else
-      if place.2 > 1 then s!"{label} ({place.1 + 1} of {place.2})" else label
-    return { kind, names := faces.map (·.names), place, label, decl, ref? }
-  | .faces, .face i | .plane, .face i =>
-    let f := sc.shape.faces.getD i {}
-    if kind == .plane && f.surface != "plane" then
-      throw s!"This face is not flat: it is a {f.kindText}."
-    let place := match sc.shape.faceRef? #[] i with | some r => r.tagPlace | none => (0, 1)
-    let label := if place.2 > 1 then s!"{faceWord f} ({place.1 + 1} of {place.2})" else faceWord f
-    return { kind, names := #[f.names], place, label, decl, ref? }
-  | .feature, .face i =>
-    -- a face of a feature is named `feature.face`
-    let name := (((sc.shape.faces.getD i {}).names[0]?).map fun t =>
-      ".".intercalate (t.splitOn ".").dropLast).getD ""
-    return Form.named kind (if name.isEmpty then decl else name)
-  | .feature, .edge _ => return Form.named kind decl
-  | .body, _ =>
-    let some b := (sc.shape.bodyOf? part).bind (sc.shape.bodies[·]?)
-      | throw "This part is one solid, so it has no bodies to pick."
-    return { Form.named kind b.name with label := b.name, decl }
-  | _, _ => throw s!"This is {word}. The field takes {kind.word 2} {kind.where_}."
-
 end RunForm
 
 namespace State
 
-open RunForm RunCadSelect
+open RunForm RunCadSelect FormPick
 
 /-! ### Opening, closing and answers -/
 
@@ -133,7 +97,8 @@ private def genOf (s : State) (src : System.FilePath) : Option (Nat × Nat) :=
 def closeForm (s : State) : State :=
   match s.form? with
   | none => s
-  | some f => { s with form? := none }.cadUnselect f.src
+  | some f => ({ s with form? := none }.cadUnselect f.src).modifyCad f.src
+      ({ · with wantPicks := false })
 
 /-- `s` without the change that the form `f` waits for, when it is not made yet. -/
 private def dropWriting (s : State) (f : Form) : State :=
@@ -219,6 +184,14 @@ def formPreview (s : State) (gen : Nat) (p : Form.Preview) : State × Array Cmd 
   match s.form? with
   | none => (s, #[])
   | some f =>
+    -- (a refusal is said in the words of the form, with what answers it)
+    let (p, fix?) := match p with
+      | .refused why =>
+        let fs := ((s.formPane? f.src).bind (·.parts.list?)).getD {}
+        let (words, fix?) := FormFix.about fs f why
+        (Form.Preview.refused words, fix?)
+      | p => (p, none)
+    let f := if gen != f.gen then f else { f with fix? := fix?.map (gen, ·) }
     let (f, act) := f.previewed gen p
     let (s, c) := s.formAct f act
     (s, c.push .redraw)
@@ -272,8 +245,103 @@ def formPicked (s : State) (src : System.FilePath) (p : Form.Picked) : State :=
 /-- The sentence `t` in the form, such as why a click gave nothing. -/
 def formNote (s : State) (t : String) : State := s.modifyForm fun f => { f with note := t }
 
+/-- The scene of the view `p` with its picks, for the form `f`. `none` while they are not there. -/
+private def named? (f : Form) (p : Cad.Pane) : Option Named := do
+  let decl := match f.values.picks "input" with
+    | #[q] => q.label
+    | _ => ((writtenName p (p.pick.getD .anonymous)).toOption).getD ""
+  return { sc := ← p.facts?, picks := ← p.shownPicks?, decl
+           bodies := (f.values.picks "bodies").map (·.label) }
+
+/-- The places of the fields of `f` for edges that are shown. -/
+private def edgeFields (f : Form) : Array Nat :=
+  (Array.range f.spec.fields.size).filter fun i =>
+    f.isShown i && (f.pickField? i).any (·.1 == .edges)
+
+/-- The form `f` with the edges `ps` in the field `i`. An edge has one radius, so what is new in `i`
+goes out of the other fields for edges. -/
+private def withEdges (x : Named) (f : Form) (i : Nat) (ps : Array Form.Picked) : Form := Id.run do
+  let new := (ps.filter fun p => !(f.picksAt i).any (·.same p)).flatMap x.covers
+  let mut g := f
+  for j in edgeFields f do
+    if j == i then continue
+    for q in new do
+      let .edge e := q | continue
+      let at_ := g.picksAt j
+      if let some k := at_.findIdx? fun p => (x.covers p).contains q then
+        g := g.setPicks j (without x at_ k e)
+  return g.setPicks i ps
+
+/-- The form `f` with the body of the part `q` in its field for bodies, or why the part cannot be
+picked together with the others: an operation changes edges or faces of one body. -/
+private def onBody (x : Named) (f : Form) (q : Cad.Part) : Except String Form := do
+  let some i := f.spec.fields.findIdx? (·.id == "bodies") | return f
+  if !f.isShown i then return f
+  let some b := (x.sc.shape.bodyOf? q).bind (x.sc.shape.bodies[·]?) | return f
+  if x.bodies.contains b.name then return f
+  let empty := (Array.range f.spec.fields.size).all fun j =>
+    !(f.pickField? j).any (fun k => k.1 == .edges || k.1 == .faces) || (f.picksAt j).isEmpty
+  if x.bodies.isEmpty || empty then return f.setPicks i #[Form.named .body b.name]
+  throw s!"This belongs to the body {b.name}, and what is picked belongs to \
+    {" and ".intercalate x.bodies.toList}. Change one body at a time."
+
+/-- What the parts `hits` under the pointer, the front one first, give to the field that takes
+clicks. -/
+private def taken (x : Named) (f : Form) (hits : Array Cad.Part) : Form := Id.run do
+  let say (t : String) : Form := { f with note := t }
+  let some i := f.live | return f
+  let some what := f.wants? | return f
+  let faceIn := hits.find? (· matches .face _)
+  let some front := (if what == .edges || what == .heading then hits[0]? else faceIn <|> hits[0]?)
+    | return say "Nothing is there. What was picked stays."
+  match what, front with
+  | .heading, q =>
+    let h := match q with
+      | .edge e => (x.picks.edges.getD e {}).heading
+      | .face k => (x.picks.faces.getD k {}).heading
+    if h.numbers.isEmpty then
+      return say s!"This {if q matches .edge _ then "edge" else "face"} gives no direction in \
+        whole numbers. Click a flat face or a straight edge."
+    let id := (f.spec.fields[i]?.map (·.id)).getD ""
+    let level : Form.Values := if h.level.isEmpty || id != "pull" then #[] else
+      #[("level", .text h.level)]
+    let g := f.withValues (#[(id, .vector h.numbers)] ++ level)
+    let faces? := (Array.range g.spec.fields.size).find? fun j =>
+      g.isShown j && (g.pickField? j).isSome && (g.picksAt j).isEmpty
+    return { g with live := faces?.orElse fun _ => g.live }
+  | _, q =>
+    match onBody x f q with
+    | .error why => return say why
+    | .ok g =>
+      let x := { x with bodies := (g.values.picks "bodies").map (·.label) }
+      match what, q with
+      | .edges, .edge e => match toggled x (f.picksAt i) e with
+        | .ok ps =>
+          let out := withEdges x g i ps
+          let n := lostWith x (f.picksAt i) ps e
+          return if n == 0 then out else
+            { out with note := s!"{n} more went with it: they have no name of their own." }
+        | .error (why, more?) =>
+          -- the pick for all that look the same is offered as a button
+          return { f.setOffers i more?.toArray with note := why }
+      | .edges, .face k => match toggledAround x (f.picksAt i) k with
+        | .ok ps => return withEdges x g i ps
+        | .error why => return say why
+      | _, .face k => match face x what k with
+        | .ok p => return g.pick p
+        | .error why => return say why
+      | _, .edge _ => return say s!"This is an edge. The field takes {what.word 2} {what.where_}."
+
+/-- What a click says while the names of the edges and faces are not known yet. -/
+def readingNames : String := "Reading the names of the edges and faces. What you clicked follows."
+
+/-- True for the kinds of picks that the CAD worker has to name. -/
+private def isNamed (what : Form.PickKind) : Bool :=
+  what matches .edges | .faces | .heading
+
 /-- A click at the place `a` of the picture for a field that takes the kind `what`: an edge must be
-in front, and a field for faces takes the face beside an edge that is under the pointer too. -/
+in front, and a field for faces takes the face beside an edge that is under the pointer too. A click
+on a face gives all its edges to a field for edges. -/
 private def formClick (s : State) (a : Cad.At) (what : Form.PickKind) : State :=
   let p := s.cur.cad
   -- a base plane is taken where no face is in front
@@ -289,11 +357,16 @@ private def formClick (s : State) (a : Cad.At) (what : Form.PickKind) : State :=
     if p.outOfDate then
       s.formNote "The picture is out of date. Pick again when the new one is there." else
     let hits := (s.cadHits a).map (·.part)
-    let part? := match what with
-      | .edges => hits[0]?
-      | _ => (hits.find? (· matches .face _)).orElse fun _ => hits[0]?
-    match part? with
-    | none => s.formNote "Nothing is there. What was picked stays."
+    if hits.isEmpty then s.formNote "Nothing is there. What was picked stays." else
+    if isNamed what then
+      match s.form?.bind (named? · p), p.failure? (.picks sc.version (p.pick.getD .anonymous)) with
+      | some x, _ => s.modifyForm (taken x · hits)
+      | none, some why => s.formNote (RunCad.shownWords why)
+      | none, none => s.modifyForm fun f =>
+          { f with held := f.held.push (sc.id, hits), note := readingNames }
+    else
+    match (hits.find? (· matches .face _)).orElse fun _ => hits[0]? with
+    | none => s
     | some part =>
       match (writtenName p (p.pick.getD .anonymous)).bind (pickedOf sc · what part) with
       | .ok q => s.formPicked a.src q
@@ -404,6 +477,11 @@ private def formPress (s : State) (F : PxForm.Frame) (t : PxForm.Target) (x : Na
   | .clear i => set ((f.focusOn (.at i)).drop i)
   | .offer i k =>
     match f.kindAt? i with
+    | some (.pick .edges _ _ offers) =>
+      match offers[k]?, (s.formPane? f.src).bind (named? f) with
+      | some p, some x =>
+        set (withEdges x { f with live := some i } i (withOffer x (f.picksAt i) p))
+      | _, _ => set f
     | some (.pick _ _ _ offers) =>
       -- (one that is there already stays, and the clicks in the picture go to this field)
       match offers[k]? with
@@ -416,6 +494,9 @@ private def formPress (s : State) (F : PxForm.Frame) (t : PxForm.Target) (x : Na
   | .close | .cancel => let (f, act) := f.press .cancel; s.formAct f act
   | .apply => let (f, act) := f.press .apply; s.formAct f act
   | .ok => let (f, act) := f.press .ok; s.formAct f act
+  | .fix => match f.fixNow? with
+    | some x => set (f.withValues x.values)
+    | none => set f
   | .sheet => set f
 
 /-- The event `m` while the left button is held in the text field at `spot`: the selection goes to
@@ -478,6 +559,7 @@ def formMouse (s : State) (m : Mouse) : State × Option (State × Array Cmd) :=
   match F.hits.at? x y with
   | some t =>
     let s := s.modifyCad f.src fun p => { p with sel := { p.sel with pointed := none } }
+    let s := s.modifyForm ({ · with over? := F.sheet.chipAt? F.form F.place x y })
     match m.kind with
     | .press =>
       if m.button == .left then (s, some (s.formPress F t x m)) else (s, some (s, #[]))
@@ -495,6 +577,7 @@ def formMouse (s : State) (m : Mouse) : State × Option (State × Array Cmd) :=
       | _, _ => (s, some (s, #[]))
     | _ => (s, some (s, #[]))
   | none =>
+    let s := if f.over?.isNone then s else s.modifyForm ({ · with over? := none })
     if m.kind != .press then (s, none) else
     let s := s.modifyForm ({ · with list? := none })
     if m.button == .left then
@@ -525,9 +608,13 @@ private def formWritten (s : State) : State := Id.run do
 
 /-- The things picked in the form, marked in the picture. -/
 private def formMarks (s : State) (f : Form) : State :=
-  let refs := f.entries.flatMap fun
-    | .picks ps => ps.filterMap (·.ref?)
+  let all := f.entries.flatMap fun
+    | .picks ps => ps
     | _ => #[]
+  let shown := match f.over?.bind fun (i, k) => (f.picksAt i)[k]? with
+    | some p => #[p]
+    | none => all
+  let refs := shown.flatMap fun p => p.ref?.toArray ++ p.more
   s.modifyCad f.src fun p =>
     match p.facts? with
     | none => p
@@ -536,9 +623,10 @@ private def formMarks (s : State) (f : Form) : State :=
         | .one q => some (r, q)
         | _ => none
       -- (a body is marked by all its faces)
-      let bodies := f.entries.flatMap fun
-        | .picks ps => ps.filterMap fun q => if q.kind == .body then some q.label else none
-        | _ => #[]
+      -- (but for the body of the edges and faces picked, which would hide them)
+      let parts := all.any fun q => q.kind == .edges || q.kind == .faces
+      let bodies := shown.filterMap fun q =>
+        if q.kind == .body && (!parts || f.over?.isSome) then some q.label else none
       let ofBodies := if bodies.isEmpty then #[] else
         (Array.range sc.shape.faces.size).filterMap fun i =>
           let b? := (sc.shape.bodyOf? (.face i)).bind (sc.shape.bodies[·]?)
@@ -597,11 +685,126 @@ private def axisPeek (s : State) : State :=
     if k.over || now.map (·.label) == k.was then s else
     { s.cadShowPart k.src k.back with axisPeek? := some { k with over := true } }
 
+/-! ### The edges and faces of the feature that changes -/
+
+/-- The feature whose edges or faces the form `f` picks, when the picture shows another shape: the
+picks are names of that feature's own faces. -/
+private def inputWanted? (s : State) (f : Form) : Option Lean.Name := do
+  if !s.formShown || !#["round", "chamfer", "shell", "draft"].contains f.spec.op then none
+  let p ← s.formPane? f.src
+  let fs ← p.parts.list?
+  let #[q] := f.values.picks "input" | none
+  let x ← fs.features.find? fun x => x.name == q.label || x.decl.toString == q.label
+  return x.decl
+
+/-- True when the view `p` shows the feature `decl`, called `name`: as the part up to it, or as the
+solid of its command. -/
+private def showsFeature (p : Cad.Pane) (decl : Lean.Name) (name : String) : Bool :=
+  match p.parts.upTo? with
+  | some d => d == decl
+  | none => match p.pick with
+    | some d => d == decl || (writtenName p d).toOption == some name
+    | none => false
+
+/-- `s` with the feature in the picture whose edges or faces the form picks, and with what was there
+before when the form is gone or asks for none. -/
+private def inputPeek (s : State) : State :=
+  let want? : Option (System.FilePath × Lean.Name × String) := do
+    let f ← s.form?
+    let q ← (f.values.picks "input")[0]?
+    return (f.src, ← s.inputWanted? f, q.label)
+  match s.inputPeek?, want? with
+  | none, none => s
+  | none, some (src, decl, name) =>
+    match s.formPane? src with
+    | none => s
+    | some p =>
+      if showsFeature p decl name || p.solids.isEmpty then s else
+      { s.cadShowPart src (some decl) with
+        inputPeek? := some { src, back := p.parts.upTo?, shown := decl } }
+  | some k, none =>
+    -- (the picture that the user chose meanwhile stays)
+    let mine := (s.formPane? k.src).any fun p => p.parts.upTo? == some k.shown
+    let s := { s with inputPeek? := none }
+    if mine then s.cadShowPart k.src k.back else s
+  | some k, some (src, decl, _) =>
+    if k.src != src || k.shown == decl then s else
+    { s.cadShowPart src (some decl) with inputPeek? := some { k with shown := decl } }
+
+/-- The form `f` with its edges and faces told in the scene of `x`: those of the document and those
+that were selected before the form opened have their parts there, and the clicks that waited are
+taken. -/
+private def nameInto (x : Named) (f : Form) : Form := Id.run do
+  let mut f := f
+  let mut lost : Option String := none
+  for i in [0:f.spec.fields.size] do
+    let some (kind, _, most) := f.pickField? i | continue
+    if kind != .edges && kind != .faces then continue
+    let mut ps := #[]
+    for p in f.picksAt i do
+      if !p.text.isEmpty then
+        ps := ps.push (resolved x p)
+        continue
+      -- picked by its place in the scene: it gets its pick now, or it is given up with the reason
+      match x.covers p with
+      | #[.edge e] => match edge x e with
+        | .ok q => if !ps.any fun q' => (x.covers q').contains (.edge e) then ps := ps.push q
+        | .error (why, _) => lost := some why
+      | #[.face k] => match face x .faces k with
+        | .ok q => ps := ps.push q
+        | .error why => lost := some why
+      | _ => if p.ref?.isNone then ps := ps.push p
+    if most.any (ps.size > ·) then ps := ps.extract 0 (most.getD 0)
+    let texts (l : Array Form.Picked) : Array String := l.map (·.text)
+    if texts ps != texts (f.picksAt i) then f := f.setPicks i ps
+    else f := { f with entries := f.entries.setIfInBounds i (.picks ps) }
+  if let some why := lost then f := { f with note := why }
+  let held := f.held
+  f := { f with held := #[], note := if f.note == readingNames then "" else f.note }
+  for (id, hits) in held do
+    if id == x.sc.id then
+      f := taken { x with bodies := (f.values.picks "bodies").map (·.label) } f hits
+  return f
+
+/-- The form `f` with what follows from its picks: the edges that its buttons offer, and the first
+faces of a chamfer with two sizes while the user has picked none. -/
+private def suggested (x : Named) (f : Form) : Form := Id.run do
+  let mut f := f
+  for i in edgeFields f do
+    f := f.setOffers i (between? x (f.picksAt i)).toArray
+  if f.spec.op != "chamfer" || f.values.choice "how" == "even" then return f
+  let some i := f.spec.fields.findIdx? (·.id == "first") | return f
+  let edges := f.values.picks "edges"
+  if edges.isEmpty then return f
+  let now := f.picksAt i
+  let own := (now.map (·.text)) == f.firstFaces
+  if !now.isEmpty && !own then return f
+  let new := firstFaces x edges
+  if new.map (·.text) == now.map (·.text) then return f
+  let live := f.live
+  return { f.setPicks i new with live, firstFaces := new.map (·.text) }
+
+/-- `s` with the edges and faces of its form named and told in the picture. The view asks for the
+names while a form takes edges or faces. -/
+private def formPicks (s : State) : State := Id.run do
+  let some f := s.form? | return s
+  -- (a direction alone asks for them when a click can give it now)
+  let takes := f.live.any f.takesHeading || (Array.range f.spec.fields.size).any fun i =>
+    (f.pickField? i).any fun k => k.1 == .edges || k.1 == .faces
+  if !takes then return s
+  let some p := s.formPane? f.src | return s
+  let s := if p.wantPicks then s else s.modifyCad f.src ({ · with wantPicks := true })
+  let some x := named? f p | return s
+  let key := (f.gen, x.sc.id)
+  if f.named? == some key && f.held.isEmpty then return s
+  let g := suggested x (nameInto x f)
+  return { s with form? := some { g with named? := some (g.gen, x.sc.id), marked := none } }
+
 /-- `s` after an event, `old` being the state before it: the things picked are marked in the
 picture, the place with the keys is in view, and the form gives up the keys when the event went to
 another pane or tab. A form whose document and view are both closed is cancelled. -/
 def formFollow (s old : State) : State × Array Cmd := Id.run do
-  let s := s.axisPeek
+  let s := s.axisPeek.inputPeek.formPicks
   let some f := s.form? | return (if old.form?.isSome then s.formBlock else s, #[])
   if !s.allDocs.any (fun d => d.kind == .cad f.src || (d.kind == .text && d.doc.path == f.src)) then
     return { s with form? := none }.formBlock.formCancel f
@@ -616,8 +819,9 @@ def formFollow (s old : State) : State × Array Cmd := Id.run do
   if f.renew && s.genOf f.src != f.srcGen then
     f := { f with srcGen := s.genOf f.src, renew := false }
     s := { s with form? := some f }
-  if f.marked != some f.gen then
-    f := { f with marked := some f.gen }
+  let scene := ((s.formPane? f.src).bind (·.shownScene?.map (·.id))).getD 0
+  if f.marked != some (f.gen, f.over?, scene) then
+    f := { f with marked := some (f.gen, f.over?, scene) }
     s := { s with form? := some f }.formMarks f
   s := s.formBlock
   if f.reveal then

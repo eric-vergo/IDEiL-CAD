@@ -1,0 +1,106 @@
+# A bracket rounded and chamfered by clicks and typed values alone in the hidden app (tests/gui/app-flows.sh flow
+# cad-dressed), the engine on: edges clicked one after the other, a face for all its edges, a radius that is too large and
+# the button with the one that fits, the round edited by a double click with its edges marked again, a size of the first
+# block changed under it, the block renamed. `@cad:x,y,z` is a point of the solid.
+resize 1440 900 pt
+wait 800
+expect tab = Bracket.lean
+menu View CAD Layout
+expect 120000 cadrows ~ *wall
+expect 120000 cad ~ stale=false
+wait 1500
+shot cad_dressed_start.png
+mouse click @ribbon.cadRound
+expect 60000 targets ~ form.ok
+wait 2500
+# an upright corner of the plate, then the second one
+mouse click @cad:60,0,5
+wait 1500
+shot cad_dressed_one.png
+mouse click @cad:60,40,5
+expect 60000 targets ~ form.drop:edges.1
+move @form.drop:edges.0 by -60 0
+wait 600
+shot cad_dressed_line.png
+mouse click @form.field:r
+key C-a
+type 90
+expect 60000 targets ~ form.fix
+wait 300
+shot cad_dressed_too_large.png
+mouse click @form.fix
+wait 4000
+expect targets !~ form.fix
+shot cad_dressed_fits.png
+mouse click @form.field:r
+key C-a
+type 6
+wait 3000
+shot cad_dressed_round.png
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 60000 cadrows ~ *round1
+expect 60000 cad ~ stale=false
+wait 2500
+shot cad_dressed_rounded.png
+# a chamfer on the edges of the upright's top, by one click on that face
+mouse click @ribbon.cadChamfer
+expect 60000 targets ~ form.ok
+wait 2500
+mouse click @cad:5,20,50
+expect 60000 targets ~ form.drop:edges.0
+wait 3000
+shot cad_dressed_chamfer.png
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 60000 cadrows ~ *chamfer1
+expect 60000 cad ~ stale=false
+wait 2500
+shot cad_dressed_chamfered.png
+# the round again, by a double click on its row
+mouse click @row:round1 2
+expect 60000 targets ~ form.drop:edges.1
+wait 2500
+shot cad_dressed_again.png
+mouse click @form.cancel
+expect 60000 targets !~ form.ok
+# the plate gets longer
+mouse click @row:base 2
+expect 60000 targets ~ form.ok
+wait 500
+mouse click @form.field:hi.0
+key C-a
+type 80
+wait 3000
+shot cad_dressed_base.png
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 60000 cad ~ stale=false
+wait 4000
+shot cad_dressed_longer.png
+# the round is still on its two edges, which are at the new place
+mouse click @row:round1 2
+expect 60000 targets ~ form.drop:edges.1
+wait 2500
+shot cad_dressed_still.png
+mouse click @form.cancel
+expect 60000 targets !~ form.ok
+# a new name of the plate goes into the picks of the round
+mouse click @row:base
+wait 600
+key F2
+expect overlay ~ New name
+key C-a
+type foot
+key Enter
+expect 60000 cadrows ~ *foot
+expect 60000 cad ~ stale=false
+wait 3000
+shot cad_dressed_renamed.png
+mouse click @row:round1 2
+expect 60000 targets ~ form.drop:edges.1
+wait 2500
+shot cad_dressed_renamed_round.png
+mouse click @form.cancel
+expect 60000 targets !~ form.ok
+quit

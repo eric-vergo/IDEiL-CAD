@@ -406,6 +406,57 @@ says where.
 that the operation changes, in the picture or in the list. If you pick none, a split and a cut change
 all bodies, also those that come later when you change a size.
 
+# Edges and Faces by a Click
+%%%
+tag := "cad-edges"
+%%%
+
+A round and a chamfer change edges. A shell and a draft change faces. Open the form, then click in
+the picture. The text gets the names of what you clicked, so that the operation stays on its edge
+when a size changes.
+
+*Clicks.* A click on an edge adds it to the list, and a second click on it removes it. {kbd}[Shift]
+is not necessary. In a field for edges, a click on a face takes all its edges. A click on one of
+them then leaves the others. Edges that continue smoothly from the one that you clicked come with
+it, and the list says how many. Below the list, a button takes all edges between the two features
+that made the last edge.
+
+*The list.* Each line says between which faces the edge is: {lit}`top and right of base`. Put the
+pointer on a line: the picture then marks only that edge. The × of the line removes it, and
+{menu}[Clear] removes all.
+
+*An edge that cannot be picked.* Some edges have no name of their own. An example is a hole through
+a ball: its two rims are between the same two faces. The form does not take one such edge, and it
+says why. A button then takes all the edges that have the same names.
+
+*Input.* While the form is open, the picture shows the feature that the operation starts from. When
+the form closes, you see the part again.
+
+*Round* has one radius for all edges, or up to four radii, each with its own list. An edge has one
+radius: when you click it for another list, it leaves the first.
+
+*Chamfer* cuts at the same distance on the two faces, at two distances, or at a distance and an
+angle. The first distance is measured on the {menu}[First faces]. The form selects them, and you
+can click others.
+
+*Shell* makes a hollow with a wall. Click the faces that are open. You can leave the list empty:
+the hollow is then closed. The wall is on the inside of the present surface, or on the outside.
+
+*Draft* tilts faces so that a part comes out of a mold. Click the field {menu}[Direction of pull],
+and then a flat face or a straight edge, or type three numbers. The part keeps its size at the
+{menu}[Level]. A click on a flat face for the direction also gives its level.
+
+*A size that is too large.* The preview tries your number while you type. If a radius does not fit,
+the form says which one does, and the button {menu}[Use] puts it in.
+
+*Order.* A shell or a draft cannot be made when a face that you picked continues smoothly into a
+round. The form then names the row of the round. The button {menu}[Put it before] places the new
+feature above that row.
+
+If a size or an earlier feature changes and an edge is not found, the row of the round says so.
+Edit the feature: a line of its list says {menu}[not found in this part]. Remove that line, and
+click the edge again.
+
 # Rings
 %%%
 tag := "cad-rings"

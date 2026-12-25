@@ -2,7 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
-import Ideil.Core.CadOps
+import Ideil.Core.CadPickTerm
 import Ideil.UI.Form.Basic
 import Ideil.UI.SketchPlane
 
@@ -24,14 +24,29 @@ open Ideil.Core (Cad.Op)
 
 namespace Form
 
-/-- A list of selectors in the text of a feature for the edges or faces `ps`:
-`[.edge "base.top" "base.left"]`. An edge is named by a name of each of its faces, a face by one of
-its own. -/
+/-- The picks `ps` of edges or of faces as the source writes them: each with the text that the CAD
+worker gave for it. A pick without one is told by the names of its faces alone. -/
 def selectorText (ps : Array Picked) : String :=
   let one (p : Picked) : String :=
+    if !p.text.isEmpty then p.text else
     let word := if p.kind == .edges then ".edge" else ".face"
     " ".intercalate (word :: (p.names.map fun ns => (ns[0]?.getD "").quote).toList)
   s!"[{", ".intercalate (ps.map one).toList}]"
+
+/-- The pick `t` of the source, with its text, as a thing picked. What it means in the picture is
+told later (`State.formPicks`). -/
+def ofTerm (text : String) (t : Core.Cad.PickTerm) : Picked :=
+  let (kind, names, grouped) : PickKind × Array (Array String) × Bool := match t with
+    | .edge a b nth count _ => (.edges, #[#[a], #[b]], nth == 0 && count > 1)
+    | .around a _ => (.edges, #[#[a]], true)
+    | .face a also _ => (.faces, #[#[a] ++ also], false)
+  { kind, names, label := t.words, text, grouped }
+
+/-- The list `t` of picks of the source as things picked of the kind `kind`; `none` when a member is
+written in another way. -/
+def picksOfText? (kind : PickKind) (t : String) : Option (Array Picked) := do
+  let ps := (← Core.Cad.pickTermsOf? t).map fun (text, p) => ofTerm text p
+  if ps.all (·.kind == kind) then some ps else none
 
 /-- The plane picked, as the sketch language writes it: `.xz`, or `.face slab (.face "slab.top")`; or
 why the source cannot tell it. -/
@@ -77,6 +92,8 @@ def pickedOfText? (d : Core.Cad.Field) (sketch t : String) : Option Value :=
         if q.quote != line.quote.quote || sketch.isEmpty then none else
         one { named .axis s!"{sketch}.{line}" with names := #[#[sketch, line]], decl := sketch }
       | _ => none
+  | .edges => (picksOfText? .edges t).map .picks
+  | .faces => (picksOfText? .faces t).map .picks
   | .face => match Core.Cad.piecesOf t with
     | some [".face", q] =>
       let name := ((q.drop 1).dropEnd 1).toString
@@ -99,6 +116,7 @@ def opValue : Value → Core.Cad.Value
     | some .plane => .text (if ps.all (·.decl.isEmpty) then
         ((ps[0]?.map fun p => s!".{p.label.toLower}")).getD "" else selectorText ps)
     | some .sketch => .text ((ps[0]?.map (·.label)).getD "")
+    | some .heading => .text ""
     | some .axis => .text (((ps[0]?).map axisText).getD "")
 
 /-- The values `vs` as values of the table. -/
@@ -134,7 +152,8 @@ private def kindOf (d : Core.Cad.Field) : FieldKind × Value :=
     (.pick k least (if many then none else some 1) os, .picks #[])
   match d.kind with
   | .number => (.number, .text "")
-  | .point | .vector => (.vector, .vector #["0", "0", "0"])
+  | .point => (.vector, .vector #["0", "0", "0"])
+  | .vector => (.vector (clicks := true), .vector #["0", "0", "0"])
   | .choice os =>
     (.choice (os.map fun o => (o.id, o.title)), .choice ((os[0]?.map (·.id)).getD ""))
   | .check => (.check, .flag false)

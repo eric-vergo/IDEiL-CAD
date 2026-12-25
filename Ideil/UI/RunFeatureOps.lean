@@ -117,9 +117,8 @@ def formValues (o : Op) (vs : Array (String × Cad.Value)) : Form.Values :=
       | .body _ => some (id, .picks (ns.map (Form.named .body)))
       | _ => some (id, Form.ofOpValue v)
     | some d, .text t => match d.kind with
-      | .sketch | .axis | .line | .face | .plane =>
+      | .sketch | .axis | .line | .face | .plane | .edges | .faces =>
         (Form.pickedOfText? d sketch t).map ((id, ·))
-      | .edges | .faces => none
       | _ => some (id, Form.ofOpValue v)
     | _, _ => some (id, Form.ofOpValue v)
 

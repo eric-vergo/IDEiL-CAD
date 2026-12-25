@@ -89,11 +89,27 @@ private def shownPlace (p : Cad.Pane) : Nat × Nat :=
   let ss := p.solids.filter (!·.sketch)
   ((ss.findIdx? (some ·.decl == p.pick)).getD ss.size, ss.size)
 
+/-- The feature that the open form makes or changes, while the picture shows the feature that it
+starts from (`State.inputPeek?`): the preview is then of that one feature, and not of the whole
+part. -/
+private def peekedFeature? (s : State) : Option Lean.Name := do
+  let k ← s.inputPeek?
+  let f ← s.form?.filter (·.src == k.src)
+  match f.target? with
+  | some t =>
+    let fs ← (← s.paneOf? k.src).parts.list?
+    return (← fs.features.find? (·.decl.toString == t)).decl
+  | none =>
+    let name := f.values.text FormEdit.nameId
+    if name.isEmpty then none else match k.shown with
+      | .str space _ => some (.str space name)
+      | _ => none
+
 /-- The next request to the worker of the trial. -/
 def trialAsk? (s : State) : Option Cad.Ask := do
   let t ← s.trial?
   let (i, n) := shownPlace ((s.paneOf? t.src).getD {})
-  t.next? (t.solid? i n)
+  t.next? (s.peekedFeature? <|> t.solid? i n)
 
 /-- The values are tried now: the document's worker is asked for the edits. -/
 private def trialStart (s : State) (f : Form) (p : Cad.Pane) : State × Array Cmd :=
