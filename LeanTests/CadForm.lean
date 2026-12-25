@@ -409,7 +409,7 @@ private def table (check : Check) (s0 : State) : IO Unit := do
     -- fill what the defaults leave open: the things picked
     let f := s.form?.getD default
     let vs := (f.values.zip f.spec.fields).mapIdx fun i ((id, v), d) => match d.kind, v with
-      | .pick what .., .picks #[] => (id, Form.Value.picks #[RunForm.named what s!"part{i}"])
+      | .pick what .., .picks #[] => (id, Form.Value.picks #[Form.named what s!"part{i}"])
       | _, _ => (id, v)
     let made := o.make (Form.opValues vs)
     let bad := match f.spec.fields.findIdx? (·.id == "r") with
