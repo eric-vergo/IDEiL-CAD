@@ -197,7 +197,7 @@ theorem tame_extrudeCutter {s : Sketch} {plane : FaceFrame} :
   obtain ⟨⟨sol, remarks⟩, -, h⟩ := of_bind (of_mapError h)
   obtain ⟨_, -, h⟩ := of_bind h
   obtain ⟨l, -, h⟩ := of_bind (of_mapError h)
-  exact (tested_cutter (fun _ _ => Cutter.tested_extruded _ _ _ _ _ _) h).tame
+  exact Cutter.tame_of_tested (tested_cutter (fun _ _ => Cutter.tested_extruded _ _ _ _ _ _) h)
 
 /-- What a sketch cuts when it is turned about an axis meets the condition of the theorems about
 splits. -/
@@ -209,7 +209,8 @@ theorem tame_revolveCutter {s : Sketch} {axis : Axis} {plane : FaceFrame} :
   obtain ⟨b, hb, h⟩ := of_bind h
   obtain ⟨l, hl, hb⟩ := of_bind (of_mapError hb)
   have round := round_of_beside (Solution.round_of_chains hl) hb
-  exact (tested_cutter (fun o ho => Cutter.tested_revolved (round o ho) _ _ _) (of_mapError h)).tame
+  exact Cutter.tame_of_tested
+    (tested_cutter (fun o ho => Cutter.tested_revolved (round o ho) _ _ _) (of_mapError h))
 
 end Sketch
 

@@ -23,26 +23,28 @@ open LeanKernel LeanKernel.Solid Sketch.Build
 
 /-! ### A chain with an arc, about three axes -/
 
-/-- The chain: out from the axis at the height 5, round a bend of radius 4, and down. -/
+/-- The chain: flat from the axis at the height 12, round an arc of radius 13 about the origin, and
+flat again at the height 5. The segment from the origin to the end of the arc is construction: it is
+no edge of the chain. -/
 def chain : Sketch := sketch do
   let a ← point "A"
   let b ← point "B"
   let c ← point "C"
   let d ← point "D"
   let o ← point "O"
-  let _ ← segment "flat" a b
-  let _ ← arc "bend" o b c false
-  let _ ← segment "rim" c d
-  let level ← segment "OC" o c
-  construction level
-  fix a 0 5
-  fix b 6 5
-  fix o 6 1
-  horizontal level
+  let _ ← segment "cap" a b
+  let _ ← arc "ball" o b c false
+  let flat ← segment "flat" c d
+  let arm ← segment "OC" o c
+  construction arm
+  fix o 0 0
+  fix a 0 12
+  fix b 5 12
+  fix d 20 5
+  horizontal flat
   east c o
-  fix d 10 (-20)
 
-/-- A cube about the origin. -/
+/-- A cube of side 30 about the origin. -/
 def cube : Res Solid := feature do return block (vec (-15) (-15) (-15)) (vec 15 15 15)
 
 /-- The cube cut about the z axis. -/
