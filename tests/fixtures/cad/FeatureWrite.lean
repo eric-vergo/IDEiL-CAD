@@ -398,6 +398,17 @@ def pin : Res Solid := .ok (ball (vec 0 0 0) 1) -- behind it
   refuses env "the last one up" t (.move "whole" "pin" false)
     "whole uses pin (line 8), lid (line 10)"
   refuses env "a place that is no definition" t (.move "pin" "other" true) "not a definition"
+  -- the first feature of the file, whose value holds its name; also in a file without another
+  -- command before it
+  if env.contains `LeanKernel.feature then
+    let ball := "def one : LeanKernel.Res LeanKernel.Solid := LeanKernel.feature do \
+      return LeanKernel.Solid.ball (LeanKernel.vec 0 0 0) 5\n"
+    let block := "def two : LeanKernel.Res LeanKernel.Solid := LeanKernel.feature do \
+      return LeanKernel.Solid.block (LeanKernel.vec 0 0 0) (LeanKernel.vec 1 1 8)\n"
+    for head in ["", "open LeanKernel Solid\n\n"] do
+      let (a, b) := (head ++ ball ++ "\n" ++ block, head ++ block ++ "\n" ++ ball)
+      gives env "the first feature goes down" a (.move "one" "two" true) b "one"
+      gives env "a feature goes to the top" a (.move "two" "one" false) b "two"
   let tight := put t "#cad whole" "def more := 1 #cad whole"
   refuses env "a definition that begins behind another on its line"
     (put t (lid ++ "/-- With")

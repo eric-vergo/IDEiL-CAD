@@ -1452,11 +1452,13 @@ LEAN
         'def plate : Res Solid := feature do return block (vec 0 0 0) (vec 60 40 6)' '' \
         'def drill : Res Solid := feature do return cylinder (vec 8 8 (-1)) (vec 8 8 7) 3' '' \
         'def holes : Res Solid := feature do' '  (← plate).cutAlong (← drill) (vec 1 0 0) 14 3 (distance2 := 12) (count2 := 2)' '' \
-        'def eased : Res Solid := feature do' '  (← holes).filletedOn [.edge "holes.2.wall" "plate.top"] 1' '' \
-        '#cad eased' > "$w/Grid.lean"
+        'def softened : Res Solid := feature do' '  (← holes).filletedOn [.edge "holes.2.wall" "plate.top"] 1' '' \
+        '#cad softened' > "$w/Grid.lean"
       GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-900} run cad_copies "$w/flange" "$e" "$w/flange" || ok=0
       GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_mirror "$w/bracket" "$e" "$w/Bracket.lean" || ok=0
       GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_grid "$w/grid" "$e" "$w/Grid.lean" || ok=0
+      sed 's/^#cad softened$/#cad nothing/' "$w/Grid.lean" > "$w/Error.lean"; mkdir -p "$w/error"; echo "$w/error" >> "$w/trust"
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_grid_error "$w/error" "$e" "$w/Error.lean" || ok=0
       [ $ok = 1 ] && rm -rf "$w" ;;
     cad-loft-form)  # a loft through two sketches by the form, the engine on
       w="$(mktemp -d /tmp/ideil-app-cad-loft-form.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
