@@ -79,6 +79,12 @@ structure Make where
   method : Bool
   /-- The arguments of the call. -/
   args : Array MakeArg
+  /-- The sketch that the function is applied to, or empty. -/
+  on : String := ""
+  /-- The function in the place of `decl` for an earlier feature of several bodies, or empty. -/
+  several : String := ""
+  /-- The bodies of the earlier feature that change; none for a feature of one body. -/
+  bodies : Array String := #[]
   deriving FromJson, ToJson, Inhabited
 
 /-- Which features take a new feature as their input in place of the one that it changes. -/
@@ -406,24 +412,44 @@ inductive Gives where
   | bodies
   /-- `Res Bodies`. -/
   | bodiesResult
+  /-- `Res Loft.Built`: a recipe in floating point. -/
+  | built
   deriving BEq, Inhabited
 
 /-- True for the type of a result, which a `do` block reads with an arrow. -/
 def Gives.lifted : Gives → Bool
-  | .result | .bodiesResult => true
+  | .result | .bodiesResult | .built => true
   | .solid | .bodies => false
 
-/-- What the constant `n` gives, when it is a feature. -/
-def gives? (env : Environment) (n : Name) : Option Gives := do
-  let t := (← env.find? n).type.consumeMData
-  let one (e : Expr) : Option Bool :=
-    if e.isConstOf ``LeanKernel.Solid then some false
-    else if e.isConstOf `LeanKernel.Bodies then some true else none
-  if let some b := one t then return if b then .bodies else .solid
+/-- True for a part of several bodies. -/
+def Gives.several (g : Gives) : Bool := g == .bodies || g == .bodiesResult
+
+/-- The type of a result in the text of a definition. -/
+def Gives.typeText : Gives → String
+  | .bodies | .bodiesResult => "Res Bodies"
+  | .built => "Res Loft.Built"
+  | .solid | .result => "Res Solid"
+
+/-- What a value of the type `t` gives, when that is a part. -/
+def givesOf? (t : Expr) : Option Gives := do
+  let t := t.consumeMData
+  if t.isConstOf ``LeanKernel.Solid then return .solid
+  if t.isConstOf `LeanKernel.Bodies then return .bodies
   let inner ← if t.isAppOfArity ``LeanKernel.Res 1 then some t.appArg! else
     if t.isAppOfArity ``Except 2 && (t.getArg! 0).isConstOf ``LeanKernel.Refusal then
       some t.appArg! else none
-  return if ← one inner.consumeMData then .bodiesResult else .result
+  let inner := inner.consumeMData
+  if inner.isConstOf ``LeanKernel.Solid then return .result
+  if inner.isConstOf `LeanKernel.Bodies then return .bodiesResult
+  if inner.isConstOf ``LeanKernel.Loft.Built then return .built
+  none
+
+/-- What the constant `n` gives, when it is a feature. -/
+def gives? (env : Environment) (n : Name) : Option Gives := do givesOf? (← env.find? n).type
+
+/-- What a call of the function `decl` gives. -/
+def callGives? (env : Environment) (decl : Name) : Option Gives := do
+  givesOf? (← env.find? decl).type.getForallBody
 
 /-- An earlier feature where an operation takes it. -/
 structure Operand where
@@ -470,6 +496,9 @@ structure Body where
   call? : Option Syntax := none
   /-- True when the call is applied to the earlier feature. -/
   method : Bool := false
+  /-- For a call on bodies of the earlier feature, `(← input).on "top.inside" fun s => s.f a b`:
+  all of it, and the names of the bodies. -/
+  on? : Option (Syntax × Array String) := none
   deriving Inhabited
 
 /-- The one step of a `do` block. -/
@@ -494,6 +523,49 @@ def applied? (s : Syntax) : Option (Syntax × Array Syntax) :=
 /-- The signs with the kinds of their syntax. -/
 def signs : List (Name × String) := [(`«term_∪_», "∪"), (`«term_\_», "\\"), (`«term_∩_», "∩")]
 
+/-- The names of bodies in the term `s`: a text, or a list of texts. -/
+def bodyNames? (s : Syntax) : Option (Array String) :=
+  let s := unparen s
+  if let some t := s.isStrLit? then some #[t] else
+    if s.isOfKind `«term[_]» then s[1].getSepArgs.mapM (·.isStrLit?) else none
+
+/-- For `(← input).on "top.inside" fun s => t`, or `onEach` with a list of names: the name `s`, the
+term `t` and the names of the bodies. -/
+def onBodies? (s : Syntax) : Option (Name × Syntax × Array String) := do
+  let args := s[1].getArgs
+  guard ([`on, `onEach].contains s[0][2].getId && args.size == 2)
+  let fn := unparen args[1]!
+  guard (fn.isOfKind ``Term.fun && fn[1].isOfKind ``Term.basicFun)
+  let #[x] := fn[1][0].getArgs | none
+  guard x.isIdent
+  return (x.getId, unparen fn[1][3], ← bodyNames? args[0]!)
+
+/-- The input of a feature that is switched off, from the text in front of `<|`: `base`,
+`(.ok base)`, or with `whole` where one solid stands for a part of several bodies. -/
+partial def offInput? (f : File) (c : Cmd) (s : Syntax) : Option Operand := do
+  let e := unparen s
+  if e.isOfKind ``Term.app && e[1].getNumArgs == 1 then
+    let x := unparen e[1][0]
+    if x.isIdent then
+      if let some decl := meaningOf c x then
+        if gives? f.env decl == some .solid then
+          return { decl, ident := x, whole := x, lifted := false }
+    return ← offInput? f c x
+  if e.isIdent then
+    if let some decl := meaningOf c e then
+      if (gives? f.env decl).any (·.lifted) then
+        return { decl, ident := e, whole := s, lifted := false }
+    -- (`base.whole` is one name in the text)
+    let (a, b) ← rangeOf? e
+    let tail := ".whole".utf8ByteSize
+    guard (b > a + tail && slice f.src (b - tail) b == ".whole")
+    let name := slice f.src a (b - tail)
+    let base := Syntax.ident (.synthetic ⟨a⟩ ⟨b - tail⟩ true) name.toRawSubstring name.toName []
+    let decl ← meaningOf c base
+    guard ((gives? f.env decl).any (·.lifted))
+    return { decl, ident := base, whole := base, lifted := false }
+  none
+
 /-- The value `value` of a definition of the command `c` as one operation, when it is one. -/
 def bodyOf? (f : File) (c : Cmd) (value : Syntax) : Option Body := do
   let mut b : Body := { value }
@@ -510,12 +582,7 @@ def bodyOf? (f : File) (c : Cmd) (value : Syntax) : Option Body := do
       if !named && args.size == 2 && m == some `LeanKernel.suppressed then
         guard b.inner?.isNone
         -- (the input stands for a result, so its name has no arrow)
-        let ident := unparen args[0]!
-        guard ident.isIdent
-        let decl ← meaningOf c ident
-        guard ((gives? f.env decl).any (·.lifted))
-        b := { b with inner? := some args[1]!
-                      instead? := some { decl, ident, whole := args[0]!, lifted := false } }
+        b := { b with inner? := some args[1]!, instead? := some (← offInput? f c args[0]!) }
         s := args[1]!; continue
     s := e
     break
@@ -524,10 +591,18 @@ def bodyOf? (f : File) (c : Cmd) (value : Syntax) : Option Body := do
     b := { b with sign, signAt := s[1], input? := some input }
     if let some o := operand? f c s[2] then return { b with other? := some o }
     s := unparen s[2]
+    -- (a call that gives a result has an arrow)
+    if s.isOfKind ``Term.nestedAction then
+      s := unparen (if s[1].isOfKind ``Term.doExpr then s[1][0] else s[1])
     guard (s.isOfKind ``Term.app || s.isIdent)
     return { b with call? := some s }
   if s.isOfKind ``Term.app && s[0].isOfKind ``Term.proj then
     let input ← operand? f c s[0][0]
+    if let some (x, inside, bodies) := onBodies? s then
+      if inside.isOfKind ``Term.app && inside[0].isIdent &&
+          inside[0].getId.getRoot == x && !inside[0].getId.isAtomic then
+        return { b with input? := some input, call? := some inside, method := true
+                        on? := some (s, bodies) }
     return { b with input? := some input, call? := some s, method := true }
   guard (s.isOfKind ``Term.app && s[0].isIdent)
   return { b with call? := some s }
@@ -643,20 +718,21 @@ def mentioned (short : String) : W (Option Nat) := do
   return none
 
 /-- The bytes at which the feature `short` stands in the text `t`, a name of a face, an edge or a
-body as leancad makes them: `feature.face`, `feature.3.face`, and `feature.inside` and
-`other.inside.feature.outside` where bodies are split. -/
+body as leancad makes them: `feature.face`, `feature.3.face`, `feature.inside` and
+`other.inside.feature.outside` where bodies are split, and `copies.2.feature.face` where a part is
+copied. The last part is the side and never a feature. -/
 def featuresIn (short t : String) : List Nat :=
-  let rec go : List String → Nat → List Nat
-    | f :: side :: rest, k =>
-      let next := k + f.utf8ByteSize + side.utf8ByteSize + 2
-      (if f == short then [k] else []) ++
-        (if side == "inside" || side == "outside" then go rest next else [])
-    | _, _ => []
-  go (t.splitOn ".") 0
+  let before (p : String) : Bool := p == "inside" || p == "outside" ||
+    (!p.isEmpty && p.all fun c => c.isDigit || c == '-')
+  let rec go : Bool → List String → Nat → List Nat
+    | _, [], _ | _, [_], _ => []
+    | here, f :: g :: rest, k =>
+      (if here && f == short then [k] else []) ++ go (before f) (g :: rest) (k + f.utf8ByteSize + 1)
+  go true (t.splitOn ".") 0
 
 /-- The places in the texts of the file where the feature `short` stands in the name of a face, an
-edge or a body: in literals that are arguments of a function of leancad. The second array has the
-lines of the literals of that form elsewhere. -/
+edge or a body: in literals that are arguments of a function of leancad, and in those of `#cad`. The
+second array has the lines of the literals of that form elsewhere. -/
 def faceTexts (short : String) : W (Array Ref × Array Nat) := do
   let f ← read
   let size := short.utf8ByteSize
@@ -680,7 +756,9 @@ def faceTexts (short : String) : W (Array Ref × Array Nat) := do
       | _ => #[]
     let read := (termsIn c.tree).map (·.1)
     let declares := c.stx.isOfKind ``Command.declaration || c.stx.isOfKind ``Command.in
-    for (a, t, kernel) in go c.stx false do
+    for (a, t, kernel) in go c.stx (c.stx.isOfKind `CadView.Cad.cad) do
+      if (featuresIn short t).isEmpty && ((t.splitOn ".").dropLast.contains short) then
+        elsewhere := elsewhere.push (f.line a)
       for k in featuresIn short t do
         -- (a literal that is not written as it reads, with an escape or a prefix, is not followed)
         let start := a + 1 + k
@@ -879,6 +957,19 @@ partial def endsOpen (s : Syntax) : Bool :=
   | some x => endsOpen x
   | none => false
 
+/-- True when no argument of `all` without a name is for a later one of the parameters `params` than
+`g` is: without `g` it would be taken for an earlier one. -/
+def isLast (params : Array Name) (all : Array Given) (g : Given) : Bool :=
+  all.all fun h => h.named || params.idxOf h.param ≤ params.idxOf g.param
+
+/-- The edit that takes the argument `g` away, with the blank before it. -/
+def withoutArg (g : Given) : W Ed := do
+  let src := (← read).src
+  let (x, y) ← rangeOf g.stx
+  noComment x y
+  let before := (slice src 0 x).trimAsciiEnd.toString.utf8ByteSize
+  return ⟨if (slice src before x).contains '\n' then x else before, y, ""⟩
+
 /-- The edits that give the call `call` of `decl` the arguments `args`. Arguments that are not among
 them stay. With them the parameters whose arguments change, true for those that go back to the
 default, and the names in the new texts that mean something at `st`. -/
@@ -895,29 +986,31 @@ def argEdits (st : Command.State) (call : Syntax) (decl : Name) (method : Bool)
   let mut names := given.any (·.named)
   for a in args do
     let p := a.param.toName
-    unless params.contains p do throw s!"{decl} has no parameter {a.param}"
+    unless params.contains p do
+      if a.dflt then continue
+      throw s!"{decl} has no parameter {a.param}"
     let old? := given.find? (·.param == p)
     -- (a value that comes back as it stands may have lines and comments of its own)
     if let some g := old? then
       if [← textOf g.value, ← textOf (unparen g.value)].contains a.text.trimAscii.toString then
         unless a.dflt && g.named do continue
+    if a.dflt && (old?.isNone || a.text.isEmpty) then
+      -- (an empty text is the default whatever it is, so the argument goes)
+      let some g := old? | continue
+      unless isLast params given g do
+        throw s!"the argument {a.param} cannot go, because one without a name stands behind it"
+      changed := changed.push (p, true)
+      out := out.push (← withoutArg g)
+      continue
     let (new, text) ← valueOf st a
-    if old?.isNone && a.dflt then continue
     meant := meant ++ (identsOf new).filterMap fun (raw, _, _, _) =>
       if (meanings st raw.toName).isEmpty then none else some raw.toName
     changed := changed.push (p, a.dflt)
     match old? with
     | some g =>
       -- (without a name in front an argument behind it would take its place)
-      let last := given.all fun h => h.named || (rangeOf? h.stx).any fun (x, _) =>
-        (rangeOf? g.stx).any fun (y, _) => x < y
-      if a.dflt && g.named && last then
-        let (x, y) ← rangeOf g.stx
-        noComment x y
-        -- the blank before it goes too
-        let before := (slice f.src 0 x).trimAsciiEnd.toString.utf8ByteSize
-        let from_ := if (slice f.src before x).contains '\n' then x else before
-        out := out.push ⟨from_, y, ""⟩
+      if a.dflt && g.named && isLast params given g then
+        out := out.push (← withoutArg g)
       else
         let es ← termEdits g.value new text
         -- (after `:=` a value needs no brackets)
@@ -942,14 +1035,14 @@ def argEdits (st : Command.State) (call : Syntax) (decl : Name) (method : Bool)
 def callText (st : Command.State) (fn : String) (decl : Name) (method : Bool)
     (args : Array MakeArg) : W String := do
   let params := paramsOf (← read).env decl method
-  if params.isEmpty then throw s!"this file does not know {decl}: it needs the line import CadView"
+  if params.isEmpty then throw s!"this file does not know {decl}"
   let mut out := fn
   let mut next := 0
   for a in args do
+    if a.dflt then continue
     let p := a.param.toName
     unless params.contains p do throw s!"{decl} has no parameter {a.param}"
     let (t, text) ← valueOf st a
-    if a.dflt then continue
     if !a.named && params[next]? == some p then
       out := out ++ " " ++ argument t text
       next := next + 1
@@ -966,13 +1059,37 @@ def operandText (st : Command.State) (n : Name) : W String := do
 def featureWord (env : Environment) : String :=
   if env.contains `LeanKernel.feature then "feature " else ""
 
+/-- A name for a body in `fun s => s.f a b` that none of the texts `args` has. -/
+def bodyWord (st : Command.State) (args : Array MakeArg) : W String := do
+  let mut used := #[]
+  for a in args do
+    if !a.text.isEmpty then
+      used := used ++ (identsOf (← termOf st a.param a.text)).map fun (raw, _, _, _) =>
+        raw.toName.getRoot.toString
+  return (["s", "body", "body'", "body''"].find? (!used.contains ·)).getD "body_"
+
+/-- The names of bodies as the first argument of `on` or `onEach`, with that word. -/
+def onText (bodies : Array String) : String × String :=
+  match bodies with
+  | #[b] => ("on", b.quote)
+  | bs => ("onEach", s!"[{", ".intercalate (bs.map String.quote).toList}]")
+
 /-- The value for the operation `m` with the call `call`. -/
 def valueText (st : Command.State) (m : Make) (call : String) : W String := do
-  let word := featureWord (← read).env
-  if m.method then return s!"{word}do {← operandText st m.input.toName}.{call}"
+  let env := (← read).env
+  let word := featureWord env
+  let lifted := !m.decl.isEmpty && (callGives? env m.decl.toName).any (·.lifted)
+  if m.method then
+    let input ← operandText st m.input.toName
+    if m.bodies.isEmpty then return s!"{word}do {input}.{call}"
+    let (on, names) := onText m.bodies
+    let s ← bodyWord st m.args
+    return s!"{word}do {input}.{on} {names} fun {s} => {s}.{call}"
   if m.sign.isEmpty then
+    if lifted then return if word.isEmpty then call else s!"{word}do {call}"
     return if word.isEmpty then s!".ok ({call})" else s!"{word}do return {call}"
-  let right ← if m.other.isEmpty then pure call else operandText st m.other.toName
+  let right ← if !m.other.isEmpty then operandText st m.other.toName else
+    pure (if lifted then s!"(← {call})" else call)
   return s!"{word}do return {← operandText st m.input.toName} {m.sign} {right}"
 
 /-- Why the feature `n` cannot be used at a place above it. -/
@@ -983,8 +1100,18 @@ def belowText (n : Name) : String :=
 def severalText (n : Name) : String :=
   s!"{lastPart n} has several bodies, and this works on one: pick a feature that is one solid"
 
-/-- Refuses a request that does not hang together, a part of several bodies with a sign, and a
-feature that stands below the command number `k` or in it. -/
+/-- What the refusals say of a change of the edges or faces of the recipe in floating point `n`. -/
+def floatsText (n : Name) : String :=
+  s!"{lastPart n} is approximate: it is computed in floating point, and its edges and faces cannot \
+    be changed. Change those of the solids in it before they are put together"
+
+/-- `m` with the function for the kind of its input: `Bodies.split` for a part of several bodies. -/
+def Make.settled (env : Environment) (m : Make) : Make :=
+  if m.method && !m.several.isEmpty && (gives? env m.input.toName).any (·.several) then
+    { m with decl := m.several } else m
+
+/-- Refuses a request that does not hang together, an operation on another kind of part than its
+input is, and a feature or a sketch that stands below the command number `k` or in it. -/
 def checkMake (m : Make) (k : Nat) : W Unit := do
   let f ← read
   unless ["", "∪", "\\", "∩"].contains m.sign do throw s!"{m.sign} is no sign between solids"
@@ -995,7 +1122,21 @@ def checkMake (m : Make) (k : Nat) : W Unit := do
     if n.isEmpty then continue
     let n := n.toName
     let some g := gives? f.env n | throw s!"{lastPart n} is not a solid of this file"
-    if !m.sign.isEmpty && (g == .bodies || g == .bodiesResult) then throw (severalText n)
+    if !m.sign.isEmpty && g.several then throw (severalText n)
+    if m.method then
+      if g == .built then throw (floatsText n)
+      let onOne := m.decl.toName.getPrefix != `LeanKernel.Bodies
+      if g.several && onOne && m.bodies.isEmpty then
+        throw s!"{lastPart n} has several bodies: pick those that change"
+      if !g.several && !onOne then throw s!"{lastPart n} is one solid, and this works on several"
+      if !g.several && !m.bodies.isEmpty then
+        throw s!"{lastPart n} is one solid, so no body of it can be picked"
+    if let some i := f.commandOf? n then
+      if i ≥ k then throw (belowText n)
+  unless m.on.isEmpty do
+    let n := m.on.toName
+    unless (f.env.find? n).any (·.type.consumeMData.isConstOf m.decl.toName.getPrefix) do
+      throw s!"{lastPart n} is not a sketch of this file"
     if let some i := f.commandOf? n then
       if i ≥ k then throw (belowText n)
 
@@ -1062,7 +1203,8 @@ def operandsOf (ft : Feat) (n : Name) : W (Array Operand) := do
     s!"{f.words ft.at_} uses {lastPart n} in code of its own, so it is left to the text"
   let some b := ft.body? | throw own
   let inCall := match b.call? with
-    | some call => if call.isIdent then #[] else operandsIn f ft.cmd call[1]
+    | some call => if call.isIdent then #[] else
+        operandsIn f ft.cmd ((b.on?.map (·.1)).getD call)[1]
     | none => #[]
   let os := ((#[b.instead?, b.input?, b.other?].filterMap id) ++ inCall).filter (·.decl == n)
   let refs := (← refsOf n).filter (·.at_ == ft.at_)
@@ -1076,7 +1218,7 @@ def reconnect (ft : Feat) (old new : Name) (gives : Gives) (env : Environment) :
   let st ← scopeAt ft.at_ env
   let edits ← (← operandsOf ft old).mapM fun o => do
     -- (`suppressed` takes a result by its name alone)
-    if some o.whole == (ft.body?.bind (·.instead?)).map (·.whole) then
+    if rangeOf? o.whole == (ft.body?.bind (·.instead?)).bind (rangeOf? ·.whole) then
       unless gives.lifted do throw s!"{lastPart ft.decl} is switched off: switch it on first"
       let (a, b) ← rangeOf o.ident
       return ⟨a, b, shortName st new⟩
@@ -1175,15 +1317,18 @@ structure Rule where
   text? : String → Option String := fun _ => none
   /-- The call with other arguments. -/
   call? : Option CallRule := none
+  /-- True to take an argument with an arrow in it and one without in the same way. -/
+  steps : Bool := false
 
 /-- `e` where a step of a `do` block that only reads a feature, `let x ← base; b`, is `b` with
 `base` in the place of `x`. A feature with an arrow and one without are then taken in the same
-way. -/
-partial def flat (isFeature : Name → Bool) (e : Expr) : Expr := e.replace fun s =>
+way. With `steps` the same is done with each step whose value is used: an argument with an arrow in
+it is a step before the call. -/
+partial def flat (isFeature : Name → Bool) (e : Expr) (steps := false) : Expr := e.replace fun s =>
   if !s.isAppOfArity ``Bind.bind 6 then none else
     let (x, g) := ((s.getArg! 4).consumeMData, (s.getArg! 5).consumeMData)
-    if x.constName?.any isFeature && g.isLambda then
-      some (flat isFeature (g.bindingBody!.instantiate1 x))
+    if g.isLambda && (x.constName?.any isFeature || steps && g.bindingBody!.hasLooseBVar 0) then
+      some (flat isFeature (g.bindingBody!.instantiate1 x) steps)
     else none
 
 /-- True for the constants that Lean makes for its own use, whose names can have other numbers. -/
@@ -1191,7 +1336,7 @@ def isOwn (env : Environment) (n : Name) : Bool := n.isInternalDetail || isReser
 
 /-- The old term `e` as it is expected in the new text, but for the names of constants that Lean
 made. -/
-def Rule.expected (r : Rule) (e : Expr) : Expr := (flat r.isFeature e).replace fun
+def Rule.expected (r : Rule) (e : Expr) : Expr := (flat r.isFeature e r.steps).replace fun
   | .const m us =>
     if isOwn r.old m || r.name m == m then none else some (.const (r.name m) us)
   | _ => none
@@ -1261,9 +1406,13 @@ partial def sameCall (r : Rule) (c : CallRule) (xs ys : Array Expr) :
     if let some (_, toDefault) := c.params.find? (·.1 == n) then
       if toDefault then
         let some d := t.getOptParamDefault? | return false
-        unless flat r.isFeature (d.instantiateRevRange 0 i ys) == ys[i]! do return false
+        unless flat r.isFeature (d.instantiateRevRange 0 i ys) r.steps == ys[i]! do return false
       free := free.push i; continue
     if ← sameTerm r xs[i]! ys[i]! then continue
+    -- (a default that follows from other arguments changes with them)
+    if let some d := t.getOptParamDefault? then
+      if flat r.isFeature (d.instantiateRevRange 0 i xs) r.steps == xs[i]! &&
+          flat r.isFeature (d.instantiateRevRange 0 i ys) r.steps == ys[i]! then continue
     -- (what Lean itself fills in follows the arguments that it is about)
     unless (!bi.isExplicit || t.isAppOf ``autoParam) &&
         free.any (fun k => t.hasLooseBVar (i - 1 - k)) do return false
@@ -1374,8 +1523,10 @@ def isMake (env : Environment) (name : Name → Name) (c : Cmd) (n : Name) (m : 
   let call := match b.call? with
     | none => m.decl.isEmpty
     | some s => (termsIn c.tree).any fun (_, y, ti) =>
-      ti.expr.getAppFn.isConstOf m.decl.toName && some y == (rangeOf? s).map (·.2)
+      ti.expr.getAppFn.isConstOf m.decl.toName && some y == (rangeOf? s).map (·.2) &&
+        (m.on.isEmpty || ti.expr.getAppArgs.any (·.isConstOf (name m.on.toName)))
   return b.inner?.isNone && b.sign == m.sign && b.method == m.method && call &&
+    ((b.on?.map (·.2)).getD #[]) == m.bodies &&
     b.input?.map (·.decl) == name? m.input && b.other?.map (·.decl) == name? m.other
 
 /-- `s`, or `#check t` for `#eval t`. -/
@@ -1539,7 +1690,7 @@ def meansTheSame (es : Array Ed) (aim : Aim) (patience : Nat := proofPatience) :
       | throw s!"after this change {lastPart c} would not be in the file, so nothing is written"
     let seen : Std.HashSet (Name × Name) := {}
     let same (r : Rule) (a b : Expr) : Bool :=
-      let (a, b) := (r.expected a, flat isFeature b)
+      let (a, b) := (r.expected a, flat isFeature b r.steps)
       if a == b && a.getUsedConstants.all fun m =>
           !isOwn f.env m || (f.env.getModuleIdxFor? m).isSome then true
         else ((sameTerm r a b).run seen).1
@@ -1576,12 +1727,12 @@ def meansTheSame (es : Array Ed) (aim : Aim) (patience : Nat := proofPatience) :
               names.contains ti.stx.getId then
             throw s!"{ti.stx.getId} is a value of its own inside {lastPart m} and also a name of \
               the file, so it is left to the text"
-      let r := { rule with call? := if make.decl.isEmpty then none else some call }
+      let r := { rule with call? := if make.decl.isEmpty then none else some call, steps := true }
       if !whole then (unless same r v w do other c) else
       unless ← isMake env there (← cmdOf (there m)) (there m) make do other c
       unless make.decl.isEmpty do
         let find (e : Expr) : Option Expr :=
-          (flat isFeature e).find? fun s => s.getAppFn.isConstOf call.decl &&
+          (flat isFeature e true).find? fun s => s.getAppFn.isConstOf call.decl &&
             s.getAppNumArgs == ((f.env.find? call.decl).elim 0 (binders ·.type |>.size))
         let (some x, some y) := (find v, find w) | other c
         unless same r x y do other c
@@ -1606,9 +1757,17 @@ def meansTheSame (es : Array Ed) (aim : Aim) (patience : Nat := proofPatience) :
 
 /-! ### The actions -/
 
+/-- Why the function `decl` cannot be called in this file. -/
+def unknownText (env : Environment) (decl : Name) : String :=
+  if decl.getRoot == `Sketch then
+    s!"this file does not know {decl}: it needs the line import Sketch, in a version that has it"
+  else if env.contains ``LeanKernel.Solid then s!"this version of leancad has no {decl}"
+  else s!"this file does not know {decl}: it needs the line import CadView"
+
 /-- A new feature. -/
 def insert (m : Make) (name after : String) (follow : Follow) : W Answer := do
   let f ← read
+  let m := m.settled f.env
   -- the command that it stands after
   let isFeature (c : Cmd) : Bool := c.decls.any fun (n, _, _) => (gives? f.env n).isSome
   let k ← if after.isEmpty then
@@ -1620,6 +1779,16 @@ def insert (m : Make) (name after : String) (follow : Follow) : W Answer := do
         while i > 0 && (f.cmds[i - 1]?).any (·.stx.isOfKind ``Command.end) do i := i - 1
         if i == 0 then throw "this file has no command to write after: open leancad's names first"
         pure (i - 1)
+    else pure 0
+  let k ← if after.isEmpty then
+      -- (below everything that the text names, as a sketch that stands behind the last feature)
+      let texts := #[m.on] ++ m.args.map (·.text)
+      let ends (c : Char) : Bool :=
+        !(c.isAlphanum || c == '_' || c == '.' || c == '\'' || c.val > 127)
+      let named := texts.flatMap fun t => (t.split ends).toArray.map (·.toString)
+      pure <| f.cmds.zipIdx.foldl (init := k) fun k (c, i) =>
+        if i > k && c.decls.any (fun (n, _, _) => named.any fun w =>
+          w == toString n || w == lastPart n || w.startsWith (lastPart n ++ ".")) then i else k
     else match f.commandOf? after.toName with
       | some i => pure i
       | none => throw s!"{after} is not a definition of this file"
@@ -1629,13 +1798,21 @@ def insert (m : Make) (name after : String) (follow : Follow) : W Answer := do
   -- the names that the text uses
   let decl := m.decl.toName
   unless m.decl.isEmpty || f.env.contains decl do
-    throw s!"this file does not know {decl}: it needs the line import CadView"
+    throw (unknownText f.env decl)
+  let calls? := if m.decl.isEmpty then none else callGives? f.env decl
+  let inputs := [m.input, m.other].filterMap (gives? f.env ·.toName)
+  let gives : Gives := if !m.bodies.isEmpty then .bodiesResult
+    else if m.method || m.sign.isEmpty then calls?.getD .result
+    else if (calls?.toList ++ inputs).contains .built then .built else .result
   let known (st : Command.State) : Bool :=
-    [(`Res, ``LeanKernel.Res), (`Solid, ``LeanKernel.Solid), (`vec, ``LeanKernel.vec)].all
+    ([(`Res, ``LeanKernel.Res), (`Solid, ``LeanKernel.Solid), (`vec, ``LeanKernel.vec)] ++
+      if gives == .built then [(`Loft.Built, ``LeanKernel.Loft.Built)] else []).all
       (fun (s, n) => meanings st s == [(n, [])]) &&
     (!f.env.contains `LeanKernel.feature ||
       meanings st `feature == [(`LeanKernel.feature, [])])
-  let opens := !known st || !(m.decl.isEmpty || m.method || (shortName st decl).toName.isAtomic)
+  let opens := !known st || !(m.decl.isEmpty || m.method || !m.on.isEmpty ||
+    (shortName st decl).toName.isAtomic ||
+    calls? == some .built && (shortName st decl).toName.getRoot != `LeanKernel)
   let inner ← if opens then do
       let (stx, _, _) := parseCommand (mkInputContext "open LeanKernel Solid" "<part>")
         (parserContext st) {} {}
@@ -1648,14 +1825,12 @@ def insert (m : Make) (name after : String) (follow : Follow) : W Answer := do
   let new := ns ++ name.toName
   -- the text
   let call ← if m.decl.isEmpty then pure "" else
-    callText inner (if m.method then lastPart decl else shortName inner decl) decl m.method m.args
+    let fn := if m.method then lastPart decl
+      else if m.on.isEmpty then shortName inner decl
+      else s!"{shortName inner m.on.toName}.{lastPart decl}"
+    callText inner fn decl (m.method || !m.on.isEmpty) m.args
   let value ← valueText inner m call
-  let several := if m.sign.isEmpty then (f.env.find? decl).any fun info =>
-      (info.type.getForallBody.find? (·.isConstOf `LeanKernel.Bodies)).isSome
-    else [m.input, m.other].any fun n =>
-      (gives? f.env n.toName).any fun g => g == .bodies || g == .bodiesResult
-  let gives : Gives := if several then .bodiesResult else .result
-  let text := definitionText name (if several then "Res Bodies" else "Res Solid") value opens
+  let text := definitionText name gives.typeText value opens
   -- those that take it as their input, and `#cad`
   let changes := !m.input.isEmpty && (after.isEmpty || m.input == after)
   let input := m.input.toName
@@ -1700,6 +1875,7 @@ def insert (m : Make) (name after : String) (follow : Follow) : W Answer := do
 /-- Other arguments, another input, another sign. -/
 def change (n : Name) (m : Make) : W Answer := do
   let f ← read
+  let m := m.settled f.env
   let ft ← featOf n
   let short := lastPart n
   let own {α : Type} : W α :=
@@ -1732,16 +1908,45 @@ def change (n : Name) (m : Make) : W Answer := do
     let mut es : Array Ed := #[]
     let mut params : Array (Name × Bool) := #[]
     let mut names : Array Name := #[]
+    -- true when the sketch or the bodies are others
+    let mut onAnother := false
     if let some call := b.call? then
       unless !m.decl.isEmpty && isCall call do another
-      (es, params, names) ← argEdits st call decl b.method m.args
+      -- (`plan.extrude 0 5`, or `Sketch.extrude plan 0 5`)
+      let plain := meanings st call[0].getId == [(decl, [])]
+      if m.on.isEmpty || plain then
+        let self := if m.on.isEmpty then #[] else (paramsOf f.env decl false).filterMap fun p =>
+          if (paramsOf f.env decl true).contains p then none
+          else some { param := p.toString, text := shortName st m.on.toName, named := false
+                      dflt := false : MakeArg }
+        (es, params, names) ← argEdits st call decl b.method (self ++ m.args)
+      else
+        (es, params, names) ← argEdits st call decl true m.args
+        let (x, y) ← rangeOf call[0]
+        let tail := s!".{lastPart decl}"
+        let raw := slice f.src x y
+        unless call[0].isIdent && raw.endsWith tail do own
+        let old := (raw.dropEnd tail.length).toString
+        unless meanings st old.toName == [(m.on.toName, [])] do
+          onAnother := true
+          es := es.push ⟨x, x + old.utf8ByteSize, shortName st m.on.toName⟩
     else unless m.decl.isEmpty do another
     if b.method != m.method then own
+    let bodies := (b.on?.map (·.2)).getD #[]
+    if bodies != m.bodies then
+      let some (on, _) := b.on? | own
+      if m.bodies.isEmpty then own
+      let (word, text) := onText m.bodies
+      for (s, new) in [(on[0][2], word), (on[1][0], text)] do
+        let (x, y) ← rangeOf s
+        noComment x y
+        if slice f.src x y != new then es := es.push ⟨x, y, new⟩
+      onAnother := true
     -- the sign and the features
     let input? := if m.input.isEmpty then none else some m.input.toName
     let same := b.sign == m.sign && b.input?.map (·.decl) == input? &&
       (m.other.isEmpty || b.other?.map (·.decl) == some m.other.toName)
-    if same then return ← done es params names false
+    if same then return ← done es params names onAnother
     if b.inner?.isSome then throw s!"{short} is switched off: switch it on first"
     if b.sign.isEmpty != m.sign.isEmpty then
       -- the words around the call change
@@ -1875,13 +2080,19 @@ def suppress (n : Name) (off : Bool) : W Answer := do
       throw "this version of leancad cannot switch a feature off"
     let some o := b.input? | throw s!"{short} changes no other feature, so nothing would be left"
     unless ft.gives.lifted do throw s!"{short} is no result, so it is left to the text"
-    let one (g : Gives) : Bool := g == .solid || g == .result
-    if (gives? f.env o.decl).any (one · != one ft.gives) then
+    let some g := gives? f.env o.decl | throw "no input"
+    if (g == .built) != (ft.gives == .built) then
+      throw s!"{short} is approximate and {lastPart o.decl} is an exact solid, so {short} cannot \
+        be switched off: delete it, and the steps after it take {lastPart o.decl}"
+    let whole := !g.several && ft.gives.several
+    if g.several && !ft.gives.several || whole && !f.env.contains `LeanKernel.Res.whole then
       throw s!"{short} makes several bodies of {lastPart o.decl}, which is one, so the steps \
         after it could not go on without it"
     let st ← scopeAt ft.at_ f.env
     let short' := shortName st o.decl
-    let given := if o.lifted then short' else s!"(.ok {short'})"
+    let result := if o.lifted then short' else s!"(.ok {short'})"
+    let given := if !whole then result else
+      if o.lifted then s!"{short'}.whole" else s!"(Res.whole {result})"
     let word := shortName st `LeanKernel.suppressed
     -- (the value stays as it is, so that switching on gives back every byte)
     let es : Array Ed := #[⟨x, x, s!"{word} {given} <| "⟩]

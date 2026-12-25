@@ -241,7 +241,7 @@ def metaFiles : Array (String × String) := #[
   ("cadview/CadView/Cad/Weaker.lean",
     "52808b5e5a754ef712d4c470b60f0a7f5efab94410b2fb90001ed28da13b473c"),
   ("cadview/CadView/Cad/Write.lean",
-    "1c193c7556ade65f5ac2954feb53e921f8769c8375fbf406b3696f050fcdf43d"),
+    "9eaa4be45856b0de28c1361b085a0266e5ce2c95e94156b7236b8344a70b8215"),
   ("cadview/CadView/Scene.lean",
     "2f09289bbe0b40db9c0d48690bb8ab1cc170885fb0544d0342a234996b98731d"),
   ("cadview/CadView/Scene/Basic.lean",

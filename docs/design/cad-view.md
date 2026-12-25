@@ -350,7 +350,10 @@ pointed at orange), the same in every theme. A color is never the only sign: eac
 A part is a file in which each feature is a definition. A command or a form changes the features with
 `State.writeFeature` (`Ideil/UI/RunFeature.lean`): a new feature, other arguments, another name, a
 feature deleted, a feature switched off or on (`Ideil.Core.Cad.FeatureEdit`). What an operation is, is
-an entry in the table `Ideil.Core.Cad.Ops.table`, and no operation has code of its own.
+an entry in the table `Ideil.Core.Cad.Ops.table`, and no operation has code of its own. The entry has
+the fields of the form, how they become the arguments of the call (`Op.make`), and by the same data
+the way back from a call in the text to the values of the form (`Op.read`). An argument that the form
+does not show, such as the second size of an even chamfer, goes back to its default.
 
 * The CAD worker computes the edits (`Req.cadEdit`, `CadView.Cad.Write.write`), since syntax and types
   are known there. All edits of an answer are of one version of the text and touch only the places
