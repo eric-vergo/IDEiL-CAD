@@ -168,6 +168,7 @@ command	cadExtrude	cad-dialogs
 command	cadRevolve	cad-dialogs
 command	cadHole	cad-dialogs
 command	cadSplit	cad-dialogs
+command	cadKeep	cad-dialogs
 command	cadMirror	cad-copies
 command	cadPattern	cad-copies
 command	cadLoft	cad-loft-form

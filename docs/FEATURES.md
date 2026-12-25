@@ -195,6 +195,7 @@ and the command row says whether the behaviour is tested.
 | `cadUnion` | Part: Join… | none | `FeatureOps: feature ops: every operation of the table is in the palette and in the Part menu` | n.a. (GUI only) | none | none |
 | `cadDifference` | Part: Cut… | none | `FeatureOps: feature ops: every operation of the table is in the palette and in the Part menu` | n.a. (GUI only) | none | none |
 | `cadIntersection` | Part: Common… | none | `FeatureOps: feature ops: every operation of the table is in the palette and in the Part menu` | n.a. (GUI only) | none | none |
+| `cadKeep` | Part: Keep Bodies… | none | `FeatureOps: bodies are taken away` | n.a. (GUI only) | `cad_print` | none |
 | `cadExtrude` | Part: Extrude… | none | `FeatureOps: a cut through all` | n.a. (GUI only) | `cad_cube` | none |
 | `cadRevolve` | Part: Revolve… | none | `FeatureOps: a whole turn writes no angle` | n.a. (GUI only) | `cad_torus` | none |
 | `cadHole` | Part: Hole… | none | `FeatureOps: a hole at the points of a sketch` | n.a. (GUI only) | `cad_bracket` | none |
@@ -463,6 +464,7 @@ and the command row says whether the behaviour is tested.
 | Part > Join… | `cadUnion` | none | `FeatureGaps: menus: every menu-bar entry's id round-trips to its command`; `FeatureOps: feature ops: every operation of the table is in the palette and in the Part menu` | n.a. (GUI only) | none | none |
 | Part > Cut… | `cadDifference` | none | `FeatureGaps: menus: every menu-bar entry's id round-trips to its command`; `FeatureOps: feature ops: every operation of the table is in the palette and in the Part menu` | n.a. (GUI only) | none | none |
 | Part > Common… | `cadIntersection` | none | `FeatureGaps: menus: every menu-bar entry's id round-trips to its command`; `FeatureOps: feature ops: every operation of the table is in the palette and in the Part menu` | n.a. (GUI only) | none | none |
+| Part > Keep Bodies… | `cadKeep` | none | `FeatureGaps: menus: every menu-bar entry's id round-trips to its command`; `FeatureOps: feature ops: every operation of the table is in the palette and in the Part menu` | n.a. (GUI only) | none | none |
 | Part > Edit Feature… | `cadFeatureEdit` | none | `FeatureGaps: menus: every menu-bar entry's id round-trips to its command`; `FeatureOps: a double click opens the form with the values of the text`; `FeatureOps: OK changes the one dimension` | n.a. (GUI only) | none | none |
 | Part > Rename Feature… | `cadFeatureRename` | none | `FeatureGaps: menus: every menu-bar entry's id round-trips to its command`; `FeatureOps: every use has the new name`; `FeatureOps: a name in use is refused, at the row` | n.a. (GUI only) | none | none |
 | Part > Suppress or Unsuppress Feature | `cadFeatureSuppress` | none | `FeatureGaps: menus: every menu-bar entry's id round-trips to its command`; `FeatureOps: a refusal of the writer stands in the row, and nothing is written` | n.a. (GUI only) | none | none |

@@ -46,6 +46,7 @@ marked so (`LeanKernel.Solid.withMark`).
 * `Sketch.extrude`, `Sketch.extrudeThrough`, `Sketch.revolve`: the solids.
 * `Sketch.extrudeCutter`, `Sketch.revolveCutter`, `Sketch.Plane.cutter`: the surfaces that split
   bodies.
+* `Sketch.revolveCutters`: the same surface from all six sides.
 * `LeanKernel.Solid.drilledBy`: holes.
 -/
 
@@ -316,6 +317,18 @@ def revolveCutter (s : Sketch) (axis : Axis) (plane : Plane := s.plane) (swap : 
   let c ← toRes <| sol.cutter b.chains remarks swap fun o =>
     .revolved o.start o.legs b.frame.o b.frame.k (o.names s)
   return c.withMark (s.markOn site)
+
+/-- The six planes in which the second axis of a sketch points along an axis of space or against it,
+with a name for each: where it points to, seen from the front. -/
+def sixWays : List (String × Plane) :=
+  [("up", .xz), ("down", .turned .xz 2), ("right", .turned .xz 3), ("left", .turned .xz 1),
+    ("back", .xy), ("front", .turned .xy 2)]
+
+/-- `s.revolveCutter axis` in each of the six planes of `sixWays`: one sketch cuts from all six
+sides, in one feature (`LeanKernel.Bodies.splitEach`). -/
+def revolveCutters (s : Sketch) (axis : Axis) (swap : Bool := false) :
+    Res (List (String × Cutter)) :=
+  sixWays.mapM fun (n, p) => do return (n, ← s.revolveCutter axis p swap)
 
 /-- The plane `p`, moved along its normal by `offset`, as what bodies are split by. Its inside is the
 side that its normal points to, or the other one with `swap`. -/

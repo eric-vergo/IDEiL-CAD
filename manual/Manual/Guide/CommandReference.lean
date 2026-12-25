@@ -1303,6 +1303,11 @@ tag := "commands-cad"
   * —
   * app only
   * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Keep Bodies…]
+  * {menu}[Part ▸ Keep Bodies…]
+  * —
+  * app only
+  * {ref "cad-dialogs"}[Solids and Cuts from a Sketch]
 * * {cmd}[Part: Loft…]
   * {menu}[Part ▸ Loft…]
   * —
@@ -1816,6 +1821,7 @@ menu of the terminal has the same menus and entries, without the app-only entrie
   * {menu}[Join…]: {cmd}[Part: Join…]
   * {menu}[Cut…]: {cmd}[Part: Cut…]
   * {menu}[Common…]: {cmd}[Part: Common…]
+  * {menu}[Keep Bodies…]: {cmd}[Part: Keep Bodies…]
   * {menu}[Hole…]: {cmd}[Part: Hole…]
   * {menu}[Round…]: {cmd}[Part: Round…]
   * {menu}[Chamfer…]: {cmd}[Part: Chamfer…]

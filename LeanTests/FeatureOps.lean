@@ -330,11 +330,29 @@ def sketchFailures (env : Environment) : IO (Array String) := do
       "(← top).split (← edge.revolveCutter .y (plane := .turned .xz 2))")
     change "bottom" #[("only", picked .body #["top.outside"])]
     check "or one of them" (has (← text) "(only := [\"top.outside\"])")
+    change "bottom" #[("plane", .choice "six"), ("only", picked .body #[])]
+    check "or all six directions in one feature" (has (← text)
+      "(← top).splitEach (← edge.revolveCutters .y)")
+    press "row:bottom" 2
+    check "which is read back" ((← field "plane") == "six" && (← field "by") == "turned")
+    press "form.cancel"
+    onText
+    command .undo
+    rest
     -- a solid and bodies
     command (.cadOperation "ball")
     fill "result" (.choice "body")
     ok
     check "a new body beside the others" (has (← text) "(← bottom).withBody (ball ")
+    command (.cadOperation "keep")
+    fill "only" (picked .body #["top.inside"])
+    fill "what" (.choice "delete")
+    ok
+    check "bodies are taken away" (has (← text) ").without [\"top.inside\"]")
+    command (.cadOperation "keep")
+    fill "only" (picked .body #["top.outside.bottom.inside"])
+    ok
+    check "or kept" (has (← text) ").keep [\"top.outside.bottom.inside\"]")
     -- a hole
     command (.cadOperation "hole")
     fill "input" (picked .feature #["base"])
