@@ -694,10 +694,10 @@ that explains it. These are the modules of IDEiL:
   {api}`Ideil.UI.SketchDraw`
 
   The sketch that a CAD view shows, its kinds of parts, and its layer. The changes of the source
-  text that a gesture makes, also when it writes several statements. The place of a sketch on the screen, and its state in words. The row
-  of tool buttons over a sketch. The list of the parts of the view that are complete: the palette
-  does not show a command of the others. The kinds of a loft, and the change of its call in the
-  source text when one is chosen.
+  text that a gesture makes, also when it writes several statements. The place of a sketch on the
+  screen, and its state in words. The row of tool buttons over a sketch. The list of the parts of
+  the view that are complete: the palette does not show a command of the others. The kinds of a
+  loft, and the change of its call in the source text when one is chosen.
 
 The shell of the view ({api}`Ideil.UI.App.Cad`) is in
 {ref "arch-ui-shell"}[the chapter on the shell], its drawing ({api}`Ideil.UI.PxCad`) in
