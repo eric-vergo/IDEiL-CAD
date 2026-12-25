@@ -271,7 +271,8 @@ expect 240000 cadrows ~ *split6
 expect 600000 cadrows ~ split6: split
 expect 600000 cad ~ stale=false
 wait 1000
-expect 900000 cadtext ~ 27 bodies
+expect 600000 cad ~ bodies=27 coming=0
+expect 600000 beside !~ has not finished this part
 wait 2000
 shot cad_cube_27.png
 mouse click @row:cube 2
@@ -284,7 +285,8 @@ mouse click @form.ok
 expect 60000 targets !~ form.ok
 wait 3000
 expect 900000 cad ~ stale=false
-expect 900000 cadtext ~ 27 bodies
+expect 600000 cad ~ bodies=27 coming=0
+expect 600000 beside !~ has not finished this part
 wait 2000
 shot cad_cube_larger.png
 mouse click @row:sketch2 2
@@ -303,7 +305,8 @@ expect 60000 cad ~ stale=false
 mouse click @sketch.cadSketchFinish
 wait 3000
 expect 900000 cad ~ stale=false
-expect 900000 cadtext ~ 27 bodies
+expect 600000 cad ~ bodies=27 coming=0
+expect 600000 beside !~ has not finished this part
 wait 2000
 shot cad_cube_rounder.png
 quit

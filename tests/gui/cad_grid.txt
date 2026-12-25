@@ -3,7 +3,7 @@
 resize 1440 900 pt
 wait 800
 menu View CAD Layout
-expect 120000 cadparts ~ eased=built
+expect 120000 cadparts ~ softened=built
 expect 60000 cad ~ stale=false
 wait 3000
 shot cad_grid_before.png
@@ -24,6 +24,6 @@ expect 60000 cadrows ~ *holes
 expect 120000 cad ~ stale=false
 wait 4000
 shot cad_grid_after.png
-expect 60000 cadrows ~ eased: fillet
+expect 60000 cadrows ~ softened: round
 expect cadrows !~ refused
 quit

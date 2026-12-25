@@ -34,6 +34,8 @@ tag := "api-Ideil.UI.RunForm-defs"
 
 {apiDecl Ideil.UI.RunForm.writtenName}
 
+{apiDecl Ideil.UI.RunForm.copyIn?}
+
 {apiDecl Ideil.UI.RunForm.pickedOf}
 
 {apiDecl Ideil.UI.State.modifyForm}

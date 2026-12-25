@@ -34,8 +34,21 @@ tag := "api-Ideil.UI.CadSketch-types"
 
 {apiDecl Ideil.UI.Cad.SketchPlace}
 
+{apiDecl Ideil.UI.Cad.Frame}
+
 {apiDecl Ideil.UI.Cad.SketchData}
 
 {apiDecl Ideil.UI.Cad.SketchHold}
 
 {apiDecl Ideil.UI.Cad.SketchPane}
+
+# Definitions
+%%%
+tag := "api-Ideil.UI.CadSketch-defs"
+%%%
+
+{apiDecl Ideil.UI.Cad.Frame.ofBits?}
+
+{apiDecl Ideil.UI.Cad.Frame.point}
+
+{apiDecl Ideil.UI.Cad.Frame.under}

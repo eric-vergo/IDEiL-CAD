@@ -36,7 +36,15 @@ tag := "api-Ideil.UI.RunFeatureOps-defs"
 
 {apiDecl Ideil.UI.RunFeatureOps.shownBy}
 
+{apiDecl Ideil.UI.RunFeatureOps.firstSketch?}
+
 {apiDecl Ideil.UI.RunFeatureOps.firstValues}
+
+{apiDecl Ideil.UI.RunFeatureOps.formValues}
+
+{apiDecl Ideil.UI.RunFeatureOps.maxOffers}
+
+{apiDecl Ideil.UI.RunFeatureOps.fitted}
 
 {apiDecl Ideil.UI.RunFeatureOps.newForm}
 
@@ -44,11 +52,15 @@ tag := "api-Ideil.UI.RunFeatureOps-defs"
 
 {apiDecl Ideil.UI.State.openOperation}
 
+{apiDecl Ideil.UI.State.sketchPlane}
+
 {apiDecl Ideil.UI.State.editFeature}
 
 {apiDecl Ideil.UI.State.renameFeature}
 
 {apiDecl Ideil.UI.State.suppressFeature}
+
+{apiDecl Ideil.UI.State.moveFeature}
 
 {apiDecl Ideil.UI.State.deleteFeature}
 

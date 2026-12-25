@@ -186,7 +186,8 @@ expect 240000 targets !~ form.ok
 expect 240000 cadrows ~ *split1
 expect 600000 cadrows ~ split1: split, all six directions
 expect 600000 cad ~ stale=false
-expect 900000 cadtext ~ 27 bodies
+expect 600000 cad ~ bodies=27 coming=0
+expect 600000 beside !~ has not finished this part
 wait 2000
 shot cad_print_27.png
 mouse click @ribbon.cadKeep
@@ -209,7 +210,8 @@ expect 240000 targets !~ form.ok
 expect 240000 cadrows ~ *bodies1
 expect 600000 cadrows ~ bodies1: 
 expect 600000 cad ~ stale=false
-expect 600000 cadtext ~ 4 bodies
+expect 600000 cad ~ bodies=4 coming=0
+expect 600000 beside !~ has not finished this part
 wait 2000
 shot cad_print_kept.png
 quit
