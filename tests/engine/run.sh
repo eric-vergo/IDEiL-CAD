@@ -1628,7 +1628,8 @@ check "cad: the memo shows a result again at once; a solid not computed in time 
   "$root/tests/fixtures/cad/Memo.expected" "$out/cad-Memo-supervised.diags"
 plain_cad Memo
 # (plain lean does not elaborate a command again by itself, and says so in the place of the engine's words)
-sed -i '' -E 's/(has not finished this solid after 0 ms).*/\1/' "$out/cad-Memo-supervised.starts" "$out/cad-Memo-plain.diags"
+# There it is a warning, since nothing comes by itself.
+sed -i '' -E 's/(info|warning): (leancad has not finished this solid after 0 ms).*/\2/' "$out/cad-Memo-supervised.starts" "$out/cad-Memo-plain.diags"
 check "cad: the memo, the same in plain lean" "$out/cad-Memo-supervised.starts" "$out/cad-Memo-plain.diags"
 # (no message may depend on how long the check of a recipe takes)
 sed -i '' '16s/$/ set_option cad.timeout 600000/' "$cd_/BoundaryChecks.lean"
@@ -1684,7 +1685,7 @@ cp "$fxr/Second.lean" "$ri/first/Second.lean"
 "$bin" --engine embedded --timeout 300000 --diags "$ri/first/First.lean" --then "$ri/first/Second.lean" \
   >"$out/cad-reimport.diags" 2>"$out/cad-reimport.err"
 expect_line "cad: a new import in the same process is served nothing of the memo of the one before" \
-  "^[0-9]+:[0-9]+-[0-9]+:[0-9]+ warning: leancad has not finished this solid after 0 ms" "$out/cad-reimport.diags"
+  "^[0-9]+:[0-9]+-[0-9]+:[0-9]+ info: leancad has not finished this solid after 0 ms" "$out/cad-reimport.diags"
 expect_line "cad: a size compiled under a sorry lemma of a rebuilt module, imported again in the same process, is not evaluated" \
   "^[0-9]+:[0-9]+-[0-9]+:[0-9]+ error: #cad does not evaluate this solid: bentSize uses the lemma same_eq_inv \(it can put Rat\.inv in the place of same in compiled code\), which rests on sorry" "$out/cad-reimport.diags"
 expect_line "cad: the same through a function of the rebuilt module" \

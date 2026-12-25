@@ -703,6 +703,8 @@ def cadFailedMsg (s : State) (src : System.FilePath) (sid n : Nat) (ask : Cad.As
       -- before it until the last step that is built is known (`State.partStopped`)
       if p.scene.any fun o => (p.inLayout || o.version == v) && o.decl == d then p else
       ({ p with scene := none, picture := none } : Cad.Pane).refreshOverlay
+    -- (its row no longer says that the state is still to come)
+    | .state .. => { p with parts := { p.parts with stamp := p.parts.stamp + 1 } }
     | _ => p
 
 /-- The 3D pass's report `note` of the CAD view of `src` (from the GUI shell, before the frame that

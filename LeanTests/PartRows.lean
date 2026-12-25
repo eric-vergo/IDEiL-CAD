@@ -121,6 +121,11 @@ def failures (env : Environment) : IO (Array String) := do
     check "the states that the rows ask for" ((← pane).parts.nextState? (← pane).version == none &&
       isBuilt ((← pane).featureState `drilled) &&
       (← pane).featureState `bar == .notChecked)
+    let p ← pane
+    let parts := { p.parts with states := #[], first := #[] }
+    check "a request for a state that failed does not hold back the next ones"
+      (parts.nextState? p.version == some `base &&
+        parts.nextState? p.version (· == `base) == some `drilled)
     -- row to picture, picture to row
     match (← get).st.cadSelectFeature src `base with
     | .error e => check s!"a row selects its faces: {e}" false

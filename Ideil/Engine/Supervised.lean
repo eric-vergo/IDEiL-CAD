@@ -834,10 +834,13 @@ partial def watchdog (st : State) (pollMs : Nat) (cfg : WatchCfg) : IO Unit := d
                               computing := ← st.computing.get }
     run := stuckStep cfg run poll wallMs cpuMs
     if stuckDecide cfg now sent? run then
+      -- a computation of leancad for an older text is no fault of the present one: no note
+      let ofOlderText := poll.computing.past > 0
       st.mutLock.atomically (m := IO) do
         if (← isCurrent st c) && !(← st.client.inFlight) then
           respawn st
-          st.note.set (some "worker restarted (previous elaboration did not stop)")
+          unless ofOlderText do
+            st.note.set (some "worker restarted (previous elaboration did not stop)")
       run := {}
       continue
     let epoch ← st.workEpoch.get
