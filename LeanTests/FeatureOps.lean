@@ -67,9 +67,14 @@ def fill (id : String) (v : Form.Value) : T Unit := do
       if f.spec.fields[i]?.any (·.id == id) then Form.Entry.of v else e
     { f with entries }.changed }
 
+/-- OK in the open form; by Enter when a long form has the button out of sight. -/
+def accept : T Unit := do
+  if (PxTargets.targets (← get).st).any (·.1 == "form.ok") then press "form.ok" else
+    send (.key .enter)
+
 /-- OK in the open form, then the worker's answers. -/
 def ok : T Unit := do
-  press "form.ok"
+  accept
   rest
 
 /-- The document's text as the focused column. -/
@@ -137,6 +142,7 @@ def failures (env : Environment) : IO (Array String) := do
     command .undo
     rest
     check "and is one undo too" ((← text) == texts.back!)
+    if (← selected).2 then clickRow "rim"
     clickRow "rim"
     check "a click opens its row at once" ((← selected) == ("rim", true))
     clickRow "rim"
@@ -380,7 +386,7 @@ def copyFailures (env : Environment) : IO (Array String) := do
     rest
   let refused (what word : String) : T Unit := do
     let before ← text
-    press "form.ok"
+    accept
     check s!"refused in the form: {what}" ((← get).st.form?.isSome && (← text) == before &&
       (← form).troubles.any fun t => has t.say word)
   -- a control that is not there ends the run; what failed before it is told too
@@ -530,6 +536,7 @@ def copyFailures (env : Environment) : IO (Array String) := do
       send (.mouse n)
       if letGo then send (.mouse { n with kind := .release })
       rest
+    if (← selected).2 then clickRow "ball1"
     drag "ball1" "drill" (letGo := false)
     check "the place where the row lands is marked and said" ((← get).st.rowDrag?.any
       (·.over? == some ("drill", true)) && has (← get).st.message "ball1 goes below drill")
