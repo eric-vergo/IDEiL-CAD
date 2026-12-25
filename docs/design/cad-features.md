@@ -58,6 +58,13 @@ computes the solid, so it costs what `#cad` costs.
 "Built" is what a computation gave. It is not a proof, and no state has a word for one. A theorem
 linked to a feature has the mark that the app's own re-check gives it (`proved-and-marks.md`).
 
+With "built" comes what the volume says (`Cad.Effect`): that a feature which the definition uses has
+the same one, or that it is zero. Only volumes in closed form are compared, without rounding. A cut,
+a join or a common with the volume of its input is that input, so its row says "removes nothing",
+"adds nothing" or "takes nothing away" in the place of "built" (`RunCadTree.idle?`). For any other
+definition an equal volume says nothing, and the row does not speak of it. The volume is that of the
+boundary from which the mark was read, so the boundary is made once.
+
 The worker keeps the states it found, each with the environment after its definition. That
 environment stays the same object when text below it changes, so those states cost nothing after
 such an edit.
@@ -79,6 +86,11 @@ refused. A folder that is not trusted has no worker, so nothing is asked there.
 A feature that is a part of several bodies is shown with all of them, and its state has their names
 with the weakest of their marks. A function, a list of solids and a sketch have no part "up to"
 them, and the command says why.
+
+When leancad refuses a step of the part, the CAD layout shows the part up to the last step before it
+that is built (`State.partStopped`, `Cad.Parts.stopped?`), and a line under the picture and the row of
+that step name the refused one. The states of the steps are asked for first. Until they are known the
+picture of the older text stays, marked as out of date. The next text is tried as a whole again.
 
 ## The rows
 

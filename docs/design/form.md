@@ -20,6 +20,11 @@ and `State.writeFeature` asks the writer for it. An answer that was given to ano
 The form waits for the change (`Form.writing?`): it closes when the change is made, and stays with the
 reason when it is refused.
 
+A new feature goes to the end of the part, and the form stands below the last feature's row. Only
+`FormEdit.afterId` puts it behind another one. One form is open at a time: a command that opens one
+asks first when the open form has values that were changed (`Form.touched`,
+`RunFeatureOps.dropForm`).
+
 A thing picked (`Form.Picked`) carries names: those of the face, or for an edge those of each face
 that meets in it, with its place among the parts of the same names and their number. Its `ref?`
 finds the part again in a later scene, for the mark in the picture.
@@ -32,7 +37,9 @@ an expression means is for Lean to say. A name must be a plain name that is free
 Lean.
 
 A value that is missing gives a sentence in the state line, without red. A value that is wrong gives
-a red sentence under its field. OK does nothing while there is either, and goes to that field.
+a red sentence under its field. OK does nothing while there is either, and goes to that field. A
+message of Lean about a term that it cannot read is not shown: `Form.explained` names the field and
+says what a number is.
 
 ## The preview
 
@@ -60,11 +67,15 @@ what is picked is drawn as lines.
 
 `State.formPreview` gives the form the word of the preview for one generation:
 
-* built: the state line says so. The first OK waits for the preview, and a second one does not;
+* built: the state line says so. The first OK waits for the preview, for `Cad.Trial.okWaitMs` at
+  most, and a second one does not. A change that is written unchecked is judged at its row;
+* idle: the values can be written, but the solid stays the same, or nothing is left of it. The state
+  line says which (`RunCadPreview.idleText?`), and an OK that waited stays without effect once, so
+  that the sentence is read. The next one writes;
 * refused by the kernel, by Lean or by the writer: the reason is shown and OK is off;
 * given up, with a sentence, and OK works: the trial took longer than 10 seconds
   (`Cad.Trial.limitMs`), a worker ended, trust refuses the folder, the GPU's 3D pass does not draw the
-  scene, the view is not open, nothing is left of the solid, or the part was refused before the change too.
+  scene, the view is not open, or the part was refused before the change too.
 
 There is one worker for previews in the app. It starts with the form, so that it has read the imports
 when the first values come, and it ends with the form and after a trial that was given up for its

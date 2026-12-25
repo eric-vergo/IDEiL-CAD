@@ -117,7 +117,7 @@ def cadStatedMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl
 `#cad` command. The camera stays. -/
 def cadShowPart (s : State) (src : System.FilePath) (decl? : Option Lean.Name) : State :=
   s.modifyCad src fun p =>
-    let parts := { p.parts with upTo? := decl?, stamp := p.parts.stamp + 1 }
+    let parts := { p.parts with upTo? := decl?, stopped? := none, stamp := p.parts.stamp + 1 }
     if decl?.isSome && decl? == p.pick then { p with parts } else
     let fitted := p.fitted
     let q := RunCad.picked { p with

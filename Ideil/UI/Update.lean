@@ -187,7 +187,8 @@ def quickPickKey (s : State) (q : QuickPickState) (k : Key) (m : Mods) : State Ã
 (`QuickPickState.acceptOnScan`) now opens the top match of the query. When nothing matches (Enter on
 an empty list), the picker stays open. -/
 def scanArrived (s : State) (ps : Array String) : State Ã— Array Cmd :=
-  let (s, cs) := s.appMsg (.treeScanned ps)
+  let (t, cs) := s.appMsg (.treeScanned ps)
+  let s := RunCadLayout.nameFollow t s
   match s.overlay with
   | some (.quickPick q) =>
     if !q.acceptOnScan || q.scanning then (s, cs) else

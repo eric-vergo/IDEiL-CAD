@@ -1,0 +1,32 @@
+# A step that is refused later on (tests/gui/app-flows.sh flow cad-mishaps), the engine on: a number of the file
+# changes, the bore is refused, and the picture shows the part up to the step before it and says so. Undo shows the
+# whole part.
+resize 1440 900 pt
+wait 800
+expect tab = Steps.lean
+menu View CAD Layout
+expect cadlayout ~ on text=427
+expect 240000 cadtext ~ drawn by the GPU's 3D pass
+expect 60000 cadrows ~ foot: join: block 5 × 5 × 2 | built
+wait 800
+shot cad_mishaps_step_whole.png
+mouse click @row:r
+expect cadrows ~ *r
+key End
+type -9
+expect 120000 cadrows ~ | refused
+expect 60000 cadtext ~ bore is refused. The picture shows the part up to base.
+expect 60000 cadtext ~ drawn by the GPU's 3D pass
+wait 1500
+shot cad_mishaps_step_stopped.png
+key C-z
+expect 120000 cadrows !~ refused
+expect 60000 cadtext !~ is refused
+expect 60000 cad ~ stale=false
+expect 60000 cadtext ~ drawn by the GPU's 3D pass
+wait 1000
+shot cad_mishaps_step_again.png
+key C-s
+expect dirty = false
+wait 500
+quit

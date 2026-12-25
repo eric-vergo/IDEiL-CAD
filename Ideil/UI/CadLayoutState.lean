@@ -55,9 +55,10 @@ structure CadLayout.Kept where
 /-- What the rows of the text and the picture have of each other (`State.treeFollow`). It is
 compared with what they have now, to find which of the two the user changed. -/
 structure CadLayout.Tree where
-  /-- What the facts of the rows were made from: the tab, its edit generation in the view, and the
-  version and the count of answers of the view (`Cad.Parts.stamp`). -/
-  facts? : Option (Nat × Nat × Nat × Nat) := none
+  /-- What the facts of the rows were made from: the tab, its edit generation in the view, the
+  version and the count of answers of the view (`Cad.Parts.stamp`), and the results of the
+  commands. -/
+  facts? : Option (Nat × Nat × Nat × Nat × UInt64) := none
   /-- The tab and the name of the row that was selected. -/
   row : Nat × String := (0, "")
   /-- The parts that were selected in the picture. -/

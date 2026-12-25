@@ -178,10 +178,18 @@ instance : ToJson ShapeMark := ⟨fun
   | .approximate => "approximate"⟩
 instance : FromJson ShapeMark := ⟨wordOf? [.exact, .rounded, .approximate]⟩
 
+instance : ToJson Effect := ⟨fun
+  | .untold => "untold"
+  | .nothing => "nothing"
+  | .sameAs of => withData "sameAs" [("of", toJson of)]⟩
+instance : FromJson Effect := ⟨fun j => do
+  if let .str _ := j then return ← wordOf? [.untold, .nothing] j
+  return .sameAs (← (← j.getObjVal? "sameAs").getObjValAs? _ "of")⟩
+
 instance : ToJson Built := ⟨fun
   | .notChecked => "notChecked"
-  | .built mark bodies =>
-    withData "built" [("mark", toJson mark), ("bodies", toJson bodies)]
+  | .built mark bodies effect =>
+    withData "built" [("mark", toJson mark), ("bodies", toJson bodies), ("effect", toJson effect)]
   | .refused why operation origin? =>
     withData "refused" [("why", toJson why), ("operation", toJson operation),
       ("origin?", toJson origin?)]
@@ -193,6 +201,7 @@ instance : FromJson Built := ⟨fun j => do
   if let .str _ := j then return ← wordOf? [.notChecked, .broken, .outOfDate] j
   if let some d := (j.getObjVal? "built").toOption then
     return .built (← d.getObjValAs? _ "mark") (← d.getObjValAs? _ "bodies")
+      (← d.getObjValAs? _ "effect")
   if let some d := (j.getObjVal? "refused").toOption then
     return .refused (← d.getObjValAs? _ "why") (← d.getObjValAs? _ "operation")
       (← d.getObjValAs? _ "origin?")

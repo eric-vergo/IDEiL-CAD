@@ -264,12 +264,25 @@ def ShapeMark.word : ShapeMark → String
   | .rounded => "rounded"
   | .approximate => "approximate"
 
+/-- What the volume of a feature says about the features that it uses. Only volumes in closed form
+are compared, so everything but `untold` is certain. -/
+inductive Effect where
+  /-- Nothing is known, or every volume is another one. -/
+  | untold
+  /-- These features, which it uses, have the same volume. A cut, a join or a common with the volume
+  of its input is that input. -/
+  | sameAs (of : Array Lean.Name)
+  /-- Its volume is zero: nothing is left. -/
+  | nothing
+  deriving Repr, BEq, Inhabited
+
 /-- What is known of one feature. -/
 inductive Built where
   /-- Nothing was asked yet. -/
   | notChecked
-  /-- leancad built it. `bodies` are the names of its bodies when it has several. -/
-  | built (mark : ShapeMark) (bodies : Array String)
+  /-- leancad built it. `bodies` are the names of its bodies when it has several, and `effect` is
+  what its volume says. -/
+  | built (mark : ShapeMark) (bodies : Array String) (effect : Effect := .untold)
   /-- leancad refuses it: its sentence, the operation that refused (empty when not known), and the
   feature that refused first, when that is an earlier one. -/
   | refused (why operation : String) (origin? : Option Lean.Name)

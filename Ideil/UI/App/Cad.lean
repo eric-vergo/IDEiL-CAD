@@ -178,7 +178,7 @@ def builtOf : Ideil.Core.Cad.Built → Ideil.Core.Cad.Built
   | .refused why op origin? =>
     .refused (Ideil.Term.Screen.safeText why) (Ideil.Term.Screen.safeText op) origin?
   | .notEvaluated why => .notEvaluated (Ideil.Term.Screen.safeText why)
-  | .built mark bodies => .built mark (bodies.map Ideil.Term.Screen.safeText)
+  | .built mark bodies effect => .built mark (bodies.map Ideil.Term.Screen.safeText) effect
   | b => b
 
 /-- The checked sketch `d` as the view keeps it, its texts visible-safe. -/

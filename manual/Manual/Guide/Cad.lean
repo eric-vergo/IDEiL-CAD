@@ -301,8 +301,9 @@ file is then a row at the left, and the picture stands beside the rows. An empty
 for the first solid in its picture.
 
 *A new solid.* Press {menu}[Block], {menu}[Cylinder], {menu}[Cone], {menu}[Ball] or {menu}[Ring] in
-the ribbon, or use the {menu}[Part] menu. A form opens below the selected row, with values to begin
-with and a free name. The field {menu}[Result] says what becomes of the solid: a new one, or joined
+the ribbon, or use the {menu}[Part] menu. A form opens below the last step of the part, with values
+to begin with and a free name. A new solid always goes to the end of the part, whatever row or face
+is selected. The field {menu}[Result] says what becomes of the solid: a new one, or joined
 to, cut from, or kept in common with another feature, which the next field names. To name it, press
 its row or one of its faces in the picture. {menu}[Join], {menu}[Cut] and {menu}[Common] do the same
 with two features that are there.
@@ -313,12 +314,26 @@ selected and stays closed. The picture then shows the whole part from the same d
 have moved the view yourself. {menu}[Cancel] or {kbd}[Esc] closes the form and writes nothing. If
 the change is refused, the form stays open and says why.
 
+One form is open at a time. If you ask for another one while the first has values that you changed,
+a question offers to keep the first or to drop its values
+({cmd}[Part: Drop the Values of the Open Form]).
+
 *The preview.* While the form is open, the picture shows what {menu}[OK] would make, a moment after
 your last key. What is added is green, and what is cut away is purple. A cut has its outline in
 purple also where the part hides it. For a change of an earlier feature the picture shows the end of
 the part. The file, its undo and its marks do not change. If leancad refuses the values, the form
 gives the reason and {menu}[OK] is off. If there is no preview, for example because it took too
-long, the form says so and {menu}[OK] works.
+long, the form says so and {menu}[OK] works. {menu}[OK] waits for the preview for three seconds at
+most; then it writes, and the row says what is wrong.
+
+*Steps that do nothing.* If a cut misses the part, or a solid that is joined lies inside it, the
+form says so, and {menu}[OK] writes it all the same. The row then says `removes nothing` or
+`adds nothing` in the place of `built`. This word needs the exact volumes of the step and of what it
+starts from. Where one of them is approximate, the row says `built` or `approximate`.
+
+*Steps that are refused later.* When a change makes a step impossible, the picture shows the part up
+to the last step before it, and a line below the picture names the step that is refused. The full
+part is shown again when that step works.
 
 *The commands of a row.* They are in the menu of the right button on the row, in the {menu}[Part]
 menu, and on keys while the row is closed and selected.

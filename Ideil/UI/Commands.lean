@@ -301,6 +301,8 @@ inductive Command where
   | cadFeatureDelete
   /-- Part: Delete Feature and Reconnect. Those that use the feature take its input. -/
   | cadFeatureReconnect
+  /-- Part: Drop the Values of the Open Form, and go on to the form that was asked for. -/
+  | cadFormDrop
   /-- CAD: Show the Part up to This Feature. -/
   | cadShowUpTo
   /-- CAD: Show the Whole Part. -/
@@ -638,7 +640,8 @@ def all : Array Command := #[
   workspaceSymbols,
   toggleStatusBar, webOpenBrowser, panelTabsMore,
   cadLayout, cadLeanText, cadNewPart, cadExportStep, cadRibbonMore,
-  cadFeatureEdit, cadFeatureRename, cadFeatureSuppress, cadFeatureDelete, cadFeatureReconnect]
+  cadFeatureEdit, cadFeatureRename, cadFeatureSuppress, cadFeatureDelete, cadFeatureReconnect,
+  cadFormDrop]
   ++ Core.Cad.Ops.table.map fun o => cadOperation o.id
 
 /-- True if the command acts on the parts selected in a CAD view. -/
@@ -659,7 +662,7 @@ def isCadSketch : Command → Bool
 /-- True if the command makes or changes a feature of a part. -/
 def isCadFeature : Command → Bool
   | cadOperation _ | cadFeatureEdit | cadFeatureRename | cadFeatureSuppress | cadFeatureDelete
-  | cadFeatureReconnect => true
+  | cadFeatureReconnect | cadFormDrop => true
   | _ => false
 
 /-- True if the command is one of the CAD layout. -/
@@ -835,6 +838,7 @@ def title : Command → String
   | cadFeatureSuppress => "Part: Suppress or Unsuppress Feature"
   | cadFeatureDelete => "Part: Delete Feature"
   | cadFeatureReconnect => "Part: Delete Feature and Reconnect"
+  | cadFormDrop => "Part: Drop the Values of the Open Form"
   | cadRevealInView => "CAD: Select What the Source Here Makes"
   | cadClearSelection => "CAD: Clear Selection"
   | cadSelectNext => "CAD: Select Next Part under the Pointer"

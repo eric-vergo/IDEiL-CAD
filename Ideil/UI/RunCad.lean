@@ -353,6 +353,13 @@ def missingText (p : Cad.Pane) : String :=
     let shown := if ns.length > 3 then ns.take 3 ++ ["others"] else ns
     s!"{ns.length} faces are missing in this picture: {Cad.listText shown}. The solid has them."
 
+/-- What the view says when its picture ends before a refused step (`Cad.Parts.stopped?`). -/
+def stoppedText (p : Cad.Pane) : String :=
+  match p.parts.stopped? with
+  | some x => Ideil.Term.Screen.safeText
+      s!"{x.step} is refused. The picture shows the part up to {x.last}."
+  | none => ""
+
 /-- What the info rows of the picture of the CAD layout hold, with the kinds of `infoLines`: the
 short label, then the faces that the picture lacks, then the status and the worker's words when they
 say more than that the solid is shown. A part without a solid has none, because the picture says how
@@ -362,15 +369,17 @@ def layoutTexts (p : Cad.Pane) : Array (String × Nat) :=
   let quiet := (failedWords p).isEmpty && p.shownScene?.all (·.scene.deviation > 0)
   let worker := if quiet then none else workerText? p
   let missing := missingText p
-  #[(shortLabel p, 0)] ++ (if missing.isEmpty then #[] else #[(missing, 4)]) ++
+  let stopped := stoppedText p
+  #[(shortLabel p, 0)] ++ (if stopped.isEmpty then #[] else #[(stopped, 4)]) ++
+    (if missing.isEmpty then #[] else #[(missing, 4)]) ++
     (if plainly p then #[] else #[(statusText p, 1)]) ++
     (worker.map (·, 2)).toArray
 
 /-- The whole text under the picture of the CAD layout, for the tooltip of its label. -/
 def noteTip (p : Cad.Pane) : Option String :=
   if !p.inLayout || !(beginLines p).isEmpty then none else
-  some ("\n".intercalate ([labelText p, missingText p, statusText p].filter (!·.isEmpty) ++
-    (workerText? p).toList))
+  let own := [labelText p, stoppedText p, missingText p, statusText p].filter (!·.isEmpty)
+  some ("\n".intercalate (own ++ (workerText? p).toList))
 
 /-- The texts `texts`, each with its kind, wrapped to `w` columns in at most `rowsEach` rows, those
 of the kind 3 in the rows of the controller. A longer text ends in `…`. -/
@@ -575,7 +584,14 @@ def cadListedMsg (s : State) (src : System.FilePath) (sid n version : Nat)
     (solids : Array Cad.Solid) : State × Array Cmd :=
   s.cadAnswer src sid n fun p =>
     if version != p.version then p else
-    RunCad.picked { p with solids, listed := some version }
+    let p := { p with solids, listed := some version }
+    match p.parts.stopped? with
+    | none => RunCad.picked p
+    | some x =>
+      -- the new text is tried as a whole; what was shown stays until then, as out of date
+      let scene := p.scene.map ({ · with decl := x.solid })
+      RunCad.picked { p with scene, pick := some x.solid
+                             parts := { p.parts with upTo? := none, stopped? := none } }
 
 /-- A scene of the document at `version` (`AppMsg.cadSceneRead`). The first scene of the solid
 shown fits the camera to its box. In the CAD layout a later one does too when it has grown out of
@@ -672,8 +688,9 @@ def cadFailedMsg (s : State) (src : System.FilePath) (sid n : Nat) (ask : Cad.As
     let p := { p with failed := p.failed.push (ask, why), pictureAfter := 0 }
     match ask with
     | .scene v d _ =>
-      -- a coarse scene of this text stays when the finer one fails
-      if p.scene.any fun o => o.version == v && o.decl == d then p else
+      -- a coarse scene of this text stays when the finer one fails, and in the CAD layout the one
+      -- before it until the last step that is built is known (`State.partStopped`)
+      if p.scene.any fun o => (p.inLayout || o.version == v) && o.decl == d then p else
       ({ p with scene := none, picture := none } : Cad.Pane).refreshOverlay
     | _ => p
 

@@ -165,7 +165,7 @@ def run (check : Check) : IO Unit := do
   check "cad tree: a theorem has the mark of its part beside it, and no word of proof"
     (states.all fun b => let (w, t) := RunCadTree.markOfPart f b
       !has w "prove" && t != .proved &&
-        (!(b matches .built .approximate _) || w == "a: approximate")) ""
+        (!(b matches .built .approximate ..) || w == "a: approximate")) ""
   let off := { f with suppressed := true }
   check "cad tree: a suppressed feature is struck, and a refusal in it still shows"
     ((RunCadTree.header toString off (.built .exact #[])).state == "suppressed" &&

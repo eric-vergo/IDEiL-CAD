@@ -4,7 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.UI.CadDrawn
 import Ideil.UI.FormEdit
-import Ideil.UI.RunForm
+import Ideil.UI.RunFeatureOps
 
 /-!
 # The preview of an operation
@@ -41,7 +41,31 @@ def noViewText : String := "the CAD view of this file is not open."
 def noSolidText : String := "the text shows no solid."
 
 /-- What the form says when the solid of the trial is empty. -/
-def nothingText : String := "nothing is left of the part with these values."
+def nothingText : String := RunCadTree.nothingText
+
+/-- What the form `f` of a new feature says when the solid shown stays the same, `fs` being the
+features of the document: that the tool misses the part, or that the feature starts from an earlier
+step than the last one of the part. It is `none` for a feature that is a part of its own and for a
+change of a feature. -/
+def idleText? (fs : Cad.Features) (f : Form) : Option String := do
+  if f.target?.isSome then none
+  let o ← Cad.Ops.find? f.spec.op
+  let vs := f.values
+  let sign? : Option String := match o.shape with
+    | .joins sign => some sign
+    | .changes => none
+    | .makes => if !o.sign.isEmpty then some o.sign else
+      Cad.Ops.placing.findSome? fun d => match d.kind with
+        | .choice os => (os.find? (·.id == vs.text d.id)).map (·.text)
+        | _ => none
+  if o.shape matches .makes && !sign?.any (!·.isEmpty) then none
+  let start? := (vs.picks "input")[0]?.bind fun p => (FormEdit.feature? fs p.label).toOption
+  if let (some i, some last) := (start?, (RunFeatureOps.shownBy fs).back?) then
+    if i != last then
+      let name (i : Nat) : String := (fs.features[i]?.map (·.name)).getD ""
+      return s!"The part does not get it: it starts from {name i}, and the part ends with \
+        {name last}. Choose {name last} as its feature."
+  return (sign?.bind RunCadTree.idleText?).getD "It changes nothing about the part."
 
 /-- What the form says when the GPU does not draw the scene of the preview. -/
 def noPassText (why : String) : String := s!"{why}."
@@ -73,16 +97,25 @@ private def modifyTrial (s : State) (f : Cad.Trial → Cad.Trial) : State :=
   { s with trial? := s.trial?.map f }
 
 /-- The trial ends with the word `word` for the form. With `stop` its worker is ended. What is shown
-stays only after `.built`. -/
+stays only after `.built` and `.idle`. -/
 private def trialEnd (s : State) (word : Form.Preview) (stop : Bool := false) :
     State × Array Cmd :=
   match s.trial?.bind (·.aim?) with
   | none => (s, #[])
   | some aim =>
     let s := s.modifyTrial fun t =>
-      let t := { t with stage := .rest, shown? := if word == .built then t.shown? else none }
+      let shown? := if word matches .built | .idle _ then t.shown? else none
+      let t := { t with stage := .rest, shown?, okAt? := none }
       if stop then { t with stopped := true, sid := 0, asking := none, ready := false } else t
     s.formPreview aim.form word
+
+/-- The word for the form about the picture of the trial: that it is there, or that it shows no
+change. -/
+private def trialWord (s : State) : Form.Preview := Id.run do
+  let (some t, some f) := (s.trial?, s.form?) | return .built
+  if !t.shown?.any (·.same) then return .built
+  let some fs := s.cadFeaturesNow? f.src | return .built
+  return ((idleText? fs f).map .idle).getD .built
 
 /-- The place of the solid shown among the solids of the document's view, and their number. -/
 private def shownPlace (p : Cad.Pane) : Nat × Nat :=
@@ -100,7 +133,7 @@ private def trialStart (s : State) (f : Form) (p : Cad.Pane) : State × Array Cm
   if let some why := p.restricted then s.trialEnd (.unfinished (RunCad.shownWords why)) else
   match s.featureTab? f.src, s.formEdit f.answer with
   | .error why, _ => s.trialEnd (.unfinished why)
-  | _, .error why => s.trialEnd (.refused why)
+  | _, .error why => s.trialEnd (.refused (f.explained why))
   | .ok _, .ok edit =>
     let (s, c) := s.writeFeature f.src edit .keep
     let serial := ((s.paneOf? f.src).map (·.writings)).getD 0
@@ -119,7 +152,7 @@ private def trialEdits (s : State) (p : Cad.Pane) (serial : Nat) : State × Arra
     | none => s.trialEnd (.unfinished RunCad.changeDroppedText)
   | some { result := .error why, .. } =>
     s.trialEnd (if why.startsWith RunCad.lostLead || why == RunCad.changeDroppedText then
-      .unfinished why else .refused why)
+      .unfinished why else .refused ((s.form?.map (·.explained why)).getD why))
   | none =>
     if p.writing?.any (·.serial == serial) then (s, #[]) else
     s.trialEnd (.unfinished RunCad.changeDroppedText)
@@ -144,12 +177,21 @@ def trialFollow (s : State) : State × Array Cmd := Id.run do
     let stage := if f.problem?.isSome then .rest else .due at_
     let moved := t.aim?.any (·.form == f.gen)
     let t := { t with
-      aim? := some aim, stage, shown? := none, movedAt := s.nowMs, steps := #[]
+      aim? := some aim, stage, shown? := none, movedAt := s.nowMs, steps := #[], okAt? := none
       stopped := false }
     let s := { s with trial? := some t }
     -- (the word was about the document before its change)
     let s := if moved then { s with form? := some { f with preview? := none } } else s
     return (s, #[.redraw])
+  -- OK waits for a short time only
+  if t.stage != .rest then
+    match f.waiting?, t.okAt? with
+    | none, some _ => return ({ s with trial? := some { t with okAt? := none } }, #[])
+    | some _, none => return ({ s with trial? := some { t with okAt? := some s.nowMs } }, #[])
+    | some _, some at_ =>
+      if s.nowMs > at_ + Cad.Trial.okWaitMs then
+        return s.trialEnd (.unfinished Cad.Trial.okText)
+    | none, none => pure ()
   match t.stage with
   | .rest =>
     -- the pass said that it does not draw the scene
@@ -178,7 +220,7 @@ def trialFollow (s : State) : State × Array Cmd := Id.run do
     if s.nowMs > t.limitFrom + limit then
       -- (a coarse picture that is there stays)
       let s := s.modifyTrial (·.step "late" s.nowMs)
-      return s.trialEnd (if t.shown?.isSome then .built else
+      return s.trialEnd (if t.shown?.isSome then s.trialWord else
         .unfinished (Cad.Trial.lateText limit)) true
     if let some r := t.shown? then
       if let some n := p.gpu.filter fun n => n.scene == r.scene.id && !n.why.isEmpty then
@@ -188,7 +230,7 @@ def trialFollow (s : State) : State × Array Cmd := Id.run do
 /-- The worker of the trial gave the scene `msg` of `decl`: it becomes the picture. -/
 private def trialScene (s : State) (t : Cad.Trial) (p : Cad.Pane) (decl : Lean.Name)
     (msg : Cad.SceneMsg) : State × Array Cmd :=
-  if !msg.scene.hasTriangles then s.trialEnd (.unfinished nothingText) else
+  if !msg.scene.hasTriangles then s.trialEnd (.idle nothingText) else
   let id := p.scenes + 1
   let scene : Cad.SceneData :=
     -- (a body that is hidden in the view stays so)
@@ -200,11 +242,12 @@ private def trialScene (s : State) (t : Cad.Trial) (p : Cad.Pane) (decl : Lean.N
     { p with scenes := id, camera }
   let shown? := some { scene, marks := msg.marks, same := msg.same : Cad.Tried }
   if msg.divisions ≥ Cad.settledDivisions then
-    (s.modifyTrial ({ ·.step "settled" s.nowMs with shown? })).trialEnd .built
+    let s := s.modifyTrial ({ ·.step "settled" s.nowMs with shown? })
+    s.trialEnd s.trialWord
   else
     let s := s.modifyTrial ({ ·.step "coarse" s.nowMs with shown? })
     let gen := (t.aim?.map (·.form)).getD 0
-    s.formPreview gen .built
+    s.formPreview gen s.trialWord
 
 /-- The worker of the trial failed on the request `ask`. -/
 private def trialFailed (s : State) (t : Cad.Trial) (ask : Cad.Ask) (why : String)
@@ -215,7 +258,8 @@ private def trialFailed (s : State) (t : Cad.Trial) (ask : Cad.Ask) (why : Strin
   | .scene .. =>
     -- a finer scene that fails leaves the coarse one
     if t.shown?.isSome then
-      (s.modifyTrial fun t => { t.step "kept" s.nowMs with why? := some words }).trialEnd .built
+      let s := s.modifyTrial fun t => { t.step "kept" s.nowMs with why? := some words }
+      s.trialEnd s.trialWord
     else (s.modifyTrial ({ · with why? := some words }), #[])
   | .state .. => s.trialEnd (.unfinished (t.why?.getD words))
   | _ =>
@@ -227,7 +271,7 @@ private def trialState (s : State) (t : Cad.Trial) (p : Cad.Pane) (b : Cad.Built
     State × Array Cmd :=
   match b with
   | .refused why op origin? =>
-    let before := p.failed.any fun (a, _) => match a with
+    let before := p.parts.stopped?.isSome || p.failed.any fun (a, _) => match a with
       | .scene v d _ => v == p.version && p.pick == some d
       | _ => false
     let own := origin?.any fun n => s.form?.any fun f => f.target?.any fun d => toString n == d

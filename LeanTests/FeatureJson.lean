@@ -49,7 +49,8 @@ def parts : List Features :=
 
 /-- Every state of a feature. -/
 def states : List Built :=
-  [.notChecked, .built .exact #[], .built .rounded #["a", "b"], .built .approximate #[],
+  [.notChecked, .built .exact #[] (.sameAs #[`a]), .built .exact #[] .nothing,
+    .built .exact #[], .built .rounded #["a", "b"], .built .approximate #[],
     .refused "why" "op" (some `A.b), .refused "why" "" none, .broken, .notEvaluated "why",
     .outOfDate]
 

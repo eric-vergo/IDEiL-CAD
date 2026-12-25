@@ -5,6 +5,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 import Ideil.Core.CadOps
 import Ideil.UI.Form.Basic
 import Ideil.UI.Ribbon
+import Ideil.UI.RowHeaders
 import Ideil.UI.RunCadFeatures
 
 /-!
@@ -123,13 +124,51 @@ def looks (f : Feature) : String × String :=
       let call := f.operation
       ("symbol-misc", if call.isEmpty || call == "call" || call == "same" then "code" else call)
 
+/-- The features of `fs` that the feature `i` rests on, itself among them. -/
+partial def restsOn (fs : Features) (i : Nat) (seen : Array Nat := #[]) : Array Nat :=
+  if seen.contains i then seen else
+  ((fs.features[i]?.map (·.uses)).getD #[]).foldl (init := seen.push i) fun seen j =>
+    restsOn fs j seen
+
+/-- The features that the `#cad` commands of `fs` show. -/
+def shownBy (fs : Features) : Array Nat :=
+  (fs.commands.filter (·.kind == .shown)).flatMap (·.features)
+
+/-- The sign of `f` and the place of its input, when it is two solids with a sign between them of
+which the first is an earlier feature. -/
+def signed? (f : Feature) : Option (String × Nat) := do
+  let c ← f.calls[0]?
+  let .joins sign := (← Cad.Ops.ofDecl? c.callee).shape | none
+  return (sign, ← (← c.args[0]?).feature?)
+
+/-- What is said of a feature with the sign `sign` that leaves its input as it was. -/
+def idleText? : String → Option String
+  | "\\" => some "Removes nothing: the tool misses the part."
+  | "∪" => some "Adds nothing: the part has it already."
+  | "∩" => some "Takes nothing away: the part lies inside the tool."
+  | _ => none
+
+/-- What is said of a feature that leaves nothing. -/
+def nothingText : String := "Nothing is left of the part."
+
+/-- What is said of the feature `f` of `fs` in the state `b` when it is built and does nothing: it
+gives its input again (`Cad.Effect.sameAs`), or nothing is left of it. -/
+def idle? (fs : Features) (f : Feature) (b : Built) : Option String := do
+  if f.suppressed then none
+  let .built _ _ effect := b | none
+  let (sign, i) ← signed? f
+  match effect with
+  | .untold => none
+  | .nothing => some nothingText
+  | .sameAs of => if of.contains (← fs.features[i]?).decl then idleText? sign else none
+
 /-- The state word, its tone and the lines under the header for the state `b`, where `nameOf` gives
 the name of a feature. -/
 def stateOf (nameOf : Lean.Name → String) : Built → String × RowTone × Array String
   | .notChecked => ("", .muted, #[])
-  | .built .exact bodies => ("built", .plain, bodyNotes bodies)
-  | .built .rounded bodies => ("built, rounded", .plain, bodyNotes bodies)
-  | .built .approximate bodies => ("approximate", .warn, bodyNotes bodies)
+  | .built .exact bodies _ => ("built", .plain, bodyNotes bodies)
+  | .built .rounded bodies _ => ("built, rounded", .plain, bodyNotes bodies)
+  | .built .approximate bodies _ => ("approximate", .warn, bodyNotes bodies)
   | .refused why operation origin? =>
     let at_ := match origin? with
       | some d => s!"{nameOf d} was refused first: "
@@ -143,10 +182,15 @@ where
   bodyNotes (bodies : Array String) : Array String :=
     if bodies.isEmpty then #[] else #[s!"bodies: {", ".intercalate bodies.toList}"]
 
-/-- What the row of the feature `f` in the state `b` shows. -/
-def header (nameOf : Lean.Name → String) (f : Feature) (b : Built) : RowHeader :=
+/-- What the row of the feature `f` in the state `b` shows. `idle?` is what is said of a feature
+that does nothing: its first words take the place of the state word. -/
+def header (nameOf : Lean.Name → String) (f : Feature) (b : Built)
+    (idle? : Option String := none) : RowHeader :=
   let (icon, detail) := looks f
   let (state, tone, notes) := stateOf nameOf b
+  if let some why := idle? then
+    let word := (((why.splitOn ":").headD why).dropEndWhile (· == '.')).toString
+    { icon, detail, state := word.decapitalize, tone := .warn, notes, said := #[why] } else
   if f.suppressed && !(b matches .refused .. | .broken) then
     { icon, detail, state := "suppressed", tone := .muted, struck := true }
   else { icon, detail, state, tone, notes, struck := f.suppressed }
@@ -155,9 +199,9 @@ def header (nameOf : Lean.Name → String) (f : Feature) (b : Built) : RowHeader
 theorem is about the recipe of the part, so the mark of the solid stands beside the theorem. -/
 def markOfPart (f : Feature) (b : Built) : String × RowTone :=
   match b with
-  | .built .exact _ => (s!"{f.name}: exact", .plain)
-  | .built .rounded _ => (s!"{f.name}: rounded", .plain)
-  | .built .approximate _ => (s!"{f.name}: approximate", .warn)
+  | .built .exact .. => (s!"{f.name}: exact", .plain)
+  | .built .rounded .. => (s!"{f.name}: rounded", .plain)
+  | .built .approximate .. => (s!"{f.name}: approximate", .warn)
   | .notChecked | .outOfDate => ("", .muted)
   | _ => (s!"{f.name}: no solid", .warn)
 
@@ -170,8 +214,9 @@ def facts (fs : Features) (built : Lean.Name → Built) (gen : Nat)
   let nameOf (d : Lean.Name) : String :=
     ((fs.features.find? (·.decl == d)).map (·.name)).getD d.toString
   let mut out := fs.features.map fun f =>
-    { key := f.name, gen? := some gen
-      header := { header nameOf f (built f.decl) with said := said f.decl.toString } }
+    let b := built f.decl
+    let h := header nameOf f b (idle? fs f b)
+    { key := f.name, gen? := some gen, header := { h with said := said f.decl.toString ++ h.said } }
   let mut seen : Array String := #[]
   for f in fs.features.reverse do
     let (state, tone) := markOfPart f (built f.decl)
@@ -214,6 +259,17 @@ private def treeMode (s : State) : State :=
     return { s with cadLayout := { s.cadLayout with kept? := some kept } }
   | none => s
 
+/-- The rows of the commands of `d` that show something, each with the volume in the result of its
+`#cad` command, which is empty without one. -/
+private def volumes (d : EditorDoc) : Array (String × String) := Id.run do
+  let mut out := #[]
+  for r in d.fold.rows do
+    if r.found.kind != .hash then continue
+    let result? := d.diagnostics.find? fun x =>
+      x.severity == .info && isCadResult x && r.holds x.start.line
+    out := out.push (r.key, ((result?.bind (RowView.resultParts? ·.message)).map (·.1)).getD "")
+  return out
+
 /-- The features of the text shown given to its rows, when something came since. While the view has
 an older text, the rows keep what they show, and `RowView.headerOf` says that it is out of date. -/
 private def treeFacts (s : State) : State := Id.run do
@@ -222,17 +278,24 @@ private def treeFacts (s : State) : State := Id.run do
   let some p := s.cadPane? d.doc.path | return s
   let some (uid, gen) := p.srcGen | return s
   if uid != d.uid then return s
-  let now := some (uid, gen, p.version, p.parts.stamp)
+  let results := volumes d
+  let now := some (uid, gen, p.version, p.parts.stamp, hash results)
   if s.cadLayout.tree.facts? == now then return s
   let some fs := p.parts.of? p.version | return s
+  let inPart (d' : String) : Bool := (shownBy fs).any fun j => (restsOn fs j).any fun i =>
+    (fs.features[i]?).any (·.decl.toString == d')
   let said (d' : String) : Array String :=
     (match s.cadLayout.tree.said? with
       | some (src, v, x, why) =>
         if src == d.doc.path && v == p.version && x == d' then #[why] else #[]
       | none => #[]) ++
-    (if p.parts.upTo?.any (·.toString == d') then #["The picture shows the part up to here."]
-      else #[])
-  let s := s.setRowFacts d.doc.path (facts fs (p.parts.stateOf p.version) gen said)
+    (if !p.parts.upTo?.any (·.toString == d') then #[] else
+      match p.parts.stopped? with
+      | some x => #[s!"The picture shows the part up to here: {x.step} is refused."]
+      | none => if inPart d' then #["The picture shows the part up to here."] else
+          #["The picture shows only this: it is a part of its own."])
+  let s := s.setRowFacts d.doc.path (facts fs (p.parts.stateOf p.version) gen said ++
+    results.map fun (key, value) => { key, header := { detail := value } })
   let tree := { s.cadLayout.tree with facts? := now }
   return { s with cadLayout := { s.cadLayout with tree } }
 

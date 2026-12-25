@@ -5,7 +5,7 @@
 # The runner also checks screenshots, including the changed drawing in both CAD renderers.
 # No GUI lock (background instances).
 # Usage: bash tests/gui/app-flows.sh [out-dir [flow…]]   flows: web lean gesture gate menupick policy staticmath ownsrc noper nodeview figures stats sitemarks replay fresh
-#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-preview cad-ring cad-bodies cad-controller cad-sketch cad-sketched cad-loft cad-layout cad-tree cad-clicks cad-suppress cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
+#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-preview cad-ring cad-bodies cad-controller cad-sketch cad-sketched cad-loft cad-layout cad-tree cad-clicks cad-mishaps cad-suppress cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
 #        recover-nohome saveconflict saveappears lineendings lonecr hotexit hotexit-quit hotexit-newline
 #        saved-verdict system-quit bidi books library launch-elan scaffold (default: all); docs (not in the default:
 #        the built manual and books, APP_FLOWS_DOCS and APP_FLOWS_BOOKS); trust-fsmonitor (not in the default: its
@@ -1418,6 +1418,34 @@ LEAN
       # the bytes of a new part (`RunCadLayout.partText`)
       printf 'import CadView\n\n/-!\n# A part\n-/\n\nopen LeanKernel Solid\n' | cmp - "$w/part/Part1.lean" || {
         echo "cad-clicks: FAIL (the undone part is not the empty part)"; ok=0; fail=1; }
+      [ $ok = 1 ] && rm -rf "$w" ;;
+    cad-mishaps)  # what goes wrong while a part is made, the engine on: a cut that misses, refused values, two forms
+      w="$(mktemp -d /tmp/ideil-app-cad-mishaps.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part" "$w/steps"; ok=1
+      printf '%s\n' "$w/part" "$w/steps" > "$w/trust"
+      printf 'import CadView\n' > "$w/part/Part1.lean"; cp "$w/part/Part1.lean" "$w/first.lean"
+      cat > "$w/steps/Steps.lean" <<'LEAN'
+import CadView
+
+open LeanKernel Solid
+
+def r : Rat := 3
+
+def base : Res Solid := .ok (block (vec 0 0 0) (vec 20 20 10))
+
+def bore : Res Solid := do return (← base) \ cylinder (vec 10 10 (-1)) (vec 10 10 11) r
+
+def foot : Res Solid := do return (← bore) ∪ block (vec 0 0 (-2)) (vec 5 5 0)
+
+#cad foot
+LEAN
+      cp "$w/steps/Steps.lean" "$w/steps.lean"
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_mishaps "$w/part" \
+        "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/part" || ok=0
+      cmp "$w/first.lean" "$w/part/Part1.lean" || { echo "cad-mishaps: FAIL (New Part changed a file that was there)"; ok=0; fail=1; }
+      [ -f "$w/part/Part2.lean" ] || { echo "cad-mishaps: FAIL (no Part2.lean)"; ok=0; fail=1; }
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_mishaps_step "$w/steps" \
+        "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/steps/Steps.lean" || ok=0
+      cmp "$w/steps.lean" "$w/steps/Steps.lean" || { echo "cad-mishaps: FAIL (the undone file is another one)"; ok=0; fail=1; }
       [ $ok = 1 ] && rm -rf "$w" ;;
     cad-suppress)  # features switched off and on, the engine on: later features go on with what is left
       w="$(mktemp -d /tmp/ideil-app-cad-suppress.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"; ok=1

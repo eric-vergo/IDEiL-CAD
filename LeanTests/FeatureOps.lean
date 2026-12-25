@@ -71,6 +71,25 @@ def ok : T Unit := do
   press "form.ok"
   rest
 
+/-- The key of the row that has the open form below it. -/
+def formRow : T String := do
+  let s := (← get).st
+  let some d := Ribbon.text? s | return "no text"
+  return ((d.fold.rows.find? (·.blockRows > 0)).map (·.key)).getD "no row"
+
+/-- What the open form says at its foot. -/
+def told : T String := return ((← get).st.form?.map (·.status.say)).getD "no form"
+
+/-- The first `old` in the text of the document becomes `new`, as a user would type it. -/
+def swap (old new : String) : T Unit := do
+  let ls := ((← text).splitOn "\n").toArray
+  let some i := ls.findIdx? (has · old) | throw (IO.userError s!"no {old} in the text")
+  let col := (((ls[i]!).splitOn old).headD "").length
+  let at_ : Pos := ⟨i, col⟩
+  let g : Cad.Gesture := #[{ start := at_, stop := ⟨i, col + old.length⟩, newText := new }]
+  modify fun w => { w with st := (w.st.writeSource src g).1 }
+  rest
+
 /-- The document's text as the focused column. -/
 def onText : T Unit := do
   if (← get).st.cur.kind != .text then
@@ -82,7 +101,7 @@ def failures (env : Environment) : IO (Array String) := do
   let check (name : String) (ok : Bool) : T Unit := do
     unless ok do out.modify (·.push s!"{name}: {(← get).st.message}; row {← selected}; form \
       {(← get).st.form?.map fun f => (f.spec.title, f.note, f.values.map (·.1))}\n{← text}")
-  within (draws := true) (links := true) env empty do
+  within (draws := true) (links := true) (tries := true) env empty do
     modify fun w => { w with st := (w.st.switchTab 0).1 }
     command .cadLayout
     rest
@@ -108,7 +127,7 @@ def failures (env : Environment) : IO (Array String) := do
     let mut texts := #[empty, one]
     for (id, name) in [("cylinder", "pin"), ("ball", "knob"), ("cone", "tip"), ("ring", "rim")] do
       command (.cadOperation id)
-      check s!"the selected feature is the one to join to: {id}"
+      check s!"the end of the part is what it is joined to: {id}"
         ((← field "result") == "join" && (← field "input") == (← selected).1)
       if id == "cylinder" then fill "result" (.choice "cut")
       fill "name" (.text name)
@@ -121,6 +140,76 @@ def failures (env : Environment) : IO (Array String) := do
         p.camera.fit sc.scene.box == p.camera)
       texts := texts.push (← text)
     check "the command shows the last one" (has (← text) "#cad rim")
+    -- a new feature goes to the end of the part, whatever row is selected
+    onText
+    modify fun w => { w with st := w.st.setAllRows false }
+    clickRow "base"
+    command (.cadOperation "cylinder")
+    check "the part is what a new feature changes, not the row selected"
+      ((← field "input") == "rim" && (← formRow) == "rim")
+    -- a cut that misses the part
+    fill "result" (.choice "cut")
+    fill "name" (.text "window")
+    fill "p" (.vector #["100", "100", "0"])
+    fill "q" (.vector #["100", "100", "10"])
+    ok
+    check "a cut that misses the part says so before it is written"
+      ((← text) == texts.back! && has (← told) "misses the part")
+    ok
+    check "once more: it is written, at the end" (has (← text) "#cad window" &&
+      (← get).st.form?.isNone)
+    check "and its row does not only say that it is built" ((← rows).any fun v =>
+      v.header.name == "window" && v.header.state == "removes nothing" &&
+        v.header.said.any (has · "misses the part"))
+    onText
+    command .undo
+    rest
+    check "gone again" ((← text) == texts.back!)
+    -- values that leancad refuses
+    command (.cadOperation "block")
+    fill "hi" (.vector #["10", "0", "10"])
+    ok
+    check "a feature that is refused is not written: the form stays with the reason"
+      ((← text) == texts.back! && has (← told) "Refused" && !(← form).status.ok)
+    fill "hi" (.vector #["ten", "10", "10"])
+    ok
+    check "a word that is no number is told in plain words" ((← text) == texts.back! &&
+      has (← told) "High corner" && has (← told) "is no number that Lean can read")
+    -- a second form, while this one has values
+    onText
+    press "row:base" 2
+    check "the first form asks for its values" ((← form).spec.title == "Block" &&
+      match (← get).st.overlay with
+      | some (.prompt d) => d.body.any (has · "not written")
+      | _ => false)
+    send (.key .enter)
+    check "kept" ((← form).spec.title == "Block" && (← get).st.overlay.isNone)
+    press "row:base" 2
+    send (.key .right)
+    send (.key .enter)
+    rest
+    check "dropped, the second form opens in its own row"
+      ((← form).spec.title == "Block base" && (← formRow) == "base" && (← text) == texts.back!)
+    press "form.cancel"
+    -- a step that is refused later on
+    swap "ball (vec 0 0 0) 5" "ball (vec 0 0 0) (-5)"
+    let p ← pane
+    check "the picture shows the part up to the last step that is built"
+      (p.parts.upTo? == some `pin && p.shownScene?.any (·.version == p.version))
+    check "and says so, in the picture and at the row"
+      (has (RunCad.stoppedText p) "knob is refused" && has (RunCad.stoppedText p) "pin" &&
+        (← rows).any fun v => v.header.name == "pin" && v.header.said.any (has · "knob"))
+    swap "ball (vec 0 0 0) (-5)" "ball (vec 0 0 0) 5"
+    let p ← pane
+    check "repaired: the whole part again" (p.parts.upTo?.isNone && (← text) == texts.back! &&
+      p.shownScene?.any (·.version == p.version) && RunCad.stoppedText p == "")
+    onText
+    command .undo
+    command .undo
+    rest
+    modify fun w => { w with st := w.st.setAllRows false }
+    clickRow "rim"
+    clickRow "rim"
     -- a form with an Apply button stays, for one more
     command (.cadOperation "ball")
     modify fun w => { w with st := w.st.modifyForm fun f =>
@@ -229,6 +318,12 @@ def run (check : Check) : IO Unit := do
       (MenuTree.items true "Part").any fun i => i.action == .command c) ""
   check "feature ops: the terminal has no Part menu"
     (!(MenuTree.topItems false).any (·.title == "Part")) ""
+  check "feature ops: an OK that waits for the check is not kept waiting"
+    (Cad.Trial.okWaitMs ≤ 3000) ""
+  check "feature ops: what a number field takes is said in plain words"
+    (has ((Form.numberProblem? ".5").getD "") "0.5" &&
+      Form.isLeanWords "Function expected at\n  65\nbut this term has type\n  ?m.30" &&
+      !Form.isLeanWords "leancad does not know this radius") ""
   check "feature ops: the keys of a closed row are not those of a text"
     (KeyMap.lookupRow (.key .delete {}) == some .cadFeatureDelete &&
       KeyMap.lookup .editor (.key .delete {}) != some .cadFeatureDelete &&

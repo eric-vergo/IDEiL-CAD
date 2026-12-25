@@ -106,6 +106,7 @@ def exempt : Array (Command × String) := #[
   (.toggleSpaceMouse, "palette (a CAD setting)"),
   (.cadSelectFeature, "palette"),
   (.cadFeatureReconnect, "palette; the button of the dialog that Delete Feature opens"),
+  (.cadFormDrop, "palette; the button of the dialog that asks about an open form"),
   (.cadLoftKind, "palette; Quick Fix… at the call has the same choices"),
   (.toggleSmoothScrolling, "palette (a setting, as VS Code's editor.smoothScrolling)"),
   (.trustManage, "palette; the restricted-mode banner's Trust…"),

@@ -200,14 +200,24 @@ def wrap (t : String) (cols : Nat) : Array String := Id.run do
     unless line.isEmpty do out := out.push line
   return out
 
+/-- The words after the name in the header of the row `r`, for the lines under it, when the header
+has no room for them: the sizes of a feature, or the volume of a part. Room is kept for the state
+word, or for the label of a volume, which the text of the command gives. -/
+def cutDetail (f : Folding) (r : FoldRow) (h : RowHeader) : Array String :=
+  let state := if r.found.kind == .hash then 22 else h.state.length
+  if h.detail.isEmpty || r.key.length + h.detail.length + state + 10 ≤ f.cols then #[]
+  else #[h.detail]
+
 /-- The notes shown under the header of a row with the fact `x?`, one for each screen row: all of
-them when the row is open, and while it is closed those of a refusal and `RowHeader.said`. -/
+them when the row is open, with the words that the header cuts, and while it is closed those of a
+refusal and `RowHeader.said`. -/
 def notesOf (f : Folding) (r : FoldRow) (x? : Option RowFact) : Array String :=
   match x? with
   | none => #[]
   | some x =>
     let notes := if !r.isOpen && x.header.tone != .bad then #[] else x.header.notes
-    (x.header.said ++ notes).flatMap (wrap · (f.cols - min f.cols 6))
+    let cut := if r.isOpen then f.cutDetail r x.header else #[]
+    (cut ++ x.header.said ++ notes).flatMap (wrap · (f.cols - min f.cols 6))
 
 /-- `f` with its display map computed from what it hides. -/
 def remap (f : Folding) : Folding :=

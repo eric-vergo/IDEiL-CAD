@@ -205,6 +205,8 @@ def openForm (s : State) (spec : Form.Spec) (src : System.FilePath)
       if !ps.isEmpty && most.all (ps.size ≤ ·) then return #[(d.id, .picks ps)]
     return #[]
   let f := { Form.start spec src (preset ++ chosen) (s.genOf src) target? taken with gen }
+  -- the room of the form before it goes, so that this one gets the row that it is about
+  let s := { s with form? := none }.formBlock
   let s := { s with form? := some f, focus := .editor }.formBlock
   let (s, c') := if s.formShown then (s, #[]) else
     s.say s!"{spec.title}: the form is beside the picture; show the CAD view of this file"

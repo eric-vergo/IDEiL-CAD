@@ -199,6 +199,7 @@ and the command row says whether the behaviour is tested.
 | `cadFeatureSuppress` | Part: Suppress or Unsuppress Feature | none | `FeatureOps: a refusal of the writer stands in the row, and nothing is written` | n.a. (GUI only) | `cad_clicks` | none |
 | `cadFeatureDelete` | Part: Delete Feature | none | `FeatureOps: Delete lists who uses the feature`; `FeatureOps: and gives them its input` | n.a. (GUI only) | `cad_clicks` | none |
 | `cadFeatureReconnect` | Part: Delete Feature and Reconnect | none | `FeatureOps: and gives them its input` | n.a. (GUI only) | none | none |
+| `cadFormDrop` | Part: Drop the Values of the Open Form | none | `FeatureOps: dropped, the second form opens in its own row` | n.a. (GUI only) | none | none |
 | `cadRevealInView` | CAD: Select What the Source Here Makes | none | `CadPointer: cad pointer: Reveal in View selects it` | n.a. (GUI only) | none | none |
 | `cadClearSelection` | CAD: Clear Selection | none | `CadPointer: cad pointer: Escape clears the selection and leaves the view open` | n.a. (GUI only) | none | none |
 | `cadSelectNext` | CAD: Select Next Part under the Pointer | none | `CadPointer: cad pointer: n goes to the face behind, and round again` | n.a. (GUI only) | none | none |

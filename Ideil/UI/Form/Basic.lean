@@ -106,6 +106,14 @@ inductive Value
   | picks (ps : Array Picked)
 deriving Repr, Inhabited
 
+/-- True when `a` and `b` are the same value. -/
+def Value.same : Value → Value → Bool
+  | .text a, .text b | .choice a, .choice b => a == b
+  | .vector a, .vector b => a == b
+  | .flag a, .flag b => a == b
+  | .picks a, .picks b => a.size == b.size && (a.zip b).all fun (x, y) => x.same y
+  | _, _ => false
+
 /-- The values of a form by the id of the field, in the order of the fields. -/
 abbrev Values := Array (String × Value)
 
@@ -217,6 +225,9 @@ inductive Preview
   | refused (why : String)
   /-- It was given up. OK still works. -/
   | unfinished (why : String)
+  /-- The values can be written, but they do nothing to the part, or leave nothing of it. OK works
+  once the sentence was there to read. -/
+  | idle (why : String)
 deriving Repr, BEq, Inhabited
 
 /-! ## Numbers as typed -/
@@ -280,10 +291,29 @@ def numberProblem? (t : String) : Option String :=
   else if t.toList.getLast?.any (fun c => "+-*/^".toList.contains c) then
     some "The number stops in the middle: something is missing at its end."
   else if t.contains ',' then some "Write a decimal point, not a comma."
+  else if t.startsWith "." || (t.splitOn "-.").length > 1 then
+    some "Write a digit before the point, such as 0.5."
   else if Cad.dimensionOk t then none
   else if (t.toList.filter (· == '(')).length != (t.toList.filter (· == ')')).length then
     some "A bracket is not closed."
   else some "This cannot stand as one number: write 3/8, 0.375, or an expression such as w / 2."
+
+/-- What a number field takes, in words. -/
+def numberHelp : String :=
+  "A number is written as 3/8 or 0.375, or as an expression with names of this file, such as w / 2."
+
+/-- True when `why` is a message of Lean about a term that it cannot read, and not a sentence for a
+user. -/
+def isLeanWords (why : String) : Bool :=
+  ["function expected", "unknown identifier", "unknown constant", "but this term has type",
+    "has type", "failed to synthesize", "unexpected token", "expected token", "elaboration",
+    "unexpected end of input", "expected to have type", "invalid field", "numeral"].any fun w =>
+      (why.toLower.splitOn w).length > 1
+
+/-- The words of `t` that start with a letter: `w` and `depth` of `w / 2 + depth`. -/
+def wordsOf (t : String) : Array String :=
+  ((t.split fun c => !(c.isAlphanum || c == '_' || c == '.' || c == '\'')).toArray.map
+    (·.toString)).filter fun w => w.toList.head?.any fun c => c.isAlpha || c == '_'
 
 /-- A check for a field `id` of the kind number: a number that is written out must be above 0. -/
 def above0 (id : String) (vs : Values) : Option String :=
@@ -475,6 +505,10 @@ namespace Form
 def values (f : Form) : Values :=
   (f.spec.fields.zip f.entries).map fun (d, e) => (d.id, e.value)
 
+/-- True when a value is another one than the form opened with. -/
+def touched (f : Form) : Bool :=
+  f.values.any fun (id, v) => !(f.base.get? id).any v.same
+
 /-- The kind of the field `i`. -/
 def kindAt? (f : Form) (i : Nat) : Option FieldKind := (f.spec.fields[i]?).map Field.kind
 
@@ -522,6 +556,21 @@ def troubles (f : Form) : Array Trouble :=
   ((f.spec.fields.zip f.entries).mapIdx fun i (d, e) =>
     if d.shown vs then troubleOf f.taken vs i d e else none).filterMap id
 
+/-- `why` in words for a user. A message of Lean about a term that it cannot read names the field
+whose number has a word that the file does not have, else one with a word, and says what a number
+is. -/
+def explained (f : Form) (why : String) : String :=
+  if !isLeanWords why then why else
+  let numbers : Array (String × String) := (f.spec.fields.zip f.entries).flatMap fun (d, e) =>
+    if !d.shown f.values then #[] else match d.kind, e with
+    | .number _, .text t => #[(d.label, t.text)]
+    | .vector parts _, .vector ts => ts.mapIdx fun k t => (s!"{d.label} {parts.getD k ""}", t.text)
+    | _, _ => #[]
+  let odd (strange : String → Bool) := numbers.find? fun (_, t) => (wordsOf t).any strange
+  match (odd (!f.taken.contains ·)).orElse fun _ => odd fun _ => true with
+  | some (label, t) => s!"{label}: “{t.trimAscii}” is no number that Lean can read. {numberHelp}"
+  | none => why
+
 /-- What keeps the values from being tried, in a sentence; `none` when a preview is worth making. -/
 def problem? (f : Form) : Option String := (f.troubles[0]?).map (·.say)
 
@@ -568,6 +617,8 @@ def status (f : Form) : Status :=
         | some (.refused why) => { say := s!"Refused: {stopped why}", bad := true }
         | some (.unfinished why) =>
           { say := s!"No preview: {stopped why} OK writes it all the same.", ok := true }
+        | some (.idle why) =>
+          { say := s!"{stopped why} OK writes it all the same.", bad := true, ok := true }
   if f.note.isEmpty then base else { base with say := f.note, bad := false }
 
 /-- The answer with the present values. -/
@@ -765,13 +816,14 @@ def accept (f : Form) (again : Bool := false) : Form × Act :=
     | _ => (f, .answer (f.answer again))
 
 /-- The word `p` of the preview of the generation `gen`; one of older values is dropped. An OK that
-waited for it follows, unless the values are refused. -/
+waited for it follows, unless the values are refused or do nothing: the form then stays, and says
+so. -/
 def previewed (f : Form) (gen : Nat) (p : Preview) : Form × Act :=
   if gen != f.gen then (f, .none) else
   let g := { f with preview? := some (gen, p) }
   match p, f.waiting? with
   | .working, _ | _, none => (g, .none)
-  | .refused _, _ => ({ g with waiting? := none }, .none)
+  | .refused _, _ | .idle _, _ => ({ g with waiting? := none }, .none)
   | _, some again => g.accept again
 
 /-- Runs the button at `s`. -/

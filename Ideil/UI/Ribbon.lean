@@ -121,6 +121,7 @@ def needs? (s : State) (c : Command) : Option String :=
   | .cadFeatureEdit | .cadFeatureRename | .cadFeatureSuppress | .cadFeatureDelete
   | .cadFeatureReconnect => picture fun p =>
     if p.parts.list?.any (·.features.isEmpty) then some "a feature in the part" else none
+  | .cadFormDrop => if s.form?.isSome then none else some "an open form"
   | .cadSketchDimension => picture fun p =>
     if (p.sketch.data?.bind (·.numbered? p.sketch.picked)).isSome then none
     else some "the selected entities of a constraint with a number"

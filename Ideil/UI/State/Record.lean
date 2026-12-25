@@ -772,6 +772,9 @@ structure State where
   /-- A command on the features of the document that waits until its text is read. The next key or
   press drops it. -/
   partWait? : Option (System.FilePath × Command) := none
+  /-- The command that wants to open a form while another one has values that are not written: it
+  runs when the user drops them. -/
+  formNext? : Option Command := none
   /-- A feature that was written and that the picture is to show, by its whole name, as soon as the
   text of the document is read. -/
   partNew? : Option (System.FilePath × String) := none

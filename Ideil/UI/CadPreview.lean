@@ -114,6 +114,8 @@ structure Trial where
   movedAt : Nat := 0
   /-- The steps done since then, each with its milliseconds after `movedAt`. -/
   steps : Array (String × Nat) := #[]
+  /-- When OK was pressed while the values were being tried (`State.nowMs`). -/
+  okAt? : Option Nat := none
   /-- True after a trial that took too long: its worker is ended, and the next values get another
   one. -/
   stopped : Bool := false
@@ -126,6 +128,13 @@ def pauseMs : Nat := 250
 
 /-- How long a trial may take before it is given up, in milliseconds. -/
 def limitMs : Nat := 10000
+
+/-- How long OK waits for the trial, in milliseconds. After that the change is written, and what is
+wrong with it stands in its row. -/
+def okWaitMs : Nat := 3000
+
+/-- What the form says when OK did not wait any longer. -/
+def okText : String := "the check is not done yet."
 
 /-- `limitMs` while the worker still reads the imports and the text of the document. -/
 def startMs : Nat := 90000

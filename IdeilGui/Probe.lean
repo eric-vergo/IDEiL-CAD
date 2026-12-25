@@ -354,7 +354,8 @@ def value (s : State) (scr : Screen) (key : String) : String :=
   | ["cadtext"] =>
     match (s.allDocs.filter (·.kind.isCad))[0]? with
     | none => "none"
-    | some d => " / ".intercalate ([RunCad.statusText d.cad] ++ (RunCad.workerText? d.cad).toList)
+    | some d => " / ".intercalate (([RunCad.stoppedText d.cad, RunCad.missingText d.cad,
+        RunCad.statusText d.cad].filter (!·.isEmpty)) ++ (RunCad.workerText? d.cad).toList)
   | ["cadtrial"] =>
     match s.trial?, s.form? with
     | some t, some f =>

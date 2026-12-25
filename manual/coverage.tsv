@@ -169,6 +169,7 @@ command	cadFeatureRename	cad-features
 command	cadFeatureSuppress	cad-features
 command	cadFeatureDelete	cad-features
 command	cadFeatureReconnect	cad-features
+command	cadFormDrop	cad-features
 command	cadRevealInView	cad-select
 command	cadClearSelection	cad-select
 command	cadSelectNext	cad-select
