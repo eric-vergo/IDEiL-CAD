@@ -318,6 +318,43 @@ run_cmd do
     (cylinder "vec 1 1 (-1)" "vec 1 1 2" "1 / 5" "\\" "base")) "comment"
 
 run_cmd do
+  let env ← getEnv
+  -- recipes in floating point: another type, and an arrow where one is joined to a solid
+  let floats (decl : String) (args : Array MakeArg) (sign input : String) : Make :=
+    { op := decl, stem := decl, decl := "LeanKernel.Approx." ++ decl, sign, input, other := ""
+      method := false, args }
+  let thread (length hand : String) := floats "thread"
+    #[arg "diameter" "10", arg "pitch" "3/2", arg "length" length,
+      arg "hand" hand (hand == ".right") true, arg "plane" "Approx.flat" true true]
+  let t := "open LeanKernel Solid
+
+def base : Res Solid := feature do return block (vec 0 0 0) (vec 4 2 1)
+
+#cad base
+"
+  let alone := put t "\n#cad base" "
+def thread1 : Res Loft.Built := feature do Approx.thread 10 (3/2) 20
+
+#cad base"
+  gives env "a thread of its own" t (.insert (thread "20" ".right" "" "") "" "" .none) alone "thread1"
+  let joined := put t "\n#cad base" "
+def thread1 : Res Loft.Built :=
+  feature do return (← base) ∪ (← Approx.thread 10 (3/2) 20 (hand := .left))
+
+#cad base"
+  gives env "a thread joined to a solid" t (.insert (thread "20" ".left" "∪" "base") "" "" .none)
+    joined "thread1"
+  gives env "another length" joined (.change "thread1" (thread "25" ".left" "∪" "base"))
+    (put joined "(3/2) 20" "(3/2) 25")
+  gives env "another name of a thread" alone (.rename "thread1" "m10") (put alone "thread1" "m10")
+  gives env "a thread and a solid" alone (.insert (pair "\\" "base" "thread1") "" "" .none)
+    (put alone "20\n" "20\n\ndef both1 : Res Loft.Built := feature do return (← base) \\ (← thread1)\n")
+  refuses env "a round of a thread" joined (.insert (op "filletedOn" #[arg "edges"
+      "[.edge \"base.top\" \"base.left\"]", arg "r" "1/4"] "" "thread1" (method := true)) "" "" .none)
+    "cannot be changed"
+  refuses env "a thread on a solid switched off" joined (.suppress "thread1" true) "approximate"
+
+run_cmd do
   let env ← wordsEnv
   -- the words of features
   let t := "open LeanKernel Solid
