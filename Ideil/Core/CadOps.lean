@@ -70,6 +70,8 @@ inductive FieldKind where
   | feature (many : Bool := false)
   /-- A body of a part that has several; several bodies with `many`. -/
   | body (many : Bool := false)
+  /-- Features whose faces are meant, by their names. The source has a list of texts. -/
+  | makers
   /-- Edges, picked in the picture. -/
   | edges
   /-- Faces, picked in the picture. -/
@@ -148,6 +150,10 @@ structure Field where
   check : FieldCheck := .given
   /-- A limit or a hint that the form shows before OK. -/
   note : String := ""
+  /-- For a number: words that the form shows with twice the number behind them, as for the gap
+  between two bodies when each gives way by it. They are there while the choice field `.2.1` has one
+  of the values `.2.2`. -/
+  twice? : Option (String × String × Array String) := none
   /-- The field is shown only while the choice field `.1` has one of the values `.2`. -/
   when? : Option (String × Array String) := none
   /-- A second condition of the same kind. -/
@@ -564,12 +570,13 @@ def refusal? (f : Field) (v : Value) (vs : Array (String × Value) := #[]) : Opt
           some "a direction needs a number that is not 0" else none
     | .choice os, .chosen id => if os.any (·.id == id) then none else some "choose one of the list"
     | .check, .flag _ => none
+    | .makers, .names ns => if ns.isEmpty then some "nothing is picked" else none
     | .feature many, .names ns | .body many, .names ns =>
       if ns.isEmpty then (if f.check == .optional then none else some "nothing is picked")
       else if !many && ns.size > 1 then some "pick one only" else none
     | .sketches, .names ns => if ns.size < 2 then some "two or more are needed" else none
     | .number, _ | .point, _ | .vector, _ | .choice _, _ | .check, _ | .feature _, _ | .body _, _
-    | .sketches, _ => some "a value is missing"
+    | .sketches, _ | .makers, _ => some "a value is missing"
     | .places, .text t => one t <|> if (placesOf? t).isSome then none else
         some "write two numbers for each place, as in 5 5, 15 5"
     | .edges, .text t | .faces, .text t | .face, .text t =>
@@ -646,7 +653,7 @@ def term (f : Field) : Value → String
   | .names ns =>
     match f.kind with
     | .sketches => s!"[{", ".intercalate ns.toList}]"
-    | .body true => listTerm ns
+    | .body true | .makers => listTerm ns
     | .body false => (ns[0]?).elim "" String.quote
     | _ => ", ".intercalate ns.toList
 
@@ -1290,6 +1297,32 @@ def table : Array Op := #[
         form := #[.text "Cutter.plane ", .value "point", .text " ", .value "normal"] },
       { param := "tool", field := "tool", when? := some ("by", #["solid"]) },
       option "only" "[]"] },
+  { id := "setback", title := "Set Back Faces", icon := "feature-setback", group := .detail
+    help := "Moves faces into the part, such as the cut faces of a split: a gap between its bodies"
+    decl := "LeanKernel.Solid.setback", several := "LeanKernel.Bodies.setback", shape := .changes
+    others := #[{ decl := "LeanKernel.Solid.setbackOn", when_ := #[("which", #["picked", "both"])] }]
+    stem := "setback"
+    fields := #[inputField,
+      { id := "which", label := "Faces", default? := some (.chosen "made")
+        kind := .choice #[⟨"made", "Those that a split made", ""⟩, ⟨"picked", "Those picked", ""⟩,
+          ⟨"both", "Those of a split, and those picked", ""⟩] },
+      { id := "makers", label := "Made by", kind := .makers
+        when? := some ("which", #["made", "both"])
+        note := "The splits of the part. The row of another feature, as of a hole, can be clicked \
+          too" },
+      { id := "faces", label := "Faces picked", kind := .faces
+        when? := some ("which", #["picked", "both"]) },
+      { id := "t", label := "Amount", kind := .number, default? := num "0.1", check := .notZero
+        note := "How far each face moves into its body; below 0 it moves out"
+        twice? := some ("Gap between two split bodies", "which", #["made", "both"]) },
+      { id := "only", label := "Bodies", kind := .body true, check := .optional
+        when? := some ("which", #["made"]), note := "Those that change. None picked: all" },
+      { bodiesField with when? := some ("which", #["picked", "both"]) }]
+    args := #[{ plain "faces" with when? := some ("which", #["picked", "both"]) },
+      { param := "features", field := "makers", when? := some ("which", #["made"]) }, plain "t",
+      { param := "madeBy", field := "makers", named := true, dflt? := some "[]"
+        when? := some ("which", #["both"]) },
+      option "only" "[]"] },
   mirror,
   { id := "pattern", title := "Pattern", icon := "pattern-copies", group := .copies
     help := "Copies in rows or round an axis: of a tool cut away, of a piece joined, of a part"
@@ -1480,7 +1513,7 @@ def valueOf? (f : Field) (isNumber : String → Bool) (t : String) : Option Valu
       let #[x, y] := membersOf (bare p) | none
       return s!"{asArgument x} {asArgument y}"
     return .text (", ".intercalate ps.toList)
-  | .body true => (textsOf? t).map .names
+  | .body true | .makers => (textsOf? t).map .names
   | .body false => (textsOf? s!"[{t}]").map .names
   | .feature _ =>
     let name := bare (if t.startsWith "←" then (t.drop 1).toString else t)

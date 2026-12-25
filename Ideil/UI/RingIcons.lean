@@ -188,6 +188,10 @@ def table : Array (String × Icon) := #[
   ("feature-draft", {
     lines := "M1.5 13.5H14.5M3 13.5L6 3H12.5V13.5",
     dashes := "M3 11V2.75" }),
+  ("feature-setback", {
+    fills := #[("M1.75 3.5H7.5V12.5H1.75Z", 45)],
+    lines := "M1.75 3.5H7.5V12.5H1.75ZM13 8H9.5M11 6.25L9.25 8L11 9.75",
+    dashes := "M14.25 2.5V13.5" }),
   -- two bodies made one
   ("solid-union", {
     fills := #[("M2 2H10V6H14V14H6V10H2Z", 45)],

@@ -119,6 +119,11 @@ def size? (op : String) (vs : Values) (why : String) : Option (String × Fix) :=
   | "shell" =>
     let t ← after? why "it has to be thinner than " ";"
     return one "t" t (← under? t)
+  | "setback" =>
+    let t ← after? why "; " " fits"
+    let x ← (Form.number? t).map (Form.writeNumber · true) <|> fitting? t
+    return (why.replace s!"; {t} fits" s!"; {x} fits",
+      { label := s!"Use {x}", values := #[("t", .text x)] })
   | _ => none
 
 /-- The row that has to come after the operation, when `why` says that a face picked runs on
@@ -144,7 +149,8 @@ private def origin (why : String) : String × String :=
 answers it. `why` begins with the name of leancad's function, which the title of the form stands
 for. -/
 def about (fs : Features) (f : Form) (why : String) : String × Option Fix := Id.run do
-  let own := ["filletedOn: ", "filletedOnEach: ", "chamferedOn: ", "shelledOn: ", "draftedOn: "]
+  let own := ["filletedOn: ", "filletedOnEach: ", "chamferedOn: ", "shelledOn: ", "draftedOn: ",
+    "setbackOn: ", "setback: "]
   let why := match own.find? fun (s : String) => why.startsWith s with
     | some s => (why.drop s.length).toString
     | none => why

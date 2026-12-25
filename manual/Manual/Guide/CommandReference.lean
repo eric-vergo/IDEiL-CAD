@@ -1368,6 +1368,11 @@ tag := "commands-cad"
   * —
   * app only
   * {ref "cad-dialogs"}[Solids and Cuts from a Sketch]
+* * {cmd}[Part: Set Back Faces…]
+  * {menu}[Part ▸ Set Back Faces…]
+  * —
+  * app only
+  * {ref "cad-setback"}[Set-Back Faces and Clearance]
 * * {cmd}[Part: Mirror…]
   * {menu}[Part ▸ Mirror…]
   * —
@@ -1864,6 +1869,7 @@ menu of the terminal has the same menus and entries, without the app-only entrie
   * {menu}[Shell…]: {cmd}[Part: Shell…]
   * {menu}[Draft…]: {cmd}[Part: Draft…]
   * {menu}[Split…]: {cmd}[Part: Split…]
+  * {menu}[Set Back Faces…]: {cmd}[Part: Set Back Faces…]
   * {menu}[Mirror…]: {cmd}[Part: Mirror…]
   * {menu}[Pattern…]: {cmd}[Part: Pattern…]
   * {menu}[Loft…]: {cmd}[Part: Loft…]

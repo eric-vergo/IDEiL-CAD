@@ -68,12 +68,19 @@ def firstSketch? (fs : Features) (sel? : Option Nat) (stop : Nat := fs.features.
     | some i => some (i, true)
     | none => all.back?.map ((·, false))
 
+/-- The splits among the features that the feature `i` rests on, itself included, in their order. -/
+def splitsOf (fs : Features) (i : Nat) : Array String :=
+  ((restsOn fs i).qsort (· < ·)).filterMap fun j => do
+    let f ← fs.features[j]?
+    if ["split", "splitEach"].contains f.operation then some f.name else none
+
 /-- The values that a new form of `o` begins with, beside those of the table. A solid is joined to
 the part shown, whatever row is selected. With two features the other one is `sel?`, the feature of
 the selected row, when the part does not rest on it, else the last solid of which that is true. For
 a feature that goes below the feature `after?`, the part is that of this feature, and nothing below
 it is taken. A form with a sketch begins with that of `firstSketch?`;
-without one a split begins with a plane, and a hole with a typed place. -/
+without one a split begins with a plane, and a hole with a typed place. Faces are set back that the
+splits of the part made, or in a part without a split those that are picked. -/
 def firstValues (fs : Features) (o : Op) (sel? : Option Nat) (after? : Option Nat := none) :
     Array (String × Cad.Value) :=
   let above := Array.range (after?.elim fs.features.size (· + 1))
@@ -117,6 +124,10 @@ def firstValues (fs : Features) (o : Op) (sel? : Option Nat) (after? : Option Na
       | some i => if input?.any bodies then #[] else #[("tool", name i), ("piece", name i)]
       | none => #[]
     what ++ tool ++ (input?.map fun i => ("input", name i)).toArray
+  else if o.id == "setback" then
+    let made := (shown?.map (splitsOf fs)).getD #[]
+    (if made.isEmpty then #[("which", Cad.Value.chosen "picked")] else #[("makers", .names made)])
+      ++ (shown?.map fun i => ("input", name i)).toArray
   else sketched ++ match o.shape with
   | .makes =>
     match shown? with
@@ -728,25 +739,29 @@ private def formRefresh (s : State) : State × Array Cmd := Id.run do
       { g with base := fresh.values, focused := f.focused, focus := f.focus, live := f.live,
                scroll := f.scroll, gen := f.gen + 1, reveal := false } }, #[.redraw])
 
-/-- `s` with the bodies offered in the open form that are those of the feature chosen in it: of the
-part that a split parts, not of what the split makes of it. None are offered while they are not
-known. -/
+/-- `s` with the bodies and the splits offered in the open form that are those of the feature chosen
+in it: of the part that a split parts, not of what the split makes of it. No bodies are offered while
+they are not known. -/
 private def formOffers (s : State) : State := Id.run do
   let some f := s.form? | return s
-  let isBody (d : Form.Field) : Bool := d.kind matches .pick .body _ _ _
-  if !f.spec.fields.any isBody then return s
+  let asks (d : Form.Field) : Bool := d.id == "makers" || d.kind matches .pick .body _ _ _
+  if !f.spec.fields.any asks then return s
   let some fs := s.cadFeaturesNow? f.src | return s
   let some input := (f.values.picks "input")[0]? | return s
-  let decl? := (FormEdit.feature? fs input.label).toOption.bind fun i =>
-    (fs.features[i]?).map (·.decl)
-  let offers := RunFeatureOps.bodyOffers (s.bodyNames f.src decl?)
+  let i? := (FormEdit.feature? fs input.label).toOption
+  let decl? := i?.bind fun i => (fs.features[i]?).map (·.decl)
+  let bodies := RunFeatureOps.bodyOffers (s.bodyNames f.src decl?)
+  let splits := ((i?.map (RunFeatureOps.splitsOf fs)).getD #[]).map (Form.named .feature)
   let fits (d : Form.Field) : Bool := match d.kind with
-    | .pick .body _ _ now => now.map (·.label) == offers.map (·.label)
+    | .pick .body _ _ now => now.map (·.label) == bodies.map (·.label)
+    | .pick _ _ _ now => d.id != "makers" || now.map (·.label) == splits.map (·.label)
     | _ => true
   if f.spec.fields.all fits then return s
   return s.modifyForm fun f => { f with spec := { f.spec with fields := f.spec.fields.map fun d =>
     match d.kind with
-    | .pick .body least most _ => { d with kind := .pick .body least most offers }
+    | .pick .body least most _ => { d with kind := .pick .body least most bodies }
+    | .pick what least most _ =>
+      if d.id == "makers" then { d with kind := .pick what least most splits } else d
     | _ => d } }
 
 /-- `s` after the event `e`, `old` being the state before it: a command that waited for the features

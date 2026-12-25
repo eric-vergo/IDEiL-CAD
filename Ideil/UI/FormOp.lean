@@ -195,6 +195,7 @@ private def kindOf (d : Core.Cad.Field) : FieldKind × Value :=
   | .name => (.name, .text "")
   | .term | .texts | .places => (.term, .text "")
   | .feature many => pick .feature many
+  | .makers => pick .feature true
   | .body many => pick .body many
   | .edges => pick .edges true
   | .faces => pick .faces true
@@ -220,6 +221,13 @@ def initOf (k : FieldKind) (v : Core.Cad.Value) : Value :=
   | .pick what .., .names ns => .picks (ns.map (named what))
   | _, _ => ofOpValue v
 
+/-- The words `t` of `Core.Cad.Field.twice?` with twice the number `n`. A number that is not above 0
+leaves no room, and of an expression only Lean knows the value. -/
+def twiceText (t n : String) : String :=
+  match number? n with
+  | some x => if x ≤ 0 then "" else s!"{t}: {writeNumber (2 * x) true}."
+  | none => if (numberProblem? n).isSome then "" else s!"{t}: twice this."
+
 /-- The field of a form for the field `d` of the table. -/
 def ofOpField (d : Core.Cad.Field) : Field :=
   let (kind, empty) := kindOf d
@@ -230,6 +238,8 @@ def ofOpField (d : Core.Cad.Field) : Field :=
   { id := d.id, label := d.label, kind, init := (d.default?.map first).getD empty
     optional := d.check == .optional
     note := if d.note.isEmpty || d.note.endsWith "." then d.note else d.note ++ "."
+    tells := fun vs => d.twice?.elim "" fun (t, choice, ids) =>
+      if ids.contains (vs.choice choice) then twiceText t (vs.text d.id) else ""
     check := fun vs =>
       let ops := opValues vs
       ((ops.find? (·.1 == d.id)).bind fun (_, v) => d.refusal? v ops).map (sentence d.label)

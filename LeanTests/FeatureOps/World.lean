@@ -541,6 +541,31 @@ def sketchFailures (env : Environment) : IO (Array String) := do
     fill "only" (picked .body #["top.outside.bottom.inside"])
     ok
     check "or kept" (has (← text) ").keep [\"top.outside.bottom.inside\"]")
+    -- the cut faces set back
+    command (.cadOperation "setback")
+    check "a set-back begins with the splits of the part" ((← field "which") == "made" &&
+      ((← form).values.picks "makers").map (·.label) == #["top", "bottom"])
+    let told : T String := return String.intercalate "" ((← form).spec.fields.map fun d =>
+      d.tells ((← form).values)).toList
+    fill "t" (.text "0.1")
+    check "the gap stands beside the amount" ((← told) == "Gap between two split bodies: 0.2.")
+    fill "name" (.text "gap")
+    ok
+    let one ← text
+    check "the cut faces of both splits are set back"
+      (has one ").setback [\"top\", \"bottom\"] (1 / 10)")
+    change "gap" #[("t", .text "0.15")]
+    check "another amount changes nothing else"
+      ((← text) == one.replace "\"bottom\"] (1 / 10)" "\"bottom\"] (3 / 20)")
+    onText
+    command .undo
+    check "and one undo takes it back" ((← text) == one)
+    change "gap" #[("only", picked .body #["top.outside.bottom.inside"])]
+    check "only the bodies picked"
+      (has (← text) "(1 / 10) (only := [\"top.outside.bottom.inside\"])")
+    change "gap" #[("t", .text "0.2")]
+    check "another amount leaves the bodies picked"
+      (has (← text) "(1 / 5) (only := [\"top.outside.bottom.inside\"])")
     -- a hole
     command (.cadOperation "hole")
     fill "input" (picked .feature #["base"])
@@ -717,6 +742,32 @@ def dressFailures (env : Environment) : IO (Array String) := do
     ok
     check "a draft along a face" (has (← text)
       ".draftedOn [.face \"base.right\"] (vec 0 0 1) 10 ")
+    onText
+    command .undo
+    rest
+    -- a face set back
+    begin "setback" "wall"
+    check "a part without a split takes picked faces" ((← field "which") == "picked")
+    liveAt "faces"
+    clickSolid 60 20 5
+    check "a click takes the face" ((← picks "faces").size == 1 && (← shot) == 1)
+    fill "t" (.text "80")
+    rest
+    check "an amount that fits is offered" ((← form).fixNow?.isSome && !(← form).status.ok &&
+      has (← form).status.say "fits")
+    press "form.fix"
+    rest
+    check "and it is not refused" ((← form).fixNow?.isNone && (← form).status.ok)
+    fill "t" (.text "4")
+    ok
+    check "a face that is set back" (has (← text) ".setbackOn [.face \"base.right\"] 4\n")
+    press "row:setback1" 2
+    rest
+    check "a double click reads it back" ((← picks "faces").size == 1 && (← field "t") == "4" &&
+      (← field "which") == "picked")
+    fill "t" (.text "5")
+    ok
+    check "with another amount" (has (← text) ".setbackOn [.face \"base.right\"] 5\n")
   -- a part of two bodies: the body of the edge clicked is the one that changes
   let halves := bracket.replace "#cad wall" "def halves : Res Bodies := feature do
   (← base).split (halfSpace (vec 0 1 0) 20)

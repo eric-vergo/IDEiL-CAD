@@ -508,6 +508,40 @@ click the edge again.
 A new name for a feature also goes into the lists that use its faces. You cannot delete a feature
 while another one uses its faces: the row says which one does.
 
+# Set-Back Faces and Clearance
+%%%
+tag := "cad-setback"
+%%%
+
+*Set Back Faces* moves faces into their body, each square to itself. The faces beside them become
+shorter, and all other faces stay where they are. The command is in the ribbon and in the
+{menu}[Part] menu.
+
+*A gap between bodies.* After a split, the bodies touch. To print them as parts that move, set back
+the faces that the split made:
+
+1. Open {cmd}[Part: Set Back Faces…]. The field {menu}[Made by] shows the splits of the part.
+2. Type the {menu}[Amount]. The form shows the gap that this gives between two bodies, which is
+   twice the amount: an amount of 0.1 gives a gap of 0.2.
+3. Make sure that the preview is correct, then press {menu}[OK].
+
+The outer faces of the part do not move, so the part keeps its size. {menu}[Bodies] limits the
+change to the bodies that you pick. If you pick none, all bodies change. To change the gap later,
+double-click the row and type another amount.
+
+*Faces that you pick.* Select {menu}[Those picked] in the field {menu}[Faces], then click the faces
+in the picture. In a part of several bodies, all faces that you pick must be of one body.
+{menu}[Those of a split, and those picked] does the two together, on that one body.
+
+*Other features.* The field {menu}[Made by] also takes a feature that is not a split. For example,
+click the row of a hole while the field has the keys: the wall of the hole then moves, and the hole
+becomes wider.
+
+*Amount.* An amount below 0 moves the faces out, and adds material. If a face or an edge would
+disappear, the form refuses the amount. When it knows a smaller amount that fits, the button
+{menu}[Use] puts it in. A face that continues smoothly into a round cannot be set back alone: set it
+back before the round is made.
+
 # Rings
 %%%
 tag := "cad-rings"
