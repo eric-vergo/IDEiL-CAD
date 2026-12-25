@@ -171,6 +171,7 @@ expect 60000 cadtext ~ the sketch is solved
 wait 600
 shot cad_six_profile.png
 mouse click @sketch.cadSketchFinish
+expect 60000 targets ~ ribbon.cadSplit
 mouse click @ribbon.cadSplit
 expect 60000 targets ~ form.ok
 wait 300
