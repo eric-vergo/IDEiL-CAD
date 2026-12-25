@@ -60,6 +60,7 @@ import Manual.Api.Ideil.UI.Form.Basic
 import Manual.Api.Ideil.UI.Form.Geo
 import Manual.Api.Ideil.UI.Form.TextField
 import Manual.Api.Ideil.UI.FormAnswer
+import Manual.Api.Ideil.UI.FormEdit
 import Manual.Api.Ideil.UI.FormHost
 import Manual.Api.Ideil.UI.FormOp
 import Manual.Api.Ideil.UI.FormPlace
@@ -102,6 +103,7 @@ import Manual.Api.Ideil.UI.Panel
 import Manual.Api.Ideil.UI.PanelRows
 import Manual.Api.Ideil.UI.PasteWarning
 import Manual.Api.Ideil.UI.PickKind
+import Manual.Api.Ideil.UI.PxBegin
 import Manual.Api.Ideil.UI.PxCad
 import Manual.Api.Ideil.UI.PxCadSelect
 import Manual.Api.Ideil.UI.PxChrome
@@ -171,6 +173,7 @@ import Manual.Api.Ideil.UI.RunDocs
 import Manual.Api.Ideil.UI.RunEdit
 import Manual.Api.Ideil.UI.RunEol
 import Manual.Api.Ideil.UI.RunFeature
+import Manual.Api.Ideil.UI.RunFeatureOps
 import Manual.Api.Ideil.UI.RunFold
 import Manual.Api.Ideil.UI.RunForm
 import Manual.Api.Ideil.UI.RunGit
@@ -382,6 +385,8 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.Form.Geo"}[`Ideil.UI.Form.Geo`] — The geometry of a form
 * {ref "api-Ideil.UI.Form.TextField"}[`Ideil.UI.Form.TextField`] — A text field of one line
 * {ref "api-Ideil.UI.FormAnswer"}[`Ideil.UI.FormAnswer`] — What becomes of the answer of a form
+* {ref "api-Ideil.UI.FormEdit"}[`Ideil.UI.FormEdit`] — Between the text of a feature and the form of
+  its operation
 * {ref "api-Ideil.UI.FormHost"}[`Ideil.UI.FormHost`] — What holds a form
 * {ref "api-Ideil.UI.FormOp"}[`Ideil.UI.FormOp`] — The form of an operation of the table
 * {ref "api-Ideil.UI.FormPlace"}[`Ideil.UI.FormPlace`] — Where a form stands
@@ -430,6 +435,7 @@ modules, with the title of each module's docstring:
   terminal panel
 * {ref "api-Ideil.UI.PickKind"}[`Ideil.UI.PickKind`] — Path pick kinds
   (Open Folder, Open File, a color theme to import or export)
+* {ref "api-Ideil.UI.PxBegin"}[`Ideil.UI.PxBegin`] — The buttons in the picture of an empty part
 * {ref "api-Ideil.UI.PxCad"}[`Ideil.UI.PxCad`] — The edges of a CAD view in pixels
 * {ref "api-Ideil.UI.PxCadSelect"}[`Ideil.UI.PxCadSelect`] — The selection of a CAD view in pixels
 * {ref "api-Ideil.UI.PxChrome"}[`Ideil.UI.PxChrome`] — Pixel chrome: the status bar and the chrome
@@ -516,6 +522,7 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.RunEol"}[`Ideil.UI.RunEol`] — End-of-line conversion
 * {ref "api-Ideil.UI.RunFeature"}[`Ideil.UI.RunFeature`] — The features of a part, changed in the
   document
+* {ref "api-Ideil.UI.RunFeatureOps"}[`Ideil.UI.RunFeatureOps`] — Solids and features by commands
 * {ref "api-Ideil.UI.RunFold"}[`Ideil.UI.RunFold`] — Folding: the commands and the mouse
 * {ref "api-Ideil.UI.RunForm"}[`Ideil.UI.RunForm`] — The form of an operation: keys, pointer and
   picks
@@ -796,6 +803,8 @@ modules, with the title of each module's docstring:
 
 {include 1 Manual.Api.Ideil.UI.FormAnswer}
 
+{include 1 Manual.Api.Ideil.UI.FormEdit}
+
 {include 1 Manual.Api.Ideil.UI.FormHost}
 
 {include 1 Manual.Api.Ideil.UI.FormOp}
@@ -879,6 +888,8 @@ modules, with the title of each module's docstring:
 {include 1 Manual.Api.Ideil.UI.PasteWarning}
 
 {include 1 Manual.Api.Ideil.UI.PickKind}
+
+{include 1 Manual.Api.Ideil.UI.PxBegin}
 
 {include 1 Manual.Api.Ideil.UI.PxCad}
 
@@ -1017,6 +1028,8 @@ modules, with the title of each module's docstring:
 {include 1 Manual.Api.Ideil.UI.RunEol}
 
 {include 1 Manual.Api.Ideil.UI.RunFeature}
+
+{include 1 Manual.Api.Ideil.UI.RunFeatureOps}
 
 {include 1 Manual.Api.Ideil.UI.RunFold}
 

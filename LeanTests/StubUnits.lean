@@ -56,6 +56,7 @@ import LeanTests.EngineStartMessages
 import LeanTests.FarJump
 import LeanTests.FeatureGaps
 import LeanTests.FeatureJson
+import LeanTests.FeatureOps
 import LeanTests.FeatureWrite
 import LeanTests.FileIconsDrawn
 import LeanTests.FindAndSearch
@@ -612,6 +613,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.PartRows.run ck  -- the part up to a feature, the states, the linked selection
   LeanTests.FeatureJson.run ck  -- the features of a part as JSON, as the CAD worker derives it
   LeanTests.CadTree.run ck  -- the rows of the CAD layout and its picture: one selection, the states
+  LeanTests.FeatureOps.run ck  -- a part made by clicks: forms, rows, keys, the undo
   LeanTests.CadLayoutUI.run ck  -- the CAD layout: on and off, its ribbon, New Part, Export STEP
   LeanTests.SketchSolids.run ck  -- sketches to solids to exact volumes
 

@@ -97,7 +97,7 @@ private def everything : Form.Spec where
   fields := #[
     { id := "body", label := "Body", kind := .pick .body (most := some 1), init := .picks #[] },
     { id := "face", label := "Start face", kind := .pick .plane (most := some 1)
-        (offers := #["XY", "XZ", "YZ"].map (RunForm.named .plane)), init := .picks #[] },
+        (offers := #["XY", "XZ", "YZ"].map (Form.named .plane)), init := .picks #[] },
     { id := "faces", label := "Faces", kind := .pick .faces (least := 0), init := .picks #[] },
     { id := "at", label := "Middle", kind := .vector, init := .vector #["1", "0.5", "0"] },
     { id := "d", label := "Diameter", kind := .number, init := .text "0.5" }]
@@ -404,7 +404,7 @@ private def rows (check : Check) (s0 : State) : IO Unit := do
 
 private def table (check : Check) (s0 : State) : IO Unit := do
   for o in Cad.Ops.table do
-    let s := settle (evs s0 [.app (.openOperation o.id)]).1
+    let s := settle (s0.openForm (Form.ofOp o) samplePath).1
     let opened := says s o.title && s.form?.any (·.spec.op == o.id)
     -- fill what the defaults leave open: the things picked
     let f := s.form?.getD default

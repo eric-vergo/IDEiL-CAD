@@ -31,6 +31,7 @@ open Ideil.UI
 
 private def scopeName : Scope → String
   | .any => "any" | .editor => "editor" | .sidebar => "sidebar"
+  | .row => "row"
 
 /-- Prints the registry, one tab-separated line per feature. -/
 def main : IO Unit := do

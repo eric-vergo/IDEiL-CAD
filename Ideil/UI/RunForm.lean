@@ -25,7 +25,8 @@ In the picture a click of the middle button, without a drag, is OK.
 * `Ideil.UI.State.formCamera`, `Ideil.UI.State.formSketch`, `Ideil.UI.State.formSelect`: the layers
   of a CAD view under an open form.
 * `Ideil.UI.State.formPreview`: the word of the preview.
-* `Ideil.UI.State.formFollow`: what follows each event.
+* `Ideil.UI.State.formFollow`: what follows each event, such as the end of a change of the
+  document that OK asked for.
 
 ## References
 
@@ -38,9 +39,11 @@ open Ideil.Core Ideil.Term
 
 namespace RunForm
 
-/-- The definition or sketch `name` as a thing picked. -/
-def named (kind : Form.PickKind) (name : String) : Form.Picked :=
-  { kind, names := #[#[name]], label := name, decl := name }
+/-- What the form says while its change of the document is being made. -/
+def writingText : String := "Writing it into the part…"
+
+/-- What the form says when its change of the document was given up. -/
+def lostText : String := "Nothing was written. Press OK once more."
 
 /-- True when `t` is a name as a user writes it: parts of letters, digits and `_` with dots between
 them. -/
@@ -99,8 +102,8 @@ def pickedOf (sc : Cad.SceneFacts) (decl : String) (kind : Form.PickKind) (part 
     -- a face of a feature is named `feature.face`
     let name := (((sc.shape.faces.getD i {}).names[0]?).map fun t =>
       ".".intercalate (t.splitOn ".").dropLast).getD ""
-    return named kind (if name.isEmpty then decl else name)
-  | .feature, .edge _ | .body, _ => return named kind decl
+    return Form.named kind (if name.isEmpty then decl else name)
+  | .feature, .edge _ | .body, _ => return Form.named kind decl
   | _, _ => throw s!"This is {word}. The field takes {kind.word 2} {kind.where_}."
 
 end RunForm
@@ -128,8 +131,38 @@ def closeForm (s : State) : State :=
   | none => s
   | some f => { s with form? := none }.cadUnselect f.src
 
-/-- What `act` asks of the app, `f` being the form after it. An answer closes the form; after Apply
-the form stays with its values, without the things picked. -/
+/-- `s` without the change that the form `f` waits for, when it is not made yet. -/
+private def dropWriting (s : State) (f : Form) : State :=
+  match f.writing? with
+  | none => s
+  | some (n, _) => s.modifyCad f.src fun p =>
+    if p.writing?.any (·.serial == n) then { p with writing? := none } else p
+
+/-- `s` after an answer of its form that is done with: the form closes, or with `again` (Apply)
+stays with its values and without the things picked. `renew`: the next change of the document is the
+form's own. -/
+private def formDone (s : State) (again : Bool) (renew : Bool := true) : State :=
+  match s.form? with
+  | none => s
+  | some f =>
+    if !again then s.closeForm else
+    let values := f.values.map fun
+      | (id, .picks _) => (id, Form.Value.picks #[])
+      | x => x
+    let g := Form.start f.spec f.src values f.srcGen f.target? f.taken
+    { s with form? := some { g with renew, gen := f.gen + 1 } }
+
+/-- The form `f` of `s` cancelled. A change that it asked for and that is not made yet is dropped.
+-/
+private def formCancel (s : State) (f : Form) : State × Array Cmd :=
+  match (s.dropWriting f).formAnswered f.cancelled with
+  | .ok (s, c, _) => (s, c)
+  | .error _ => (s, #[])
+
+/-- What `act` asks of the app, `f` being the form after it. A cancelled form closes. So does one
+that nothing is written for; the form of an operation of the part stays until its change is made
+(`State.formFollow`), and when that is refused, it says why. After Apply the form stays with its
+values, without the things picked. -/
 def formAct (s : State) (f : Form) (act : Form.Act) : State × Array Cmd :=
   let s := { s with form? := some f }
   match act with
@@ -137,12 +170,15 @@ def formAct (s : State) (f : Form) (act : Form.Act) : State × Array Cmd :=
   | .copy t => ({ s with clipboard := t }, #[.setClipboard t])
   | .paste => (s, #[.requestPaste])
   | .answer a =>
-    if !a.again then s.closeForm.formAnswered a else
-    let values := f.values.map fun
-      | (id, .picks _) => (id, Form.Value.picks #[])
-      | x => x
-    let g := Form.start f.spec f.src values f.srcGen f.target? f.taken
-    { s with form? := some { g with renew := true, gen := f.gen + 1 } }.formAnswered a
+    let f := { f with waiting? := none }
+    if a.values?.isNone then s.closeForm.formCancel f else
+    if f.writing?.isSome then
+      ({ s with form? := some { f with note := writingText } }, #[]) else
+    match s.formAnswered a with
+    | .error why => ({ s with form? := some { f with note := why } }, #[.redraw])
+    | .ok (s, c, none) => (s.formDone a.again, c)
+    | .ok (s, c, some n) =>
+      ({ s with form? := some { f with writing? := some (n, a.again), note := writingText } }, c)
 
 /-- Opens the form `spec` about the document `src`. An open form is cancelled first. `target?` is
 the definition that is edited, `preset` the values that differ from the fields' own, and `taken` the
@@ -153,7 +189,7 @@ def openForm (s : State) (spec : Form.Spec) (src : System.FilePath)
     State × Array Cmd :=
   if !s.isGui then s.say "The form of an operation is shown in the app's window only" else
   let (s, c) := match s.form? with
-    | some f => s.closeForm.formAnswered f.cancelled
+    | some f => s.closeForm.formCancel f
     | none => (s, #[])
   let chosen : Form.Values := Id.run do
     let some p := s.formPane? src | return #[]
@@ -276,7 +312,7 @@ def formSketch (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cmd
     match what, line? with
     | .sketch, some _ =>
       match name with
-      | .ok n => some (s.formPicked a.src (named .sketch n), #[])
+      | .ok n => some (s.formPicked a.src (Form.named .sketch n), #[])
       | .error why => some (s.formNote why, #[])
     | .axis, some (_, e?) =>
       match e?, name with
@@ -284,7 +320,7 @@ def formSketch (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cmd
       | some e, .ok n =>
         if e.kind != .line && e.kind != .segment then
           some (s.formNote "This is no line. Pick a line of the sketch.", #[]) else
-        some (s.formPicked a.src { named .axis s!"{n}.{e.name}" with
+        some (s.formPicked a.src { Form.named .axis s!"{n}.{e.name}" with
           names := #[#[n, e.name]], decl := n }, #[])
       | none, _ => some (s.formNote "Nothing is there. Pick a line of the sketch.", #[])
     | _, _ => s.sketchLayer a m
@@ -394,7 +430,7 @@ private def formSolid? (s : State) (f : Form) (m : Mouse) : Option State := do
       s.formNote (if sd.sketch then s!"This is a sketch. The field takes {what.word 2}."
         else "This is no sketch.")
     else match writtenName t.cur.cad sd.decl with
-      | .ok n => s.formPicked f.src (named what n)
+      | .ok n => s.formPicked f.src (Form.named what n)
       | .error why => s.formNote why
 
 /-- The mouse of the form, before every other pane. The state goes on to the others when nothing is
@@ -441,6 +477,24 @@ def formMouse (s : State) (m : Mouse) : State × Option (State × Array Cmd) :=
 
 /-! ### What follows an event -/
 
+/-- The form after the end of the change of the document that it waits for: it closes when the
+change was made, and says why when it was not. -/
+private def formWritten (s : State) : State := Id.run do
+  let some f := s.form? | return s
+  let some (n, again) := f.writing? | return s
+  let p? := s.formPane? f.src
+  if p?.any fun p => p.writing?.any (·.serial == n) then return s
+  let stay (why : String) : State :=
+    { s with form? := some { f with writing? := none, note := why } }
+  match p?.bind (·.written?) with
+  | some { serial, result } =>
+    if serial != n then return stay lostText
+    match result with
+    -- (the features are read again: `State.partFollow` gives the form a free name and new picks)
+    | .ok _ => return s.formDone again (renew := false)
+    | .error why => return stay why
+  | none => return stay lostText
+
 /-- The things picked in the form, marked in the picture. -/
 private def formMarks (s : State) (f : Form) : State :=
   let refs := f.entries.flatMap fun
@@ -482,9 +536,10 @@ another pane or tab. A form whose document and view are both closed is cancelled
 def formFollow (s old : State) : State × Array Cmd := Id.run do
   let some f := s.form? | return (if old.form?.isSome then s.formBlock else s, #[])
   if !s.allDocs.any (fun d => d.kind == .cad f.src || (d.kind == .text && d.doc.path == f.src)) then
-    return { s with form? := none }.formBlock.formAnswered f.cancelled
-  let mut s := s
-  let mut f := f
+    return { s with form? := none }.formBlock.formCancel f
+  let mut s := s.formWritten
+  let some f' := s.form? | return (s.formBlock, #[.redraw])
+  let mut f := f'
   if old.form?.isSome && f.focused &&
       ((s.focus != old.focus && s.focus != .editor && s.focus != .sidebar) ||
         (s.cur.uid != old.cur.uid && s.cur.kind != .cad f.src)) then

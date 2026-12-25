@@ -1,0 +1,127 @@
+# A part made by clicks alone in the hidden app (tests/gui/app-flows.sh flow cad-clicks), the engine on: from an empty
+# part to five features by the buttons and forms, a dimension changed by a double click, a feature renamed, one deleted,
+# a refusal shown at its row, and every change undone, back to the first file.
+resize 1440 900 pt
+wait 800
+menu File New Part…
+expect overlay ~ New part
+key Enter
+expect tab = Part1.lean
+expect cadlayout ~ on text=427
+expect 60000 targets ~ begin.cadBlock
+wait 800
+shot cad_clicks_empty.png
+mouse click @begin.cadBlock
+expect 60000 targets ~ form.ok
+wait 500
+shot cad_clicks_block_form.png
+mouse click @form.field:name
+key C-a
+type base
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 60000 cadrows ~ *base: block 10 × 10 × 10
+expect 240000 cadtext ~ drawn by the GPU's 3D pass
+expect 60000 cadrows ~ base: block 10 × 10 × 10 | built
+wait 800
+shot cad_clicks_block.png
+# a drill: cut from the selected feature
+mouse click @ribbon.cadCylinder
+expect 60000 targets ~ form.ok
+mouse click @form.choice:result
+expect targets ~ form.option:result.cut
+mouse click @form.option:result.cut
+mouse click @form.field:name
+key C-a
+type bore
+mouse click @form.field:r
+key C-a
+type 2
+wait 300
+shot cad_clicks_cut_form.png
+mouse click @form.ok
+expect 60000 cadrows ~ *bore: cut
+expect 60000 cadrows ~ bore: cut: cylinder, radius 2 | built
+# a ball, a cone, a ring, joined
+mouse click @ribbon.cadBall
+expect 60000 targets ~ form.ok
+mouse click @form.field:name
+key C-a
+type knob
+mouse click @form.ok
+expect 60000 cadrows ~ *knob:
+mouse click @ribbon.cadCone
+expect 60000 targets ~ form.ok
+mouse click @form.field:name
+key C-a
+type tip
+mouse click @form.ok
+expect 60000 cadrows ~ *tip:
+mouse click @ribbon.cadBlock
+expect 60000 targets ~ form.ok
+mouse click @form.field:name
+key C-a
+type foot
+mouse click @form.ok
+expect 60000 cadrows ~ *foot:
+wait 6000
+shot cad_clicks_five.png
+# a dimension by a double click; the row stays closed
+mouse click @row:bore 2
+expect 60000 targets ~ form.field:r
+expect cadrows !~ (open)
+wait 300
+shot cad_clicks_edit_form.png
+mouse click @form.field:r
+key C-a
+type 3
+mouse click @form.ok
+expect 60000 cadrows ~ *bore: cut: cylinder, radius 3
+expect 60000 targets !~ form.ok
+# F2: a new name, everywhere
+key F2
+expect overlay ~ New name
+key C-a
+type hole
+key Enter
+expect 60000 cadrows ~ *hole: cut
+expect cadrows !~ bore
+# Delete: the feature that uses it takes its input
+mouse press @row:knob right
+mouse release @row:knob right
+wait 400
+shot cad_clicks_row_menu.png
+key Esc
+key Delete
+expect 60000 overlay ~ knob
+wait 400
+shot cad_clicks_delete.png
+key Enter
+expect 60000 cadrows !~ knob
+# the switch: this leancad has none, and the row says so
+mouse click @row:hole
+expect cadrows ~ *hole (open)
+mouse click @row:hole
+expect cadrows ~ *hole: cut
+menu Part Suppress or Unsuppress Feature
+expect 60000 message ~ switch
+wait 600
+shot cad_clicks_refused.png
+# eight changes, eight undos
+key C-z
+key C-z
+key C-z
+key C-z
+expect cadrows !~ foot
+key C-z
+key C-z
+key C-z
+key C-z
+expect cadrows !~ base
+expect 60000 targets ~ begin.cadBlock
+wait 800
+shot cad_clicks_undone.png
+key C-s
+expect dirty = false
+wait 500
+quit

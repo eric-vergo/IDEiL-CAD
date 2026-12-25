@@ -28,7 +28,9 @@ shortTitle := "UI.RunForm"
 tag := "api-Ideil.UI.RunForm-defs"
 %%%
 
-{apiDecl Ideil.UI.RunForm.named}
+{apiDecl Ideil.UI.RunForm.writingText}
+
+{apiDecl Ideil.UI.RunForm.lostText}
 
 {apiDecl Ideil.UI.RunForm.writtenName}
 

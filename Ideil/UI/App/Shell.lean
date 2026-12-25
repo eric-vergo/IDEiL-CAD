@@ -262,9 +262,6 @@ def zoomPanes (sh : Shell) (px : Nat) : Shell :=
   { sh with st := { sh.st with prefs := { p with sidebarWidth := sw, infoWidth := iw } },
             zoomBase := some ((bpx, bsw, biw), (sw, iw)) }
 
-/-- Clicks in this many ms on the same cell count as a double or triple click. -/
-def multiClickMs : Nat := 350
-
 /-- An answer for the reducer, delivered by the next `drainJobs`. -/
 def pushEvent (sh : Shell) (e : Event) : Shell :=
   let t : Task (Except IO.Error Event) := .pure (.ok e)

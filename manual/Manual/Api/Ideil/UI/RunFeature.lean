@@ -32,6 +32,10 @@ tag := "api-Ideil.UI.RunFeature-defs"
 
 {apiDecl Ideil.UI.State.featureTab?}
 
+{apiDecl Ideil.UI.State.featureRefusal?}
+
+{apiDecl Ideil.UI.State.saidAtRow}
+
 {apiDecl Ideil.UI.State.writeFeature}
 
 {apiDecl Ideil.UI.State.selectFeatureRow}

@@ -48,8 +48,6 @@ tag := "api-Ideil.UI.App.Shell-defs"
 
 {apiDecl Ideil.UI.zoomPanes}
 
-{apiDecl Ideil.UI.multiClickMs}
-
 {apiDecl Ideil.UI.pushEvent}
 
 {apiDecl Ideil.UI.streamed}
