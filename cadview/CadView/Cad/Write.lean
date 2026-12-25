@@ -109,6 +109,8 @@ inductive FeatureEdit where
   | delete (feature : String) (reconnect : Bool)
   /-- Off or on. -/
   | suppress (feature : String) (off : Bool)
+  /-- Another place: directly below the definition `by_`, or directly above it. -/
+  | move (feature by_ : String) (below : Bool)
   deriving FromJson, ToJson, Inhabited
 
 /-! ### Edits -/
@@ -150,10 +152,12 @@ inductive Aim where
   | gone (n new : Name) (users : Array Name)
   /-- The feature `n` is off and gives `input`, or on again. -/
   | switched (n input : Name) (off : Bool)
+  /-- The feature `n` stands at another place, and nothing means anything else. -/
+  | moved (n : Name)
 
 /-- The feature that a change is about. -/
 def Aim.feature : Aim → Name
-  | .renamed n _ | .changed n .. | .gone n .. | .switched n .. => n
+  | .renamed n _ | .changed n .. | .gone n .. | .switched n .. | .moved n => n
   | .added _ _ old _ => old
 
 /-- The answer in bytes. -/
@@ -1273,6 +1277,11 @@ def endOfLine (c : Cmd) : W Nat := do
         the text"
   go c.stop src.utf8ByteSize
 
+/-- The byte after the blank text that starts at `i`. -/
+partial def afterSpace (src : String) (i : Nat) : Nat :=
+  let c := String.Pos.Raw.get src ⟨i⟩
+  if i < src.utf8ByteSize && c.isWhitespace then afterSpace src (i + c.utf8Size) else i
+
 /-- True if the line that starts at the byte `k` is blank or the text ends there. -/
 def blankLine (src : String) (k : Nat) : Bool := Id.run do
   let mut k := k
@@ -1742,7 +1751,7 @@ def meansTheSame (es : Array Ed) (aim : Aim) (patience : Nat := proofPatience) :
             s.getAppNumArgs == ((f.env.find? call.decl).elim 0 (binders ·.type |>.size))
         let (some x, some y) := (find v, find w) | other c
         unless same r x y do other c
-    | .renamed .. => unless same rule v w do other c
+    | .renamed .. | .moved _ => unless same rule v w do other c
     -- the body of a definition that is not proved to end
     let hidden := c ++ `_unsafe_rec
     if let some i := f.env.find? hidden then
@@ -2116,6 +2125,72 @@ def suppress (n : Name) (off : Bool) : W Answer := do
   return { edits := es, select := n, title := s!"{short} is switched on"
            aim? := some (.switched n .anonymous false) }
 
+/-- The first byte of the command `c` with the lines of comments that stand directly above it. -/
+def headOf (c : Cmd) : W Nat := do
+  let f ← read
+  let src := f.src
+  -- (what stands behind the command before, on its line, is about that one)
+  let before := (f.cmds.filter (·.stop ≤ c.start)).back?
+  let first ← match before with
+    | some b => pure (min c.start (lineEnd src b.stop))
+    | none => return c.start
+  let lines := (slice src first c.start).splitOn "\n"
+  if lines.length < 2 then return c.start
+  -- (the last piece is the blank text before the command on its own line)
+  let own := (lines.drop 1).dropLast.reverse.takeWhile fun l => !l.trimAscii.isEmpty
+  let size := own.foldl (fun n l => n + l.utf8ByteSize + 1) 0
+  return c.start - (lines.getLast?.elim 0 (·.utf8ByteSize)) - size
+
+/-- A feature goes to another place, with its comments: directly below the definition `by_`, or
+directly above it. It is refused when a definition would then stand above one that it uses. -/
+def move (n by_ : Name) (below : Bool) : W Answer := do
+  let f ← read
+  let short := lastPart n
+  let some k := f.commandOf? n | throw s!"{n} is not a definition of this file"
+  let some j := f.commandOf? by_ | throw s!"{by_} is not a definition of this file"
+  let (some c, some d) := (f.cmds[k]?, f.cmds[j]?) | throw "no command"
+  if c.decls.size > 1 then
+    throw s!"{short} is defined together with others, so it is left to the text"
+  -- the number of the command above which it goes
+  let to := if below then j + 1 else j
+  let still : Answer := { edits := #[], select := n, title := s!"{short} is there already" }
+  if to == k || to == k + 1 then return still
+  -- what it uses stays above it, and what uses it below
+  let used := (termsIn c.tree).filterMap fun (_, _, ti) => constOf? ti.expr
+  let sorted (l : Array Nat) : Array String :=
+    (l.qsort (· < ·)).toList.eraseDups.toArray.map f.words
+  if to < k then
+    let late := (Array.range f.cmds.size).filter fun i => to ≤ i && i < k &&
+      (f.cmds[i]?).any (·.decls.any fun (m, _, _) => used.contains m)
+    unless late.isEmpty do
+      throw s!"{short} uses {listed (sorted late)}, which would come after it"
+  else
+    let early := ((← refsOf n).map (·.at_)).filter fun i => k < i && i < to
+    unless early.isEmpty do
+      throw s!"{listed (sorted early)} would come before {short}, and " ++
+        (if (sorted early).size == 1 then "uses it" else "use it")
+  let src := f.src
+  let head ← headOf c
+  let stop ← endOfLine c
+  let text := slice src head stop
+  -- the lines that go, with the blank ones above them
+  let mut start := head
+  while start > 0 do
+    let p := String.Pos.Raw.prev src ⟨start⟩
+    unless (String.Pos.Raw.get src p).isWhitespace do break
+    start := p.byteIdx
+  unless start == 0 || (slice src start head).contains '\n' do
+    throw s!"something else stands before {short} on its line, so it is left to the text"
+  let gone : Ed := if start == 0 then
+      ⟨0, afterSpace src stop, ""⟩ else ⟨start, stop, ""⟩
+  let place ← if below then endOfLine d else headOf d
+  let close := if place < src.utf8ByteSize && !blankLine src (place + 1) then "\n" else ""
+  let put : Ed := if below then ⟨place, place, "\n\n" ++ text ++ close⟩
+    else ⟨place, place, text ++ "\n\n"⟩
+  let edits := if to < k then #[put, gone] else #[gone, put]
+  return { edits := ← ordered edits, select := n, aim? := some (.moved n)
+           title := s!"{short} is {if below then "below" else "above"} {lastPart by_} now" }
+
 /-! ### Sketches
 
 A new sketch is `def sketch1 : Sketch := open Sketch.Build in sketch (plane := .xz) do …` with the
@@ -2203,6 +2278,7 @@ def answer (e : FeatureEdit) : W Answer := do
     | .rename n name => rename n.toName name
     | .delete n connect => delete n.toName connect
     | .suppress n off => suppress n.toName off
+    | .move n by_ below => move n.toName by_.toName below
   let some aim := a.aim? | return a
   let more ← meansTheSame a.edits aim
   return { a with note := ". ".intercalate ([a.note, more].filter (!·.isEmpty)) }

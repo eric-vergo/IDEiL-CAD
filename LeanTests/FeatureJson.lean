@@ -59,7 +59,8 @@ def edits : List FeatureEdit :=
                        other := "p", method := true,
                        args := #[⟨"a", "1", true, false⟩, ⟨"b", "2", false, true⟩] }
   [.insert make "n" "f" .one, .insert make "n" "f" .all, .insert make "n" "f" .none,
-    .change "f" make, .rename "f" "n", .delete "f" true, .delete "f" false, .suppress "f" true]
+    .change "f" make, .rename "f" "n", .delete "f" true, .delete "f" false, .suppress "f" true,
+    .move "f" "g" true]
 
 /-- The JSON of all values above, by the instances in scope. -/
 macro "wire%" : term => `((toJson parts, toJson states, toJson edits))
