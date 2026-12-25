@@ -86,9 +86,10 @@ tag := "cad-limits-view"
 
 * The view opens from the front, so a flat plate is a rectangle until you press {menu}[Iso] or turn
   it.
-* Some faces have no triangles. The message below the picture names them. This occurs where two
-  rings meet, where a tilted hole goes through a ring, and where a ball touches the rim of a cone.
-  The volume does not depend on this.
+* leancad finds some edges only approximately, for example where two rings cross or where a tilted
+  hole goes through a ring. The picture of such a part has no stated tolerance, and the message
+  below it says so. The volume does not depend on this.
+* A few faces have no triangles. The message below the picture names them.
 * The view marks only a part of a very large selection, and says so.
 * Two edits in quick succession, one on each side of the text of a selected part, can remove the
   selection. The view says so.

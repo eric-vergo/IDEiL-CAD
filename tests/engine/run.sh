@@ -2231,8 +2231,8 @@ expect_line "cadworker: a requested mesh that exceeds the budget is refused" \
   "^error: the requested deviation would exceed the scene budget" "$out/cadw-plate.out"
 cp "$root/samples/TracedCurve.lean" "$cw/docs/"
 cadrun slant "$cw/docs/TracedCurve.lean" list scene:2
-expect_line "cadworker: a traced cut names the face that has no triangles and states no bound" \
-  "^scene .*meshed=false deviation=0\.000000 .*kind torus has no triangles.*traced curve.*placed approximately" "$out/cadw-slant.out"
+expect_line "cadworker: a traced cut has triangles on every face and states no bound" \
+  "^scene .*meshed=true deviation=0\.000000 .*No bound on this drawing is stated.*traced curve" "$out/cadw-slant.out"
 printf 'import CadView\nopen LeanKernel Solid\n#cad halfSpace (vec 1 0 0) 0\n' >"$cw/docs/Endless.lean"
 cadrun endless "$cw/docs/Endless.lean" list picture:0:0,0,-1,0,1,0:64
 expect_line "cadworker: a picture of an open part is refused" \
