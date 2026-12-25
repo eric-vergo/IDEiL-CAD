@@ -19,7 +19,7 @@ tag := "api-Ideil.UI.RowHeaders"
 shortTitle := "UI.RowHeaders"
 %%%
 
-*Layer:* {ref "api-layer-ui"}[UI]
+*Layer:* {ref "api-layer-ui"}[UI] · *Architecture:* {ref "arch-ui-views"}[Layout and Cell Views]
 
 {apiModule Ideil.UI.RowHeaders}
 
@@ -38,6 +38,8 @@ tag := "api-Ideil.UI.RowHeaders-defs"
 {apiDecl Ideil.UI.RowView.plainHeader}
 
 {apiDecl Ideil.UI.RowView.headerOf}
+
+{apiDecl Ideil.UI.State.rowCheck}
 
 {apiDecl Ideil.UI.State.rowsShown}
 

@@ -379,20 +379,20 @@ def signs (check : Check) (c : State) : IO Unit := do
         b.selectedRow? == some 2) ""
     let d := (evs b [.mouse { m with clicks := 3 }]).1
     check s!"signs: a third press changes nothing (open {wasOpen})" (isOpen d == wasOpen) ""
-  -- the scroll position comes back too, at the end of a file with an open last row
-  let long := PixelHitPath.run1 (PixelHitPath.scene 1200 500 #["/w/a.lean"]
+  -- the scroll position comes back too: a row at the lower end of the screen opens and scrolls
+  let s := PixelHitPath.run1 (PixelHitPath.scene 1200 500 #["/w/a.lean"]
     (text := "\n".intercalate (modelFile 60).toList)) .toggleRows
-  let n := long.cur.fold.rows.size - 1
-  let s := PixelHitPath.settle (keys (long.openRow n) [.ctrlEnd]).1
-  let some (_, t) := (PxTargets.targets s).filter (·.1.startsWith "row:") |>.back?
-    | check "signs: the header of the last row" false ""
-  let m := PaneScroll.at_ s .press (t.x + t.w / 2) (t.y + t.h / 2)
+  let l := layout s
+  let some v := (s.rowsShown (l.text.h - 1)).filter (·.cut == 0) |>.back?
+    | check "signs: a row at the lower end" false ""
+  let m : Mouse := { kind := .press, button := .left, col := l.text.x + 10,
+                     row := l.text.y + v.from_ }
   let a := (evs s [.mouse m, .mouse { m with kind := .release }]).1
   let b := (evs a [.mouse { m with clicks := 2 }]).1
+  let isOpen (s : State) : Bool := s.cur.fold.rows[v.idx]?.any (·.isOpen)
   check "signs: a double click gives the scroll position back"
-    (a.cur.fold.rows[n]?.any (!·.isOpen) && b.cur.fold.rows[n]?.any (·.isOpen) &&
-      a.cur.topRow < s.cur.topRow && b.cur.topRow == s.cur.topRow)
-    s!"{s.cur.topRow} {a.cur.topRow} {b.cur.topRow}"
+    (isOpen a && !isOpen b && a.cur.topRow > s.cur.topRow && b.cur.topRow == s.cur.topRow)
+    s!"{v.row.key}: {s.cur.topRow} {a.cur.topRow} {b.cur.topRow}"
   -- a long line ends inside the border of its card
   let wide := PixelHitPath.scene 1200 900 #["/w/a.lean"]
     (text := "def a := \"" ++ "".pushn 'q' 400 ++ "\"")
