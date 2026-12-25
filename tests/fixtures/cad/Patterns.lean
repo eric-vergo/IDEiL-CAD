@@ -36,9 +36,9 @@ def loosePegs : Res Bodies := feature do (block (vec 5 0 0) (vec 6 1 1)).apartAr
 
 #cad loosePegs
 
-/-- Two bodies whose common boundary is traced in floating point. -/
+/-- Two linked rings: that they do not overlap is decided in floating point. -/
 def rings : Res Bodies := feature do
-  (ring (vec 5 0 0) (vec 0 0 1) 2 (1 / 2)).apartAround .z 2
+  (ring (vec 1 0 0) (vec 0 0 1) 2 (1 / 2)).apartAround ⟨vec 0 0 0, vec 0 1 1⟩ 2
 
 #cad rings
 

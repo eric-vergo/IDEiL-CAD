@@ -72,15 +72,15 @@ def part : Solid := block (vec 0 0 0) (vec 1 1 1)
 #cad let _ := @LeanKernel.Solid.split; part
 
 /-- Two crossing rings, whose common edges are traced in floating point. -/
-def crossing : Solid := ring (vec 0 0 0) (vec 0 0 1) 2 (1 / 2) ∪ ring (vec 2 0 0) (vec 0 1 0) 2 (1 / 2)
+def crossing : Solid := ring (vec 0 0 0) (vec 0 0 1) 2 (1 / 2) ∪ ring (vec 0 0 0) (vec 1 0 0) 2 (1 / 2)
 
-/-- The rings go through one body. The other is an exact block that they touch, which their traced
-boundary decides, so that body is approximate. -/
-def touched : Res Bodies := feature do
-  (Bodies.mk [.of "above" (block (vec 1 (-1) (5 / 2)) (vec 3 1 4)),
-    .of "through" (block (vec (-3) (-1) (-1)) (vec (-1) 1 1))]).split crossing
+/-- An exact ball that fits into the rings, which go through another body only. Their traced boundary
+decides that the ball is whole, so it is approximate. -/
+def hub : Res Solid := do
+  (← (Bodies.mk [.of "hub" (ball (vec 0 0 0) (3 / 2)),
+    .of "post" (block (vec (-3) (-1) (-1)) (vec (-1) 1 1))]).split crossing).body "hub"
 
-#cad touched
+#cad hub
 
 -- What takes the boundary out of a body, or decides by it without such a mark, makes the label weaker.
 #cad let _ := @LeanKernel.Body.cut; part
