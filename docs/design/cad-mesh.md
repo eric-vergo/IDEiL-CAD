@@ -122,11 +122,12 @@ on the other side of its surface (a hole's wall), `u` runs the other way.
    scales approximate lengths and influence only the choice of diagonal. At a pole or apex, a diagonal that avoids a triangle facing
    into the solid takes precedence over the Delaunay condition. A flip never makes a flat triangle, and a segment on the boundary of a region is
    never flipped. A flip for the Delaunay condition does not take the bound of its two triangles
-   further over `δ / 4`, unless one of them is a sliver whose normal makes more than 60° with the
-   surface's. A line of a cone on the boundary, an edge or a cut, is one long segment, since it lies
-   in the surface, and only thin triangles beside it are within the bound. The Delaunay condition
-   wants none of those, so the flips would undo each cut of the refinement there. A flat triangle
-   that no flip removes makes the face refused.
+   further over `δ / 4`, unless it brings their normals closer to the surface's, as where it removes
+   a sliver; in the second half of the refinement's rounds not even then, so that no flip undoes the
+   same cut in every round. A line of a cone on the boundary, an edge or a cut, is one long segment,
+   since it lies in the surface, and only thin triangles beside it are within the bound. The
+   Delaunay condition wants none of those, so the flips would undo each cut of the refinement there.
+   A flat triangle that no flip removes makes the face refused.
 6. **Refinement.** Round by round, each triangle whose bound is over `δ / 4`, or whose normal
    makes more than 90° with the surface's normal at its centre, is cut at the middle of its longest
    side (the largest bound `Chart.quad` of a side, then the longest in space), or of its longest

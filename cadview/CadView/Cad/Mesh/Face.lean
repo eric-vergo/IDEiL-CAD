@@ -138,10 +138,12 @@ than 90° with the surface's (`Sheet.facing`). -/
 def Sheet.facesIn (s : Sheet) (t : Nat × Nat × Nat) : Bool :=
   (s.facing t).any (·.1 ≤ 0)
 
-/-- Whether the normal of the triangle `t` of `s` makes an angle of more than 60° with that of the
-surface, as that of a sliver with its corners nearly in a row in space can. -/
-def Sheet.leans (s : Sheet) (t : Nat × Nat × Nat) : Bool :=
-  (s.facing t).any fun (d, l) => d < l / 2
+/-- The cosine of the angle between the normal of the triangle `t` of `s` and that of the surface
+(`Sheet.facing`), or 1 for a triangle with no area. -/
+def Sheet.upright (s : Sheet) (t : Nat × Nat × Nat) : Float :=
+  match s.facing t with
+  | some (d, l) => if l > 0 then d / l else 1
+  | none => 1
 
 /-- An inward triangle at a pole or apex. A change of longitude at that corner costs
 nothing in space. The two other corners determine the orientation there. -/
@@ -236,17 +238,17 @@ that the triangles still cover the same region without overlap, and where the fl
 
 * removes a flat triangle (`Sheet.flat`) whose longest side is the segment, or else
 * avoids an inward fold at a pole or tip that the current diagonal creates, or else
-* when neither diagonal improves the folds, satisfies the local Delaunay test
-  (`Sheet.delaunayFlip`) to keep the triangles from being thin in space, and does not take the
-  bound of the two (`Sheet.triQuad`) further over `tol`, unless one of them is a sliver whose normal
-  is far from the surface's (`Sheet.leans`). A long side on the boundary of the region,
-  such as a line of a cone, is never cut, and only thin triangles along it are within the bound. The
-  Delaunay test alone would undo each cut that the refinement makes there.
+* when neither diagonal improves the folds, satisfies the local Delaunay test (`Sheet.delaunayFlip`)
+  to keep the triangles from being thin in space, and does not take the bound of the two
+  (`Sheet.triQuad`) further over `tol`, unless, with `slivers`, it brings the normals of the two
+  closer to the surface's (`Sheet.upright`), as where it removes a sliver. A long side on the
+  boundary of the region, such as a line of a cone, is never cut, and only thin triangles along it
+  are within the bound. The Delaunay test alone would undo each cut that the refinement makes there.
 
 `fuel` bounds the number of segments looked at. After a flip, the four outer sides of the two
 triangles are looked at again. -/
 def flipAround (s : Sheet) (tris : Array (Nat × Nat × Nat)) (on : Std.HashMap (Nat × Nat) Nat)
-    (work : Array (Nat × Nat)) (tol : Float) (fuel : Nat) :
+    (work : Array (Nat × Nat)) (tol : Float) (slivers : Bool) (fuel : Nat) :
     Array (Nat × Nat × Nat) × Std.HashMap (Nat × Nat) Nat × Array Nat := Id.run do
   let mut tris := tris
   let mut on := on
@@ -272,7 +274,8 @@ def flipAround (s : Sheet) (tris : Array (Nat × Nat × Nat)) (on : Std.HashMap 
     let tip := s.chart.singularV
     let rounder := fun (_ : Unit) => s.delaunayFlip a b c d &&
       (let over := max (s.triQuad ni) (s.triQuad nj)
-       over ≤ tol || over ≤ max (s.triQuad ti) (s.triQuad tj) || s.leans ti || s.leans tj)
+       over ≤ tol || over ≤ max (s.triQuad ti) (s.triQuad tj) ||
+         slivers && min (s.upright ti) (s.upright tj) < min (s.upright ni) (s.upright nj))
     let better := forced || (if tip.1.isSome || tip.2.isSome then
       let old := s.foldedTip ti || s.foldedTip tj
       let new := s.foldedTip ni || s.foldedTip nj
@@ -329,22 +332,23 @@ or 64 rounds not enough.
 
 First the segments inside the region are flipped (`flipAround`): the flat triangles that ear
 clipping leaves along a line of the plane go, and the triangles become those of a Delaunay
-triangulation in the measure of the surface. Then, round by round, each triangle that fails is
-cut at the middle of its longest side (`Sheet.longer`: the largest bound, then the longest in
-space), or of its longest side inside the region when that one is on the boundary (a triangle
-with no side inside gets a corner at its centre); where a triangle gets a middle on a side that
-is not its longest, its longest side inside the region is cut too, and so on, so that triangles
-are bisected along their longest sides. The flips run again around the new triangles. A segment
-on the boundary of the region (an edge of the face, a side of a cut, a stretch of a line that
-maps to one point) is never cut, so the sampling of the edges is kept. Only the triangles that
-changed are looked at again. -/
+triangulation in the measure of the surface. Then, round by round, each triangle that fails is cut
+at the middle of its longest side (`Sheet.longer`: the largest bound, then the longest in space), or
+of its longest side inside the region when that one is on the boundary (a triangle with no side
+inside gets a corner at its centre); where a triangle gets a middle on a side that is not its
+longest, its longest side inside the region is cut too, and so on, so that triangles are bisected
+along their longest sides. The flips run again around the new triangles. In the second half of the
+rounds the Delaunay test takes no bound further over `tol` at all, so that no flip undoes the same
+cut in every round. A segment on the boundary of the region (an edge of the face, a side of a cut, a
+stretch of a line that maps to one point) is never cut, so the sampling of the edges is kept. Only
+the triangles that changed are looked at again. -/
 def refine (s : Sheet) (tol : Float) (cap : Nat) (room : Scene.Caps) :
     Except String Sheet := do
   let _ ← spend room s.corners.size s.tris.size 0
   let mut s := s
   let mut tris := s.tris
   let mut on := segIndex tris
-  let (t0, on0, _) := flipAround s tris on (segmentsOf tris) tol (20 * tris.size + 1000)
+  let (t0, on0, _) := flipAround s tris on (segmentsOf tris) tol true (20 * tris.size + 1000)
   tris := t0
   on := on0
   if tris.any s.flat then throw "a flat triangle of its polygon of parameters is not removed"
@@ -352,7 +356,7 @@ def refine (s : Sheet) (tol : Float) (cap : Nat) (room : Scene.Caps) :
   let mut lastIn : Option Nat := none
   let mut stalls := 0
   let mut byBound := 0
-  for _ in [0:64] do
+  for round in [0:64] do
     -- The triangles that fail, among those that changed.
     let mut failing : Array Nat := #[]
     byBound := 0
@@ -443,7 +447,7 @@ def refine (s : Sheet) (tol : Float) (cap : Nat) (room : Scene.Caps) :
     good := nextGood
     on := segIndex tris
     let (t', on', changed) :=
-      flipAround s tris on (segmentsOf tris fresh) tol (20 * fresh.size + 1000)
+      flipAround s tris on (segmentsOf tris fresh) tol (round < 32) (20 * fresh.size + 1000)
     tris := t'
     on := on'
     for i in changed do good := good.set! i false
