@@ -112,7 +112,8 @@ def cadStatedMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl
     { p with parts := p.parts.withState version decl built }
 
 /-- Shows `decl?` in the view `src`: the part up to that feature, or with `none` the solid of a
-`#cad` command. The camera stays. -/
+`#cad` command. The camera stays, but for a sketch: it is seen square, and after it the part is seen
+as before it, or from a corner. -/
 def cadShowPart (s : State) (src : System.FilePath) (decl? : Option Lean.Name) : State :=
   s.modifyCad src fun p =>
     let parts := { p.parts with upTo? := decl?, stamp := p.parts.stamp + 1 }
@@ -121,8 +122,12 @@ def cadShowPart (s : State) (src : System.FilePath) (decl? : Option Lean.Name) :
     let q := RunCad.picked { p with
       parts, pick := none, pickLine := none, noneAt := none, scene := none, picture := none
       links := none, loft := none, sketch := {}, sel := {} }
-    if !q.picksSketch then { q with fitted } else
-    -- (a sketch is seen square, and the camera of the part comes back after it)
+    if !q.picksSketch then
+      if !p.picksSketch then { q with fitted } else
+      match p.sketch.before? with
+      | some camera => { q with camera, fitted := true }
+      | none => { q with camera := q.camera.standard .iso, fitted := false }
+    else
     let before? := if p.picksSketch then p.sketch.before? else if p.fitted then some p.camera
       else none
     ({ q with fitted := false, sketch := { q.sketch with before? } } : Cad.Pane).ofAbove

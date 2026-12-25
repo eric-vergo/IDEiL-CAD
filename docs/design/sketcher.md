@@ -240,8 +240,11 @@ after the ones that follow it, with at most 64 uses tried in all (`Sketch.Place.
 
 A place also picks a side. A dimension such as the distance of an edge from the origin leaves two
 positions, and `solve` refuses a sketch whose choices do not pick one as ambiguous. `Sketch.sided`
-then adds the choices that hold only for the position nearest to the place of that point, and the
-steps run with them. Such a sketch has no freedom left: its states are those of the sketch with these
+then adds the choices that hold only for the position that lies as the drawing means it, and the
+steps run with them. That is the one nearest to `m + (p - n)`, where `p` is the place of the point,
+`m` the middle of the placed points that it is found from, and `n` the middle of their places. So a
+line keeps its direction when it gets another length, also where the drawing has another size than
+the dimensions. Such a sketch has no freedom left: its states are those of the sketch with these
 choices, the view calls it solved, and its message says that the places pick the side. Without a
 place on that point the refusal stays.
 

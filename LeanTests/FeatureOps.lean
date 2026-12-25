@@ -335,9 +335,8 @@ def sketchFailures (env : Environment) : IO (Array String) := do
     ok
     check "a new body beside the others" (has (← text) "(← bottom).withBody (ball ")
     -- a hole
-    clickRow "base"
-    clickRow "base"
     command (.cadOperation "hole")
+    fill "input" (picked .feature #["base"])
     fill "at" (.choice "sketch")
     fill "sketch" (picked .sketch #["round"])
     fill "head" (.choice "bore")

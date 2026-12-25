@@ -75,9 +75,11 @@ wait 300
 mouse click @form.choice:extent
 expect targets ~ form.option:extent.even
 mouse click @form.option:extent.even
+expect targets ~ form.field:d
 mouse click @form.field:d
 key C-a
 type 30
+expect targets ~ form.field:name
 mouse click @form.field:name
 key C-a
 type cube
@@ -92,9 +94,9 @@ wait 600
 shot cad_cube_block.png
 mouse click @ribbon.cadSketch
 expect 60000 targets ~ form.ok
-expect targets ~ plane.XZ
+expect targets ~ form.offer:plane.1
 wait 300
-mouse click @plane.XZ
+mouse click @form.offer:plane.1
 wait 300
 mouse click @form.ok
 expect 60000 targets !~ form.ok
@@ -118,24 +120,24 @@ mouse click @sketch.cadSketchSelect
 expect 60000 cadtext ~ 1 open chain
 wait 600
 shot cad_cube_profile_drawn.png
-mouse click @sketch.on:s1
+mouse click @sketch.on:s5
 expect targets ~ sketch.cadConstrainHorizontal
 mouse click @sketch.cadConstrainHorizontal
 expect 60000 cad ~ stale=false
 key Esc
-mouse click @sketch.on:s2
+mouse click @sketch.on:s6
 expect targets ~ sketch.cadConstrainHorizontal
 mouse click @sketch.cadConstrainHorizontal
 expect 60000 cad ~ stale=false
 key Esc
 mouse click @sketch.at:O
-mouse click @sketch.at:p4 +shift
+mouse click @sketch.at:p8 +shift
 expect targets ~ sketch.cadConstrainCoincident
 mouse click @sketch.cadConstrainCoincident
 expect 60000 cad ~ stale=false
 key Esc
 mouse click @sketch.at:O
-mouse click @sketch.on:s1 +shift
+mouse click @sketch.on:s5 +shift
 expect targets ~ sketch.cadConstrainDistanceTo
 mouse click @sketch.cadConstrainDistanceTo
 expect overlay ~ pick input
@@ -144,7 +146,7 @@ key Enter
 expect 60000 cad ~ stale=false
 key Esc
 mouse click @sketch.at:O
-mouse click @sketch.on:s2 +shift
+mouse click @sketch.on:s6 +shift
 expect targets ~ sketch.cadConstrainDistanceTo
 mouse click @sketch.cadConstrainDistanceTo
 expect overlay ~ pick input
@@ -160,7 +162,7 @@ type 13
 key Enter
 expect 60000 cad ~ stale=false
 key Esc
-mouse click @sketch.on:s1
+mouse click @sketch.on:s5
 expect targets ~ sketch.cadConstrainDistance
 mouse click @sketch.cadConstrainDistance
 expect overlay ~ pick input
@@ -168,7 +170,7 @@ type 3
 key Enter
 expect 60000 cad ~ stale=false
 key Esc
-mouse click @sketch.on:s2
+mouse click @sketch.on:s6
 expect targets ~ sketch.cadConstrainDistance
 mouse click @sketch.cadConstrainDistance
 expect overlay ~ pick input
@@ -270,6 +272,7 @@ wait 2000
 shot cad_cube_27.png
 mouse click @row:cube 2
 expect 60000 targets ~ form.ok
+expect targets ~ form.field:d
 mouse click @form.field:d
 key C-a
 type 36
