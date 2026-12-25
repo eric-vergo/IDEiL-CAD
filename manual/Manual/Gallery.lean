@@ -1,0 +1,97 @@
+/-
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+-/
+import VersoManual
+import Manual.Meta
+import Manual.GalleryTheorems
+
+open Verso.Genre Manual
+open IdeilManual
+
+#doc (Manual) "Parts and Their Theorems" =>
+%%%
+tag := "gallery"
+%%%
+
+A part in the CAD view is a program in Lean, so Lean can prove theorems about it. This chapter shows
+parts with their theorems: what shape a part has, how parts fit and move, and what volume they have.
+
+Here is a full example. It is the file `space/Gallery/ORing.lean` of the repository, without the
+theorem about the volume:
+
+```
+import CadView
+import Proofs.Classic.DrawnCircle
+open LeanKernel Solid Metric
+
+def oring : Res Solid := feature do revolvePath (4, 0) [.arc (3, 0) true (4, 0)]
+
+@[cad_proves oring]
+theorem oring_torus : ∃ s, oring = .ok s ∧ s.no = none ∧
+    Nonempty (s.regular ≃ₜ closedBall (0 : ℂ) 1 × Circle) ∧
+    Nonempty (frontier s.regular ≃ₜ Circle × Circle) :=
+  torus_of_isTorus (by decide +kernel)
+
+#cad oring
+```
+
+`cad_proves` links the theorem to the part. The app then shows the theorem beside the part, with the
+mark of its own check.
+
+# How to Read a Theorem of This Chapter
+%%%
+tag := "gallery-read"
+%%%
+
+*The kernel accepts the part.* The kernel is leancad, which calculates the solids of the CAD view. The
+statements write this as `oring = .ok s` and `s.no = none`: the part gives a recipe `s`, and the
+kernel has no reason against it.
+
+*The solid of the part.* `s.regular` is a set of points of Mathlib's Euclidean space, and
+`frontier s.regular` is its surface. {ref "workspace-is-real-space"}[Workspace is R^3] tells you
+which points these are. The set is closed, thus it contains its surface.
+
+*Is a ball, a sphere, a solid torus, a torus.* These words are used here up to homeomorphism, which the
+statements write as `≃ₜ`. There is a one-to-one map of one set onto the other that is continuous, and
+its inverse is also continuous. Thus an egg is a ball, and a mug with one handle is a solid torus. A
+theorem with these words does not tell you the size, the roundness or the position of a part.
+
+*The volume.* `volume` is Mathlib's volume of a set of points. It is not the number that `#cad` shows.
+The app calculates that number, and a theorem here does not tell you that the number is correct.
+`ENNReal.ofReal` only puts a real number into the type of Mathlib's volumes.
+
+*The recipe as it is written.* A theorem is about the numbers in the source. If you change a number,
+Lean checks the theorem again. If the app marks a part *rounded* or *approximate*, this mark does not
+change the theorem, and the theorem does not remove the mark.
+
+# What the Marks of This Chapter Tell
+%%%
+tag := "gallery-marks"
+%%%
+
+In the list below, *Proved* tells you these things:
+
+* Lean accepted the theorem. It uses only the axioms `propext`, `Classical.choice` and `Quot.sound`.
+* con-leche and con-ron, two more checkers of the Lean toolchain, accepted an export of the theorem
+  with all that it uses. Where they did not read a theorem, its entry tells you so.
+* The gate of the package compared the statement, and the definitions that it uses, with a record in
+  the repository (`space/gallery.txt`). The recipe of the part is one of these definitions.
+
+The marks do not tell you that a statement says what you expect. For that, read the statement.
+
+The pictures come from the app. The CAD view draws triangles that are near the solid. Thus a picture
+is an approximation, and it is not a part of a theorem.
+
+# Try the Files
+%%%
+tag := "gallery-try"
+%%%
+
+Each group of the list has a file in the folder `space/Gallery/` of the repository. These files use
+leancad's proofs and Mathlib, which are not in the app. Thus you must open the folder `space/` as the
+folder of the app, after its libraries are built. If you copy such a file to a different place, the
+app can show the part, but it cannot find the import of the proofs. Remove that import and the
+theorem to see only the part.
+
+{include 1 Manual.GalleryTheorems}
