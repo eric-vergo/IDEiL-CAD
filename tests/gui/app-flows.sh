@@ -5,7 +5,7 @@
 # The runner also checks screenshots, including the changed drawing in both CAD renderers.
 # No GUI lock (background instances).
 # Usage: bash tests/gui/app-flows.sh [out-dir [flow…]]   flows: web lean gesture gate menupick policy staticmath ownsrc noper nodeview figures stats sitemarks replay fresh
-#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-preview cad-ring cad-bodies cad-controller cad-sketch cad-sketch-cube cad-sketched cad-loft cad-layout cad-tree cad-clicks cad-suppress cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
+#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-preview cad-ring cad-bodies cad-controller cad-sketch cad-sketch-cube cad-sketched cad-loft cad-layout cad-own cad-tree cad-clicks cad-suppress cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
 #        recover-nohome saveconflict saveappears lineendings lonecr hotexit hotexit-quit hotexit-newline
 #        saved-verdict system-quit bidi books library launch-elan scaffold (default: all); docs (not in the default:
 #        the built manual and books, APP_FLOWS_DOCS and APP_FLOWS_BOOKS); trust-fsmonitor (not in the default: its
@@ -1349,6 +1349,18 @@ PY
         echo "cad-layout: FAIL (no STEP file in $w/new)"; ok=0; fail=1; }
       GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-300} run cad_part_again "$w/new" "$e" "$w/new" || ok=0
       [ $ok = 1 ] && rm -rf "$w" ;;
+    cad-own)  # a part of one's own with trust on: no question, also when it is opened again; the question once another
+      # program changed it or a lakefile lies beside it; and the save while the picture has the keyboard
+      w="$(mktemp -d /tmp/ideil-app-cad-own.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/new"; : > "$w/trust"; ok=1
+      e="IDEIL_ENGINE=off IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home IDEIL_SESSION=$w/sessions OWN_PART=$w/new/Part1.lean"
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-300} run cad_own "$w/new" "$e" "$w/new" || ok=0
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-300} run cad_own_again "$w/new" "$e" "$w/new" || ok=0
+      [ -s "$w/trust" ] && { echo "cad-own: FAIL (the trust file got a record)"; ok=0; fail=1; }
+      cp "$w/new/Part1.lean" "$w/kept"; printf '#eval 1\n' >> "$w/new/Part1.lean"
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-300} run cad_own_asked "$w/new" "$e" "$w/new" || ok=0
+      cp "$w/kept" "$w/new/Part1.lean"; printf 'name = "p"\n' > "$w/new/lakefile.toml"
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-300} run cad_own_asked "$w/new" "$e" "$w/new" || ok=0
+      [ $ok = 1 ] && rm -rf "$w" "$w/new.run" ;;
     cad-tree)  # the rows of a part in the CAD layout, with the engine on: states, one selection, an edit in a row
       w="$(mktemp -d /tmp/ideil-app-cad-tree.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
       printf '%s\n' "$w/part" > "$w/trust"

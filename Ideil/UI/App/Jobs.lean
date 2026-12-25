@@ -408,7 +408,9 @@ def runJob (pf : Platform) (sh : Shell) (job : AppJob) : IO Shell := do
     let t ← IO.asTask do
       let r ← try
           -- created in one step: a file made there meanwhile is never truncated
-          Ideil.Rt.IO.createExclusive p; pure (true, "")
+          let make : IO (Except Unit Unit) := .ok <$> Ideil.Rt.IO.createExclusive p
+          discard <| Ideil.Project.Trust.writingOwn p "" none true make
+          pure (true, "")
         catch e => match e with
           | .alreadyExists .. => pure (false, "it exists already")
           | _ => pure (false, toString e)

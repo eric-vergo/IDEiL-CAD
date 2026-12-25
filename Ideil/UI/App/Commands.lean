@@ -141,7 +141,7 @@ private def runCmdHere (hooks : Hooks) (pf : Platform) (sh : Shell) (cmd : Cmd) 
       return { sh with st := sh.st.withMessage s!"{p} is open in another tab ({other})" }
     let named := RunDisk.adoptPath sh.st p
     try
-      match ← named.cur.publish recorded with
+      match ← named.cur.publish recorded (fresh := true) with
       | .saved saved =>
         sh ← afterSaved hooks pf { sh with st := named.modifyDoc fun _ => saved } saved.doc
         -- the tab has another path: the engine follows it

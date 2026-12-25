@@ -127,6 +127,7 @@ import LeanTests.NoSettingsFolder
 import LeanTests.OpaqueTimes
 import LeanTests.OutlineHelpScratch
 import LeanTests.OutlineSash
+import LeanTests.OwnFiles
 import LeanTests.OwnSourceLinks
 import LeanTests.PaletteEngineRegressions
 import LeanTests.PaneMath
@@ -423,6 +424,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.TreeWalks.run ck  -- one set of rules for every tree walk; .git never reached
   LeanTests.LakefileDefaults.run ck  -- a lakefile's default targets, read from its code
   LeanTests.TrustRecords.run ck  -- trust records as agreed, git's subject, the terminal title
+  LeanTests.OwnFiles.run ck  -- the Lean files that the user made here need no question
   LeanTests.TrustFixes.run ck  -- the banner's colours, the close request, Stop Trusting, names
   QuitFromDialog.run ck  -- the quit key while a dialog is open quits
   GuiFlowHarness.run ck  -- the flows' harness: target offsets, a quit step with a dialog open

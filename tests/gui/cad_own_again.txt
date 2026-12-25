@@ -1,0 +1,10 @@
+# The part of cad_own.txt opened again after IDEiL was closed (tests/gui/app-flows.sh flow cad-own): no question, and its
+# picture comes.
+wait 800
+expect 30000 tab = Part1.lean
+expect 240000 cadtext ~ drawn by the GPU's 3D pass
+expect overlay = none
+expect chrome !~ Restricted mode
+wait 500
+shot cad_own_again.png
+quit

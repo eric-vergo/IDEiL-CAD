@@ -22,7 +22,8 @@ a shared drive) therefore has to be treated as hostile code until the user says 
 
 The requirements:
 
-1. Opening a folder or a loose Lean file runs none of its code until the user trusts it.
+1. Opening a folder or a loose Lean file runs none of its code until the user trusts it. A file that
+   the user makes in IDEiL is the user's own text and needs no question, as long as it is that text.
 2. What restricted mode keeps: the file tree, the editor, IDEiL's own highlighting, search, the
    Markdown preview, images, the text outline and the terminal panel (the user's own shell).
 3. The check is made where the code would run, not where the user clicked: the Lake workspace's
@@ -183,6 +184,37 @@ file itself under another name: `sameAsTrustFile`). A record there matches exact
 reads the trust file alone). A tampered file can therefore at most make IDEiL ask again or not ask;
 it never trusts or runs anything (`docs/SECURITY.md` S-27). **Trust** and **Stop Trusting** forget
 the remembered choice for what they record or remove.
+
+**The files that the user made here.** New Part, New File with its save, and New File of the Explorer
+write a file that was not there, with the text that is in the editor. The question "trust this file?"
+would ask the user about the user's own words. `trust.own` beside the trust file records such files
+(`Ideil.UI.OwnFiles`): a line has the SHA-256 of the text as it was written and the file's canonical
+path. The rules:
+
+- A record is no trust in a path. It says something about one file with one text. A Lean file in no
+  Lake project (`TrustSubjectKind.file`) counts as trusted while all of this holds
+  (`Trust.ownHeld`): there is a record for its real path with the digest of the bytes that are there
+  now; neither the path as it is spelled nor the real path lies in a Lake project; no remembered
+  **Stay restricted** names it; and no import of its text names a `.lean` or `.olean` file beside it
+  (beside its real place or beside a link to it). Whatever cannot be read or decided counts as no.
+- So the question comes for a file below a lakefile, for a file that another program changed or
+  replaced while IDEiL was closed, for a copy under another name, and after a rename.
+- Every save goes through `Trust.writingOwn`. A save under a new name adds the record. A save of an
+  open file renews the record only when the text that the tab last read or wrote has one: the save of
+  a text that came from somewhere else does not make it the user's own. The record of the new text is
+  written before the file, and that of the old text is removed after it, so that a crash between them
+  leaves a file with a record.
+- The decision is asked at each start and for each text, as that of the trust file is. When the file
+  changes on the disk while it is open, nothing more runs, and the banner shows.
+- **Stop Trusting** of the file, or of a folder above it, removes its records. `Workspace: Manage
+  Trust…` names the file.
+- The file has the rules of the trust file: the bounded reader, never through a link, recordable paths
+  only. It keeps the newest `OwnFiles.maxLines` records. A line that is not exactly a digest and a path
+  counts for nothing.
+
+What a record cannot tell: who wrote a file whose bytes are the recorded ones. Such a file is the same
+text, so it runs what the user wrote. It also says nothing about anything outside the file: Lean, the
+libraries of IDEiL that it imports, and files that its code reads when it runs.
 
 ### The permit
 
@@ -558,6 +590,9 @@ action. When the build is reaped normally the placeholder is killed and reaped w
 - **The check in the command runner only.** An engine start is not a command (it follows open,
   switch, edit and restart), so the bridge needs its own check; the decision is consulted where each
   process starts.
+- **A record in the trust file for a file made here.** The record would hold for the path, whatever
+  another program puts there later. The digest ties it to the text.
+- **Trust for the folder in which the user makes a file.** The folder can hold files of others.
 - **Asking at each place that opens a folder or file.** Many places, and a new one would be missed;
   one update hook covers them all.
 - **The prompt names the opened folder (VS Code).** See "What it names" above.
@@ -624,6 +659,9 @@ Tested:
   `LeanTests/TrustRecords.lean` (line format, git's subject from the real path),
   `LeanTests/StayRestricted.lean`, `LeanTests/KeptEngines.lean` (kept engines and their trust),
   `LeanTests/ToolchainSources.lean`, `LeanTests/NoSettingsFolder.lean`;
+- the files that the user made here: `LeanTests/OwnFiles.lean` (each way to make one, opened again; a
+  file that was changed, replaced, copied or linked; a lakefile and imports beside it; Stop Trusting and
+  Stay restricted), `tests/gui/app-flows.sh` flow `cad-own`;
 - the two places of a file behind a link: `LeanTests/LinkedFolders.lean` (which places are asked about,
   what runs with each choice of trusted places in both engines and in the worker of the CAD view, a link
   that moves, Stop Trusting of either place), `LeanTests/TextPlaces.lean` (the place of a text: its
@@ -687,6 +725,9 @@ the reach gate lists the override's uses).
   `PATH`.
 - A build process that ignores or catches SIGHUP, or leaves the group with `setsid`, outlives the
   editor; the placeholder is a stopped `sleep` visible in `ps`.
+- A file that the user made here is read once for its digest and once for the engine (the tab's text is
+  what runs, from the place where it was read). A program of the same user that puts another text there
+  and the old one back between the two is not seen.
 - The walk's link check and Replace in Files' check before a write are made by path at a moment;
   a link swapped between that check and the `open(2)` is not caught (the permanent delete, which
   works relative to descriptors, has no such window).
