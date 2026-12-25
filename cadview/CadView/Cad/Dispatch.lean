@@ -1210,8 +1210,9 @@ private def reportLoft (whole : Piece) (built : Bool) (trees : Array InfoTree)
     logInfoAt whole.stx (boundsAloneText a confirmed "leancad gives no exact volume and no area \
       for a loft." compilation)
   | .running =>
-    logWarningAt whole.stx s!"leancad has not finished this {if built then "shape" else "loft"} \
-      yet: it is still being measured, and its number appears here by itself when the computation has ended."
+    let kind := if built then "shape" else "loft"
+    logWarningAt whole.stx s!"leancad has not finished this {kind} yet: it is still being \
+      measured, and its number appears here by itself when the computation has ended."
   | .none why =>
     if why.startsWith Measure.approximateWords then
       logInfoAt whole.stx (why ++ atBuildText compilation)
