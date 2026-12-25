@@ -220,9 +220,11 @@ def groupOps (st : State) (l : Layout) (p : PxLayout) : Array ChromeOp := Id.run
       out := out.push (at_ (.rect c.x 0 c.w h (pickColor st) radius 28))
     out := out.push (at_ (.stroke c.x 0 c.w h (if v.selected then pickColor st else line) 1 radius))
     if v.from_ == 0 && v.cut ≥ st.cur.fold.headerRows then continue
-    -- the ring of the keyboard, around the header alone also when the row is open
+    -- the ring of the keyboard, around the header alone also when the row is open: it ends above
+    -- the first line of the notes
     if v.focused && keysHere st then
-      let strip := if v.row.isOpen then min h (c.pts st.cur.fold.headerRows - gap) else h
+      let below := if v.notes.isEmpty then gap else 3 * gap
+      let strip := if v.row.isOpen then min h (c.pts st.cur.fold.headerRows - below) else h
       if v.row.isOpen then out := out.push (at_ (.rect c.x 0 c.w strip (pickColor st) radius 28))
       out := out.push (at_ (.stroke c.x 0 c.w strip (pickColor st) 2 radius))
     for op in headerOps st v c.w head do
