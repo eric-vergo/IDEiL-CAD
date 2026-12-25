@@ -149,7 +149,7 @@ theorem step_moot {b : Budget} {e : Step} {D : Solve.Done} (h : Solve.step s b v
 
 /-- A choice that the steps make moot was so before, or has a point that is not placed yet. -/
 theorem moot_spec (wf : s.malformed = none) {b : Budget} {l : List Step} {st st' : PlanState}
-    (hl : Chain (Ctx.of s) st l st') : ∀ {v v' : Values} {gs gs' : List Growth}
+    (hl : StepChain (Ctx.of s) st l st') : ∀ {v v' : Values} {gs gs' : List Growth}
     {m m' u u' : List ℕ}, Solve.steps s b l (v, gs, m, u) = .ok (v', gs', m', u') →
     ∀ j ∈ m', j ∈ m ∨ ∃ c, s.choices[j]? = some c ∧ ∃ i ∈ c.points, flag st.placed i = false := by
   induction hl with
@@ -174,7 +174,8 @@ theorem moot_spec (wf : s.malformed = none) {b : Budget} {l : List Step} {st st'
 
 theorem steps_spec (wf : s.malformed = none) {b : Budget} {moot : List ℕ}
     (S : s.Satisfies moot d) {l : List Step} {st st' : PlanState}
-    (hl : Chain (Ctx.of s) st l st') : ∀ {v v' : Values} {gs gs' : List Growth} {m u u' : List ℕ},
+    (hl : StepChain (Ctx.of s) st l st') :
+    ∀ {v v' : Values} {gs gs' : List Growth} {m u u' : List ℕ},
     Solve.steps s b l (v, gs, m, u) = .ok (v', gs', moot, u') → Reads v d →
     Filled s.entities.length st v →
     (∀ j ∈ m, ∀ c, s.choices[j]? = some c → ∀ i ∈ c.points, flag st.placed i = true) →

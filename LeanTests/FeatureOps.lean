@@ -117,6 +117,9 @@ def failures (env : Environment) : IO (Array String) := do
       check s!"written, its row selected and closed: {id}"
         (has (← text) s!"def {name} : Res Solid" &&
         (← selected) == (name, false) && (← get).st.form?.isNone)
+      let p ← pane
+      check s!"the whole part is in the picture: {id}" (p.shownScene?.any fun sc =>
+        p.camera.fit sc.scene.box == p.camera)
       texts := texts.push (← text)
     check "the command shows the last one" (has (← text) "#cad rim")
     -- a form with an Apply button stays, for one more
@@ -169,7 +172,8 @@ def failures (env : Environment) : IO (Array String) := do
     rest
     if (← text) == texts.back! then
       check "a refusal of the writer stands in the row, and nothing is written"
-        ((← rows).any fun v => v.header.name == "plate" && v.header.said.any (has · "switch"))
+        ((← rows).any fun v => v.header.name == "plate" && v.header.said.any fun t =>
+          has t "switch" || has t "nothing would be left")
     else
       command .undo
       rest

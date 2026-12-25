@@ -1,7 +1,7 @@
 # Sketch mode of the CAD view (tests/gui/app-flows.sh flow cad-sketch): samples/SketchTriangle.lean in a trusted
 # folder, its CAD view to the side, the sketch from above in its colours; a drag of the corner C writes its place
-# into the source, one undo takes it back, and Esc during a drag puts the text back. The corner C stands 92 points
-# left of the view's middle and 206 above it; a unit of the sketch is 113 points.
+# into the source, one undo takes it back, and Esc during a drag puts the text back. A unit of the
+# sketch is 98.5 points; the places are offsets from the origin of the sketch.
 resize 1300 800 pt
 wait 800
 expect tab = SketchTriangle.lean
@@ -22,15 +22,15 @@ menu View IDEiL Dark Theme
 expect 5000 theme ~ IDEiL Dark
 wait 400
 # the drag: the text of the source follows while the button is down
-mouse press @tile:editor by -92 -206
+mouse press @sketch.at:C
 wait 100
-mouse drag @tile:editor by -62 -176
+mouse drag @sketch.origin by 128 -266
 wait 200
-mouse drag @tile:editor by -35 -149
+mouse drag @sketch.origin by 148 -246
 expect 20000 cadtext ~ Approximate while a point is dragged
 wait 1500
 shot cad_sketch_drag.png
-mouse release @tile:editor by -35 -149
+mouse release @sketch.origin by 148 -246
 expect 60000 cadtext !~ while a point is dragged
 expect 60000 cad ~ stale=false
 expect cadtext ~ 3 degrees of freedom left
@@ -46,16 +46,16 @@ mouse press @tile:editor2 by 0 0
 mouse release @tile:editor2 by 0 0
 expect kind = cad
 wait 200
-mouse press @tile:editor by -92 -206
+mouse press @sketch.at:C
 wait 100
-mouse drag @tile:editor by -62 -176
+mouse drag @sketch.origin by 128 -266
 wait 200
-mouse drag @tile:editor by -35 -149
+mouse drag @sketch.origin by 148 -246
 expect 20000 cadtext ~ Approximate while a point is dragged
 wait 1500
 key Esc
 expect 60000 cadtext !~ while a point is dragged
-mouse release @tile:editor by -35 -149
+mouse release @sketch.origin by 148 -246
 mouse click @tab:2:SketchTriangle.lean
 expect tab = SketchTriangle.lean
 expect line ~ place c 1 3

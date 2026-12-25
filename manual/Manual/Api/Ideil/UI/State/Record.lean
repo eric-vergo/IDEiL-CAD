@@ -53,3 +53,10 @@ tag := "api-Ideil.UI.State.Record-types"
 {apiDecl Ideil.UI.QuoteOf}
 
 {apiDecl Ideil.UI.State}
+
+# Definitions
+%%%
+tag := "api-Ideil.UI.State.Record-defs"
+%%%
+
+{apiDecl Ideil.UI.multiClickMs}

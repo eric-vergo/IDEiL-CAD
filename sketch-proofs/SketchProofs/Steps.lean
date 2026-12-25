@@ -14,7 +14,7 @@ earlier step placed, and reads only choices that no other step reads.
 
 * `Sketch.Step.places`, `Sketch.Step.sizes`, `Sketch.Step.deciders`: what a step finds, and the
   choices that pick its position.
-* `Sketch.Chain`: a list of steps that the planner takes one after another.
+* `Sketch.StepChain`: a list of steps that the planner takes one after another.
 
 ## Main statements
 
@@ -407,14 +407,14 @@ theorem after_sized (st : PlanState) (e : Step) :
     (after st e).sized = mark st.sized e.sizes := by rw [← sizes_eq]; rfl
 
 /-- The planner goes from one state to another by taking the listed steps one after another. -/
-inductive Chain (cx : Ctx) : PlanState → List Step → PlanState → Prop
+inductive StepChain (cx : Ctx) : PlanState → List Step → PlanState → Prop
   /-- No step. -/
-  | nil (st : PlanState) : Chain cx st [] st
+  | nil (st : PlanState) : StepChain cx st [] st
   /-- The next step, then the others. -/
   | cons {st st' : PlanState} {e : Step} {l : List Step} (h : next cx st = some e)
-      (t : Chain cx (after st e) l st') : Chain cx st (e :: l) st'
+      (t : StepChain cx (after st e) l st') : StepChain cx st (e :: l) st'
 
-theorem run_chain (cx : Ctx) (n : ℕ) (st : PlanState) : ∃ l, Chain cx st l (run cx n st) ∧
+theorem run_chain (cx : Ctx) (n : ℕ) (st : PlanState) : ∃ l, StepChain cx st l (run cx n st) ∧
     (run cx n st).steps.toList = st.steps.toList ++ l := by
   induction n generalizing st with
   | zero => exact ⟨[], .nil _, by simp [run]⟩
@@ -436,7 +436,7 @@ def firstState (n m : ℕ) : PlanState where
 /-- A plan is a chain of steps from nothing to a state where every point is placed and every circle
 and arc has its radius. -/
 theorem plan_spec {p : Plan} (h : s.plan = .ok p) : s.malformed = none ∧
-    ∃ st, Chain (Ctx.of s) (firstState s.entities.length (Ctx.of s).cons.size) p.steps st ∧
+    ∃ st, StepChain (Ctx.of s) (firstState s.entities.length (Ctx.of s).cons.size) p.steps st ∧
       (∀ i, s.isPoint i = true → flag st.placed i = true) ∧
       ∀ o, s.isRound o = true → flag st.sized o = true := by
   obtain ⟨wf, st, hst, hp, all⟩ := plan_ok h

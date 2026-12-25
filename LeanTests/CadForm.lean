@@ -406,15 +406,22 @@ private def table (check : Check) (s0 : State) : IO Unit := do
   for o in Cad.Ops.table do
     let s := settle (s0.openForm (Form.ofOp o) samplePath).1
     let opened := says s o.title && s.form?.any (·.spec.op == o.id)
-    -- fill what the defaults leave open: the features
+    -- fill what the defaults leave open: the things picked
     let f := s.form?.getD default
-    let vs := (f.values.zip f.spec.fields).mapIdx fun i ((id, v), d) => match d.kind with
-      | .pick .. => (id, Form.Value.picks #[Form.named .feature s!"part{i}"])
-      | _ => (id, v)
+    let vs := (f.values.zip f.spec.fields).mapIdx fun i ((id, v), d) => match d.kind, v with
+      | .pick what .., .picks #[] => (id, Form.Value.picks #[RunForm.named what s!"part{i}"])
+      | _, _ => (id, v)
     let made := o.make (Form.opValues vs)
     let bad := match f.spec.fields.findIdx? (·.id == "r") with
       | some i => (f.mapText (.at i) (·.selectAll.replace "-1")).changed.troubles.any (!·.missing)
       | none => true
+    check s!"cad form: a default of {o.title} for a thing picked is a thing picked"
+      (o.fields.all fun d => d.default?.isNone || match f.spec.fields.find? (·.id == d.id) with
+        | some { kind := .pick .., init := .picks ps, .. } => !ps.isEmpty
+        | some { kind := .pick .., .. } => false
+        | x => x.isSome) ""
+    check s!"cad form: the form of {o.title} asks for no field that may stay empty"
+      (f.troubles.all fun x => !(f.spec.fields[x.field]?).any (·.optional)) ""
     check s!"cad form: the form of {o.title} gives the table what it needs"
       (opened && bad && made matches .ok _) s!"{repr made.toOption} {line s}"
 

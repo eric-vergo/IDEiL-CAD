@@ -204,9 +204,11 @@ def failures (env : Environment) : IO (Array String) := do
     ask (.delete "block1" false)
     rest
     check "deleted again, the text is the one before" ((← text) == before)
-  -- every operation of the table whose function is there writes text that Lean accepts
-  let known := Ops.table.filter fun op => op.decl.isEmpty ||
-    (#[op.decl] ++ op.others.map (·.decl)).all (env.contains ·.toName)
+  -- every operation of the table whose functions are there writes text that Lean accepts; those with
+  -- a sketch are in the fixture tests/fixtures/cad/FeatureWrite.lean, over a part that has one
+  let known := Ops.table.filter fun op =>
+    (op.decl.isEmpty || (#[op.decl] ++ op.others.map (·.decl)).all (env.contains ·.toName)) &&
+      !op.fields.any (·.kind matches .sketch | .sketches)
   if known.size < 9 then out.modify (·.push "the operations on solids are not there")
   for op in known do
     inView env part do
@@ -234,7 +236,7 @@ def failures (env : Environment) : IO (Array String) := do
       "sketch (plane := .turned (.offset .xz 3) 1) do" && (← errors env moved) == 0)
     ask (.rename "plan" "outline")
     rest
-    check "it is renamed" (has (← text) "def outline : Sketch" && !has (← text) "plan")
+    check "it is renamed" (has (← text) "def outline : Sketch" && !has (← text) "def plan ")
     for _ in [0:3] do step .undo
     check "three undos" ((← text) == part)
   -- random changes, then the undo steps back to the start

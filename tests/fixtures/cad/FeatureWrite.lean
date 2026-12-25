@@ -655,6 +655,7 @@ def differs (env : Environment) (what src : String) (es : Array Ed) (aim : Aim) 
 
 run_cmd do
   let env ← wordsEnv
+  let word := if env.contains `LeanKernel.feature then "feature " else ""
   let base := "def base : Res Solid := .ok (block (vec 0 0 0) (vec 4 2 1))\n"
   -- a name that Lean records as a local one
   let mutual_ (outer : String) := "open LeanKernel Solid\n" ++ outer ++ "namespace N\nmutual\n" ++ base ++
@@ -679,6 +680,48 @@ run_cmd do
     (.delete "m" true) "e would mean something else"
   gives env "a deleted feature under a variable" (bound "s") (.delete "m" true)
     (put (put (bound "s") "def m : Solid := base \\ ball (vec 0 0 0) 1\n" "") "∪ m" "∪ base")
+  -- definitions that are private, or have a name like those that Lean makes
+  let two := "open LeanKernel Solid\ndef base : Res Solid := .ok (ball (vec 0 0 0) 1)\nnamespace N\n\
+    mutual\n" ++ base
+  let hole (d : String) := d ++ " : Res Solid := do return (← base) \\ ball (vec 0 0 0) 1\n"
+  for d in ["private def drilled", "def _drilled", "def match_1", "private def _drilled"] do
+    refuses env s!"{d}: a use inside a mutual block" (two ++ hole d ++ "end\nend N\n")
+      (.rename "N.base" "plate") "would mean something else"
+    refuses env s!"{d}: a deleted feature under a variable with the name of its input"
+      (put (bound "base") "def e" d) (.delete "m" true) "would mean something else"
+    -- (and what is ordinary is done)
+    let users := "open LeanKernel Solid\n" ++ base ++ hole d ++ "#cad base\n"
+    gives env s!"{d}: another name of its input" users (.rename "base" "plate")
+      (put users "base" "plate")
+    let first := "def base : LeanKernel.Res LeanKernel.Solid := .ok (.ball (LeanKernel.vec 0 0 0) 1)\n\
+      " ++ d ++ " := base\n#cad base\n"
+    gives env s!"{d}: another name in the first command" first (.rename "base" "plate")
+      (put first "base" "plate")
+  let secret := "open LeanKernel Solid\ndef r : Surd := 9\nprivate def s : Res Solid := do\n  \
+    let r : Surd := 2\n  return ball (vec 0 0 0) (r + 1)\n"
+  let s := toString (mkPrivateName env `s)
+  let radius (r : String) := op "ball" #[arg "c" "vec 0 0 0", arg "r" r]
+  refuses env "a private feature, a value with the name of a local value" secret
+    (.change s (radius "2 * r")) "r is a value of its own"
+  gives env "a private feature" secret (.change s (radius "7")) (put secret "(r + 1)" "7")
+  -- `#cad` with an option of its own, and commands that run a definition
+  for show_ in ["#cad z", "#cad z -- shown", "#cad ball (vec 0 0 0) 1"] do
+    let text := "open LeanKernel Solid\n" ++ base ++ "def z : Res Solid := .ok (ball (vec 0 0 0) 1)\n\
+      set_option cad.timeout 60000 in\n" ++ show_ ++ "\n"
+    gives env s!"a change before {show_} with an option" text
+      (.change "base" (block "vec 0 0 0" "vec 9 9 9")) (put text "4 2 1" "9 9 9")
+    gives env s!"a name before {show_} with an option" text (.rename "base" "plate")
+      (put text "base" "plate")
+  let last := "open LeanKernel Solid\n" ++ base ++ "set_option cad.timeout 60000 in\n#cad base\n"
+  gives env "a name in `#cad` with an option" last (.rename "base" "plate") (put last "base" "plate")
+  gives env "a step in front of `#cad` with an option" last (.insert (pair "∪" "base" "base") "" "" .one)
+    (put (put last "4 2 1))\n" s!"4 2 1))\n\ndef both1 : Res Solid := {word}do return (← base) ∪ \
+      (← base)\n\n") "#cad base" "#cad both1")
+  let runs := "open LeanKernel Solid\n" ++ base ++ "def four : Nat := 4\n\
+    set_option maxRecDepth 1000 in\n#eval four\nexample : four = 4 := by native_decide\n\
+    run_cmd do if four != 4 then throwError \"no\"\n"
+  gives env "a definition that later commands run" runs (.rename "base" "plate")
+    (put runs "base" "plate")
   -- an argument that goes back to its default
   let slab (call : String) := "open LeanKernel Solid\nnamespace LeanKernel.Solid\n\
     def bar (_lo : Surd := 0) (_hi : Surd := 1) : Solid := ball (vec 0 0 0) 1\n\
@@ -728,6 +771,50 @@ def s : Res Solid := do\n  let r : Surd := 2\n  return ball (vec 0 0 0) (r + 1)\
   | .error why => throwError why
   | .ok note => unless (note.splitOn "proof of t (line 3) was not tried").length > 1 do
     throwError "the note: {note}"
+
+/-! ### A split of one body, and of several -/
+
+run_cmd do
+  let env ← wordsEnv
+  let word := if env.contains `LeanKernel.feature then "feature " else ""
+  let half (n v : String) := s!"def {n} : Res Solid := .ok (halfSpace (vec {v}) (-1))\n"
+  let head := "open LeanKernel Solid\n" ++ half "a" "0 0 1" ++ half "b" "0 1 0" ++ half "c" "1 0 0" ++
+    "def cube : Res Solid := .ok (block (vec 0 0 0) (vec 9 9 9))\n"
+  let first := "def s1 : Res Bodies := do (← cube).split (← a)\n"
+  let second := "def s2 : Res Bodies := do (← s1).split (← b)\n"
+  let text := head ++ first ++ second
+  let split (tool : String) := op "split" #[arg "tool" tool] "" "cube" true
+  gives env "the first of two splits goes" (text ++ "#cad c\n") (.delete "s1" true)
+    (head ++ "def s2 : Res Bodies := do (← cube).split (← b)\n#cad c\n")
+  let made := s!"\ndef split1 : Res Bodies := {word}do (← cube).split (← c)\n\n"
+  gives env "a split in front of a split" (text ++ "#cad c\n") (.insert (split "c") "" "cube" .one)
+    (head ++ made ++ put first "cube" "split1" ++ second ++ "#cad c\n")
+  -- a step that names a body, whose name would be another
+  for (step, e) in [("(← s2).split (← c) (only := [\"s1.inside.s2.inside\"])", "s3 (line 8)"),
+      ("(← s2).on \"s1.inside.s2.inside\" fun s => .ok s", "s3 (line 8)")] do
+    let t := text ++ "def s3 : Res Bodies := do " ++ step ++ "\n"
+    let part := e ++ " names the body s1.inside.s2.inside"
+    refuses env "the first split, with a body of it named" t (.delete "s1" true) part
+    refuses env "a split in front, with a body named" t (.insert (split "c") "" "cube" .one) part
+  let noted := text ++ "#cad c\ndef nm := \"s1.inside.s2.inside\"\n"
+  for e in [FeatureEdit.delete "s1" true, .insert (split "c") "" "cube" .one] do
+    match ← act env noted e with
+    | .error why => throwError why
+    | .ok (_, a) => unless (a.note.splitOn "The text at line 9 may name a body").length > 1 do
+      throwError "the note: {a.note}"
+  -- the bodies that a split gets, or its tool, are not those that were asked for
+  let at_ (t : String) : Nat := ((text.splitOn t).headD "").utf8ByteSize
+  let gone : Ed := ⟨at_ "def s1", at_ "def s2", ""⟩
+  let aim := Aim.gone `s1 `cube #[`s2]
+  let input : Ed := ⟨at_ "s1).split", at_ ").split (← b)", "cube"⟩
+  for (what, e) in [("another tool", (⟨at_ "b)\n", at_ "b)\n" + 1, "c"⟩ : Ed)),
+      ("an argument of its own", ⟨at_ "(← b)", at_ "(← b)" + "(← b)".utf8ByteSize,
+        "(← b) |>.bind (·.split (← b))"⟩)] do
+    differs env what text #[gone, input, e] aim "s2 would mean something else"
+  differs env "another input" text #[gone, { input with new := "c" }] aim
+    "s2 would mean something else"
+  differs env "a user that nobody named" text #[gone, input] (.gone `s1 `cube #[])
+    "s2 would mean something else"
 
 /-! ### Random changes -/
 

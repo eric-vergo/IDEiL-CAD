@@ -653,12 +653,12 @@ that explains it. These are the modules of IDEiL:
   A feature taken by the header of its row to another place in the part: the place where it lands,
   and the change that it asks the writer for.
 
-: {api}`Ideil.UI.CadPreview`, {api}`Ideil.UI.RunCadPreview`, {api}`Ideil.UI.FormEdit`,
-  {api}`Ideil.UI.CadDiff`, {api}`Ideil.UI.CadDrawn`, {api}`Ideil.UI.PxCadPreview`
+: {api}`Ideil.UI.CadPreview`, {api}`Ideil.UI.RunCadPreview`, {api}`Ideil.UI.CadDiff`,
+  {api}`Ideil.UI.CadDrawn`, {api}`Ideil.UI.PxCadPreview`
 
   The preview of the open form in the picture: how far it is, its course from the values of the form
-  to a scene, the change of the features that OK and the preview ask for, what differs from the scene
-  of the document, the pane that is drawn, and the label over the picture.
+  to a scene, what differs from the scene of the document, the pane that is drawn, and the label
+  over the picture.
 
 : {api}`Ideil.UI.CadLayer`, {api}`Ideil.UI.CadInput`, {api}`Ideil.UI.RunCadCamera`,
   {api}`Ideil.UI.RunCadSelect`, {api}`Ideil.UI.Ring`, {api}`Ideil.UI.RingSets`,

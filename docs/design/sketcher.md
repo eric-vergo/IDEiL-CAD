@@ -97,7 +97,8 @@ entities or 4096 constraints or choices.
 ## The planner
 
 The planner is greedy over loci. A point is placed when two loci through it are known: a line (a
-placed point and a known direction), a line at a distance from a known line, a circle (a placed
+placed point and a known direction), a line at a distance from a known line, for an end of a line
+with a known direction the two lines along it at its distance from a placed point, a circle (a placed
 centre and a known radius or distance), or a Thales circle (two placed points seen at a right
 angle). Directions are found by a fixpoint over horizontal, vertical, parallel, perpendicular and
 angle constraints, keyed symbolically (`DirKey`: a base and an angle in degrees), so two loci
@@ -237,6 +238,13 @@ A place can also be used too early. If the far end of that chain is placed first
 position is left for the point between. So a place whose use leads to no solution is put off until
 after the ones that follow it, with at most 64 uses tried in all (`Sketch.Place.maxTries`).
 
+A place also picks a side. A dimension such as the distance of an edge from the origin leaves two
+positions, and `solve` refuses a sketch whose choices do not pick one as ambiguous. `Sketch.sided`
+then adds the choices that hold only for the position nearest to the place of that point, and the
+steps run with them. Such a sketch has no freedom left: its states are those of the sketch with these
+choices, the view calls it solved, and its message says that the places pick the side. Without a
+place on that point the refusal stays.
+
 The result is given only when `Sketch.check` accepts the values, within the default budget. They are
 exact and one solution of many. When no use of the places is accepted, the sketch is refused as
 under-determined. Two cases are common: a circle whose radius nothing gives (a radius has no place),
@@ -255,9 +263,9 @@ the free ones only. A constraint that no step needed and that holds repeats the 
 left over is implied by an arc, the written constraints about the same points and circles that the
 sketch is solved without are said to repeat instead.
 
-A sketch refused as ambiguous or as not constructible is not in conflict. In the second case the
-points that no step reaches are called free although the constraints may fix them. The refusal gives
-the reason. Degrees of freedom are counted (unknowns less equations), as in the refusal.
+A sketch refused as ambiguous, with no place that picks a side, or as not constructible is not in
+conflict. In the second case the points that no step reaches are called free although the constraints
+may fix them. The refusal gives the reason. Degrees of freedom are counted (unknowns less equations), as in the refusal.
 
 The steps compare a constraint with the others only where they find all that it is about, so a free
 sketch can hold a contradiction that they do not see, such as two lengths of a segment whose end could be on either side. When
