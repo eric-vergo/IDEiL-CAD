@@ -439,7 +439,7 @@ private def slowStart (check : Check) : IO Unit := do
   check "cad preview: while its worker starts, a preview is awaited longer than the limit"
     ((tried? w.sh.st).isNone && w.sh.st.form?.any (·.previewNow? == some .working)) (said w.sh.st)
   b.slow.set false
-  let w ← w.until fun s => isSettled s || okOn s && (tried? s).isNone
+  let w ← w.until isSettled
   check "cad preview: after a slow start the settled picture still comes"
     (isSettled w.sh.st && okOn w.sh.st) (said w.sh.st)
   App.Cad.closeAll w.sh
@@ -591,7 +591,8 @@ private def outlines (check : Check) : IO Unit := do
     (r.any fun (side, _, _) => (height side - 1).abs < 0.05)
     s!"{r.map fun (a, b, n) => (height a, a.size, height b, b.size, n)}"
   check "cad preview: and along its axis only its rims"
-    (r.any fun (_, top, _) => !top.isEmpty && height top < 1e-6) ""
+    (r.any fun (_, top, _) => !top.isEmpty && height top < 1e-6)
+    s!"{r.map fun (_, b, _) => (height b, b.size)}"
 
 /-- Runs the checks of this module, reporting each through `check`. -/
 def run (check : Check) : IO Unit := LeanTests.CadView.withSceneFolder check do

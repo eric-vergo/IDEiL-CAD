@@ -154,8 +154,9 @@ private def kindOf (d : Core.Cad.Field) : FieldKind × Value :=
 def ofOpField (d : Core.Cad.Field) : Field :=
   let (kind, empty) := kindOf d
   -- (a pick has its first value as the text of a term)
-  let first (v : Core.Cad.Value) : Value := match empty, v with
-    | .picks _, .text t => (pickedOfText? d "" t).getD empty
+  let first (v : Core.Cad.Value) : Value := match kind, v with
+    | .pick .., .text t => (pickedOfText? d "" t).getD empty
+    | .pick what .., .names ns => .picks (ns.map (named what))
     | _, v => ofOpValue v
   { id := d.id, label := d.label, kind, init := (d.default?.map first).getD empty
     optional := d.check == .optional
