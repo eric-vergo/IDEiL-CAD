@@ -285,12 +285,13 @@ def sketch : CadSketchData :=
     entities := #[{ kind := .point, name := "p", var := "a", state := .fixed },
       { kind := .point, name := "q" },
       { kind := .segment, name := "s", points := #[0, 1], state := .conflict },
-      { kind := .circle, name := "c", points := #[0], range? := some ⟨⟨7, 0⟩, ⟨8, 0⟩⟩ }]
+      { kind := .circle, name := "c", points := #[0], range? := some ⟨⟨7, 0⟩, ⟨8, 0⟩⟩,
+        construction := true, marked? := some ⟨⟨0, 0⟩, ⟨7, 0⟩⟩ }]
     constraints := #[{ text := "p is fixed", entities := #[0], repeats := true
                        dimension? := some ⟨⟨0, 9⟩, ⟨0, 10⟩⟩ }]
     places := #[{ point := 1, x? := some ⟨⟨0, 9⟩, ⟨0, 10⟩⟩, y? := some ⟨⟨7, 0⟩, ⟨7, 1⟩⟩ }]
     values := #[bits 0, bits 0.5, bits (-1), bits 1e300, bits 2], freedom := 3
-    refusal := "no", insert? := some (1, 1, 2) }
+    refusal := "no", insert? := some (1, 1, 2), outlines := #[#[(3, true)]] }
 
 /-- The requests and the answers, and the checks of an answer's places. -/
 def messages (check : Check) : IO Unit := do
@@ -318,7 +319,8 @@ def messages (check : Check) : IO Unit := do
       bad { links with parts := Array.replicate (maxLinkParts + 1) { key := "a" } }) ""
   check "cad input: a sketch keeps its parts and only the ranges of the text"
     (match checkSketch text sketch with
-      | .ok d => d.entities.all (·.range?.isNone) && d.values == sketch.values &&
+      | .ok d => d.entities.all (fun e => e.range?.isNone && e.marked?.isNone) &&
+        d.outlines == sketch.outlines && d.values == sketch.values &&
         d.constraints.all (·.dimension?.isSome) &&
         d.places.all (fun p => p.x?.isSome && p.y?.isNone) && d.insert? == sketch.insert?
       | .error _ => false) ""
@@ -329,6 +331,9 @@ def messages (check : Check) : IO Unit := do
     (bad { sketch with values := sketch.values.pop } &&
       bad { sketch with values := sketch.values.set! 0 (0 / 0 : Float).toBits } &&
       bad { sketch with constraints := #[{ entities := #[4] }] } &&
+      bad { sketch with outlines := #[#[(4, true)]] } &&
+      bad { sketch with outlines := #[#[(0, true)]] } &&
+      bad { sketch with outlines := Array.replicate 5 #[(3, true)] } &&
       bad { sketch with places := #[{ point := 2 }] } &&
       bad { sketch with places := #[{ point := 9 }] } &&
       bad (more { kind := .segment, points := #[0, 2] }) &&

@@ -13,23 +13,24 @@ import LeanTests.Support.Check
 # From a sketch to a solid
 
 Run from `LeanTests/StubUnits.lean` (alone: `IDEIL_TEST_UNITS=LeanTests.SketchSolids.run`). Each
-sample sketch is solved, its closed profile is extruded from `z = 0` to `z = 10` (or revolved
-about the `z` axis) by leancad, and the solid's exact volume, as leancad's report prints it, is
-compared with the closed form worked out by hand:
+sample sketch is solved, its outline is extruded from `z = 0` to `z = 10` (or revolved about its `y`
+axis) as a feature is (`Sketch.extrude`, `Sketch.revolve`), and the solid's exact volume, as
+leancad's report prints it, is compared with the closed form worked out by hand:
 
 * the triangle with sides 5, 3 and 4 (area 6): volume `60`; revolved, with its centroid at
   `ρ = 41/15`, `2π · 6 · 41/15 = 164/5·π`;
 * the 40 by 20 plate with a corner rounded to radius 5 (area `775 + 25π/4`): `7750 + 125/2·π`;
 * the slot (area `300 + 25π`): `3000 + 250·π`;
 * the chain of tangent arcs (area 1200, the quarter circles cancel): `12000`;
-* a quarter of the unit disc revolved about the `z` axis, a half ball: `2/3·π`;
+* a quarter of the unit disc revolved about its `y` axis, a half ball: `2/3·π`;
 * the quadrilateral through `(0, 0)`, `(√2, 0)`, `(1, 2)` and `(0, √3)` (area `√2 + √3/2`):
   `10·√2 + 5·√3`.
 
-A profile that is not one simple loop is refused (an edge back along another, a crossing of two
-segments, a segment across an arc), and so is a revolved profile that reaches `x < 0` at a corner
-or along an arc, an extrusion that does not go upwards, and a profile written with more roots than
-the budget the sketch was solved within allows.
+A profile whose outline crosses or touches itself is refused (an edge back along another, a crossing
+of two segments, a segment across an arc), and so are a profile on both sides of the line that it is
+revolved about, at a corner or along an arc, an extrusion of no height, and a profile written with
+more roots than the budget the sketch was solved within allows. The heights of an extrusion go in
+either order, and a profile may lie on either side of its axis.
 -/
 
 namespace LeanTests.SketchSolids
@@ -38,25 +39,21 @@ open LeanKernel Sketch Sketch.Build
 open LeanTests.Support (Check)
 
 /-- The volume of a solid as leancad's report prints it, or the reason it refuses. -/
-def volume (s : Except Sketch.Refusal Solid) : Except String String := do
+def volume (s : Res Solid) : Except String String := do
   match s with
-  | .error r => throw s!"sketch refused: {r.message}"
+  | .error r => throw s!"refused: {r.why}"
   | .ok solid =>
     match solid.report with
     | .ok r => return toString r.volume
     | .error why => throw s!"kernel refused: {why}"
 
-/-- One check that the solid that `make` builds from the solved sketch `s` has the exact volume
-`want`. -/
-def exactVolume (check : Check) (what : String) (s : Sketch)
-    (make : Solution → Except Sketch.Refusal Solid) (want : String) : IO Unit :=
+/-- One check that the solid that `make` builds from the sketch `s` has the exact volume `want`. -/
+def exactVolume (check : Check) (what : String) (s : Sketch) (make : Sketch → Res Solid)
+    (want : String) : IO Unit :=
   let name := s!"sketch to solid: {what} has volume {want}"
-  match s.solve with
-  | .error r => check name false s!"sketch refused: {r.message}"
-  | .ok sol =>
-    match volume (make sol) with
-    | .ok v => check name (v == want) s!"volume {v}"
-    | .error why => check name false why
+  match volume (make s) with
+  | .ok v => check name (v == want) s!"volume {v}"
+  | .error why => check name false why
 
 /-- A quarter of the unit disc about `O = (0, 0)` from `B = (1, 0)` to `C = (0, 1)`: the
 counter-clockwise arc when `ccw`, else the other three quarters. -/
@@ -81,41 +78,39 @@ def loop (pts : List (Surd × Surd)) : Sketch := sketch do
   for (p, q) in ps.zip (ps.drop 1 ++ ps.take 1) do
     let _ ← segment "" p q
 
-/-- One check that the profile of the solved sketch `s` is refused by `make` with a message that
-contains `why`. -/
-def refusedProfile (check : Check) (what : String) (s : Sketch)
-    (make : Solution → Except Sketch.Refusal Solid) (why : String) : IO Unit :=
+/-- One check that the profile of the sketch `s` is refused by `make` with a message that contains
+`why`. -/
+def refusedProfile (check : Check) (what : String) (s : Sketch) (make : Sketch → Res Solid)
+    (why : String) : IO Unit :=
   let name := s!"sketch to solid: {what} is refused"
-  match s.solve with
-  | .error r => check name false s!"sketch refused: {r.message}"
-  | .ok sol =>
-    match make sol with
-    | .error r => check name (r.kind == .malformed && r.message.startsWith "sketch profile: " &&
-        (r.message.splitOn why).length > 1) r.message
-    | .ok _ => check name false "built"
+  match make s with
+  | .error r => check name (r.kind == .invalid && r.why.startsWith "sketch profile: " &&
+      r.why.contains why) r.why
+  | .ok _ => check name false "built"
 
 /-- Runs the checks of this module, reporting each through `check`. -/
 def run (check : Check) : IO Unit := do
-  let up := fun (sol : Solution) => sol.extrude 0 10
+  let up := fun (s : Sketch) => s.extrude 0 10
+  let round := fun (s : Sketch) => s.revolve .y (plane := .xz)
   exactVolume check "the triangle extruded by 10" SketchSamples.triangle up "60"
-  exactVolume check "the triangle revolved about the z axis" SketchSamples.triangle
-    Solution.revolve "164/5·π"
+  exactVolume check "the triangle revolved about its y axis" SketchSamples.triangle
+    round "164/5·π"
   exactVolume check "the plate with a rounded corner extruded by 10" SketchSamples.filletedPlate up
     "7750 + 125/2·π"
   exactVolume check "the slot extruded by 10" SketchSamples.slot up "3000 + 250·π"
   exactVolume check "the chain of tangent arcs extruded by 10" SketchSamples.tangentChain up
     "12000"
-  exactVolume check "a quarter disc revolved about the z axis" (pie true) Solution.revolve "2/3·π"
+  exactVolume check "a quarter disc revolved about its y axis" (pie true) round "2/3·π"
   -- revolved profiles that reach x < 0
   refusedProfile check "three quarters of a disc revolved, its arc across the axis" (pie false)
-    Solution.revolve "the arc about (0, 0) passes where x is below zero"
-  refusedProfile check "a triangle beyond the axis revolved"
-    (loop [(-3, 0), (-1, 0), (-1, 1)]) Solution.revolve "a corner at (-3, 0) has x below zero"
+    round "on both sides of the axis"
+  exactVolume check "a triangle to the left of the axis revolved"
+    (loop [(-3, 0), (-1, 0), (-1, 1)]) round "10/3·π"
   refusedProfile check "an L across the axis revolved"
-    (loop [(-1, -1), (1, -1), (1, 0), (0, 0), (0, 1), (-1, 1)]) Solution.revolve
-    "x below zero"
+    (loop [(-1, -1), (1, -1), (1, 0), (0, 0), (0, 1), (-1, 1)]) round
+    "on both sides of the axis"
   exactVolume check "a unit square with an edge on the axis revolved"
-    (loop [(0, 0), (1, 0), (1, 1), (0, 1)]) Solution.revolve "π"
+    (loop [(0, 0), (1, 0), (1, 1), (0, 1)]) round "π"
   -- loops that are not simple
   refusedProfile check "two segments between the same two points" (loop [(0, 0), (3, 0)]) up
     "run along each other"
@@ -154,9 +149,11 @@ def run (check : Check) : IO Unit := do
   refusedProfile check "a left semicircle crossed by a chord extension" (cap (-2)) up
     "two of its edges meet"
   refusedProfile check "an arc past the axis with positive end radii" (cap 3)
-    Solution.revolve "the arc about (1, 0) passes where x is below zero"
-  refusedProfile check "an extrusion from z = 1 down to z = 0" SketchSamples.triangle
-    (·.extrude 1 0) "not upwards"
+    round "on both sides of the axis"
+  exactVolume check "an extrusion from z = 1 down to z = 0" SketchSamples.triangle (·.extrude 1 0)
+    "6"
+  refusedProfile check "an extrusion of no height" SketchSamples.triangle (·.extrude 1 1)
+    "no height"
   -- the budget a sketch was solved within bounds its profile: each edge reads one root, the
   -- whole loop two
   let rooted := loop [(0, 0), (root 2, 0), (1, 2), (0, root 3)]

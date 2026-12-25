@@ -14,6 +14,7 @@ side; the places that a gesture writes come from the line of sight through the p
 ## Main definitions
 
 * `Ideil.UI.Cad.SketchData.curve`: the polyline of an entity in window points.
+* `Ideil.UI.Cad.SketchData.polygon`, `Ideil.UI.Cad.spansAt`: the regions of its profile, to fill.
 * `Ideil.UI.Cad.onPlane?`: the place of the sketch's plane under a place of the view.
 * `Ideil.UI.Cad.SketchData.under?`: the entity under the pointer.
 * `Ideil.UI.Cad.Pane.sketchText`: the status of a view that shows a sketch.
@@ -72,6 +73,24 @@ def SketchData.curve (d : SketchData) (i : Nat) (reach : Float := 0) : Array (Fl
       return (Array.range (n + 1)).map fun k =>
         let a := start + turn * k.toFloat / n.toFloat
         (c.1 + r * a.cos, c.2 + r * a.sin) : Option _).getD #[]
+
+/-- The outline `loop` of `SketchData.outlines` as a polygon in the sketch's plane. -/
+def SketchData.polygon (d : SketchData) (loop : Array (Nat × Bool)) : Array (Float × Float) :=
+  loop.flatMap fun (i, forwards) =>
+    let c := d.curve i
+    (if forwards then c else c.reverse).pop
+
+/-- The parts of the horizontal line at the height `y` that are in an odd number of the closed
+polygons `ps`, each as its left and its right end. -/
+def spansAt (ps : Array (Array (Float × Float))) (y : Float) : Array (Float × Float) := Id.run do
+  let mut xs : Array Float := #[]
+  for p in ps do
+    for k in [0:p.size] do
+      let (a, b) := (p[k]!, p[(k + 1) % p.size]!)
+      if (a.2 ≤ y) != (b.2 ≤ y) then
+        xs := xs.push (a.1 + (y - a.2) / (b.2 - a.2) * (b.1 - a.1))
+  xs := xs.qsort (· < ·)
+  return (Array.range (xs.size / 2)).map fun k => (xs[2 * k]!, xs[2 * k + 1]!)
 
 /-- The distance from `p` to the segment from `a` to `b`, all in window points. -/
 private def distanceTo (p a b : Float × Float) : Float :=
