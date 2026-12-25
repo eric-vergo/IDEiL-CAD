@@ -4,6 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.Core.Document
 import Ideil.Project.ConfigDir
+import Ideil.Project.Document
 import Ideil.Project.Setup
 import Ideil.Rt.Permit
 import Ideil.Rt.SharedRuntime
@@ -82,13 +83,15 @@ and the sha256 of what IDEiL wrote. The record counts only while all of these ar
 
 * the file at that real path has exactly the recorded text now. A file that was changed or replaced
   by another program is a file of somebody else, and IDEiL asks about it;
+* the text of the tab comes from a recorded text of the file (`Ideil.Core.TextOrigin`, `ownText`);
 * the file is in no Lake workspace, by its real path and by the path that opened it. Else the
   lakefile would run, and the question is about the workspace;
 * no import of the file names a file next to it (`importsBeside`);
 * no **Stay restricted** is remembered for the file.
 
 A save by IDEiL keeps the record of a file, but only when the text that the tab last read or wrote
-has a record too (`writingOwn`). Thus a save never makes the text of somebody else an own one.
+has a record too (`writingOwn`), also after a restore of a recovery copy. Thus a save never makes
+the text of somebody else an own one.
 **Stop Trusting** removes the record. The record is about what the disk has. It does not tell who
 wrote a file whose text is the recorded one, and it says nothing about the programs and libraries
 that the text uses.
@@ -365,8 +368,22 @@ def ownFile? : IO (Option System.FilePath) := do
 gone when the process ends. -/
 initialize sessionOwn : IO.Ref String ← IO.mkRef ""
 
-/-- The largest file that `ownHeld` reads, in bytes. IDEiL asks about a larger one. -/
-def ownCap : Nat := 16 * 1024 * 1024
+/-- The records that this process found or wrote. A save removes the record of the text before, and
+a second window can do that too. An engine, a view and the undo history then still hold a text of
+that origin, which stays an own text as long as the file has a record (`ownText`). -/
+initialize ownSeen : IO.Ref (Array OwnFile) ← IO.mkRef #[]
+
+/-- Adds `r` to `ownSeen`, which keeps the newest `OwnFiles.maxLines`. -/
+private def noteOwn (r : OwnFile) : IO Unit :=
+  ownSeen.modify fun rs =>
+    let rs := (rs.filter (· != r)).push r
+    rs.extract (rs.size - OwnFiles.maxLines) rs.size
+
+/-- Reads the file of the records, and never through a link: a link there is refused. -/
+private def readOwn (f : System.FilePath) : IO ConfigDir.Found := do
+  let link ← try pure ((← Ideil.Rt.IO.lstat f).kind matches .link) catch _ => pure false
+  if link then return .refused "it is a symbolic link"
+  ConfigDir.read f ConfigDir.smallCap
 
 /-- The records of the files that the app wrote. There are none when trust is off, there is no file,
 or the file cannot be read. When `sessionOnly`, they are the `sessionOwn` of this run. -/
@@ -374,8 +391,13 @@ def ownEntries : IO (Array OwnFile) := do
   match ← ownFile? with
   | some f =>
     if ← sameAsTrustFile f then return #[]
-    return ((← ConfigDir.readText? f ConfigDir.smallCap
-      "IDEiL asks about the files that it wrote until it can be read").map OwnFiles.parse).getD #[]
+    match ← readOwn f with
+    | .ok t => return OwnFiles.parse t
+    | .absent => return #[]
+    | .refused why | .notText why =>
+      ConfigDir.note f (ConfigDir.notReadMessage f why
+        "IDEiL asks about the files that you made here until it can be read")
+      return #[]
   | none =>
     if ← sessionOnly (← mode) then return OwnFiles.parse (← sessionOwn.get) else return #[]
 
@@ -387,7 +409,7 @@ private def editOwn (f : String → String) : IO Bool := do
     sessionOwn.modify f
     return true
   if ← sameAsTrustFile file then return false
-  let text ← match ← ConfigDir.read file ConfigDir.smallCap with
+  let text ← match ← readOwn file with
     | .ok t => pure t
     | .absent => pure ""
     | .refused _ | .notText _ => return false
@@ -396,9 +418,19 @@ private def editOwn (f : String → String) : IO Bool := do
   ConfigDir.writeText file new
 
 /-- Forgets that the app wrote the file `c`, or the files below the folder `c`. The result is `true`
-when there was nothing to forget. -/
+when there was nothing to forget.
+
+It is `false` when the records cannot be read, because nobody can tell then what they say of `c`.
+What stands there gets the name of the file with `.bad` added, so that it does not count again when
+it can be read later. IDEiL then asks about all files that the user made here. -/
 def forgetOwn (c : String) : IO Bool := do
   let c := TrustStore.dropSlashes c
+  ownSeen.modify (·.filter fun r => !TrustStore.coversOne c r.path)
+  if let some file ← ownFile? then
+    if (← readOwn file) matches .refused _ | .notText _ then
+      ownSeen.set #[]
+      try IO.FS.rename file (file.toString ++ ".bad") catch _ => pure ()
+      return false
   if !(← ownEntries).any (TrustStore.coversOne c ·.path) then return true
   editOwn (OwnFiles.forget · c)
 
@@ -413,20 +445,40 @@ def importsBeside (text : String) (dirs : Array System.FilePath) : IO Bool := do
         if ← Ideil.Rt.IO.fileExists (Lean.modToFilePath d i.module ext) then return true
   return false
 
+/-- True if the text with this digest is one that the app wrote to the file `real`: it has one of
+the records `mine` of that file, or had one that this process saw (`ownSeen`). It is false for a
+file without a record. -/
+private def ownText (mine : Array OwnFile) (real digest : String) : IO Bool := do
+  if mine.isEmpty then return false
+  return OwnFiles.holds mine real digest || OwnFiles.holds (← ownSeen.get) real digest
+
 /-- True if `path` leads to a Lean file that the app wrote itself, with exactly the text that it
 wrote, and nothing else in its folder runs with it (see the module docstring for the conditions).
-The file is found by its real path and read again at each call. All that fails gives `false`. -/
-def ownHeld (path : System.FilePath) : IO Bool := do
+The file is found by its real path and read again at each call. All that fails gives `false`.
+
+`origin?` is the origin of the text of the tab, when the question is about that text. The disk can
+hold the recorded text while the tab has one that another program had put there. Thus the text that
+the tab was read from or saved as must be an own one too (`ownText`), and an origin without a digest
+is none. -/
+def ownHeld (path : System.FilePath) (origin? : Option Ideil.Core.TextOrigin := none) :
+    IO Bool := do
   try
     let abs ← absolutize path
     let some real ← Ideil.Rt.IO.exactPath? abs | return false
     let mine := (← ownEntries).filter (·.path == real.toString)
-    if mine.isEmpty then return false
+    if mine.isEmpty then
+      ownSeen.modify (·.filter (·.path != real.toString))
+      return false
     if TrustStore.remembers (← restrictedEntries) real.toString then return false
     for p in #[abs, real] do
       if (← find? p (toolchain := false)).isSome then return false
-    let .ok bytes _ ← Ideil.Rt.IO.readUser real ownCap | return false
-    unless OwnFiles.holds mine real.toString (Ideil.Rt.sha256Bytes bytes) do return false
+    let .ok bytes _ ← Ideil.Rt.IO.readUser real Ideil.Core.Document.digestCap | return false
+    let there : OwnFile := { path := real.toString, digest := Ideil.Rt.sha256Bytes bytes }
+    unless OwnFiles.holds mine there.path there.digest do return false
+    noteOwn there
+    if let some origin := origin? then
+      let some digest := origin.digest | return false
+      unless ← ownText mine there.path digest do return false
     let some text := String.fromUTF8? bytes | return false
     return !(← importsBeside text #[← folderOf abs, ← folderOf real])
   catch _ => return false
@@ -436,20 +488,22 @@ The record is for a Lean file in these two cases:
 
 * `fresh`: the user made this document here, so nothing in it comes from a file. A remembered
   **Stay restricted** was about another file at this path, and it is forgotten;
-* `last?`, the text that the tab last read from the file or wrote to it, has a record. Else the text
-  that is saved can come from somebody else.
+* the text that the tab was last read from or saved as (`origin?`) is an own one (`ownText`). Else
+  the text that is saved can come from somebody else. The disk does not count here: after a restore
+  of a recovery copy it can have another text than the one from which the tab comes.
 
 The new text has its record before the write, and the old one loses its record after it. When
 nothing was written, or the file is at another place than before, the new record goes again. An
 error of the record never stops the save: IDEiL asks about the file then. -/
-def writingOwn {ε α : Type} (path : System.FilePath) (text : String) (last? : Option String)
-    (fresh : Bool) (write : IO (Except ε α)) : IO (Except ε α) := do
+def writingOwn {ε α : Type} (path : System.FilePath) (text : String)
+    (origin? : Option Ideil.Core.TextOrigin) (fresh : Bool) (write : IO (Except ε α)) :
+    IO (Except ε α) := do
   let started ← (try start catch _ => pure none)
   let finish (ok : Bool) : IO Unit := do
     let some (r, had) := started | return
     try
       if ok && (← canonical (← absolutize path)) == r.path then
-        discard <| editOwn (OwnFiles.only · r)
+        if ← editOwn (OwnFiles.only · r) then noteOwn r
         if fresh then discard <| forgetNamed r.path
       else unless had do discard <| editOwn (OwnFiles.drop · r)
     catch _ => pure ()
@@ -464,32 +518,36 @@ where
   /-- The new record, and if it was there before. The value is `none` for a file without one. -/
   start : IO (Option (OwnFile × Bool)) := do
     if (← mode) == .off || path.extension != some "lean" then return none
-    let digest (t : String) : String := Ideil.Rt.sha256Bytes t.toUTF8
-    let r : OwnFile := { path := ← canonical (← absolutize path), digest := digest text }
+    let r : OwnFile :=
+      { path := ← canonical (← absolutize path), digest := Ideil.Rt.sha256Bytes text.toUTF8 }
     let there ← ownEntries
-    unless fresh || last?.any (OwnFiles.holds there r.path <| digest ·) do return none
+    let own ← match origin?.bind (·.digest) with
+      | some d => ownText (there.filter (·.path == r.path)) r.path d
+      | none => pure false
+    unless fresh || own do return none
     let had := there.contains r
     if !had then unless ← editOwn (OwnFiles.add · r) do return none
     return some (r, had)
 
 /-- The trust for an elaboration or a build of `path`: that of its subjects (`codeSubjects`), and
 restricted when one of them is. A Lean file outside each workspace that the app wrote itself is
-trusted (`ownHeld`). -/
-def forWorkspace (path : System.FilePath) : IO Trust := do
+trusted (`ownHeld`). `origin?` is the origin of the text of the tab, when that text is to run. -/
+def forWorkspace (path : System.FilePath) (origin? : Option Ideil.Core.TextOrigin := none) :
+    IO Trust := do
   if (← mode) == .off then return .unchecked
   for (p, kind) in ← codeSubjects path do
     let t ← levelOf p
-    if t == .restricted && !(kind == .file && (← ownHeld p)) then return t
+    if t == .restricted && !(kind == .file && (← ownHeld p origin?)) then return t
   return .trusted
 
 /-- The trust for an elaboration of the text that the tab of `path` holds: that of `path` now
 (`forWorkspace`), and that of the place at which the text was read (`textSubject?`). Both must be
 trusted. -/
-def forText (path : System.FilePath) (readAt? : Option System.FilePath) : IO Trust := do
-  let now ← forWorkspace path
+def forText (path : System.FilePath) (readAt? : Option Ideil.Core.TextOrigin) : IO Trust := do
+  let now ← forWorkspace path readAt?
   if now != .trusted then return now
   let some readAt := readAt? | return now
-  let some (_, _, level) ← textSubject? path readAt | return now
+  let some (_, _, level) ← textSubject? path readAt.place | return now
   return level
 
 /-- The trust for git in `root` (`gitSubject`). -/
@@ -537,7 +595,7 @@ def decide (e : Ideil.Rt.Permit.For) (path : System.FilePath) : IO (Except Strin
 /-- The refusal of `e` for the text that the tab of `path` holds, read at `readAt?`, or `none` when
 it may run now (`forText`). -/
 def refused? (e : Ideil.Rt.Permit.For) (path : System.FilePath)
-    (readAt? : Option System.FilePath := none) : IO (Option String) := do
+    (readAt? : Option Ideil.Core.TextOrigin := none) : IO (Option String) := do
   let t ← try forText path readAt? catch _ => pure .restricted
   return if ← lets t (effectOf e) then none else some (Trust.refusal (effectOf e))
 
@@ -547,7 +605,7 @@ lakefile there runs, and about `asked` (`refused?`). Both are asked again each t
 is looked at (`Ideil.Rt.Permit.stillHeld`). Thus a link in `asked` that gets another target after
 `root` was looked up gives no permission for `root`. It throws the refusal. -/
 def permitFor (e : Ideil.Rt.Permit.For) (root asked : System.FilePath)
-    (readAt? : Option System.FilePath := none) : IO (Ideil.Rt.Permit e) := do
+    (readAt? : Option Ideil.Core.TextOrigin := none) : IO (Ideil.Rt.Permit e) := do
   let permit ← Ideil.Rt.Permit.ask e root
   if let some why ← refused? e asked readAt? then throw (IO.userError why)
   return permit.withEnd (refused? e asked readAt?)
@@ -625,20 +683,24 @@ record when a link takes the place of its folder. The result is `false` when the
 or the file was not written. It is also `false` when the file cannot be read (it is kept as it is).
 -/
 def revokeNamed (c : String) : IO Bool := do
-  unless ← forgetOwn c do return false
-  let some f ← file? | do
-    if !(← sessionOnly (← mode)) then return false
-    let c := TrustStore.dropSlashes c
-    sessionGrants.modify (·.filter (· != c))
-    return true
-  let text ← match ← ConfigDir.read f ConfigDir.smallCap with
-    | .ok t => pure t
-    | .absent => return true
-    | .refused _ | .notText _ => return false
-  let ok ← ConfigDir.writeText f (TrustStore.remove text c)
-  -- a stale remembered choice would keep the next session from asking
-  if ok then discard <| forgetNamed c
-  return ok
+  let forgot ← forgetOwn c
+  return (← fromStore) && forgot
+where
+  /-- The removal of the record `c` of the trust file. -/
+  fromStore : IO Bool := do
+    let some f ← file? | do
+      if !(← sessionOnly (← mode)) then return false
+      let c := TrustStore.dropSlashes c
+      sessionGrants.modify (·.filter (· != c))
+      return true
+    let text ← match ← ConfigDir.read f ConfigDir.smallCap with
+      | .ok t => pure t
+      | .absent => return true
+      | .refused _ | .notText _ => return false
+    let ok ← ConfigDir.writeText f (TrustStore.remove text c)
+    -- a stale remembered choice would keep the next session from asking
+    if ok then discard <| forgetNamed c
+    return ok
 
 /-- Removes the record of `p`, by its canonical path (`revokeNamed`). -/
 def revoke (p : System.FilePath) : IO Bool := do revokeNamed (← canonical p)
@@ -657,7 +719,7 @@ is named one time, as the Lake project. Each subject has its level (`levelOf`) a
 that cover it (`recordsFor`). When it is restricted, it also tells if **Stay restricted** is
 remembered for it (`remembered`). -/
 def subjectsOf (path : System.FilePath) (file : Bool)
-    (readAt? : Option System.FilePath := none) : IO (Array TrustSubject) := do
+    (readAt? : Option Ideil.Core.TextOrigin := none) : IO (Array TrustSubject) := do
   -- an installed toolchain's own sources (Go to Definition into `Init`, `Lean`, `Std`, `Lake`)
   -- open read-only with no engine: nothing of theirs runs, so nothing is asked
   if file then
@@ -672,14 +734,14 @@ def subjectsOf (path : System.FilePath) (file : Bool)
     let c ← canonical p
     unless out.any (·.path == c) do
       let level ← levelOf p
-      if level == .restricted && kind == .file && (← ownHeld p) then
+      if level == .restricted && kind == .file && (← ownHeld p readAt?) then
         -- (its own path is the record that Stop Trusting removes)
         out := out.push { path := c, kind, level := .trusted, records := #[c] }
         continue
       let kept ← if level == .restricted then remembered p else pure false
       out := out.push { path := c, kind, level, records := ← recordsFor p, remembered := kept }
   if let some readAt := readAt? then
-    if let some (p, kind, level) ← textSubject? path readAt then
+    if let some (p, kind, level) ← textSubject? path readAt.place then
       let c := TrustStore.dropSlashes p.toString
       if out.any (·.path == c) then
         if level == .restricted then

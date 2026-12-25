@@ -2,11 +2,12 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
-import Lean.Data.Lsp
-import Lean.Server.Utils
 import Ideil.Core.CodeWords
+import Ideil.Core.TextOrigin
 import Ideil.Kernel.Types
 import Ideil.Rt.CheckedWrite
+import Lean.Data.Lsp
+import Lean.Server.Utils
 
 /-!
 # Engine interface
@@ -744,7 +745,7 @@ structure Engine where
   about the path of the document (`Ideil.UI.EngineBridge.createEngine`). An `update` or a `refresh`
   with no such statement before it has the place of the text before. The other engines do nothing
   with it. -/
-  textFrom : Option System.FilePath → IO Unit := fun _ => pure ()
+  textFrom : Option Ideil.Core.TextOrigin → IO Unit := fun _ => pure ()
   /-- True if workspace trust permits each text that the engine holds now. The engine of the editor
   asks this (`Ideil.UI.EngineBridge.createEngine`). It is true for the other engines. -/
   allowed : IO Bool := pure true

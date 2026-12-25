@@ -80,9 +80,9 @@ def trustDocKey (s : State) : String :=
   if s.cur.kind != .text || !s.cur.lang.hasEngine || s.cur.isUntitled ||
     s.doc.path.toString.isEmpty then "" else (s.absPath s.doc.path).toString
 
-/-- The place at which the text of the active tab was read (`Document.readAt`), for the check of
+/-- The origin of the text of the active tab (`Document.readAt`), for the check of
 `trustDocKey`. -/
-def trustDocPlace (s : State) : Option System.FilePath :=
+def trustDocPlace (s : State) : Option TextOrigin :=
   if s.trustDocKey.isEmpty then none else s.doc.readAt
 
 /-- Update hook: a check for a new root or active Lean file, or for the new place of its text, and
@@ -184,26 +184,31 @@ def trustManage (s : State) : State × Array Cmd :=
 * The served site stops, and a running build is canceled.
 * The engine restarts. Its start path now refuses, so the engine of the tab and the kept engines of
   the folder stop.
-* The root and the file are checked again. -/
+* The root and the file are checked again.
+
+When something could not be removed (`ok` is false), the message says so. The engine restarts and
+the checks come again all the same, because a part of the trust can be gone. The prompt does not
+open by itself here either, so that the message stays. -/
 def trustRevokedMsg (s : State) (rs : Array String) (ok : Bool) : State × Array Cmd :=
-  if !ok then
-    s.say "Could not remove the trust: no trust file is set, or it cannot be written"
-  else
-  let covered (t : TrustSubject) : Bool := t.records.any rs.contains
-  let down (i : TrustInfo) : TrustInfo :=
-    { i with subjects := i.subjects.map fun t =>
-               if covered t then { t with level := .restricted, records := #[] } else t }
   let v := s.trust
-  let gone := v.subjects.filter covered |>.map (·.path)
-  let s := { s with trust := { v with root? := v.root?.map down, doc? := v.doc?.map down,
-                                      asked := v.asked ++ gone.filter (!v.asked.contains ·),
-                                      hidden := v.hidden.filter (!gone.contains ·) } }
-  let names := ", ".intercalate (gone.map fun p => (System.FilePath.mk p).fileName.getD p).toList
-  let (s, site) := s.stopSite
-  let build : Array Cmd := if s.build.data.running then #[.blueprint .cancelBuild] else #[]
   let again : Array Cmd :=
     (if v.rootAsked.isEmpty then #[] else #[.io (.checkTrust v.rootAsked false)]) ++
     (if v.docAsked.isEmpty then #[] else #[.io (.checkTrust v.docAsked true v.docAt)])
+  let covered (t : TrustSubject) : Bool := t.records.any rs.contains
+  let gone := v.subjects.filter covered |>.map (·.path)
+  let v := { v with asked := v.asked ++ gone.filter (!v.asked.contains ·),
+                    hidden := v.hidden.filter (!gone.contains ·) }
+  if !ok then
+    ({ s with trust := v }.withMessage "Could not remove the trust completely: no trust file is \
+      set, or a trust file cannot be read or written", #[.restartEngine] ++ again ++ #[.redraw])
+  else
+  let down (i : TrustInfo) : TrustInfo :=
+    { i with subjects := i.subjects.map fun t =>
+               if covered t then { t with level := .restricted, records := #[] } else t }
+  let s := { s with trust := { v with root? := v.root?.map down, doc? := v.doc?.map down } }
+  let names := ", ".intercalate (gone.map fun p => (System.FilePath.mk p).fileName.getD p).toList
+  let (s, site) := s.stopSite
+  let build : Array Cmd := if s.build.data.running then #[.blueprint .cancelBuild] else #[]
   (s.withMessage s!"Stopped trusting {names}: restricted mode",
     site ++ build ++ #[.restartEngine] ++ again ++ #[.redraw])
 

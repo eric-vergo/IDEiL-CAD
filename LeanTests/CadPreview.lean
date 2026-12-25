@@ -134,7 +134,7 @@ def featuresIn (v : Nat) (text : String) : Ideil.Core.Cad.Features :=
 /-- Opens a session of a stand-in, as the shell does for a view and for a preview. -/
 def Bench.opener (b : Bench) (trusted : Bool := true) : App.CadOpener :=
   fun src v text readAt? => do
-    let gate (_ : Option System.FilePath) : IO (Ideil.Rt.Permit .engine) :=
+    let gate (_ : Option Ideil.Core.TextOrigin) : IO (Ideil.Rt.Permit .engine) :=
       if trusted then LeanTests.Support.permit .engine else
         throw (IO.userError "Restricted Mode: this folder is not trusted")
     let s ← CadWorker.Session.openFor src v text readAt? gate {}

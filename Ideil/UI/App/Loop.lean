@@ -206,6 +206,7 @@ def crashHead (sh : Shell) : IO Backup := do
            root := ← copyRoot st, writer := (← Ideil.Project.Recovery.self).name,
            time := ← Ideil.Project.Recovery.nowSeconds,
            mtime := st.doc.mtime, place := Backup.placeName st.doc.readAt,
+           digest := Backup.digestOf st.doc.readAt,
            group := if st.isSplit then st.activeGroup else 0,
            index := st.active, line := c.line, col := c.col,
            view := some (st.doc.finalNewline, st.doc.crlf) }

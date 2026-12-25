@@ -210,7 +210,8 @@ inductive AppJob where
   * a Lean file (`file = true`): the subject is the root of its Lake workspace, else the file.
     `readAt?` is the place at which the text of its tab was read (`Document.readAt`), which is a
     subject too when it is another one. -/
-  | checkTrust (path : System.FilePath) (file : Bool) (readAt? : Option System.FilePath := none)
+  | checkTrust (path : System.FilePath) (file : Bool)
+    (readAt? : Option Ideil.Core.TextOrigin := none)
   /-- Records `paths` as trusted, the answer to **Trust** of the prompt (`Project.Trust.grantNamed`,
   synchronous, answer: `AppMsg.trustGranted`). -/
   | grantTrust (paths : Array String)

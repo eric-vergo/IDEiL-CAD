@@ -47,7 +47,8 @@ def looked (s : State) (hooks : Hooks := {}) (force : Bool := false) : IO State 
   return (← checkDisk hooks { st := s } true force).st
 
 /-- The place that the tab `i` of `s` records. -/
-def placeOf (s : State) (i : Nat := 0) : Option System.FilePath := s.docs[i]!.doc.readAt
+def placeOf (s : State) (i : Nat := 0) : Option System.FilePath :=
+  s.docs[i]!.doc.readAt.map (·.place)
 
 /-! ## 1. Records -/
 
@@ -85,7 +86,8 @@ def records (check : Check) : IO Unit := withTempDir fun tmp => do
     s!"{placeOf reloaded}"
   match ← kept.docs[0]!.publish (.ofFound (← Ideil.Rt.IO.observe file)) with
   | .saved d =>
-    check "place: a save records where the text went" (d.doc.readAt == inside) s!"{d.doc.readAt}"
+    check "place: a save records where the text went"
+      (d.doc.readAt.map (·.place) == inside) s!"{d.doc.readAt}"
   | _ => check "place: a save records where the text went" false "not saved"
   -- the same file at another place: its folder was moved, and the link to it follows
   linkTo "../loose" way
@@ -102,7 +104,7 @@ def records (check : Check) : IO Unit := withTempDir fun tmp => do
   -- recovery copies
   let copy : Backup :=
     { kind := .file, path := file.toString, mtime := some (5, 0), text := "#eval 2\n",
-      place := Backup.placeName there }
+      place := Backup.placeName (there.map (↑·)) }
   check "place: a recovery copy keeps it"
     ((Backup.ofText copy.encode).toOption == some copy) copy.encode
   let odd := { copy with place := Backup.placeName (some "/a/x\n/y") }
@@ -110,7 +112,7 @@ def records (check : Check) : IO Unit := withTempDir fun tmp => do
     (odd.place == some Document.nowhere.toString) s!"{odd.place}"
   let restored (b : Backup) (now : Nat) : State × Bool :=
     (stateOf #[]).restoreTab { backup := b, copy := "/copy", disk := some "#eval 3\n",
-                               diskMtime := some (now, 0), diskAt := inside }
+                               diskMtime := some (now, 0), diskAt := inside.map (↑·) }
   let (r, took) := restored copy 5
   check "place: a restored text has that of the copy, and no undo to the text of the file"
     (took && placeOf r == there && r.docs[0]!.undo.past.isEmpty) s!"{placeOf r}"
@@ -122,7 +124,7 @@ def records (check : Check) : IO Unit := withTempDir fun tmp => do
     (placeOf (restored old 5).1 == inside) s!"{placeOf (restored old 5).1}"
   check "place: a copy that names none is nowhere when the file changed"
     (placeOf (restored old 6).1 == some Document.nowhere) s!"{placeOf (restored old 6).1}"
-  let (r, _) := s.restoreRecovery file (some copy.text) (readAt? := inside)
+  let (r, _) := s.restoreRecovery file (some copy.text) (readAt? := inside.map (↑·))
   check "place: Restore from Recovery Copy takes that of the copy"
     (placeOf r == inside && r.docs[0]!.undo.past.isEmpty) s!"{placeOf r}"
 
@@ -195,7 +197,7 @@ def questions (check : Check) : IO Unit := withTempDir fun tmp => do
     let d ← readEditorDoc (deep / "A.lean")
     let (got, runs) ← asked Document.nowhere (deep / "A.lean")
     check "text: a file whose physical path is too long opens and does not run"
-      (d.doc.loadError.isNone && d.doc.readAt == some Document.nowhere && !runs &&
+      (d.doc.loadError.isNone && d.doc.readAt.map (·.place) == some Document.nowhere && !runs &&
         (← Trust.forWorkspace (deep / "A.lean")) == .restricted) s!"{d.doc.loadError} {repr got}"
   -- a permit is about the folder in which the process runs, and about the file that it runs for
   let held {α : Type} (act : IO α) : IO Bool := return (← errorOf (discard act)).isNone

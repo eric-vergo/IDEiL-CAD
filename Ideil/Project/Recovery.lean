@@ -1271,7 +1271,7 @@ def loadFor (root : String) : IO (Array Ideil.UI.RestoreItem × Array String) :=
           if !(← Ideil.Rt.IO.fileExists b.path) then pure (none, none, none) else
           let m ← Ideil.Core.Document.mtimeOf b.path
           let (text, place) ← Ideil.Core.Document.readPlaced b.path fun p => Ideil.Rt.IO.readFile p
-          pure (some text, m, some place)
+          pure (some text, m, some (Ideil.Core.Document.originOf place text.toUTF8))
         catch _ => pure (none, ← try Ideil.Core.Document.mtimeOf b.path catch _ => pure none, none)
       items := items.push
         { backup := b, copy := p.toString, disk, diskMtime, diskAt,
@@ -1302,7 +1302,11 @@ def loadFor (root : String) : IO (Array Ideil.UI.RestoreItem × Array String) :=
     let name := secondName it.backup it.stamp taken
     taken := taken.push name
     let b : Ideil.UI.Backup :=
-      { it.backup with kind := .untitled, path := name, mtime := none }
+      { it.backup with
+        kind := .untitled, path := name, mtime := none,
+        -- (the text is still that of the file, and its new tab must not count as a new document)
+        place := it.backup.place.orElse fun _ =>
+          if it.backup.kind == .file && it.backup.mtime.isSome then some it.backup.path else none }
     -- another computer's older copy opens in a tab of its own from where it is, never written
     -- again or removed here
     if it.foreign then

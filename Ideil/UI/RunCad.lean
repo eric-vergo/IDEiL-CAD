@@ -544,7 +544,9 @@ def refreshCadGroup (s : State) : State := Id.run do
         continue
     let p := { d.cad with srcGone := false }
     let gen := (sd.uid, sd.editGen)
-    if p.srcGen == some gen && p.readAt == sd.doc.readAt then
+    -- (a save changes the digest of the origin and not the text: no new scene for it)
+    let samePlace (p : Cad.Pane) := p.readAt.map (·.place) == sd.doc.readAt.map (·.place)
+    if p.srcGen == some gen && samePlace p then
       if d.cad.srcGone then s := { s with docs := s.docs.set! i { d with cad := p } }
       continue
     -- a change of the features is made in the text for which it was asked, or not at all
@@ -563,7 +565,7 @@ def refreshCadGroup (s : State) : State := Id.run do
     let p := if s.nowMs ≥ due then
         { p with version := p.version + 1, text := tabText sd, readAt := sd.doc.readAt,
                  -- (trust is asked again for a text from another place)
-                 restricted := if p.readAt == sd.doc.readAt then p.restricted else none,
+                 restricted := if samePlace p then p.restricted else none,
                  srcGen := some gen, dueAt := none, dueGen := none, failed := #[] }.ofAbove
       else { p with dueAt := some due, dueGen := some gen }
     s := { s with docs := s.docs.set! i { d with cad := p } }
