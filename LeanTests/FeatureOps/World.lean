@@ -795,7 +795,7 @@ def dressFailures (env : Environment) : IO (Array String) := do
     fill "r" (.text "3/2")
     ok
     check "which changes the radius and nothing else" ((← text) != before &&
-      (← text) == before.replace s!"] {r}" "] (3 / 2)")
+      (← text) == before.replace s!"] {r}" "] (3/2)")
   -- a split of one of the bodies: its form offers those of the part that is split
   within (halves.replace "#cad halves" "def again : Res Bodies := feature do
   (← halves).split (halfSpace (vec 1 0 0) 30) (only := [\"halves.inside\"])

@@ -629,7 +629,7 @@ partial def argOf (parent : Nat) (p : Param) (stx : Syntax) (named : Bool) : Rea
   let mut out : Arg :=
     { name := p.name, kind := p.kind, span? := some (spanOf (← read).map r)
       text := ← textAt r, named, plain := ← isPlain stx }
-  if p.kind == .rule || p.kind == .other then
+  if p.kind == .rule || p.kind == .other || !p.takes.isAnonymous then
     -- a function that is written out: the call that it makes
     let fn ← peel stx
     if fn.getKind == ``Parser.Term.fun && fn[1].getKind == ``Parser.Term.basicFun then
