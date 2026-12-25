@@ -343,7 +343,7 @@ def failures (env : Environment) : IO (Array String) := do
     rest
     check "the three are one open chain, which is said and is no error"
       ((← pane).sketch.data?.any (fun d => d.opens.size == 1 && d.outlines.isEmpty &&
-        d.refusal.isEmpty) && (← pane).sketchText?.any fun t => count t "1 open chain" == 1)
+        d.crossed.isEmpty) && (← pane).sketchText?.any fun t => count t "1 open chain" == 1)
     key .esc
     key .esc
     check "Escape has given up the chain and the tool"

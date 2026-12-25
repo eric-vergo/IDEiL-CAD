@@ -3,6 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import LeanTests.LoftMode
+import SketchView
 
 /-!
 # The features of a part as a user changes them: the text, and the undo
@@ -166,12 +167,33 @@ def failures (env : Environment) : IO (Array String) := do
   -- every operation of the table writes text that Lean accepts
   for op in Ops.table do
     inView env part do
-      let picks := #[("input", Value.names #["base"]), ("other", .names #["drilled"])]
+      let picks := #[("input", Value.names #["base"]), ("other", .names #["drilled"]),
+        ("plane", .text ".xz")]
       ask (.insert (← make op.id picks) "" "" .none)
       rest
       let t ← text
       check s!"{op.id}: the defaults of the form are written" (t != part &&
         (← errors env t) == 0)
+  -- a sketch on a face, its plane changed, its new name everywhere
+  inView env part do
+    let plane (t offset turn : String) := make "sketch"
+      #[("plane", .text t), ("offset", .text offset), ("turn", .chosen turn)]
+    ask (.insert (← plane ".face base (.face \"base.top\")" "0" "0") "plan" "base" .none)
+    rest
+    let on ← text
+    check "a sketch on a face stands below the part" (has on
+      "def plan : Sketch := open Sketch.Build in sketch (plane := .face base (.face \"base.top\")) do"
+      && (← errors env on) == 0)
+    ask (.change "plan" (← plane ".xz" "3" "1"))
+    rest
+    let moved ← text
+    check "its plane is changed, and nothing else" (has moved
+      "sketch (plane := .turned (.offset .xz 3) 1) do" && (← errors env moved) == 0)
+    ask (.rename "plan" "outline")
+    rest
+    check "it is renamed" (has (← text) "def outline : Sketch" && !has (← text) "plan")
+    for _ in [0:3] do step .undo
+    check "three undos" ((← text) == part)
   -- random changes, then the undo steps back to the start
   for seed in [1, 2, 3] do
     inView env part do

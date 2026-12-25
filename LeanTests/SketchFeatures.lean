@@ -20,6 +20,8 @@ reports of the solids is compared with the closed form worked out by hand:
   side of the plane of the sketch the solid is;
 * the planes of space: where a corner of the sketch goes;
 * the names of the faces;
+* sketches on the top face of the plate, with its edge and its hole taken: they go up with the face
+  when the plate gets thicker, and say so when the edge is not there;
 * cuts by an open chain, turned about the three axes, and by closed outlines: the parts have the
   volume of the whole.
 
@@ -389,8 +391,53 @@ def cuts (check : Check) : IO Unit := do
     fix b 9 0
   refused check "a cut by an open chain and a circle" (mixed.extrudeCutter) "AB do not close"
 
+/-! ## Sketches on a part -/
+
+/-- The plate with the thickness `h`. -/
+def rise (h : Surd) : Res Solid := feature do plate.extrude 0 h
+
+/-- A circle on the top of the plate, 5 away from its first edge and above the hole on the right. -/
+def boss (h : Surd) : Sketch := sketch (plane := .face (rise h) (.face "rise.top")) do
+  let e ← edgeOf "e" (.edge "rise.top" "rise.1")
+  let k ← circleOf "k" (.edge "rise.top" "rise.right")
+  let c ← point "C"
+  let r ← circle "boss" c
+  radius r 2
+  distanceTo c e.line 5
+  let up ← line "up" k.centre c
+  vertical up
+  place c 30 5
+
+/-- The checks of sketches on a face. -/
+def onParts (check : Check) : IO Unit := do
+  gives check "a sketch on a face" (feature do (boss 5).extrude 0 3) "12·π"
+    ["onParts.boss", "onParts.bottom", "onParts.top"]
+  for h in [(5 : Surd), 8] do
+    match (boss h).plane.found with
+    | .error e => check "sketch feature: the plane of a face is found" false e.why
+    | .ok site =>
+      check "sketch feature: the plane goes with the face"
+        (site.frame.o == vec 0 0 h && site.frame.k == vec 0 0 1) ""
+      match site.ends (.edge "rise.top" "rise.1") with
+      | .ok (p, q) =>
+        let l := if (q.1 - p.1).sign > 0 then (p, q) else (q, p)
+        check "sketch feature: an edge of the part in the sketch" (l == ((0, 0), (40, 0))) ""
+      | .error e => check "sketch feature: an edge of the part in the sketch" false e.why
+  let on (b : Build Unit) : Res Solid := (sketch (plane := .face (rise 5) (.face "rise.top")) do
+    let _ ← disc "d" 5 5 1
+    b).extrude 0 1
+  refused check "an edge that is not there"
+    (on do let _ ← edgeOf "e" (.edge "rise.top" "rise.9")) "e was not found in the part"
+  refused check "a round edge taken as a straight one"
+    (on do let _ ← edgeOf "e" (.edge "rise.top" "rise.right")) "not straight"
+  refused check "a straight edge taken as a circle"
+    (on do let _ ← circleOf "e" (.edge "rise.top" "rise.1")) "does not run on a circle"
+  refused check "an edge in a sketch without a part"
+    ((sketch do let _ ← edgeOf "e" (.edge "rise.top" "rise.1")).extrude 0 1) "not lie on a face"
+
 /-- Runs the checks of this module, reporting each through `check`. -/
 def run (check : Check) : IO Unit := do
+  onParts check
   let (bad, asked) := wrong
   check "sketch feature: inside or outside, without roots, as in polygons"
     (bad == 0 && asked > 9000) s!"{bad} wrong of {asked}"
