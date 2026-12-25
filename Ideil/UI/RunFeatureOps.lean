@@ -163,7 +163,8 @@ def fitted (fs : Features) (bodies : Array String) (o : Op) (spec : Form.Spec) :
     (FormEdit.feature? fs p.label).toOption.any fun i =>
       (fs.features[i]?).any (·.kind == .bodies)
   { spec with fields := spec.fields.map fun d => match kindOf d.id, d.kind with
-      | some .sketch, .pick what least most _ | some .sketches, .pick what least most _ => { d with kind := .pick what least most sketches }
+      | some .sketch, .pick what least most _ | some .sketches, .pick what least most _ =>
+        { d with kind := .pick what least most sketches }
       | some (.body _), .pick what least most _ =>
         { d with kind := .pick what least most offered, shown := fun vs => d.shown vs && several vs }
       -- (what copies a part of several bodies has to be about its bodies)
@@ -386,8 +387,8 @@ def suppressFeature (s : State) : State × Array Cmd :=
   s.onFeature .cadFeatureSuppress fun s src _ f =>
     s.writeFeature src (.suppress f.decl.toString !f.suppressed)
 
-/-- Moves the feature that the command is about above the one before it, or with `down` below the one
-after it. The writer refuses a place where something would stand above what it uses. -/
+/-- Moves the feature that the command is about above the one before it, or with `down` below the
+one after it. The writer refuses a place where something would stand above what it uses. -/
 def moveFeature (s : State) (down : Bool) : State × Array Cmd :=
   s.onFeature (if down then .cadFeatureDown else .cadFeatureUp) fun s src fs f =>
     let i := (fs.features.findIdx? (·.decl == f.decl)).getD 0

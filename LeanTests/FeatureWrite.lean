@@ -353,7 +353,8 @@ def run (check : Check) : IO Unit := do
       ("pattern", #[("what", .chosen "bodies"), ("only", .names #["a.\"b"])], "only",
         "[\"a.\\\"b\"]"),
       ("mirror", #[], "plane", ".yz"),
-      ("mirror", #[("plane", .text "XY"), ("where", .chosen "off"), ("offset", .text "-3")], "plane",
+      ("mirror",
+        #[("plane", .text "XY"), ("where", .chosen "off"), ("offset", .text "-3")], "plane",
         ".offset .xy (-3)"),
       ("mirror", #[("plane", .text "← (← base).faceFrame (.face \"base.top\")"),
         ("where", .chosen "off")], "plane",
@@ -382,7 +383,8 @@ def run (check : Check) : IO Unit := do
   for (field, v) in [("count", Value.text "2.5"), ("count", .text "0"), ("count", .text "201"),
       ("tool", .names #["base"])] do
     refused "pattern" #[(field, v)] field
-  let grid (n : String) := #[("layout", Value.chosen "grid"), ("count2", .text "20"), ("count", .text n)]
+  let grid (n : String) :=
+    #[("layout", Value.chosen "grid"), ("count2", .text "20"), ("count", .text n)]
   refused "pattern" (grid "11") "count"
   refused "mirror" #[("what", .chosen "bodies")] "keeps"
   refused "pattern" #[("layout", .chosen "round"),
@@ -404,7 +406,8 @@ def run (check : Check) : IO Unit := do
     let some op := Ops.find? id | throw (IO.userError id)
     let m ← make id (vs.foldl (fun out (k, v) => set out k v) (filled op))
     check s!"features: {id} calls {decl}" (m.decl == "LeanKernel." ++ decl) m.decl
-  check "features: the form of a loft has each kind that has a command" (UI.Cad.LoftKind.all.all fun k =>
+  check "features: the form of a loft has each kind that has a command"
+    (UI.Cad.LoftKind.all.all fun k =>
     match k.id.splitOn "." with
     | [field, c] => (Ops.find? "loft").any (·.fields.any fun f => f.id == field &&
         match f.kind with | .choice os => os.any (·.id == c) | _ => false)

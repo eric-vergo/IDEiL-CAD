@@ -281,7 +281,8 @@ def commandKey (s : State) (k : Key) (m : Mods) : State × Array Cmd :=
         #[])
     else
     -- the theme editor tab and its picker, an image tab, a Markdown preview
-    match s.rowDragKey k <|> s.featureRowKey Command.run k m <|> s.themeEditorKey k m <|> s.imageSourceKey k m <|>
+    match s.rowDragKey k <|> s.featureRowKey Command.run k m <|> s.themeEditorKey k m <|>
+        s.imageSourceKey k m <|>
       s.imageKey k m <|> s.mdKey k m <|>
         s.cadLayerKey Command.run k m <|> s.cadKey k m with
     | some r => r

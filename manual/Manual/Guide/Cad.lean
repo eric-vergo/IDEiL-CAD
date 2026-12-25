@@ -544,17 +544,17 @@ tag := "cad-order"
 
 Each feature can use the features above it, and no feature below it.
 
-*A feature in the middle.* Select a row, and then add the new feature. It goes directly below that row.
-If it changes the feature of the row, the features below then use the new one.
+*A feature in the middle.* Select a row, and then add the new feature. It goes directly below that
+row. If it changes the feature of the row, the features below then use the new one.
 
-*Move a feature.* Drag a row by its header. A thick line shows where the feature lands, and the message
-line says it. {kbd}[Esc] leaves the feature where it is. {cmd}[Part: Move Feature Up] and
-{cmd}[Part: Move Feature Down] move it by one row. The definition moves in the text together with its
-comments, and one undo takes it back.
+*Move a feature.* Drag a row by its header. A thick line shows where the feature lands, and the
+message line says it. {kbd}[Esc] leaves the feature where it is. {cmd}[Part: Move Feature Up] and
+{cmd}[Part: Move Feature Down] move it by one row. The definition moves in the text together with
+its comments, and one undo takes it back.
 
-A move changes the order only. Each feature continues to use the same features as before. Thus a feature
-cannot go above a feature that it uses, or below a feature that uses it. The row then gives the names
-of these features. To give a feature a different input, edit it.
+A move changes the order only. Each feature continues to use the same features as before. Thus a
+feature cannot go above a feature that it uses, or below a feature that uses it. The row then gives
+the names of these features. To give a feature a different input, edit it.
 
 # Mirrors and Patterns
 %%%
@@ -562,8 +562,8 @@ tag := "cad-copies"
 %%%
 
 *Mirror* makes the mirror image of a part. Click a flat face or one of the three base planes in the
-picture. The mirror can also be at a distance from that plane. The field {menu}[Result] says what you
-get: the original and its image as one solid, the two as bodies, or only the image.
+picture. The mirror can also be at a distance from that plane. The field {menu}[Result] says what
+you get: the original and its image as one solid, the two as bodies, or only the image.
 
 *Pattern* makes copies. The field {menu}[Copy] says of what:
 
@@ -588,19 +588,20 @@ The field {menu}[Layout] says where the copies go:
   * An axis, the angle from one copy to the next, and the count.
 :::
 
-For a direction, click a straight edge, a round face, or a flat face. A flat face gives the direction in
-which it looks. For an axis, click a round edge, a round face, or a straight edge. The buttons below the
-field give the axes X, Y and Z. {menu}[Typed numbers] shows fields for other values.
+For a direction, click a straight edge, a round face, or a flat face. A flat face gives the
+direction in which it looks. For an axis, click a round edge, a round face, or a straight edge. The
+buttons below the field give the axes X, Y and Z. {menu}[Typed numbers] shows fields for other
+values.
 
-The count includes the original. A pattern has at most 200 copies. If you pattern bodies, the copies are
-bodies also.
+The count includes the original. A pattern has at most 200 copies. If you pattern bodies, the copies
+are bodies also.
 
-*Leave out a copy.* Click the field {menu}[Leave out], and then click a copy in the preview. The number of
-the copy goes into the field. To get the copy back, press the × beside the number. The number stays when
-you change the count.
+*Leave out a copy.* Click the field {menu}[Leave out], and then click a copy in the preview. The
+number of the copy goes into the field. To get the copy back, press the × beside the number. The
+number stays when you change the count.
 
-If a feature after the pattern uses an edge of one copy, it continues to use that copy when the count
-changes.
+If a feature after the pattern uses an edge of one copy, it continues to use that copy when the
+count changes.
 
 # Lofts
 %%%
@@ -693,14 +694,14 @@ word for each case.
 tag := "cad-loft-form"
 %%%
 
-{cmd}[Part: Loft…] makes a loft as a feature. It goes through two or more sketches in parallel planes, and
-each sketch has one closed outline. To make a sketch at a height, use a base plane at a distance. The
-form begins with the sketches that no feature uses. The order of the sketches is not important, because
-the loft goes from the lowest one up.
+{cmd}[Part: Loft…] makes a loft as a feature. It goes through two or more sketches in parallel
+planes, and each sketch has one closed outline. To make a sketch at a height, use a base plane at a
+distance. The form begins with the sketches that no feature uses. The order of the sketches is not
+important, because the loft goes from the lowest one up.
 
 {menu}[Typed] takes a list of outlines as text, and a flat face can be their plane. {menu}[Skin],
-{menu}[Match], {menu}[Lower end] and {menu}[Upper end] are the choices of the table above. A straight
-skin has no square ends, and the form says so.
+{menu}[Match], {menu}[Lower end] and {menu}[Upper end] are the choices of the table above. A
+straight skin has no square ends, and the form says so.
 
 # Threads, Pipes and Smooth Outlines
 %%%
@@ -745,16 +746,16 @@ them. If a thread or a pipe would cross itself, leancad refuses it and names a s
 tag := "cad-approximate-forms"
 %%%
 
-{cmd}[Part: Thread…], {cmd}[Part: Pipe…] and {cmd}[Part: Smooth Outline…] make these shapes. The title of the
-form has the word "approximate", also before you press {menu}[OK].
+{cmd}[Part: Thread…], {cmd}[Part: Pipe…] and {cmd}[Part: Smooth Outline…] make these shapes. The
+title of the form has the word "approximate", also before you press {menu}[OK].
 
-* *Thread.* Click the flat face on which the thread starts, or the round edge of a shaft or of a hole. The
-  thread goes out of the face, or into the part. To cut a thread in a hole, select {menu}[Inside] and the
-  result {menu}[Cut].
+* *Thread.* Click the flat face on which the thread starts, or the round edge of a shaft or of a
+  hole. The thread goes out of the face, or into the part. To cut a thread in a hole, select
+  {menu}[Inside] and the result {menu}[Cut].
 * *Pipe.* The path is a sketch with one chain of lines and arcs. Corners between two lines get the
   radius of the bends. If you select {menu}[Typed], write a path that is not in one plane.
-* *Smooth outline.* The curve goes through the corners of a sketch, or through its single points. The
-  solid goes from one height to another, or turns about the Y axis of the sketch.
+* *Smooth outline.* The curve goes through the corners of a sketch, or through its single points.
+  The solid goes from one height to another, or turns about the Y axis of the sketch.
 
 # Sets of Mathlib
 %%%

@@ -551,7 +551,8 @@ def copyFailures (env : Environment) : IO (Array String) := do
     command .cadFeatureDown
     rest
     check "nor below what uses it" ((← text) == joined &&
-      (← rows).any fun v => v.header.name == "ball1" && v.header.said.any (has · "would come before"))
+      (← rows).any fun v => v.header.name == "ball1" &&
+        v.header.said.any (has · "would come before"))
   out.get
 
 run_cmd do

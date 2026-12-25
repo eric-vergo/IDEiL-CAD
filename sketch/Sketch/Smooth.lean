@@ -42,8 +42,8 @@ open LeanKernel
 open LeanKernel.Solid (P2 Leg)
 open Exact
 
-/-- The outline that the sketch `s` gives a loft in the frame `f`, with its height along the normal of
-that. -/
+/-- The outline that the sketch `s` gives a loft in the frame `f`, with its height along the normal
+of that. -/
 def loftOutline (s : Sketch) (f : FaceFrame) : Res Loft.Outline := do
   let (sol, _) ← s.drawn
   let site ← s.plane.found
@@ -71,9 +71,9 @@ def loftOutline (s : Sketch) (f : FaceFrame) : Res Loft.Outline := do
     | leg => leg
   return (Loft.Outline.path o.start legs z).withMark (s.markOn site)
 
-/-- The loft through the outlines of the sketches `l`, in the order of their heights along the normal
-of the first. The other arguments are those of `LeanKernel.Loft.through`, and `below` and `above` are
-about the lowest and the highest outline on that normal. -/
+/-- The loft through the outlines of the sketches `l`, in the order of their heights along the
+normal of the first. The other arguments are those of `LeanKernel.Loft.through`, and `below` and
+`above` are about the lowest and the highest outline on that normal. -/
 def loft (l : List Sketch) (skin : Loft.Skin := .smooth) (matching : Loft.Matching := .leastTwist)
     (below above : Loft.End := .free) : Res Loft.Built := Res.during "loft" do
   let some first := l.head? | refuse .invalid "a loft through no sketch"
@@ -85,8 +85,8 @@ def loft (l : List Sketch) (skin : Loft.Skin := .smooth) (matching : Loft.Matchi
 /-- The tangents of half the angles by which `onArc` turns the start of an arc. -/
 def halfTurns : List Rat := (List.range 24).map fun n => mkRat 1 (2 ^ n)
 
-/-- A point of the arc from `a` to `b` about `c`, between its ends, whose coordinates take no further
-square root. -/
+/-- A point of the arc from `a` to `b` about `c`, between its ends, whose coordinates take no
+further square root. -/
 def onArc (c : P2) (ccw : Bool) (a b : P2) : Option P2 :=
   let q : Piece := { a, b, arc? := some (c, ccw) }
   let u := sub a c
@@ -104,7 +104,8 @@ def Chain.path (o : Chain) (bend : Surd) : Res Approx.Path := do
   let straight := o.legs.all fun | .to _ => true | _ => false
   if !bend.isZero then
     unless straight do
-      LeanKernel.refuse .unsupported "a radius for the corners of a path with arcs: draw the bends as arcs, \
+      LeanKernel.refuse .unsupported
+        "a radius for the corners of a path with arcs: draw the bends as arcs, \
         and leave the radius 0"
     let some p := stops.head? | LeanKernel.refuse .invalid "a path of no length"
     -- a closed path starts in the middle of an edge, so that each corner is between two others
@@ -118,16 +119,18 @@ def Chain.path (o : Chain) (bend : Surd) : Res Approx.Path := do
       if same a p then
         -- a whole circle, as two halves
         let far := sub (scale 2 c) a
-        let some x := onArc c ccw a far | LeanKernel.refuse .undecided "a point of a circle of a path"
-        let some y := onArc c ccw far a | LeanKernel.refuse .undecided "a point of a circle of a path"
+        let some x := onArc c ccw a far
+          | LeanKernel.refuse .undecided "a point of a circle of a path"
+        let some y := onArc c ccw far a
+          | LeanKernel.refuse .undecided "a point of a circle of a path"
         return [.arc (lift x) (lift far), .arc (lift y) (lift p)]
       let some x := onArc c ccw a p | LeanKernel.refuse .undecided "a point of an arc of a path"
       return [.arc (lift x) (lift p)]
     | .bend .. => LeanKernel.refuse .unsupported "a path along a parabola or another conic"
   return .legs (lift o.start) legs.flatten
 
-/-- A pipe of the outer radius `radius` along the one chain of the sketch, full where `wall` is 0. Where
-its segments meet at corners, `bend` is the radius of the bends. -/
+/-- A pipe of the outer radius `radius` along the one chain of the sketch, full where `wall` is 0.
+Where its segments meet at corners, `bend` is the radius of the bends. -/
 def pipe (s : Sketch) (radius : Surd) (wall : Surd := 0) (bend : Surd := 0)
     (plane : Plane := s.plane) : Res Loft.Built := Res.during "pipe" do
   let (sol, _) ← s.drawn
@@ -145,16 +148,16 @@ def Solution.smoothPoints (sol : Solution) : Res (List P2) := do
         as construction"
   return o.legs.map Leg.stop
 
-/-- The smooth closed outline through the corners of the sketch, or through its points, carried along
-the normal of its plane from the height `lo` to the height `hi`. -/
+/-- The smooth closed outline through the corners of the sketch, or through its points, carried
+along the normal of its plane from the height `lo` to the height `hi`. -/
 def smoothExtrude (s : Sketch) (lo hi : Surd) (plane : Plane := s.plane) : Res Loft.Built :=
     Res.during "smoothExtrude" do
   let (sol, _) ← s.drawn
   let site ← plane.found
   Approx.extruded (← sol.smoothPoints) lo hi site.frame
 
-/-- The smooth closed outline through the corners of the sketch, or through its points, turned about the
-`y` axis of the sketch by `degrees`. All of it has to be to the right of that axis. -/
+/-- The smooth closed outline through the corners of the sketch, or through its points, turned about
+the `y` axis of the sketch by `degrees`. All of it has to be to the right of that axis. -/
 def smoothRevolve (s : Sketch) (degrees : Rat := 360) (plane : Plane := s.plane) :
     Res Loft.Built := Res.during "smoothRevolve" do
   let (sol, _) ← s.drawn

@@ -375,7 +375,8 @@ def inBrackets (t : String) : Bool := Id.run do
       if depth == 0 then return left == 0 && c == ')'
   return false
 
-/-- `t` as an argument of a call: with brackets unless it is one numeral or one name, or has them. -/
+/-- `t` as an argument of a call: with brackets unless it is one numeral or one name, or has them.
+-/
 def asArgument (t : String) : String :=
   let t := t.trimAscii.toString
   if inBrackets t then t else
@@ -974,7 +975,8 @@ private def loft : Op :=
       { option "matching" ".leastTwist" with
         when? := some ("matching", #["leastTwist", "byDirection", "inOrder"]) },
       { param := "matching", field := "corners", named := true
-        when? := some ("matching", #["starting"]), form := #[.text ".starting ", .value "corners"] },
+        when? := some ("matching", #["starting"])
+        form := #[.text ".starting ", .value "corners"] },
       { param := "matching", field := "places", named := true
         when? := some ("matching", #["byHand"]), form := #[.text ".byHand ", .value "places"] }] ++
       endArgs "below" ++ endArgs "above" ++

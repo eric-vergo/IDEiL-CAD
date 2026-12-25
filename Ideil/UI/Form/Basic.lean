@@ -357,7 +357,8 @@ def PickKind.where_ : PickKind → String
 /-- The sentence that asks for a pick. -/
 def askPick (k : PickKind) (least : Nat) (most : Option Nat) (have_ : Nat) : String :=
   let what :=
-    if most == some 1 then (if k matches .edges | .axis | .along then s!"an {k.word}" else s!"a {k.word}")
+    if most == some 1 then
+      (if k matches .edges | .axis | .along then s!"an {k.word}" else s!"a {k.word}")
     else if have_ == 0 && least ≤ 1 then s!"one or more {k.word 2}"
     else s!"at least {k.count least}"
   s!"Pick {what} {k.where_}."

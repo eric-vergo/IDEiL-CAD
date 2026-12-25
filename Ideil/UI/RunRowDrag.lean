@@ -26,8 +26,8 @@ open Ideil.Core.Cad (Feature FeatureEdit)
 
 namespace State
 
-/-- The place where the row `d` lands under the pointer: above a feature that stands before it, below
-one that stands after it. `none` over the row itself, and over a row without a feature. -/
+/-- The place where the row `d` lands under the pointer: above a feature that stands before it,
+below one that stands after it. `none` over the row itself, and over a row without a feature. -/
 private def rowLands? (s : State) (d : RowDrag) (m : Mouse) : Option (String × Bool) := do
   if s.cur.uid != d.uid then none
   let l := layout s

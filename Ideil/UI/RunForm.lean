@@ -75,8 +75,8 @@ def writtenName (p : Cad.Pane) (decl : Lean.Name) : Except String String := do
 /-- The first name of a face for a user, or the kind of its surface. -/
 private def faceWord (f : Cad.FacePart) : String := f.names[0]?.getD f.kindText
 
-/-- The number of the copy that the feature called `feature` made, in the name `t` of a face or a body:
-`2-1` in `holes.2-1.wall`. -/
+/-- The number of the copy that the feature called `feature` made, in the name `t` of a face or a
+body: `2-1` in `holes.2-1.wall`. -/
 def copyIn? (feature t : String) : Option String := do
   let parts := t.splitOn "."
   let (_, n) ← (parts.zip (parts.drop 1)).find? fun (a, n) => a == feature &&
@@ -85,7 +85,8 @@ def copyIn? (feature t : String) : Option String := do
 
 /-- The part `part` of the scene `sc` of the definition `decl` as a thing of the kind `kind`, or why
 it is none. -/
-partial def pickedOf (sc : Cad.SceneFacts) (decl : String) (kind : Form.PickKind) (part : Cad.Part) :
+partial def pickedOf (sc : Cad.SceneFacts) (decl : String) (kind : Form.PickKind)
+    (part : Cad.Part) :
     Except String Form.Picked := do
   let ref? := sc.refOf part
   let word := match part with | .face _ => "a face" | .edge _ => "an edge"
@@ -233,7 +234,8 @@ def openForm (s : State) (spec : Form.Spec) (src : System.FilePath)
     let .ok decl := writtenName p (p.pick.getD .anonymous) | return #[]
     for d in spec.fields do
       let .pick what _ most _ := d.kind | continue
-      if (preset.get? d.id).isSome || !(what matches .edges | .faces | .plane | .place) then continue
+      if (preset.get? d.id).isSome then continue
+      if !(what matches .edges | .faces | .plane | .place) then continue
       let ps := p.sel.shown.filterMap fun q => (pickedOf sc decl what q).toOption
       if !ps.isEmpty && most.all (ps.size ≤ ·) then return #[(d.id, .picks ps)]
     return #[]
@@ -301,8 +303,8 @@ def formPicked (s : State) (src : System.FilePath) (p : Form.Picked) : State :=
 /-- The sentence `t` in the form, such as why a click gave nothing. -/
 def formNote (s : State) (t : String) : State := s.modifyForm fun f => { f with note := t }
 
-/-- A click at the place `a` of the picture for the copies that a pattern leaves out: the copy that is
-under the pointer in the preview. -/
+/-- A click at the place `a` of the picture for the copies that a pattern leaves out: the copy that
+is under the pointer in the preview. -/
 private def formCopy (s : State) (a : Cad.At) : State := Id.run do
   let some f := s.form? | return s
   let p := s.cur.cad
