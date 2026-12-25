@@ -342,7 +342,8 @@ def run (check : Check) : IO Unit := do
             "[\" 3\"]", "[\"3\", \"2-2\"]",
             "N.X"] do
           -- (also inside a call that several fields give)
-          let own := [".y", ".xy", ".xz", "10"].filter fun t => (a.text.splitOn t).length > 1
+          let own := [".y", ".xy", ".xz", "10"].filter fun t =>
+            (a.text.splitOn " ").contains t
           for text in word :: own.map (a.text.replace · (asArgument word)) do
             let before := (texts m).map fun (p, t) => (p, if p == a.param then text else t)
             let .ok (ws, terms) := op.read before number m.decl | continue
