@@ -578,6 +578,30 @@ def sketchFailures (env : Environment) : IO (Array String) := do
       "(← base).drilledBy round (.through 2 (head := .counterbore 4 1))")
     change "hole1" #[("head", .choice "plain"), ("goes", .choice "blind")]
     check "to a depth, with a plain mouth" (has (← text) "(← base).drilledBy round (.blind 2 5)")
+    -- a hole in a part of several bodies: the field shows, and nothing picked means all of them
+    command (.cadOperation "hole")
+    fill "input" (picked .feature #["bottom"])
+    fill "at" (.choice "sketch")
+    fill "sketch" (picked .sketch #["round"])
+    let shows : T Bool := do
+      let f ← form
+      return f.spec.fields.any fun d => d.id == "bodies" && d.shown f.values
+    check "the form of a hole asks for the bodies" (← shows)
+    fill "input" (picked .feature #["base"])
+    check "but not for a part of one body" (!(← shows))
+    fill "input" (picked .feature #["bottom"])
+    fill "name" (.text "bore")
+    ok
+    check "none picked: every body gets the holes that meet it"
+      (has (← text) "(← bottom).drilledBy round (.through 2)")
+    change "bore" #[("d", .text "3")]
+    check "another diameter changes nothing else"
+      (has (← text) "(← bottom).drilledBy round (.through 3)")
+    change "bore" #[("bodies", picked .body #["top.inside"])]
+    check "or only the bodies picked"
+      (has (← text) "(← bottom).on \"top.inside\" fun s => s.drilledBy round (.through 3)")
+    change "bore" #[("bodies", picked .body #[])]
+    check "and all of them again" (has (← text) "(← bottom).drilledBy round (.through 3)")
   out.get
 
 /-- A plate with an upright. -/

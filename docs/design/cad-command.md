@@ -1094,6 +1094,18 @@ are the sum of all bounds and are confirmed only when all are, for a recipe mark
 them (`totalValue`, `totalBounds`). Without a volume of each body there is no sum, and the line says
 how many have none.
 
+Nor is there one where two bodies are not shown to be apart, since a volume that is in both would
+count twice (`Meets`). `LeanKernel.Bodies.meetings` tells it of the finished recipes, so no feature
+that adds material can be left out: one of the two lies in a solid that the other was cut by, as
+after a split (`Spec.partsApart_holds`), or boxes, cells or an exact boundary show that they have no
+volume in common. Where the part has a box that is given by hand (`Scan.byHand`), only the first
+counts. Bodies that are shown to overlap get a warning with their names, others a line that says
+that it is not known. What boxes and boundaries tell is no more exact than the two bodies: with
+recipes that are not exact the sum has that mark, the message says that no overlap was found and
+that this is no proof, and two bodies only “seem to overlap”. It is worked out in a task of its own
+that the memo keeps with the bodies (`PartBodies.overlaps`). The lines, marks and files of the
+single bodies stay as they are.
+
 leancad looks at the boundary to see which bodies a tool goes through, so Lean's kernel does not
 confirm that `Bodies.split` or `Bodies.splitEach` gives these recipes, and what comes from it is approximate.
 `LeanKernel.Bodies.splitAs`, which is told the bodies, reads no boundary: its bodies keep the label

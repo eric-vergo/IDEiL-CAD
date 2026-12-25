@@ -1153,8 +1153,10 @@ def table : Array Op := #[
     args := #[plain "axis", { param := "degrees", field := "degrees", named := true }] },
   { id := "hole", title := "Hole", icon := "feature-hole", group := .detail
     help := "Round holes at the points of a sketch, or at places on a flat face"
-    decl := "LeanKernel.Solid.drilledBy", shape := .changes, stem := "hole"
-    others := #[⟨"LeanKernel.Solid.drilledOn", #[("at", #["typed"])], ""⟩]
+    decl := "LeanKernel.Solid.drilledBy", several := "LeanKernel.Bodies.drilledBy"
+    shape := .changes, stem := "hole"
+    others := #[⟨"LeanKernel.Solid.drilledOn", #[("at", #["typed"])],
+      "LeanKernel.Bodies.drilledOn"⟩]
     fields := #[inputField,
       { id := "at", label := "Places", default? := some (.chosen "sketch")
         kind := .choice #[⟨"sketch", "The points of a sketch", ""⟩,
@@ -1182,7 +1184,9 @@ def table : Array Op := #[
         check := .positive, when? := some ("head", #["sink"])
         note := "In degrees, from side to side. 60, 90 and 120 are exact" },
       { id := "flip", label := "To the other side of the sketch", kind := .check
-        default? := some (.flag false), when? := some ("at", #["sketch"]) }, bodiesField]
+        default? := some (.flag false), when? := some ("at", #["sketch"]) },
+      { bodiesField with
+        note := "For a part of several bodies: those that change. None picked: all" }]
     args := #[{ param := "plan", field := "sketch", when? := some ("at", #["sketch"]) },
       { param := "face", field := "face", when? := some ("at", #["typed"]) },
       { param := "places", field := "places", when? := some ("at", #["typed"]) }] ++ holeArgs ++

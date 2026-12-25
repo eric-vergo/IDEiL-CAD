@@ -181,9 +181,20 @@ def idle? (fs : Features) (f : Feature) (b : Built) : Option String := do
   let .built _ _ effect := b | none
   let (sign, i) ← signed? f
   match effect with
-  | .untold => none
+  | .untold | .overlap .. => none
   | .nothing => some nothingText
   | .sameAs of => if of.contains (← fs.features[i]?).decl then idleText? sign else none
+
+/-- What is said of the feature `i` of `fs` in the state `b` when some of its bodies overlap
+(`Cad.Effect.overlap`), and whether it is a warning: it is one until a later feature is made from
+this one, which can make room. -/
+def overlaps? (fs : Features) (i : Nat) (b : Built) : Option (String × Bool) := do
+  let .built _ _ (.overlap pairs seems) := b | none
+  let shown := pairs.extract 0 2
+  let more := if pairs.size ≤ shown.size then "" else " and others"
+  let told := "; ".intercalate (shown.map fun (a, b) => s!"{a} and {b}").toList
+  let word := if seems then "seem to overlap" else "overlap"
+  return (s!"{told}{more} {word}.", !fs.features.any (·.uses.contains i))
 
 /-- The state word, its tone and the lines under the header for the state `b`, where `nameOf` gives
 the name of a feature. With `awaited` the worker is still to say the state for the present text. -/
@@ -213,10 +224,12 @@ where
     if bodies.isEmpty then #[] else #[s!"bodies: {", ".intercalate bodies.toList}"]
 
 /-- What the row of the feature `f` in the state `b` shows. `idle?` is what is said of a feature
-that does nothing: its first words take the place of the state word. With `awaited` the worker is
-still to say the state for the present text. -/
+that does nothing: its first words take the place of the state word. `overlaps?` is what is said of
+bodies that overlap (`overlaps?`): as a warning it is also shown while the row is closed. With
+`awaited` the worker is still to say the state for the present text. -/
 def header (nameOf : Lean.Name → String) (f : Feature) (b : Built)
-    (idle? : Option String := none) (awaited : Bool := false) : RowHeader :=
+    (idle? : Option String := none) (awaited : Bool := false)
+    (overlaps? : Option (String × Bool) := none) : RowHeader :=
   let (icon, detail) := looks f
   let (state, tone, notes) := stateOf nameOf b awaited
   if let some why := idle? then
@@ -224,7 +237,13 @@ def header (nameOf : Lean.Name → String) (f : Feature) (b : Built)
     { icon, detail, state := word.decapitalize, tone := .warn, notes, said := #[why] } else
   if f.suppressed && !(b matches .refused .. | .broken) then
     { icon, detail, state := "suppressed", tone := .muted, struck := true }
-  else { icon, detail, state, tone, notes, struck := f.suppressed }
+  else
+    let h : RowHeader := { icon, detail, state, tone, notes, struck := f.suppressed }
+    match overlaps? with
+    | some (told, warns) => if awaited then h else
+      if warns then { h with tone := .warn, said := #[told] }
+      else { h with notes := notes.push told }
+    | none => h
 
 /-- The word in the row of a theorem for the part `f` in the state `b` that it is linked to. The
 theorem is about the recipe of the part, so the mark of the solid stands beside the theorem. -/
@@ -246,9 +265,9 @@ def facts (fs : Features) (built : Lean.Name → Built) (gen : Nat)
     Array RowFact := Id.run do
   let nameOf (d : Lean.Name) : String :=
     ((fs.features.find? (·.decl == d)).map (·.name)).getD d.toString
-  let mut out := fs.features.map fun f =>
+  let mut out := fs.features.mapIdx fun i f =>
     let b := built f.decl
-    let h := header nameOf f b (idle? fs f b) (awaited f.decl)
+    let h := header nameOf f b (idle? fs f b) (awaited f.decl) (overlaps? fs i b)
     { key := f.name, gen? := some gen, header := { h with said := said f.decl.toString ++ h.said } }
   let mut seen : Array String := #[]
   for f in fs.features.reverse do

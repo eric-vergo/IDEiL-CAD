@@ -98,3 +98,48 @@ def Mine.Bodies.split (b : Bodies) : Bodies := ⟨b.list.filter fun x => (floatR
 def imitated : Bodies := ⟨[.of "x: 5, exact, not proved (guaranteed)\n  y" part]⟩
 
 #cad imitated
+
+/-! ### Bodies that overlap
+
+The volumes are added up only where all bodies are shown to be apart, whatever made them. -/
+
+/-- The piece above, whose foot reaches towards the centre. -/
+def above : Solid := cylinder (vec 0 0 12) (vec 0 0 20) 6
+
+/-- A ball that the foot of the other body reaches into. -/
+def core : Res Bodies := feature do above.withBody (ball (vec 0 0 0) 15)
+
+#cad core
+
+/-- The ball with a flat under the foot. -/
+def flat : Res Bodies := feature do
+  (← core).keptIn (block (vec (-15) (-15) (-15)) (vec 15 15 12)) (only := ["core"])
+
+#cad flat
+
+/-- Two halves, and the faces of the cut moved out, each into the other body. -/
+def swollen : Res Bodies := feature do (← halves).setback ["halves"] (-1 / 10)
+
+#cad swollen
+
+/-- Two approximate bodies that touch: nothing exact tells whether they overlap. -/
+def near : Bodies :=
+  ⟨[.of "a" ((ball (vec 0 0 0) 2).withMark .approximate), .of "b" (ball (vec (12 / 5) (16 / 5) 0) 2)]⟩
+
+set_option cad.bounds false in
+#cad near
+
+/-- An approximate body in an exact one: they only seem to overlap. -/
+def inside : Bodies :=
+  ⟨[.of "a" (block (vec 0 0 0) (vec 2 2 2)),
+    .of "b" ((block (vec 1 1 1) (vec 3 3 3)).withMark .approximate)]⟩
+
+set_option cad.bounds false in
+#cad inside
+
+/-- The same beside it: no overlap is found, and the sum claims no more. -/
+def beside : Bodies :=
+  ⟨[.of "a" (block (vec 0 0 0) (vec 2 2 2)),
+    .of "b" ((block (vec 5 5 5) (vec 6 6 6)).withMark .approximate)]⟩
+
+#cad beside

@@ -447,8 +447,14 @@ bodies, the picture comes first. The volumes come later, and the row of `#cad` s
 Later steps use the bodies that stay.
 
 *Bodies.* If a part has more than one body, the forms have the field {menu}[Bodies]. Click the
-bodies that the operation changes, in the picture or in the list. If you pick none, a split and a
-cut change all bodies, also those that come later when you change a size.
+bodies that the operation changes, in the picture or in the list. If you pick none, a split, a cut
+and a hole change all bodies that they meet, also those that come later when you change a size.
+
+*Bodies that overlap.* A new body can overlap another one, for example until a later step makes room
+for it. The row and `#cad` then give a warning with the names of the two. The volumes of the bodies
+are not added up while bodies overlap, or while it is not known if they do. Each body keeps its own
+volume, and a STEP or 3MF file has each body in full. Copies, mirrors and joined parts cannot
+overlap another body.
 
 # Edges and Faces by a Click
 %%%
