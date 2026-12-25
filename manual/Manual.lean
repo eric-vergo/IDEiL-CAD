@@ -48,6 +48,12 @@ It edits Lean files with live elaboration, goals in the infoview, hovers, comple
 definition and code actions. It builds Verso blueprints and shows them next to the code. It runs
 as a native app on macOS 26 or later on Apple silicon, and as a terminal editor.
 
+The app of this repository is *IDEiL-CAD*. It is IDEiL with a workspace for solid modeling. You
+write a part as Lean text, and the CAD view shows its solid beside the file. The app is a
+prototype. {ref "cad"}[Computer-Aided Design] starts with a first part, and
+{ref "cad-limits"}[Known Limits of the CAD Workspace] tells you what does not work yet. The other
+chapters call the editor by the name IDEiL.
+
 This manual describes IDEiL for the people who use it and for the people who want to build on it.
 Many of its modules were written new, and they are designed for use alone in other programs.
 Examples are a pure text buffer and editor core, and a terminal layer written in Lean. A client for
@@ -55,6 +61,9 @@ the language server of Lean and a static site server in the process are also exa
 parts document them module by module.
 
 :::cards
+*{ref "cad"}[Computer-Aided Design]* Parts, sketches and lofts as Lean text, with the solid next
+to the file. What the word beside each number means.
+
 *{ref "user-guide"}[User Guide]* How to install IDEiL and open a project. How to edit Lean with the
 infoview next to you, and work with blueprints, in the app or in the terminal.
 

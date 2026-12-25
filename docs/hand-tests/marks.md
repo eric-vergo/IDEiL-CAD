@@ -12,7 +12,7 @@ follows a real change of focus is checked here.
    ```
    rm -rf /tmp/ideil-marks-hand && mkdir -p /tmp/ideil-marks-hand/W /tmp/ideil-marks-hand/.lake/packages/dep
    cd /tmp/ideil-marks-hand
-   cp ~/Github/IDEIL/lean-toolchain . && cp lean-toolchain .lake/packages/dep/
+   cp <checkout>/lean-toolchain . && cp lean-toolchain .lake/packages/dep/
    printf 'name = "dep"\ndefaultTargets = ["Dep"]\n[[lean_lib]]\nname = "Dep"\n' > .lake/packages/dep/lakefile.toml
    printf 'def d : Nat := 1\n' > .lake/packages/dep/Dep.lean
    printf 'name = "w"\ndefaultTargets = ["W"]\n[[require]]\nname = "dep"\npath = ".lake/packages/dep"\n[[lean_lib]]\nname = "W"\nroots = ["W.B"]\n' > lakefile.toml
@@ -20,7 +20,7 @@ follows a real change of focus is checked here.
    lake build
    ```
 
-   (Use the path of your IDEiL checkout in place of `~/Github/IDEIL` if it is elsewhere.)
+   (Write the path of your checkout in place of `<checkout>`.)
 3. From the checkout, start the GUI on that workspace with the interval of the packages held at
    20 s (a setting the test build reads; a large project such as Mathlib has an interval of that
    size by itself):
