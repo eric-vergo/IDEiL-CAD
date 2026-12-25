@@ -8,9 +8,15 @@ import SketchProofs.Cutters
 /-!
 # A cube split by sketches
 
-A cube of side 54 is cut six times by one open chain of three segments, turned about each axis from
-both sides, and once by the same chain carried straight through. For each, one line proves that the bodies are together the cube, that no two of them have an
-interior point in common, and that their volumes add up to its volume.
+A cube of side 54 is cut by one open chain of three segments, turned about each axis from both
+sides: six times, one cut after another (`left`), and from all six sides in one step (`pieces`). It
+is also cut once by the same chain carried straight through. For each of the three, one line proves
+that the bodies are together the cube, that no two of them have an interior point in common, and
+that their volumes add up to its volume.
+
+Of `pieces`, four bodies are kept (`printed`). These are not together the cube: one line proves that
+they lie in it, that no two have an interior point in common, and that their volumes add up to at
+most its volume.
 
 The proofs read the text of the part and solve no sketch. So they do not say that the part is
 accepted, how many bodies it has, or that none of them is empty.
