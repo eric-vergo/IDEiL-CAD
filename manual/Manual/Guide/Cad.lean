@@ -164,7 +164,7 @@ again for a picture that failed.
 *The picture is always approximate.* The rows below the picture say how the view draws the solid:
 
 * Usually the graphics processor (GPU) draws triangles near the solid. If a face has no triangles,
-  the first row says that it is missing in the picture, with its name, although the solid has it. You
+  the rows say that it is missing in the picture, with its name, although the solid has it. You
   cannot select such a face, but you can select its edges.
 * Without triangles or without the GPU, the CAD worker calculates a picture. It has `z` up, so the
   top view then shows only the edges.
