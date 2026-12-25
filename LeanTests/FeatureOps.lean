@@ -542,6 +542,7 @@ def copyFailures (env : Environment) : IO (Array String) := do
     check "let go below another row" ((← text) != inserted &&
       (((← text).splitOn "def ball1")[0]!.splitOn "def drill").length == 2 &&
       (← get).st.rowDrag?.isNone)
+    check "a row that was dragged is as closed as before" ((← selected) == ("ball1", false))
     undone "a drag" inserted
     -- a round of the ball stands on it
     clickRow "ball1"
