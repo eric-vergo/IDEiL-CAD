@@ -1621,6 +1621,8 @@ def read (o : Op) (texts : Array (String × String)) (isNumber : String → Bool
         -- (a term in the place of a choice does not say which other values there are)
         if choices.contains id then
           throw s!"has no form: {((field? id).elim id (·.label)).toLower} is code of its own"
+        if (field? id).any (·.kind matches .makers) then
+          throw "has no form: its features are given by code"
         let asWord := (field? id).any (·.kind.hasWords)
         values := values.push (id, .text (if asWord then s!"({t})" else t))
         terms := terms.push id
