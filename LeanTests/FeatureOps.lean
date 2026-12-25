@@ -379,7 +379,10 @@ def copyFailures (env : Environment) : IO (Array String) := do
     press "form.ok"
     check s!"refused in the form: {what}" ((← get).st.form?.isSome && (← text) == before &&
       (← form).troubles.any fun t => has t.say word)
-  within (links := true) env flange do
+  -- a control that is not there ends the run; what failed before it is told too
+  let within (text : String) (t : T Unit) : IO Unit := do
+    try within (links := true) env text t catch e => out.modify (·.push (toString e))
+  within flange do
     modify fun w => { w with st := (w.st.switchTab 0).1 }
     command .cadLayout
     rest
@@ -482,7 +485,10 @@ def copyFailures (env : Environment) : IO (Array String) := do
         check "and read back" ((← field "way") == "into" && (← field "plane") == "XY plane")
       press "form.cancel"
   -- in the middle of the part, and moved
-  within (links := true) env flange do
+  -- a control that is not there ends the run; what failed before it is told too
+  let within (text : String) (t : T Unit) : IO Unit := do
+    try within (links := true) env text t catch e => out.modify (·.push (toString e))
+  within flange do
     modify fun w => { w with st := (w.st.switchTab 0).1 }
     command .cadLayout
     rest
