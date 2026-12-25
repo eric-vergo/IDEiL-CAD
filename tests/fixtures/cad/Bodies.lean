@@ -67,9 +67,25 @@ set_option cad.bounds false
 /-- An exact block. -/
 def part : Solid := block (vec 0 0 0) (vec 1 1 1)
 
--- What decides by the boundary of a body, or takes it out of one, makes the label weaker.
+-- A split says itself how exact the boundaries are that it decides by.
 #cad let _ := @LeanKernel.Bodies.split; part
 #cad let _ := @LeanKernel.Solid.split; part
+
+/-- Two crossing rings, whose common edges are traced in floating point. -/
+def crossing : Solid := ring (vec 0 0 0) (vec 0 0 1) 2 (1 / 2) ∪ ring (vec 2 0 0) (vec 0 1 0) 2 (1 / 2)
+
+/-- The rings go through one body. The other is an exact block that they touch, which their traced
+boundary decides, so that body is approximate. -/
+def touched : Res Bodies := feature do
+  (Bodies.mk [.of "above" (block (vec 1 (-1) (5 / 2)) (vec 3 1 4)),
+    .of "through" (block (vec (-3) (-1) (-1)) (vec (-1) 1 1))]).split crossing
+
+#cad touched
+
+-- What takes the boundary out of a body, or decides by it without such a mark, makes the label weaker.
+#cad let _ := @LeanKernel.Body.cut; part
+#cad let _ := @LeanKernel.Body.isEmpty; part
+#cad let _ := @LeanKernel.Body.box?; part
 #cad let _ := @LeanKernel.Body.boundary; part
 #cad let _ := @LeanKernel.Body.measures; part
 #cad let _ := @LeanKernel.Body.rec fun _ => Nat; part
@@ -88,6 +104,12 @@ def takenApart : Bodies := ⟨told.list.map fun | ⟨n, s, b, _, _, _⟩ => if b
 def byPlace : Bodies := ⟨told.list.map fun x => if x.3.get.isOk then x else .of "" x.solid⟩
 
 #cad byPlace
+
+/-- A split that the file makes of leancad's parts, without the marks. -/
+def cutOnly : Res Bodies := do
+  return ⟨(← told.list.mapM fun x => x.cut (halfSpace (vec 1 0 0) 2) [] "cutOnly").flatten⟩
+
+#cad cutOnly
 
 /-- A split that the file has under leancad's name, with a wrong decision. -/
 def Mine.Bodies.split (b : Bodies) : Bodies := ⟨b.list.filter fun x => (floatRat 0.1 < 1 : Bool) && x.name != ""⟩

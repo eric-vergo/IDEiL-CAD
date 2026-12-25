@@ -299,8 +299,6 @@ def unmarkedList : Array Weaker := #[
 that `LeanKernel.Body.of` gives such a body is not looked into (`ownMark`), so whatever takes the
 boundary out of one is listed here. -/
 def bodiesList : Array Weaker :=
-  #[⟨``LeanKernel.Bodies.split, readsWhy "decides which bodies the tool goes through"⟩,
-    ⟨``LeanKernel.Solid.split, readsWhy "decides whether the tool goes through the solid"⟩] ++
   #[``LeanKernel.Body.boundary, ``LeanKernel.Body.measures, ``LeanKernel.Body.rec,
       ``LeanKernel.Body.recOn, ``LeanKernel.Body.casesOn].map
     (⟨·, givenWhy "takes what a body keeps beside its solid"⟩)
@@ -324,6 +322,10 @@ depends on what these constants compute without a mark that says so:
 * `LeanKernel.Bodies.apart` looks at the boundary of what two bodies have in common, to refuse
   bodies that overlap. It changes no solid, and marks both bodies as no more exact than that
   boundary.
+* `LeanKernel.Bodies.split` decides for each body whether the tool goes through it, by boxes where
+  they tell and else by the boundaries of its two halves. It marks what it makes of a body as no
+  more exact than the boundaries that it read for that (`LeanKernel.Body.cutMark`,
+  `LeanKernel.Body.boundMark`).
 
 A function that decides something by a boundary belongs here only when it lowers the mark of each
 solid that it gives by the exactness of that boundary, and one that rounds only when it marks each
@@ -336,7 +338,9 @@ def ownMark : List (Name × List Name) :=
     (``LeanKernel.Solid.copied, [``LeanKernel.Pattern.copiesBut]),
     (``LeanKernel.Solid.mirrored, [``LeanKernel.Pattern.copies]),
     (``LeanKernel.Bodies.copied, [``LeanKernel.Pattern.copiesBut]),
-    (``LeanKernel.Bodies.apart, [``LeanKernel.Body.isEmpty, ``LeanKernel.Body.boundary])]
+    (``LeanKernel.Bodies.apart, [``LeanKernel.Body.isEmpty, ``LeanKernel.Body.boundary]),
+    (``LeanKernel.Bodies.split, [``LeanKernel.Body.box?, ``LeanKernel.Body.cut,
+      ``LeanKernel.Body.cutMark, ``LeanKernel.Body.boundMark])]
 
 /-- True if the scan does not follow the constant `c` that the value of `f` names (`ownMark`). -/
 def leftOut (f c : Name) : Bool :=

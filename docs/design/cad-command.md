@@ -576,14 +576,15 @@ Two further conditions apply to the label. Both reports must pass the first one.
      `do let b ← Brep.make valley; valley.filletedOnce b corner 1`, receives the
      approximate label even if the report has a closed form;
    - what takes the boundary out of a body of a part of several (`Body.boundary`, `Body.measures`,
-     the functions that take a body apart), and `Bodies.split` and `Solid.split`, which decide by it
-     whether a tool goes through a body (`bodiesList`).
+     the functions that take a body apart), and with it what decides by that boundary without a
+     mark (`bodiesList`).
 
    Making a body counts nothing: `Body.of` puts the boundary of a solid beside the solid, to be
    worked out when it is asked for, and the solid does not depend on it. `ownMark` names this
    function and the constants that the scan leaves out below it. Another function belongs there only
    when it lowers the mark of each solid that it gives by the exactness of the boundary by which it
-   decided; then leancad's own mark says what the entry said.
+   decided; then leancad's own mark says what the entry said. So `Bodies.split`, and the
+   operations with copies, stand in `ownMark` with their reasons.
 
    `uncoveredReaders` lists the functions of leancad that return a solid, are covered by no entry,
    and either work in floating point at any depth or take a boundary, a face, an edge, a coedge or
@@ -1053,8 +1054,9 @@ are the sum of all bounds and are confirmed only when all are, for a recipe mark
 them (`totalValue`, `totalBounds`). Without a volume of each body there is no sum, and the line says
 how many have none.
 
-leancad looks at the boundary to see which bodies a tool goes through, so Lean's kernel does not
-confirm that `Bodies.split` gives these recipes, and what comes from it is approximate.
+leancad looks at boxes, and where they do not tell at the boundary, to see which bodies a tool goes
+through. `Bodies.split` marks what it makes of a body as no more exact than the boundaries that it
+read, so a split of a cube by planes is exact, and one that a traced boundary decided is approximate.
 `LeanKernel.Bodies.splitAs`, which is told the bodies, reads no boundary: its bodies keep the label
 that their recipes have.
 
@@ -1518,8 +1520,12 @@ matter of the lane `cad`.
     form; and one surface of each kind, whose numbers must all be among those looked at;
   - `Bodies.lean`: a part of several bodies: the sum and each body with its label, an exact body
     beside an approximate one, a box given by hand in one body, a missing proof, colors, refusals; one
-    `#cad` for each entry of `bodiesList`; a body taken apart, a field of one read by its place, and a
-    function of the file that has the name of leancad's `split`, all approximate;
+    `#cad` for each entry of `bodiesList`; an exact body that a traced boundary found untouched by the
+    tool, a split made of leancad's parts without the marks, a body taken apart, a field of one read
+    by its place, and a function of the file that has the name of leancad's `split`, all approximate;
+  - `Patterns.lean`: copies round an axis at angles with square roots, exact; at others, rounded or
+    approximate; places of copies taken without their mark, or with a mark that the file wrote,
+    approximate;
   - `Weaker.lean`: one `#cad` for each other entry of the weakening list, each giving the
     approximate
     label and a warning that names the function (an entry taken off the list changes the expected
