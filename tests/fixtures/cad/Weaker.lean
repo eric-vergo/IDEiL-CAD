@@ -187,8 +187,8 @@ def twoFifths : Rat := 2 / 5
 
 #eval IO.println (CadView.Cad.reasonsText #["a", "b", "c", "d", "e"])
 
-open Lean in
-set_option maxHeartbeats 0 in #eval show MetaM Unit from do
+set_option maxHeartbeats 0 in open Lean in
+#eval show MetaM Unit from do
   IO.println s!"uncovered: {← CadView.Cad.uncoveredReaders (← getEnv)}"
 
 /-!

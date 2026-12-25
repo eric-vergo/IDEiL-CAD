@@ -13,6 +13,8 @@ import Manual.Api.Ideil.UI.CadBodies
 import Manual.Api.Ideil.UI.CadBodyColor
 import Manual.Api.Ideil.UI.CadCamera
 import Manual.Api.Ideil.UI.CadColor
+import Manual.Api.Ideil.UI.CadDiff
+import Manual.Api.Ideil.UI.CadDrawn
 import Manual.Api.Ideil.UI.CadFeatures
 import Manual.Api.Ideil.UI.CadFill
 import Manual.Api.Ideil.UI.CadInput
@@ -24,6 +26,7 @@ import Manual.Api.Ideil.UI.CadLoftKind
 import Manual.Api.Ideil.UI.CadPane
 import Manual.Api.Ideil.UI.CadPart
 import Manual.Api.Ideil.UI.CadPick
+import Manual.Api.Ideil.UI.CadPreview
 import Manual.Api.Ideil.UI.CadReady
 import Manual.Api.Ideil.UI.CadSelect
 import Manual.Api.Ideil.UI.CadSketch
@@ -107,6 +110,7 @@ import Manual.Api.Ideil.UI.PasteWarning
 import Manual.Api.Ideil.UI.PickKind
 import Manual.Api.Ideil.UI.PxBegin
 import Manual.Api.Ideil.UI.PxCad
+import Manual.Api.Ideil.UI.PxCadPreview
 import Manual.Api.Ideil.UI.PxCadSelect
 import Manual.Api.Ideil.UI.PxChrome
 import Manual.Api.Ideil.UI.PxCrumbs
@@ -128,6 +132,7 @@ import Manual.Api.Ideil.UI.PxPanel
 import Manual.Api.Ideil.UI.PxPanelList
 import Manual.Api.Ideil.UI.PxPick
 import Manual.Api.Ideil.UI.PxPicker
+import Manual.Api.Ideil.UI.PxPlanes
 import Manual.Api.Ideil.UI.PxRibbon
 import Manual.Api.Ideil.UI.PxRing
 import Manual.Api.Ideil.UI.PxRows
@@ -163,6 +168,7 @@ import Manual.Api.Ideil.UI.RunCadCamera
 import Manual.Api.Ideil.UI.RunCadExport
 import Manual.Api.Ideil.UI.RunCadFeatures
 import Manual.Api.Ideil.UI.RunCadLayout
+import Manual.Api.Ideil.UI.RunCadPreview
 import Manual.Api.Ideil.UI.RunCadSelect
 import Manual.Api.Ideil.UI.RunCadTree
 import Manual.Api.Ideil.UI.RunChrome
@@ -235,7 +241,9 @@ import Manual.Api.Ideil.UI.SearchHit
 import Manual.Api.Ideil.UI.Session
 import Manual.Api.Ideil.UI.SessionText
 import Manual.Api.Ideil.UI.SketchBar
+import Manual.Api.Ideil.UI.SketchDraw
 import Manual.Api.Ideil.UI.SketchEdit
+import Manual.Api.Ideil.UI.SketchPlane
 import Manual.Api.Ideil.UI.SketchShape
 import Manual.Api.Ideil.UI.SmoothScroll
 import Manual.Api.Ideil.UI.Sorries
@@ -330,6 +338,8 @@ modules, with the title of each module's docstring:
   document
 * {ref "api-Ideil.UI.CadCamera"}[`Ideil.UI.CadCamera`] — The camera of a CAD view
 * {ref "api-Ideil.UI.CadColor"}[`Ideil.UI.CadColor`] — The colours of a CAD view
+* {ref "api-Ideil.UI.CadDiff"}[`Ideil.UI.CadDiff`] — What differs between two scenes of a part
+* {ref "api-Ideil.UI.CadDrawn"}[`Ideil.UI.CadDrawn`] — What is drawn for a CAD view
 * {ref "api-Ideil.UI.CadFeatures"}[`Ideil.UI.CadFeatures`] — The features of a CAD view, and how a
   feature, the picture and the text find each other
 * {ref "api-Ideil.UI.CadFill"}[`Ideil.UI.CadFill`] — Marked faces over the picture of the CPU
@@ -343,6 +353,7 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.CadPane"}[`Ideil.UI.CadPane`] — The state of a CAD view
 * {ref "api-Ideil.UI.CadPart"}[`Ideil.UI.CadPart`] — The parts of a scene as a CAD view keeps them
 * {ref "api-Ideil.UI.CadPick"}[`Ideil.UI.CadPick`] — The part under the pointer
+* {ref "api-Ideil.UI.CadPreview"}[`Ideil.UI.CadPreview`] — The preview of an operation, in the state
 * {ref "api-Ideil.UI.CadReady"}[`Ideil.UI.CadReady`] — Which parts of the CAD view are complete
 * {ref "api-Ideil.UI.CadSelect"}[`Ideil.UI.CadSelect`] — The selection of a CAD view
 * {ref "api-Ideil.UI.CadSketch"}[`Ideil.UI.CadSketch`] — A sketch in a CAD view
@@ -443,6 +454,8 @@ modules, with the title of each module's docstring:
   (Open Folder, Open File, a color theme to import or export)
 * {ref "api-Ideil.UI.PxBegin"}[`Ideil.UI.PxBegin`] — The buttons in the picture of an empty part
 * {ref "api-Ideil.UI.PxCad"}[`Ideil.UI.PxCad`] — The edges of a CAD view in pixels
+* {ref "api-Ideil.UI.PxCadPreview"}[`Ideil.UI.PxCadPreview`] — What lies over the picture of a
+  preview
 * {ref "api-Ideil.UI.PxCadSelect"}[`Ideil.UI.PxCadSelect`] — The selection of a CAD view in pixels
 * {ref "api-Ideil.UI.PxChrome"}[`Ideil.UI.PxChrome`] — Pixel chrome: the status bar and the chrome
   of the frame
@@ -467,6 +480,7 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.PxPick"}[`Ideil.UI.PxPick`] — The quick pick in pixels
 * {ref "api-Ideil.UI.PxPicker"}[`Ideil.UI.PxPicker`] — The color picker of the theme editor in
   pixels
+* {ref "api-Ideil.UI.PxPlanes"}[`Ideil.UI.PxPlanes`] — The planes that a form can take, in pixels
 * {ref "api-Ideil.UI.PxRibbon"}[`Ideil.UI.PxRibbon`] — The ribbon of the CAD layout in pixels
 * {ref "api-Ideil.UI.PxRing"}[`Ideil.UI.PxRing`] — A ring in pixels
 * {ref "api-Ideil.UI.PxRows"}[`Ideil.UI.PxRows`] — The rows of the CAD layout in pixels
@@ -509,6 +523,7 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.RunCadFeatures"}[`Ideil.UI.RunCadFeatures`] — The features of a CAD view: its
   answers, the part up to a feature, and the three-way selection
 * {ref "api-Ideil.UI.RunCadLayout"}[`Ideil.UI.RunCadLayout`] — The CAD layout, the reducer side
+* {ref "api-Ideil.UI.RunCadPreview"}[`Ideil.UI.RunCadPreview`] — The preview of an operation
 * {ref "api-Ideil.UI.RunCadSelect"}[`Ideil.UI.RunCadSelect`] — The selection of a CAD view: the
   pointer, the keys and the commands
 * {ref "api-Ideil.UI.RunCadTree"}[`Ideil.UI.RunCadTree`] — The rows of the CAD layout and its
@@ -604,8 +619,11 @@ modules, with the title of each module's docstring:
   side
 * {ref "api-Ideil.UI.SessionText"}[`Ideil.UI.SessionText`] — Session file text
 * {ref "api-Ideil.UI.SketchBar"}[`Ideil.UI.SketchBar`] — The row of tools over a sketch
+* {ref "api-Ideil.UI.SketchDraw"}[`Ideil.UI.SketchDraw`] — Gestures of sketch mode that write
+  several statements
 * {ref "api-Ideil.UI.SketchEdit"}[`Ideil.UI.SketchEdit`] — The changes that sketch mode writes into
   the source
+* {ref "api-Ideil.UI.SketchPlane"}[`Ideil.UI.SketchPlane`] — The planes of sketches in a CAD view
 * {ref "api-Ideil.UI.SketchShape"}[`Ideil.UI.SketchShape`] — A sketch on the screen: its curves,
   what is under the pointer, and its words
 * {ref "api-Ideil.UI.SmoothScroll"}[`Ideil.UI.SmoothScroll`] — Smooth scroll: the ease of a scroll
@@ -716,6 +734,10 @@ modules, with the title of each module's docstring:
 
 {include 1 Manual.Api.Ideil.UI.CadColor}
 
+{include 1 Manual.Api.Ideil.UI.CadDiff}
+
+{include 1 Manual.Api.Ideil.UI.CadDrawn}
+
 {include 1 Manual.Api.Ideil.UI.CadFeatures}
 
 {include 1 Manual.Api.Ideil.UI.CadFill}
@@ -737,6 +759,8 @@ modules, with the title of each module's docstring:
 {include 1 Manual.Api.Ideil.UI.CadPart}
 
 {include 1 Manual.Api.Ideil.UI.CadPick}
+
+{include 1 Manual.Api.Ideil.UI.CadPreview}
 
 {include 1 Manual.Api.Ideil.UI.CadReady}
 
@@ -904,6 +928,8 @@ modules, with the title of each module's docstring:
 
 {include 1 Manual.Api.Ideil.UI.PxCad}
 
+{include 1 Manual.Api.Ideil.UI.PxCadPreview}
+
 {include 1 Manual.Api.Ideil.UI.PxCadSelect}
 
 {include 1 Manual.Api.Ideil.UI.PxChrome}
@@ -945,6 +971,8 @@ modules, with the title of each module's docstring:
 {include 1 Manual.Api.Ideil.UI.PxPick}
 
 {include 1 Manual.Api.Ideil.UI.PxPicker}
+
+{include 1 Manual.Api.Ideil.UI.PxPlanes}
 
 {include 1 Manual.Api.Ideil.UI.PxRibbon}
 
@@ -1015,6 +1043,8 @@ modules, with the title of each module's docstring:
 {include 1 Manual.Api.Ideil.UI.RunCadFeatures}
 
 {include 1 Manual.Api.Ideil.UI.RunCadLayout}
+
+{include 1 Manual.Api.Ideil.UI.RunCadPreview}
 
 {include 1 Manual.Api.Ideil.UI.RunCadSelect}
 
@@ -1160,7 +1190,11 @@ modules, with the title of each module's docstring:
 
 {include 1 Manual.Api.Ideil.UI.SketchBar}
 
+{include 1 Manual.Api.Ideil.UI.SketchDraw}
+
 {include 1 Manual.Api.Ideil.UI.SketchEdit}
+
+{include 1 Manual.Api.Ideil.UI.SketchPlane}
 
 {include 1 Manual.Api.Ideil.UI.SketchShape}
 
