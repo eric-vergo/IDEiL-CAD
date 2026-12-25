@@ -64,6 +64,22 @@ def left : Res Bodies := feature do
 /-- The bodies divide the cube. -/
 theorem left_divides : left.Divides whole := by split_chain
 
+/-! ### The same six cuts in one step -/
+
+/-- The cube cut from all six sides in one step. -/
+def pieces : Res Bodies := feature do (← whole).splitEach (← profile.revolveCutters .y)
+
+/-- Four of its bodies. -/
+def printed : Res Bodies := feature do
+  (← pieces).keep ["pieces.up", "pieces.up.right", "pieces.up.right.back", "pieces.core"]
+
+/-- The bodies divide the cube. -/
+theorem pieces_divides : pieces.Divides whole := by split_chain
+
+/-- The four bodies lie in the cube, no two have an interior point in common, and their volumes add
+up to at most its volume. They are not said to be the whole cube. -/
+theorem printed_within : printed.Within whole := by split_chain
+
 /-! ### A sketch carried straight through -/
 
 /-- The cube split by the profile, carried straight through it. -/

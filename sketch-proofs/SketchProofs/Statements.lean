@@ -28,7 +28,8 @@ the constraints together with the choices.
   with the choices that the solver lists as exceptions allowed on their boundary.
 * `Sketch.Spec.ProposalUnique`: a proposal that the checker accepts is the one drawing that
   satisfies the sketch, with the same exceptions allowed.
-* `Sketch.Spec.RevolveCutterTame`, `Sketch.Spec.ExtrudeCutterTame`: what a sketch cuts, turned about
+* `Sketch.Spec.RevolveCutterTame`, `Sketch.Spec.RevolveCuttersTame`,
+  `Sketch.Spec.ExtrudeCutterTame`: what a sketch cuts, turned about
   an axis or carried straight through, meets the condition of leancad's theorems about splits.
 -/
 
@@ -71,12 +72,19 @@ def ProposalUnique : Prop := ∀ s : Sketch, s.check s.proposal.1 s.proposal.2 =
 /-- What a sketch cuts when it is turned about an axis meets the condition of leancad's theorems
 about splits, for every sketch, axis and plane that are not refused. Proved by
 `Sketch.tame_revolveCutter`. -/
-def RevolveCutterTame : Prop := ∀ (s : Sketch) (axis : Axis) (plane : FaceFrame) (t : Cutter),
-  s.revolveCutter axis plane = .ok t → t.Tame
+def RevolveCutterTame : Prop :=
+  ∀ (s : Sketch) (axis : Axis) (plane : Plane) (swap : Bool) (t : Cutter),
+    s.revolveCutter axis plane swap = .ok t → t.Tame
+
+/-- What a sketch cuts from all six sides meets the same condition, each of its six cutters. Proved
+by `Sketch.tame_revolveCutters`. -/
+def RevolveCuttersTame : Prop :=
+  ∀ (s : Sketch) (axis : Axis) (swap : Bool) (l : List (String × Cutter)),
+    s.revolveCutters axis swap = .ok l → Cutter.AllTame l
 
 /-- What a sketch cuts when it is carried straight through all the bodies meets the same condition,
 for every sketch and plane that are not refused. Proved by `Sketch.tame_extrudeCutter`. -/
-def ExtrudeCutterTame : Prop := ∀ (s : Sketch) (plane : FaceFrame) (t : Cutter),
-  s.extrudeCutter plane = .ok t → t.Tame
+def ExtrudeCutterTame : Prop := ∀ (s : Sketch) (plane : Plane) (swap : Bool) (t : Cutter),
+  s.extrudeCutter plane swap = .ok t → t.Tame
 
 end Sketch.Spec
