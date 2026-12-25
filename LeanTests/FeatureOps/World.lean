@@ -553,19 +553,20 @@ def sketchFailures (env : Environment) : IO (Array String) := do
     ok
     let one ← text
     check "the cut faces of both splits are set back"
-      (has one ").setback [\"top\", \"bottom\"] (1 / 10)")
+      (has one ").setback [\"top\", \"bottom\"] 0.1")
     change "gap" #[("t", .text "0.15")]
     check "another amount changes nothing else"
-      ((← text) == one.replace "\"bottom\"] (1 / 10)" "\"bottom\"] (3 / 20)")
+      ((← text) == one.replace "\"bottom\"] 0.1" "\"bottom\"] 0.15")
     onText
     command .undo
     check "and one undo takes it back" ((← text) == one)
+    rest
     change "gap" #[("only", picked .body #["top.outside.bottom.inside"])]
     check "only the bodies picked"
-      (has (← text) "(1 / 10) (only := [\"top.outside.bottom.inside\"])")
+      (has (← text) "0.1 (only := [\"top.outside.bottom.inside\"])")
     change "gap" #[("t", .text "0.2")]
     check "another amount leaves the bodies picked"
-      (has (← text) "(1 / 5) (only := [\"top.outside.bottom.inside\"])")
+      (has (← text) "0.2 (only := [\"top.outside.bottom.inside\"])")
     -- a hole
     command (.cadOperation "hole")
     fill "input" (picked .feature #["base"])
@@ -746,7 +747,7 @@ def dressFailures (env : Environment) : IO (Array String) := do
     command .undo
     rest
     -- a face set back
-    begin "setback" "wall"
+    below "setback" "wall"
     check "a part without a split takes picked faces" ((← field "which") == "picked")
     liveAt "faces"
     clickSolid 60 20 5

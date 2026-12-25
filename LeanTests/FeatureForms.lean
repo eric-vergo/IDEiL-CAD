@@ -153,6 +153,8 @@ def bodies (env : Environment) (o : Ideil.Core.Cad.Op) : IO (Array String) := do
       for vs in [named, set named "bodies" (.names #["top.inside"])] do
         let .ok (m : Make) := o.make vs | continue
         let .ok text ← written st before (.insert m "t" "" .none) | continue
+        -- (a new part is shown at once; the call has to be the last of the text)
+        let text := (text.splitOn "\n#cad").headD text
         if !out.contains text then out := out.push text
   return out
 
@@ -220,7 +222,7 @@ def cases : List (String × Except String (String × String)) :=
       (.ofDegrees 3)", on ["top.inside"]),
     ("(← top).setback [\"top\"] (1 / 10) (only := [\"top.inside\"])", only ["top.inside"]),
     ("(← top).setback [\"top\"] (1 / 10) [\"top.inside\"]", only ["top.inside"]),
-    ("(← top).setback some_ (1 / 10)", .ok ("makers", "some_")),
+    ("(← top).setback some_ (1 / 10)", .error "features are given by code"),
     ("(← base).setback [\"base\"] (1 / 10)", .ok ("which", "made")),
     ("(← base).setbackOn [.face \"base.top\"] 1", .ok ("which", "picked")),
     ("(← base).setbackOn [.face \"base.top\"] 1 (madeBy := [\"base\"])",

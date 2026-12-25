@@ -186,7 +186,7 @@ def about (fs : Features) (f : Form) (why : String) : String × Option Fix := Id
   let some (i, row) := behind? fs why
     | let more := ((redrawn? fs why).map (". " ++ ·)).getD ""
       return (Core.Cad.plainNames why ++ more, none)
-  let what := f.spec.title.toLower
+  let what := if f.spec.op == "setback" then "set-back" else f.spec.title.toLower
   let face := match f.spec.op with
     | "shell" => "an open face"
     | _ => "a face you picked"
