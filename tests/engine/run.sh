@@ -1565,7 +1565,14 @@ if lane cad; then
 cad_fixture Weaker "cad: each function of the weakening list, and floating point, make the label approximate; none is left out"
 fi
 cad_fixture Bodies "cad: a part of several bodies: the sum under the weakest label, each body under the label that it has alone, colors and refusals"
-cad_fixture Approximate "cad: threads, pipes and smooth outlines: a volume with the word approximate, beside an exact body, and refusals"
+# The private compiler waits for the volumes of shapes in floating point; in the engines they come by
+# themselves in a later run of the command.
+(cd "$cd_" && LEAN_PATH="$plain_path" "$plain_lean" --json Approximate.lean) >"$out/cad-Approximate.raw" 2>&1
+/usr/bin/jq -r '"\(.pos.line):\(.pos.column + 1) \(if .severity == "information" then "info"
+  else .severity end): \(.data | gsub("\n"; "⏎") | sub("⏎+$"; ""))"' "$out/cad-Approximate.raw" 2>&1 \
+  | LC_ALL=C sort >"$out/cad-Approximate.diags"
+check "cad: threads, pipes and smooth outlines: a volume with the word approximate, beside an exact body, and refusals" \
+  "$root/tests/fixtures/cad/Approximate.expected" "$out/cad-Approximate.diags"
 cad_fixture VolumeBounds "cad: a reported volume outside its bounds or negative shows an error and no value; a box or a surface given by hand weakens the label"
 # The whole messages for lofts, in both workers: LoftWords.expected has the words of the theorem.
 for e in supervised builtin; do

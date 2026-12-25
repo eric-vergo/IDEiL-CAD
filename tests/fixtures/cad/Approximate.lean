@@ -42,9 +42,9 @@ def kinked : Res Loft.Built := feature do Approx.pipe (.bent [vec 0 0 0, vec 20 
 #cad kinked
 
 /-- No edge of an approximate shape is rounded. -/
-def eased : Res Loft.Built := feature do (← bolt).filletedOn [.edge "head.top" "head.left"] 1
+def softened : Res Loft.Built := feature do (← bolt).filletedOn [.edge "head.top" "head.left"] 1
 
-#cad eased
+#cad softened
 
 /-- What a user can write does not pass for the answer about such a shape. -/
 def pretends : Res Loft.Built := .error { kind := .invalid, why := "volume about 5, approximate" }

@@ -1200,8 +1200,9 @@ private def startLoft (session : Measure.Session) (whole : Piece) (decl : Name) 
         | .error e => .error s!"#cad could not evaluate this loft: {e}") limit
   return { key, task, bound := .error .origin, confirmed := bound?.isSome }
 
--- What the command says of the loft `whole`: the bounds on its volume, or why leancad refuses it.
-private def reportLoft (whole : Piece) (trees : Array InfoTree)
+-- What the command says of the loft `whole`, `built` for a recipe with solids or another such
+-- shape: the bounds on its volume, or why leancad refuses it.
+private def reportLoft (whole : Piece) (built : Bool) (trees : Array InfoTree)
     (bounds : Bounds) : TermElabM Unit := do
   let compilation := cad.compilation.get (← getOptions)
   match bounds with
@@ -1209,8 +1210,8 @@ private def reportLoft (whole : Piece) (trees : Array InfoTree)
     logInfoAt whole.stx (boundsAloneText a confirmed "leancad gives no exact volume and no area \
       for a loft." compilation)
   | .running =>
-    logWarningAt whole.stx "leancad has not finished this loft yet: it is still being measured, \
-      and its number appears here by itself when the computation has ended."
+    logWarningAt whole.stx s!"leancad has not finished this {if built then "shape" else "loft"} \
+      yet: it is still being measured, and its number appears here by itself when the computation has ended."
   | .none why =>
     if why.startsWith Measure.approximateWords then
       logInfoAt whole.stx (why ++ atBuildText compilation)
@@ -1876,9 +1877,9 @@ private partial def runCad (host : Measure.Host) (stx : Syntax) (before : Enviro
     let rounds := !s.complete || ownFloats env e budget ||
       s.hits.any fun (w, _) => w.unmarked && w.why != floatWhy
     let bounds := bounds.knowing #[] rounds
-    reportLoft whole trees bounds
+    reportLoft whole built trees bounds
     if ← publish session prior (bounds matches .found _ true) then
-      reportLoft whole trees bounds.weak
+      reportLoft whole built trees bounds.weak
       discard <| publish session prior false
     return
   if bodies?.isSome then

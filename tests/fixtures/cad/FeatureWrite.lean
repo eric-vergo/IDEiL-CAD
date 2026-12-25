@@ -37,7 +37,7 @@ structure Bodies where
 structure Cutter where
   solidFor : Option Box → Res Solid
 instance : Coe Solid Cutter := ⟨fun s => ⟨fun _ => .ok s⟩⟩
-def Bodies.on (b : Bodies) (_t : String) (_change : Solid → Res Solid) : Res Bodies := .ok b
+def Bodies.on (b : Bodies) (t : String) (change : Solid → Res Solid) : Res Bodies := .ok b
 def Bodies.split (b : Bodies) (tool : Cutter) (only : List String := []) : Res Bodies :=
   if only.isEmpty then .ok ⟨b.list ++ (tool.solidFor none).toOption.toList.map ((\"\", ·))⟩ else .ok b
 namespace Solid
@@ -305,7 +305,7 @@ run_cmd do
   let floats (decl : String) (args : Array MakeArg) (sign input : String) : Make :=
     { op := decl, stem := decl, decl := "LeanKernel.Approx." ++ decl, sign, input, other := ""
       method := false, args }
-  let thread (length : String) (hand := ".right") := floats "thread"
+  let thread (length hand : String) := floats "thread"
     #[arg "diameter" "10", arg "pitch" "3/2", arg "length" length,
       arg "hand" hand (hand == ".right") true, arg "plane" "Approx.flat" true true]
   let t := "open LeanKernel Solid
@@ -318,7 +318,7 @@ def base : Res Solid := feature do return block (vec 0 0 0) (vec 4 2 1)
 def thread1 : Res Loft.Built := feature do Approx.thread 10 (3/2) 20
 
 #cad base"
-  gives env "a thread of its own" t (.insert (thread "20" "" "") "" "" .none) alone "thread1"
+  gives env "a thread of its own" t (.insert (thread "20" ".right" "" "") "" "" .none) alone "thread1"
   let joined := put t "\n#cad base" "
 def thread1 : Res Loft.Built :=
   feature do return (← base) ∪ (← Approx.thread 10 (3/2) 20 (hand := .left))
@@ -404,7 +404,7 @@ def eased2 : Res Bodies := feature do
     (put two " (only := [\"halves.inside\"])" "")
   let on : Make :=
     { split with op := "on", decl := "LeanKernel.Bodies.on", input := "core2"
-                 args := #[arg "_t" "\"a\"", arg "_change" "fun s => .ok (·)"] }
+                 args := #[arg "t" "\"a\"", arg "change" "fun s => .ok (·)"] }
   refuses env "a dot of a function" two (.change "eased2" on) "of its own"
   refuses env "a solid joined to several bodies" two (.insert
     (cylinder "vec 0 0 0" "vec 1 0 0" "1" "∪" "halves") "" "" .none) "has several bodies"
