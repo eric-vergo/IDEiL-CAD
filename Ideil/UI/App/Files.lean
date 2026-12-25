@@ -659,7 +659,10 @@ def copyPlan (st : State) : IO CopyPlan := do
       let sig := CopyVersion.tab d.uid d.editGen d.doc.crlf d.doc.finalNewline group index
         root d.doc.path.toString
       let head : Backup := { kind := .file, root, group, index, line := c.line, col := c.col,
-                             view := some (d.doc.finalNewline, d.doc.crlf) }
+                             view := some (d.doc.finalNewline, d.doc.crlf),
+                             -- (an untitled tab has an origin when it took the copy of a file)
+                             place := Backup.placeName d.doc.readAt,
+                             digest := Backup.digestOf d.doc.readAt }
       if d.isUntitled then
         let tab := d.doc.path.toString
         if !Backup.goodTabName tab then
@@ -676,8 +679,7 @@ def copyPlan (st : State) : IO CopyPlan := do
           out := out.skip { name, why := Backup.pathTrouble path, copy := some p, item }
           continue
         let w : WantedCopy :=
-          { path := p, head := { head with path, mtime := d.doc.mtime,
-                                               place := Backup.placeName d.doc.readAt }, src, sig,
+          { path := p, head := { head with path, mtime := d.doc.mtime }, src, sig,
             item := .tab (st.quitKey d) }
         out := { out with wanted := out.wanted.push (w, name) }
   -- code a page's link put there (not edited since) is not the user's text: no copy keeps it
@@ -1063,7 +1065,7 @@ def checkDisk (hooks : Hooks) (sh : Shell) (all force : Bool) : IO Shell := do
     let mut action := RunDisk.decide d now (force && i == st.active && pass == 0)
     let moved ← if action != .keep || d.unreadPath || d.doc.dirty || d.doc.readAt.isNone ||
         d.isUntitled || d.kind != .text then pure false else
-      pure (d.doc.readAt != some (← Document.placeOf d.doc.path))
+      pure (d.doc.readAt.map (·.place) != some (← Document.placeOf d.doc.path))
     if moved || action == .keep && d.unreadPath && i == st.active then
       -- the first read under a new name or at a new place: the same bytes acknowledge the file,
       -- others are a change

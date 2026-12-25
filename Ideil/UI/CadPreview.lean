@@ -2,6 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
+import Ideil.Core.TextOrigin
 import Ideil.UI.CadPane
 
 /-!
@@ -86,7 +87,7 @@ structure Trial where
   /-- The text for the worker. -/
   text : String := ""
   /-- The place at which the document was read (`Pane.readAt`). -/
-  readAt : Option System.FilePath := none
+  readAt : Option Ideil.Core.TextOrigin := none
   /-- When `text` was made (`State.nowMs`). -/
   textAt : Nat := 0
   /-- When the time for the text began (`State.nowMs`): with `textAt`, or with the first answer of a

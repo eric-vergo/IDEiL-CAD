@@ -133,6 +133,15 @@ that it wrote. The dialog comes for such a file when another program changed or 
 you copied or renamed it, when it lies in a Lake project that you did not trust, or when it imports
 a Lean file beside it. {cmd}[Workspace: Manage Trust…] takes the trust back.
 
+* Code that you paste into a new file counts as your own text. Once the file is saved, it runs
+  without a question. Read code from others before you paste it.
+* An import of a Lean file beside your file gives the question when you save the file. Before that,
+  Lean does not find the other file.
+* {menu}[Stay restricted] for a folder does not hold for a new file or part that you make in that
+  folder yourself.
+* A recovery copy keeps where its text came from. If the text came from another program, it does not
+  run without the question, also when your own file is on the disk again.
+
 A symbolic link in the path of an open file can get another target. If IDEiL has no trust for the
 new place, Lean stops for the file and a banner names the place. No dialog opens while you type.
 {menu}[Trust…] on the banner or {cmd}[Lean: Restart Engine] opens the dialog.
@@ -192,7 +201,8 @@ This happens at once, whatever tab is shown:
 * The CAD worker of each file of the folder stops, also one that is starting.
 * The banner shows, without the prompt.
 
-The message line says "Could not remove the trust: no trust file is set, or it cannot be written".
+The message line says "Could not remove the trust completely: no trust file is set, or a trust file
+cannot be read or written".
 This happens if IDEiL cannot remove the trust.
 
 IDEiL checks the trust again whenever an engine starts, restarts, or gets a text to check. An

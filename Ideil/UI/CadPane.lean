@@ -4,10 +4,11 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (O
 -/
 import Ideil.Core.CadWrite
 import Ideil.Core.CodeWords
+import Ideil.Core.SaveCheck
+import Ideil.Core.TextOrigin
 import Ideil.Lang.Lex
 import Ideil.Term.Input
 import Ideil.UI.CadBodies
-import Ideil.Core.SaveCheck
 import Ideil.UI.CadColor
 import Ideil.UI.CadFeatures
 import Ideil.UI.CadLoad
@@ -384,7 +385,7 @@ structure Pane where
   text : String := ""
   /-- The place at which the text was read (`Ideil.Core.Document.readAt`). Workspace trust asks
   about it before the CAD worker gets the text. -/
-  readAt : Option System.FilePath := none
+  readAt : Option Ideil.Core.TextOrigin := none
   /-- The document tab's identity and edit generation (`EditorDoc.uid`, `EditorDoc.editGen`) that
   `text` was taken at: a tab closed and opened again is another tab, whatever its generation. -/
   srcGen : Option (Nat × Nat) := none

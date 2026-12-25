@@ -104,7 +104,7 @@ the place `readAt?`:
   keeps the place that it recorded, because its text is not that of the file;
 * other bytes: an external change. An unmodified tab reloads (`none`). A modified tab keeps its text
   and records no file, so its next save asks, and it shows the notice of `noticeText`. -/
-def reread (d : EditorDoc) (now : Found) (raw : String) (readAt? : Option System.FilePath) :
+def reread (d : EditorDoc) (now : Found) (raw : String) (readAt? : Option Ideil.Core.TextOrigin) :
     Option (EditorDoc × Bool) :=
   match d.savedTab.bind (·.reread raw) with
   | some t =>

@@ -43,7 +43,7 @@ structure Asked where
   /-- Its path. -/
   path : System.FilePath
   /-- The place at which the text of its tab was read (`Document.readAt`). -/
-  readAt? : Option System.FilePath := none
+  readAt? : Option Ideil.Core.TextOrigin := none
 
 namespace Asked
 

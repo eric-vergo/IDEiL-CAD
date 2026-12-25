@@ -137,7 +137,8 @@ the copy.
 
 The tab records the place of the text of the copy (`Backup.readAt?`), because workspace trust asks
 about it. When that is not the place of the text before, the undo history is removed: an undo would
-bring that text back with the place of the other one. -/
+bring that text back with the place of the other one. When only the digests differ, the tab gets
+none (`TextOrigin.taken`). -/
 def restoreTab (s : State) (it : RestoreItem) : State × Bool :=
   let b := it.backup
   let p := s.restoreTarget b
@@ -162,9 +163,11 @@ def restoreTab (s : State) (it : RestoreItem) : State × Bool :=
   let readAt := b.readAt? it.diskMtime it.diskAt
   let s := s.modifyDoc fun d =>
     { d with restored := some (restoreNotice it),
-             undo := if d.doc.readAt == readAt then d.undo.breakGroup else {},
+             undo := if d.doc.readAt.map (·.place) == readAt.map (·.place) then d.undo.breakGroup
+               else {},
              diskNoticed := noticed.orElse fun _ => d.diskNoticed,
-             doc := { d.doc with readAt, mtime := if b.kind == .file && it.disk.isSome then b.mtime
+             doc := { d.doc with readAt := TextOrigin.taken d.doc.readAt readAt,
+                                 mtime := if b.kind == .file && it.disk.isSome then b.mtime
                                    else d.doc.mtime } }
   (s, true)
 

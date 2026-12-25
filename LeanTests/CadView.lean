@@ -258,7 +258,7 @@ behind a test's permit, or behind a gate that refuses (`restricted`), with the b
 def opener (w : Worker) (restricted : Bool := false)
     (cfg : Ideil.Project.CadWorker.Config := {}) : App.CadOpener :=
   fun src v text readAt? => do
-    let gate (_ : Option System.FilePath) : IO (Ideil.Rt.Permit .engine) :=
+    let gate (_ : Option Ideil.Core.TextOrigin) : IO (Ideil.Rt.Permit .engine) :=
       if restricted then throw (IO.userError "Restricted Mode: this folder is not trusted")
       else LeanTests.Support.permit .engine
     let s ← Session.openFor src v text readAt? gate cfg

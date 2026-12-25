@@ -4,6 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (O
 -/
 import Ideil.Core.SavedTab
 import Ideil.Rt.CheckedWrite
+import Ideil.Rt.SharedRuntime
 import Std.Sync.Mutex
 
 /-!
@@ -16,7 +17,7 @@ They use the rules of `Ideil.Core.Document`:
 * the identity of the file recorded at load. It refuses to overwrite a file that changed on disk. It
   also refuses to overwrite a file that came into view at a path that the tab knew as empty;
 * the load error, which refuses each save;
-* the place at which the text was read (`Document.readAt`), which workspace trust asks about.
+* the origin of the text (`Document.readAt`), which workspace trust asks about.
 
 `loadExact` also preserves the original UTF-8 text. A tab registers a frozen image and `savePending`
 writes that image, with every line end as it was. `saveImage` writes the first image of a tab
@@ -57,6 +58,14 @@ inductive ExactRead where
 def placeOf (path : System.FilePath) : IO System.FilePath :=
   return (← Ideil.Rt.IO.exactPath? path).getD nowhere
 
+/-- The largest text whose digest an origin has, in bytes. Workspace trust asks about a larger
+one. -/
+def digestCap : Nat := 16 * 1024 * 1024
+
+/-- The origin of a text whose file at `place` has the bytes `bytes`. -/
+def originOf (place : System.FilePath) (bytes : ByteArray) : TextOrigin :=
+  { place, digest := if bytes.size ≤ digestCap then some (Ideil.Rt.sha256Bytes bytes) else none }
+
 /-- The place of the text that a save wrote to `path` as the file `id`: that of `path` now
 (`placeOf`), when that very file is there. Else a link in `path` got another target meanwhile, or
 another program wrote the file, and the place is `nowhere`. The next look at the disk reads the file
@@ -95,7 +104,7 @@ def loadExact (path : System.FilePath) : IO ExactRead := do
     try
       let raw ← Ideil.Rt.IO.decodeUtf8 path.toString bytes
       let x := decode raw
-      let doc := { x.doc path displayName with readAt := some place }
+      let doc := { x.doc path displayName with readAt := some (originOf place bytes) }
       return .read (doc.withFile (Ideil.Rt.IO.Stat.fileId st)) x.buf raw
     catch e =>
       let loadError := some (← loadErrorText path e)
@@ -189,7 +198,7 @@ def save (d : Document) (b : Buffer) (recorded : Recorded := d.recorded) (create
   match ← writeText d (fun _ => encode b d.finalNewline d.crlf) recorded create with
   | .ok id =>
     let readAt ← placeOfSaved d.path id
-    return .saved { (d.saved b).withFile id with readAt := some readAt }
+    return .saved { (d.saved b).withFile id with readAt := some { place := readAt } }
   | .error found => return .changedOnDisk found
 
 end Document
