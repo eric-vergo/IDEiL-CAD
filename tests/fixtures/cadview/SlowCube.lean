@@ -6,7 +6,7 @@ so each of the 27 bodies takes some time. -/
 
 open LeanKernel Solid
 
-def cube : Res Solid := .ok (block (vec (-28) (-28) (-28)) (vec 28 28 28))
+def cube : Res Solid := feature do return block (vec (-28) (-28) (-28)) (vec 28 28 28)
 
 def profile : Sketch := open Sketch.Build in sketch (plane := .xz) do
   let o ← point "O"

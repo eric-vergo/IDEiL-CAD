@@ -1272,9 +1272,11 @@ PY
     cad-progress)  # 27 bodies that take their time: how many are drawn, Stop, and Refresh View for the rest
       w="$(mktemp -d /tmp/ideil-app-cad-progress.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
       printf '%s\n' "$w/part" > "$w/trust"
-      rm -f "$out/progress_"{first,some,stopped,all}.png
+      rm -f "$out/progress_"{first,some,stopped,all,preview,after_ok,ok}.png
       if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-3000} run cad_progress "$w/part" \
-          "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" tests/fixtures/cadview/SlowCube.lean; then rm -rf "$w"; fi ;;
+          "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" tests/fixtures/cadview/SlowCube.lean &&
+          GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-3000} run cad_progress_ok "$w/part" \
+          "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home2" tests/fixtures/cadview/SlowCube.lean; then rm -rf "$w"; fi ;;
     cad-controller)  # the same cap and button reports, with Metal and with a CPU picture
       for path in gpu cpu; do
         w="$(mktemp -d /tmp/ideil-app-controller.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
