@@ -506,8 +506,8 @@ def boardRules (check : Check) : IO Unit := do
       (({ two with active := 1 }).verdictOf two.docs[0]!).engine == some (.seen, 0))
     s!"{repr (two.verdictOf two.docs[0]!).engine} {repr (two.verdictOf two.docs[1]!).engine}"
 
-/-- Results of `#cad` with the labels that `CadView.Cad.reportText` gives them, and those of parts of
-several bodies in each form of the first line (`CadView.Cad.totalText`). -/
+/-- Results of `#cad` with the labels that `CadView.Cad.reportText` gives them, and those of parts
+of several bodies in each form of the first line (`CadView.Cad.totalText`). -/
 def cadResults : Array String :=
   #["volume 24, exact, not proved\narea 52, exact, not proved",
     "volume about 0.181985, approximate\narea about 3.1, approximate",

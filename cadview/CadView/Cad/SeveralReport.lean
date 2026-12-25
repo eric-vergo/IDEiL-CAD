@@ -138,7 +138,8 @@ def bodiesMeaning (rows : Array BodyRow) : String := Id.run do
 /-- True for a character that has no picture of its own: a line break, another control character, a
 separator of lines or paragraphs, or a mark that turns the direction of the text. -/
 private def unseen (c : Char) : Bool :=
-  c.toNat < 0x20 || (0x7f ≤ c.toNat && c.toNat < 0xa0) || [0x61c, 0x200e, 0x200f].contains c.toNat ||
+  c.toNat < 0x20 || (0x7f ≤ c.toNat && c.toNat < 0xa0) ||
+    [0x61c, 0x200e, 0x200f].contains c.toNat ||
     (0x2028 ≤ c.toNat && c.toNat ≤ 0x202e) || (0x2066 ≤ c.toNat && c.toNat ≤ 0x2069)
 
 /-- The name of a body in a message, always on one line. A name is any text that a file gives. One

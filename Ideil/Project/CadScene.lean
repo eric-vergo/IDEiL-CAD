@@ -83,6 +83,12 @@ def pointsOf : CadEntityKind → Nat
 /-- True if every number of `values`, binary64 words, is finite. -/
 def finiteValues (values : Array UInt64) : Bool := values.all fun b => (Float.ofBits b).isFinite
 
+/-- The words of the choices between two points. -/
+def sideWords : List String := ["east", "west", "north", "south"]
+
+/-- The words of the choices about a point and the line through two others. -/
+def turnWords : List String := ["left", "right", "ahead", "behind"]
+
 /-- The sketch `d` with each range kept only when it is one of `text`, or why it is refused: a list
 is too long, a text is too large, a place is outside its list, or the numbers are not finite or not
 as many as the entities need. -/
@@ -92,7 +98,7 @@ def checkSketch (text : String) (d : CadSketchData) : Except String CadSketchDat
       d.places.size > maxSketchParts then
     throw "the sketch has too many parts"
   let long (t : String) : Bool := t.utf8ByteSize > maxTextBytes
-  if long d.refusal || d.entities.any (fun e => long e.name || long e.var) ||
+  if long d.refusal || long d.crossed || d.entities.any (fun e => long e.name || long e.var) ||
        d.constraints.any (long ·.text) then
     throw "a text of the sketch is too long"
   for e in d.entities do
@@ -101,13 +107,20 @@ def checkSketch (text : String) (d : CadSketchData) : Except String CadSketchDat
       throw "an entity names a point that is not there"
   if d.constraints.any fun c => c.entities.size > n || c.entities.any (· ≥ n) then
     throw "a constraint names an entity that is not there"
+  if d.keep.size > maxSketchParts then throw "the sketch has too many parts"
+  unless d.keep.all fun (w, ps) => (if sideWords.contains w then ps.size == 2 else
+      turnWords.contains w && ps.size == 3) &&
+      ps.all fun i => d.entities[i]?.any (·.kind == .point) do
+    throw "a choice of the sketch is not one that IDEiL knows"
   unless d.places.all fun p => d.entities[p.point]?.any (·.kind == .point) do
     throw "a place names a point that is not there"
   if d.values.size != d.entities.foldl (fun k e => k + valuesOf e.kind) 0 then
     throw "the sketch has a wrong number of values"
   unless finiteValues d.values do throw "a value of the sketch is not a finite number"
-  -- an entity is in one outline, once
-  let round := d.outlines.flatten
+  unless (d.frame.isEmpty || d.frame.size == 12) && finiteValues d.frame do
+    throw "the plane of the sketch is not three directions at a point"
+  -- an entity is in one outline or open chain, once
+  let round := d.outlines.flatten ++ d.opens.flatten
   if round.size > n || round.any (fun (i, _) => !d.entities[i]?.any fun e =>
       e.kind != .point && e.kind != .line) then
     throw "an outline names an edge that is not there"
@@ -120,7 +133,7 @@ def checkSketch (text : String) (d : CadSketchData) : Except String CadSketchDat
   let places := d.places.map fun p =>
     { p with range? := keep p.range?, x? := keep p.x?, y? := keep p.y? }
   let insert? := d.insert?.filter fun (a, b, col) => a ≤ lines.size && b ≤ lines.size && col ≤ 256
-  return { d with entities, constraints, places, insert? }
+  return { d with entities, constraints, places, insert?, plane? := keep d.plane? }
 
 /-- The text of the range `r` of the lines `lines`, its line endings made LF. -/
 def textIn (lines : Array String) (r : Range) : String :=

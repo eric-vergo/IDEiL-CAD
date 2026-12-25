@@ -570,6 +570,19 @@ def table : Array Op := #[
         ++ placing
     args := #[plain "c", plain "a", plain "R",
       plain "r"] },
+  { id := "sketch", title := "Sketch", icon := "sketch-new", group := .sketch
+    help := "A drawing in a plane or on a flat face"
+    decl := "Sketch.Build.sketch", shape := .makes, stem := "sketch"
+    fields := #[
+      { id := "plane", label := "Plane or flat face", kind := .plane
+        note := "Click a plane or a flat face in the picture" },
+      { id := "offset", label := "Distance from it", kind := .number, default? := num "0"
+        note := "Along the normal; below 0 it goes the other way" },
+      { id := "turn", label := "Turn the axes by", default? := some (.chosen "0")
+        kind := .choice #[⟨"0", "0°", "0"⟩, ⟨"1", "90°", "1"⟩, ⟨"2", "180°", "2"⟩,
+          ⟨"3", "270°", "3"⟩] }]
+    -- (the writer makes one term of the three)
+    args := #[{ plain "plane" with named := true }, option "offset" "0", option "turn" "0"] },
   { id := "extrude", title := "Extrude", icon := "feature-extrude", group := .sketch
     help := "A sketch drawn up to a solid"
     decl := "Sketch.extrude", shape := .makes, stem := "extrude", on := "sketch"

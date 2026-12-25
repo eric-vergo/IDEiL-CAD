@@ -8,6 +8,7 @@ import Ideil.UI.MathView  -- the `math:<i>` targets
 import Ideil.UI.VM.Types
 import Ideil.UI.EngineWorkers
 import Ideil.UI.PxLibrary
+import Ideil.UI.PxPlanes
 import Ideil.UI.PxDialog  -- `wrapPt`, a long tooltip's lines
 
 /-!
@@ -159,6 +160,9 @@ def targets (s : State) (l : Layout := layout s) : Array (String × PxRect) := I
   out := out ++ PxTitle.targets s l
   out := out ++ PxTrust.targets s l ++ PxRibbon.targets s l ++ PxBegin.targets s l ++
     PxCad.noteTargets s l
+  let sketch (s : State) (l : Layout) := PxSketch.targets s l ++ PxPlanes.targets s l
+  out := out ++ sketch s l ++
+    (if l.splitBorder.isEmpty then #[] else let s2 := s.inactiveLook; sketch s2 (layout s2))
   out := out ++ PxForm.targets s l
   out := out ++ PxFind.targets s l
   out := out ++ PxWeb.targets s l  -- the web tab's toolbar

@@ -112,6 +112,17 @@ inductive SketchTool where
   | draw (k : EntityKind)
   /-- Place segments, each from the end of the one before it. -/
   | run
+  /-- Place an arc by its start, its end and a place between them. -/
+  | arc3
+  /-- Place four segments by two opposite corners. -/
+  | rectangle
+  /-- Take an edge of the part that the sketch lies on. -/
+  | take
   deriving Repr, BEq, Inhabited
+
+/-- True for a tool that goes on from the end of the chain drawn last. -/
+def SketchTool.chains : SketchTool → Bool
+  | .run | .arc3 => true
+  | _ => false
 
 end Ideil.UI.Cad

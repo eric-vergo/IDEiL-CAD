@@ -356,7 +356,13 @@ def loci (cx : Ctx) (st : PlanState) (dirs : Array (Option DirInfo)) (p : Nat) :
         match knownLine cx st dirs b with
         | some (l, key) => [⟨.offset l (.given d), [k], some key, 2⟩]
         | none => []
-      else []
+      else match cx.ends b, dirs.getD b none with
+        -- an end of a line of known direction, at the distance `d` from a placed point
+        | some (x, y), some i =>
+          if (x == p || y == p) && placed a then
+            [⟨.offset ⟨a, i.dir⟩ (.given d), [k], some i.key, 2⟩]
+          else []
+        | _, _ => []
     | .onObject q o =>
       if q == p && cx.straight o then
         match knownLine cx st dirs o with

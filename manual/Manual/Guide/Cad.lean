@@ -253,8 +253,8 @@ def halves : Res Bodies := feature do (← cube).split (halfSpace (vec 0 0 1) 2)
 ```
 
 The infoview shows the volumes added together, then each body with its name, its volume and the
-words beside its number. The words beside the sum are the weakest of them. In the view, each body has its
-own color. The bodies come one after the other, and the status says how many are there.
+words beside its number. The words beside the sum are the weakest of them. In the view, each body
+has its own color. The bodies come one after the other, and the status says how many are there.
 
 Select a face, or move the pointer to it. These commands then operate on its body:
 
@@ -266,8 +266,8 @@ Select a face, or move the pointer to it. These commands then operate on its bod
 {cmd}[CAD: Show or Hide a Body…] opens a list of the bodies. A hidden body is hidden only in this
 view. The file does not change, and the volumes stay the same.
 
-{cmd}[File: Export STEP…] writes the bodies that the view shows into one file. Each is a solid with the
-name of its body. The dialog says how many bodies the file has.
+{cmd}[File: Export STEP…] writes the bodies that the view shows into one file. Each is a solid with
+the name of its body. The dialog says how many bodies the file has.
 
 You can also write the colors yourself, as a name or as six hexadecimal digits:
 
@@ -420,7 +420,20 @@ def triangle : Sketch := sketch do
 constraints that repeat the others, and those that are in a conflict. A `place` line says where the
 view draws a free point. It is not a constraint.
 
-{cmd}[CAD: Sketch Mode] shows the sketch from above.
+{cmd}[CAD: Sketch Mode] shows the sketch, square to its plane.
+
+*A new sketch by clicks.* In the CAD layout, {cmd}[Part: Sketch…] shows three planes in the picture:
+XY, XZ and YZ. Click one of them, or a flat face of the part. The form has a distance from it and a
+turn by quarters. Two arrows, x and y, show how the sketch will lie. OK writes the sketch as a row
+of the part and opens it. If the file has no `import SketchView`, the command adds it.
+
+A sketch on a face follows the face when the part changes. The part stays visible behind the
+sketch, dimmed. {cmd}[Sketch: Take Edge of the Part] takes one of its straight or round edges as a
+fixed line or circle, to which you can add constraints.
+
+A double click on the row of a sketch opens it again. {cmd}[Sketch: Change Plane…] moves it to
+another plane. {cmd}[Sketch: Finish Sketch] goes back to the part. The row says if the sketch is
+fully defined, free or in conflict.
 
 :::shot "cad-sketch" "A triangle in sketch mode, with its constraints in a list at the left"
 The point A is fixed. The other two corners are free.
@@ -453,18 +466,26 @@ ring of the right button has the same commands.
   takes the full drag back, and {kbd}[Esc] stops it. The picture is approximate during the drag.
   When you release the button, the exact solver reads the new text.
 * *Draw* with {cmd}[Sketch: Draw Point], {cmd}[Sketch: Draw Line], {cmd}[Sketch: Draw Segment],
-  {cmd}[Sketch: Draw Run of Segments], {cmd}[Sketch: Draw Circle] or {cmd}[Sketch: Draw Arc]. Then
-  click the places. A click on a point uses that point. A run of segments ends at a point of the
-  sketch, at its first point, with {kbd}[Enter], or with a double click.
+  {cmd}[Sketch: Draw Run of Segments], {cmd}[Sketch: Draw Rectangle], {cmd}[Sketch: Draw Circle],
+  {cmd}[Sketch: Draw Arc] (centre, start and end) or {cmd}[Sketch: Draw Arc through Three Points]
+  (start, end and a place between them). Then click the places. A click on a point uses that point.
+  A run of segments ends at a point of the sketch, at its first point, with {kbd}[Enter], with
+  {kbd}[Esc], or with a double click. The next run or arc goes on from its end.
+* *Construction*: {cmd}[Sketch: Mark or Unmark as Construction] sets or clears the mark of what is
+  selected. Construction is drawn in dashes and is no edge of the outline.
 * *Constrain* the selection. The row below the picture names the constraints that agree with it, and
   each has a command. For a length, a radius or an angle, type a number such as `5`, `1/3` or
   `√2 + 1`. {cmd}[Sketch: Change Number] changes it.
 * *Delete* with {kbd}[Delete] or {cmd}[Sketch: Delete Selection]. This also deletes the statements
   that use a deleted part, and the view says how many.
 
-Each change is an edit of the file. {kbd}[Esc] stops the drag, then removes the points that you
-placed, then the tool, then the selection. It does not close the view. The view can show a sketch
-that is not a `sketch do` block of the file, but it cannot change it. The view then says why.
+What is closed is shaded. A chain that is open is no error: the row below the picture says how many
+there are, and an open chain can cut a part.
+
+Each change is an edit of the file. {kbd}[Esc] stops the drag, then ends what you draw (a run that
+has a segment is written), then the tool, then the selection. It does not close the view. The view
+can show a sketch that is not a `sketch do` block of the file, but it cannot change it. The view
+then says why.
 
 # Lofts
 %%%

@@ -2,8 +2,10 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
+import Sketch.Plane
 import Sketch.Model
 import Sketch.Build
+import Sketch.Reference
 import Sketch.Exact
 import Sketch.Plan
 import Sketch.Solve

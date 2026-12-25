@@ -264,6 +264,16 @@ def ShapeMark.word : ShapeMark → String
   | .rounded => "rounded"
   | .approximate => "approximate"
 
+/-- What the constraints of a sketch leave. -/
+inductive Drawn where
+  /-- They fix everything. -/
+  | fixed
+  /-- Something can still move. -/
+  | free
+  /-- They do not hold together, or something that the sketch takes from its part is not there. -/
+  | conflict
+  deriving Repr, BEq, Inhabited
+
 /-- What is known of one feature. -/
 inductive Built where
   /-- Nothing was asked yet. -/
@@ -280,6 +290,9 @@ inductive Built where
   | notEvaluated (why : String)
   /-- What was known is of an older text. -/
   | outOfDate
+  /-- It is a sketch: what its constraints leave, the degrees of freedom left, and what is wrong
+  with one in conflict. -/
+  | sketched (state : Drawn) (freedom : Nat) (why : String)
   deriving Repr, BEq, Inhabited
 
 /-- The word of a state for the row of its feature. -/
@@ -290,5 +303,8 @@ def Built.word : Built → String
   | .broken => "error"
   | .notEvaluated _ => "not evaluated"
   | .outOfDate => "out of date"
+  | .sketched .fixed .. => "fully defined"
+  | .sketched .free .. => "free"
+  | .sketched .conflict .. => "conflict"
 
 end Ideil.Core.Cad

@@ -44,7 +44,8 @@ structure Button where
 
 /-- The tools of the row, in their order. -/
 def tools : Array Cad.SketchTool :=
-  #[.select, .draw .point, .draw .segment, .run, .draw .circle, .draw .arc]
+  #[.select, .run, .rectangle, .draw .circle, .arc3, .draw .arc, .draw .segment, .draw .point,
+    .take]
 
 /-- The buttons for the sketch `d` shown in the pane `p`. -/
 def buttons (d : Cad.SketchData) (p : Cad.SketchPane) : Array Button :=
@@ -52,7 +53,11 @@ def buttons (d : Cad.SketchData) (p : Cad.SketchPane) : Array Button :=
   (tools.map fun t =>
     { command := .cadSketchTool t, on := p.tool == t, able := free || t == .select }) ++
   #[{ command := .cadSketchDimension, able := free && (d.numbered? p.picked).isSome, gap := true },
-    { command := .cadSketchDelete, able := free && !p.picked.isEmpty }] ++
+    { command := .cadSketchMark, able := free && p.picked.any fun i =>
+        (d.entities[i]?).any fun e => e.kind != .point && e.kind != .line && !e.taken },
+    { command := .cadSketchDelete, able := free && !p.picked.isEmpty },
+    { command := .cadSketchPlane, able := d.plane?.isSome || free, gap := true },
+    { command := .cadSketchFinish }] ++
   if !free then #[] else
     (d.fitting p.picked).mapIdx fun i k => { command := .cadConstrain k, gap := i == 0 }
 
@@ -68,37 +73,41 @@ def gapWidth : Nat := 11
 /-- The side of an icon. -/
 def iconSize : Nat := 16
 
-/-- The buttons with their left edges, in the picture's rectangle `r`; their top is
-`Cad.barTop` under the picture's. A button that has no room is left out. -/
-def places (r : PxRect) (bs : Array Button) : Array (Nat × Button) := Id.run do
+/-- The buttons with their corners, in the picture's rectangle `r`: from `Cad.barTop` under its top
+edge, and in lines under one another where the picture is narrow. A button that has no room under
+the others is left out. -/
+def places (r : PxRect) (bs : Array Button) : Array (Nat × Nat × Button) := Id.run do
   let mut x := r.x + 8
+  let mut y := r.y + Cad.barTop
   let mut out := #[]
   for b in bs do
-    if b.gap then x := x + gapWidth
-    if x + size + 8 > r.x + r.w || Cad.barTop + size > r.h then break
-    out := out.push (x, b)
+    if b.gap && x > r.x + 8 then x := x + gapWidth
+    if x + size + 8 > r.x + r.w then (x, y) := (r.x + 8, y + size + space)
+    if x + size + 8 > r.x + r.w || y + size > r.y + r.h then break
+    out := out.push (x, y, b)
     x := x + size + space
   return out
 
 /-- The place in the row of the button at the window point `(px, py)`. -/
 def under? (r : PxRect) (bs : Array Button) (px py : Float) : Option Nat :=
-  let top := (r.y + Cad.barTop).toFloat
-  if py < top || py ≥ top + size.toFloat then none else
-  (places r bs).findIdx? fun (x, _) => px ≥ x.toFloat && px < (x + size).toFloat
+  (places r bs).findIdx? fun (x, y, _) => px ≥ x.toFloat && px < (x + size).toFloat &&
+    py ≥ y.toFloat && py < (y + size).toFloat
 
 /-- The row in the picture's rectangle `r`, drawn with the theme and the measures of `s`. -/
 def ops (s : State) (r : PxRect) (d : Cad.SketchData) (p : Cad.SketchPane) : Array ChromeOp :=
     Id.run do
   let ps := places r (buttons d p)
-  let some (last, _) := ps.back? | return #[]
+  let some (_, last, _) := ps.back? | return #[]
+  let far := ps.foldl (fun m (x, _, _) => max m x) 0
   let c := PxRing.inks s.theme
   let x := PxRing.ctx s
   let y := r.y + Cad.barTop
-  let w := last + size - (r.x + 8)
+  let w := far + size - (r.x + 8)
+  let h := last + size - y
   let mut out : Array ChromeOp :=
-    #[.rect (r.x + 5) (y - 3) (w + 6) (size + 6) c.bg 6 235,
-      .stroke (r.x + 5) (y - 3) (w + 6) (size + 6) c.border 1 6 255]
-  for ((bx, b), i) in ps.zipIdx do
+    #[.rect (r.x + 5) (y - 3) (w + 6) (h + 6) c.bg 6 235,
+      .stroke (r.x + 5) (y - 3) (w + 6) (h + 6) c.border 1 6 255]
+  for ((bx, y, b), i) in ps.zipIdx do
     if b.on then out := out.push (.rect bx y size size c.mark 4 255)
     else if p.barAt == some i then out := out.push (.rect bx y size size c.fg 4 40)
     let ink := if b.on then c.markInk else c.fg
@@ -113,7 +122,7 @@ def ops (s : State) (r : PxRect) (d : Cad.SketchData) (p : Cad.SketchPane) : Arr
       if x.metrics.icons then
         out := out.push (.icon (Codicon.cp icon) (bx + off) (y + off) iconSize ink alpha)
   -- the name of the button under the pointer
-  if let some (bx, b) := p.barAt.bind (ps[·]?) then
+  if let some (bx, y, b) := p.barAt.bind (ps[·]?) then
     let (_, name) := RingSets.face b.command
     let tw := x.metrics.widthPt 12 600 name
     let bx := min bx (r.x + r.w - min r.w (tw + 20))
@@ -125,7 +134,7 @@ def ops (s : State) (r : PxRect) (d : Cad.SketchData) (p : Cad.SketchPane) : Arr
 
 /-- The masks of the icons that `ops` draws. -/
 def masks (s : State) (r : PxRect) (d : Cad.SketchData) (p : Cad.SketchPane) : Array MaskSpec :=
-  (places r (buttons d p)).flatMap fun (_, b) =>
+  (places r (buttons d p)).flatMap fun (_, _, b) =>
     RingIcons.masks (RingSets.face b.command).1 iconSize (PxRing.ctx s).dpi
 
 end Ideil.UI.SketchBar
