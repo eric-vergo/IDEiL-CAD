@@ -19,6 +19,7 @@ the pointer.
 * `Ideil.UI.Cad.SketchData.polygon`, `Ideil.UI.Cad.spansAt`: the regions of its profile, to fill.
 * `Ideil.UI.Cad.onPlane?`: the place of the sketch's plane under a place of the view.
 * `Ideil.UI.Cad.SketchData.under?`: the entity under the pointer.
+* `Ideil.UI.Cad.SketchData.numbers`: the numbers of the constraints in the picture.
 * `Ideil.UI.Cad.Pane.sketchText`: the status of a view that shows a sketch.
 
 ## References
@@ -250,7 +251,15 @@ def Pane.sketchText? (p : Pane) : Option String := do
   let part := if other then k.pointed else k.picked
   let parts := "; ".intercalate ((part.toList.take 3).map d.said)
   let note := if k.note.isEmpty then "" else s!"{k.note}. "
-  let parts := if parts.isEmpty then "" else s!"{parts}. "
+  let rule? := (k.ruleAt? <|> k.rule?).bind (d.constraints[·]?)
+  let parts := match rule? with
+    | some c =>
+      let does := if k.ruleAt?.isSome && k.ruleAt? != k.rule? then "" else
+        if c.dimension?.isSome then
+          " selected: Delete takes it away alone, and Dimension changes its number"
+        else " selected: Delete takes it away alone"
+      s!"Constraint \"{c.text}\"{does}. "
+    | none => if parts.isEmpty then "" else s!"{parts}. "
   let fits := if k.picked.isEmpty || other || k.drag?.isSome then #[] else
     d.fitting k.picked
   let fits := if fits.isEmpty then "" else
@@ -262,25 +271,79 @@ def Pane.sketchText? (p : Pane) : Option String := do
 def sketchLabel : String :=
   "Approximate: the sketch drawn from floating-point numbers; the source is the sketch itself"
 
-/-- The number of a constraint as the source writes it, when it is on one line of `lines`. -/
-def SketchConstraint.number? (c : SketchConstraint) (lines : Array String) : Option String := do
-  let ((l, a), (l', b)) ← c.dimension?
-  guard (l == l' && a < b)
-  return String.ofList (((← lines[l]?).toList.take b).drop a)
+/-- The number of the constraint `c` as a person reads it in the picture: an angle without the sign
+that says from which side the source counts it, and with its degree sign. -/
+def SketchData.shownNumber? (d : SketchData) (c : SketchConstraint) (lines : Array String) :
+    Option String := do
+  let t ← c.number? lines
+  if !d.isAngle c then return t
+  let t := bare t
+  return s!"{if t.startsWith "-" then (t.drop 1).copy else t}°"
 
-/-- The constraint whose number the selection `picked` means: the one about exactly these entities,
-else the only one with a number that is about one of them. -/
-def SketchData.numbered? (d : SketchData) (picked : Array Nat) : Option Nat :=
-  let ks := (Array.range d.constraints.size).filter fun k =>
-    (d.constraints[k]!.dimension?).isSome
-  let same (k : Nat) : Bool :=
-    let es := d.constraints[k]!.entities
-    es.size == picked.size && es.all picked.contains
-  match ks.find? same with
-  | some k => some k
+/-- Where the number of the constraint `c` stands, in the sketch's plane: between its points, or at
+the end of the curves it is about. -/
+def SketchData.numberAt? (d : SketchData) (c : SketchConstraint) : Option (Float × Float) := do
+  let ps := c.entities.filterMap fun i =>
+    let curve := d.curve i
+    if curve.isEmpty then none else
+    if (d.entities[i]?).any fun e => e.kind == .circle || e.kind == .arc then curve[curve.size / 3]?
+    else
+      let n := curve.size.toFloat
+      let (x, y) := curve.foldl (fun (x, y) p => (x + p.1, y + p.2)) ((0, 0) : Float × Float)
+      some (x / n, y / n)
+  guard !ps.isEmpty
+  let n := ps.size.toFloat
+  let (x, y) := ps.foldl (fun (x, y) p => (x + p.1, y + p.2)) ((0, 0) : Float × Float)
+  return (x / n, y / n)
+
+/-- The numbers in the picture: the place of each constraint, its number, and the window point of
+the corner of the text, for the camera `c`, the view's square `g` and the lines of the source. -/
+def SketchData.numbers (d : SketchData) (c : Camera) (g : Pane.Geom) (lines : Array String) :
+    Array (Nat × String × Float × Float) :=
+  (Array.range d.constraints.size).filterMap fun k => do
+    let r ← d.constraints[k]?
+    let t ← d.shownNumber? r lines
+    let (x, y) := screenOf d.frame c g (← d.numberAt? r)
+    guard (x > g.sx && y > g.sy && x + 60 < g.sx + g.side && y + 18 < g.sy + g.side)
+    return (k, t, x + 6, y + 2)
+
+/-- The constraint whose number is at the window point `at_`: the one drawn last where two stand on
+each other. The width of the text is taken as 8 points a character. -/
+def SketchData.numberUnder? (d : SketchData) (c : Camera) (g : Pane.Geom) (lines : Array String)
+    (at_ : Float × Float) : Option Nat :=
+  let on (t : String) (x y : Float) : Bool :=
+    at_.1 ≥ x - 1 && at_.1 ≤ x + (8 * t.length).toFloat + 1 && at_.2 ≥ y - 1 && at_.2 ≤ y + 17
+  ((d.numbers c g lines).findRev? fun (_, t, x, y) => on t x y).map (·.1)
+
+/-- The constraints with a number that are about exactly the entities `picked`, where a segment
+stands for its two ends. -/
+def SketchData.numbersOf (d : SketchData) (picked : Array Nat) : Array Nat :=
+  let same (es ps : Array Nat) : Bool := es.size == ps.size && es.all ps.contains
+  let ends? : Option (Array Nat) := do
+    let #[i] := picked | none
+    let e ← d.entities[i]?
+    guard (e.kind == .segment)
+    return e.points
+  (Array.range d.constraints.size).filter fun k =>
+    let c := d.constraints[k]!
+    c.dimension?.isSome && (same c.entities picked || ends?.any (same c.entities))
+
+/-- The constraint whose number the selection means: the one selected, else the one about exactly
+the entities selected. Where the selection has no dimension of its own to make, it is the only one
+with a number that is about one of them. -/
+def SketchData.numbered? (d : SketchData) (p : SketchPane) : Option Nat :=
+  match p.rule? with
+  | some k => if (d.constraints[k]?).any (·.dimension?.isSome) then some k else none
   | none =>
-    match ks.filter fun k => d.constraints[k]!.entities.any picked.contains with
+    match d.numbersOf p.picked with
     | #[k] => some k
+    | #[] =>
+      if (d.obvious p.picked).toOption.isSome then none else
+      match (Array.range d.constraints.size).filter fun k =>
+          let c := d.constraints[k]!
+          c.dimension?.isSome && c.entities.any p.picked.contains with
+      | #[k] => some k
+      | _ => none
     | _ => none
 
 /-- The constraints of the list: all but those that come with an edge taken from the part. -/
@@ -314,13 +377,14 @@ def rowsAt (r : Nat × Nat × Nat × Nat) (n : Nat) : Option (Nat × Nat × Nat 
   let fits := min n ((h - min h (barRoom + 16)) / rowHeight)
   if fits == 0 then none else some (x + 8, y + barRoom + 8, 240, fits)
 
-/-- The constraint whose row is at the window point `(px, py)`. -/
+/-- The constraint whose row is at the window point `(px, py)`. The last row says how many more
+there are where not all of them fit, and stands for none. -/
 def SketchData.rowUnder? (d : SketchData) (r : Nat × Nat × Nat × Nat) (px py : Float) :
     Option Nat := do
   let (x, y, w, n) ← rowsAt r d.listed.size
   guard (px ≥ x.toFloat && px < (x + w).toFloat && py ≥ y.toFloat)
   let k := ((py - y.toFloat) / rowHeight.toFloat).floor.toUInt64.toNat
-  guard (k < n)
+  guard (k < n && (k + 1 < n || n == d.listed.size))
   d.listed[k]?
 
 end Ideil.UI.Cad

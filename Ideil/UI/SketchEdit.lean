@@ -411,6 +411,114 @@ def argument (text : String) : String :=
       !((t.drop 1).dropEnd 1).contains ')' then t
   else s!"({t})"
 
+/-! ## Angles
+
+A sketch counts the angle from its first line to its second one counter-clockwise, up to a half
+turn. A person sees two lines and the angle between them, without a sign. -/
+
+/-- The angle in degrees between the lines `i` and `j` as they are drawn. Its size is what a person
+sees: between two segments with a common end it is the angle there, up to 180; else it is the
+smaller angle of the two lines. Its sign says on which side of the first line the second one lies.
+The second part is true for a common end. -/
+def SketchData.angleSeen? (d : SketchData) (i j : Nat) : Option (Float × Bool) := do
+  let (e, f) := (← d.entities[i]?, ← d.entities[j]?)
+  let (a, b) := (← d.at? (← e.points[0]?), ← d.at? (← e.points[1]?))
+  let (p, q) := (← d.at? (← f.points[0]?), ← d.at? (← f.points[1]?))
+  let far (x y : Float × Float) : Float := ((y.1 - x.1) ^ 2 + (y.2 - x.2) ^ 2).sqrt
+  let least := min (far a b) (far p q)
+  guard (least > 0)
+  let one (x y : Float × Float) : Bool := far x y < 1e-6 * least
+  let turn (a b p q : Float × Float) : Float :=
+    let (ux, uy, vx, vy) := (b.1 - a.1, b.2 - a.2, q.1 - p.1, q.2 - p.2)
+    Float.atan2 (ux * vy - uy * vx) (ux * vx + uy * vy) * 180 / 3.141592653589793
+  let whole := e.kind == .segment && f.kind == .segment
+  if whole && one a p then return (turn a b p q, true)
+  if whole && one a q then return (turn a b q p, true)
+  if whole && one b p then return (turn b a p q, true)
+  if whole && one b q then return (turn b a q p, true)
+  let t := turn a b p q
+  return (if t > 90 then t - 180 else if t ≤ -90 then t + 180 else t, false)
+
+/-- `text` without white space at its ends and without the parentheses round a number. -/
+def bare (text : String) : String :=
+  let t := text.trimAscii.toString
+  if t.startsWith "(" && t.endsWith ")" && !((t.drop 1).contains '(') then
+    ((t.drop 1).dropEnd 1).trimAscii.toString
+  else t
+
+/-- The number that `text` writes with digits only, as a fraction in lowest terms without its sign:
+`72`, `-72.1`, `1/3`. `none` for anything longer, which is for Lean to read. -/
+def plain? (text : String) : Option (Nat × Nat) :=
+  let t := bare text
+  let t := if t.startsWith "-" then (t.drop 1).trimAscii.toString else t
+  let digits (s : String) : Option Nat :=
+    if !s.isEmpty && s.length ≤ 20 && s.all Char.isDigit then s.toNat? else none
+  let lowest (n m : Nat) : Option (Nat × Nat) :=
+    if m == 0 then none else some (n / Nat.gcd n m, m / Nat.gcd n m)
+  match t.splitOn "/", t.splitOn "." with
+  | [a, b], [_] => do lowest (← digits a.trimAscii.toString) (← digits b.trimAscii.toString)
+  | [_], [a, b] => do lowest (← digits (a ++ b)) (10 ^ b.length)
+  | [_], [a] => do lowest (← digits a) 1
+  | _, _ => none
+
+/-- `text` with the other sign. -/
+def negated (text : String) : String :=
+  let t := bare text
+  if t.startsWith "-" && (plain? t).isSome then ((t.drop 1).trimAscii).toString
+  else if (plain? t).isSome then s!"(-{t})"
+  else s!"(-{argument t})"
+
+/-- Two lengths, the longer one from 10 to 20, whose right triangle has an angle near `deg` degrees
+between 0 and 90, in tenths, and `none` where the shorter one would be too short to come near. -/
+private def triangle? (deg : Float) : Option (Nat × Nat) := do
+  guard (0 < deg && deg < 90)
+  let flat := deg ≤ 45
+  let tan := ((if flat then deg else 90 - deg) * 3.141592653589793 / 180).tan
+  let short (n : Nat) : Nat := (n.toFloat * tan + 0.5).floor.toUInt64.toNat
+  let off (n : Nat) : Float := ((short n).toFloat / n.toFloat - tan).abs
+  let n := (List.range 101).foldl (init := 100) fun n k =>
+    if off (100 + k) < off n then 100 + k else n
+  guard (off n * 20 < tan)
+  return if flat then (n, short n) else (short n, n)
+
+/-- Why a sketch cannot take the angle `text`, with what to do in its place, short enough for the
+title of the field; `none` when it can, or when `text` is not a plain number. The solver writes the
+cosine and the sine of the multiples of 3°, halved up to four times, with square roots, and refuses
+a sketch with any other angle. -/
+def angleRefused? (text : String) : Option String := do
+  let (n, m) ← plain? text
+  if n % 3 == 0 && [1, 2, 4, 8, 16].contains m then none
+  let deg := n.toFloat / m.toFloat
+  let turn := deg - 180 * (deg / 180).floor
+  let told (n : Nat) : String := if n % 10 == 0 then s!"{n / 10}" else s!"{n / 10}.{n % 10}"
+  let t := bare text
+  let t := if t.startsWith "-" then (t.drop 1).copy else t
+  let how := match triangle? (if turn ≤ 90 then turn else 180 - turn) with
+    | some (x, y) => s!"two lengths: {told x} {if turn ≤ 90 then "along" else "back along"} \
+        the first line, {told y} square to it"
+    | none => "two lengths"
+  return s!"{t}° is not exact here. Use {how}"
+
+/-- The angle `text`, which a person typed for the lines `i` and `j` as they see them, as the sketch
+counts it: on the side of the first line on which the second one lies. A minus means the other
+side. -/
+def SketchData.angleMeant (d : SketchData) (i j : Nat) (text : String) : String :=
+  match d.angleSeen? i j with
+  | none => text
+  | some (seen, common) =>
+    let back : Bool :=
+      if common then decide (seen < 0) else
+      match plain? text with
+      | none => decide (seen < 0)
+      | some (n, m) =>
+        -- of the two directions, the one nearer to the line as it is drawn
+        let v := n.toFloat / m.toFloat
+        let off (x : Float) : Float :=
+          let t := (x - seen) - 180 * ((x - seen) / 180).floor
+          min t (180 - t)
+        if off v == off (-v) then decide (seen < 0) else decide (off (-v) < off v)
+    if back then negated text else text
+
 /-- What the constraint `k` of the entities `picked` measures now: the first number to offer. -/
 def SketchData.measure? (d : SketchData) (k : ConstraintKind) (picked : Array Nat) :
     Option Float := do
@@ -430,12 +538,38 @@ def SketchData.measure? (d : SketchData) (k : ConstraintKind) (picked : Array Na
     guard (n > 0)
     return ((ux * (p.2 - a.2) - uy * (p.1 - a.1)) / n).abs
   | .radius => d.radius? is[0]!
-  | .angle =>
-    let (a, b) ← ends is[0]!
-    let (c, e) ← ends is[1]!
-    let (ux, uy, vx, vy) := (b.1 - a.1, b.2 - a.2, e.1 - c.1, e.2 - c.2)
-    return Float.atan2 (ux * vy - uy * vx) (ux * vx + uy * vy) * 180 / 3.141592653589793
+  | .angle => return (← d.angleSeen? is[0]! is[1]!).1.abs
   | _ => none
+
+/-- The obvious dimension of the entities `picked`: its kind, and what it is about. A line gets its
+length, a circle or an arc its radius, two points their distance, two lines their angle, or their
+distance when they are parallel. Nothing is offered where the constraints fix everything already. -/
+def SketchData.obvious (d : SketchData) (picked : Array Nat) :
+    Except String (ConstraintKind × Array Nat) := do
+  let round (e : SketchEntity) : Bool := e.kind == .circle || e.kind == .arc
+  let es := picked.filterMap (d.entities[·]?)
+  let (k, is) ← match es, picked with
+    | #[e], #[i] =>
+      if e.kind == .point then
+        throw "Select a second point, or a line, for the distance from this point"
+      else if round e then pure (.radius, #[i]) else pure (.distance, e.points)
+    | #[a, b], #[i, j] =>
+      -- a circle stands for its centre
+      let centre (e : SketchEntity) (i : Nat) : Nat := if round e then e.points.getD 0 i else i
+      let straight (e : SketchEntity) : Bool := e.kind == .segment || e.kind == .line
+      if straight a && straight b then
+        if (d.angleSeen? i j).any fun (m, _) => m.abs < 1e-7 || (m.abs - 180).abs < 1e-7 then
+          pure (.distanceTo, #[a.points.getD 0 i, j])
+        else pure (.angle, #[i, j])
+      else if straight a then pure (.distanceTo, #[centre b j, i])
+      else if straight b then pure (.distanceTo, #[centre a i, j])
+      else pure (.distance, #[centre a i, centre b j])
+    | _, _ => throw "Select a line, a circle, an arc, two points or two lines for a dimension, \
+        or a number to change it"
+  if (k.order? d.entities is).isNone then throw s!"{k.word}: select {k.needs}"
+  if is.all fun i => (d.entities[i]?).any (·.state == .fixed) then
+    throw "The constraints fix this already. Change a number of theirs, or delete one of them first"
+  return (k, is)
 
 /-- The statement for the constraint `k` of the entities `picked`, with the number `number` where
 it takes one. A fixed point is fixed where it is. -/
@@ -453,6 +587,9 @@ def SketchData.constraining (d : SketchData) (lines : Array String) (k : Constra
       pure s!" {tx} {ty}"
     else if k.asks then
       unless dimensionOk number do throw "This is not a number that a sketch can take"
+      if k == .angle then
+        if let some why := angleRefused? number then throw why
+      let number := if k == .angle then d.angleMeant is[0]! is[1]! number else number
       pure s!" {argument number}"
     else pure ""
   let line := s!"{k.head} {" ".intercalate names.toList}{numbers}"
@@ -469,13 +606,29 @@ def SketchData.keeping (d : SketchData) (lines : Array String) : Except String G
   return edits ++ newLines lines lastLine col (d.keep.map fun (w, ps) =>
     s!"{w} {" ".intercalate (ps.map word).toList}")
 
-/-- The number of the constraint `c` changed to `number`. -/
-def SketchData.dimensioned (d : SketchData) (c : Nat) (number : String) :
+/-- The number of the constraint `c` as the source writes it, when it is on one line of `lines`. -/
+def SketchConstraint.number? (c : SketchConstraint) (lines : Array String) : Option String := do
+  let ((l, a), (l', b)) ← c.dimension?
+  guard (l == l' && a < b)
+  return String.ofList (((← lines[l]?).toList.take b).drop a)
+
+/-- True for a constraint that sets the angle between two lines. -/
+def SketchData.isAngle (d : SketchData) (c : SketchConstraint) : Bool :=
+  c.dimension?.isSome && c.entities.size == 2 && c.entities.all fun i =>
+    (d.entities[i]?).any fun e => e.kind == .segment || e.kind == .line
+
+/-- The number of the constraint `c` changed to `number`. An angle is typed without the sign that
+says from which side the source counts it, and keeps that side. -/
+def SketchData.dimensioned (d : SketchData) (lines : Array String) (c : Nat) (number : String) :
     Except String Gesture := do
   if let some why := d.locked? then throw why
   let some r := d.constraints[c]?.bind (·.dimension?)
     | throw "This constraint has no number that can be changed here"
   unless dimensionOk number do throw "This is not a number that a sketch can take"
+  if !((d.constraints[c]?).any d.isAngle) then return #[change r (argument number)]
+  if let some why := angleRefused? number then throw why
+  let old := ((d.constraints[c]?).bind (·.number? lines)).getD ""
+  let number := if (bare old).startsWith "-" then negated number else number
   return #[change r (argument number)]
 
 /-- The entities that go when `picked` do: each one that stands on a point that goes too, and all
@@ -562,9 +715,14 @@ def SketchData.deletion (d : SketchData) (lines : Array String) (picked cs : Arr
       { start := ⟨l - 1, (lines.getD (l - 1) "").length⟩, stop := ⟨l, lines[l]!.length⟩,
         newText := "" }
   let count (n : Nat) (one many : String) : String := s!"{n} {if n == 1 then one else many}"
-  let said := count gone.size "entity" "entities"
-  let said := if cs.isEmpty then said else
-    said ++ " and " ++ count cs.size "constraint" "constraints"
-  return (edits, s!"Deleted {said}{d.sidesNote gone}")
+  let said := if gone.isEmpty then
+      match cs with
+      | #[k] => s!"the constraint \"{(d.constraints[k]!).text}\", and nothing else"
+      | _ => count cs.size "constraint" "constraints"
+    else
+      let said := count gone.size "entity" "entities"
+      if cs.isEmpty then said else said ++ " and " ++ count cs.size "constraint" "constraints"
+  return (edits, s!"Deleted {said}{d.sidesNote gone}. Undo brings {
+    if gone.size + cs.size == 1 then "it" else "all of it"} back")
 
 end Ideil.UI.Cad

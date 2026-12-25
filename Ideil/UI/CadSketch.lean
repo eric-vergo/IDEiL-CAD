@@ -199,6 +199,10 @@ structure SketchPane where
   chain? : Option (Float × Float) := none
   /-- The entities selected. -/
   picked : Array Nat := #[]
+  /-- The constraint selected, as a place in `SketchData.constraints`: by its row in the list or by
+  its number in the picture. No entity is selected with it, so what a command deletes or changes is
+  the constraint alone. -/
+  rule? : Option Nat := none
   /-- The point being dragged, with the number of the last move made. -/
   drag? : Option (Nat × Nat) := none
   /-- Where the pointer last took the dragged point, in the sketch's plane. -/
@@ -208,8 +212,10 @@ structure SketchPane where
   dragged : Nat := 0
   /-- What the drag began with, from the press to its end. -/
   hold? : Option SketchHold := none
-  /-- The entities under the pointer, or those of the constraint whose row is. -/
+  /-- The entities under the pointer, or those of the constraint whose row or number is. -/
   pointed : Array Nat := #[]
+  /-- The constraint whose row or number is under the pointer. -/
+  ruleAt? : Option Nat := none
   /-- The button of the row of tools under the pointer (`Ideil.UI.SketchBar`). -/
   barAt : Option Nat := none
   /-- The place of the pointer, for the line that a tool is drawing. -/
@@ -229,5 +235,34 @@ structure SketchPane where
   /-- What the view says of the last gesture, in its own words, visible-safe. -/
   note : String := ""
   deriving Inhabited
+
+/-- True when the place `k` holds the same constraint in `a` and in `b`. -/
+def SketchData.sameRule (a b : SketchData) (k : Nat) : Bool :=
+  match a.constraints[k]?, b.constraints[k]? with
+  | some x, some y => x.text == y.text && x.entities == y.entities
+  | _, _ => false
+
+/-- True when the place `i` holds the same entity in `a` and in `b`. -/
+def SketchData.sameEntity (a b : SketchData) (i : Nat) : Bool :=
+  match a.entities[i]?, b.entities[i]? with
+  | some x, some y => x.kind == y.kind && x.name == y.name
+  | _, _ => false
+
+/-- The pane with the sketch `d`. The selection goes by places, so in another reading of the sketch
+only that part of it stays whose places hold what they held: a deletion never takes something else
+than what was selected. -/
+def SketchPane.reading (p : SketchPane) (d : SketchData) : SketchPane :=
+  match p.data? with
+  | some o =>
+    if o.decl != d.decl then
+      { p with data? := some d, picked := #[], pointed := #[], rule? := none, ruleAt? := none }
+    else
+      { p with
+        data? := some d
+        picked := p.picked.filter (o.sameEntity d)
+        pointed := p.pointed.filter (o.sameEntity d)
+        rule? := p.rule?.filter (o.sameRule d)
+        ruleAt? := p.ruleAt?.filter (o.sameRule d) }
+  | none => { p with data? := some d }
 
 end Ideil.UI.Cad

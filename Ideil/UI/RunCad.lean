@@ -668,7 +668,7 @@ def cadSketchedMsg (s : State) (src : System.FilePath) (sid n : Nat) (d : Cad.Sk
     if d.version != p.version || p.pick != some d.decl || !p.picksSketch then p else
     -- (a sketch whose plane is another one is seen square again)
     let moved := p.sketch.data?.any fun o => o.decl == d.decl && o.frame != d.frame
-    { p with sketch := { p.sketch with data? := some d }, fitted := p.fitted && !moved }
+    { p with sketch := p.sketch.reading d, fitted := p.fitted && !moved }
 
 /-- The numbers after a move of the dragged sketch point (`AppMsg.cadDragged`): taken when they are
 of the sketch shown, newer than the last ones, and as many as it has. -/
