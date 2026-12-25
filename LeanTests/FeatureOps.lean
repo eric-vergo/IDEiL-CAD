@@ -264,6 +264,7 @@ def failures (env : Environment) : IO (Array String) := do
     modify fun w => { w with st := w.st.modifyForm fun f =>
       { f with spec := { f.spec with apply := true } } }
     fill "name" (.text "eye")
+    fill "c" (.vector #["20", "0", "0"])
     press "form.apply"
     rest
     check "Apply writes and keeps the form, with a free name and the new feature to join to"
