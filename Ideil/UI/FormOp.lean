@@ -100,9 +100,8 @@ private def initOf (k : FieldKind) (v : Core.Cad.Value) : Value :=
   match k, v with
   | .pick what _ _ os, .text t =>
     let word := (t.dropPrefix ".").toString.toUpper
-    .picks ((os.find? (·.label == word)).elim (if t.isEmpty then #[] else #[RunForm.named what t])
-      (#[·]))
-  | .pick what .., .names ns => .picks (ns.map (RunForm.named what))
+    .picks ((os.find? (·.label == word)).elim (if t.isEmpty then #[] else #[named what t]) (#[·]))
+  | .pick what .., .names ns => .picks (ns.map (named what))
   | _, _ => ofOpValue v
 
 /-- The field of a form for the field `d` of the table. -/
