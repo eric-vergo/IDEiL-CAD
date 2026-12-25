@@ -598,7 +598,8 @@ def partFollow (run : Command → State → State × Array Cmd) (s old : State) 
     State × Array Cmd := Id.run do
   let mut s := s
   let mut out := #[]
-  if s.rowPress?.any (·.2.2 ≤ s.nowMs) then s := s.pressDone
+  -- (while the button is down it can still become a drag)
+  if s.rowDrag?.isNone && s.rowPress?.any (·.2.2 ≤ s.nowMs) then s := s.pressDone
   if let some (src, c) := s.partWait? then
     let pressed := match e with
       | .key .. => true

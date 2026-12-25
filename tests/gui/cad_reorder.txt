@@ -3,7 +3,7 @@
 resize 1440 900 pt
 wait 800
 menu View CAD Layout
-expect 120000 cadrows ~ rim
+expect 120000 cadrows ~ rim: join | built
 expect 60000 cad ~ stale=false
 wait 1500
 shot cad_reorder_before.png
@@ -12,11 +12,12 @@ mouse drag @row:plate
 wait 500
 shot cad_reorder_dragged.png
 mouse release @row:plate
-expect 60000 cadrows ~ *pin
+expect 60000 cadrows ~ *pin: cylinder, radius 4 | built / plate
 expect 60000 cad ~ stale=false
 wait 1500
 shot cad_reorder_moved.png
 key A-Down
+expect 60000 cadrows ~ plate: block 40 × 30 × 6 | built / *pin
 expect 60000 cad ~ stale=false
 wait 1000
 mouse press @row:bored

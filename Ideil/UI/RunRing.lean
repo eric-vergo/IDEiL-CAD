@@ -207,9 +207,10 @@ def ringWakeAt? (s : State) : Option Nat := do
   else none
 
 /-- When the CAD layout or a ring changes the window by itself: `ringWakeAt?`, and the end of the
-time of a double click on a row (`State.rowPress?`). -/
+time of a double click on a row (`State.rowPress?`), which waits while the button is down
+(`State.rowDrag?`). -/
 def cadWakeAt? (s : State) : Option Nat :=
-  match s.ringWakeAt?, s.rowPress? with
+  match s.ringWakeAt?, s.rowPress?.filter fun _ => s.rowDrag?.isNone with
   | some a, some (_, _, b) => some (min a b)
   | a?, b? => a?.orElse fun _ => b?.map (·.2.2)
 

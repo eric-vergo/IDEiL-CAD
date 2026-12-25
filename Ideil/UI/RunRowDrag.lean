@@ -67,6 +67,8 @@ def rowDragMouse (s : State) (m : Mouse) : Option (State × Array Cmd) := do
       let some a := decl? d.key | return (ended, #[.redraw])
       let some b := decl? to | return (ended, #[.redraw])
       return ended.writeFeature src (FeatureEdit.move a b below)
+  -- the pointer moves with no button down: the end of the drag was missed
+  | .drag, .none => return (ended.withMessage "", #[.redraw])
   | _, _ => none
 
 /-- Escape while a row is held leaves it where it is. -/

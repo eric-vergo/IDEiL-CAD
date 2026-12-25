@@ -366,7 +366,7 @@ def copyFailures (env : Environment) : IO (Array String) := do
   let out ← IO.mkRef #[]
   let check (name : String) (ok : Bool) : T Unit := do
     unless ok do out.modify (·.push s!"{name}: {(← get).st.message}; row {← selected}; form \
-      {(← get).st.form?.map fun f => (f.spec.title, f.note, f.troubles.map (·.say))}\n{← text}")
+      {(← get).st.form?.map fun f => (f.spec.title, f.note, f.troubles.map (·.say), f.status.say)}\n{← text}")
   let picked (k : Form.PickKind) (names : Array String) : Form.Value :=
     .picks (names.map (Form.named k))
   let undone (what before : String) : T Unit := do
@@ -396,7 +396,7 @@ def copyFailures (env : Environment) : IO (Array String) := do
     fill "count" (.text "1/2")
     refused "half a copy" "whole number"
     fill "count" (.text "201")
-    refused "too many copies" "at most 200"
+    refused "too many copies" "most 200"
     fill "count" (.text "8")
     fill "without" (.text "3")
     ok
@@ -521,7 +521,7 @@ def copyFailures (env : Environment) : IO (Array String) := do
       let (x, y) ← place row
       let (u, v) ← place to
       let m := PaneScroll.at_ (← get).st .press x y
-      let n := PaneScroll.at_ (← get).st .drag u v
+      let n := { PaneScroll.at_ (← get).st .drag u v with button := .left }
       send (.mouse m)
       send (.mouse n)
       if letGo then send (.mouse { n with kind := .release })

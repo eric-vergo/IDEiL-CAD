@@ -366,8 +366,9 @@ def value (s : State) (scr : Screen) (key : String) : String :=
     let t := if s.cur.kind == .text then s else s.swapped
     " / ".intercalate ((t.rowsShown t.editorRows).map fun v =>
       let marks := (if v.ticked then " ✓✓" else "") ++ (if v.row.isOpen then " (open)" else "")
+      let said := v.header.said.foldl (fun t w => s!"{t} | {w}") ""
       s!"{if v.selected then "*" else ""}{v.header.name}{marks}: {v.header.detail} | \
-        {v.header.state}").toList
+        {v.header.state}{said}").toList
   | ["cadparts"] =>  -- what the view knows of the features, and the requests that failed
     match s.allDocs.find? (·.kind.isCad) with
     | none => "none"

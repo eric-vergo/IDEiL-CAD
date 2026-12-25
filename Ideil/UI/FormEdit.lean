@@ -217,7 +217,8 @@ def edit (fs : Features) (o : Op) (target? : Option String) (vs : Form.Values) :
   let sketch? ← match pickOf "sketch" with
     | some p => resolve p.label
     | none => pure none
-  -- the features whose edges or faces a place in space is read from, and the sketches of a loft
+  -- the features whose edges or faces a place in space is read from, those that an argument names,
+  -- as the tool of a pattern, and the sketches of a loft
   let own := match target? with
     | some t => (feature? fs t).toOption
     | none => none
@@ -227,9 +228,10 @@ def edit (fs : Features) (o : Op) (target? : Option String) (vs : Form.Values) :
     | some (.picks ps) => ps.filterMap fun p =>
       ((feature? fs p.label).toOption).map ((p.label, ·))
     | _ => #[]
-  let read := reads ++ drawn
+  let named := make.args.filterMap fun a => ((feature? fs a.text).toOption).map ((a.text, ·))
+  let read := reads ++ named ++ drawn
   if let some (n, _) := read.find? fun (_, j) => own.any (j ≥ ·) then
-    throw s!"{target?.getD ""} stands above {n}, so it cannot use an edge, a face or a sketch of it"
+    throw s!"{target?.getD ""} stands above {n}, so it cannot use it"
   let whole (i? : Option Nat) : String :=
     ((i?.bind (fs.features[·]?)).map (·.decl.toString)).getD ""
   let make := { make with input := whole input?, other := whole other?, on := whole on? }

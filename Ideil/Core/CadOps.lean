@@ -575,6 +575,8 @@ def refusal? (f : Field) (v : Value) (vs : Array (String × Value) := #[]) : Opt
     | .axis, .text t => one t <|> if (Read.ofText? t).any (·.word == "faceFrame") then
         some "a flat face has no axis; pick a round face, or an edge" else none
     | _, .text t => one t
+    -- (nothing is picked)
+    | _, .names #[] => one ""
     | _, _ => some "a value is missing"
   let bound? : Option String := do
     let .only id other ids why := f.check | none
@@ -1291,7 +1293,7 @@ def make (o : Op) (vs : Array (String × Value)) : Except String Make := do
     let f ← o.fields.find? (·.id == id)
     if !f.shown vs then none
     -- (an open field that is empty has its first value)
-    let v? := ((vs.find? (·.1 == id)).map (·.2)).filter (· != .text "")
+    let v? := ((vs.find? (·.1 == id)).map (·.2)).filter fun v => v != .text "" && v != .names #[]
     return (f, ← v? <|> if f.check == .optional then f.default? else none)
   let names (id : String) : Array String := match value? id with
     | some (_, Value.names ns) => ns
