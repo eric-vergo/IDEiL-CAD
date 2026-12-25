@@ -545,7 +545,7 @@ def failures (env : Lean.Environment) : IO (Array String) := do
     LeanTests.LoftMode.rest
     check "a cut that leaves nothing is no refusal, and is said"
       (has (said (← get).st) "Nothing is left" && okOn (← get).st && (tried? (← get).st).isNone)
-    -- a split takes nothing away: two bodies, and no face or edge is marked
+    -- a split takes nothing away: two bodies, and the marks say only which of them is inside
     LeanTests.FeatureOps.press "form.cancel"
     modify fun w => { w with st := (w.st.openOperation "split").1 }
     LeanTests.FeatureOps.fill "by" (.choice "point")
@@ -553,13 +553,14 @@ def failures (env : Lean.Environment) : IO (Array String) := do
     LeanTests.FeatureOps.fill "normal" (vec "1" "0" "0")
     LeanTests.LoftMode.rest
     check "a split shows its bodies, each in its color" (isSettled (← get).st &&
-      (tried? (← get).st).any fun r => r.marks.isEmpty && !r.same &&
+      (tried? (← get).st).any fun r => r.marks.all (·.2 == .inside) && !r.same &&
         (r.scene.scene.bodies.map (·.color)).toList.eraseDups.length == 2 &&
         r.scene.scene.coming == 0 && has (RunCadPreview.statusText r) "2 bodies" &&
         !has (RunCadPreview.statusText r) "cut away")
     let seen := (tried? (← get).st).map fun r =>
       s!"{repr r.marks} {r.scene.scene.bodies.size} {r.scene.scene.coming} {r.same}"
-    check s!"with nothing marked ({seen})" ((tried? (← get).st).any (·.marks.isEmpty))
+    check s!"one of them is marked as inside ({seen})"
+      ((tried? (← get).st).any (·.marks.size == 6))
     check "and the text stays with it too" ((← LeanTests.LoftMode.text) == good)
   -- an earlier feature is changed: the picture shows the end of the part
   let soft := part ("def plate : Res Solid := .ok (block (vec 0 0 0) (vec 4 2 (1/2)))\n\n" ++

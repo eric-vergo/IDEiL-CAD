@@ -226,6 +226,11 @@ def form (check : Check) : IO Unit := do
   let s := CadLayoutUI.run1 (window #["core", "arm", "cap"]) .cadExportPrint
   check "print form: it opens with the document's folder and name"
     (s.form?.any fun f => f.values.text "folder" == "/w" && f.values.text "name" == "a") (line s)
+  let again := CadLayoutUI.run1 (write s "name" "lid") .cadExportPrint
+  let dropped := CadLayoutUI.run1 again .cadFormDrop
+  check "print form: typed values are not dropped without a question"
+    (again.overlay.isSome && (again.form?.any (·.values.text "name" == "lid")) &&
+      dropped.form?.any (·.values.text "name" == "a")) (line again)
   let all := on s "form.ok"
   check "print form: OK asks for all bodies, a file each, 3MF within 0.05 mm, and stays open"
     ((job? all).any (fun j => j.only.isEmpty && !j.joined && j.threeMf &&
