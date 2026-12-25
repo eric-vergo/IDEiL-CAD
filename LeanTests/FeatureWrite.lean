@@ -380,7 +380,7 @@ def run (check : Check) : IO Unit := do
       ("thread", #[("way", .chosen "into")], "plane", ".over .xy"),
       ("pipe", #[], "bend", "8"),
       ("loft", #[], "l", "[foot, mouth]"),
-      ("loft", #[("matching", .chosen "starting")], "matching", ".starting ([0, 0])"),
+      ("loft", #[("matching", .chosen "starting")], "matching", ".starting [0, 0]"),
       ("loft", #[("above", .chosen "lean")], "above", ".leaning 15")] do
     let got ← written id vs param
     check s!"features: {id} writes {param}" (got == want) s!"{got}"

@@ -541,7 +541,7 @@ def dressFailures (env : Environment) : IO (Array String) := do
       ".draftedOn [.face \"base.right\"] (vec 0 0 1) 10 ")
   -- a part of two bodies: the body of the edge clicked is the one that changes
   let halves := bracket.replace "#cad wall" "def halves : Res Bodies := feature do
-  return (← base).split (halfSpace (vec 0 1 0) 20)
+  (← base).split (halfSpace (vec 0 1 0) 20)
 
 #cad halves"
   within halves do
