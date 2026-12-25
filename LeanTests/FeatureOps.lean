@@ -80,6 +80,12 @@ def formRow : T String := do
 /-- What the open form says at its foot. -/
 def told : T String := return ((← get).st.form?.map (·.status.say)).getD "no form"
 
+/-- How the preview of the open form came to its word. -/
+def tale : T String := do
+  let some t := (← get).st.trial? | return "no preview"
+  return s!"{← told} / {t.stepsText} / {repr t.judge?} {repr t.judged?} / \
+    {repr (t.shown?.map (·.same))} {repr t.why?}"
+
 /-- The first `old` in the text of the document becomes `new`, as a user would type it. -/
 def swap (old new : String) : T Unit := do
   let ls := ((← text).splitOn "\n").toArray
@@ -95,12 +101,53 @@ def onText : T Unit := do
   if (← get).st.cur.kind != .text then
     modify fun w => { w with st := w.st.swapped }
 
+/-- A part with steps that do nothing beside steps that do little. -/
+def idleSteps : String := "/-!
+# Steps
+-/
+
+open LeanKernel Solid
+
+def base : Res Solid := .ok (block (vec 0 0 0) (vec 10 10 10))
+
+def missed : Res Solid := do return (← base) \\ block (vec 20 20 20) (vec 30 30 30)
+
+def inside : Res Solid := do return (← base) ∪ block (vec 2 2 0) (vec 4 4 4)
+
+def larger : Res Solid := do return (← base) ∩ block (vec 0 0 0) (vec 20 20 20)
+
+def shallow : Res Solid := do return (← base) \\ block (vec 2 2 (9999 / 1000)) (vec 4 4 11)
+
+def drilled : Res Solid := do return (← base) \\ cylinder (vec 5 5 (-1)) (vec 5 5 11) 3
+
+def crossed : Res Solid := do return (← drilled) \\ cylinder (vec 5 (-1) 5) (vec 5 11 5) 2
+
+def after : Res Solid := do return (← crossed) \\ block (vec 20 20 20) (vec 30 30 30)
+
+#cad after
+"
+
+/-- The failures of the state words of `idleSteps`. -/
+def idleFailures (env : Environment) : IO (Array String) := do
+  let out ← IO.mkRef #[]
+  within env idleSteps do
+    modify fun w => { w with st := (w.st.switchTab 0).1 }
+    command .cadLayout
+    rest
+    let states := (← rows).map fun v => (v.header.name, v.header.state)
+    for (name, want) in [("missed", "removes nothing"), ("inside", "adds nothing"),
+        ("larger", "takes nothing away"), ("shallow", "built"), ("drilled", "built"),
+        ("after", "removes nothing")] do
+      unless states.contains (name, want) do
+        out.modify (·.push s!"the row of {name} does not say {want}: {states}")
+  out.get
+
 /-- The failures of the gestures. -/
 def failures (env : Environment) : IO (Array String) := do
   let out ← IO.mkRef #[]
   let check (name : String) (ok : Bool) : T Unit := do
-    unless ok do out.modify (·.push s!"{name}: {(← get).st.message}; row {← selected}; form \
-      {(← get).st.form?.map fun f => (f.spec.title, f.note, f.values.map (·.1))}\n{← text}")
+    unless ok do out.modify (·.push s!"{name}: {← tale}; {(← get).st.message}; row {← selected}; \
+      form {(← get).st.form?.map fun f => (f.spec.title, f.note, f.values.map (·.1))}\n{← text}")
   within (draws := true) (links := true) (tries := true) env empty do
     modify fun w => { w with st := (w.st.switchTab 0).1 }
     command .cadLayout
@@ -155,7 +202,7 @@ def failures (env : Environment) : IO (Array String) := do
     ok
     check "a cut that misses the part says so before it is written"
       ((← text) == texts.back! && has (← told) "misses the part")
-    ok
+    if (← get).st.form?.isSome then ok
     check "once more: it is written, at the end" (has (← text) "#cad window" &&
       (← get).st.form?.isNone)
     check "and its row does not only say that it is built" ((← rows).any fun v =>
@@ -307,7 +354,7 @@ def failures (env : Environment) : IO (Array String) := do
   out.get
 
 run_cmd do
-  let bad ← failures (← getEnv)
+  let bad := (← failures (← getEnv)) ++ (← idleFailures (← getEnv))
   unless bad.isEmpty do throwError String.intercalate "\n" bad.toList
 
 /-- The checks of keys, menus and first values. -/

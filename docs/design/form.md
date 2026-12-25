@@ -56,7 +56,9 @@ a pick) and `Form.problem?` finds nothing wrong (`Ideil/UI/RunCadPreview.lean`):
    that does previews only (`Ideil/UI/App/CadPreview.lean`). It evaluates the text as `#cad` does,
    with every guard: the trust of the folder, `sorry`, axioms, unsafe code.
 3. Its coarse scene is shown, then the settled one, of the end of the part, also when an earlier
-   feature is changed. `Cad.Diff.of` compares them with the scene of the document: what is
+   feature is changed. Between the two the worker gives the state of a new feature that is joined,
+   cut or kept in common, whose boundary says whether it does anything (`Cad.Effect`,
+   `Cad.Trial.judge?`). The form gets its word after that. `Cad.Diff.of` compares them with the scene of the document: what is
    added is green, what is cut away is purple, also the edges of material that is gone.
 
 `Form.gen` counts the changes of the values. A trial is about one generation of the values and one of
@@ -70,7 +72,8 @@ what is picked is drawn as lines.
 * built: the state line says so. The first OK waits for the preview, for `Cad.Trial.okWaitMs` at
   most, and a second one does not. A change that is written unchecked is judged at its row;
 * idle: the values can be written, but the solid stays the same, or nothing is left of it. The state
-  line says which (`RunCadPreview.idleText?`), and an OK that waited stays without effect once, so
+  line says which (`RunCadPreview.idleText?`): that the tool misses the part only when the
+  boundaries say so, else that the preview shows no change, and an OK that waited stays without effect once, so
   that the sentence is read. The next one writes;
 * refused by the kernel, by Lean or by the writer: the reason is shown and OK is off;
 * given up, with a sentence, and OK works: the trial took longer than 10 seconds

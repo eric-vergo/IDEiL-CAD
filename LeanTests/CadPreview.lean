@@ -542,7 +542,7 @@ def failures (env : Lean.Environment) : IO (Array String) := do
     LeanTests.FeatureOps.fill "r" (.text "10")
     LeanTests.LoftMode.rest
     check "a cut that leaves nothing is no refusal, and is said"
-      (has (said (← get).st) "nothing is left" && okOn (← get).st && (tried? (← get).st).isNone)
+      (has (said (← get).st) "Nothing is left" && okOn (← get).st && (tried? (← get).st).isNone)
     -- a split takes nothing away: two bodies, and no face or edge is marked
     modify fun w => { w with st := (w.st.openOperation "split").1 }
     LeanTests.FeatureOps.fill "by" (.choice "plane")

@@ -43,11 +43,13 @@ def noSolidText : String := "the text shows no solid."
 /-- What the form says when the solid of the trial is empty. -/
 def nothingText : String := RunCadTree.nothingText
 
-/-- What the form `f` of a new feature says when the solid shown stays the same, `fs` being the
-features of the document: that the tool misses the part, or that the feature starts from an earlier
-step than the last one of the part. It is `none` for a feature that is a part of its own and for a
-change of a feature. -/
-def idleText? (fs : Cad.Features) (f : Form) : Option String := do
+/-- What the form says when the preview shows no change and no boundary tells more. -/
+def unchangedText : String := "It changes nothing that the preview can show."
+
+/-- The sign between the part and the solid of the form `f` of a new feature, which is empty for a
+feature with another change, and the place of the feature in `fs` that it starts from. It is `none`
+for a feature that is a part of its own and for a change of a feature. -/
+def signed? (fs : Cad.Features) (f : Form) : Option (String × Option Nat) := do
   if f.target?.isSome then none
   let o ← Cad.Ops.find? f.spec.op
   let vs := f.values
@@ -59,13 +61,42 @@ def idleText? (fs : Cad.Features) (f : Form) : Option String := do
         | .choice os => (os.find? (·.id == vs.text d.id)).map (·.text)
         | _ => none
   if o.shape matches .makes && !sign?.any (!·.isEmpty) then none
-  let start? := (vs.picks "input")[0]?.bind fun p => (FormEdit.feature? fs p.label).toOption
+  return (sign?.getD "",
+    (vs.picks "input")[0]?.bind fun p => (FormEdit.feature? fs p.label).toOption)
+
+/-- The new feature of the form `f` as the text of the trial declares it, when its boundary says
+whether it does anything: with a sign, in the namespace of the feature that it starts from. -/
+def judge? (fs : Cad.Features) (f : Form) : Option Lean.Name := do
+  let (sign, start?) ← signed? fs f
+  if sign.isEmpty then none
+  let start ← fs.features[← start?]?
+  let name := (f.values.text FormEdit.nameId).trimAscii.toString
+  if name.isEmpty then none
+  let inside : Lean.Name := match start.decl with
+    | .str p _ => p
+    | _ => .anonymous
+  return inside ++ name.toName
+
+/-- What the form `f` of a new feature says when it does nothing to the part, `fs` being the
+features of the document. `judged?` is what the boundaries say (`Cad.Trial.judged?`), which is sure;
+`same` is true when the preview shows no change. -/
+def idleText? (fs : Cad.Features) (f : Form) (judged? : Option Cad.Built) (same : Bool) :
+    Option String := do
+  let (sign, start?) ← signed? fs f
+  if let some (.built _ _ effect) := judged? then
+    match effect with
+    | .nothing => return nothingText
+    | .sameAs of =>
+      if (start?.bind (fs.features[·]?)).any fun i => of.contains i.decl then
+        if let some why := RunCadTree.idleText? sign then return why
+    | .untold => pure ()
+  if !same then none
   if let (some i, some last) := (start?, (RunFeatureOps.shownBy fs).back?) then
     if i != last then
       let name (i : Nat) : String := (fs.features[i]?.map (·.name)).getD ""
       return s!"The part does not get it: it starts from {name i}, and the part ends with \
         {name last}. Choose {name last} as its feature."
-  return (sign?.bind RunCadTree.idleText?).getD "It changes nothing about the part."
+  return unchangedText
 
 /-- What the form says when the GPU does not draw the scene of the preview. -/
 def noPassText (why : String) : String := s!"{why}."
@@ -109,13 +140,12 @@ private def trialEnd (s : State) (word : Form.Preview) (stop : Bool := false) :
       if stop then { t with stopped := true, sid := 0, asking := none, ready := false } else t
     s.formPreview aim.form word
 
-/-- The word for the form about the picture of the trial: that it is there, or that it shows no
-change. -/
+/-- The word for the form about the picture of the trial: that it is there, or that the feature does
+nothing. -/
 private def trialWord (s : State) : Form.Preview := Id.run do
   let (some t, some f) := (s.trial?, s.form?) | return .built
-  if !t.shown?.any (·.same) then return .built
   let some fs := s.cadFeaturesNow? f.src | return .built
-  return ((idleText? fs f).map .idle).getD .built
+  return ((idleText? fs f t.judged? (t.shown?.any (·.same))).map .idle).getD .built
 
 /-- The place of the solid shown among the solids of the document's view, and their number. -/
 private def shownPlace (p : Cad.Pane) : Nat × Nat :=
@@ -148,7 +178,9 @@ private def trialEdits (s : State) (p : Cad.Pane) (serial : Nat) : State × Arra
     | some text => (s.modifyTrial fun t =>
         { t.step "edits" s.nowMs with
           version := t.version + 1, text := Cad.trialText text, readAt := p.readAt
-          textAt := s.nowMs, limitFrom := s.nowMs, why? := none, stage := .shape }, #[.redraw])
+          textAt := s.nowMs, limitFrom := s.nowMs, why? := none, stage := .shape
+          judge? := do judge? (← s.cadFeaturesNow? p.src) (← s.form?)
+          judged? := none }, #[.redraw])
     | none => s.trialEnd (.unfinished RunCad.changeDroppedText)
   | some { result := .error why, .. } =>
     s.trialEnd (if why.startsWith RunCad.lostLead || why == RunCad.changeDroppedText then
@@ -246,14 +278,21 @@ private def trialScene (s : State) (t : Cad.Trial) (p : Cad.Pane) (decl : Lean.N
     s.trialEnd s.trialWord
   else
     let s := s.modifyTrial ({ ·.step "coarse" s.nowMs with shown? })
-    let gen := (t.aim?.map (·.form)).getD 0
-    s.formPreview gen s.trialWord
+    -- (the word waits for the state of the new feature)
+    if t.unjudged then (s, #[.redraw]) else
+    s.formPreview ((t.aim?.map (·.form)).getD 0) s.trialWord
+
+/-- The worker said `b` of the new feature: the form gets its word. -/
+private def trialJudged (s : State) (t : Cad.Trial) (b : Cad.Built) : State × Array Cmd :=
+  let s := s.modifyTrial ({ ·.step "judged" s.nowMs with judged? := some b })
+  s.formPreview ((t.aim?.map (·.form)).getD 0) s.trialWord
 
 /-- The worker of the trial failed on the request `ask`. -/
 private def trialFailed (s : State) (t : Cad.Trial) (ask : Cad.Ask) (why : String)
     (restricted : Bool) : State × Array Cmd :=
   let words := RunCad.shownWords why
   if restricted then s.trialEnd (.unfinished words) true else
+  if t.shown?.isSome && ask matches .state .. then s.trialJudged t .notChecked else
   match ask with
   | .scene .. =>
     -- a finer scene that fails leaves the coarse one
@@ -305,7 +344,8 @@ def trialMsg? (s : State) (m : AppMsg) : Option (State × Array Cmd) := do
   | .cadSceneRead _ _ _ v d sc =>
     if v != t.version || t.stage != .shape then (s, #[]) else s.trialScene t p d sc
   | .cadStated _ _ _ v _ b =>
-    if v != t.version || t.stage != .shape then (s, #[]) else s.trialState t p b
+    if v != t.version || t.stage != .shape then (s, #[]) else
+    if t.shown?.isSome then s.trialJudged t b else s.trialState t p b
   | .cadFailed _ _ _ a why r =>
     if a.version != t.version then (s, #[]) else s.trialFailed t a why r
   | _ => (s, #[])

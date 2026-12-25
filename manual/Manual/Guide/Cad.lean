@@ -328,8 +328,7 @@ most; then it writes, and the row says what is wrong.
 
 *Steps that do nothing.* If a cut misses the part, or a solid that is joined lies inside it, the
 form says so, and {menu}[OK] writes it all the same. The row then says `removes nothing` or
-`adds nothing` in the place of `built`. This word needs the exact volumes of the step and of what it
-starts from. Where one of them is approximate, the row says `built` or `approximate`.
+`adds nothing` in the place of `built`.
 
 *Steps that are refused later.* When a change makes a step impossible, the picture shows the part up
 to the last step before it, and a line below the picture names the step that is refused. The full

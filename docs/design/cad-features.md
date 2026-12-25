@@ -58,12 +58,14 @@ computes the solid, so it costs what `#cad` costs.
 "Built" is what a computation gave. It is not a proof, and no state has a word for one. A theorem
 linked to a feature has the mark that the app's own re-check gives it (`proved-and-marks.md`).
 
-With "built" comes what the volume says (`Cad.Effect`): that a feature which the definition uses has
-the same one, or that it is zero. Only volumes in closed form are compared, without rounding. A cut,
-a join or a common with the volume of its input is that input, so its row says "removes nothing",
-"adds nothing" or "takes nothing away" in the place of "built" (`RunCadTree.idle?`). For any other
-definition an equal volume says nothing, and the row does not speak of it. The volume is that of the
-boundary from which the mark was read, so the boundary is made once.
+With "built" comes what the boundary says (`Cad.Effect`): that a definition with a join, a cut or a
+common is the same solid as a feature which it uses, or that nothing is left of it. Two boundaries
+are the same when they have the same edges, each with the same curve, ends and surfaces, and the same
+whole surfaces as faces (`CadView.Cad.Feature.sameBoundary`); no distance and no rounding comes into
+it. The row then says "removes nothing", "adds nothing" or "takes nothing away" in the place of
+"built" (`RunCadTree.idle?`). A solid whose faces are parted in another way is not found to be the
+same, and the row says "built". The boundary is the one from which the mark was read, so it is made
+once.
 
 The worker keeps the states it found, each with the environment after its definition. That
 environment stays the same object when text below it changes, so those states cost nothing after

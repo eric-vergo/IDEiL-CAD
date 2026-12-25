@@ -232,15 +232,14 @@ inductive ShapeMark where
   | approximate
   deriving ToJson, BEq, Inhabited
 
-/-- What the volume of a feature says about the features that it uses. Only volumes in closed form
-are compared, so everything but `untold` is certain. -/
+/-- What the boundary of a feature says about the features that it uses. The boundaries are compared
+part by part (`sameBoundary`), so everything but `untold` is certain. -/
 inductive Effect where
-  /-- Nothing is known, or every volume is another one. -/
+  /-- Nothing is known, or it is another solid than each of them. -/
   | untold
-  /-- These features, which it uses, have the same volume. A cut, a join or a common with the volume
-  of its input is that input. -/
+  /-- It is the same solid as each of these features, which it uses. -/
   | sameAs (of : Array Name)
-  /-- Its volume is zero: nothing is left. -/
+  /-- Its boundary is empty: nothing is left. -/
   | nothing
   deriving ToJson, Inhabited
 
@@ -893,24 +892,32 @@ def list (env : Environment) (opts : Options) (trees : Array (Option InfoTree)) 
 
 /-! ### The state of a feature -/
 
-/-- The volume inside the boundary `b` in closed form; `none` when it has none, or when floating
-point came into it. It is computed when it is asked for. -/
-def volumeOf (b : Brep) : Thunk (Option Val) := .mk fun _ => do
-  if (kernelWord b).mark == .approximate then none
-  let v := (← b.measure.toOption).volume
-  if v.closed then some v else none
+/-- The edges of `b`, each with its curve, its ends and the surfaces of its faces, and the whole
+surfaces that are faces, in words and sorted. They do not depend on the numbers of the surfaces. -/
+private def boundaryWords (b : Brep) : Array String :=
+  let surfs := b.surfs.toArray.map reprStr
+  let face (i : Nat) (out : Bool) : String := s!"{surfs.getD i ""} {out}"
+  let edges := b.edges.toArray.map fun e =>
+    let uses := (e.uses.toArray.map fun u => s!"{face u.surf u.out} {u.fwd}").qsort (· < ·)
+    s!"{reprStr e.curve} {reprStr e.ends} {reprStr e.tips} {uses}"
+  (edges ++ b.whole.toArray.map fun (i, out) => face i out).qsort (· < ·)
 
-/-- What leancad gives for the solid of `r`: its mark and its volume (`volumeOf`), or its
-refusal. -/
-def markOf (clear : Bool) (r : Res Solid) :
-    Except (String × String) (ShapeMark × Thunk (Option Val)) := do
+/-- True when `a` and `b` have the same edges between the same surfaces, and the same whole surfaces
+as faces: then they bound the same solid. Two boundaries of one solid that part its faces in another
+way are not found to be the same. -/
+def sameBoundary (a b : Brep) : Bool :=
+  a.edges.length == b.edges.length && a.whole.length == b.whole.length &&
+    boundaryWords a == boundaryWords b
+
+/-- What leancad gives for the solid of `r`: its mark and its boundary, or its refusal. -/
+def markOf (clear : Bool) (r : Res Solid) : Except (String × String) (ShapeMark × Brep) := do
   let told (e : Refusal) := (e.why, e.operation.getD "")
   let s ← r.mapError told
   let b ← (boundary? s).mapError told
   let word := kernelWord b
   let mark := if word.exact && clear then .exact
     else if word.mark == .rounded then .rounded else .approximate
-  return (mark, volumeOf b)
+  return (mark, b)
 
 /-- What leancad gives for the bodies of `r`: the weakest of their marks and their names, or its
 refusal. -/
@@ -929,9 +936,16 @@ def bodiesMarkOf (clear : Bool) (r : Res Bodies) :
 true for as long as the text up to the feature stays. -/
 private initialize known : IO.Ref (Array (Environment × Name × Built)) ← IO.mkRef #[]
 
-/-- The volumes found so far (`volumeOf`), kept as `known` is. -/
-private initialize volumes : IO.Ref (Array (Environment × Name × Thunk (Option Val))) ←
-  IO.mkRef #[]
+/-- The boundaries of the last solids that were built, each with its definition. An entry holds for
+every environment with this definition, thus also for those of the features below it. -/
+private initialize boundaries : IO.Ref (Array (Expr × Name × Brep)) ← IO.mkRef #[]
+
+private unsafe def sameValueUnsafe (a b : Expr) : Bool := ptrAddrUnsafe a == ptrAddrUnsafe b
+
+/-- True when `a` and `b` are one object: the value of one definition, elaborated once. A definition
+that is elaborated again has another one, also when its text is the same. -/
+@[implemented_by sameValueUnsafe]
+private opaque sameValue (a b : Expr) : Bool
 
 /-- The most states that are kept. -/
 def maxKnown : Nat := 512
@@ -945,26 +959,33 @@ partial def stateOf (env : Environment) (opts : Options) (decl : Name) : BaseIO 
     (if a.size ≥ maxKnown then a.extract (maxKnown / 2) a.size else a).push (env, decl, b)
   return b
 where
-  /-- The volume of the solid `c` of `env`, `none` when it has none in closed form. -/
-  volumeIn (c : Name) : BaseIO (Option Val) := do
-    let look := return ((← volumes.get).find? fun (e, d, _) => d == c && sameEnv e env).map (·.2.2)
-    if let some v ← look then return v.get
-    if c != decl then discard <| stateOf env opts c
-    return (← look).bind (·.get)
-  /-- What the volume of `decl` says about the features of the file that it uses. Only a definition
-  that joins, cuts or takes what is common is compared. -/
-  effect (value : Expr) : BaseIO Effect := do
+  /-- Keeps the boundary `b` of the solid `c` with the value `value`. -/
+  keep (c : Name) (value : Expr) (b : Brep) : BaseIO Unit :=
+    boundaries.modify fun a =>
+      (if a.size ≥ maxKnown then a.extract (maxKnown / 2) a.size else a).push (value, c, b)
+  /-- The boundary of the solid `c` of `env`, when it has one. It is built when it is not kept. -/
+  boundaryIn (c : Name) : BaseIO (Option Brep) := do
+    let some value := (env.find? c).bind (·.value? (allowOpaque := true)) | return none
+    if let some (_, _, b) := (← boundaries.get).find? fun (v, d, _) =>
+        d == c && sameValue v value then return some b
+    let .ok o ← View.openedAs env opts c | return none
+    if o.record.refused?.isSome then return none
+    let .ok (.ok (_, b)) := evalWith o.env opts o.record.decl o.record.result (markOf o.clear)
+      | return none
+    keep c value b
+    return some b
+  /-- What the boundary `b` of a definition with the value `value` says about the features of the
+  file that it uses. Only a definition that joins, cuts or takes what is common is compared. -/
+  effect (b : Brep) (value : Expr) : BaseIO Effect := do
     let used := value.getUsedConstants
     unless [``Union.union, ``SDiff.sdiff, ``Inter.inter].any used.contains do return .untold
-    let some v ← volumeIn decl | return .untold
-    if v.terms.isEmpty then return .nothing
+    if b.edges.isEmpty && b.whole.isEmpty then return .nothing
     let mut same := #[]
     for c in used do
       if c == decl || !Source.ofFile env c then continue
       let some ty := (env.find? c).map (·.type) | continue
       let .ok (some .solid) ← inEnv env opts (featureKind? ty) | continue
-      let some w ← volumeIn c | continue
-      if (v - w).terms.isEmpty then same := same.push c
+      if (← boundaryIn c).any (sameBoundary b) then same := same.push c
     return if same.isEmpty then .untold else .sameAs same
   /-- The state, computed. -/
   find : BaseIO Built := do
@@ -976,29 +997,26 @@ where
     | .ok o =>
       if let some why := o.record.refused? then return .notEvaluated why
       let r := o.record
-      let none_ : Thunk (Option Val) := .pure none
       let found : Except String
-          (Except (String × String) (ShapeMark × Array String × Thunk (Option Val))) :=
+          (Except (String × String) (ShapeMark × Array String × Option Brep)) :=
         if r.bodies then evalBodies o.env opts r.decl r.result fun b =>
-          (bodiesMarkOf o.clear b).map fun (m, names) => (m, names, none_)
+          (bodiesMarkOf o.clear b).map fun (m, names) => (m, names, none)
         else if r.built then
           evalBuilt o.env opts r.decl fun b => (View.builtBytesOf b 8).mapError (·, "")
-            |>.map fun _ => (.approximate, #[], none_)
+            |>.map fun _ => (.approximate, #[], none)
         else if r.loft then
           evalLoft o.env opts r.decl r.result fun t =>
             t.mapError (fun e => (e.why, e.operation.getD ""))
-              |>.map fun _ => (.approximate, #[], none_)
+              |>.map fun _ => (.approximate, #[], none)
         else evalWith o.env opts r.decl r.result fun s =>
-          (markOf o.clear s).map fun (m, v) => (m, #[], v)
+          (markOf o.clear s).map fun (m, b) => (m, #[], some b)
       match found with
       | .error why => return .notEvaluated why
-      | .ok (.ok (mark, bodies, volume)) =>
-        volumes.modify fun a => (if a.size ≥ maxKnown then a.extract (maxKnown / 2) a.size else a)
-          |>.push (env, decl, volume)
-        let effect ← match info.value? (allowOpaque := true) with
-          | some value => if bodies.isEmpty then effect value else pure .untold
-          | none => pure .untold
-        return .built mark bodies effect
+      | .ok (.ok (mark, bodies, boundary?)) =>
+        let (some b, some value) := (boundary?, info.value? (allowOpaque := true))
+          | return .built mark bodies .untold
+        keep decl value b
+        return .built mark bodies (← effect b value)
       | .ok (.error (why, operation)) =>
         -- the first feature that this one uses and that is refused in the same words
         let used := match info.value? (allowOpaque := true) with

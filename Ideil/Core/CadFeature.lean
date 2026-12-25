@@ -193,11 +193,12 @@ structure Feature where
 /-- The operation that makes the feature; empty when the body is no call. -/
 def Feature.operation (f : Feature) : String := (f.calls[0]?.map (·.operation)).getD ""
 
-/-- True when the feature is one solid or one loft, which a CAD view shows by its name. -/
+/-- True when the feature has a shape that a CAD view shows by its name: a solid, several bodies or
+a loft. -/
 def Feature.shows (f : Feature) : Bool :=
   match f.kind with
-  | .solid | .loft => true
-  | .bodies | .sketch | .function | .group => false
+  | .solid | .bodies | .loft => true
+  | .sketch | .function | .group => false
 
 /-- What a command of the file is, for its row. -/
 inductive CommandKind where
@@ -264,15 +265,14 @@ def ShapeMark.word : ShapeMark → String
   | .rounded => "rounded"
   | .approximate => "approximate"
 
-/-- What the volume of a feature says about the features that it uses. Only volumes in closed form
-are compared, so everything but `untold` is certain. -/
+/-- What the boundary of a feature says about the features that it uses. The boundaries are compared
+part by part (`CadView.Cad.Feature.sameBoundary`), so everything but `untold` is certain. -/
 inductive Effect where
-  /-- Nothing is known, or every volume is another one. -/
+  /-- Nothing is known, or it is another solid than each of them. -/
   | untold
-  /-- These features, which it uses, have the same volume. A cut, a join or a common with the volume
-  of its input is that input. -/
+  /-- It is the same solid as each of these features, which it uses. -/
   | sameAs (of : Array Lean.Name)
-  /-- Its volume is zero: nothing is left. -/
+  /-- Its boundary is empty: nothing is left. -/
   | nothing
   deriving Repr, BEq, Inhabited
 
@@ -281,7 +281,7 @@ inductive Built where
   /-- Nothing was asked yet. -/
   | notChecked
   /-- leancad built it. `bodies` are the names of its bodies when it has several, and `effect` is
-  what its volume says. -/
+  what its boundary says. -/
   | built (mark : ShapeMark) (bodies : Array String) (effect : Effect := .untold)
   /-- leancad refuses it: its sentence, the operation that refused (empty when not known), and the
   feature that refused first, when that is an earlier one. -/

@@ -1423,7 +1423,7 @@ LEAN
       w="$(mktemp -d /tmp/ideil-app-cad-mishaps.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part" "$w/steps"; ok=1
       printf '%s\n' "$w/part" "$w/steps" > "$w/trust"
       printf 'import CadView\n' > "$w/part/Part1.lean"; cp "$w/part/Part1.lean" "$w/first.lean"
-      cat > "$w/steps/Steps.lean" <<'LEAN'
+      cat > "$w/Steps.lean" <<'LEAN'
 import CadView
 
 open LeanKernel Solid
@@ -1438,14 +1438,13 @@ def foot : Res Solid := do return (← bore) ∪ block (vec 0 0 (-2)) (vec 5 5 0
 
 #cad foot
 LEAN
-      cp "$w/steps/Steps.lean" "$w/steps.lean"
       GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_mishaps "$w/part" \
         "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/part" || ok=0
       cmp "$w/first.lean" "$w/part/Part1.lean" || { echo "cad-mishaps: FAIL (New Part changed a file that was there)"; ok=0; fail=1; }
       [ -f "$w/part/Part2.lean" ] || { echo "cad-mishaps: FAIL (no Part2.lean)"; ok=0; fail=1; }
       GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_mishaps_step "$w/steps" \
-        "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/steps/Steps.lean" || ok=0
-      cmp "$w/steps.lean" "$w/steps/Steps.lean" || { echo "cad-mishaps: FAIL (the undone file is another one)"; ok=0; fail=1; }
+        "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/Steps.lean" || ok=0
+      cmp "$w/Steps.lean" "$w/steps/Steps.lean" || { echo "cad-mishaps: FAIL (the undone file is another one)"; ok=0; fail=1; }
       [ $ok = 1 ] && rm -rf "$w" ;;
     cad-suppress)  # features switched off and on, the engine on: later features go on with what is left
       w="$(mktemp -d /tmp/ideil-app-cad-suppress.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"; ok=1
@@ -1470,10 +1469,9 @@ def notched : Res Bodies := do
 
 #cad quarters
 LEAN
-      cp "$w/Switch.lean" "$w/first.lean"
       GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_suppress "$w/part" \
         "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/Switch.lean" || ok=0
-      cmp "$w/first.lean" "$w/Switch.lean" || { echo "cad-suppress: FAIL (the undone file is another one)"; ok=0; fail=1; }
+      cmp "$w/Switch.lean" "$w/part/Switch.lean" || { echo "cad-suppress: FAIL (the undone file is another one)"; ok=0; fail=1; }
       [ $ok = 1 ] && rm -rf "$w" ;;
     cad-beside)  # a file beside its CAD view and beside its sketch, with the engine on: its results come without a click
       w="$(mktemp -d /tmp/ideil-app-cad-beside.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part" "$w/sketch" "$w/bodies"

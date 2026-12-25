@@ -17,20 +17,22 @@ expect 60000 targets ~ form.ok
 mouse click @form.field:hi.2
 key C-a
 type 0
+expect 120000 cadtrial ~ Refused
 mouse click @form.ok
-expect 90000 cadtrial ~ Refused
+wait 1000
 expect targets ~ form.ok
+expect cadtrial ~ Refused
 expect cadrows !~ block1
-wait 500
 shot cad_mishaps_refused.png
 # a word that is no number, told in plain words
 mouse click @form.field:hi.2
 key C-a
 type tall
-mouse click @form.ok
 expect 90000 cadtrial ~ is no number that Lean can read
+mouse click @form.ok
+wait 1000
+expect targets ~ form.ok
 expect cadrows !~ block1
-wait 300
 shot cad_mishaps_word.png
 mouse click @form.field:hi.2
 key C-a
