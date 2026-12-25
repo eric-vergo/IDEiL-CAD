@@ -40,6 +40,8 @@ tag := "api-Ideil.Core.CadOps-types"
 
 {apiDecl Ideil.Core.Cad.OpGroup}
 
+{apiDecl Ideil.Core.Cad.ArgPart}
+
 {apiDecl Ideil.Core.Cad.OpArg}
 
 {apiDecl Ideil.Core.Cad.OpShape}
@@ -71,6 +73,10 @@ tag := "api-Ideil.Core.CadOps-defs"
 
 {apiDecl Ideil.Core.Cad.asArgument}
 
+{apiDecl Ideil.Core.Cad.wordsOf}
+
+{apiDecl Ideil.Core.Cad.listTerm}
+
 {apiDecl Ideil.Core.Cad.Value.term}
 
 {apiDecl Ideil.Core.Cad.Ops.placing}
@@ -90,3 +96,13 @@ tag := "api-Ideil.Core.CadOps-defs"
 {apiDecl Ideil.Core.Cad.Op.refusals}
 
 {apiDecl Ideil.Core.Cad.Op.make}
+
+{apiDecl Ideil.Core.Cad.Op.firstPiece}
+
+{apiDecl Ideil.Core.Cad.Op.bare}
+
+{apiDecl Ideil.Core.Cad.Op.textsOf?}
+
+{apiDecl Ideil.Core.Cad.Op.valueOf?}
+
+{apiDecl Ideil.Core.Cad.Op.read}
