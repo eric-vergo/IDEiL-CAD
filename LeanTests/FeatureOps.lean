@@ -236,7 +236,7 @@ def sketchFailures (env : Environment) : IO (Array String) := do
   let out ← IO.mkRef #[]
   let check (name : String) (ok : Bool) : T Unit := do
     unless ok do out.modify (·.push s!"{name}: {(← get).st.message}; row {← selected}; form \
-      {(← get).st.form?.map fun f => (f.spec.title, f.note, f.troubles.map (·.say))}\n{← text}")
+      {(← get).st.form?.map fun f => (f.spec.title, f.note, reprStr f.values)}\n{← text}")
   let change (row : String) (vs : Array (String × Form.Value)) : T Unit := do
     press s!"row:{row}" 2
     for (id, v) in vs do fill id v
@@ -271,8 +271,8 @@ def sketchFailures (env : Environment) : IO (Array String) := do
       "(← base) \\ (← round.extrude (-8 / 2) (8 / 2))" ||
       has (← text) "(← base) \\ (← round.extrude (-(8) / 2) (8 / 2))")
     press "row:extrude1" 2
-    check "and its form has the one distance again" ((← field "d") == "8" &&
-      (← field "extent") == "even")
+    check "and its form has the one distance again"
+      ((← field "d") == "8" && (← field "extent") == "even")
     press "form.cancel"
     onText
     command .undo
@@ -308,8 +308,8 @@ def sketchFailures (env : Environment) : IO (Array String) := do
     check "the sides are swapped in the text" (has (← text)
       "edge.revolveCutter .y (plane := .xz) (swap := true)")
     press "row:top" 2
-    check "and read back" ((← field "plane") == "up" && (← form).values.get? "swap" matches
-      some (.flag true))
+    check "and read back" ((← field "plane") == "up" && (← form).values.get? "swap"
+      matches some (.flag true))
     press "form.cancel"
     command (.cadOperation "split")
     fill "name" (.text "bottom")
