@@ -162,7 +162,7 @@ def main (args : List String) : IO Unit := do
     trial path s!"width {i}" (.ok enum) false (measured (toString i) (toString (4 * i + 2)))
   trial path "changed" (.ok (block o (vec 2 3 5))) true (measured "30" "62")
   for mark in [Exactness.exact, .rounded, .approximate] do
-    trial path "recipe mark" (.ok (.note ⟨mark, ["a", "b"], []⟩ solid)) false fun
+    trial path "recipe mark" (.ok (.note ⟨mark, ["a", "b"], [], false, ["c"]⟩ solid)) false fun
       | .measured m w _ =>
         m.volume.form == "24" && w.mark == mark && w.exact == (mark == .exact)
       | _ => false
