@@ -193,17 +193,22 @@ def failures (env : Environment) : IO (Array String) := do
     ask (.delete "block1" false)
     rest
     check "deleted again, the text is the one before" ((← text) == before)
-  -- every operation of the table whose function is there writes text that Lean accepts
-  let known := Ops.table.filter fun op => op.decl.isEmpty || env.contains op.decl.toName
+  -- every operation of the table whose function is there writes text that Lean accepts; those on
+  -- a sketch are in `tests/fixtures/cad/FeatureWrite.lean`, where there is one
+  let known := Ops.table.filter fun op => (op.decl.isEmpty || env.contains op.decl.toName) &&
+    !op.fields.any (·.kind matches .sketch)
   if known.size < 9 then out.modify (·.push "the operations on solids are not there")
   for op in known do
     inView env part do
-      let picks := #[("input", Value.names #["base"]), ("other", .names #["drilled"])]
+      let picks := (filled op).filter fun (id, _) =>
+        op.fields.any fun f => f.id == id && f.check != .optional
       ask (.insert (← make op.id picks) "" "" .none)
       rest
       let t ← text
-      check s!"{op.id}: the defaults of the form are written" (t != part &&
-        (← errors env t) == 0)
+      let bad ← errors env t
+      let several := has (← get).st.message "base is one solid, and this works on several"
+      check s!"{op.id}: the defaults of the form are written, or the feature is of the wrong kind"
+        (if several then t == part else t != part && bad == 0)
   -- random changes, then the undo steps back to the start
   for seed in [1, 2, 3] do
     inView env part do
