@@ -49,12 +49,10 @@ def disc (g : Cad.Pane.Geom) (p : Float × Float) (size : Nat) (color : Color) (
 /-- The height of a line of the fill of a region, in window points. -/
 def fillStep : Nat := 2
 
-/-- The regions of the profile of `d`, filled, in the view's square: the places in an odd number of
-its outlines, line by line. -/
-def fill (g : Cad.Pane.Geom) (c : Cad.Camera) (d : Cad.SketchData) (color : Color) (alpha : Nat) :
+/-- The places in an odd number of the polygons `ps`, filled, in the view's square, line by line. -/
+def fillOf (g : Cad.Pane.Geom) (ps : Array (Array (Float × Float))) (color : Color) (alpha : Nat) :
     Array ChromeOp := Id.run do
-  if d.outlines.isEmpty then return #[]
-  let ps := d.outlines.map fun l => (d.polygon l).map (Cad.screenOf c g)
+  if ps.isEmpty then return #[]
   if ps.any (·.any fun (x, y) => !(x.isFinite && y.isFinite)) then return #[]
   let (left, right) := (g.sx, g.sx + g.side)
   let hundredths (x : Float) : Int := Cad.roundInt (x * 100)
@@ -67,6 +65,12 @@ def fill (g : Cad.Pane.Geom) (c : Cad.Camera) (d : Cad.SketchData) (color : Colo
         out := out.push (.rule (hundredths a) (hundredths y) (hundredths (b - a)).toNat
           (fillStep * 100) color alpha)
   return out
+
+/-- The regions of the profile of `d`, filled, in the view's square: the places in an odd number of
+its outlines. -/
+def fill (g : Cad.Pane.Geom) (c : Cad.Camera) (d : Cad.SketchData) (color : Color) (alpha : Nat) :
+    Array ChromeOp :=
+  fillOf g (d.outlines.map fun l => (d.polygon l).map (Cad.screenOf d.frame c g)) color alpha
 
 /-- A curve of construction, cut into dashes. -/
 def dashed (c : Array (Float × Float)) : Array (Array (Float × Float)) := Id.run do
@@ -110,6 +114,25 @@ def numberAt? (d : Cad.SketchData) (c : Cad.SketchConstraint) : Option (Float ×
   let (x, y) := ps.foldl (fun (x, y) p => (x + p.1, y + p.2)) ((0, 0) : Float × Float)
   return (x / n, y / n)
 
+/-- The axes of the sketch's plane through its origin, with the names that they have in the source:
+`x` and `y`. -/
+def frameOps (s : State) (g : Cad.Pane.Geom) (c : Cad.Camera) (d : Cad.SketchData) :
+    Array ChromeOp := Id.run do
+  let reach := c.half * 4
+  let at_ := Cad.screenOf d.frame c g
+  let mut out := #[]
+  for (a, b) in #[((-reach, 0), (reach, 0)), ((0, -reach), (0, reach))] do
+    out := out ++ lines g #[at_ a, at_ b] s.theme.editor.fg 1 50
+  -- a short arrow of each direction near the origin
+  let tip := c.half * 0.16
+  for (b, name) in #[((tip, 0.0), "x"), ((0.0, tip), "y")] do
+    let q := at_ b
+    out := out ++ lines g #[at_ (0, 0), q] s.theme.editor.fg 2 130
+    if q.1 > g.sx && q.2 > g.sy + 8 && q.1 + 16 < g.sx + g.side && q.2 + 12 < g.sy + g.side then
+      out := out.push (.text (Cad.roundInt (q.1 + 4)).toNat (Cad.roundInt (q.2 - 8)).toNat name 12
+        s.theme.editor.fg 600 170)
+  return out
+
 /-- What the layer draws over the picture of the active tab's CAD view, in window points. -/
 def ops (s : State) (l : Layout) : Array ChromeOp := Id.run do
   let p := s.cur.cad
@@ -118,6 +141,7 @@ def ops (s : State) (l : Layout) : Array ChromeOp := Id.run do
   let some g := RunCad.geom? l p | return #[]
   let some r := RunCad.picturePt? l p | return #[]
   let c := p.camera
+  let screenOf := Cad.screenOf d.frame c g
   -- a drag keeps the sketch current; another edit makes it old
   let alpha := if p.outOfDate && p.sketch.drag?.isNone then 90 else 255
   let fg := s.theme.editor.fg
@@ -125,7 +149,7 @@ def ops (s : State) (l : Layout) : Array ChromeOp := Id.run do
     if p.sketch.picked.contains i then some Cad.Mark.selected.color else
     if p.sketch.pointed.contains i then some Cad.Mark.pointed.color else none
   let curves := (Array.range d.entities.size).map fun i =>
-    (d.curve i (c.half * 4)).map (Cad.screenOf c g)
+    (d.curve i (c.half * 4)).map screenOf
   let mut bands := #[]
   let mut strokes := #[]
   let mut discs := #[]
@@ -147,40 +171,53 @@ def ops (s : State) (l : Layout) : Array ChromeOp := Id.run do
   for k in d.constraints do
     let some t := k.number? source | continue
     let some at_ := numberAt? d k | continue
-    let (x, y) := Cad.screenOf c g at_
+    let (x, y) := screenOf at_
     if x > g.sx && y > g.sy && x + 60 < g.sx + g.side && y + 18 < g.sy + g.side then
       texts := texts.push (.text (Cad.roundInt (x + 6)).toNat (Cad.roundInt (y + 2)).toNat
         (Screen.safeText t) 12 k.state.color 600 alpha)
   -- what a tool is drawing
   let mut draft := #[]
-  let placed := p.sketch.draft ++ p.sketch.pointer?.toArray
+  -- (a chain goes on from its last end)
+  let start := if p.sketch.draft.isEmpty && p.sketch.tool.chains then p.sketch.chain?.toArray
+    else p.sketch.draft
+  let placed := start ++ p.sketch.pointer?.toArray
   if p.sketch.tool != .select then
     if p.sketch.tool == .draw .circle || p.sketch.tool == .draw .arc then
       if let (some a, some b) := (placed[0]?, placed[1]?) then
         let rad := ((b.1 - a.1) ^ 2 + (b.2 - a.2) ^ 2).sqrt
         let round := (Array.range 65).map fun k =>
           let t := 6.283185307179586 * k.toFloat / 64
-          Cad.screenOf c g (a.1 + rad * t.cos, a.2 + rad * t.sin)
+          screenOf (a.1 + rad * t.cos, a.2 + rad * t.sin)
         draft := draft ++ lines g round fg 1 160
-    else
+    else if p.sketch.tool == .rectangle then
+      if let (some a, some b) := (placed[0]?, placed[1]?) then
+        draft := draft ++ lines g (#[a, (b.1, a.2), b, (a.1, b.2), a].map screenOf) fg 1 200
+    else if p.sketch.tool == .arc3 then
+      let arc? := do Cad.arcCurve (← placed[0]?) (← placed[1]?) (← placed[2]?)
+      draft := draft ++ lines g ((arc?.getD placed).map screenOf) fg 1 200
+    else if p.sketch.tool != .take then
       if p.sketch.tool != .draw .point then
-        draft := draft ++ lines g (placed.map (Cad.screenOf c g)) fg 1 200
-    for q in p.sketch.draft do draft := draft ++ disc g (Cad.screenOf c g q) 8 fg 255
+        draft := draft ++ lines g (placed.map screenOf) fg 1 200
+    for q in start do draft := draft ++ disc g (screenOf q) 8 fg 255
   -- the list of the constraints
   let mut list := #[]
-  if let some (x, y, w, n) := Cad.rowsAt (r.x, r.y, r.w, r.h) d.constraints.size then
-    for (k, t, state) in d.rows do
-      if k ≥ n then break
-      let y := y + k * Cad.rowHeight
-      let more := d.constraints.size - n
-      let t := if k + 1 == n && more > 0 then s!"… and {more + 1} more" else t
+  if let some (x, y, w, n) := Cad.rowsAt (r.x, r.y, r.w, r.h) d.listed.size then
+    for ((k, t, state), row) in d.rows.zipIdx do
+      if row ≥ n then break
+      let y := y + row * Cad.rowHeight
+      let more := d.listed.size - n
+      let t := if row + 1 == n && more > 0 then s!"… and {more + 1} more" else t
       let t := if t.length ≤ 34 then t else (t.take 33).copy ++ "…"
       let lit := (d.constraints[k]!).entities
       if !lit.isEmpty && (lit == p.sketch.pointed || lit == p.sketch.picked) then
         list := list.push (.rect x y w Cad.rowHeight Cad.Mark.pointed.color 3 60)
       list := (list.push (.rect (x + 4) (y + 6) 7 7 state.color 3 alpha)).push
         (.text (x + 16) (y + 2) (Screen.safeText t) 12 fg 400 alpha)
-  let filled := fill g c d Cad.SketchState.fixed.color (min alpha 40)
+  -- the part behind the sketch is seen through a veil
+  let veil := if p.shownScene?.isNone then #[] else
+    let whole (x : Float) : Nat := (Cad.roundInt x).toNat
+    #[.rect (whole g.sx) (whole g.sy) (whole g.side) (whole g.side) s.theme.editor.bg 0 150]
+  let filled := veil ++ frameOps s g c d ++ fill g c d Cad.SketchState.fixed.color (min alpha 40)
   return filled ++ bands ++ strokes ++ discs ++ texts ++ draft ++ list ++
     SketchBar.ops s r d p.sketch
 
@@ -191,6 +228,31 @@ def masks (s : State) (l : Layout) : Array MaskSpec :=
   match p.sketch.data?, RunCad.picturePt? l p with
   | some d, some r => SketchBar.masks s r d p.sketch
   | _, _ => #[]
+
+/-- The named targets of the sketch in the active tab: `sketch.<key>` for a button of the row of
+tools, `sketch.origin` for the origin of the plane, `sketch.at:<name>` for each point with a name,
+and `sketch.on:<name>` for a place in the middle of each other entity with one, two points across.
+-/
+def targets (s : State) (l : Layout) : Array (String × PxRect) := Id.run do
+  let p := s.cur.cad
+  if !s.cur.kind.isCad || !p.picksSketch then return #[]
+  let some d := p.sketch.data? | return #[]
+  let some r := RunCad.picturePt? l p | return #[]
+  let some g := RunCad.geom? l p | return #[]
+  let mut out := (SketchBar.places r (SketchBar.buttons d p.sketch)).map fun (x, y, b) =>
+    (s!"sketch.{b.command.key}", (⟨x, y, SketchBar.size, SketchBar.size⟩ : PxRect))
+  let named := (Array.range d.entities.size).filterMap fun i => do
+    let e := d.entities[i]!
+    guard !e.name.isEmpty
+    if e.kind == .point then return (s!"sketch.at:{e.name}", ← d.at? i)
+    let c := d.curve i (p.camera.half * 4)
+    let (a, b) := (← c[(c.size - 1) / 2]?, ← c[c.size / 2]?)
+    return (s!"sketch.on:{e.name}", ((a.1 + b.1) / 2, (a.2 + b.2) / 2))
+  for (n, q) in #[("sketch.origin", ((0.0, 0.0) : Float × Float))] ++ named do
+    let (x, y) := Cad.screenOf d.frame p.camera g q
+    if x > g.sx + 1 && y > g.sy + 1 && x < g.sx + g.side && y < g.sy + g.side then
+      out := out.push (n, ⟨(Cad.roundInt x).toNat - 1, (Cad.roundInt y).toNat - 1, 2, 2⟩)
+  return out
 
 end PxSketch
 

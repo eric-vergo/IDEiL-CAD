@@ -186,6 +186,12 @@ instance : FromJson Effect := ⟨fun j => do
   if let .str _ := j then return ← wordOf? [.untold, .nothing] j
   return .sameAs (← (← j.getObjVal? "sameAs").getObjValAs? _ "of")⟩
 
+instance : ToJson Drawn := ⟨fun
+  | .fixed => "fixed"
+  | .free => "free"
+  | .conflict => "conflict"⟩
+instance : FromJson Drawn := ⟨wordOf? [.fixed, .free, .conflict]⟩
+
 instance : ToJson Built := ⟨fun
   | .notChecked => "notChecked"
   | .built mark bodies effect =>
@@ -196,7 +202,9 @@ instance : ToJson Built := ⟨fun
   | .broken => "broken"
   | .notEvaluated why =>
     withData "notEvaluated" [("why", toJson why)]
-  | .outOfDate => "outOfDate"⟩
+  | .outOfDate => "outOfDate"
+  | .sketched state freedom why =>
+    withData "sketched" [("state", toJson state), ("freedom", toJson freedom), ("why", toJson why)]⟩
 instance : FromJson Built := ⟨fun j => do
   if let .str _ := j then return ← wordOf? [.notChecked, .broken, .outOfDate] j
   if let some d := (j.getObjVal? "built").toOption then
@@ -207,6 +215,9 @@ instance : FromJson Built := ⟨fun j => do
       (← d.getObjValAs? _ "origin?")
   if let some d := (j.getObjVal? "notEvaluated").toOption then
     return .notEvaluated (← d.getObjValAs? _ "why")
+  if let some d := (j.getObjVal? "sketched").toOption then
+    return .sketched (← d.getObjValAs? _ "state") (← d.getObjValAs? _ "freedom")
+      (← d.getObjValAs? _ "why")
   throw "no state of a feature"⟩
 
 instance : ToJson MakeArg := ⟨fun ⟨param, text, named, dflt⟩ =>

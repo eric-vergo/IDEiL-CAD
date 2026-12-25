@@ -94,6 +94,8 @@ structure RawEntity where
   construction : Bool
   /-- The offsets of the statement that marks it. -/
   marked? : Option (Nat × Nat)
+  /-- True for an entity taken from a part. -/
+  taken : Bool
   deriving FromJson
 
 /-- A constraint in the JSON text of `SketchView.View.data`, field for field. -/
@@ -144,6 +146,16 @@ structure RawSketch where
   insert? : Option (Nat × Nat × Nat)
   /-- The outlines. -/
   outlines : Array (Array (Nat × Bool))
+  /-- The open chains. -/
+  opens : Array (Array (Nat × Bool))
+  /-- Why there is no profile. -/
+  crossed : String
+  /-- The choices that keep the drawing. -/
+  keep : Array (String × Array Nat)
+  /-- The frame of the plane. -/
+  frame? : Option (Array UInt64)
+  /-- The offsets of the plane. -/
+  plane? : Option (Nat × Nat)
   deriving FromJson
 
 /-- The state of a word of the entry point. -/
@@ -168,7 +180,8 @@ def sketchOf (version : Nat) (decl : Name) (lf json : String) : Except String Ca
   let raw : RawSketch ← fromJson? (← Json.parse json)
   let spans := raw.entities.flatMap (fun e => e.range?.toArray ++ e.marked?.toArray) ++
     raw.constraints.flatMap (fun c => c.range?.toArray ++ c.dimension?.toArray) ++
-    raw.places.flatMap fun p => p.range?.toArray ++ p.x?.toArray ++ p.y?.toArray
+    raw.places.flatMap (fun p => p.range?.toArray ++ p.x?.toArray ++ p.y?.toArray) ++
+    raw.plane?.toArray
   let pos := positions lf (spans.flatMap fun (a, b) => #[a, b])
   let range := fun (r? : Option (Nat × Nat)) => do
     let (a, b) ← r?
@@ -177,7 +190,8 @@ def sketchOf (version : Nat) (decl : Name) (lf json : String) : Except String Ca
   let entities ← raw.entities.mapM fun e => return {
     kind := ← kindOf e.kind, name := e.name, var := e.var, points := e.points, ccw := e.ccw
     state := ← stateOf e.state, range? := range e.range?,
-    construction := e.construction, marked? := range e.marked? }
+    construction := e.construction, marked? := range e.marked?
+    taken := e.taken }
   let constraints ← raw.constraints.mapM fun c => return {
     text := c.text, entities := c.entities, state := ← stateOf c.state, repeats := c.repeats
     range? := range c.range?, dimension? := range c.dimension? }
@@ -185,13 +199,35 @@ def sketchOf (version : Nat) (decl : Name) (lf json : String) : Except String Ca
     { point := p.point, range? := range p.range?, x? := range p.x?, y? := range p.y? }
   return { version, decl, entities, constraints, places, values := raw.values
            freedom := raw.freedom, refusal := raw.refusal
-           exact := raw.exact, insert? := raw.insert?, outlines := raw.outlines }
+           exact := raw.exact, insert? := raw.insert?, outlines := raw.outlines
+           opens := raw.opens, crossed := raw.crossed, keep := raw.keep
+           frame := raw.frame?.getD #[]
+           plane? := range raw.plane? }
 
-/-- The answer to `Req.cadSketch version decl`. -/
+/-- The type of `SketchView.View.defined`: `Environment → Options → Array (Option Elab.InfoTree) →
+Name → BaseIO (Except String String)`. -/
+def definedType : Expr :=
+  let optionT (a : Expr) : Expr := mkApp (.const ``Option [.zero]) a
+  arrowT (tc ``Environment) <| arrowT (tc ``Options) <|
+    arrowT (arrayT (optionT (tc ``Elab.InfoTree))) <| arrowT (tc ``Name) <|
+      baseIOT (exceptT (tc ``String))
+
+/-- The answer to `Req.cadSketch version decl`, for the sketch of a `#sketch` command or for a
+definition of the document that is a sketch. -/
 def sketchAt (eng : Engine) (doc : Doc) (version : Nat) (decl : Name) : IO Resp := do
-  match ← envAt eng doc version with
+  match ← elabAt eng doc version with
   | .error e => return .error e
-  | .ok (env, text) =>
+  | .ok (r, text) =>
+    let env := r.finalEnv
+    if !((recorded env).toOption.getD #[]).any (·.1 == decl) then
+      match evalEntry (Environment → Options → Array (Option Elab.InfoTree) → Name →
+          BaseIO (Except String String)) env `SketchView.View.defined definedType with
+      | .error e => return .error e
+      | .ok f =>
+        let json ← f env {} (r.commands.map (·.tree?)) decl
+        return match json.bind (sketchOf version decl text.crlfToLf) with
+          | .ok d => .cadSketch d
+          | .error e => .error e
     let r := do
       let f ← evalEntry (Environment → Options → Name → Except String String) env
         `SketchView.View.data dataType

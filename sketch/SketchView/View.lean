@@ -3,6 +3,8 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import SketchView.Command
+import SketchView.Keep
+import Lean.Util.CollectAxioms
 
 /-!
 # What the CAD worker evaluates of a sketch
@@ -16,6 +18,9 @@ offsets in it count the bytes of the text that Lean reads, the file with its lin
 
 * `SketchView.View.sketches`: the records of the file's `#sketch` commands.
 * `SketchView.View.data`: one sketch with its states, its numbers and the ranges of its statements.
+* `SketchView.View.defined`: the same for a definition of the file that is a sketch, without a
+  command.
+* `SketchView.View.state`: what is known of the sketch of a definition, for its row in a list.
 * `SketchView.View.drag`: the numbers of a sketch at the start of a drag, and the function that
   gives them after each move, so that the sketch is evaluated once for all the moves.
 
@@ -47,6 +52,8 @@ structure EntityData where
   construction : Bool
   /-- The statement that marks it. -/
   marked? : Option (Nat × Nat)
+  /-- True for an entity that is taken from the part that the sketch lies on. -/
+  taken : Bool
 deriving ToJson, FromJson, Inhabited, Repr
 
 /-- A constraint of a sketch as a view shows it. -/
@@ -96,10 +103,22 @@ structure Data where
   /-- The line before which a new entity is written, the line before which a new constraint is, and
   the column of their indentation, from zero. -/
   insert? : Option (Nat × Nat × Nat)
-  /-- The outlines of the sketch, when its edges are closed outlines and nothing else: for each one
-  its edges in order, as the place among the entities and whether the outline goes along the entity
-  from its start to its stop. A place in an odd number of outlines is in a region of the profile. -/
+  /-- The closed outlines of the sketch: for each one its edges in order, as the place among the
+  entities and whether the outline goes along the entity from its start to its stop. A place in an
+  odd number of outlines is in a region of the profile. -/
   outlines : Array (Array (Nat × Bool))
+  /-- The chains of edges that do not close, in the same form. -/
+  opens : Array (Array (Nat × Bool))
+  /-- Why the edges make no profile, when they do not and the sketch has a solution; else empty. -/
+  crossed : String
+  /-- The choices that keep the sketch as it is drawn, when the constraints leave several positions
+  (`SketchView.keep`): the word of each and its points, by their places. -/
+  keep : Array (String × Array Nat)
+  /-- The frame of the plane: the origin, the two directions and the normal, three binary64 words
+  each; none when the plane is not found. -/
+  frame? : Option (Array UInt64)
+  /-- The plane where it is written. -/
+  plane? : Option (Nat × Nat)
 deriving ToJson, FromJson, Inhabited, Repr
 
 /-- The word of a state. -/
@@ -115,14 +134,29 @@ def pointsOf : Entity → Array Nat
   | .circle _ c => #[c]
   | .arc _ c a b _ => #[c, a, b]
 
-/-- The outlines of the sketch `s` as a feature takes them (`Sketch.drawn`), none when it takes
-none. -/
-def outlinesOf (s : Sketch) : Array (Array (Nat × Bool)) :=
+/-- The chains of the edges of the sketch `s` as a feature takes them (`Sketch.drawn`): the closed
+ones, the open ones, and why there are none when the sketch has a solution. -/
+def chainsOf (s : Sketch) :
+    Array (Array (Nat × Bool)) × Array (Array (Nat × Bool)) × String :=
   match s.drawn with
-  | .ok (sol, _) => match sol.outlines with
-    | .ok l => (l.map fun o => (o.entities.zip o.forwards).toArray).toArray
-    | .error _ => #[]
-  | .error _ => #[]
+  | .ok (sol, _) =>
+    if sol.edges.isEmpty then (#[], #[], "") else
+    match sol.chains with
+    | .ok l =>
+      let (closed, open_) := l.partition (·.closed)
+      let told := fun (l : List Chain) =>
+        (l.map fun o => (o.entities.zip o.forwards).toArray).toArray
+      (told closed, told open_, "")
+    | .error r => (#[], #[], r.message)
+  | .error _ => (#[], #[], "")
+
+/-- The frame of the plane of `s` as binary64 words, or why there is none. -/
+def frameOf (s : Sketch) : Except String (Array UInt64) := do
+  let site ← s.plane.found.mapError (·.why)
+  let f := site.frame
+  let xs ← [f.o, f.i, f.j, f.k].toArray.flatMapM fun p =>
+    #[p.x, p.y, p.z].mapM Numeric.scalar
+  return xs.map Float.toBits
 
 /-- The data of the sketch `s` written by the block `block?`. -/
 def dataOf (s : Sketch) (block? : Option Block) : Except String Data := do
@@ -131,7 +165,8 @@ def dataOf (s : Sketch) (block? : Option Block) : Except String Data := do
   let span := fun (r : Span) => (r.start, r.stop)
   let statement := fun (xs : Matched → Array (Option Statement)) (i : Nat) =>
     at?.bind fun m => (xs m).getD i none
-  let drawing ← Numeric.drawing s
+  -- (a sketch that lost an edge of its part is drawn all the same)
+  let drawing ← Numeric.drawing { s with missing := [] }
   let broken := unmet st drawing
   let pulled := broken.flatMap fun k => ((s.constraints[k]?).map (·.names)).getD []
   let entities := s.entities.toArray.mapIdx fun i e =>
@@ -141,7 +176,8 @@ def dataOf (s : Sketch) (block? : Option Block) : Except String Data := do
       points := pointsOf e, ccw := match e with | .arc _ _ _ _ ccw => ccw | _ => true,
       state := stateWord (if pulled.contains i then .conflict else st.entities.getD i .free)
       range? := at?.map (span ·.range), construction := mark?.isSome,
-      marked? := (mark?.bind (statement (·.construction))).map (span ·.range) }
+      marked? := ((mark?.bind (statement (·.construction))).filter (!·.taken)).map (span ·.range)
+      taken := (at?.map (·.taken)).getD false }
   let constraints := s.constraints.toArray.mapIdx fun k c =>
     let at? := statement (·.constraints) k
     { text := c.describe s, entities := c.names.toArray,
@@ -154,10 +190,24 @@ def dataOf (s : Sketch) (block? : Option Block) : Except String Data := do
       x? := (at?.bind (·.numbers[0]?)).map span, y? := (at?.bind (·.numbers[1]?)).map span }
   let refusal := if !broken.isEmpty then unmetText s broken else
     (st.refusal?.map (·.message)).getD ""
+  let (outlines, opens, crossed) := chainsOf s
+  let offsets := (Numeric.layout s).offsets
+  let place (i : Nat) : Option (Float × Float) := do
+    let k ← offsets[i]?
+    return (← drawing.values[k]?, ← drawing.values[k + 1]?)
+  let reach := drawing.values.foldl (fun m x => max m x.abs) 0
+  let several := drawing.usable && st.refusal?.any (·.kind == .ambiguous)
+  let kept := if several then keep s place (1e-4 * reach) else []
+  let frame := frameOf s
+  let refusal := match frame with
+    | .error why => s!"the plane of the sketch is not found: {why}"
+    | .ok _ => refusal
   return { entities, constraints, places, values := drawing.values.map Float.toBits,
            freedom := st.freedom, refusal, exact := drawing.exact,
            insert? := if at?.isSome then block?.bind (·.insert?) else none,
-           outlines := outlinesOf s }
+           outlines, opens, crossed, keep := (kept.map choiceWords).toArray
+           frame? := frame.toOption
+           plane? := (block?.bind (·.plane?)).map span }
 
 /-- The record of the definition `decl`, or why it is not evaluated. -/
 def recordOf (env : Environment) (decl : Name) : Except String Record :=
@@ -166,6 +216,27 @@ def recordOf (env : Environment) (decl : Name) : Except String Record :=
     | some why => .error why
     | none => .ok r
   | none => .error s!"{decl} is not a sketch of a #sketch command of this file"
+
+/-- Why the definition `decl` of the file that `env` elaborates is not evaluated as a sketch, by the
+rules of `#sketch`; `none` when it is. -/
+def refusedDef? (env : Environment) (decl : Name) : Option String := Id.run do
+  let some (.defnInfo info) := env.find? decl | return some s!"{decl} is not a definition"
+  if (env.getModuleIdxFor? decl).isSome then return some s!"{decl} is not of this file"
+  unless info.type == .const ``Sketch [] do return some s!"{decl} is not declared as a sketch"
+  if info.value.hasSyntheticSorry then return some s!"{decl} has an error"
+  let _ : MonadEnv (StateM Environment) := { getEnv := get, modifyEnv := modify }
+  let found : Array Name := ((Lean.collectAxioms (m := StateM Environment) decl).run env).1
+  let other := found.filter fun a =>
+    !(#[``propext, ``Classical.choice, ``Quot.sound].contains a)
+  if other.isEmpty then return none
+  return some s!"{decl} rests on {", ".intercalate (other.map toString).toList}, so it is not \
+    evaluated"
+
+/-- The sketch `decl` of `env`: the term of a `#sketch` command, or a definition of the file. -/
+def sketchOf (env : Environment) (opts : Options) (decl : Name) : Except String Sketch := do
+  if (records env).any (·.decl == decl) then let _ ← recordOf env decl
+  else if let some why := refusedDef? env decl then throw why
+  evalSketch env opts decl
 
 /-- The records of the `#sketch` commands of the file that `env` elaborates, in order: for each, the
 definition that holds its term and the offsets of the term's first byte and one past its last. -/
@@ -179,6 +250,50 @@ def data (env : Environment) (opts : Options) (decl : Name) : Except String Stri
   let s ← evalSketch env opts decl
   return (toJson (← dataOf s r.block?)).compress
 
+/-- The syntax of the command of the tree `t`, with the text that it was read from. -/
+private partial def commandOf? (map? : Option FileMap) : Elab.InfoTree → Option (Syntax × FileMap)
+  | .context (.commandCtx c) t => commandOf? (some c.fileMap) t
+  | .context _ t => commandOf? map? t
+  | .node (.ofCommandInfo c) _ => map?.map (c.stx, ·)
+  | .node _ ts => ts.toList.findSome? (commandOf? map?)
+  | .hole _ => none
+
+/-- The sketch that the definition `decl` of the file is, as the JSON text of a `Data`, or why there
+is none. `trees` are the information trees of the commands of the file. -/
+def defined (env : Environment) (opts : Options) (trees : Array (Option Elab.InfoTree))
+    (decl : Name) : BaseIO (Except String String) := do
+  return do
+    let s ← sketchOf env opts decl
+    let block? := do
+      let r := (← declRangeExt.find? env decl).range
+      trees.findSome? fun t? => do
+        let (stx, map) ← commandOf? none (← t?)
+        let at_ := map.ofPosition r.pos
+        let whole ← stx.getRange?
+        guard (whole.start ≤ at_ && at_ < whole.stop)
+        let body ← firstIn (fun x =>
+          if x.isOfKind ``Parser.Command.declValSimple then some x[1] else none) stx
+        readBlock map body
+    return (toJson (← dataOf s block?)).compress
+
+/-- What is known of the sketch of the definition `decl`, as the JSON text of an object: `state`
+(`fixed`, `free` or `conflict`), `freedom`, and `why` when it is in conflict. -/
+def state (env : Environment) (opts : Options) (decl : Name) : BaseIO (Except String String) := do
+  return do
+    let s ← sketchOf env opts decl
+    let j := judge s
+    let (word, why) := match s.plane.found with
+      | .error r => ("conflict", s!"its plane is not found: {r.why}")
+      | .ok _ =>
+        if j.status.constraints.contains .conflict || !j.unmet.isEmpty then
+          ("conflict", (summary j).1)
+        else match j.status.refusal? with
+          | none => ("fixed", "")
+          | some { kind := .underDetermined, .. } => ("free", "")
+          | some r => ("conflict", r.message)
+    return (Json.mkObj [("state", word), ("freedom", toJson j.status.freedom),
+      ("why", why)]).compress
+
 /-- The numbers of the sketch of the definition `decl` when a drag starts, and the function of a
 move: from the numbers of the last move, the place of the pulled point among the entities and where
 it is pulled to, the numbers after the move and a sentence, empty when the point follows as far as
@@ -186,8 +301,7 @@ the constraints allow. Every number is approximate. -/
 def drag (env : Environment) (opts : Options) (decl : Name) :
     Except String (Array Float × (Array Float → Nat → Float → Float →
       Except String (Array Float × String))) := do
-  let _ ← recordOf env decl
-  let s ← evalSketch env opts decl
+  let s ← sketchOf env opts decl
   let start ← Numeric.drawing s
   unless start.usable do
     throw "the constraints of this sketch do not hold together, so no point of it can be dragged"

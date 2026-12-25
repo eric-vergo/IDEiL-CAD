@@ -154,7 +154,7 @@ def Bench.opener (b : Bench) (trusted : Bool := true) : App.CadOpener :=
       let call (req : Req) (ms : Nat) : IO (Except String Resp) := do
         let (_, t) ← w.given.get
         match req with
-        | .cadScene v d dir n =>
+        | .cadScene v _ _ n .. =>
           me.scenes.modify (·.push (v, n))
           if (radiusOf t).isSome then
             while (← b.hang.get) && !(← ended.get) do IO.sleep 2
@@ -162,7 +162,7 @@ def Bench.opener (b : Bench) (trusted : Bool := true) : App.CadOpener :=
           if radiusOf t == some "66" then return .ok (.error "the kernel refused the part") else
           match bytesOf (solidIn t) (4 / n.toFloat) with
           | .error e => return .ok (.error e)
-          | .ok bytes => w.scene?.set (some bytes); h.call (.cadScene v d dir n) ms
+          | .ok bytes => w.scene?.set (some bytes); h.call req ms
         | .cadState v d =>
           return .ok (.cadState v d (if radiusOf t == some "66" then
             .refused "the cylinder is larger than the plate" "cut" none
@@ -554,6 +554,9 @@ def failures (env : Lean.Environment) : IO (Array String) := do
         (r.scene.scene.bodies.map (·.color)).toList.eraseDups.length == 2 &&
         r.scene.scene.coming == 0 && has (RunCadPreview.statusText r) "2 bodies" &&
         !has (RunCadPreview.statusText r) "cut away")
+    let seen := (tried? (← get).st).map fun r =>
+      s!"{repr r.marks} {r.scene.scene.bodies.size} {r.scene.scene.coming} {r.same}"
+    check s!"with nothing marked ({seen})" ((tried? (← get).st).any (·.marks.isEmpty))
     check "and the text stays with it too" ((← LeanTests.LoftMode.text) == good)
   -- an earlier feature is changed: the picture shows the end of the part
   let soft := part ("def plate : Res Solid := .ok (block (vec 0 0 0) (vec 4 2 (1/2)))\n\n" ++

@@ -47,6 +47,9 @@ inductive Adds where
   | place
   /-- That an entity is construction. -/
   | construction
+  /-- An edge of a part with all that comes with it (`Statement.parts`), by the function of
+  `Sketch.Build` that takes it. -/
+  | reference (head : String)
   /-- A choice, or nothing. -/
   | nothing
   /-- A number of parts that the statement alone does not tell. -/
@@ -65,6 +68,8 @@ structure Statement where
   name? : Option String := none
   /-- The numbers in it that are written out: the dimension of a constraint, the two of a place. -/
   numbers : Array Span := #[]
+  /-- True for a part of what a statement takes from the solid that the sketch lies on. -/
+  taken : Bool := false
 deriving Inhabited, Repr, BEq
 
 /-- The `sketch do` block of a sketch. -/
@@ -75,6 +80,8 @@ structure Block where
   the column of their indentation, counted from zero; `none` when the statements do not each stand
   on lines of their own. -/
   insert? : Option (Nat × Nat × Nat) := none
+  /-- The plane of the sketch where the block writes one. -/
+  plane? : Option Span := none
 deriving Inhabited, Repr, BEq
 
 /-- The functions of `Sketch.Build` that add an entity. -/
@@ -91,6 +98,27 @@ def constraintHeads : List (String × Option Nat) :=
 /-- The functions of `Sketch.Build` that add a choice. -/
 def choiceHeads : List String :=
   ["left", "right", "ahead", "behind", "east", "west", "north", "south"]
+
+/-- What `edgeOf` and `circleOf` add, in order: the entities, each with the function that adds one
+of its kind and the field of the value that it is, the constraints by their functions, and one mark
+of construction. -/
+def references : List (String × List (String × String) × List String) :=
+  [("edgeOf", [("point", "start"), ("point", "stop"), ("segment", "line")], ["fix", "fix"]),
+   ("circleOf", [("point", "centre"), ("circle", "round")], ["fix", "radius"])]
+
+/-- `s` itself, or for an edge of a part the statements that would add the same: each has the range
+of `s`, and a variable of `s` becomes the field of it that the entity is. -/
+def Statement.parts (s : Statement) : Array Statement :=
+  match s.adds with
+  | .reference head =>
+    let (_, entities, constraints) := (references.find? (·.1 == head)).getD ("", [], [])
+    let part : Statement := { adds := .construction, range := s.range, taken := true }
+    (entities.map fun (h, field) => { part with
+      adds := .entity h, var := if s.var.isEmpty then "" else s!"{s.var}.{field}"
+      name? := s.name?.map fun n =>
+        if field == "line" || field == "round" then n else s!"{n}.{field}" }).toArray ++
+      (constraints.map fun h => { part with adds := .constraint h }).toArray ++ #[part]
+  | _ => #[s]
 
 /-- The range of a syntax. -/
 def spanOf? (stx : Syntax) : Option Span :=
@@ -128,6 +156,7 @@ def readTerm (stx : Syntax) : Adds × Option String × Array Span :=
     let xs := (args.extract 1 3).map written
     (.place, none, if args.size == 3 && xs.all (·.size == 1) then xs.flatten else #[])
   else if head == "construction" then (.construction, none, #[])
+  else if references.any (·.1 == head) then (.reference head, args[0]?.bind (·.isStrLit?), #[])
   else if choiceHeads.contains head then (.nothing, none, #[])
   else (.unknown, none, #[])
 
@@ -149,9 +178,11 @@ def readStatement (elem : Syntax) : Option Statement := do
     return { adds := .nothing, range }
   else return { adds := .unknown, range }
 
-/-- The block of `stx` when it is `sketch do …` itself, in parentheses or not. -/
+/-- The block of `stx` when it is `sketch do …` itself, with a plane or without, in parentheses or
+behind `open … in` or not. -/
 partial def readBlock (map : FileMap) (stx : Syntax) : Option Block := do
   if stx.isOfKind ``Parser.Term.paren then return ← readBlock map stx[1]
+  if stx.isOfKind ``Parser.Term.open then return ← readBlock map stx[3]
   let (head, args) := headOf stx
   guard (head == "sketch" && args.size == 1)
   let block := args[0]!
@@ -169,10 +200,13 @@ partial def readBlock (map : FileMap) (stx : Syntax) : Option Block := do
     (lines.foldl (init := (true, doLine)) fun (ok, last) (a, b) => (ok && last < a, b)).1 &&
     items.all fun i => i[1].isNone
   let entity := (statements.zip lines).foldl (init := doLine) fun at_ (s, _, b) =>
-    if s.adds matches .entity _ then b else at_
+    if s.adds matches .entity _ | .reference _ then b else at_
   -- a line of `FileMap` counts from one, so the line after it has its number counted from zero
   let insert? := if apart then some (entity, (lines.back?.getD (0, 0)).2, columns[0]!) else none
-  return { statements, insert? }
+  let plane? := stx[1].getArgs.findSome? fun a => do
+    guard (a.isOfKind ``Parser.Term.namedArgument && lastOf a[1].getId == "plane")
+    spanOf? a[3]
+  return { statements, insert?, plane? }
 
 /-- The first part of `stx` that `pick` takes, from the outside in. -/
 partial def firstIn {α : Type} (pick : Syntax → Option α) (stx : Syntax) : Option α :=
@@ -245,10 +279,11 @@ def pair (n : Nat) (before after : Array Statement) (whole : Bool) :
 /-- The statements of a block paired with the parts of the sketch that it evaluates to, or `none`
 when they do not agree. -/
 def Block.match? (b : Block) (s : Sketch) : Option Matched := do
-  let first := b.statements.findIdx? (·.adds == .unknown)
-  let last := b.statements.size - (b.statements.reverse.findIdx? (·.adds == .unknown)).getD 0
-  let before := b.statements.extract 0 (first.getD b.statements.size)
-  let after := if first.isSome then b.statements.extract last b.statements.size else #[]
+  let all := b.statements.flatMap (·.parts)
+  let first := all.findIdx? (·.adds == .unknown)
+  let last := all.size - (all.reverse.findIdx? (·.adds == .unknown)).getD 0
+  let before := all.extract 0 (first.getD all.size)
+  let after := if first.isSome then all.extract last all.size else #[]
   let parts := fun (n : Nat) (p : Adds → Bool) =>
     pair n (before.filter (p ·.adds)) (after.filter (p ·.adds)) first.isNone
   let entities ← parts s.entities.length (· matches .entity _)

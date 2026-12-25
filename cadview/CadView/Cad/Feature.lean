@@ -261,7 +261,7 @@ inductive Built where
 def bodiesName : Name := `LeanKernel.Bodies
 
 /-- The type of a sketch, whose package this one does not import. -/
-def sketchName : Name := `Sketch.Sketch
+def sketchName : Name := `Sketch
 
 /-- What a value of the type `ty` is, `none` when it holds nothing that a view shows. -/
 def kindOf? (ty : Expr) : MetaM (Option Kind) := do
@@ -503,6 +503,8 @@ partial def peel (stx : Syntax) : ReadM Syntax := do
     | #[item] => peel item[0]
     | _ => return stx
   | ``Parser.Term.doReturn => if stx[1].getNumArgs == 1 then peel stx[1][0] else return stx
+  -- `open Sketch.Build in …`
+  | ``Parser.Term.open => peel stx[3]
   | ``Parser.Term.app | `«term_<|_» | `«term_$__» | `«term_|>_» =>
     let some w ← written? stx | return stx
     let args := placed w.args
@@ -721,10 +723,11 @@ structure Draft where
   item : Item
 
 /-- True when the type written in `sig` names something that a view shows. -/
-partial def namesShape (sig : Syntax) : Bool :=
+partial def namesShape (sig : Syntax)
+    (types : List String := ["Solid", "Bodies", "Loft", "Built"]) : Bool :=
   match sig with
-  | .ident _ _ n _ => ["Solid", "Bodies", "Loft", "Built"].contains n.getString!
-  | .node _ _ as => as.any namesShape
+  | .ident _ _ n _ => types.contains n.getString!
+  | .node _ _ as => as.any (namesShape · types)
   | _ => false
 
 /-- The value written in the declaration `d` (`def …`), and its place. -/
@@ -755,7 +758,8 @@ def draft? (map : FileMap) (command : Nat) (whole : Syntax) (tree : InfoTree) (c
   let info? := decl?.bind env.find?
   let kind? ← match info? with
     | some info => try featureKind? info.type catch _ => pure none
-    | none => pure (if namesShape d[2] then some .solid else none)
+    | none => pure (if namesShape d[2] then some .solid
+        else if namesShape d[2] ["Sketch"] then some .sketch else none)
   let some kind := kind? | return none
   let some r := rangeOf? whole | return none
   let doc ← match decl? with
@@ -963,6 +967,10 @@ def bodiesMarkOf (clear : Bool) (r : Res Bodies) :
   let part ← r.mapError fun e => (e.why, e.operation.getD "")
   let mut mark := ShapeMark.exact
   for x in part.list do
+    if let some b := x.shown then
+      discard <| (b.mesh (1 / 16)).mapError fun e => (e.why, e.operation.getD "")
+      mark := .approximate
+      continue
     match (← markOf clear (.ok x.solid)).1 with
     | .exact => pure ()
     | .rounded => if mark == .exact then mark := .rounded
@@ -1039,8 +1047,10 @@ where
         if r.bodies then evalBodies o.env opts r.decl r.result fun b =>
           (bodiesMarkOf o.clear b).map fun (m, names) => (m, names, none)
         else if r.built then
-          evalBuilt o.env opts r.decl fun b => (View.builtBytesOf b 8).mapError (·, "")
-            |>.map fun _ => (.approximate, #[], none)
+          evalBuilt o.env opts r.decl r.result fun b => do
+            if let some why := b.no then throw (why.why, why.operation.getD "")
+            discard <| (View.builtBytesOf b 8).mapError (·, "")
+            return (.approximate, #[], none)
         else if r.loft then
           evalLoft o.env opts r.decl r.result fun t =>
             t.mapError (fun e => (e.why, e.operation.getD ""))

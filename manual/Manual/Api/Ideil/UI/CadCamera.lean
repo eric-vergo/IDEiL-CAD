@@ -84,3 +84,5 @@ tag := "api-Ideil.UI.CadCamera-defs"
 {apiDecl Ideil.UI.Cad.Camera.corners}
 
 {apiDecl Ideil.UI.Cad.Camera.fit}
+
+{apiDecl Ideil.UI.Cad.Camera.shows}

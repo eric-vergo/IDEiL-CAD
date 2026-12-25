@@ -101,7 +101,10 @@ def editForm (fs : Features) (f : Feature) : Except String (Form.Spec × Form.Va
   let r ← FormEdit.read fs f
   let spec := Form.ofOp r.op previews
   return ({ spec with title := s!"{spec.title} {f.name}" },
-    r.values.map fun (id, v) => (id, (spec.fields.find? (·.id == id)).elim (Form.ofOpValue v)
+    -- (the plane of a sketch comes with the things picked that its term names)
+    if r.op.id == "sketch" then
+      ((r.values.findSome? fun | ("plane", .text t) => Form.ofSketchPlane? t | _ => none).getD #[])
+    else r.values.map fun (id, v) => (id, (spec.fields.find? (·.id == id)).elim (Form.ofOpValue v)
       fun d => Form.initOf d.kind v))
 
 end RunFeatureOps
@@ -176,12 +179,59 @@ private def oneForm (s : State) (c : Command) (go : State → State × Array Cmd
         buttons := #[("Keep", .cancel), ("Drop the Values", .run .cadFormDrop)] }
     ({ s with formNext? := some c }.openDialog d, #[])
 
+/-- The lines of the text of `src` before its first command, and the number of the last one of them
+that begins with an import. -/
+private def importLines (s : State) (src : System.FilePath) (fs : Features) :
+    Array String × Option Nat :=
+  match s.allDocs.find? (fun d => d.kind == .text && d.doc.path == src) with
+  | none => (#[], none)
+  | some d =>
+    let stop := match fs.commands.find? (·.kind != .header) with
+      | some c => c.span.start.line
+      | none => d.buf.lines.size
+    let ls := d.buf.lines.extract 0 stop
+    let isImport (l : String) : Bool :=
+      ["import ", "public import ", "meta import ", "public meta import "].any fun w =>
+        l.startsWith w
+    (ls, (Array.range ls.size).foldl (init := none) fun m i =>
+      if isImport ls[i]! then some i else m)
+
+/-- True when the document `src` imports the sketcher. -/
+private def knowsSketches (s : State) (src : System.FilePath) (fs : Features) : Bool :=
+  let (ls, last?) := s.importLines src fs
+  last?.any fun n => (ls.extract 0 (n + 1)).any fun l => (Core.codeWords l).contains "SketchView"
+
+/-- `s` with the import of the sketcher after the imports of the document `src`. The form of a
+sketch opens when the new text is read. -/
+private def importSketches (s : State) (src : System.FilePath) (fs : Features) :
+    State × Array Cmd :=
+  match s.importLines src fs with
+  | (_, none) => s.say "This file imports nothing: a sketch needs the line import SketchView"
+  | (ls, some n) =>
+    let at_ : Pos := ⟨n, ls[n]!.length⟩
+    let g : Cad.Gesture := #[{ start := at_, stop := at_, newText := "\nimport SketchView" }]
+    let (s, c) := s.writeSource src g
+    let (s, c') := { s with partWait? := some (src, .cadOperation "sketch") }.say
+      "The part takes sketches now (import SketchView); its text is being read"
+    (s, c ++ c')
+
+/-- `s` with the view of `src` as the form of a new sketch needs it: an open sketch is left, and a
+view without a solid shows the base planes from a corner. -/
+private def planesInView (s : State) (src : System.FilePath) : State :=
+  let s := if (s.cadPane? src).any (·.picksSketch) then (s.sketchFinish src).1 else s
+  s.modifyCad src fun p =>
+    if p.sceneOf?.isSome || p.shownScene?.isSome then p else
+    { p with camera := { p.camera.standard .iso with target := ⟨0, 0, 0⟩, half := 40 }
+             fitted := false }
+
 /-- Opens the form of a new feature by the operation of the table called `id`. -/
 def openOperation (s : State) (id : String) : State × Array Cmd :=
   match Cad.Ops.find? id with
   | none => s.say s!"There is no operation {id}"
   | some o => s.withFeatures (.cadOperation id) fun s src fs =>
     s.oneForm (.cadOperation id) fun s =>
+    if id == "sketch" && !s.knowsSketches src fs then s.importSketches src fs else
+    let s := if id == "sketch" then s.planesInView src else s
     let (spec, values, taken) := newForm fs o (s.featureAimed? fs)
     s.openForm spec src none values taken
 
@@ -194,14 +244,40 @@ private def openCode (s : State) (f : Feature) (why : String) : State × Array C
     | none => t
   (if other then t.swapped else t).say why
 
-/-- Opens the form of the feature that the command is about, or its code when it has no form. The
-form of that feature that is open already gets the keys. -/
+/-- Opens the sketch `f` of `src` to draw in it: the picture shows it square, and has the keys. -/
+private def openSketch (s : State) (src : System.FilePath) (f : Feature) : State × Array Cmd :=
+  let s := s.cadShowPart src (some f.decl)
+  let s := if s.cadLayout.on && !s.cur.kind.isCad && s.otherCur?.any (·.kind == .cad src) then
+    s.swapped else s
+  (s.withMessage s!"{f.name}: draw in the picture; Finish Sketch goes back to the part", #[.redraw])
+
+/-- Opens the form with the plane of the sketch shown, or of the sketch that the command is about.
+-/
+def sketchPlane (s : State) : State × Array Cmd :=
+  s.withFeatures .cadSketchPlane fun s src fs =>
+    let shown? := do
+      let p ← s.cadPane? src
+      if !p.picksSketch then none
+      fs.features.find? fun (x : Feature) => some x.decl == p.pick
+    let f? : Option Feature := shown?.orElse fun _ => (s.featureAimed? fs).bind (fs.features[·]?)
+    match f?.filter (·.kind == .sketch) with
+    | none => s.say "Open a sketch of the part first: its plane is the one to change"
+    | some f =>
+      s.oneForm .cadSketchPlane fun s =>
+      match editForm fs f with
+      | .ok (spec, values) =>
+        s.openForm spec src (some f.decl.toString) values (FormEdit.taken fs)
+      | .error why => s.openCode f s!"{f.name} {why}, so its code is open"
+
+/-- Opens the form of the feature that the command is about, or its code when it has no form. A
+sketch opens to draw in it. The form of that feature that is open already gets the keys. -/
 def editFeature (s : State) : State × Array Cmd :=
   s.onFeature .cadFeatureEdit fun s src fs f =>
     let target := f.decl.toString
     if s.form?.any fun x => x.src == src && x.target? == some target then
       (s.modifyForm ({ · with focused := true }), #[.redraw]) else
     s.oneForm .cadFeatureEdit fun s =>
+    if f.kind == .sketch && !f.broken then s.openSketch src f else
     match editForm fs f with
     | .ok (spec, values) => s.openForm spec src (some target) values (FormEdit.taken fs)
     | .error why => s.openCode f s!"{f.name} {why}, so its code is open"
@@ -213,6 +289,7 @@ def dropForm (s : State) : State × Array Cmd :=
   match next? with
   | some (.cadOperation id) => s.openOperation id
   | some .cadFeatureEdit => s.editFeature
+  | some .cadSketchPlane => s.sketchPlane
   | _ => (s.closeForm, #[.redraw])
 
 /-! ### Changes without a form -/
@@ -310,7 +387,7 @@ def featureRowMouse (run : Command → State → State × Array Cmd) (s : State)
   let f ← fs.features.find? (·.name == row.key)
   match s.formWants? src with
   | some what =>
-    if !(what matches .feature | .body) then none
+    if !(what matches .feature | .body) && !(what == .sketch && f.kind == .sketch) then none
     if clicks > 1 then return (s, #[])
     return ((s.formPicked src (Form.named what f.name)).modifyForm ({ · with focused := true }),
       #[.redraw])
@@ -345,7 +422,11 @@ private def partShown (s : State) : State := Id.run do
   let whole := ((s.cadPane? src).bind (·.parts.upTo?)).isNone
   if (shownBy fs).any fun j => (restsOn fs j).contains i then
     return if whole then s else s.cadShowPart src none
-  return if (noShape? f).isSome then s else s.cadShowPart src (some f.decl)
+  if (noShape? f).isSome then return s
+  let s := s.cadShowPart src (some f.decl)
+  -- a new sketch is drawn in at once
+  if f.kind != .sketch then return s
+  return (s.sketchTool src .run).1
 
 /-- The features that hold the solid shown in the view `p`, and the place of the one that gives it:
 that of the `#cad` command of the solid, else the last one that a command shows. -/
@@ -478,6 +559,7 @@ def handle (c : Command) (s : State) : Option (State × Array Cmd) :=
   match c with
   | .cadOperation id => some (s.openOperation id)
   | .cadFeatureEdit => some s.editFeature
+  | .cadSketchPlane => some s.sketchPlane
   | .cadFeatureRename => some s.renameFeature
   | .cadFeatureSuppress => some s.suppressFeature
   | .cadFeatureDelete => some (s.deleteFeature false)

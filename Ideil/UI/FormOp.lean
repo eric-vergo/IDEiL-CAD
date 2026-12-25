@@ -4,6 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.Core.CadOps
 import Ideil.UI.Form.Basic
+import Ideil.UI.SketchPlane
 
 /-!
 # The form of an operation of the table
@@ -32,6 +33,27 @@ def selectorText (ps : Array Picked) : String :=
     " ".intercalate (word :: (p.names.map fun ns => (ns[0]?.getD "").quote).toList)
   s!"[{", ".intercalate (ps.map one).toList}]"
 
+/-- The plane picked, as the sketch language writes it: `.xz`, or `.face slab (.face "slab.top")`;
+or why the source cannot tell it. -/
+def sketchPlane (p : Picked) : Except String String := do
+  if p.decl.isEmpty then return s!".{p.label.toLower}"
+  let names := p.names[0]?.getD #[]
+  if names.isEmpty then throw "This face has no name, so the source cannot tell it"
+  if p.place.2 > 1 then
+    throw s!"The part has {p.place.2} faces called {names[0]!}, so the source cannot tell this one"
+  return Cad.PlaneText.ofFace p.decl names
+
+/-- The plane that the source writes as the values of the form of a sketch, or `none` when it is
+written in another way. -/
+def ofSketchPlane? (text : String) : Option (Array (String × Value)) := do
+  let t := Cad.PlaneText.ofText text
+  let plane ← match t.basePlane? with
+    | some b => some { named .plane b.title with decl := "" }
+    | none => do
+      let (part, names) ← t.onFace?
+      some { kind := .plane, names := #[names], label := names[0]?.getD "", decl := part }
+  return #[("plane", .picks #[plane]), ("offset", .text t.offset), ("turn", .choice s!"{t.turn}")]
+
 /-- The value `v` as a value of the table. -/
 def opValue : Value → Core.Cad.Value
   | .text t => .text t.trimAscii.toString
@@ -42,8 +64,8 @@ def opValue : Value → Core.Cad.Value
     match (ps[0]?).map Picked.kind with
     | none | some .feature | some .body => .names (ps.map (·.label))
     | some .edges | some .faces => .text (selectorText ps)
-    | some .plane => .text (if ps.all (·.ref?.isNone) then (ps[0]?.map (·.label)).getD ""
-        else selectorText ps)
+    | some .plane => .text (if ps.all (·.decl.isEmpty) then
+        ((ps[0]?.map fun p => s!".{p.label.toLower}")).getD "" else selectorText ps)
     | some .sketch | some .axis => .text ((ps[0]?.map (·.label)).getD "")
 
 /-- The values `vs` as values of the table. -/

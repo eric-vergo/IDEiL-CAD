@@ -63,7 +63,7 @@ private def operations (g : Core.Cad.OpGroup) : Array Command :=
 /-- The commands of the group, in their order. The tools of a sketch come after them while the
 picture shows a sketch (`sketchTools`). -/
 def commands : Group → Array Command
-  | .sketch => #[.cadSketchMode]
+  | .sketch => operations .sketch ++ #[.cadSketchMode]
   | .solids => operations .solids
   | .features => #[.cadLoftKind]
   | .bodies => operations .combine
@@ -74,8 +74,8 @@ end Group
 
 /-- The tools of a sketch that the ribbon has while the picture shows one. -/
 def sketchTools : Array Command :=
-  #[.cadSketchTool .select, .cadSketchTool (.draw .segment), .cadSketchTool (.draw .circle),
-    .cadSketchTool (.draw .arc), .cadSketchDimension]
+  #[.cadSketchFinish, .cadSketchTool .select, .cadSketchTool .run, .cadSketchTool .rectangle,
+    .cadSketchTool (.draw .circle), .cadSketchTool .arc3, .cadSketchDimension, .cadSketchMark]
 
 /-- What the overflow menu always has: the views and the tools of the picture that have no place in
 the band. -/
@@ -107,8 +107,8 @@ def needs? (s : State) (c : Command) : Option String :=
   | .cadFitSelection => picture fun p =>
     if p.sel.shown.isEmpty then some "a selected part in the picture" else none
   | .cadSketchMode => picture fun p =>
-    if p.solids.any (·.sketch) then none
-    else some "a sketch in the file: a definition of type Sketch, shown with #sketch"
+    if p.solids.any (·.sketch) || p.parts.list?.any (·.features.any (·.kind == .sketch)) then none
+    else some "a sketch in the part (Sketch makes one)"
   | .cadLoftKind => picture fun p =>
     if p.loft.any (!·.choices.isEmpty) then none else some "a loft in the picture"
   | .cadExportStep => picture fun p =>

@@ -250,7 +250,7 @@ how to begin a part. The first solids stand as buttons between the two lines
 (`Ideil.UI.PxBegin`). Empty in every other case. -/
 def beginLines (p : Cad.Pane) : Array String :=
   if p.restricted.isSome || p.srcGone || p.dueAt.isSome || p.listed != some p.version ||
-      !p.solids.isEmpty then #[] else
+      !p.solids.isEmpty || p.picksSketch then #[] else
   #["This part has no solid yet. Begin with one of these:",
     "The ribbon has them too, and Lean Text shows the file."]
 
@@ -562,7 +562,7 @@ def refreshCadGroup (s : State) : State := Id.run do
         { p with version := p.version + 1, text := tabText sd, readAt := sd.doc.readAt,
                  -- (trust is asked again for a text from another place)
                  restricted := if p.readAt == sd.doc.readAt then p.restricted else none,
-                 srcGen := some gen, dueAt := none, dueGen := none, failed := #[] }
+                 srcGen := some gen, dueAt := none, dueGen := none, failed := #[] }.ofAbove
       else { p with dueAt := some due, dueGen := some gen }
     s := { s with docs := s.docs.set! i { d with cad := p } }
   return s
@@ -599,7 +599,7 @@ the picture, unless the user has moved the camera. -/
 def cadSceneMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl : Lean.Name)
     (msg : Cad.SceneMsg) : State × Array Cmd :=
   s.cadAnswer src sid n fun p =>
-    if version != p.version || p.pick != some decl then p else
+    if version != p.version || p.sceneOf? != some decl then p else
     let sc := msg.scene.hiding p.hidden
     let id := p.scenes + 1
     -- a finer scene of the same text has the same parts at the same places, once all bodies are
@@ -615,7 +615,14 @@ def cadSceneMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl 
       load, links, sel := p.sel.follow sc links finer }
     -- a part of the CAD layout that a change made too large, while the camera is not the user's
     let outgrown := p.inLayout && !p.manualFrame && sc.coming == 0 && !p.camera.shows sc.box
-    let p := if !p.fitted || outgrown then
+    let p := if p.picksSketch then
+        -- (a sketch without a size is seen with the part behind it)
+        let first := p.sketch.behind?.isNone && !p.manualFrame
+        let p := { p with sketch := { p.sketch with behind? := some p.sketch.above } }
+        match p.sketch.data? with
+        | some d => if first then { p with camera := p.cameraAt d, fitted := true } else p
+        | none => p
+      else if !p.fitted || outgrown then
         { p with camera := p.camera.fit sc.box, fitted := true, manualFrame := false } else p
     p.refreshOverlay
 
@@ -655,7 +662,9 @@ def cadSketchedMsg (s : State) (src : System.FilePath) (sid n : Nat) (d : Cad.Sk
     State × Array Cmd :=
   s.cadAnswer src sid n fun p =>
     if d.version != p.version || p.pick != some d.decl || !p.picksSketch then p else
-    { p with sketch := { p.sketch with data? := some d } }
+    -- (a sketch whose plane is another one is seen square again)
+    let moved := p.sketch.data?.any fun o => o.decl == d.decl && o.frame != d.frame
+    { p with sketch := { p.sketch with data? := some d }, fitted := p.fitted && !moved }
 
 /-- The numbers after a move of the dragged sketch point (`AppMsg.cadDragged`): taken when they are
 of the sketch shown, newer than the last ones, and as many as it has. -/

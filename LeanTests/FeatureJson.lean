@@ -52,7 +52,7 @@ def states : List Built :=
   [.notChecked, .built .exact #[] (.sameAs #[`a]), .built .exact #[] .nothing,
     .built .exact #[], .built .rounded #["a", "b"], .built .approximate #[],
     .refused "why" "op" (some `A.b), .refused "why" "" none, .broken, .notEvaluated "why",
-    .outOfDate]
+    .outOfDate, .sketched .fixed 0 "", .sketched .free 3 "", .sketched .conflict 0 "why"]
 
 /-- Every change of a feature. -/
 def edits : List FeatureEdit :=
@@ -99,6 +99,7 @@ deriving instance ToJson, FromJson for CommandKind
 deriving instance ToJson, FromJson for Ideil.Core.Cad.Command
 deriving instance ToJson, FromJson for Features
 deriving instance ToJson, FromJson for ShapeMark
+deriving instance ToJson, FromJson for Drawn
 deriving instance ToJson, FromJson for Built
 deriving instance ToJson, FromJson for MakeArg
 deriving instance ToJson, FromJson for Make

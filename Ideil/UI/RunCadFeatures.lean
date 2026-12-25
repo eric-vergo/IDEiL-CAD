@@ -49,11 +49,10 @@ def noViewText : String := "No CAD view of this file is open (CAD: Open CAD View
 def noShape? (f : Feature) : Option String :=
   if f.broken then some s!"{f.name} has an error, so there is no shape to show" else
   match f.kind with
-  | .solid | .loft | .bodies => none
+  | .solid | .loft | .sketch | .bodies => none
   | .function =>
     some s!"{f.name} is a function: only a feature that calls it has a shape"
   | .group => some s!"{f.name} holds several solids: only one solid can be shown alone"
-  | .sketch => some s!"{f.name} is a sketch: its #sketch command shows it"
 
 end RunCadFeatures
 
@@ -122,7 +121,11 @@ def cadShowPart (s : State) (src : System.FilePath) (decl? : Option Lean.Name) :
     let q := RunCad.picked { p with
       parts, pick := none, pickLine := none, noneAt := none, scene := none, picture := none
       links := none, loft := none, sketch := {}, sel := {} }
-    { q with fitted }
+    if !q.picksSketch then { q with fitted } else
+    -- (a sketch is seen square, and the camera of the part comes back after it)
+    let before? := if p.picksSketch then p.sketch.before? else if p.fitted then some p.camera
+      else none
+    ({ q with fitted := false, sketch := { q.sketch with before? } } : Cad.Pane).ofAbove
 
 /-- The feature that made the face selected last in the view `src`. -/
 def cadFeatureOfSelection? (s : State) (src : System.FilePath) : Option Nat := do

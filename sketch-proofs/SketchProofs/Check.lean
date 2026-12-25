@@ -89,6 +89,8 @@ theorem Ends.not_point {l a b : ℕ} (h : s.Ends l a b) : s.isPoint l = false :=
 theorem entityFault_none (h : s.malformed = none) {i : ℕ} {e : Entity}
     (he : s.entity? i = some e) : s.entityFault i e = none := by
   unfold malformed at h
+  split at h
+  · cases h
   split_ifs at h
   simp only [orElse_none, List.findSome?_eq_none_iff] at h
   exact h.1 (e, i) (List.mk_mem_zipIdx_iff_getElem?.2 he)
@@ -294,6 +296,8 @@ theorem sign_spec (hv : Reads v d) {c : Choice} {n : ℤ} (h : c.sign v = some n
 theorem good_of_malformed (h : s.malformed = none) : ∀ c ∈ s.all, c.Good := by
   have w : ∀ c ∈ s.constraints, s.constraintFault c = none := by
     unfold malformed at h
+    split at h
+    · cases h
     split_ifs at h
     simp only [orElse_none, List.findSome?_eq_none_iff] at h
     exact h.2.1

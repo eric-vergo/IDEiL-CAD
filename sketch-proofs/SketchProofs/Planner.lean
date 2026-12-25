@@ -484,6 +484,22 @@ theorem fromCon_sound (S : s.Satisfies moot d) (good : ∀ c ∈ s.all, c.Good) 
     obtain ⟨rfl, rfl⟩ := E.inj E'
     rw [hx]
     exact L.offset g.1 ((distLine_eq_iff (S.ends_ne _ _ _ E) g.2).1 H)
+  | ofLine hb hi hp hx =>
+    have E := ctx_ends hb
+    have o := h _ _ hi
+    obtain ⟨t, -, ht⟩ := dir_smul S E o.1 (o.2 _ _ E)
+    simp only [Constraint.Holds, E.not_point, Bool.false_eq_true, ite_false] at H
+    obtain ⟨u', w', E', H⟩ := H
+    obtain ⟨rfl, rfl⟩ := E.inj E'
+    replace H := (distLine_eq_iff (S.ends_ne _ _ _ E) g.2).1 H
+    rw [hx]
+    refine ⟨g.1, ?_⟩
+    simp only [Len.real]
+    rw [ht]
+    rcases hp with rfl | rfl <;>
+      simp only [cross, dot, Prod.fst_sub, Prod.snd_sub, Prod.smul_fst, Prod.smul_snd,
+        smul_eq_mul] at H ⊢ <;>
+      linear_combination t * t * H
   | onLine hl hx =>
     obtain ⟨u, w, E, L⟩ := knownLine_ok S h hl
     rw [hx]; exact L.has (S.on_line m E)
@@ -513,7 +529,7 @@ theorem loci_fit (good : ∀ c ∈ s.all, c.Good) {st : PlanState}
       obtain ⟨_, _, _, -, -, ⟨_, -, ⟨_, -, hx⟩ | hx⟩ |
         ⟨-, ⟨_, _, _, -, -, hx⟩ | ⟨_, _, -, hx⟩⟩⟩ := lineRound_ok hx <;> rw [hx] <;> trivial
     cases hx with
-    | toPoint _ hx | ofPoint hx | toLine _ hx => rw [hx]; exact g.1
+    | toPoint _ hx | ofPoint hx | toLine _ hx | ofLine _ _ _ hx => rw [hx]; exact g.1
     | onLine _ hx | onCircle _ hx | through _ hx => rw [hx]; trivial
     | equalLeft _ _ hx | equalRight _ _ hx =>
       rcases hx with ⟨-, hx⟩ | ⟨-, hx⟩ <;> rw [hx] <;> trivial

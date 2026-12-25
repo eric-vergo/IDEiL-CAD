@@ -30,6 +30,10 @@ tag := "api-Ideil.UI.FormOp-defs"
 
 {apiDecl Ideil.UI.Form.selectorText}
 
+{apiDecl Ideil.UI.Form.sketchPlane}
+
+{apiDecl Ideil.UI.Form.ofSketchPlane?}
+
 {apiDecl Ideil.UI.Form.opValue}
 
 {apiDecl Ideil.UI.Form.opValues}

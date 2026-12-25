@@ -403,6 +403,11 @@ triangles, but no exact volume and no boundary. A loft that is joined to a solid
 of a loft are named arguments of that one call. {file}`cadview/CadView/Cad/LoftKind.lean` offers
 them as code actions and to the view, and each choice changes only the text of the call.
 
+*Threads, pipes and smooth outlines.* leancad computes these in floating point, and each is a
+`LeanKernel.Loft.Built` too. Such a recipe has no interval. Its volume has the word "approximate",
+and {file}`cadview/CadView/Cad/MeasureData.lean` gives it through the channel for reasons, so that
+nothing can read it as bounds. In a part of several bodies it is a body without an exact recipe.
+
 *Sketches.* A sketch is a term too, of the type `Sketch`. `#sketch` solves it with exact numbers and
 says which parts are free or in conflict. The view uses floating-point numbers while a point moves,
 and writes the new place into the text. The source text is the only record of a sketch: a gesture is

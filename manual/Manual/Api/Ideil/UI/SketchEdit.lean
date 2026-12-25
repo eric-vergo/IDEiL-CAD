@@ -67,6 +67,16 @@ tag := "api-Ideil.UI.SketchEdit-defs"
 
 {apiDecl Ideil.UI.Cad.SketchData.locked?}
 
+{apiDecl Ideil.UI.Cad.change}
+
+{apiDecl Ideil.UI.Cad.newLines}
+
+{apiDecl Ideil.UI.Cad.wordsOf}
+
+{apiDecl Ideil.UI.Cad.SketchEntity.takenField}
+
+{apiDecl Ideil.UI.Cad.namesOf}
+
 {apiDecl Ideil.UI.Cad.SketchData.drawing}
 
 {apiDecl Ideil.UI.Cad.SketchData.moved}
@@ -79,8 +89,14 @@ tag := "api-Ideil.UI.SketchEdit-defs"
 
 {apiDecl Ideil.UI.Cad.SketchData.constraining}
 
+{apiDecl Ideil.UI.Cad.SketchData.keeping}
+
 {apiDecl Ideil.UI.Cad.SketchData.dimensioned}
 
 {apiDecl Ideil.UI.Cad.SketchData.goes}
+
+{apiDecl Ideil.UI.Cad.SketchData.sidesNote}
+
+{apiDecl Ideil.UI.Cad.wholeLines}
 
 {apiDecl Ideil.UI.Cad.SketchData.deletion}

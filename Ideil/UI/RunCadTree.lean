@@ -177,6 +177,10 @@ def stateOf (nameOf : Lean.Name → String) : Built → String × RowTone × Arr
   | .broken => ("error", .bad, #[])
   | .notEvaluated why => ("not evaluated", .warn, #[why])
   | .outOfDate => ("out of date", .warn, #[])
+  | .sketched .fixed .. => ("fully defined", .plain, #[])
+  | .sketched .free n _ =>
+    (if n == 0 then "free" else s!"free: {n} {if n == 1 then "degree" else "degrees"}", .plain, #[])
+  | .sketched .conflict _ why => ("conflict", .bad, if why.isEmpty then #[] else #[why])
 where
   /-- The names of several bodies as one line. -/
   bodyNotes (bodies : Array String) : Array String :=
@@ -289,7 +293,7 @@ private def treeFacts (s : State) : State := Id.run do
       | some (src, v, x, why) =>
         if src == d.doc.path && v == p.version && x == d' then #[why] else #[]
       | none => #[]) ++
-    (if !p.parts.upTo?.any (·.toString == d') then #[] else
+    (if p.picksSketch || !p.parts.upTo?.any (·.toString == d') then #[] else
       match p.parts.stopped? with
       | some x => #[s!"The picture shows the part up to here: {x.step} is refused."]
       | none => if inPart d' then #["The picture shows the part up to here."] else

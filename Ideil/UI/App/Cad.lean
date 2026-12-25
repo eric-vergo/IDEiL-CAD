@@ -179,6 +179,7 @@ def builtOf : Ideil.Core.Cad.Built → Ideil.Core.Cad.Built
     .refused (Ideil.Term.Screen.safeText why) (Ideil.Term.Screen.safeText op) origin?
   | .notEvaluated why => .notEvaluated (Ideil.Term.Screen.safeText why)
   | .built mark bodies effect => .built mark (bodies.map Ideil.Term.Screen.safeText) effect
+  | .sketched st n why => .sketched st n (Ideil.Term.Screen.safeText why)
   | b => b
 
 /-- The checked sketch `d` as the view keeps it, its texts visible-safe. -/
@@ -186,11 +187,15 @@ def sketchOf (d : Ideil.Engine.Protocol.CadSketchData) : Cad.SketchData :=
   { version := d.version, decl := d.decl, freedom := d.freedom, exact := d.exact,
     refusal := Ideil.Term.Screen.safeText d.refusal, insert? := d.insert?,
     values := ⟨d.values.map Float.ofBits⟩, outlines := d.outlines,
+    opens := d.opens, crossed := Ideil.Term.Screen.safeText d.crossed,
+    keep := d.keep,
+    plane? := d.plane?.map rangeOf,
+    frame := (Cad.Frame.ofBits? d.frame).getD {}, placed := (Cad.Frame.ofBits? d.frame).isSome,
     entities := d.entities.map fun e =>
       { kind := kindOf e.kind, name := Ideil.Term.Screen.safeText e.name, var := e.var,
         points := e.points, ccw := e.ccw, state := stateOf e.state,
         range? := e.range?.map rangeOf, construction := e.construction,
-        marked? := e.marked?.map rangeOf },
+        marked? := e.marked?.map rangeOf, taken := e.taken },
     constraints := d.constraints.map fun c =>
       { text := Ideil.Term.Screen.safeText c.text, entities := c.entities, state := stateOf c.state,
         repeats := c.repeats, range? := c.range?.map rangeOf,

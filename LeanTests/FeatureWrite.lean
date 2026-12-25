@@ -3,6 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import LeanTests.LoftMode
+import SketchView
 
 /-!
 # The features of a part as a user changes them: the text, and the undo
@@ -57,6 +58,7 @@ def filled (o : Op) : Array (String × Value) := o.fields.filterMap fun f =>
     | .body _ => some (.names #["top.inside", "top.outside"])
     | .edges => some (.text "[.edge \"base.top\" \"base.left\"]")
     | .faces => some (.text "[.face \"base.top\"]")
+    | .plane => some (.text ".xz")
     | .sketch => some (.text "plan")
     | .texts => some (.text "3, 2-2")
     | _ => none).map (f.id, ·)
@@ -209,6 +211,37 @@ def failures (env : Environment) : IO (Array String) := do
       let several := has (← get).st.message "base is one solid, and this works on several"
       check s!"{op.id}: the defaults of the form are written, or the feature is of the wrong kind"
         (if several then t == part else t != part && bad == 0)
+  -- a sketch on a face, its plane changed, its new name everywhere
+  inView env part do
+    let plane (t offset turn : String) := make "sketch"
+      #[("plane", .text t), ("offset", .text offset), ("turn", .chosen turn)]
+    ask (.insert (← plane ".face base (.face \"base.top\")" "0" "0") "plan" "base" .none)
+    rest
+    let on ← text
+    check "a sketch on a face stands below the part" (has on
+      ("def plan : Sketch := open Sketch.Build in " ++
+        "sketch (plane := .face base (.face \"base.top\")) do")
+      && (← errors env on) == 0)
+    let m ← answerTo (.features (← pane).version)
+    modify fun w => { w with st := (update w.st (.app m)).1 }
+    let p ← pane
+    let faces : Array Form.Picked := Option.getD (dflt := #[]) do
+      let fs ← p.parts.of? p.version
+      let f ← fs.features.find? fun (f : Feature) => f.name == "plan"
+      let (_, vs) ← (RunFeatureOps.editForm fs f).toOption
+      return Form.Values.picks vs "plane"
+    check "its form has the face" (faces.map (·.names) == #[#[#["base.top"]]] &&
+      faces.map (·.decl) == #["base"])
+    ask (.change "plan" (← plane ".xz" "3" "1"))
+    rest
+    let moved ← text
+    check "its plane is changed, and nothing else" (has moved
+      "sketch (plane := .turned (.offset .xz 3) 1) do" && (← errors env moved) == 0)
+    ask (.rename "plan" "outline")
+    rest
+    check "it is renamed" (has (← text) "def outline : Sketch" && !has (← text) "def plan ")
+    for _ in [0:3] do step .undo
+    check "three undos" ((← text) == part)
   -- random changes, then the undo steps back to the start
   for seed in [1, 2, 3] do
     inView env part do

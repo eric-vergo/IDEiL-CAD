@@ -63,17 +63,29 @@ def featuresAt (eng : Engine) (doc : Doc) (version : Nat) : IO Resp := do
       | .error e => return .error s!"the features of this file are not known: {e}"
       | .ok fs => return .cadFeatures fs
 
-/-- The answer to `Req.cadState version decl`. -/
+/-- The entry point for the state of a sketch, `SketchView.View.state`, of the type `stateType`. -/
+def sketchState : Name := `SketchView.View.state
+
+/-- The state of a sketch in the JSON text `s`. -/
+def readSketch (s : String) : Except String Built := do
+  let j ← Json.parse s
+  return .sketched (← j.getObjValAs? Ideil.Core.Cad.Drawn "state")
+    (← j.getObjValAs? Int "freedom").toNat (← j.getObjValAs? String "why")
+
+/-- The answer to `Req.cadState version decl`. A definition of the type `Sketch` is asked about in
+the sketch library, any other one in that of the solids. -/
 def stateAt (eng : Engine) (doc : Doc) (version : Nat) (decl : Name) : IO Resp := do
   match ← elabAt eng doc version with
   | .error e => return .error e
   | .ok (r, _) =>
     let env := envOf r decl
+    let sketch := (env.find? decl).any (·.type == .const `Sketch []) && env.contains sketchState
     match evalEntry (Environment → Options → Name → BaseIO (Except String String)) env
-        `CadView.Cad.Feature.state stateType with
+        (if sketch then sketchState else `CadView.Cad.Feature.state) stateType with
     | .error e => return .error e
     | .ok f =>
-      let read (s : String) : Except String Built := do fromJson? (← Json.parse s)
+      let read (s : String) : Except String Built := do
+        if sketch then readSketch s else fromJson? (← Json.parse s)
       match (← f env {} decl).bind read with
       | .error e => return .error s!"the state of {decl} is not known: {e}"
       | .ok b => return .cadState version decl b

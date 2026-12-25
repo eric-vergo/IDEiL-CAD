@@ -761,7 +761,8 @@ def updateCore (s : State) (e : Event) (fuel : Nat := 1) : State × Array Cmd :=
   | .app (.cadStepped p sid n path r) => s.cadSteppedMsg p sid n path r
   | .app (.cadSketched p sid n d) =>
     let (s, c) := s.cadSketchedMsg p sid n d
-    (s.sketchShown p, c)
+    let (s, c') := (s.sketchShown p).sketchKeep p
+    (s, c ++ c')
   | .app (.cadDragged p sid n v d i xs note) =>
     let (s, c) := s.cadDraggedMsg p sid n v d i xs note
     let (s, c') := s.sketchFollow p

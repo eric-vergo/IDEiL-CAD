@@ -274,9 +274,16 @@ def formNote (s : State) (t : String) : State := s.modifyForm fun f => { f with 
 in front, and a field for faces takes the face beside an edge that is under the pointer too. -/
 private def formClick (s : State) (a : Cad.At) (what : Form.PickKind) : State :=
   let p := s.cur.cad
+  -- a base plane is taken where no face is in front
+  let base? := if what != .plane then none else Cad.planeAt? (p.camera.ray a.u a.v) p.planeReach
+  let onBase (b : Cad.BasePlane) : State :=
+    s.formPicked a.src { Form.named .plane b.title with decl := "" }
   match p.facts? with
-  | none => s
+  | none => match base? with
+    | some b => onBase b
+    | none => if what == .plane then s.formNote "Click a plane, or a flat face of the part." else s
   | some sc =>
+    if let (some b, true) := (base?, (s.cadHits a).isEmpty) then onBase b else
     if p.outOfDate then
       s.formNote "The picture is out of date. Pick again when the new one is there." else
     let hits := (s.cadHits a).map (·.part)
@@ -302,9 +309,21 @@ def formSelect (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cmd
       some (s.formClick a what, #[])
   | _, _, _ => s.cadSelectMouse a m
 
-/-- The mouse of a sketch under a form: a click takes a line as an axis, or the sketch itself. -/
-def formSketch (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cmd) :=
+/-- The mouse of a sketch under a form: a click takes a line as an axis, or the sketch itself. The
+row of tools runs its commands with `run`. -/
+def formSketch (run : Command → State → State × Array Cmd) (s : State) (a : Cad.At) (m : Mouse) :
+    Option (State × Array Cmd) :=
   match s.formWants? a.src, m.kind, m.button with
+  | some .plane, kind, button =>
+    -- the planes take the pointer where the selection does not: over a sketch and in an empty part
+    if !s.cur.cad.picksSketch && s.cur.cad.shownScene?.isSome then s.sketchLayer run a m else
+    match kind, button with
+    | .press, .left => some (s.formClick a .plane, #[])
+    | .drag, .none =>
+      let pointer? := some (a.x.toUInt64.toNat, a.y.toUInt64.toNat)
+      some (s.modifyCad a.src fun p => { p with sel := { p.sel with pointer? } }, #[])
+    | _, .left => some (s, #[])
+    | _, _ => none
   | some what, .press, .left =>
     let p := s.cur.cad
     let line? := do
@@ -327,8 +346,8 @@ def formSketch (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cmd
         some (s.formPicked a.src { Form.named .axis s!"{n}.{e.name}" with
           names := #[#[n, e.name]], decl := n }, #[])
       | none, _ => some (s.formNote "Nothing is there. Pick a line of the sketch.", #[])
-    | _, _ => s.sketchLayer a m
-  | _, _, _ => s.sketchLayer a m
+    | _, _ => s.sketchLayer run a m
+  | _, _, _ => s.sketchLayer run a m
 
 /-- The mouse of the camera under a form: a click of the middle button is OK. -/
 def formCamera (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cmd) :=

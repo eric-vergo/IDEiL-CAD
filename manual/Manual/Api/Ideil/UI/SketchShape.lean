@@ -44,7 +44,19 @@ tag := "api-Ideil.UI.SketchShape-defs"
 
 {apiDecl Ideil.UI.Cad.SketchData.under?}
 
+{apiDecl Ideil.UI.Cad.SketchData.box?}
+
+{apiDecl Ideil.UI.Cad.emptyReach}
+
 {apiDecl Ideil.UI.Cad.SketchData.box}
+
+{apiDecl Ideil.UI.Cad.Box.with}
+
+{apiDecl Ideil.UI.Cad.Pane.sketchBox}
+
+{apiDecl Ideil.UI.Cad.Pane.planeReach}
+
+{apiDecl Ideil.UI.Cad.Pane.cameraAt}
 
 {apiDecl Ideil.UI.Cad.Pane.viewBox?}
 
@@ -63,6 +75,8 @@ tag := "api-Ideil.UI.SketchShape-defs"
 {apiDecl Ideil.UI.Cad.SketchConstraint.number?}
 
 {apiDecl Ideil.UI.Cad.SketchData.numbered?}
+
+{apiDecl Ideil.UI.Cad.SketchData.listed}
 
 {apiDecl Ideil.UI.Cad.SketchData.rows}
 
