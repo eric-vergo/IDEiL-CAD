@@ -137,6 +137,7 @@ def failures (env : Environment) : IO (Array String) := do
     command .undo
     rest
     check "and is one undo too" ((← text) == texts.back!)
+    if (← selected).2 then clickRow "rim"
     clickRow "rim"
     check "a click opens its row at once" ((← selected) == ("rim", true))
     clickRow "rim"

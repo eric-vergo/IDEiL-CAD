@@ -25,15 +25,13 @@ mouse click @sketch.cadDrawCircle
 mouse click @sketch.origin by 108 0
 mouse click @sketch.origin by 144 0
 expect 60000 cad ~ stale=false
-key Esc
-key Esc
+mouse click @sketch.cadSketchSelect
 mouse click @sketch.cadDrawRun
 mouse click @sketch.origin by 0 72
 mouse click @sketch.origin by 0 -72
 key Esc
 expect 60000 cad ~ stale=false
-key Esc
-key Esc
+mouse click @sketch.cadSketchSelect
 mouse click @sketch.on:s1
 mouse click @sketch.cadSketchMark
 expect 60000 cad ~ stale=false

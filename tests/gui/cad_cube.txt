@@ -26,8 +26,7 @@ mouse click @sketch.cadDrawRectangle
 mouse click @sketch.origin by -126 126
 mouse click @sketch.origin by 126 -126
 expect 60000 cad ~ stale=false
-key Esc
-key Esc
+mouse click @sketch.cadSketchSelect
 wait 600
 shot cad_cube_square_drawn.png
 mouse click @sketch.at:O
@@ -115,8 +114,7 @@ mouse click @sketch.cadDrawRun
 mouse click @sketch.origin by 180 -45
 key Esc
 expect 60000 cad ~ stale=false
-key Esc
-key Esc
+mouse click @sketch.cadSketchSelect
 expect 60000 cadtext ~ 1 open chain
 wait 600
 shot cad_cube_profile_drawn.png
