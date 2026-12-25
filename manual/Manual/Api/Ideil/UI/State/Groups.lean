@@ -66,6 +66,8 @@ tag := "api-Ideil.UI.State.Groups-defs"
 
 {apiDecl Ideil.UI.State.quotesCadResult}
 
+{apiDecl Ideil.UI.State.startsPartResult}
+
 {apiDecl Ideil.UI.State.isCadResult}
 
 {apiDecl Ideil.UI.State.resultLead?}
