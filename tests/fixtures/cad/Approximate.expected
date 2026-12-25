@@ -5,7 +5,7 @@
 32:6 warning: In head: Lean could not confirm that this recipe is the value of the term.
 32:6 warning: Not exact in head, so the values there are approximate: together uses LeanKernel.floatRat, which turns a floating-point number into a rational, which keeps the rounding of floating point, so the command keeps the weaker label even if the recipe is marked exact; together uses LeanKernel.Brep.make, which builds the boundary of a solid, in floating point where exact arithmetic does not reach, and leancad reports what is made from that boundary as exact even when the boundary is approximate; together uses Float, which works in floating point, which rounds, and leancad reports what is made from it as exact.
 37:6 error: leancad refused the feature tight: a thread of the diameter 2 and the pitch 5: it is cut to its axis. It takes a pitch below 1.8475
-42:6 error: leancad refused the feature kinked: a pipe of radius 3.0000 on a path that bends with the radius 2.0000 at (18.0000, 0.0000, 0.0000): it would cross itself there. A pipe of a radius below 2.0000 fits, or a bend larger than 3.0000
+42:6 error: leancad refused the feature kinked: a pipe of radius 3.0000 on a path that bends with the radius 2.0000 at (18.0000, 0.0000, 0.0000): it would cross itself there. A pipe of a radius below 2.0000 fits, or bends of a radius above 3.0000
 47:6 error: leancad refused the feature softened: a round of radius 1 cannot be made: a part with a thread in it, which is approximate: it has no exact faces or edges to work on. Rounds, chamfers, shells, drafts, splits and frames on faces are for exact solids: do them before the thread, pipe, outline or loft is joined
 52:6 error: leancad refused this shape: volume about 5, approximate
 60:1 info: CAD approximate shapes passed
