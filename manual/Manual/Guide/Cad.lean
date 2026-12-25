@@ -438,6 +438,9 @@ them then leaves the others. Edges that continue smoothly from the one that you 
 it, and the list says how many. Below the list, a button takes all edges between the two features
 that made the last edge.
 
+*A part of several bodies.* One operation changes edges or faces of one body. The body of your first
+click goes into {menu}[Bodies], and a click on another body is not taken.
+
 *The list.* Each line says between which faces the edge is: {lit}`top and right of base`. Put the
 pointer on a line: the picture then marks only that edge. The × of the line removes it, and
 {menu}[Clear] removes all.
@@ -464,7 +467,8 @@ and then a flat face or a straight edge, or type three numbers. The part keeps i
 {menu}[Level]. A click on a flat face for the direction also gives its level.
 
 *A size that is too large.* The preview tries your number while you type. If a radius does not fit,
-the form says which one does, and the button {menu}[Use] puts it in.
+the form says which one fits, and the button {menu}[Use] puts it in. For several radii, for a
+distance and an angle, and for a draft, the form says only that the shape cannot be made.
 
 *Order.* A shell or a draft cannot be made when a face that you picked continues smoothly into a
 round. The form then names the row of the round. The button {menu}[Put it before] places the new
@@ -473,6 +477,9 @@ feature above that row.
 If a size or an earlier feature changes and an edge is not found, the row of the round says so.
 Edit the feature: a line of its list says {menu}[not found in this part]. Remove that line, and
 click the edge again.
+
+A new name for a feature also goes into the lists that use its faces. You cannot delete a feature
+while another one uses its faces: the row says which one does.
 
 # Rings
 %%%
