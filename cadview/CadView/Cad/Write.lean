@@ -2269,8 +2269,8 @@ def move (n by_ : Name) (below : Bool) : W Answer := do
   else
     let early := ((← refsOf n).map (·.at_)).filter fun i => k < i && i < to
     unless early.isEmpty do
-      throw s!"{listed (sorted early)} would come before {short}, and " ++
-        (if (sorted early).size == 1 then "uses it" else "use it")
+      let uses := if (sorted early).size == 1 then "uses it" else "use it"
+      throw s!"{listed (sorted early)} would come before {short}, and {uses}"
   let src := f.src
   let head ← headOf c
   let stop ← endOfLine c
