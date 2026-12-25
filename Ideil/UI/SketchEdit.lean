@@ -233,9 +233,14 @@ def newLines (lines : Array String) (line col : Nat) (texts : Array String) :
     let p : Pos := ⟨last, (lines.getD last "").length⟩
     #[{ start := p, stop := p, newText := texts.foldl (fun s t => s ++ "\n" ++ pad ++ t) "" }]
 
-/-- The words of the document, which no new name may be. -/
+/-- The words of the document, which no new name may be, with the parts of those that have full stops
+in them: a pick by `pad.s1.top` whose `s1` is deleted from the sketch must not find the next edge
+that is drawn. -/
 def wordsOf (lines : Array String) : List String :=
-  lines.toList.flatMap codeWords
+  lines.toList.flatMap codeWords |>.flatMap fun w =>
+    match w.splitOn "." with
+    | [_] => [w]
+    | parts => w :: parts.filter (!·.isEmpty)
 
 /-- The field that the entity `e` is of the value of `edgeOf` or `circleOf`, which adds it. -/
 def SketchEntity.takenField (e : SketchEntity) : String :=

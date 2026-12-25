@@ -753,6 +753,11 @@ def roundCurves (check : Check) : IO Unit := do
 def run (check : Check) : IO Unit := do
   filled check
   roundCurves check
+  -- a new edge that took the name would be what the pick finds
+  let picked := #["  fix p1 0 0", "  (← pad).filletedOn [.edge \"pad.s1.top\" \"pad.s1.s2\"] 1"]
+  check "sketch mode: a new edge has no name that a pick of the file has"
+    (Cad.fresh (Cad.wordsOf picked) "s" == "s3" && Cad.fresh (Cad.wordsOf picked) "p" == "p2")
+    s!"{Cad.wordsOf picked}"
   -- every selection of up to three kinds has room in a ring beside what works on all
   let kinds := Cad.EntityKind.all.toList
   let some_ := kinds.map ([·]) ++ kinds.flatMap (fun a => kinds.map ([a, ·]))
