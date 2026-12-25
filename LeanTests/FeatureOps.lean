@@ -308,7 +308,7 @@ def sketchFailures (env : Environment) : IO (Array String) := do
     check "the sides are swapped in the text" (has (← text)
       "edge.revolveCutter .y (plane := .xz) (swap := true)")
     press "row:top" 2
-    check "and read back" ((← field "plane") == "up" && (← form).values.get? "swap" ==
+    check "and read back" ((← field "plane") == "up" && (← form).values.get? "swap" matches
       some (.flag true))
     press "form.cancel"
     command (.cadOperation "split")

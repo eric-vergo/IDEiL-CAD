@@ -353,13 +353,17 @@ def failures (env : Environment) : IO (Array String) := do
     tap .cadSketchDelete
     check "the first edge of an open chain goes: the message says that the sides change places"
       (count (← text) "← segment" == 1 && count (← pane).sketch.note "change places" == 1)
+    modify fun w => { w with st := (w.st.switchTab 0).1 }
     command .undo
+    modify fun w => { w with st := (w.st.switchTab 1).1 }
     rest
     click r (r * (-0.5))
     tap .cadSketchDelete
     check "the last one goes: nothing is said of the sides" (count (← text) "← segment" == 1 &&
       count (← pane).sketch.note "change places" == 0)
+    modify fun w => { w with st := (w.st.switchTab 0).1 }
     command .undo
+    modify fun w => { w with st := (w.st.switchTab 1).1 }
     rest
     let before ← text
     tap .cadSketchFinish
