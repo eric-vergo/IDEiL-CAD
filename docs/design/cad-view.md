@@ -454,8 +454,11 @@ an entry in the table `Ideil.Core.Cad.Ops.table`, and no operation has code of i
 the fields of the form, how they become the arguments of the call (`Op.make`), and by the same data
 the way back from a call in the text to the values of the form (`Op.read`). A form takes `X` or `XY`
 for an axis or a plane of the coordinates; a definition of the document with such a name is read as
-`(X)`, in brackets, and written back as it stands. An argument that the form
-does not show, such as the second size of an even chamfer, goes back to its default.
+`(X)`, in brackets, and written back as it stands. A call has
+no form when it has an argument that the form does not show or that fits no parameter of its
+function (`FormEdit.read` says which): OK changes what was changed in the form and nothing else.
+The function of `x.f` is the one of the type of `x`, a solid or bodies
+(`CadView.Cad.Feature.typeAt`).
 
 * The CAD worker computes the edits (`Req.cadEdit`, `CadView.Cad.Write.write`), since syntax and
   types are known there. All edits of an answer are of one version of the text and touch only the

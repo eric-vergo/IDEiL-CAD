@@ -39,6 +39,8 @@ tag := "api-Ideil.Kernel.Types-types"
 
 {apiDecl Ideil.Kernel.Verify.Outcome}
 
+{apiDecl Ideil.Kernel.Verify.Stage}
+
 {apiDecl Ideil.Kernel.Verify.UnjudgedKind}
 
 {apiDecl Ideil.Kernel.Verify.Unjudged}
@@ -51,6 +53,10 @@ tag := "api-Ideil.Kernel.Types-defs"
 %%%
 
 {apiDecl Ideil.Kernel.ElabResult.finalEnv}
+
+{apiDecl Ideil.Kernel.Verify.exportMax}
+
+{apiDecl Ideil.Kernel.Verify.checkerTime}
 
 {apiDecl Ideil.Kernel.Verify.declinedForSorry}
 

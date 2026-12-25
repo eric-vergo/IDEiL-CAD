@@ -67,9 +67,9 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 root="$(dirname "$here")"
 name="${SHARED_PACKAGE:-sketch-proofs}"
 case "$name" in
-  # the libraries whose files may have no warning, and a library that axioms.lean reads whole
+  # the libraries whose files may have no warning, and those that axioms.lean reads beside the defaults
   sketch-proofs) libraries="SketchProofs"; whole="" ;;
-  space) libraries="SpaceView|SpacePage|Holds|SetCases"; whole="leancad_proofs/Proofs" ;;
+  space) libraries="SpaceView|SpacePage|Holds|SetCases|Gallery|GalleryPage"; whole="leancad_proofs/Proofs GalleryPage" ;;
   *) echo "$name: there is no package $name" >&2; exit 2 ;;
 esac
 pkg="$root/$name"
@@ -273,9 +273,12 @@ built() {
   out="$(lake_in build 2>&1)"; rc=$?
   printf '%s\n' "$out"
   [ "$rc" = 0 ] || die 1 "the build failed"
-  ! printf '%s\n' "$out" | grep -qE "^warning: ($libraries)(/|\.lean)" || die 1 "the package's own files have warnings"
+  # `#cad` warns in every process but the app's own that its origin is not confirmed
+  ! printf '%s\n' "$out" | grep -E "^warning: ($libraries)(/|\.lean)" |
+    grep -qv "The compiler could not confirm the origin of the CAD command" || die 1 "the package's own files have warnings"
   if [ -n "$whole" ]; then
-    out="$(lake_in build "$whole" 2>&1)" || { printf '%s\n' "$out"; die 1 "$whole was not built"; }
+    # shellcheck disable=SC2086
+    out="$(lake_in build $whole 2>&1)" || { printf '%s\n' "$out"; die 1 "$whole: not built"; }
   fi
 }
 

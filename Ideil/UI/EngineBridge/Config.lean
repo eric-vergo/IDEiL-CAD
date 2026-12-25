@@ -280,7 +280,7 @@ of `path` holds, read at `readAt?` (`Document.readAt`). This is true when none o
 code runs is in restricted mode (`Project.Trust.forText`). These are the root of its Lake workspace,
 else the loose file, the place behind a symbolic link in `path`, and the place at which the text was
 read. -/
-def engineAllowed (path : System.FilePath) (readAt? : Option System.FilePath) : IO Bool := do
+def engineAllowed (path : System.FilePath) (readAt? : Option Ideil.Core.TextOrigin) : IO Bool := do
   return (← Project.Trust.refused? .engine path readAt?).isNone
 
 /-- The trust gate of an engine for the text that the tab of `path` holds, read at `readAt?`. It
@@ -293,7 +293,7 @@ replaced by a link to an untrusted folder runs nothing from then on. A text that
 untrusted folder does not run either when the link that led there is gone. The starts themselves
 take the permit that it returns (`Engine.Supervised.State.gate`, `Engine.External.Config.gate`,
 `Engine.Embedded.create`). Thus an engine start without this check does not compile. -/
-def engineGate (path : System.FilePath) (readAt? : Option System.FilePath) :
+def engineGate (path : System.FilePath) (readAt? : Option Ideil.Core.TextOrigin) :
     IO (Ideil.Rt.Permit .engine) :=
   Project.Trust.permitFor .engine path path readAt?
 
@@ -304,7 +304,7 @@ structure HeldText where
   /-- Its physical path when it was opened, which is the name that `Engine.closeDoc` gets. -/
   key : String
   /-- The place at which its text was read (`Document.readAt`). -/
-  readAt? : Option System.FilePath
+  readAt? : Option Ideil.Core.TextOrigin
 
 /-- What the trust gate of one engine is asked about: the project, and each text that the engine
 holds, because a start of its process elaborates all of them again. -/
@@ -315,7 +315,7 @@ structure HeldTexts where
   /-- The documents that the engine holds. The last one is the current document. -/
   docs : IO.Ref (Array HeldText)
   /-- The place of the next text, when it was stated (`Engine.Engine.textFrom`). -/
-  next : IO.Ref (Option (Option System.FilePath))
+  next : IO.Ref (Option (Option Ideil.Core.TextOrigin))
 
 namespace HeldTexts
 
@@ -335,7 +335,8 @@ def gate (h : HeldTexts) : IO (Ideil.Rt.Permit .engine) := do
 
 /-- The gate of a text of the document `p` that was read at `readAt?`, which the engine elaborates
 next. -/
-def ask (h : HeldTexts) (p : System.FilePath) (readAt? : Option System.FilePath) : IO Unit := do
+def ask (h : HeldTexts) (p : System.FilePath) (readAt? : Option Ideil.Core.TextOrigin) :
+    IO Unit := do
   discard <| engineGate (← h.base.get) none
   discard <| engineGate p readAt?
 
@@ -554,7 +555,7 @@ refuses a file whose imports bring precompiled code that it cannot load (`embedd
 each text whose imports reach the project's own copy of the CAD view library, at the open and at
 each later text (`guardEmbeddedCad`). -/
 def createEngine (cfg : Config) (kind : EngineKind) (path : System.FilePath)
-    (text? : Option String := none) (readAt? : Option System.FilePath := none)
+    (text? : Option String := none) (readAt? : Option Ideil.Core.TextOrigin := none)
     (ended : IO (Option String) := pure none) :
     IO (Engine.Engine × Project.ProjectInfo) := do
   let permit ← engineGate path readAt?

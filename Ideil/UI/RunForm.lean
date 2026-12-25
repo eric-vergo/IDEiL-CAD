@@ -388,6 +388,12 @@ private def formCopy (s : State) (a : Cad.At) : State := Id.run do
   | some n => return s.formPicked a.src { Form.named .copy n with decl := "" }
   | none => return s.formNote "This is no copy of the pattern. Click the wall or the rim of one."
 
+/-- The feature of `fs` that the name `t` begins with, the longest when there are several. -/
+private def featureWithin? (fs : Core.Cad.Features) (t : String) : Option String :=
+  let names := (fs.features.map (·.name)).filter fun n => t == n || t.startsWith (n ++ ".")
+  names.foldl (init := none) fun best n =>
+    if best.any (·.length ≥ n.length) then best else some n
+
 /-- A click at the place `a` of the picture for a field that takes the kind `what`: an edge must be
 in front, and a field for faces takes the face beside an edge that is under the pointer too. A click
 on a face gives all its edges to a field for edges. -/
@@ -423,7 +429,11 @@ private def formClick (s : State) (a : Cad.At) (what : Form.PickKind) : State :=
     | none => s
     | some part =>
       match (writtenName p (p.pick.getD .anonymous)).bind (pickedOf sc · what part) with
-      | .ok q => s.formPicked a.src q
+      | .ok q =>
+        -- (a name of a face can have more in front of its side than the feature: `split1.up.s2`)
+        let named := if !(what matches .feature) then none else
+          (p.parts.list?).bind fun fs => featureWithin? fs q.label
+        s.formPicked a.src (named.elim q (Form.named what ·))
       | .error why => s.formNote why
 
 /-- The mouse of the selection under a form: a left click goes to the field that takes clicks. -/
@@ -778,7 +788,7 @@ private def axisPeek (s : State) : State :=
 /-- The feature whose edges or faces the form `f` picks, when the picture shows another shape: the
 picks are names of that feature's own faces. -/
 private def inputWanted? (s : State) (f : Form) : Option Lean.Name := do
-  if !s.formShown || !#["round", "chamfer", "shell", "draft"].contains f.spec.op then none
+  if !s.formShown || !#["round", "chamfer", "shell", "draft", "setback"].contains f.spec.op then none
   let p ← s.formPane? f.src
   let fs ← p.parts.list?
   let #[q] := f.values.picks "input" | none

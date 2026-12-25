@@ -1214,7 +1214,7 @@ private def reportLoft (whole : Piece) (built : Bool) (trees : Array InfoTree)
       for a loft." compilation)
   | .running =>
     let kind := if built then "shape" else "loft"
-    logWarningAt whole.stx s!"leancad has not finished this {kind} yet: it is still being \
+    logInfoAt whole.stx s!"leancad has not finished this {kind} yet: it is still being \
       measured, and its number appears here by itself when the computation has ended."
   | .none why =>
     if why.startsWith Measure.approximateWords then
@@ -1592,7 +1592,7 @@ private def sayBodies (whole : Piece) (rows : Array BodyRow) (notes : Array Body
     logWarningAt t m!"Not exact in {of names}, so the values there are approximate: \
       {w}."
   if rows.any (·.waiting) then
-    logWarningAt t "leancad has not finished these bodies yet: they are still being measured, and \
+    logInfoAt t "leancad has not finished these bodies yet: they are still being measured, and \
       their numbers appear here by themselves when each has ended."
 
 /-- The most time that the bounds of one body get at least, in milliseconds. -/
@@ -1628,7 +1628,9 @@ private def reportBodies (session : Measure.Session) (env : Environment) (whole 
           themselves when that has ended."
         else ", so no body is shown. Its computation cannot be stopped and goes on. To wait \
           longer: set_option cad.timeout <milliseconds> in #cad …"
-      logWarningAt t m!"leancad has not finished this part yet{next}"
+      -- what comes by itself asks nothing of the reader
+      logAt t m!"leancad has not finished this part yet{next}"
+        (if comes then .information else .warning)
       discard <| publish session prior false
       return
   let parts ← match answer with
@@ -1989,9 +1991,10 @@ private partial def runCad (host : Measure.Host) (stx : Syntax) (before : Enviro
         else "so no value is shown. leancad cannot be stopped: its computation goes on, and this \
           command shows the result when it is elaborated again after the computation has ended."
       let after := if waited < longest then "yet" else s!"after {longest} ms"
-      logWarningAt t m!"leancad has not finished this solid {after}\
+      logAt t m!"leancad has not finished this solid {after}\
         {if comes then ":" else ","} {next}{if comes then "" else
           " To wait longer: set_option cad.timeout <milliseconds> in #cad …"}"
+        (if comes then .information else .warning)
     return
   | some (.error err) => logErrorAt t m!"#cad could not evaluate this solid: {err}"
   | some (.ok c) =>

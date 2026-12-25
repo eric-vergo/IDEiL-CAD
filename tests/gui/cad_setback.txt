@@ -1,0 +1,52 @@
+# One face of a bracket set back by a click and a typed value in the hidden app (tests/gui/app-flows.sh flow cad-setback),
+# the engine on: an amount that is too large and the button with the one that fits, then another amount by a double click.
+# `@cad:x,y,z` is a point of the solid.
+resize 1440 900 pt
+wait 800
+expect tab = Bracket.lean
+menu View CAD Layout
+expect 120000 cadrows ~ wall:
+expect 120000 cad ~ stale=false
+wait 1500
+mouse click @ribbon.cadSetback
+expect 60000 targets ~ form.ok
+expect targets !~ form.offer:makers.0
+wait 2500
+mouse click @cad:60,20,5
+expect 60000 targets ~ form.drop:faces.0
+mouse click @form.field:t
+key C-a
+type 80
+expect 60000 targets ~ form.fix
+wait 300
+shot cad_setback_too_large.png
+mouse click @form.fix
+wait 4000
+expect targets !~ form.fix
+shot cad_setback_fits.png
+mouse click @form.field:t
+key C-a
+type 10
+wait 3000
+shot cad_setback_form.png
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 60000 cadrows ~ *setback1
+expect 60000 cad ~ stale=false
+expect 60000 screen ~ volume 32000
+wait 1500
+shot cad_setback_made.png
+mouse click @row:setback1 2
+expect 60000 targets ~ form.ok
+expect targets ~ form.drop:faces.0
+mouse click @form.field:t
+key C-a
+type 20
+wait 3000
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 60000 cad ~ stale=false
+expect 60000 screen ~ volume 28000
+wait 1500
+shot cad_setback_more.png
+quit

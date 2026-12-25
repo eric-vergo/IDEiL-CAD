@@ -2,6 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
+import Ideil.Core.TextOrigin
 
 /-!
 # Workspace trust: the levels, the subjects of a check and the view of the reducer
@@ -122,7 +123,7 @@ structure TrustInfo where
   /-- The path that was checked: a workspace root or a file, as asked. -/
   path : String
   /-- The place at which the text of the file was read, as asked (`Ideil.Core.Document.readAt`). -/
-  readAt? : Option System.FilePath := none
+  readAt? : Option Ideil.Core.TextOrigin := none
   /-- The subjects whose code will run for it, at most one for each path. None means that no code of
   the folder runs, as in a folder that is not a Lake workspace and not in a repository. -/
   subjects : Array TrustSubject := #[]
@@ -153,7 +154,7 @@ structure TrustView where
   docAsked : String := ""
   /-- The place of the text that the last file check was sent with (`Ideil.Core.Document.readAt`).
   -/
-  docAt : Option System.FilePath := none
+  docAt : Option Ideil.Core.TextOrigin := none
   /-- The workspace root's answer (`none`: not answered yet, or no root). -/
   root? : Option TrustInfo := none
   /-- The active Lean file's answer (`none`: not answered yet, or no Lean file is active). -/

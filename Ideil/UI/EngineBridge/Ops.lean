@@ -92,7 +92,7 @@ structure DocText where
   /-- The text (`textOf`). -/
   text : String
   /-- Where it was read (`Document.readAt`). -/
-  readAt? : Option System.FilePath
+  readAt? : Option Ideil.Core.TextOrigin
 
 namespace DocText
 

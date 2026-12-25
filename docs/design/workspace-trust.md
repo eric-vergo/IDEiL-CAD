@@ -197,24 +197,40 @@ path. The rules:
   now; neither the path as it is spelled nor the real path lies in a Lake project; no remembered
   **Stay restricted** names it; and no import of its text names a `.lean` or `.olean` file beside it
   (beside its real place or beside a link to it). Whatever cannot be read or decided counts as no.
+- The text of the tab counts too, and not only that of the disk. Each text has an origin
+  (`Ideil.Core.TextOrigin`): the place where it was read or saved, and the SHA-256 of the file's text
+  then. The own-file rule wants that digest among the records as well. Otherwise a tab with a text of
+  another program (one that stayed open, or that took a recovery copy) would run as soon as the disk
+  had the recorded text again. An edit does not change the origin. A recovery copy keeps it in its
+  header. An origin without a digest does not count as own: a copy of an earlier IDEiL, or a tab whose
+  undo history holds texts of two origins (`TextOrigin.taken`).
+- A save removes the record of the text before, while an engine, a view or a second window can still
+  hold a text of that origin. Each process keeps the records that it saw (`Trust.ownSeen`), and they
+  count as long as the file has any record. Stop Trusting forgets them.
 - So the question comes for a file below a lakefile, for a file that another program changed or
   replaced while IDEiL was closed, for a copy under another name, and after a rename.
 - Every save goes through `Trust.writingOwn`. A save under a new name adds the record. A save of an
-  open file renews the record only when the text that the tab last read or wrote has one: the save of
+  open file renews the record only when the origin of the tab's text is own, whatever the disk has: the save of
   a text that came from somewhere else does not make it the user's own. The record of the new text is
   written before the file, and that of the old text is removed after it, so that a crash between them
   leaves a file with a record.
 - The decision is asked at each start and for each text, as that of the trust file is. When the file
   changes on the disk while it is open, nothing more runs, and the banner shows.
 - **Stop Trusting** of the file, or of a folder above it, removes its records. `Workspace: Manage
-  Trust…` names the file.
-- The file has the rules of the trust file: the bounded reader, never through a link, recordable paths
-  only. It keeps the newest `OwnFiles.maxLines` records. A line that is not exactly a digest and a path
+  Trust…` names the file. When the file of the records cannot be read, the command says that it failed,
+  and that file gets the ending `.bad`, so that it does not count again later. IDEiL then asks about
+  every file that the user made here.
+- The file has the bounded reader and the recordable paths of the trust file. A link in its place is
+  not followed, neither to read nor to write. It keeps the newest `OwnFiles.maxLines` records. A line that is not exactly a digest and a path
   counts for nothing.
 
 What a record cannot tell: who wrote a file whose bytes are the recorded ones. Such a file is the same
 text, so it runs what the user wrote. It also says nothing about anything outside the file: Lean, the
-libraries of IDEiL that it imports, and files that its code reads when it runs.
+libraries of IDEiL that it imports, and files that its code reads when it runs. A text that the user
+pastes into a new file is the user's own text for this rule. An import that is typed and not saved
+gives no question: Lean does not find a file beside a loose file, and the question comes with the save.
+A remembered **Stay restricted** of a folder is about that folder and not about a file in it, so a
+file that the user makes there runs.
 
 ### The permit
 

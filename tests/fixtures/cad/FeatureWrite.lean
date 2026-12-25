@@ -506,6 +506,17 @@ def eased2 : Res Bodies := feature do
     (put two "core2" "middle")
   gives env "a name at the start of the names of bodies" two (.rename "halves" "parts")
     (put two "halves" "parts")
+  -- the whole names of features and of bodies in the arguments of the functions that take them
+  if env.contains `LeanKernel.Solid.setback then
+    let gap := put two "\n#cad halves" "\ndef gap : Res Bodies := feature do (← eased2).setback \
+      [\"halves\", \"core2\"] (1 / 10)\n\n#cad halves"
+    gives env "a name in the features whose faces are set back" gap (.rename "core2" "middle")
+      (put gap "core2" "middle")
+    refuses env "the split whose faces are set back" gap (.delete "core2" true) "names of faces of core2"
+    let nut := put two "\n#cad halves" "\ndef nut : Res Bodies := feature do \
+      (← halves).withBody (ball (vec 9 9 9) 1)\n\ndef alone : Res Bodies := feature do \
+      (← nut).keep [\"nut\"]\n\n#cad halves"
+    gives env "a name of a new body" nut (.rename "nut" "cap") (put nut "nut" "cap")
   gives env "nothing, of a tool and an argument with a name" two (.change "core2" { split with
     args := #[arg "tool" "(← lid)", arg "only" "[\"halves.inside\"]" (named := true)] }) two
   gives env "an argument that goes" two (.change "core2" { split with

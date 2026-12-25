@@ -174,8 +174,10 @@ build. The suites run under a scratch home folder and do not read or write your 
 About solids: leancad's package of proofs shows that the interval behind "guaranteed" holds the volume,
 and gives each recipe a set of points of Mathlib's `EuclideanSpace ℝ (Fin 3)`. The package
 [`space/`](space/) builds on it; the manual's chapter *Workspace is R^3* lists each theorem with its
-statement, and the open goals. That the *exact* volume and area are right for every recipe is an open
-goal. The boundary, the triangles of the picture and most of the edits have tests and no theorem.
+statement, and the open goals, and *Parts and Their Theorems* shows parts with theorems about their
+shape, their fit and motion, and their volume. That the *exact* volume and area are right for every
+recipe is an open goal. The boundary, the triangles of the picture and most of the edits have tests and
+no theorem.
 
 About the editor: `proofs/` is a Lake package of theorems about IDEiL's own code, listed in the
 manual's chapter *Proved Properties*.

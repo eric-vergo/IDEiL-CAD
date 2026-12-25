@@ -30,8 +30,9 @@ private def published (d : EditorDoc) (t : SavedTab) (id : FileId) : IO Publicat
   let saved := t.file.saved
   -- the user put the text at this place: workspace trust asks about it from now on
   let place ← placeOfSaved d.doc.path id
+  let readAt := some (originOf place saved.baseline.text.toUTF8)
   let doc := { d.doc.withFile id with
-    existed := true, readAt := some place, savedFinalNewline := saved.layout.finalNewline,
+    existed := true, readAt, savedFinalNewline := saved.layout.finalNewline,
     savedCrlf := saved.layout.crlf, leanDiffers := !saved.baseline.inputAgrees t.file.current }
   return .saved (installTab { d with
     doc, overwriteArmed := false, conflictFound := none,
@@ -58,15 +59,15 @@ def publish (d : EditorDoc) (recorded : Recorded := d.doc.recorded) (fresh : Boo
       let finish (ok : Bool) := pending.step (.finish key pending.serial ok)
       try
         let write := d.doc.savePending pending key pending.serial recorded
-        let (text, last) := (request.image.baseline.text, t.file.saved.baseline.text)
-        match ← Project.Trust.writingOwn d.doc.path text last fresh write with
+        let text := request.image.baseline.text
+        match ← Project.Trust.writingOwn d.doc.path text d.doc.readAt fresh write with
         | .ok id => return ← published d (finish true) id
         | .error found => return .conflict (d.installTab (finish false)) found
       catch e => return .failed (d.installTab (finish false)) e
     let .ok image := FileImage.prepare x | return .failed d invalid
     try
       let write := d.doc.saveImage key image recorded
-      match ← Project.Trust.writingOwn d.doc.path image.baseline.text none fresh write with
+      match ← Project.Trust.writingOwn d.doc.path image.baseline.text d.doc.readAt fresh write with
       | .error found => return .conflict d found
       | .ok id =>
         let t := SavedTab.load key image.baseline.text x.finalNewline

@@ -5,6 +5,15 @@
   {
    "type": "path",
    "scope": "",
+   "name": "sketch",
+   "manifestFile": "lake-manifest.json",
+   "inherited": false,
+   "dir": "../sketch",
+   "configFile": "lakefile.toml"
+  },
+  {
+   "type": "path",
+   "scope": "",
    "name": "cadview",
    "manifestFile": "lake-manifest.json",
    "inherited": false,
@@ -16,10 +25,10 @@
    "type": "git",
    "subDir": "proofs",
    "scope": "",
-   "rev": "42f26660ab8868ef57a499dc09a60a0a7ea72ab5",
+   "rev": "0e1d6f760b78aaef09f2fb3a291aa221d8ebb268",
    "name": "leancad_proofs",
    "manifestFile": "lake-manifest.json",
-   "inputRev": "42f26660ab8868ef57a499dc09a60a0a7ea72ab5",
+   "inputRev": "0e1d6f760b78aaef09f2fb3a291aa221d8ebb268",
    "inherited": false,
    "configFile": "lakefile.toml"
   },
@@ -28,10 +37,10 @@
    "type": "git",
    "subDir": null,
    "scope": "",
-   "rev": "42f26660ab8868ef57a499dc09a60a0a7ea72ab5",
+   "rev": "0e1d6f760b78aaef09f2fb3a291aa221d8ebb268",
    "name": "leancad",
    "manifestFile": "lake-manifest.json",
-   "inputRev": "42f26660ab8868ef57a499dc09a60a0a7ea72ab5",
+   "inputRev": "0e1d6f760b78aaef09f2fb3a291aa221d8ebb268",
    "inherited": false,
    "configFile": "lakefile.toml"
   },

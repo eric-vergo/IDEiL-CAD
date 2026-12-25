@@ -198,6 +198,8 @@ structure Field where
   optional : Bool := false
   /-- A sentence on a limit, always shown under the field; empty for none. -/
   note : String := ""
+  /-- What follows from the values, in a sentence under the field; empty for nothing. -/
+  tells : Values → String := fun _ => ""
   /-- What is wrong with the value, in a sentence. It is asked only while the value is well formed
   in itself, and it may read the other fields. -/
   check : Values → Option String := fun _ => none

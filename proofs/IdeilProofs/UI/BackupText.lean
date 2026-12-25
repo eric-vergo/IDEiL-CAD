@@ -45,6 +45,15 @@ private theorem goodPlace_readPlace (o : Option String) :
     simp only [Option.map_some, Option.all_some, Backup.goodPlace, Backup.readPlace]
     split <;> simp_all
 
+/-- The digest that a header gives is one that a copy can have. -/
+private theorem isDigest_filter (o : Option String) :
+    (o.filter Ideil.Core.TextOrigin.isDigest).all Ideil.Core.TextOrigin.isDigest = true := by
+  cases o with
+  | none => rfl
+  | some d =>
+    simp only [Option.filter_some]
+    split <;> simp_all
+
 -- (one more check in `decode`, the copy's writer, doubles the cases the `split`s unfold)
 set_option maxHeartbeats 800000 in
 /-- For all bytes, a copy that `decode` accepts is `valid`. Thus the restore never gets a relative
@@ -73,12 +82,13 @@ theorem decode_valid (raw : ByteArray) (b : Backup) (h : Backup.decode raw = .ok
     subst h
     have hs := size_of_fromUTF8 _ _ ‹String.fromUTF8? (raw.extract (_ + 2) raw.size) = some _›
     simp only [bne_iff_ne, ne_eq, Decidable.not_not] at *
-    simp_all [Backup.valid, goodPlace_readPlace]
+    simp_all [Backup.valid, goodPlace_readPlace, isDigest_filter]
 
 /-- A file copy for the evaluated check below. -/
 private def sample : Backup :=
   { kind := .file, path := "/Users/me/proj/A.lean", root := "/Users/me/proj", time := 1794593781,
     mtime := some (1794000000, 5), place := some "/Users/me/other/A.lean",
+    digest := some ("".pushn 'a' 64),
     group := 1, index := 2, line := 10, col := 4,
     text := "theorem t : True := trivial\n" }
 

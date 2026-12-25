@@ -36,17 +36,12 @@ namespace OwnFiles
 files. -/
 def maxLines : Nat := 1000
 
-/-- True if `d` is a sha256 in lower-case hexadecimal digits. It is false for the empty text that a
-system without the hash gives. -/
-def isDigest (d : String) : Bool :=
-  d.length == 64 && d.all fun c => c.isDigit || ('a' ≤ c && c ≤ 'f')
-
 /-- The record of a line, or `none` when the line does not have the form of one. -/
 def entry? (line : String) : Option OwnFile :=
   match line.splitOn " " with
   | digest :: rest@(_ :: _) =>
     let path := " ".intercalate rest
-    if isDigest digest && path.startsWith "/" && TrustStore.recordable path &&
+    if Ideil.Core.TextOrigin.isDigest digest && path.startsWith "/" && TrustStore.recordable path &&
       TrustStore.dropSlashes path == path then some { path, digest } else none
   | _ => none
 
@@ -60,7 +55,7 @@ def render (rs : Array OwnFile) : String :=
 
 /-- True if a record says that the app wrote the text with this digest to exactly this path. -/
 def holds (rs : Array OwnFile) (path digest : String) : Bool :=
-  isDigest digest && rs.contains { path, digest }
+  Ideil.Core.TextOrigin.isDigest digest && rs.contains { path, digest }
 
 /-- The text of the file with the record `r` as the newest one. The text does not change when `r`
 cannot be read back as itself. -/

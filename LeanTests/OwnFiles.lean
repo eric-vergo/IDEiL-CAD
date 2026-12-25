@@ -23,7 +23,10 @@ screen. "Runs" is the decision that each start of an engine asks (`Ideil.Project
    link, and a file next to it that it imports.
 4. **The user's word** (`word`): Stop Trusting, a remembered Stay restricted, and a store that is
    not there.
-5. **The record** (`lines`): its lines, and what a tampered one says.
+5. **The text of the tab** (`tabs`, `unread`): the disk has the recorded text again, and the tab has
+   that of somebody else, from a recovery copy or because it stayed open. Records that cannot be
+   read, and a link in their place.
+6. **The record** (`lines`): its lines, and what a tampered one says.
 -/
 
 namespace LeanTests.OwnFiles
@@ -273,7 +276,160 @@ def word (check : Check) : IO Unit := do
     let sh ← named (window dir) .cadNewPart "Part1.lean"
     questioned check "with no store" sh
 
-/-! ## 5. The record -/
+/-! ## 5. The text of the tab -/
+
+/-- Runs `act` with a recovery folder of its own. -/
+def withCopies (act : IO Unit) : IO Unit := withTempDir fun tmp => do
+  let ref := Ideil.Project.Recovery.dirOverride
+  let before ← ref.get
+  ref.set (some (tmp / "recover"))
+  try act finally
+    ref.set before
+    Ideil.Project.Recovery.startOver
+
+/-- `sh` with the text `t` that is not saved. The app writes its recovery copy, and its window ends
+without a save. -/
+def ended (sh : Shell) (t : String) : IO Unit := do
+  let sh := { sh with st := withText sh.st.dialogClose t }
+  for w in ← wantedCopies sh.st do writeCopyLater w
+  waitRecoveryWrites
+  Ideil.Project.Recovery.startOver
+
+/-- A new window on `root` as the next start makes it, with the recovery copies of the folder. The
+last tab that they gave is the active one. -/
+def started (root : System.FilePath) : IO Shell := do
+  let (items, bad) ← Ideil.Project.Recovery.loadFor root.toString
+  let sh := window root
+  let st := (sh.st.applyBackups items bad).dialogClose
+  event { sh with st := (st.switchTab (st.docs.size - 1)).1 } (.tick 1000)
+
+/-- A text of somebody else. -/
+def foreign : String := "#eval 6 * 7 -- of somebody else"
+
+/-- The disk has the recorded text, and the tab has one that came from somewhere else. -/
+def tabs (check : Check) : IO Unit := do
+  for menu in [true, false] do
+    let how := if menu then "Restore from Recovery Copy" else "the next start"
+    inFolder fun dir _ => withCopies do
+      let file ← part dir
+      let own ← IO.FS.readFile file
+      IO.FS.writeFile file foreign
+      ended (← opened dir file) (foreign ++ " and more")
+      IO.FS.writeFile file own
+      let sh ← if menu then do
+          let sh ← opened dir file
+          check "own files: the recorded text runs before a copy is restored" (← runs sh)
+            (← look sh)
+          command { sh with st := sh.st.dialogClose } .restoreRecovery
+        else started dir
+      check s!"own files: {how}: a foreign text over the recorded one does not run"
+        (sh.st.buf.lines == #[foreign ++ " and more"] && !(← runs sh)) (← look sh)
+      let sh ← command { sh with st := sh.st.dialogClose } .save
+      -- (the file changed after the copy: the next start says so, and a second save overwrites it)
+      let sh ← if !sh.st.doc.dirty then pure sh
+        else command { sh with st := sh.st.dialogClose } .save
+      check s!"own files: {how}: nor after its save"
+        ((← IO.FS.readFile file).startsWith foreign && !(← runs sh)) (← look sh)
+      questioned check s!"{how}, saved, opened again" (← opened dir file)
+    inFolder fun dir _ => withCopies do
+      let file ← part dir
+      ended (← opened dir file) "#eval 1"
+      let sh ← if menu then do command (← opened dir file) .restoreRecovery else started dir
+      check s!"own files: {how}: the user's own text runs"
+        (sh.st.buf.lines == #["#eval 1"] && (← runs sh)) (← look sh)
+      free check s!"{how}: the user's own text, saved" (← command sh .save)
+      free check s!"{how}: the user's own text, saved, opened again" (← opened dir file)
+  inFolder fun dir _ => withCopies do
+    let file ← part dir
+    let sh ← opened dir file
+    let some w := (← wantedCopies (withText sh.st "#eval 1"))[0]?
+      | check "own files: an edited file has a copy" false ""; return
+    check "own files: a copy has the digest of its file"
+      (w.head.digest == some (Ideil.Rt.sha256Bytes (← IO.FS.readBinFile file))) s!"{repr w.head}"
+    let old := { w.head with digest := none, text := "#eval 1\n" }
+    let sh ← event sh (.app (.recoveryImage file old))
+    check "own files: a copy without a digest does not count as own"
+      (sh.st.buf.lines == #["#eval 1"] && !(← runs sh)) (← look sh)
+    let whole := { w.head with text := "#eval 1\n" }
+    let odd := Backup.ofText (whole.encode.replace "digest = " "digest = X")
+    check "own files: a digest that is no sha256 reads as none"
+      (whole.digest.isSome && odd.toOption == some { whole with digest := none }) s!"{repr odd}"
+  -- two copies of one file: the older one opens as a document without a name
+  inFolder fun dir _ => withCopies do
+    let file ← part dir
+    IO.FS.writeFile file foreign
+    ended (← opened dir file) (foreign ++ " 1")
+    ended (← opened dir file) (foreign ++ " 2")
+    let sh ← started dir
+    let ofForeign (d : EditorDoc) := d.isUntitled && d.buf.lines.any (·.startsWith foreign)
+    let some i := sh.st.docs.findIdx? ofForeign
+      | check "own files: the older of two copies has a tab" false (← look sh); return
+    let sh := { sh with st := (sh.st.dialogClose.switchTab i).1 }
+    check "own files: the copy of that tab has its origin too"
+      ((← wantedCopies sh.st).all (·.head.place.isSome)) ""
+    let sh ← named sh .save "Kept.lean"
+    check "own files: a foreign text saved as a new file is not the user's own"
+      ((← (dir / "Kept.lean").pathExists) && !(← runs sh)) (← look sh)
+    questioned check "that new file, opened again" (← opened dir (dir / "Kept.lean"))
+  -- the tab stays open
+  inFolder fun dir _ => do
+    let file ← part dir
+    let own ← IO.FS.readFile file
+    IO.FS.writeFile file foreign
+    let sh ← opened dir file
+    let sh := { sh with st := withText sh.st.dialogClose (foreign ++ " and more") }
+    IO.FS.writeFile file own
+    check "own files: a foreign text that is edited, and the recorded one is back: nothing runs"
+      (!(← runs sh)) (← look sh)
+    let sh ← answered sh #[.checkDisk true false]
+    check "own files: nor after a look at the disk"
+      (sh.st.buf.lines == #[foreign ++ " and more"] && !(← runs sh)) (← look sh)
+    let sh ← command sh .save
+    let (st, cs) := sh.st.dialogRun Command.run .overwrite
+    let sh ← answered { sh with st } cs
+    check "own files: nor when it overwrites the file"
+      ((← IO.FS.readFile file).startsWith foreign && !(← runs sh)) (← look sh)
+    questioned check "a foreign text that overwrote the recorded one" (← opened dir file)
+  -- an engine keeps the origin of the text that it got before a save
+  inFolder fun dir _ => do
+    let file ← part dir
+    let sh ← opened dir file
+    let before := sh.st.doc.readAt
+    let sh ← saved sh "#eval 1\n"
+    let runs' : IO Bool := return (← Trust.forText file before) == .trusted
+    check "own files: an engine that has the text before a save goes on"
+      (before != sh.st.doc.readAt && (← runs')) s!"{before}"
+    discard <| Trust.revoke file
+    check "own files: and not after Stop Trusting" (!(← runs')) ""
+    discard <| named (window dir) .cadNewPart "Part2.lean"
+    check "own files: nor when another file has a record" (!(← runs')) ""
+
+/-- Records that cannot be read, and a link in their place. -/
+def unread (check : Check) : IO Unit := do
+  inFolder fun dir store => do
+    let file ← part dir
+    let own : System.FilePath := store.toString ++ ".own"
+    let sh ← opened dir file
+    let mode (m : String) : IO Unit := discard <| IO.Process.output
+      { cmd := "/bin/chmod", args := #[m, own.toString] }
+    mode "000"
+    let sh ← answered sh #[.io (.revokeTrust #[file.toString])]
+    check "own files: Stop Trusting says that it failed when the record cannot be read"
+      (sh.st.message.startsWith "Could not remove the trust") sh.st.message
+    if ← own.pathExists then mode "600"
+    questioned check "the record could be read again later" (← opened dir file)
+  inFolder fun dir store => do
+    let file ← part dir
+    let own : System.FilePath := store.toString ++ ".own"
+    IO.FS.rename own (dir / "other")
+    linkTo (dir / "other").toString own
+    let text ← IO.FS.readFile (dir / "other")
+    questioned check "the record is a link" (← opened dir file)
+    discard <| named (window dir) .cadNewPart "Part2.lean"
+    check "own files: nothing is written through a link to a record"
+      ((← IO.FS.readFile (dir / "other")) == text) ""
+
+/-! ## 6. The record -/
 
 /-- The lines of the record. -/
 def lines (check : Check) : IO Unit := do
@@ -321,5 +477,7 @@ def run (check : Check) : IO Unit := do
   changed check
   company check
   word check
+  tabs check
+  unread check
 
 end LeanTests.OwnFiles

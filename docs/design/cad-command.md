@@ -223,8 +223,8 @@ Two further conditions apply to the label. Both reports must pass the first one.
    floating point, as far as the scan sees, and the scan is complete. The scan follows the term
    and, transitively, the values of the definitions and opaque constants it uses (the bodies of
    `partial` definitions, also of those whose names carry macro scopes, and the other twins that
-   the compiler runs in a constant's place, the functions that
-   `implemented_by` names, the code that the compiler puts in place of a function,
+   the compiler runs in a constant's place, with the constant that each twin belongs to, the
+   functions that `implemented_by` names, the code that the compiler puts in place of a function,
    `@[macro_inline]` and matchers, and the functions that a `@[csimp]` lemma puts in a function's
    place in compiled code too), down into leancad's own.
    Compiled code can differ from the value it stands for, and the code is what `#cad` runs. A
@@ -358,7 +358,19 @@ Two further conditions apply to the label. Both reports must pass the first one.
    body is not its value in Lean's logic, …"). A definition by well-founded recursion keeps its
    label: its value is its body, which Lean has shown to end, and its compiled code is that body
    (Lean compiles it through a twin of its own, `partial` and recorded with the definition's
-   equations, which the scan follows). Every other twin weakens the label: a constant outside
+   equations, `ownTwin`, which the scan follows). The value of a definition by recursion names a
+   recursor or a function made of one (`List.rec`, `List.brecOn`, `WellFounded.fix`), and the code
+   generator does not read that value: it reads the twin. So no `@[csimp]` lemma on a constant that
+   only the value names acts on anything that runs, and the scan does not follow one there
+   (`uncompiled`); it still looks at every constant of the value for all its other rules, and it
+   follows the lemmas for every constant that the twin names. The value of a `casesOn` and of a
+   sparse `casesOn` (what a match with a rest is written with) names a recursor in the same way: the
+   code generator makes no code of that value, and a branch of each use
+   (`Lean.Compiler.LCNF.shouldGenerateCode`, `Lean.Meta.getCasesInfo?`). The scan knows both by the
+   tag that the code generator asks (`Lean.isCasesOnLike`), which no attribute sets, so a function
+   that a file names `f._sparseCasesOn_1` is code like any other. A recursor that a body itself
+   names, or the term, or a definition without a twin of Lean's own, is in compiled code. Every other
+   twin weakens the label: a constant outside
    leancad and Lean's own library beside which the file declares `Compiler.mkUnsafeRecName c` is
    compiled from that declaration, not from its value ("twinnedSize is compiled from
    twinnedSize._unsafe_rec, …"), and the scan follows the twin as code that runs. An `opaque`
@@ -662,7 +674,11 @@ it cannot act there, so that its axioms are judged. The lemmas of Mathlib are le
 look-up: Mathlib has such lemmas for the recursors of Lean's own types (`List.rec.eq`), whose
 other function is a `partial` definition, which the re-check refuses, and no code of leancad runs
 by them. On the code of the term and of the file's definitions they are looked up like any other.
-`space/SetCases.lean` evaluates solids in a file that imports Mathlib.
+A definition by recursion on a list has the recursor in its value and not in its code (`ownTwin`), and
+so has a match with a rest (`Lean.isCasesOnLike`), so both are evaluated in such a file. A definition
+that applies `List.rec` or `List.recOn` itself runs Mathlib's code for it, and the re-check refuses
+that: Mathlib registers the replacement with an equation that is no proof, so there is nothing for
+the kernel of Lean to check. `space/SetCases.lean` evaluates solids in a file that imports Mathlib.
 
 A scan that stopped at its budget (`cad.scanBudget`) has not seen every constant that the code of
 the term runs, so it cannot rule out such a proof: `collectAxioms` of the term follows the values
@@ -1176,11 +1192,11 @@ from `filleted` or `chamfered` can need longer than all of this. The measuring p
 stopped when it holds more than 4 GB. leancad's own computation in the process of the file runs in a task
 of its own (dedicated thread). The command waits for it to the same limit, but at most 15 seconds
 in an engine that elaborates it again later, unless `cad.timeout` is above its default. That code cannot be stopped. A solid that takes
-longer gets a warning at the term, "leancad has not finished this solid after N ms", which says how to
-wait longer (`set_option cad.timeout`). In IDEiL's engines it also says that the solid is still being
-measured and that its number appears by itself (next section). Plain `lean` and the external engine
-do not elaborate a command again by themselves. There the warning says that no value is shown until
-the command is elaborated again after the end of the computation.
+longer gets a message at the term, "leancad has not finished this solid after N ms". In IDEiL's
+engines it is information: the solid is still being measured, and its number appears by itself (next
+section). Plain `lean` and the external engine do not elaborate a command again by themselves. There
+it is a warning, which says how to wait longer (`set_option cad.timeout`), and that no value is shown
+until the command is elaborated again after the end of the computation.
 
 The wait bounds the command, not the computation. Lean checks the rest of the file, and leancad goes
 on in the process of the engine, also when an edit has removed the command. The engine counts the
@@ -1536,11 +1552,13 @@ checks of how the compiler handles declarations. `ENGINE_LANE=cadgeometry bash t
 runs the ordinary scenes, pictures, edits and trust checks from `cadworker`.
 `ENGINE_LANE=cadscan bash tests/engine/run.sh`, which every gate runs as its step
 `engine-cadscan`, asks the scan and the memo's key by data alone (`ScanRules.lean`,
-`MoreRules.lean`, `MemoKeys.lean`): each entry puts a declaration or an attribute into a copy of the
+`MoreRules.lean`, `Recursors.lean`, `MemoKeys.lean`): each entry puts a declaration or an attribute into a copy of the
 environment, or takes a small term that needs none, asks for the reasons, the refusal or the key,
 and throws the copy away, so no `#cad` command runs and no term is evaluated. An entry fails when
 its rule of the scan, or its field of the key, is gone. `NumberForms.lean` puts a number that
 leancad's exact arithmetic does not cover at each place of a recipe and asks for the refusal.
+`Recursors.lean` gives the recursor of lists other code by a proved `@[csimp]` lemma, as Mathlib does,
+and holds each answer of the scan against the constants that the compiled code reaches.
 `KernelFunctions.lean` walks what leancad's public functions with a solid, an angle or a number as
 result can run, where the scan finds nothing. It fails with the name of each function there that takes
 a number out of an enclosure, rounds one, or is given a boundary, and has neither an entry in

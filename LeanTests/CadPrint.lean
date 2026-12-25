@@ -17,8 +17,11 @@ Run from `LeanTests/StubUnits.lean` (alone: `IDEIL_TEST_UNITS=LeanTests.CadPrint
   pieces, the hollows and the thinnest wall of closed ones are those of the closed form.
 * `parts`: ordinary solids with holes, rounds and splits become closed surfaces with the volume of
   leancad within what the accuracy allows, and the words state no accuracy that is not known.
+* `finer`: a refused accuracy is followed by finer ones only, as the time allows; the words say
+  which was used, and a part refused at each keeps the reason of the first.
 * `bytes`: an STL file is read back to the same triangles; a 3MF file is a zip archive whose entries
   have the right sums, with one object for each body, its name written safely.
+* `saved`: two bodies whose names give one name of a file get two files.
 * `form`: the form filled in as a user does, the work stopped, a refusal in the form, the question
   before anything is written, and a file that is there named in it.
 -/
@@ -103,7 +106,7 @@ def solids : List (String × Res Solid) :=
 def parts (check : Check) : IO Unit := do
   for (name, r) in solids do
     for δ in [0.2, 0.02] do
-      match ofResult r δ with
+      match ← ofResult r δ with
       | .error e => check s!"print: {name} within {δ}" false e
       | .ok x =>
         let near := match x.volume with
@@ -118,7 +121,7 @@ def parts (check : Check) : IO Unit := do
           (near && stated && x.facts.pieces == 1 && says == (x.accuracy matches .within _)) words
   let two := LeanKernel.Solid.split (LeanKernel.Solid.block (.mk 0 0 0) (.mk 4 4 4))
     (LeanKernel.Solid.halfSpace (.mk 0 0 1) 2) "cut"
-  let items := (Printable.items two 0.05).toOption.getD #[]
+  let items := (← Printable.items two 0.05).toOption.getD #[]
   check "print: both bodies of a split are closed, half the cube each"
     (items.size == 2 && items.all fun i =>
       i.printed.toOption.any fun x => (x.facts.volume - 32).abs < 1e-4) s!"{items.map (·.name)}"
@@ -130,7 +133,53 @@ def parts (check : Check) : IO Unit := do
   check "print: a body that is refused refuses the export, with its name"
     (why (make .stl "p" (items.push bad) 0.05 true) == "the body “lid”: it has a gap") ""
   check "print: an accuracy finer than the numbers of the file is refused"
-    (!(why (ofResult (.ok (LeanKernel.Solid.ball (.mk 0 0 0) 900)) 0.0001)).isEmpty) ""
+    (!(why (← ofResult (.ok (LeanKernel.Solid.ball (.mk 0 0 0) 900)) 0.0001)).isEmpty) ""
+
+/-! ## Finer accuracies -/
+
+open LeanKernel in
+/-- What is tried when the wanted accuracy is refused. -/
+def finer (check : Check) : IO Unit := do
+  let some x := (← ofResult (.ok (Solid.block (vec 0 0 0) (vec 1 2 3))) 0.05).toOption
+    | check "print: a block for the accuracies" false ""
+  -- a maker that takes the accuracies below `most`
+  let trial (most : Float) (again : Bool) (limit : Nat := triesMs) :
+      IO (Except String Printed) := do
+    let make (δ : Float) : Except CadView.Cad.Print.Refusal Printed :=
+      if δ < most then .ok { x with made := δ } else .error { why := s!"no {δ}", finer := again }
+    finest make 0.05 limit
+  let good ← trial 0.03 true
+  check "print: the first finer accuracy that works is used, and the first reason kept"
+    (good.toOption.any fun p => p.made == 0.05 * 0.5 && p.first == some "no 0.050000") (why good)
+  check "print: no accuracy is coarser than the wanted one"
+    (shares.all fun x => 0 < x && x < 1) s!"{shares}"
+  let words := (good.toOption.map fun p => "\n".intercalate (p.words 0.05).toList).getD ""
+  check "print: the words say which accuracy was used, and why not the wanted one"
+    ((words.splitOn "Accuracy used: 0.025 mm, finer than the 0.05 mm chosen").length == 2 &&
+      (words.splitOn "no 0.050000").length == 2) words
+  check "print: at the wanted accuracy the words say nothing of another"
+    (((x.words 0.05).toList.filter (·.startsWith "Accuracy used")).isEmpty) ""
+  let none_ ← trial 0 true
+  check "print: refused at each accuracy: the reason of the first try, and how far it went"
+    ((why none_).startsWith "no 0.050000. " && ((why none_).splitOn "down to 0.005 mm").length == 2)
+    (why none_)
+  check "print: a reason that no finer accuracy changes stands alone"
+    (why (← trial 0.03 false) == "no 0.050000") ""
+  check "print: without time nothing finer is tried"
+    (((why (← trial 0.03 true (limit := 0))).splitOn "take too long").length == 2) ""
+  -- a rounded post that ends on a ball is refused at 0.2, a cone on its tip on an edge at each
+  let post : Res Solid := do
+    let s := Solid.block (vec (-9) (-9) 0) (vec 9 9 25)
+    let s ← s.filleted (fun p => (p.x == 9 || p.x == -9) && (p.y == 9 || p.y == -9)) 1
+    return s \ Solid.ball (vec 0 0 0) (97 / 5)
+  let q ← ofResult post 0.2
+  check "print: a rounded post that ends on a ball is written, finer where 0.2 is refused"
+    (q.toOption.any fun p => p.made ≤ 0.2 && p.first.isSome == (p.made < 0.2)) (why q)
+  let tip := Solid.block (vec 0 0 0) (vec 10 10 10) ∪
+    Solid.frustum (vec 10 5 16) (vec 10 5 10) 3 0
+  let t ← ofResult (.ok tip) 0.1
+  check "print: a cone that stands with its tip on an edge is refused at each accuracy"
+    ((why t).startsWith "two faces come so close" || (why t).startsWith "the body touches") (why t)
 
 /-! ## The bytes -/
 
@@ -292,11 +341,20 @@ def form (check : Check) : IO Unit := do
   check "print: a body's name cannot leave the folder, and no two files have one name"
     (paths.map (·.toString) == #["/w/a-x_.._y.stl", "/w/a-X_.._y-2.stl", "/w/a-z.stl"]) s!"{paths}"
 
+/-- Files written from a Lean file. -/
+def saved (check : Check) : IO Unit := do
+  let names := #["a b", "a_b", "Cap", "cap", "a_b-2"]
+  let stems := stems "p" names
+  check "print: from a script no two bodies get one file, also where case does not count"
+    (stems == #["p-a_b", "p-a_b-2", "p-Cap", "p-cap-2", "p-a_b-2-2"]) s!"{stems}"
+
 /-- Runs the checks of this module, reporting each through `check`. -/
 def run (check : Check) : IO Unit := do
   surfaces check
   parts check
+  finer check
   bytes check
   form check
+  saved check
 
 end LeanTests.CadPrint
