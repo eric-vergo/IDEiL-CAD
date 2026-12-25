@@ -136,9 +136,6 @@ command	cadOnlyBody	cad-bodies
 command	cadAllBodies	cad-bodies
 command	cadBodies	cad-bodies
 command	cadBodyColor	cad-bodies
-command	cadLayout	cad-view
-command	cadLeanText	cad-view
-command	cadNewPart	cad-view
 command	cadExportStep	cad-view
 command	cadRibbonMore	cad-view
 command	cadLoftKind	cad-lofts

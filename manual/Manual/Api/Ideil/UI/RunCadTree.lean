@@ -32,6 +32,8 @@ tag := "api-Ideil.UI.RunCadTree-defs"
 
 {apiDecl Ideil.UI.RunCadTree.numbers}
 
+{apiDecl Ideil.UI.RunCadTree.triple?}
+
 {apiDecl Ideil.UI.RunCadTree.size?}
 
 {apiDecl Ideil.UI.RunCadTree.operation?}

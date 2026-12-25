@@ -37,8 +37,6 @@ tag := "api-Ideil.UI.FormPlace-defs"
 
 {apiDecl Ideil.UI.State.formMargin}
 
-{apiDecl Ideil.UI.State.formRowWidth}
-
 {apiDecl Ideil.UI.State.formPlace?}
 
 {apiDecl Ideil.UI.State.formBlock}

@@ -41,12 +41,6 @@ tag := "api-Ideil.UI.FormEdit-defs"
 
 {apiDecl Ideil.UI.FormEdit.oneLine}
 
-{apiDecl Ideil.UI.FormEdit.pieces}
-
-{apiDecl Ideil.UI.FormEdit.point?}
-
-{apiDecl Ideil.UI.FormEdit.valueOf}
-
 {apiDecl Ideil.UI.FormEdit.read}
 
 {apiDecl Ideil.UI.FormEdit.feature?}
