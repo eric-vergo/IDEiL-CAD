@@ -201,6 +201,8 @@ def Snapshot.select? (v : Snapshot) (s : State) (epoch : Nat) (r : Range) :
   let st := { (s.setOverwriteArmed false).clearMessage with
     completion? := none, completionPending? := none, chord? := none, hover? := none,
     centerJump := false }
+  -- (a place in the text, so the keyboard comes into it)
+  let st := st.modifyFold ({ · with parked? := none, rowAnchor? := none })
   let (st, cmds) := (st.setAnchor (some a)).moveSel (a != b) (·.setCursor b)
   return (st.findRefresh.ensureVisible.dropStaleAbbrev, cmds)
 

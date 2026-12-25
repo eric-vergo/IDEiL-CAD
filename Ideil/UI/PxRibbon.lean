@@ -51,28 +51,49 @@ def margin : Nat := 8
 /-- The width of the entry with the name `name`. -/
 def widthOf (m : UiMetrics) (name : String) : Nat := max minW (m.widthPt font 400 name + 2 * pad)
 
+/-- Those of the entries `bs` whose place `keep` takes. The first one left of a group starts it. -/
+def entries (bs : Array Ribbon.Button) (keep : Nat → Bool) : Array Ribbon.Button := Id.run do
+  let mut out := #[]
+  let mut first := false
+  for h : i in [0:bs.size] do
+    first := first || bs[i].first
+    if keep i then
+      out := out.push { bs[i] with first }
+      first := false
+  return out
+
 /-- The entries that the band `r` shows with their boxes, and those that go into the overflow menu.
 They stand in the middle of the band with the overflow button after them, for which the room is
-kept. -/
+kept. `Ribbon.rank` says which entries go first; those of one rank go from the end. -/
 def places (m : UiMetrics) (r : PxRect) (bs : Array Ribbon.Button) :
     Array (Ribbon.Button × PxRect) × Array Ribbon.Button := Id.run do
   if r.isEmpty then return (#[], #[])
   let y := r.y + (r.h - min r.h entryH) / 2
   let stop := r.x + r.w - min r.w margin
   let more := widthOf m (RingSets.face .cadRibbonMore).2
-  -- the right edge of each entry
-  let mut x := r.x + margin
-  let mut boxes : Array PxRect := #[]
-  for h : i in [0:bs.size] do
-    if bs[i].first && i > 0 then x := x + gapW
-    let w := widthOf m (RingSets.face bs[i].command).2
-    boxes := boxes.push ⟨x, y, w, entryH⟩
-    x := x + w
-  if x + gapW + more ≤ stop then
-    let dx := (stop - x - gapW - more) / 2
-    return (bs.zip (boxes.map fun b => { b with x := b.x + dx }), #[])
-  let n := (boxes.findIdx? fun b => b.x + b.w + gapW + more > stop).getD boxes.size
-  return ((bs.extract 0 n).zip boxes, bs.extract n bs.size)
+  -- the entries as they stand from the left end, and the right edge of the last one
+  let placed (bs : Array Ribbon.Button) : Array (Ribbon.Button × PxRect) × Nat := Id.run do
+    let mut x := r.x + margin
+    let mut out := #[]
+    for h : i in [0:bs.size] do
+      if bs[i].first && i > 0 then x := x + gapW
+      let w := widthOf m (RingSets.face bs[i].command).2
+      out := out.push (bs[i], ⟨x, y, w, entryH⟩)
+      x := x + w
+    return (out, x)
+  -- what goes, in this order
+  let order := (Array.range bs.size).qsort fun i j =>
+    let rank (i : Nat) : Nat := (bs[i]?.map (Ribbon.rank ·.command)).getD 0
+    rank i > rank j || (rank i == rank j && i > j)
+  let mut gone := 0
+  for _ in bs do
+    if (placed (entries bs fun i => !(order.extract 0 gone).contains i)).2 + gapW + more ≤ stop then
+      break
+    gone := gone + 1
+  let out := order.extract 0 gone
+  let (ps, x) := placed (entries bs fun i => !out.contains i)
+  let dx := (stop - x - gapW - more) / 2
+  return (ps.map fun (b, p) => (b, { p with x := p.x + dx }), entries bs fun i => out.contains i)
 
 /-- The box of the overflow button after the entries `ps` in the band `r`. -/
 def moreBox (m : UiMetrics) (r : PxRect) (ps : Array (Ribbon.Button × PxRect)) : PxRect :=

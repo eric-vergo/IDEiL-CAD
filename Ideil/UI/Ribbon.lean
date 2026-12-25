@@ -28,7 +28,7 @@ open Ideil.Core
 
 /-- A group of the ribbon. -/
 inductive Group where
-  /-- The sketch, and its tools while the picture shows one. -/
+  /-- The sketch. -/
   | sketch
   /-- New solids. -/
   | solids
@@ -57,25 +57,31 @@ def name : Group → String
   | .file => "File"
 
 /-- The operations of the group `g` of the table, as commands. -/
-private def operations (g : Core.Cad.OpGroup) : Array Command :=
+def operations (g : Core.Cad.OpGroup) : Array Command :=
   (Core.Cad.Ops.table.filter (·.group == g)).map fun o => .cadOperation o.id
 
-/-- The commands of the group, in their order. The tools of a sketch come after them while the
-picture shows a sketch (`sketchTools`). -/
+/-- The commands of the group, in their order. The tools of a sketch are not among them: they stand
+over the sketch (`Ideil.UI.SketchBar`), with the constraints that fit what is selected. -/
 def commands : Group → Array Command
   | .sketch => operations .sketch ++ #[.cadSketchMode]
   | .solids => operations .solids
-  | .features => #[.cadLoftKind]
-  | .bodies => operations .combine
+  | .features => #["hole", "round", "chamfer", "shell", "draft", "split"].map .cadOperation ++
+      operations .surface ++ #[.cadLoftKind]
+  | .bodies => operations .combine ++ operations .copies
   | .view => #[.cadFit, .cadIso, .cadFront, .cadTop, .cadRight, .toggleInfoview, .cadLeanText]
-  | .file => #[.cadNewPart, .cadExportStep, .undo, .redo]
+  | .file => #[.cadNewPart, .cadExportStep, .cadExportPrint, .undo, .redo]
 
 end Group
 
-/-- The tools of a sketch that the ribbon has while the picture shows one. -/
-def sketchTools : Array Command :=
-  #[.cadSketchFinish, .cadSketchTool .select, .cadSketchTool .run, .cadSketchTool .rectangle,
-    .cadSketchTool (.draw .circle), .cadSketchTool .arc3, .cadSketchDimension, .cadSketchMark]
+/-- When the entry of `c` goes into the overflow menu, in a band without room for all: the higher
+the number, the earlier. The features whose shapes are approximate go first, then the views, most of
+which the picture has in its corner, and the ring, which a sketch gives too. The group of the file,
+with the exports and undo, goes last. -/
+def rank (c : Command) : Nat :=
+  if (Group.commands .file).contains c then 0
+  else if (Group.commands .view).contains c || c == .cadSketchMode ||
+      c == .cadOperation "ring" then 2
+  else if c == .cadLoftKind || (Group.operations .surface).contains c then 3 else 1
 
 /-- What the overflow menu always has: the views and the tools of the picture that have no place in
 the band. -/
@@ -111,19 +117,19 @@ def needs? (s : State) (c : Command) : Option String :=
     else some "a sketch in the part (Sketch makes one)"
   | .cadLoftKind => picture fun p =>
     if p.loft.any (!·.choices.isEmpty) then none else some "a loft in the picture"
-  | .cadExportStep => picture fun p =>
+  | .cadExportStep | .cadExportPrint => picture fun p =>
     if p.pick.isNone then some "a solid in the picture: a definition, shown with #cad"
     else if p.picksSketch then some "a solid: the picture shows a sketch" else none
   | .cadOperation id => picture fun p =>
     let several := (Core.Cad.Ops.find? id).any (·.shape matches .joins _)
     if several && (p.parts.list?.map fun f => (f.features.filter (·.shows)).size).getD 2 < 2 then
-      some "two solids in the part" else none
+      some "two solids in the part" else
+    if (Core.Cad.Ops.find? id).any (·.shape matches .changes) &&
+        p.parts.list?.any (!·.features.any (·.shows)) then some "a solid in the part" else none
   | .cadFeatureEdit | .cadFeatureRename | .cadFeatureSuppress | .cadFeatureDelete
-  | .cadFeatureReconnect => picture fun p =>
+  | .cadFeatureReconnect | .cadInsertAfter | .cadFeatureUp | .cadFeatureDown => picture fun p =>
     if p.parts.list?.any (·.features.isEmpty) then some "a feature in the part" else none
-  | .cadSketchDimension => picture fun p =>
-    if (p.sketch.data?.bind (·.numbered? p.sketch.picked)).isSome then none
-    else some "the selected entities of a constraint with a number"
+  | .cadFormDrop => if s.form?.isSome then none else some "an open form"
   | .undo => match text? s with
     | none => some s!"{lead} needs {noPart}"
     | some d => if d.undo.past.isEmpty then some "Nothing to undo" else none
@@ -138,7 +144,6 @@ def isOn (s : State) (c : Command) : Bool :=
   | .toggleInfoview => s.showGoals
   | .cadLeanText => s.cadLayout.leanText
   | .cadSketchMode => (picture? s).any (·.picksSketch)
-  | .cadSketchTool t => (picture? s).any fun p => p.picksSketch && p.sketch.tool == t
   | _ => false
 
 /-- An entry of the ribbon as it is drawn. -/
@@ -155,11 +160,9 @@ structure Button where
 
 /-- The entries of the ribbon for `s`, in their order. -/
 def buttons (s : State) : Array Button := Id.run do
-  let inSketch := (picture? s).any (·.picksSketch)
   let mut out : Array Button := #[]
   for g in Group.all do
-    let cs := g.commands ++ (if g == .sketch && inSketch then sketchTools else #[])
-    let cs := cs.filter (!·.hidden)
+    let cs := g.commands.filter (!·.hidden)
     for h : i in [0:cs.size] do
       let c := cs[i]
       out := out.push { command := c, on := isOn s c, needs? := needs? s c, first := i == 0 }

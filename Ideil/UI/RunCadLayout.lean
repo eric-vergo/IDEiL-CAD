@@ -138,13 +138,31 @@ def partName (s : State) : String := Id.run do
     if taken s!"Part{k}.lean" then k := k + 1 else break
   return s!"Part{k}.lean"
 
+/-- After the event that brought the list of the files, `old` being the state before it: a name that
+was proposed and that a file has gives way to the next free one. A name that the user typed
+stays. -/
+def nameFollow (s old : State) : State :=
+  match s.overlay with
+  | some (.quickPick q) =>
+    let isPrompt := match q.mode with
+      | .input prompt _ => prompt == partPrompt
+      | _ => false
+    let proposed := partName old
+    let free := partName s
+    if isPrompt && q.query == proposed && free != proposed then
+      (s.openQuickPick q.mode (query := free)).withInputRow "[Create]"
+    else s
+  | _ => s
+
 /-- `File: New Part…`: asks for the name, then opens a tab with `partText` and saves it there. A
 file that is there is replaced only after a question (as Save As). The CAD layout goes on. -/
 def newPart (s : State) : State × Array Cmd :=
   match s.pickAccepted? with
   | none =>
+    -- (the name is free by the list of the files; an old list, or none, is renewed: `nameFollow`)
+    let (s, c) := s.requestScan (force := true)
     ((s.openQuickPick (.input partPrompt fun _ => some .cadNewPart)
-      (query := partName s)).withInputRow "[Create]", #[])
+      (query := partName s)).withInputRow "[Create]", c)
   | some ans =>
     let s := { s with pickAccepted? := none }
     if ans.trimAscii.isEmpty then s.say "New part cancelled: empty name" else
@@ -167,11 +185,11 @@ def onPicture (c : Command) : Bool :=
   c.isCadSketch || c.isCadRing || c == .cadRevealSource || c == .cadClearSelection ||
   c == .cadSelectNext || c == .cadFitSelection || c == .cadLoftKind || c matches .cadLoft _ ||
   #[.cadFront, .cadTop, .cadRight, .cadIso, .cadBack, .cadLeft, .cadBottom, .cadFit,
-    .cadRefresh].contains c
+    .cadRefresh, .cadTurnLeft, .cadTurnRight, .cadZoomIn, .cadZoomOut].contains c
 
 /-- True for a command that acts on the text, also while the picture has the focus. -/
 def onText (c : Command) : Bool :=
-  #[.undo, .redo, .save, .pinInfoview].contains c
+  #[.undo, .redo, .save, .revertFile, .pinInfoview].contains c
 
 /-- What the CAD layout says to a command that would change its two columns. -/
 def columnsText (c : Command) : Option String :=
@@ -195,6 +213,12 @@ def routed (c : Command) (run : State → State × Array Cmd) (s : State) : Stat
       let (s, c₂) := run s
       (s, c₁ ++ c₂)
     else back s (run s.swapped)
+  -- the part is closed, not its picture; the question about unsaved changes is about the text, so
+  -- the text has the focus from then on
+  else if c == .closeTab && s.infoBeside then
+    let (s, c₁) := s.focusGroup 0
+    let (s, c₂) := run s
+    (s, c₁ ++ c₂)
   else if onText c && s.cur.kind.isCad && otherIs (·.kind == .text) then back s (run s.swapped)
   else run s
 where

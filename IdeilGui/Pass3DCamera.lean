@@ -31,8 +31,8 @@ the normal matrix:
   so that the plane through the target shows the same half-height `scale`; its depth runs from the
   near plane (the ball's front, at least a thousandth of that distance) to the far plane (the ball's
   back);
-* the normal matrix is the rotation into the view's frame: the pass shades each face by the angle
-  of its normal to the view.
+* the normal matrix is the rotation into the light's frame, whose `z` points to the light
+  (`Camera.light?`): the pass shades each face by the angle of its normal to the light.
 
 ## Main definitions
 
@@ -118,6 +118,9 @@ structure Camera where
   perspective : Bool := false
   /-- The vertical field of view of a perspective view, in radians (the default is 45 degrees). -/
   fov : Float := 0.7853981633974483
+  /-- The direction in the scene from which the light comes (any length but 0); `none` for a light
+  at the viewer. -/
+  light? : Option Vec3 := none
 deriving Repr, Inhabited
 
 /-- The axes of the view's frame in the scene's frame: right, up and back (toward the viewer). -/
@@ -171,7 +174,8 @@ columns as 32-bit floats, for a target of `w × h` pixels and a mesh recentered 
 `box` (`Pass3D.Mesh.ofFloats` with `box.center`). -/
 def Camera.matrices (c : Camera) (box : Bounds) (w h : Nat) :
     Vector UInt32 16 × Vector UInt32 9 :=
-  let (s, u, b) := c.axes
+  -- the light's frame is that of a camera that looks along the light
+  let (s, u, b) := ((c.light?.map fun l => { c with dir := l.scale (-1) }).getD c).axes
   let rot : Array Float := #[s.x, s.y, s.z, u.x, u.y, u.z, b.x, b.y, b.z]
   (⟨colWords 4 (c.clipRows box w h), by simp [colWords]⟩, ⟨colWords 3 rot, by simp [colWords]⟩)
 

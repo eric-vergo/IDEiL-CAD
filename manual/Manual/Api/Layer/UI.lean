@@ -202,6 +202,7 @@ import Manual.Api.Ideil.UI.RunNav
 import Manual.Api.Ideil.UI.RunPanel
 import Manual.Api.Ideil.UI.RunPick
 import Manual.Api.Ideil.UI.RunRing
+import Manual.Api.Ideil.UI.RunRowDrag
 import Manual.Api.Ideil.UI.RunScaffold
 import Manual.Api.Ideil.UI.RunScratch
 import Manual.Api.Ideil.UI.RunSearch
@@ -571,6 +572,7 @@ modules, with the title of each module's docstring:
   back and forward
 * {ref "api-Ideil.UI.RunPick"}[`Ideil.UI.RunPick`] — The quick pick and the mouse
 * {ref "api-Ideil.UI.RunRing"}[`Ideil.UI.RunRing`] — The rings over a CAD view: the reducer side
+* {ref "api-Ideil.UI.RunRowDrag"}[`Ideil.UI.RunRowDrag`] — A feature dragged to another place
 * {ref "api-Ideil.UI.RunScaffold"}[`Ideil.UI.RunScaffold`] — Blueprint: Create from Code
 * {ref "api-Ideil.UI.RunScratch"}[`Ideil.UI.RunScratch`] — Scratchpad: reducer
 * {ref "api-Ideil.UI.RunSearch"}[`Ideil.UI.RunSearch`] — Find and Replace in Files: reducer
@@ -1111,6 +1113,8 @@ modules, with the title of each module's docstring:
 {include 1 Manual.Api.Ideil.UI.RunPick}
 
 {include 1 Manual.Api.Ideil.UI.RunRing}
+
+{include 1 Manual.Api.Ideil.UI.RunRowDrag}
 
 {include 1 Manual.Api.Ideil.UI.RunScaffold}
 

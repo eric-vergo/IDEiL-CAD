@@ -127,6 +127,12 @@ build of a trusted project compiles each module that its lakefile names, also be
 folder, the dialog adds "Trusting a folder also trusts every folder inside it." In the terminal
 editor, the message line asks the same question.
 
+IDEiL does not ask about a Lean file that you made here with {cmd}[File: New File] or {cmd}[File:
+New Part…] and that is in no Lake project: it runs your own text. IDEiL keeps a record of the text
+that it wrote. The dialog comes for such a file when another program changed or replaced it, when
+you copied or renamed it, when it lies in a Lake project that you did not trust, or when it imports
+a Lean file beside it. {cmd}[Workspace: Manage Trust…] takes the trust back.
+
 A symbolic link in the path of an open file can get another target. If IDEiL has no trust for the
 new place, Lean stops for the file and a banner names the place. No dialog opens while you type.
 {menu}[Trust…] on the banner or {cmd}[Lean: Restart Engine] opens the dialog.

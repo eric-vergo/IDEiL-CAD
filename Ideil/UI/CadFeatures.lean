@@ -43,6 +43,16 @@ structure KnownState where
   built : Built
   deriving Repr, BEq, Inhabited
 
+/-- Why the picture ends before the end of the part: leancad refuses a step. -/
+structure Stopped where
+  /-- The name of the first step that is not built. -/
+  step : String
+  /-- The name of the last one before it that is built, up to which the part is shown. -/
+  last : String
+  /-- The solid that the view is to show again when the text is another one. -/
+  solid : Lean.Name
+  deriving Repr, BEq, Inhabited
+
 /-- The features of a CAD view's document, as the view keeps them. -/
 structure Parts where
   /-- The last list; its version says of which text. -/
@@ -53,6 +63,10 @@ structure Parts where
   wanted : Array Lean.Name := #[]
   /-- The feature up to which the part is shown, in the place of the solid of a `#cad` command. -/
   upTo? : Option Lean.Name := none
+  /-- Set while `upTo?` was not chosen by the user but is the last step before a refused one. -/
+  stopped? : Option Stopped := none
+  /-- The features whose states are asked for before those of `wanted`. -/
+  first : Array Lean.Name := #[]
   /-- How many answers came, and how often `upTo?` was chosen. Whoever keeps what it made from the
   list and the states compares it. -/
   stamp : Nat := 0
@@ -80,7 +94,7 @@ def stateOf (p : Parts) (version : Nat) (decl : Lean.Name) : Built :=
 then the wanted ones in their order. A feature that is no solid, loft or sketch has no state. -/
 def nextState? (p : Parts) (version : Nat) : Option Lean.Name := do
   let f ← p.of? version
-  (p.upTo?.toArray ++ p.wanted).find? fun d =>
+  (p.upTo?.toArray ++ p.first ++ p.wanted).find? fun d =>
     f.features.any (fun x => x.decl == d && (x.shows || x.kind == .sketch) && !x.broken) &&
       !p.states.any fun k => k.decl == d && k.version == version
 
@@ -94,7 +108,8 @@ the part shown when its feature is gone. -/
 def withList (p : Parts) (f : Features) : Parts :=
   let has (d : Lean.Name) : Bool := f.features.any (·.decl == d)
   { p with list? := some f, stamp := p.stamp + 1, states := p.states.filter fun k => has k.decl
-           upTo? := p.upTo?.filter has }
+           upTo? := p.upTo?.filter has
+           stopped? := if p.upTo?.any has then p.stopped? else none }
 
 end Parts
 

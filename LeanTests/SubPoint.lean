@@ -55,6 +55,7 @@ def ctorName : ChromeOp → String
   | .icon .. => "icon" | .clip .. => "clip" | .unclip => "unclip" | .tiles => "tiles"
   | .shadow .. => "shadow" | .image .. => "image" | .rule .. => "rule" | .glyph .. => "glyph"
   | .tile .. => "tile" | .shift .. => "shift" | .bitmap .. => "bitmap"
+  | .seg .. => "seg"
 
 /-- A colour for the samples. -/
 def red : Color := .rgb 200 30 40
@@ -73,6 +74,9 @@ def stubCalls (check : Check) : IO Unit := do
   let l ← drawLog #[.rule (-150) 2050 300 7 red]
   check "stub: a rule keeps its signed hundredths" (l == #["ui rule -150 2050 300 7 c81e28ff"])
     s!"{l}"
+  let l ← drawLog #[.seg (-50) 125 310 (-7) red 150, .shift 50 (-100) (.seg 0 125 100 125 red)]
+  check "stub: a line keeps its signed hundredths and moves in its fields"
+    (l == #["ui seg -50 125 310 -7 t150 c81e28ff", "ui seg 50 25 150 25 t100 c81e28ff"]) s!"{l}"
   let l ← drawLog #[.glyph 1234 (-56) 'x' 5 1452 red, .glyph 10 20 'b' 3 1000 red true 128]
   check "stub: glyphs with face, size, mirror and alpha"
     (l == #["ui glyph 1234 -56 78 f5 s1452 c81e28ff", "ui glyph 10 20 62 f3 s1000 c81e2880 mirror"])
@@ -124,7 +128,7 @@ def samples : Array ChromeOp := #[
   .text 10 20 "abc" 13 red 600, .icon 0xea60 10 20 16 red, .clip 10 20 30 40, .unclip, .tiles,
   .shadow 10 20 30 40 red 6 8, .image "/logo.png" 10 20 30 40, .rule 1000 2000 3000 4 red,
   .glyph 1000 2000 'x' 3 1452 red, .tile 0 0 40 10 1000 2000, .shift 50 50 (.rect 10 20 30 40 red),
-  .bitmap "p0123" 1000 2000 1500 700 red]
+  .bitmap "p0123" 1000 2000 1500 700 red, .seg 1000 2000 5025 2050 red 150]
 
 /-- What `translate 3 4` gives for a sample: the same op 3 points right and 4 down. -/
 def movedBy34 : ChromeOp → Option ChromeOp
@@ -139,6 +143,8 @@ def movedBy34 : ChromeOp → Option ChromeOp
   | .shadow x y w h c r b a => some (.shadow (x + 3) (y + 4) w h c r b a)
   | .image p x y w h => some (.image p (x + 3) (y + 4) w h)
   | .rule x y w h c a => some (.rule (x + 300) (y + 400) w h c a)
+  | .seg x0 y0 x1 y1 c t a =>
+    some (.seg (x0 + 300) (y0 + 400) (x1 + 300) (y1 + 400) c t a)
   | .glyph x y ch f n c m a => some (.glyph (x + 300) (y + 400) ch f n c m a)
   | .tile c r cs rs x y => some (.tile c r cs rs (x + 300) (y + 400))
   | .shift dx dy op => some (.shift (dx + 300) (dy + 400) op)

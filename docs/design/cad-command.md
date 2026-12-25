@@ -38,6 +38,7 @@ The code is in `cadview/CadView/Cad/`:
   of the library is called proved (`judge`);
 - `LoftKind.lean`: the kinds of a loft, as code actions and as the choices of the CAD view;
 - `Step.lean`: the STEP file of a solid, for the export of the CAD view;
+- `Print.lean` and `Print/`: STL and 3MF files (see [the files for 3D printing](cad-print.md));
 - `Write.lean`: the edits of the text that change the features of a part;
 - `View.lean`, `Source.lean`, `Cast.lean`, `Mesh.lean` and `Mesh/`: what the CAD worker evaluates (see
   [the CAD worker](cad-worker.md), [the view](cad-view.md) and [the triangles](cad-mesh.md)). The
@@ -1210,7 +1211,9 @@ elaborates the same text again over the same import, from the highest such comma
 - *What is shown until then.* The messages of the run before stay until the new run has ended. They are of
   the same text over the same import.
 - *A bound.* The engine does it at most four times for each command of a text (`CadHost.resumesMax`),
-  so a computation that starts anew each time does not go on for ever. The memo keeps the reason when a
+  so a computation that starts anew each time does not go on for ever. A part with many bodies therefore
+  asks for a run once when the first bodies are measured, and then when all the others are
+  (`Measure.leaveSome`). The memo keeps the reason when a
   computation that a command left gave no value to keep (an evaluation that throws, a result over the
   limit of a reply). The command then shows this reason as its error. A command with a longer wait than
   the computation took starts it again.

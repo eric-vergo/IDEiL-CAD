@@ -67,7 +67,14 @@ def baseKey (s : State) (k : Key) : State × Array Cmd :=
 /-- Undo a go-to-line preview: the cursor goes back to where the quick pick opened. -/
 def restorePreview (s : State) (q : QuickPickState) : State :=
   match q.previewOrigin? with
-  | some o => if s.buf.cur == o then s else (s.setBuf (s.buf.setCursor o)).setAnchor none
+  | some o => if s.buf.cur == o then s else
+    let s := (s.setBuf (s.buf.setCursor o)).setAnchor none
+    -- (the start of a row is where its header puts the caret)
+    match s.selectedRow? with
+    | some i =>
+      let atHead := s.cur.fold.rows[i]?.any (⟨·.found.head, 0⟩ == o)
+      if s.caretHidden || atHead then s.selectRow i else s
+    | none => s
   | none => s
 
 /-- Shows the go-to-line target when the user types (`:` in quick open, or Ctrl-G). -/
@@ -106,6 +113,7 @@ def quickPickAccept (s : State) (q : QuickPickState) : State × Array Cmd :=
         let (s, cs) := s0.loftChoose src id
         (s.noticed s0, cs)
       | none => (s0, #[])
+    | some (.cadInsert id after) => s0.insertOperation id after  -- a step of a part
     -- the bodies of the part in a CAD view
     | some (.cadBody n) => s0.cadBodyToggle n
     | some (.cadBodyColorOf ns) => s0.cadBodyColorPick ns
@@ -121,7 +129,8 @@ def quickPickAccept (s : State) (q : QuickPickState) : State × Array Cmd :=
       let s0 := { s0 with nav := s0.nav.push ⟨s0.doc.path, q.previewOrigin?.getD s0.buf.cur⟩,
                           centerJump := true }
       ((s0.setBuf (s0.buf.setCursor p)).modifyDoc fun d =>
-        { d with anchor := none, undo := d.undo.breakGroup },
+        { d with anchor := none, undo := d.undo.breakGroup,
+                 fold := { d.fold with parked? := none } },
        #[])
     | _ => (s0.restorePreview q, #[])
 
@@ -187,7 +196,8 @@ def quickPickKey (s : State) (q : QuickPickState) (k : Key) (m : Mods) : State �
 (`QuickPickState.acceptOnScan`) now opens the top match of the query. When nothing matches (Enter on
 an empty list), the picker stays open. -/
 def scanArrived (s : State) (ps : Array String) : State × Array Cmd :=
-  let (s, cs) := s.appMsg (.treeScanned ps)
+  let (t, cs) := s.appMsg (.treeScanned ps)
+  let s := RunCadLayout.nameFollow t s
   match s.overlay with
   | some (.quickPick q) =>
     if !q.acceptOnScan || q.scanning then (s, cs) else
@@ -280,10 +290,10 @@ def commandKey (s : State) (k : Key) (m : Mods) : State × Array Cmd :=
                 message := s!"{s.shellKey "Ctrl-K"} was pressed; waiting for the second key" },
         #[])
     else
-    -- the theme editor tab and its picker, an image tab, a Markdown preview
-    match s.featureRowKey Command.run k m <|> s.themeEditorKey k m <|> s.imageSourceKey k m <|>
-      s.imageKey k m <|> s.mdKey k m <|>
-        s.cadLayerKey Command.run k m <|> s.cadKey k m with
+    -- the header of a row, the theme editor tab and its picker, an image tab, a Markdown preview
+    match s.rowDragKey k <|> s.featureRowKey Command.run k m <|> s.headerKey k m <|>
+        s.themeEditorKey k m <|> s.imageSourceKey k m <|> s.imageKey k m <|> s.mdKey k m <|>
+        s.cadLayerKey Command.run k m <|> s.cadKey k m <|> s.featureFaceKey Command.run k m with
     | some r => r
     | none =>
     match s.welcomeKey Command.run k m with  -- Enter / Esc on the Welcome tab
@@ -495,6 +505,7 @@ def replaceBefore (s : State) (n : Nat) : State × Array Cmd := Id.run do
   if s.editorTakesText then
     let s0 := { s with mode := .normal, centerJump := false, completion? := none,
                        hover? := none }.clearMessage.setOverwriteArmed false
+    if s.onHeader && !s.readOnly then return s0.say s0.headerText
     let s1 := (s0.modifyDoc fun d => { d with undo := d.undo.breakGroup }).setAnchor none
     let p := s1.buf.cur
     let (s2, cmds) := s1.editDelete fun b => b.deleteRange ⟨p.line, p.col - min n p.col⟩ p
@@ -614,7 +625,7 @@ def updateCore (s : State) (e : Event) (fuel : Nat := 1) : State × Array Cmd :=
     let s := { s.navMouseClose m with centerJump := false }
     -- scrollbars, the gutter's marks, the tab strip's wheel / middle press / ‹ ›, the
     -- breadcrumbs' file menu, the panel header's buttons and Build rows, the outline's wheel
-    match s.featureRowMouse Command.run m <|> s.barsMouse Command.run m with
+    match s.rowDragMouse m <|> s.featureRowMouse Command.run m <|> s.barsMouse Command.run m with
     | some r => r
     | none =>
     -- the split editor (border, tab drag); a press in the other group focuses it and goes
@@ -755,9 +766,11 @@ def updateCore (s : State) (e : Event) (fuel : Nat := 1) : State × Array Cmd :=
   | .app (.cadLofted p sid n d) => s.cadLoftedMsg p sid n d
   | .app (.cadFeatured p sid n f) => s.cadFeaturedMsg p sid n f
   | .app (.cadStated p sid n v d b) => s.cadStatedMsg p sid n v d b
+  | .app (.cadPicked p sid n v d x) => s.cadPickedMsg p sid n v d x
   | .app (.cadEdits p sid n i es) => s.featureEdits p sid n i es
   | .app (.cadFailed p sid n (.edit _ i _) why r) => s.featureRefused p sid n i why r
   | .app (.cadStepped p sid n path r) => s.cadSteppedMsg p sid n path r
+  | .app (.cadPrinted p sid n i r) => s.cadPrintedMsg p sid n i r
   | .app (.cadSketched p sid n d) =>
     let (s, c) := s.cadSketchedMsg p sid n d
     let (s, c') := (s.sketchShown p).sketchKeep p
@@ -870,6 +883,10 @@ def update (s : State) (e : Event) : State × Array Cmd :=
   let (s', cmds) := let (s'', c) := ThemeCheck.kick s'; (s'', cmds ++ c)
   -- a CAD result in the message line goes with the tab, the text and the check that it is of
   let s' := s'.settleQuote
+  -- the words of an open row that its header has no room for, below it
+  let s' := s'.fitResults
+  -- a caret that left the header of its row is in the code
+  let s' := s'.settleHeader
   -- a selection of closed rows that are not all on screen says so
   let s' := s'.noteSelection s
   -- the recent messages stay for Notifications: Show Recent Messages after the line is cleared

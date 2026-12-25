@@ -1,0 +1,201 @@
+/-
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+-/
+import CadView.Cad.Print.Body
+import CadView.Cad.Print.ThreeMf
+import CadView.Cad.SeveralView
+
+/-!
+# Files for 3D printing
+
+`CadView.Cad.Print.files` is an entry point of IDEiL's CAD worker: the STL or 3MF files of a solid,
+a loft, or the bodies of a part, one file for all of them or one for each, with the lines that tell
+a user what each holds (`Printed.words`). A body that cannot be written refuses the whole export,
+with its name and the reason, so that no file lacks a body.
+
+`CadView.Cad.Print.save` writes the files from a Lean file, for a script:
+```
+#eval CadView.Cad.Print.save part "/tmp" "cube" (kind := .threeMf) (accuracy := 0.01)
+```
+
+The arguments and results of the entry point are of types of Lean's core library.
+
+## Main definitions
+
+* `CadView.Cad.Print.make`: the files of bodies.
+* `CadView.Cad.Print.files`: the entry point.
+* `CadView.Cad.Print.save`: the files of a part, written to a folder.
+
+## References
+
+* `docs/design/cad-print.md`: the files for 3D printing.
+
+## Tags
+
+CAD, 3D printing, STL, 3MF, worker
+-/
+
+namespace CadView.Cad.Print
+
+open Lean LeanKernel
+
+/-- A format for a 3D printer. -/
+inductive Kind where
+  /-- Binary STL. -/
+  | stl
+  /-- 3MF. -/
+  | threeMf
+  deriving BEq, Repr, Inhabited
+
+/-- The extension of a file of the kind `k`. -/
+def Kind.extension : Kind → String
+  | .stl => "stl"
+  | .threeMf => "3mf"
+
+/-- A body to write: its name (empty for a single solid), its color where it has one, and its
+triangles or why there are none. -/
+structure Item where
+  /-- The name. -/
+  name : String
+  /-- The color, `0x00RRGGBB`. -/
+  color : Option UInt32 := none
+  /-- The triangles. -/
+  printed : Except String Printed
+  deriving Inhabited
+
+/-- A finished file. -/
+structure File where
+  /-- The body that it holds, empty for a file with the whole part. -/
+  body : String
+  /-- The contents. -/
+  bytes : ByteArray
+  /-- The number of its triangles. -/
+  triangles : Nat
+  /-- What a user is told of it. -/
+  words : Array String
+  deriving Inhabited
+
+/-- The sentence in the file on its accuracy. -/
+private def noteOf (l : Array (Item × Printed)) (δ : Float) : String :=
+  if l.all fun (_, x) => x.exact && x.accuracy matches .within _ then
+    s!"Triangles within {upText δ} mm of the solid, a bound computed in floating point, with one \
+      assumed step."
+  else s!"Triangles made for an accuracy of {upText δ} mm. How far they are from the solid is not \
+    stated."
+
+/-- One file of the kind `kind` with the bodies `l`, which are in triangles. -/
+private def fileOf (kind : Kind) (title body : String) (l : Array (Item × Printed)) (δ : Float) :
+    Except String File := do
+  let bytes ← match kind with
+    | .stl => pure (stl (l.map (·.2.shell)))
+    | .threeMf => threeMf title (noteOf l δ) (l.map fun (i, x) =>
+        { name := if i.name.isEmpty then title else i.name, color := i.color, shell := x.shell })
+  let words := if l.size == 1 then l[0]!.2.words δ else
+    l.flatMap fun (i, x) => #[s!"“{i.name}”"] ++ x.words δ
+  return { body, bytes, words, triangles := l.foldl (fun n (_, x) => n + x.shell.tris.size) 0 }
+
+/-- The files of the kind `kind` for the bodies `items` with the accuracy `δ`: one with all of them
+when `joined`, else one for each. `title` names the whole. -/
+def make (kind : Kind) (title : String) (items : Array Item) (δ : Float) (joined : Bool) :
+    Except String (Array File) := do
+  if items.isEmpty then throw "no body is chosen"
+  let l ← items.mapM fun i => do
+    match i.printed with
+    | .ok x => return (i, x)
+    | .error why => throw (if i.name.isEmpty then why else s!"the body “{i.name}”: {why}")
+  if joined || l.size == 1 then
+    let body := if l.size == 1 then l[0]!.1.name else ""
+    let f ← fileOf kind title body l δ
+    if kind == .stl && l.size > 1 then
+      return #[{ f with words := f.words.push s!"An STL file has no names and no bodies: a slicer \
+        shows the {l.size} bodies as one object, and prints those that touch as one piece. A 3MF \
+        file, or one file for each body, keeps them apart." }]
+    return #[f]
+  l.mapM fun (i, x) => fileOf kind (if i.name.isEmpty then title else i.name) i.name #[(i, x)] δ
+
+/-- The triangles of the solid of `r` with the accuracy `δ`, or why there are none. -/
+def ofResult (r : Res Solid) (δ : Float) : Except String Printed := do
+  let (s, b) ← View.boundaryOf r
+  Printed.ofSolid s b δ
+
+/-- The files for the solid, the loft or the part `decl` (`CadView.Cad.View.shapeOf`). `threeMf`
+asks for 3MF files, else they are STL files; `deviation` holds the bits of the wanted accuracy in
+millimetres; `only` names the bodies, all of them when it is empty; `joined` asks for one file with
+all of them. `name` is the title of the whole. For each file the result has the name of its body,
+its bytes, the number of its triangles and the lines for the user. -/
+def files (env : Environment) (opts : Options) (decl : Name) (name : String) (threeMf : Bool)
+    (deviation : UInt64) (only : Array String) (joined : Bool) :
+    BaseIO (Except String (Array (String × ByteArray × Nat × Array String))) := do
+  let (env, r) ← match ← View.shapeOf env opts decl with
+    | .error e => return .error e
+    | .ok x => pure x
+  let δ := Float.ofBits deviation
+  let items : Except String (Array Item) ← if r.bodies then do
+      match ← SeveralView.bodiesOf env opts r with
+      | .error e => pure (.error e)
+      | .ok all =>
+        if let some n := only.find? fun n => !all.any (·.name == n) then
+          pure (.error s!"the part has no body “{n}”")
+        else
+          let chosen := all.filter fun x => only.isEmpty || only.contains x.name
+          -- The bodies are independent of each other, so they are made side by side.
+          let tasks := chosen.map fun x => Task.spawn fun _ =>
+            { name := x.name, color := (r.colors.find? (·.1 == x.name)).map (·.2)
+              printed := do Printed.ofSolid x.solid (← x.boundary.get) δ : Item }
+          pure (.ok (tasks.map Task.get))
+    else
+      let one : Except String (Except String Printed) := if r.loft then
+          if r.built then evalBuilt env opts r.decl r.result (Printed.ofBuilt · δ)
+          else evalLoft env opts r.decl r.result fun
+            | .ok t => Printed.ofBuilt (.loft t {}) δ
+            | .error why => .error (toString why)
+        else evalWith env opts r.decl r.result (ofResult · δ)
+      pure (one.map fun x => #[{ name := "", printed := x }])
+  return do
+    let out ← make (if threeMf then .threeMf else .stl) name (← items) δ joined
+    return out.map fun f => (f.body, f.bytes, f.triangles, f.words)
+
+/-! ### From a Lean file -/
+
+/-- What can be written for a printer from a Lean file. -/
+class Printable (α : Type) where
+  /-- The bodies with the accuracy `δ`. -/
+  items : α → Float → Except String (Array Item)
+
+instance : Printable Solid := ⟨fun s δ => .ok #[{ name := "", printed := ofResult (.ok s) δ }]⟩
+
+instance : Printable Bodies := ⟨fun b δ => .ok <| b.list.toArray.map fun x =>
+  { name := x.name, printed := do Printed.ofSolid x.solid (← x.boundary.get.mapError toString) δ }⟩
+
+instance : Printable Loft.Built :=
+  ⟨fun b δ => .ok #[{ name := "", printed := Printed.ofBuilt b δ }]⟩
+
+instance {α : Type} [Printable α] : Printable (Res α) :=
+  ⟨fun r δ => do Printable.items (← r.mapError toString) δ⟩
+
+/-- `t` as a part of the name of a file: letters, digits, `_`, `-` and full stops stay, any other
+character becomes `_`. -/
+def fileWord (t : String) : String :=
+  String.ofList (t.toList.map fun c =>
+    if c.isAlphanum || c == '_' || c == '-' || c == '.' then c else '_')
+
+/-- Writes the part `x` for a printer into the folder `folder`: `<name>.<extension>`, or with
+`joined := false` one file `<name>-<body>.<extension>` for each body. Files with these names are
+replaced. `accuracy` is in millimetres, and `only` names the bodies, all of them when it is empty.
+It prints what each file holds, and writes nothing when a body cannot be written. -/
+def save {α : Type} [Printable α] (x : α) (folder : System.FilePath) (name : String)
+    (kind : Kind := .stl) (accuracy : Float := 0.05) (joined : Bool := true)
+    (only : List String := []) : IO Unit := do
+  let items ← IO.ofExcept (Printable.items x accuracy)
+  if let some n := only.find? fun n => !items.any (·.name == n) then
+    throw (.userError s!"the part has no body “{n}”")
+  let items := items.filter fun i => only.isEmpty || only.contains i.name
+  for f in ← IO.ofExcept (make kind name items accuracy joined) do
+    let stem := if joined || f.body.isEmpty then name else s!"{name}-{fileWord f.body}"
+    let path := folder / s!"{stem}.{kind.extension}"
+    IO.FS.writeBinFile path f.bytes
+    IO.println s!"{path}: {f.bytes.size} bytes, {grouped f.triangles} triangles"
+    for w in f.words do IO.println s!"  {w}"
+
+end CadView.Cad.Print

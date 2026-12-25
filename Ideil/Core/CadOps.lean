@@ -58,10 +58,14 @@ inductive FieldKind where
   /-- The name of a definition. -/
   | name
   /-- A term of another kind, as its text: a list of points, a path, a value that the document
-  computes. A form shows an argument so too when its own field cannot hold it (`Op.withTerms`). -/
+  computes. A form also shows an argument so when its own field cannot hold it
+  (`Op.withTerms`). -/
   | term
   /-- Several words with commas between them, as in `3, 2-2`. The source has a list of texts. -/
   | texts
+  /-- Places in a plane, as in `5 5, 15 5`: two numbers each, with commas between the places. The
+  source has a list of pairs. -/
+  | places
   /-- A feature of the file; several with `many`. -/
   | feature (many : Bool := false)
   /-- A body of a part that has several; several bodies with `many`. -/
@@ -70,10 +74,24 @@ inductive FieldKind where
   | edges
   /-- Faces, picked in the picture. -/
   | faces
+  /-- One face, picked in the picture. -/
+  | face
   /-- A sketch of the file. -/
   | sketch
-  /-- An axis: a line of a sketch, an edge, or a coordinate axis. -/
+  /-- Several sketches of the file. The source has a list of them. -/
+  | sketches
+  /-- An axis in space: a coordinate axis, the axis of a round edge or face, or a straight edge. -/
   | axis
+  /-- A direction in space: a coordinate axis, along a straight edge or the axis of a round one, or
+  square to a flat face. -/
+  | direction
+  /-- A place in space with three directions: a coordinate plane, a flat face, or the circle of a
+  round edge. -/
+  | frame
+  /-- Copies of a pattern, by their numbers. The value is that of `texts`. -/
+  | copies
+  /-- An axis in the plane of a sketch: its X or its Y, or one of its lines. -/
+  | line
   /-- A plane: a coordinate plane with an offset, or a flat face. -/
   | plane
   deriving Repr, BEq, Inhabited
@@ -88,12 +106,18 @@ inductive FieldCheck where
   | notNegative
   /-- A whole number, 1 or more. -/
   | whole
+  /-- A whole number, 1 or more, and at most `most`; while the choice field `choice` has the value
+  `id`, the product with the number in the field `other` is at most that. -/
+  | count (most : Nat) (other choice id : String)
   /-- Three numbers, not all of them zero. -/
   | notZero
   /-- Another value than that of the field named. -/
   | differs (other : String)
   /-- The field may be left empty. -/
   | optional
+  /-- The possibility `id` can be chosen only while the choice field `other` has one of the values
+  `ids`; `why` says so. -/
+  | only (id other : String) (ids : Array String) (why : String)
   deriving Repr, BEq, Inhabited
 
 /-- What a form gives for a field. -/
@@ -126,6 +150,8 @@ structure Field where
   note : String := ""
   /-- The field is shown only while the choice field `.1` has one of the values `.2`. -/
   when? : Option (String × Array String) := none
+  /-- A second condition of the same kind. -/
+  also? : Option (String × Array String) := none
   deriving Repr, BEq, Inhabited
 
 /-- The groups of the ribbon, in their order. -/
@@ -185,6 +211,8 @@ structure OpArg where
   form : Array ArgPart := #[]
   /-- The argument is written only while the choice field `.1` has one of the values `.2`. -/
   when? : Option (String × Array String) := none
+  /-- A second condition of the same kind. -/
+  also? : Option (String × Array String) := none
   deriving Repr, BEq, Inhabited
 
 /-- How the definition of a feature is written. The texts are those for a leancad that has the word
@@ -200,6 +228,16 @@ inductive OpShape where
   /-- Two earlier features with a sign between them, `feature do return (← a) ∪ (← b)`. The features
   are in the fields `input` and `other`. -/
   | joins (sign : String)
+  deriving Repr, BEq, Inhabited
+
+/-- One of several functions of an operation. -/
+structure OpWay where
+  /-- The function, with its whole name. -/
+  decl : String
+  /-- It is called while each of these choice fields has one of the values beside it. -/
+  when_ : Array (String × Array String)
+  /-- The function that a part of several bodies has in the place of `decl`. -/
+  several : String := ""
   deriving Repr, BEq, Inhabited
 
 /-- An operation. -/
@@ -232,6 +270,11 @@ structure Op where
   on : String := ""
   /-- The function that a part of several bodies has in the place of `decl`. -/
   several : String := ""
+  /-- The functions that stand in the place of `decl` for some of the choices. `decl` can be among
+  them, with its own. -/
+  others : Array OpWay := #[]
+  /-- True when what it makes is only near the shape meant. The form says so. -/
+  approximate : Bool := false
   deriving Repr, BEq, Inhabited
 
 /-- An argument as text. -/
@@ -255,7 +298,8 @@ structure Make where
   stem : String := ""
   /-- The function called, empty for two features with a sign between them. -/
   decl : String := ""
-  /-- The sign between the earlier feature and the new part: `∪`, `\`, `∩`, or empty. -/
+  /-- The sign between the earlier feature and the new part: `∪`, `\`, `∩`, or empty; `+` for a new
+  part that is a body beside the others. -/
   sign : String := ""
   /-- The earlier feature, empty for a solid of its own. -/
   input : String := ""
@@ -270,8 +314,10 @@ structure Make where
   /-- The function in the place of `decl` when the earlier feature has several bodies, or empty. -/
   several : String := ""
   /-- The bodies of the earlier feature that change, by their names; none for a feature of one body:
-  `(← input).on "top.inside" fun s => s.f a b`. -/
+  `(← input).on "top.inside" fun s => s.f a b`. With a sign none stands for all of them. -/
   bodies : Array String := #[]
+  /-- The other functions of the operation: a feature that calls one of them can become this one. -/
+  also : Array String := #[]
   deriving Repr, BEq, Inhabited
 
 /-- The longest text of a field, in bytes. -/
@@ -311,16 +357,191 @@ def plainNumber? (t : String) : Option Float :=
     if y == 0 then none else some (x / y)
   | _ => none
 
+/-- The first piece of the text `t` and the rest: what stands before a blank or a closing bracket
+outside of all brackets and quotes. -/
+def firstPiece (t : List Char) : String × List Char := Id.run do
+  let mut out := ""
+  let mut rest := t.dropWhile Char.isWhitespace
+  let mut depth := 0
+  let mut quoted := false
+  let mut escaped := false
+  for c in rest do
+    if quoted then
+      quoted := escaped || c != '"'
+      escaped := !escaped && c == '\\'
+    else
+      if depth == 0 && (c.isWhitespace || ")]}⟩,".contains c) then break
+      if c == '"' then quoted := true
+      else if "([{⟨".contains c then depth := depth + 1
+      else if ")]}⟩".contains c then depth := depth - 1
+    out := out.push c
+    rest := rest.drop 1
+  return (out, rest)
+
+/-- What stands in the round brackets around the whole of `t`, when they are one pair. -/
+def inBrackets? (t : String) : Option String := Id.run do
+  let t := t.trimAscii.toString
+  unless t.startsWith "(" do return none
+  let mut depth := 0
+  let mut quoted := false
+  let mut escaped := false
+  let mut left := t.length
+  for c in t.toList do
+    left := left - 1
+    if quoted then
+      quoted := escaped || c != '"'
+      escaped := !escaped && c == '\\'
+    else if c == '"' then quoted := true
+    else if c == '(' then depth := depth + 1
+    else if c == ')' then depth := depth - 1
+    if depth == 0 then
+      return if left == 0 then some ((t.drop 1).dropEnd 1).trimAscii.toString else none
+  return none
+
+/-- `t` as an argument of a call: with brackets unless it is one numeral, one name or one list, or
+has them. -/
+def asArgument (t : String) : String :=
+  let t := t.trimAscii.toString
+  if (inBrackets? t).isSome then t else
+  let plain := t.all fun c => c.isAlphanum || c == '.' || c == '_' || c == '\''
+  let dot := t.startsWith "." && !((t.toList[1]?).any Char.isAlpha)
+  let list := t.startsWith "[" && (firstPiece t.toList).2.isEmpty
+  if list || (plain && !dot && !t.endsWith ".") then t else s!"({t})"
+
+/-- `t` without the round brackets around it. -/
+def bare (t : String) : String := Id.run do
+  let mut t := t.trimAscii.toString
+  for _ in [0:8] do
+    let some inner := inBrackets? t | break
+    t := inner
+  return t
+
+/-- The pieces of the text `t` that stand between blanks, or none when it has more. -/
+def piecesOf (t : String) : Option (List String) := Id.run do
+  let mut rest := t.toList.dropWhile Char.isWhitespace
+  let mut out := []
+  for _ in [0:t.length + 1] do
+    if rest.isEmpty then return some out.reverse
+    let (a, more) := firstPiece rest
+    if a.isEmpty then return none
+    out := a :: out
+    rest := more.dropWhile Char.isWhitespace
+  return none
+
+/-- The members of the text `t` with commas between them, those in brackets and quotes left
+whole. -/
+def membersOf (t : String) : Array String := Id.run do
+  let mut rest := t.toList
+  let mut out := #[]
+  let mut now := ""
+  for _ in [0:t.length + 1] do
+    let (a, more) := firstPiece rest
+    now := if now.isEmpty then a else if a.isEmpty then now else s!"{now} {a}"
+    match more.dropWhile Char.isWhitespace with
+    | [] => break
+    | ',' :: more => out := out.push now; now := ""; rest := more
+    | more => if a.isEmpty then break else rest := more
+  return if now.isEmpty then out else out.push now
+
+/-- The places of `5 5, 15 5`, each as two numbers. A number with blanks in it has brackets. -/
+def placesOf? (t : String) : Option (Array (String × String)) := do
+  let l := membersOf t
+  guard !l.isEmpty
+  l.mapM fun p => do
+    let [x, y] ← piecesOf p | none
+    return (bare x, bare y)
+
+/-! ### Edges and faces that a place in space is read from -/
+
+/-- A place in space that the source reads from an edge or a face of a part:
+`(← part).edgeAxis (.edge "a" "b")`. -/
+structure Read where
+  /-- The part. -/
+  part : String
+  /-- What is read: `edgeAxis`, `faceAxis`, `edgeFrame` or `faceFrame`. -/
+  word : String
+  /-- The name of the face, or the names of the two faces that meet in the edge. -/
+  names : Array String
+  deriving Repr, BEq, Inhabited
+
+namespace Read
+
+/-- True for an edge. -/
+def ofEdge (r : Read) : Bool := r.word.startsWith "edge"
+
+/-- The text of it, with an arrow in front. -/
+def text (r : Read) : String :=
+  let pick := " ".intercalate ((if r.ofEdge then ".edge" else ".face") ::
+    (r.names.map String.quote).toList)
+  s!"← (← {r.part}).{r.word} ({pick})"
+
+/-- What the text `t`, with or without its brackets, reads. -/
+def ofText? (t : String) : Option Read := do
+  let t := bare t
+  guard (t.startsWith "←")
+  let [call, pick] ← piecesOf (t.drop 1).toString | none
+  let word := ((call.splitOn ").").getLast?).getD ""
+  let part := bare (call.dropEnd (word.length + 1)).toString
+  guard (part.startsWith "←")
+  let part := (part.drop 1).trimAscii.toString
+  guard (["edgeAxis", "faceAxis", "edgeFrame", "faceFrame"].contains word && !part.isEmpty)
+  let kind :: names ← piecesOf (bare pick) | none
+  let names ← names.toArray.mapM fun n => do
+    let inner := ((n.drop 1).dropEnd 1).toString
+    guard (n.length > 2 && n == inner.quote)
+    return inner
+  let edge := word.startsWith "edge"
+  guard (kind == (if edge then ".edge" else ".face") && names.size == (if edge then 2 else 1))
+  return { part, word, names }
+
+/-- The direction that is read there, as a term: along an axis, or square to a flat face. -/
+def direction (r : Read) : String :=
+  s!"({r.text}).{if r.word.endsWith "Axis" then "dir" else "k"}"
+
+/-- What the direction `t` is read from. -/
+def ofDirection? (t : String) : Option Read := do
+  let t := bare t
+  for (tail, end_) in [(".dir", "Axis"), (".k", "Frame")] do
+    if t.endsWith tail then
+      let r ← ofText? (t.dropEnd tail.length).toString
+      guard (r.word.endsWith end_)
+      return r
+  none
+
+end Read
+
+/-- The parts that the text `t` of an argument reads edges or faces of. -/
+def partsRead (t : String) : Array String :=
+  let words := ["edgeAxis", "faceAxis", "edgeFrame", "faceFrame"]
+  ((t.splitOn "(← ").filterMap fun u =>
+    match u.splitOn ")." with
+    | n :: more :: _ => if words.any (more.startsWith ·) then some n.trimAscii.toString else none
+    | _ => none).toArray
+
+/-- The coordinate axes by their plain names, each with its direction. -/
+def directions : Array (String × String) :=
+  #[("X", "vec 1 0 0"), ("Y", "vec 0 1 0"), ("Z", "vec 0 0 1")]
+
 namespace Field
 
 /-- True while the form shows the field, with the values `vs`. -/
 def shown (f : Field) (vs : Array (String × Value)) : Bool :=
-  match f.when? with
-  | none => true
-  | some (other, ids) =>
+  #[f.when?, f.also?].all fun when? => when?.all fun (other, ids) =>
     match (vs.find? (·.1 == other)).map (·.2) with
     | some (Value.chosen id) => ids.contains id
     | _ => false
+
+/-- Why the number `x` is no count for the check `check` among the values `vs`. -/
+private def countRefusal? (check : FieldCheck) (x : Float) (vs : Array (String × Value)) :
+    Option String := do
+  let .count most other choice id := check | none
+  if !(x ≥ 1 && x == x.floor) then return "a whole number is needed, 1 or more"
+  let get (id : String) : Option Value := (vs.find? (·.1 == id)).map (·.2)
+  let times := match get choice == some (.chosen id), get other with
+    | true, some (.text t) => (plainNumber? t).getD 1
+    | _, _ => 1
+  guard (x * times > most.toFloat)
+  return s!"at most {most} copies{if times > 1 then " in all" else ""}; more take too long to build"
 
 /-- Why `v` is not a value of the field `f` among the values `vs`, when that shows without the
 worker. -/
@@ -330,10 +551,12 @@ def refusal? (f : Field) (v : Value) (vs : Array (String × Value) := #[]) : Opt
   let why? : Option String :=
     match f.kind, v with
     | .number, .text t => one t <|> match f.check, plainNumber? t with
+      | .notZero, some x => if x == 0 then some "the number cannot be 0" else none
       | .positive, some x => if x > 0 then none else some "the number has to be above 0"
       | .notNegative, some x => if x ≥ 0 then none else some "the number cannot be below 0"
       | .whole, some x =>
         if x ≥ 1 && x == x.floor then none else some "a whole number is needed, 1 or more"
+      | check, some x => countRefusal? check x vs
       | _, _ => none
     | .point, .triple x y z => one x <|> one y <|> one z
     | .vector, .triple x y z => one x <|> one y <|> one z <|>
@@ -344,27 +567,33 @@ def refusal? (f : Field) (v : Value) (vs : Array (String × Value) := #[]) : Opt
     | .feature many, .names ns | .body many, .names ns =>
       if ns.isEmpty then (if f.check == .optional then none else some "nothing is picked")
       else if !many && ns.size > 1 then some "pick one only" else none
-    | .number, _ | .point, _ | .vector, _ | .choice _, _ | .check, _ | .feature _, _ | .body _, _ =>
-      some "a value is missing"
-    | .edges, .text t | .faces, .text t =>
+    | .sketches, .names ns => if ns.size < 2 then some "two or more are needed" else none
+    | .number, _ | .point, _ | .vector, _ | .choice _, _ | .check, _ | .feature _, _ | .body _, _
+    | .sketches, _ => some "a value is missing"
+    | .places, .text t => one t <|> if (placesOf? t).isSome then none else
+        some "write two numbers for each place, as in 5 5, 15 5"
+    | .edges, .text t | .faces, .text t | .face, .text t =>
       if t.trimAscii.toString == "[]" then
         if f.check == .optional then none else some "nothing is picked"
       else one t
+    | .axis, .text t => one t <|> if (Read.ofText? t).any (·.word == "faceFrame") then
+        some "a flat face has no axis; pick a round face, or an edge" else none
     | _, .text t => one t
+    -- (nothing is picked)
+    | _, .names #[] => one ""
     | _, _ => some "a value is missing"
+  let bound? : Option String := do
+    let .only id other ids why := f.check | none
+    guard (v == Value.chosen id)
+    match (vs.find? (·.1 == other)).map (·.2) with
+    | some (Value.chosen c) => if ids.contains c then none else some why
+    | _ => none
   let same? : Option String := do
     let .differs other := f.check | none
     if (vs.find? (·.1 == other)).map (·.2) == some v then some "the two have to differ" else none
-  (why? <|> same?).map fun why => s!"{f.label}: {why}"
+  (why? <|> bound? <|> same?).map fun why => s!"{f.label}: {why}"
 
 end Field
-
-/-- `t` as an argument of a call: with brackets unless it is one numeral or one name. -/
-def asArgument (t : String) : String :=
-  let t := t.trimAscii.toString
-  let plain := t.all fun c => c.isAlphanum || c == '.' || c == '_' || c == '\''
-  let dot := t.startsWith "." && !((t.toList[1]?).any Char.isAlpha)
-  if plain && !dot && !t.endsWith "." then t else s!"({t})"
 
 /-- The words of `3, 2-2`. -/
 def wordsOf (t : String) : Array String :=
@@ -373,18 +602,41 @@ def wordsOf (t : String) : Array String :=
 /-- The list of the texts `ts` as a term. -/
 def listTerm (ts : Array String) : String := s!"[{", ".intercalate (ts.map String.quote).toList}]"
 
+/-- The words that a form takes for an axis, a direction or a plane of the coordinates, as `X` and
+`XY`. In a document they are names like others, and a definition can have one of them. -/
+def FieldKind.words : FieldKind → List String
+  | .axis | .line | .direction => ["X", "Y", "Z"]
+  | .plane | .frame => ["XY", "XZ", "YZ"]
+  | _ => []
+
+/-- True when the form takes some texts of the field for words or picks of its own. A term of the
+document that such a field cannot hold stands in brackets there. -/
+def FieldKind.hasWords : FieldKind → Bool
+  | .texts | .copies | .places | .sketches | .face => true
+  | k => !k.words.isEmpty
+
 namespace Value
 
 /-- The term that the value `v` of the field `f` stands for. The axes and planes of the coordinates
-can have their plain names, `X` and `XY`. -/
+can have their plain names (`FieldKind.words`), and a list of texts its words. A text in brackets is
+a term as it stands: `(X)` is the definition `X` of the document. -/
 def term (f : Field) : Value → String
-  | .text t =>
+  | .text t => Id.run do
     let t := t.trimAscii.toString
+    if let some inner := inBrackets? t then
+      if f.kind == .term || f.kind.hasWords then return inner
     match f.kind with
-    | .texts => listTerm (wordsOf t)
-    | .axis => if ["X", "Y", "Z"].contains t then "." ++ t.toLower else t
-    | .plane => if ["XY", "XZ", "YZ"].contains t then "." ++ t.toLower else t
-    | _ => t
+    | .texts | .copies => listTerm (wordsOf t)
+    | .direction => match directions.find? (·.1 == t) with
+      | some (_, d) => d
+      | none => ((Read.ofText? t).map Read.direction).getD t
+    | .places => match placesOf? t with
+      | some l => s!"[{", ".intercalate (l.map fun (x, y) => s!"({x}, {y})").toList}]"
+      | none => t
+    -- (a pick of faces is a list, and this is its one member)
+    | .face => if t.startsWith "[" && t.endsWith "]" then
+        ((t.drop 1).dropEnd 1).trimAscii.toString else t
+    | k => if k.words.contains t then "." ++ t.toLower else t
   | .triple x y z => s!"vec {asArgument x} {asArgument y} {asArgument z}"
   | .chosen id =>
     match f.kind with
@@ -393,6 +645,7 @@ def term (f : Field) : Value → String
   | .flag on => toString on
   | .names ns =>
     match f.kind with
+    | .sketches => s!"[{", ".intercalate ns.toList}]"
     | .body true => listTerm ns
     | .body false => (ns[0]?).elim "" String.quote
     | _ => ", ".intercalate ns.toList
@@ -405,10 +658,14 @@ namespace Ops
 feature. -/
 def placing : Array Field := #[
   { id := "result", label := "Result", default? := some (.chosen "new")
-    kind := .choice #[⟨"new", "New body", ""⟩, ⟨"join", "Join", "∪"⟩, ⟨"cut", "Cut", "\\"⟩,
-      ⟨"common", "Common part", "∩"⟩] },
+    kind := .choice #[⟨"new", "New part", ""⟩, ⟨"join", "Join", "∪"⟩, ⟨"cut", "Cut", "\\"⟩,
+      ⟨"common", "Common part", "∩"⟩, ⟨"body", "New body", "+"⟩]
+    note := "A new body stays beside the part; a new part stands alone" },
   { id := "input", label := "Feature", kind := .feature
-    when? := some ("result", #["join", "cut", "common"]) }]
+    when? := some ("result", #["join", "cut", "common", "body"]) },
+  { id := "bodies", label := "Bodies", kind := .body true, check := .optional
+    when? := some ("result", #["join", "cut", "common"])
+    note := "Those that change. None picked: all. Join takes one" }]
 
 /-- The field of the feature that an operation changes. -/
 def inputField : Field := { id := "input", label := "Feature", kind := .feature }
@@ -416,15 +673,12 @@ def inputField : Field := { id := "input", label := "Feature", kind := .feature 
 /-- The fields of two features. -/
 def pair (first second : String) : Array Field := #[
   { id := "input", label := first, kind := .feature },
-  { id := "other", label := second, kind := .feature, check := .differs "input" }]
+  { id := "other", label := second, kind := .feature, check := .differs "input" },
+  { id := "bodies", label := "Bodies", kind := .body true, check := .optional
+    note := "Those of the first that change. None picked: all. Join takes one" }]
 
 private def at_ (x y z : String) : Option Value := some (.triple x y z)
 private def num (t : String) : Option Value := some (.text t)
-
-/-- The plane that a shape in floating point stands on. -/
-private def standsOn : Field :=
-  { id := "plane", label := "Plane", kind := .term, default? := num "Approx.flat"
-    note := "Its origin and directions; Approx.flat is the plane XY" }
 
 /-- An argument that is the value of the field `field`, its parameter having the same name. -/
 private def plain (field : String) : OpArg := { param := field, field }
@@ -441,82 +695,338 @@ private def bodiesField : Field :=
 /-- The sketch that a solid or a cut is made from. -/
 private def sketchField : Field := { id := "sketch", label := "Sketch", kind := .sketch }
 
-/-- The plane that a sketch stands on. -/
-private def sketchPlane : Field :=
-  { id := "plane", label := "Plane", kind := .plane, default? := num ".xy"
-    note := "Where the sketch stands: a coordinate plane or a flat face" }
+/-- The two sides of a cut changed about. -/
+private def swapField (ways : Array String) : Field :=
+  { id := "swap", label := "Swap sides", kind := .check, default? := some (.flag false)
+    when? := some ("by", ways) }
 
-/-- The number of copies. -/
-private def countField : Field :=
-  { id := "count", label := "Count", kind := .number, default? := num "4", check := .whole
-    note := "The first copy is the original" }
+/-- The plane that the sketch of a cut stands on in the place of its own, by where its second axis
+points to. The one profile of a turning cube cuts all six of its layers so. -/
+private def wayField : Field :=
+  { id := "stand", label := "Sketch's Y axis to", default? := some (.chosen "drawn")
+    kind := .choice #[⟨"drawn", "As drawn", "as drawn"⟩, ⟨"up", "+Z", ".xz"⟩,
+      ⟨"down", "−Z", ".turned .xz 2"⟩, ⟨"right", "+X", ".turned .xz 3"⟩,
+      ⟨"left", "−X", ".turned .xz 1"⟩, ⟨"back", "+Y", ".xy"⟩, ⟨"front", "−Y", ".turned .xy 2"⟩]
+    note := "Uses the sketch in another direction without a copy of it"
+    when? := some ("by", #["sketch"]) }
 
-/-- The fields of copies along one or two directions. -/
-private def alongFields : Array Field := #[
-  { id := "dir", label := "Direction", kind := .vector, default? := at_ "1" "0" "0"
-    check := .notZero, note := "Its length does not matter" },
-  { id := "distance", label := "Distance", kind := .number, default? := num "10"
-    note := "From one copy to the next, not 0; below 0 it goes the other way" },
-  countField,
-  { id := "rows", label := "Second direction", default? := some (.chosen "one")
-    kind := .choice #[⟨"one", "No", ""⟩, ⟨"two", "Yes", ""⟩] },
-  { id := "dir2", label := "Direction 2", kind := .vector, default? := at_ "0" "1" "0"
-    check := .notZero, note := "Not along the first direction", when? := some ("rows", #["two"]) },
-  { id := "distance2", label := "Distance 2", kind := .number, default? := num "10"
-    when? := some ("rows", #["two"]) },
-  { id := "count2", label := "Count 2", kind := .number, default? := num "2", check := .whole
-    when? := some ("rows", #["two"]) }]
+/-- The same choices with all six directions in one feature. -/
+private def turnWays : Field :=
+  { wayField with
+    id := "plane"
+    kind := match wayField.kind with
+      | .choice os => .choice (os.push ⟨"six", "All six directions", "six"⟩)
+      | k => k
+    note := "Uses the sketch in another direction, or in all six at once, without a copy of it"
+    when? := some ("by", #["turned"]) }
 
-/-- Their arguments. -/
-private def alongArgs : Array OpArg := #[plain "dir", plain "distance", plain "count",
-  option "dir2" "vec 0 1 0", option "distance2" "1", option "count2" "1"]
+/-- The choices of `turnWays` that cut once. -/
+private def oneWay : Array String := #["drawn", "up", "down", "right", "left", "back", "front"]
 
-/-- The fields of copies round an axis. -/
-private def aroundFields : Array Field := #[
-  { id := "axis", label := "Axis", kind := .axis, default? := num ".z" }, countField,
-  { id := "spread", label := "Spread", default? := some (.chosen "whole")
-    kind := .choice #[⟨"whole", "Evenly round a whole turn", ""⟩, ⟨"angle", "By an angle", ""⟩] },
-  { id := "angle", label := "Angle between copies", kind := .number, default? := num "30"
-    when? := some ("spread", #["angle"])
-    note := "In degrees. Multiples of 3 and halves of them are exact, others are rounded" }]
+/-- The ways to write a hole: through or to a depth, each with a plain, a straight wider or a
+slanted mouth. -/
+private def holeArgs : Array OpArg :=
+  let heads : Array (String × Array ArgPart) := #[("plain", #[]),
+    ("bore", #[.text " (head := .counterbore ", .value "wide", .text " ", .value "deep",
+      .text ")"]),
+    ("sink", #[.text " (head := .countersink ", .value "wide", .text " ", .value "angle",
+      .text ")"])]
+  let ways : Array (String × Array ArgPart) := #[("through", #[.text ".through ", .value "d"]),
+    ("blind", #[.text ".blind ", .value "d", .text " ", .value "depth"])]
+  ways.flatMap fun (w, a) => heads.map fun (k, b) =>
+    { param := "h", field := "d", form := a ++ b
+      when? := some ("goes", #[w]), also? := some ("head", #[k]) }
 
-/-- Their arguments. -/
-private def aroundArgs : Array OpArg :=
-  #[plain "axis", plain "count", { param := "angle", field := "angle", named := true }]
+/-- The most copies of a pattern. -/
+def maxCopies : Nat := 200
 
-/-- The copies that are left out. -/
-private def withoutField : Field :=
-  { id := "without", label := "Leave out", kind := .texts, check := .optional
-    note := "Numbers of copies: 3, or 2-2 for the second in the second row" }
+/-- The layouts of a pattern along directions, and those round an axis. -/
+private def alongLayouts : Array String := #["row", "grid"]
+private def aroundLayouts : Array String := #["round", "angle"]
 
-/-- The bodies that an operation on a part of several bodies is about. -/
-private def onlyField : Field :=
-  { id := "only", label := "Bodies", kind := .body true, check := .optional
-    note := "None picked: all" }
+/-- A pattern: the function for each thing that is copied and each layout. -/
+private def patternWays : Array OpWay :=
+  let ways : Array (String × String × String) := #[("cut", "Solid.cutAlong", "Solid.cutAround"),
+    ("join", "Solid.joinAlong", "Solid.joinAround"),
+    ("part", "Solid.copiedAlong", "Solid.copiedAround"),
+    ("apart", "Solid.apartAlong", "Solid.apartAround"),
+    ("bodies", "Bodies.copiedAlong", "Bodies.copiedAround")]
+  ways.flatMap fun (what, along, around) =>
+    #[⟨"LeanKernel." ++ along, #[("what", #[what]), ("layout", alongLayouts)], ""⟩,
+      ⟨"LeanKernel." ++ around, #[("what", #[what]), ("layout", aroundLayouts)], ""⟩]
 
-/-- An entry for copies: the function `decl` of `LeanKernel`, the fields and arguments beside those
-of the pattern, and the pattern along directions or round an axis. -/
-private def copies (id title decl stem help : String) (around : Bool)
-    (first : Array Field := #[]) (bodies : Bool := false) : Op :=
-  { id, title, icon := "pattern-copies", group := .copies, help, decl := "LeanKernel." ++ decl
-    shape := .changes, stem
-    fields := #[inputField] ++ first ++ (if around then aroundFields else alongFields) ++
-      (if bodies then #[onlyField] else #[]) ++ #[withoutField]
-    args := first.map (plain ·.id) ++ (if around then aroundArgs else alongArgs) ++
-      (if bodies then #[option "only" "[]"] else #[]) ++ #[option "without" "[]"] }
+/-- The fields of a pattern. -/
+private def patternFields : Array Field :=
+  let along := some ("layout", alongLayouts)
+  let grid := some ("layout", #["grid"])
+  let around := some ("layout", aroundLayouts)
+  let picked := some ("by", #["pick"])
+  let typed := some ("by", #["typed"])
+  #[inputField,
+    { id := "what", label := "Copy", default? := some (.chosen "cut")
+      kind := .choice #[⟨"cut", "A tool, cut away", ""⟩, ⟨"join", "A piece, joined", ""⟩,
+        ⟨"part", "The whole part, joined", ""⟩, ⟨"apart", "The whole part, as bodies", ""⟩,
+        ⟨"bodies", "Bodies of the part", ""⟩] },
+    { id := "tool", label := "Tool to cut with", kind := .feature, check := .differs "input"
+      when? := some ("what", #["cut"]) },
+    { id := "piece", label := "Piece to add", kind := .feature, check := .differs "input"
+      when? := some ("what", #["join"]) },
+    { id := "only", label := "Bodies", kind := .body true, check := .optional
+      note := "None picked: all", when? := some ("what", #["bodies"]) },
+    { id := "layout", label := "Layout", default? := some (.chosen "row")
+      kind := .choice #[⟨"row", "In a row", ""⟩, ⟨"grid", "In rows, two directions", ""⟩,
+        ⟨"round", "Evenly round an axis", ""⟩, ⟨"angle", "Round an axis, by an angle", ""⟩] },
+    { id := "by", label := "Direction or axis", default? := some (.chosen "pick")
+      kind := .choice #[⟨"pick", "Picked", ""⟩, ⟨"typed", "Typed numbers", ""⟩] },
+    { id := "dir", label := "Direction", kind := .direction, default? := num "vec 1 0 0"
+      note := "X, Y, Z, an edge, a round face, or a flat face for the way it looks"
+      when? := along, also? := picked },
+    { id := "dirAt", label := "Direction", kind := .vector, default? := at_ "1" "1" "0"
+      check := .notZero, note := "Its length does not matter", when? := along, also? := typed },
+    { id := "axis", label := "Axis", kind := .axis, default? := num ".z"
+      note := "X, Y, Z, a round edge or face, or a straight edge", when? := around
+      also? := picked },
+    { id := "axisAt", label := "Point of the axis", kind := .point, default? := at_ "0" "0" "0"
+      when? := around, also? := typed },
+    { id := "axisDir", label := "Its direction", kind := .vector, default? := at_ "0" "0" "1"
+      check := .notZero, when? := around, also? := typed },
+    { id := "distance", label := "Distance", kind := .number, default? := num "10"
+      check := .notZero, note := "From one copy to the next; below 0 it goes the other way"
+      when? := along },
+    { id := "angle", label := "Angle between copies", kind := .number, default? := num "30"
+      when? := some ("layout", #["angle"]), check := .notZero
+      note := "In degrees. Multiples of 3 and halves of them are exact, others are rounded" },
+    { id := "count", label := "Count", kind := .number, default? := num "4"
+      check := .count maxCopies "count2" "layout" "grid"
+      note := "The first copy is the original" },
+    { id := "dir2", label := "Second direction", kind := .direction, default? := num "vec 0 1 0"
+      when? := grid, also? := picked },
+    { id := "dir2At", label := "Second direction", kind := .vector, default? := at_ "0" "1" "0"
+      check := .notZero, note := "Not along the first one", when? := grid, also? := typed },
+    { id := "distance2", label := "Second distance", kind := .number, default? := num "10"
+      check := .notZero, when? := grid },
+    { id := "count2", label := "Second count", kind := .number, default? := num "2"
+      check := .count maxCopies "count" "layout" "grid", when? := grid },
+    { id := "without", label := "Leave out", kind := .copies, check := .optional
+      note := "Click a copy in the preview" }]
 
-/-- The tool whose copies are cut away. -/
-private def toolField : Field :=
-  { id := "tool", label := "Tool to cut with", kind := .feature, check := .differs "input" }
+/-- The arguments of a pattern. -/
+private def patternArgs : Array OpArg :=
+  let picked := some ("by", #["pick"])
+  let typed := some ("by", #["typed"])
+  #[plain "tool", plain "piece", { plain "dir" with when? := picked },
+    { param := "dir", field := "dirAt", when? := typed }, plain "distance",
+    { plain "axis" with when? := picked },
+    { param := "axis", field := "axisAt", when? := typed, also? := some ("layout", aroundLayouts)
+      form := #[.text "⟨", .value "axisAt", .text ", ", .value "axisDir", .text "⟩"] },
+    plain "count", { param := "angle", field := "angle", named := true },
+    { option "dir2" "vec 0 1 0" with when? := picked },
+    { option "dir2" "vec 0 1 0" with field := "dir2At", when? := typed },
+    option "distance2" "1", option "count2" "1", option "only" "[]", option "without" "[]"]
 
-/-- The plane of a mirror. -/
-private def mirrorPlane : Field :=
-  { id := "plane", label := "Plane", kind := .plane, default? := num ".yz"
-    note := "A coordinate plane or a flat face" }
+/-- The mirror. -/
+private def mirror : Op :=
+  { id := "mirror", title := "Mirror", icon := "pattern-mirror", group := .copies
+    help := "The mirror image of a part or of bodies, beside the original or in its place"
+    decl := "LeanKernel.Solid.mirrored", shape := .changes, stem := "mirror"
+    others := #[
+      ⟨"LeanKernel.Solid.mirrored", #[("what", #["part"]), ("keeps", #["joined", "image"])], ""⟩,
+      ⟨"LeanKernel.Solid.mirroredApart", #[("what", #["part"]), ("keeps", #["apart"])], ""⟩,
+      ⟨"LeanKernel.Bodies.mirrored", #[("what", #["bodies"]), ("keeps", #["apart", "image"])], ""⟩]
+    fields := #[inputField,
+      { id := "what", label := "Mirror", default? := some (.chosen "part")
+        kind := .choice #[⟨"part", "The whole part", ""⟩, ⟨"bodies", "Bodies of the part", ""⟩] },
+      { id := "only", label := "Bodies", kind := .body true, check := .optional
+        note := "None picked: all", when? := some ("what", #["bodies"]) },
+      { id := "plane", label := "Plane", kind := .frame, default? := num ".yz"
+        note := "A coordinate plane or a flat face" },
+      { id := "where", label := "Mirror at", default? := some (.chosen "on")
+        kind := .choice #[⟨"on", "This plane", ""⟩, ⟨"off", "A plane beside it", ""⟩] },
+      { id := "offset", label := "Distance from it", kind := .number, default? := num "10"
+        note := "Below 0 it is on the other side", when? := some ("where", #["off"]) },
+      { id := "keeps", label := "Result", default? := some (.chosen "joined")
+        kind := .choice #[⟨"joined", "Original and image, joined", ""⟩,
+          ⟨"apart", "Original and image, as bodies", ""⟩, ⟨"image", "Only the image", ""⟩]
+        check := .only "joined" "what" #["part"]
+          "bodies stay bodies of their own; choose another result" }]
+    args := #[
+      { plain "plane" with when? := some ("where", #["on"]) },
+      { param := "plane", field := "plane", when? := some ("where", #["off"])
+        form := #[.text ".offset ", .value "plane", .text " ", .value "offset"] },
+      option "only" "[]",
+      { param := "keep", field := "keeps", named := true, dflt? := some "true"
+        form := #[.text "true"], when? := some ("keeps", #["joined", "apart"]) },
+      { param := "keep", field := "keeps", named := true, dflt? := some "true"
+        form := #[.text "false"], when? := some ("keeps", #["image"]) }] }
 
-/-- The piece whose copies are joined. -/
-private def pieceField : Field :=
-  { id := "piece", label := "Piece to add", kind := .feature, check := .differs "input" }
+/-- The edges of one more radius of a round, and that radius: the fields `edgesk` and `rk`. -/
+private def roundSet (k : String) (ways : Array String) : Array Field := #[
+  { id := "edges" ++ k, label := s!"Edges {k}", kind := .edges, when? := some ("sets", ways) },
+  { id := "r" ++ k, label := s!"Radius {k}", kind := .number, default? := num "2"
+    check := .positive, when? := some ("sets", ways) }]
+
+/-- The argument of a round with several radii: a pair of edges and a radius for each of `ks`. -/
+private def roundSets (way : String) (ks : Array String) : OpArg :=
+  let pairs := ks.mapIdx fun i k =>
+    #[.text (if i == 0 then "[(" else "), ("), .value ("edges" ++ k), .text ", ", .value ("r" ++ k)]
+  { param := "rounds", field := "edges", when? := some ("sets", #[way])
+    form := pairs.flatten.push (.text ")]") }
+
+/-- The place where a thread starts, with the plane turned over when it runs into the part. -/
+private def startArgs : Array OpArg := #[
+  { option "plane" ".xy" with when? := some ("way", #["out"]) },
+  { param := "plane", field := "plane", named := true, when? := some ("way", #["into"])
+    form := #[.text ".over ", .value "plane"] }]
+
+/-- The thread, the pipe and the smooth outline, whose shapes are approximate. -/
+private def rounded : Array Op := #[
+  { id := "thread", title := "Thread", icon := "loft-smooth", group := .surface
+    help := "A thread to join to a shaft or to cut from a hole; the result is approximate"
+    decl := "LeanKernel.Approx.thread", shape := .makes, stem := "thread", approximate := true
+    fields := #[
+      { id := "plane", label := "Starts at", kind := .frame, default? := num ".xy"
+        note := "A flat face, the round edge of a shaft or a hole, or a coordinate plane" },
+      { id := "way", label := "Runs", default? := some (.chosen "out")
+        kind := .choice #[⟨"out", "Out of the face", ""⟩, ⟨"into", "Into the part", ""⟩] },
+      { id := "diameter", label := "Diameter", kind := .number, default? := num "10"
+        check := .positive, note := "The outer diameter" },
+      { id := "pitch", label := "Pitch", kind := .number, default? := num "3/2"
+        check := .positive, note := "The way along the axis in one turn" },
+      { id := "length", label := "Length", kind := .number, default? := num "20"
+        check := .positive },
+      { id := "hand", label := "Hand", default? := some (.chosen "right")
+        kind := .choice #[⟨"right", "Right", ".right"⟩, ⟨"left", "Left", ".left"⟩] },
+      { id := "side", label := "Side", default? := some (.chosen "outside")
+        kind := .choice #[⟨"outside", "Outside, for a bolt", ".outside"⟩,
+          ⟨"inside", "Inside, to cut from a hole", ".inside"⟩] },
+      { id := "clearance", label := "Clearance", kind := .number, default? := num "0"
+        check := .notNegative, note := "Makes a bolt thinner or a hole wider" }] ++ placing
+    args := #[plain "diameter", plain "pitch", plain "length", option "hand" ".right",
+      option "side" ".outside", option "clearance" "0"] ++ startArgs },
+  { id := "pipe", title := "Pipe", icon := "loft-smooth", group := .surface
+    help := "A round pipe or a wire along a path; the result is approximate"
+    decl := "Sketch.pipe", shape := .makes, stem := "pipe", approximate := true, on := "sketch"
+    others := #[⟨"Sketch.pipe", #[("from", #["sketch"])], ""⟩,
+      ⟨"LeanKernel.Approx.pipe", #[("from", #["typed"])], ""⟩]
+    fields := #[
+      { id := "from", label := "Path", default? := some (.chosen "sketch")
+        kind := .choice #[⟨"sketch", "The lines and arcs of a sketch", ""⟩,
+          ⟨"typed", "Typed", ""⟩] },
+      { sketchField with when? := some ("from", #["sketch"])
+                         note := "One chain of segments and arcs, open or closed" },
+      { id := "bend", label := "Radius of the bends", kind := .number, default? := num "8"
+        check := .notNegative, when? := some ("from", #["sketch"])
+        note := "Where segments meet at a corner. 0 for a path that has no corner" },
+      { id := "path", label := "Path", kind := .term
+        default? := num ".bent [vec 0 0 0, vec 40 0 0, vec 40 30 0] 8"
+        note := ".bent [points] radius rounds the corners, .through [points] is a smooth curve"
+        when? := some ("from", #["typed"]) },
+      { id := "plane", label := "Plane", kind := .frame, default? := num ".xy"
+        note := "The path is in its coordinates", when? := some ("from", #["typed"]) },
+      { id := "radius", label := "Radius", kind := .number, default? := num "3"
+        check := .positive, note := "The outer radius" },
+      { id := "wall", label := "Wall", kind := .number, default? := num "0"
+        check := .notNegative, note := "0 gives a solid bar" }] ++ placing
+    args := #[plain "path", plain "radius", option "wall" "0", option "bend" "0",
+      { option "plane" ".xy" with when? := some ("from", #["typed"]) }] },
+  { id := "smooth", title := "Smooth Outline", icon := "loft-smooth", group := .surface
+    help := "A smooth closed curve through points, made a solid; the result is approximate"
+    decl := "Sketch.smoothExtrude", shape := .makes, stem := "smooth", approximate := true
+    on := "sketch"
+    others := #[
+      ⟨"Sketch.smoothExtrude", #[("from", #["sketch"]), ("how", #["up"])], ""⟩,
+      ⟨"Sketch.smoothRevolve", #[("from", #["sketch"]), ("how", #["whole", "angle"])], ""⟩,
+      ⟨"LeanKernel.Approx.extruded", #[("from", #["typed"]), ("how", #["up"])], ""⟩,
+      ⟨"LeanKernel.Approx.revolved", #[("from", #["typed"]), ("how", #["whole", "angle"])], ""⟩]
+    fields := #[
+      { id := "from", label := "Points", default? := some (.chosen "sketch")
+        kind := .choice #[⟨"sketch", "The corners or points of a sketch", ""⟩,
+          ⟨"typed", "Typed", ""⟩] },
+      { sketchField with when? := some ("from", #["sketch"])
+                         note := "The curve goes through its corners, or its single points" },
+      { id := "points", label := "Points", kind := .term
+        default? := num "[(20, 0), (10, 8), (4, 0), (10, -8)]"
+        note := "The curve goes through them in order and closes"
+        when? := some ("from", #["typed"]) },
+      { id := "plane", label := "Plane", kind := .frame, default? := num ".xy"
+        when? := some ("from", #["typed"]) },
+      { id := "how", label := "Made a solid", default? := some (.chosen "up")
+        kind := .choice #[⟨"up", "Drawn up", ""⟩, ⟨"whole", "Turned, a whole turn", ""⟩,
+          ⟨"angle", "Turned by an angle", ""⟩]
+        note := "It turns about the Y axis of the drawing and has to be right of it" },
+      { id := "lo", label := "From height", kind := .number, default? := num "0"
+        when? := some ("how", #["up"]) },
+      { id := "hi", label := "To height", kind := .number, default? := num "10"
+        check := .differs "lo", when? := some ("how", #["up"]) },
+      { id := "degrees", label := "Angle", kind := .number, default? := num "90"
+        check := .positive, note := "In degrees", when? := some ("how", #["angle"]) }] ++ placing
+    args := #[plain "points", plain "lo", plain "hi",
+      { param := "degrees", field := "degrees", named := true },
+      { option "plane" ".xy" with when? := some ("from", #["typed"]) }] }]
+
+/-- The fields of one end of a loft, `below` or `above`. -/
+private def endFields (id label : String) : Array Field := #[
+  { id, label, default? := some (.chosen "free")
+    kind := .choice #[⟨"free", "Free", ".free"⟩, ⟨"square", "Square", ".square"⟩,
+      ⟨"lean", "Leaning by an angle", ""⟩]
+    check := .only "square" "skin" #["smooth"] "a straight skin leaves its ends as it comes" },
+  { id := id ++ "Lean", label := label ++ ", angle", kind := .number, default? := num "15"
+    note := "In degrees from square, above -90 and below 90. Above 0 the solid widens there"
+    when? := some (id, #["lean"]) }]
+
+/-- Their argument. -/
+private def endArgs (id : String) : Array OpArg := #[
+  { option id ".free" with when? := some (id, #["free", "square"]) },
+  { param := id, field := id ++ "Lean", named := true, when? := some (id, #["lean"])
+    form := #[.text ".leaning ", .value (id ++ "Lean")] }]
+
+/-- The loft. -/
+private def loft : Op :=
+  { id := "loft", title := "Loft", icon := "loft-smooth", group := .surface
+    help := "A solid with a skin through outlines in parallel planes"
+    decl := "Sketch.loft", shape := .makes, stem := "loft"
+    others := #[⟨"Sketch.loft", #[("from", #["sketch"])], ""⟩,
+      ⟨"LeanKernel.Loft.body", #[("from", #["typed"])], ""⟩]
+    fields := #[
+      { id := "from", label := "Outlines", default? := some (.chosen "sketch")
+        kind := .choice #[⟨"sketch", "Of sketches", ""⟩, ⟨"typed", "Typed", ""⟩] },
+      { id := "sketches", label := "Sketches", kind := .sketches
+        note := "Two or more in parallel planes, each with one outline"
+        when? := some ("from", #["sketch"]) },
+      { id := "outlines", label := "Outlines", kind := .term
+        default? := num "[.square 40 0, .circle 15 60]"
+        note := "From the lowest up, the height last: .square 40 0, .circle 15 60, \
+          .regular 6 25 80, .rect 30 20 40"
+        when? := some ("from", #["typed"]) },
+      { id := "plane", label := "Plane", kind := .frame, default? := num ".xy"
+        note := "The heights go along its normal", when? := some ("from", #["typed"]) },
+      { id := "skin", label := "Skin", default? := some (.chosen "smooth")
+        kind := .choice #[⟨"smooth", "Smooth", ".smooth"⟩, ⟨"straight", "Straight", ".straight"⟩] },
+      { id := "matching", label := "Match", default? := some (.chosen "leastTwist")
+        kind := .choice #[⟨"leastTwist", "Least twist", ".leastTwist"⟩,
+          ⟨"byDirection", "By direction", ".byDirection"⟩, ⟨"inOrder", "In order", ".inOrder"⟩,
+          ⟨"starting", "Numbered corners", ""⟩, ⟨"byHand", "By hand", ""⟩] },
+      { id := "corners", label := "First corners", kind := .term, default? := num "[0, 0]"
+        note := "One number for each outline, from the lowest up; corners are counted from 0"
+        when? := some ("matching", #["starting"]) },
+      { id := "places", label := "Places", kind := .term
+        default? := num "[[0, 1, 2, 3], [0, 1, 2, 3]]"
+        note := "A list for each outline; 2.5 is halfway from corner 2 to the next"
+        when? := some ("matching", #["byHand"]) }] ++ endFields "below" "Lower end" ++
+      endFields "above" "Upper end" ++ placing
+    args := #[
+      { param := "l", field := "sketches", when? := some ("from", #["sketch"]) },
+      { param := "l", field := "outlines", when? := some ("from", #["typed"]) },
+      option "skin" ".smooth",
+      { option "matching" ".leastTwist" with
+        when? := some ("matching", #["leastTwist", "byDirection", "inOrder"]) },
+      { param := "matching", field := "corners", named := true
+        when? := some ("matching", #["starting"])
+        form := #[.text ".starting ", .value "corners"] },
+      { param := "matching", field := "places", named := true
+        when? := some ("matching", #["byHand"]), form := #[.text ".byHand ", .value "places"] }] ++
+      endArgs "below" ++ endArgs "above" ++
+      #[{ option "plane" ".xy" with when? := some ("from", #["typed"]) }] }
 
 /-- The operations, in the order of the ribbon. -/
 def table : Array Op := #[
@@ -588,108 +1098,102 @@ def table : Array Op := #[
           ⟨"3", "270°", "3"⟩] }]
     -- (the writer makes one term of the three)
     args := #[{ plain "plane" with named := true }, option "offset" "0", option "turn" "0"] },
-  { id := "thread", title := "Thread", icon := "loft-smooth", group := .surface
-    help := "A thread to join to a shaft or to cut from a hole; the result is approximate"
-    decl := "LeanKernel.Approx.thread", shape := .makes, stem := "thread"
-    fields := #[
-      { id := "diameter", label := "Diameter", kind := .number, default? := num "10"
-        check := .positive, note := "The outer diameter" },
-      { id := "pitch", label := "Pitch", kind := .number, default? := num "3/2"
-        check := .positive, note := "The way along the axis in one turn" },
-      { id := "length", label := "Length", kind := .number, default? := num "20"
-        check := .positive },
-      { id := "hand", label := "Hand", default? := some (.chosen "right")
-        kind := .choice #[⟨"right", "Right", ".right"⟩, ⟨"left", "Left", ".left"⟩] },
-      { id := "side", label := "Side", default? := some (.chosen "outside")
-        kind := .choice #[⟨"outside", "Outside, for a bolt", ".outside"⟩,
-          ⟨"inside", "Inside, to cut from a hole", ".inside"⟩] },
-      { id := "clearance", label := "Clearance", kind := .number, default? := num "0"
-        check := .notNegative, note := "Makes a bolt thinner or a hole wider" }, standsOn]
-        ++ placing
-    args := #[plain "diameter", plain "pitch",
-      plain "length", option "hand" ".right",
-      option "side" ".outside", option "clearance" "0",
-      option "plane" "Approx.flat"] },
-  { id := "pipe", title := "Pipe", icon := "loft-smooth", group := .surface
-    help := "A round pipe or a wire along a path; the result is approximate"
-    decl := "LeanKernel.Approx.pipe", shape := .makes, stem := "pipe"
-    fields := #[
-      { id := "path", label := "Path", kind := .term
-        default? := num ".bent [vec 0 0 0, vec 40 0 0, vec 40 30 0] 8"
-        note := ".bent [points] radius rounds the corners, .through [points] is a smooth curve" },
-      { id := "radius", label := "Radius", kind := .number, default? := num "3"
-        check := .positive, note := "The outer radius" },
-      { id := "wall", label := "Wall", kind := .number, default? := num "0"
-        check := .notNegative, note := "0 gives a solid bar" }, standsOn]
-        ++ placing
-    args := #[plain "path", plain "radius",
-      option "wall" "0", option "plane" "Approx.flat"] },
-  { id := "smoothExtrude", title := "Smooth outline", icon := "loft-smooth", group := .surface
-    help := "A smooth closed curve through points, drawn up to a solid; the result is approximate"
-    decl := "LeanKernel.Approx.extruded", shape := .makes, stem := "smooth"
-    fields := #[
-      { id := "points", label := "Points", kind := .term
-        default? := num "[(10, 0), (0, 8), (-10, 0), (0, -8)]"
-        note := "The curve goes through them in order and closes" },
-      { id := "lo", label := "From height", kind := .number, default? := num "0" },
-      { id := "hi", label := "To height", kind := .number, default? := num "10"
-        check := .differs "lo" }, standsOn]
-        ++ placing
-    args := #[plain "points", plain "lo",
-      plain "hi", option "plane" "Approx.flat"] },
-  { id := "smoothRevolve", title := "Smooth outline turned", icon := "loft-smooth"
-    group := .surface
-    help := "A smooth closed curve through points, turned about an axis; the result is approximate"
-    decl := "LeanKernel.Approx.revolved", shape := .makes, stem := "turned"
-    fields := #[
-      { id := "points", label := "Points", kind := .term
-        default? := num "[(10, 0), (13, 4), (10, 9), (6, 4)]"
-        note := "The distance from the axis and the height of each" },
-      { id := "degrees", label := "Angle", kind := .number, default? := num "360"
-        check := .positive, note := "In degrees; 360 is a whole turn" }, standsOn]
-        ++ placing
-    args := #[plain "points", option "degrees" "360",
-      option "plane" "Approx.flat"] },
   { id := "extrude", title := "Extrude", icon := "feature-extrude", group := .sketch
     help := "A sketch drawn up to a solid"
     decl := "Sketch.extrude", shape := .makes, stem := "extrude", on := "sketch"
+    others := #[⟨"Sketch.extrudeThrough", #[("extent", #["through"])], ""⟩]
     fields := #[sketchField,
-      { id := "lo", label := "From height", kind := .number, default? := num "0" },
+      { id := "extent", label := "Extent", default? := some (.chosen "one")
+        kind := .choice #[⟨"one", "One way", ""⟩, ⟨"even", "Both ways, evenly", ""⟩,
+          ⟨"both", "Both ways", ""⟩, ⟨"heights", "Between two heights", ""⟩,
+          ⟨"through", "Through all", ""⟩]
+        check := .only "through" "result" #["cut", "common"]
+          "through all is for a cut or a common part" },
+      { id := "d", label := "Distance", kind := .number, default? := num "10", check := .notZero
+        note := "Square to the sketch; below 0 it goes the other way"
+        when? := some ("extent", #["one", "even", "both"]) },
+      { id := "back", label := "Distance back", kind := .number, default? := num "10"
+        when? := some ("extent", #["both"]) },
+      { id := "lo", label := "From height", kind := .number, default? := num "0"
+        when? := some ("extent", #["heights"]) },
       { id := "hi", label := "To height", kind := .number, default? := num "10"
-        check := .differs "lo", note := "Both are measured along the normal of the plane" },
-      sketchPlane] ++ placing
-    args := #[plain "lo", plain "hi", option "plane" ".xy"] },
+        check := .differs "lo", when? := some ("extent", #["heights"]) }] ++ placing
+    args := #[
+      { param := "lo", field := "d", form := #[.text "0"], when? := some ("extent", #["one"]) },
+      { param := "lo", field := "d", form := #[.text "-", .value "d", .text " / 2"]
+        when? := some ("extent", #["even"]) },
+      { param := "lo", field := "back", form := #[.text "-", .value "back"]
+        when? := some ("extent", #["both"]) },
+      { plain "lo" with when? := some ("extent", #["heights"]) },
+      { param := "hi", field := "d", when? := some ("extent", #["one", "both"]) },
+      { param := "hi", field := "d", form := #[.value "d", .text " / 2"]
+        when? := some ("extent", #["even"]) },
+      { plain "hi" with when? := some ("extent", #["heights"]) },
+      { param := "reach", field := "input", form := #[.text "(← ", .value "input", .text ").extent"]
+        when? := some ("extent", #["through"]) }] },
   { id := "revolve", title := "Revolve", icon := "feature-revolve", group := .sketch
     help := "A sketch turned about an axis in its plane"
     decl := "Sketch.revolve", shape := .makes, stem := "revolve", on := "sketch"
     fields := #[sketchField,
-      { id := "axis", label := "Axis", kind := .axis, default? := num ".y"
-        note := "An axis of the sketch, or a line of it by its name: .line \"axis\"" },
+      { id := "axis", label := "Axis", kind := .line, default? := num ".y"
+        note := "An axis of the sketch, or a line of it" },
       { id := "turn", label := "Turn", default? := some (.chosen "whole")
         kind := .choice #[⟨"whole", "A whole turn", ""⟩, ⟨"angle", "By an angle", ""⟩] },
       { id := "degrees", label := "Angle", kind := .number, default? := num "90"
         when? := some ("turn", #["angle"])
-        note := "In degrees. 90, 180 and 270 are exact, others are approximate" },
-      sketchPlane] ++ placing
-    args := #[plain "axis", { param := "degrees", field := "degrees", named := true },
-      option "plane" ".xy"] },
+        note := "In degrees; below 0 it turns the other way. 90, 180 and 270 are exact, \
+          others are approximate" }] ++ placing
+    args := #[plain "axis", { param := "degrees", field := "degrees", named := true }] },
   { id := "hole", title := "Hole", icon := "feature-hole", group := .detail
-    help := "A round hole between two points"
-    decl := "LeanKernel.Solid.cylinder", shape := .makes, stem := "hole", sign := "\\"
+    help := "Round holes at the points of a sketch, or at places on a flat face"
+    decl := "LeanKernel.Solid.drilledBy", shape := .changes, stem := "hole"
+    others := #[⟨"LeanKernel.Solid.drilledOn", #[("at", #["typed"])], ""⟩]
     fields := #[inputField,
-      { id := "p", label := "From", kind := .point, default? := at_ "0" "0" "0"
-        note := "Start a little outside of the part" },
-      { id := "q", label := "To", kind := .point, default? := at_ "0" "0" "10"
-        check := .differs "p" },
-      { id := "r", label := "Radius", kind := .number, default? := num "1", check := .positive }]
-    args := #[plain "p", plain "q", plain "r"] },
+      { id := "at", label := "Places", default? := some (.chosen "sketch")
+        kind := .choice #[⟨"sketch", "The points of a sketch", ""⟩,
+          ⟨"typed", "Typed, on a flat face", ""⟩] },
+      { sketchField with when? := some ("at", #["sketch"])
+                         note := "A hole at each single point and at the centre of each circle" },
+      { id := "face", label := "Flat face", kind := .face, when? := some ("at", #["typed"]) },
+      { id := "places", label := "At", kind := .places, default? := num "0 0"
+        when? := some ("at", #["typed"])
+        note := "Two numbers for each place, as in 5 5, 15 5. On a level face they are x and y" },
+      { id := "d", label := "Diameter", kind := .number, default? := num "2", check := .positive },
+      { id := "goes", label := "Depth", default? := some (.chosen "through")
+        kind := .choice #[⟨"through", "Through all", ""⟩, ⟨"blind", "To a depth", ""⟩] },
+      { id := "depth", label := "Deep", kind := .number, default? := num "5", check := .positive
+        when? := some ("goes", #["blind"]) },
+      { id := "head", label := "Mouth", default? := some (.chosen "plain")
+        kind := .choice #[⟨"plain", "Plain", ""⟩, ⟨"bore", "Counterbore", ""⟩,
+          ⟨"sink", "Countersink", ""⟩] },
+      { id := "wide", label := "Mouth's diameter", kind := .number, default? := num "4"
+        check := .positive, note := "Wider than the hole"
+        when? := some ("head", #["bore", "sink"]) },
+      { id := "deep", label := "Mouth's depth", kind := .number, default? := num "1"
+        check := .positive, when? := some ("head", #["bore"]) },
+      { id := "angle", label := "Mouth's angle", kind := .number, default? := num "90"
+        check := .positive, when? := some ("head", #["sink"])
+        note := "In degrees, from side to side. 60, 90 and 120 are exact" },
+      { id := "flip", label := "To the other side of the sketch", kind := .check
+        default? := some (.flag false), when? := some ("at", #["sketch"]) }, bodiesField]
+    args := #[{ param := "plan", field := "sketch", when? := some ("at", #["sketch"]) },
+      { param := "face", field := "face", when? := some ("at", #["typed"]) },
+      { param := "places", field := "places", when? := some ("at", #["typed"]) }] ++ holeArgs ++
+      #[{ option "flip" "false" with when? := some ("at", #["sketch"]) }] },
   { id := "round", title := "Round", icon := "feature-round", group := .detail
     help := "Rounds the edges picked"
     decl := "LeanKernel.Solid.filletedOn", shape := .changes, stem := "round"
+    others := #[⟨"LeanKernel.Solid.filletedOnEach", #[("sets", #["two", "three", "four"])], ""⟩]
     fields := #[inputField, { id := "edges", label := "Edges", kind := .edges },
       { id := "r", label := "Radius", kind := .number, default? := num "1", check := .positive },
-      bodiesField]
-    args := #[plain "edges", plain "r"] },
+      { id := "sets", label := "Radii", default? := some (.chosen "one")
+        kind := .choice #[⟨"one", "One for all", ""⟩, ⟨"two", "Two", ""⟩, ⟨"three", "Three", ""⟩,
+          ⟨"four", "Four", ""⟩] }] ++ roundSet "2" #["two", "three", "four"] ++
+      roundSet "3" #["three", "four"] ++ roundSet "4" #["four"] ++ #[bodiesField]
+    args := #[{ plain "edges" with when? := some ("sets", #["one"]) },
+      { plain "r" with when? := some ("sets", #["one"]) },
+      roundSets "two" #["", "2"], roundSets "three" #["", "2", "3"],
+      roundSets "four" #["", "2", "3", "4"]] },
   { id := "chamfer", title := "Chamfer", icon := "feature-chamfer", group := .detail
     help := "Cuts the edges picked off at a slant"
     decl := "LeanKernel.Solid.chamferedOn", shape := .changes, stem := "chamfer"
@@ -728,9 +1232,10 @@ def table : Array Op := #[
     decl := "LeanKernel.Solid.draftedOn", shape := .changes, stem := "draft"
     fields := #[inputField, { id := "faces", label := "Faces", kind := .faces },
       { id := "pull", label := "Direction of pull", kind := .vector, default? := at_ "0" "0" "1"
-        check := .notZero },
+        check := .notZero, note := "Click a flat face or a straight edge, or type it" },
       { id := "level", label := "Level", kind := .number, default? := num "0"
-        note := "Where the size of the part stays: direction · point = level" },
+        note := "Where the size of the part stays: direction · point = level. A click on a flat \
+          face for the direction gives that of the face" },
       { id := "a", label := "Angle", kind := .number, default? := num "3"
         note := "In degrees. The faces lean in along the pull, below 0 out" }, bodiesField]
     args := #[plain "faces", plain "pull", plain "level",
@@ -738,74 +1243,58 @@ def table : Array Op := #[
   { id := "split", title := "Split", icon := "feature-split", group := .detail
     help := "Parts a solid into bodies, which all stay"
     decl := "LeanKernel.Solid.split", several := "LeanKernel.Bodies.split", shape := .changes
+    others := #[{ decl := "LeanKernel.Solid.splitEach", several := "LeanKernel.Bodies.splitEach"
+                  when_ := #[("by", #["turned"]), ("plane", #["six"])] }]
     stem := "split"
     fields := #[inputField,
-      { id := "by", label := "Split by", default? := some (.chosen "solid")
-        kind := .choice #[⟨"solid", "A solid", ""⟩, ⟨"plane", "A plane", ""⟩,
-          ⟨"sketch", "A sketch, straight through", ""⟩, ⟨"turned", "A sketch, turned", ""⟩] },
-      { id := "tool", label := "Solid", kind := .feature, check := .differs "input"
-        when? := some ("by", #["solid"]) },
-      { id := "point", label := "Point of the plane", kind := .point, default? := at_ "0" "0" "0"
+      { id := "by", label := "Split by", default? := some (.chosen "turned")
+        kind := .choice #[⟨"turned", "A sketch, turned about an axis", ""⟩,
+          ⟨"sketch", "A sketch, straight through", ""⟩, ⟨"plane", "A plane or a flat face", ""⟩,
+          ⟨"point", "A plane through a point", ""⟩, ⟨"solid", "A solid", ""⟩] },
+      { sketchField with when? := some ("by", #["turned", "sketch"])
+                         note := "An open line or a closed outline" },
+      { id := "axis", label := "Axis", kind := .line, default? := num ".y"
+        when? := some ("by", #["turned"]) },
+      turnWays, wayField,
+      { id := "cut", label := "Plane or flat face", kind := .plane, default? := num ".xy"
         when? := some ("by", #["plane"]) },
+      { id := "offset", label := "Distance from it", kind := .number, default? := num "0"
+        when? := some ("by", #["plane"]) },
+      { id := "point", label := "Point of the plane", kind := .point, default? := at_ "0" "0" "0"
+        when? := some ("by", #["point"]) },
       { id := "normal", label := "Direction", kind := .vector, default? := at_ "0" "0" "1"
         check := .notZero, note := "Square to the plane; it points to the inside"
-        when? := some ("by", #["plane"]) },
-      { sketchField with when? := some ("by", #["sketch", "turned"])
-                         note := "An open line has its inside to the left" },
-      { id := "axis", label := "Axis", kind := .axis, default? := num ".y"
-        when? := some ("by", #["turned"]) },
-      { sketchPlane with when? := some ("by", #["sketch", "turned"]) },
+        when? := some ("by", #["point"]) },
+      { id := "tool", label := "Solid", kind := .feature, check := .differs "input"
+        when? := some ("by", #["solid"]) },
+      { swapField #["turned", "sketch", "plane"] with
+        note := "Inside and outside change their names; the cut stays the same" },
       { id := "only", label := "Bodies", kind := .body true, check := .optional
         note := "For a part of several bodies: those that are split. None picked: all" }]
     args := #[
-      { param := "tool", field := "tool", when? := some ("by", #["solid"]) },
-      { param := "tool", field := "point", when? := some ("by", #["plane"])
-        form := #[.text "Cutter.plane ", .value "point", .text " ", .value "normal"] },
+      { param := "tools", field := "sketch", when? := some ("by", #["turned"])
+        also? := some ("plane", #["six"])
+        form := #[.text "← ", .value "sketch", .text ".revolveCutters ", .value "axis",
+          .option "swap" "swap" "false"] },
+      { param := "tool", field := "sketch", when? := some ("by", #["turned"])
+        also? := some ("plane", oneWay)
+        form := #[.text "← ", .value "sketch", .text ".revolveCutter ", .value "axis",
+          .option "plane" "plane" "as drawn", .option "swap" "swap" "false"] },
       { param := "tool", field := "sketch", when? := some ("by", #["sketch"])
         form := #[.text "← ", .value "sketch", .text ".extrudeCutter",
-          .option "plane" "plane" ".xy"] },
-      { param := "tool", field := "sketch", when? := some ("by", #["turned"])
-        form := #[.text "← ", .value "sketch", .text ".revolveCutter ", .value "axis",
-          .option "plane" "plane" ".xy"] },
+          .option "plane" "stand" "as drawn", .option "swap" "swap" "false"] },
+      { param := "tool", field := "cut", when? := some ("by", #["plane"])
+        form := #[.text "← Sketch.Plane.cutter ", .value "cut", .option "offset" "offset" "0",
+          .option "swap" "swap" "false"] },
+      { param := "tool", field := "point", when? := some ("by", #["point"])
+        form := #[.text "Cutter.plane ", .value "point", .text " ", .value "normal"] },
+      { param := "tool", field := "tool", when? := some ("by", #["solid"]) },
       option "only" "[]"] },
-  { id := "mirror", title := "Mirror", icon := "pattern-mirror", group := .copies
-    help := "A part and its mirror image at a plane, as one part"
-    decl := "LeanKernel.Solid.mirrored", shape := .changes, stem := "mirror"
-    fields := #[inputField, mirrorPlane,
-      { id := "keep", label := "Keep the original and join the two", kind := .check
-        default? := some (.flag true) }]
-    args := #[plain "plane", option "keep" "true"] },
-  { id := "mirrorApart", title := "Mirror as Bodies", icon := "pattern-mirror", group := .copies
-    help := "A part and its mirror image as two bodies"
-    decl := "LeanKernel.Solid.mirroredApart", shape := .changes, stem := "mirror"
-    fields := #[inputField, mirrorPlane], args := #[plain "plane"] },
-  { id := "mirrorBodies", title := "Mirror Bodies", icon := "pattern-mirror", group := .copies
-    help := "Mirror images of bodies"
-    decl := "LeanKernel.Bodies.mirrored", shape := .changes, stem := "mirror"
-    fields := #[inputField, mirrorPlane, onlyField,
-      { id := "keep", label := "Keep the originals", kind := .check
-        default? := some (.flag true) }]
-    args := #[plain "plane", option "only" "[]", option "keep" "true"] },
-  copies "cutAlong" "Hole Pattern in Rows" "Solid.cutAlong" "holes"
-    "Copies of a tool cut away, along one or two directions" false #[toolField],
-  copies "cutAround" "Hole Pattern in a Circle" "Solid.cutAround" "holes"
-    "Copies of a tool cut away, round an axis" true #[toolField],
-  copies "joinAlong" "Pieces in Rows" "Solid.joinAlong" "pieces"
-    "Copies of a piece joined to a part, along one or two directions" false #[pieceField],
-  copies "joinAround" "Pieces in a Circle" "Solid.joinAround" "pieces"
-    "Copies of a piece joined to a part, round an axis" true #[pieceField],
-  copies "copiedAlong" "Part in Rows" "Solid.copiedAlong" "copies"
-    "Copies of a whole part, joined to one" false,
-  copies "copiedAround" "Part in a Circle" "Solid.copiedAround" "copies"
-    "Copies of a whole part round an axis, joined to one" true,
-  copies "apartAlong" "Bodies in Rows" "Solid.apartAlong" "bodies"
-    "Copies of a part as bodies of their own, along one or two directions" false,
-  copies "apartAround" "Bodies in a Circle" "Solid.apartAround" "bodies"
-    "Copies of a part as bodies of their own, round an axis" true,
-  copies "bodiesAlong" "Copy Bodies in Rows" "Bodies.copiedAlong" "copies"
-    "Copies of bodies along one or two directions" false (bodies := true),
-  copies "bodiesAround" "Copy Bodies in a Circle" "Bodies.copiedAround" "copies"
-    "Copies of bodies round an axis" true (bodies := true),
+  mirror,
+  { id := "pattern", title := "Pattern", icon := "pattern-copies", group := .copies
+    help := "Copies in rows or round an axis: of a tool cut away, of a piece joined, of a part"
+    decl := "LeanKernel.Solid.cutAlong", others := patternWays, shape := .changes
+    stem := "pattern", fields := patternFields, args := patternArgs },
   { id := "union", title := "Join", icon := "solid-union", group := .combine
     help := "Two features as one"
     decl := "Union.union", shape := .joins "∪", stem := "joined"
@@ -817,14 +1306,27 @@ def table : Array Op := #[
   { id := "intersection", title := "Common", icon := "solid-intersection", group := .combine
     help := "What two features have in common"
     decl := "Inter.inter", shape := .joins "∩", stem := "common"
-    fields := pair "First feature" "Second feature" }]
+    fields := pair "First feature" "Second feature" },
+  { id := "keep", title := "Keep Bodies", icon := "feature-split", group := .combine
+    help := "Keeps the bodies picked, or takes them away"
+    decl := "LeanKernel.Bodies.keep", shape := .changes, stem := "bodies"
+    others := #[{ decl := "LeanKernel.Bodies.keep", when_ := #[("mode", #["keep"])] },
+      { decl := "LeanKernel.Bodies.without", when_ := #[("mode", #["delete"])] }]
+    fields := #[inputField,
+      { id := "mode", label := "The bodies picked", default? := some (.chosen "keep")
+        kind := .choice #[⟨"keep", "Stay, the others go", ""⟩,
+          ⟨"delete", "Go, the others stay", ""⟩] },
+      { id := "only", label := "Bodies", kind := .body true
+        note := "Click them in the picture" }]
+    args := #[{ param := "l", field := "only" }] }] ++ #[loft] ++ rounded
 
 /-- The operation named `id`. -/
 def find? (id : String) : Option Op := table.find? (·.id == id)
 
 /-- The operation whose text calls the function `decl`, or has the sign that stands for it. -/
 def ofDecl? (decl : String) : Option Op :=
-  if decl.isEmpty then none else table.find? fun o => o.decl == decl || o.several == decl
+  if decl.isEmpty then none else table.find? fun o =>
+    o.decl == decl || o.several == decl || o.others.any fun w => w.decl == decl || w.several == decl
 
 end Ops
 
@@ -862,7 +1364,7 @@ def make (o : Op) (vs : Array (String × Value)) : Except String Make := do
     let f ← o.fields.find? (·.id == id)
     if !f.shown vs then none
     -- (an open field that is empty has its first value)
-    let v? := ((vs.find? (·.1 == id)).map (·.2)).filter (· != .text "")
+    let v? := ((vs.find? (·.1 == id)).map (·.2)).filter fun v => v != .text "" && v != .names #[]
     return (f, ← v? <|> if f.check == .optional then f.default? else none)
   let names (id : String) : Array String := match value? id with
     | some (_, Value.names ns) => ns
@@ -878,7 +1380,8 @@ def make (o : Op) (vs : Array (String × Value)) : Except String Make := do
   for a in o.args do
     if args.any fun (b : MakeArg) => b.param == a.param then continue
     let ways := o.args.filter (·.param == a.param)
-    let way? := ways.find? fun w => holds vs w.when? && (!w.form.isEmpty || (value? w.field).isSome)
+    let way? := ways.find? fun w => holds vs w.when? && holds vs w.also? &&
+      (!w.form.isEmpty || (value? w.field).isSome)
     let back : MakeArg := { param := a.param, text := "", named := a.named, dflt := true }
     let some w := way? | args := args.push back; continue
     let mut text := ""
@@ -892,63 +1395,34 @@ def make (o : Op) (vs : Array (String × Value)) : Except String Make := do
       for p in w.form do
         match p with
         | .text t => text := text ++ t
-        | .value field => text := text ++ asArgument (← textOf field)
+        -- (a name after an arrow has its brackets already)
+        | .value field => let t ← textOf field
+                          text := text ++ if text.endsWith "← " then t else asArgument t
         | .option param field dflt =>
           let t ← textOf field
           if t != dflt then text := text ++ s!" ({param} := {t})"
       if text.startsWith "←" then text := s!"({text})"
     args := args.push { param := a.param, text, named := w.named, dflt := w.dflt? == some text }
-  let m : Make := { op := o.id, stem := o.stem, decl := o.decl, args, several := o.several }
+  let several := if o.others.any (!·.several.isEmpty) then
+    #[o.several] ++ o.others.map (·.several) else #[]
+  let decls := (o.others.map (·.decl) ++ several).foldl (init := #[o.decl]) fun l d =>
+    if d.isEmpty || l.contains d then l else l.push d
+  let way? := o.others.find? (·.when_.all (holds vs <| some ·))
+  let decl := (way?.map (·.decl)).getD o.decl
+  let m : Make := { op := o.id, stem := o.stem, decl, args
+                    several := (way?.map (·.several)).getD o.several
+                    also := decls.filter (· != decl) }
   match o.shape with
   | .makes =>
     let sign := if !o.sign.isEmpty then o.sign else
       match value? "result" with | some (f, v) => v.term f | none => ""
     return { m with sign, on := if o.on.isEmpty then "" else first o.on
-                    input := if sign.isEmpty then "" else first "input" }
+                    input := if sign.isEmpty then "" else first "input"
+                    bodies := if sign.isEmpty then #[] else names "bodies" }
   | .changes => return { m with input := first "input", method := true, bodies := names "bodies" }
   | .joins sign =>
-    return { m with decl := "", sign, input := first "input", other := first "other" }
-
-/-- The first piece of the text `t` and the rest: what stands before a blank or a closing bracket
-outside of all brackets and quotes. -/
-def firstPiece (t : List Char) : String × List Char := Id.run do
-  let mut out := ""
-  let mut rest := t.dropWhile Char.isWhitespace
-  let mut depth := 0
-  let mut quoted := false
-  let mut escaped := false
-  for c in rest do
-    if quoted then
-      quoted := escaped || c != '"'
-      escaped := !escaped && c == '\\'
-    else
-      if depth == 0 && (c.isWhitespace || ")]}⟩,".contains c) then break
-      if c == '"' then quoted := true
-      else if "([{⟨".contains c then depth := depth + 1
-      else if ")]}⟩".contains c then depth := depth - 1
-    out := out.push c
-    rest := rest.drop 1
-  return (out, rest)
-
-/-- `t` without the round brackets around it. -/
-def bare (t : String) : String := Id.run do
-  let mut t := t.trimAscii.toString
-  for _ in [0:8] do
-    unless t.startsWith "(" && (firstPiece t.toList).2.isEmpty do break
-    t := ((t.drop 1).dropEnd 1).trimAscii.toString
-  return t
-
-/-- The pieces of the text `t` that stand between blanks, or none when it has more. -/
-private def piecesOf (t : String) : Option (List String) := Id.run do
-  let mut rest := t.toList.dropWhile Char.isWhitespace
-  let mut out := []
-  for _ in [0:t.length + 1] do
-    if rest.isEmpty then return some out.reverse
-    let (a, more) := firstPiece rest
-    if a.isEmpty then return none
-    out := a :: out
-    rest := more.dropWhile Char.isWhitespace
-  return none
+    return { m with decl := "", sign, input := first "input", other := first "other"
+                    bodies := names "bodies" }
 
 /-- The texts in the list `t` of texts, as `["3", "2-2"]`. -/
 def textsOf? (t : String) : Option (Array String) := do
@@ -964,8 +1438,18 @@ def textsOf? (t : String) : Option (Array String) := do
     return word
   return words.toArray
 
+/-- The names in the list `t`, as `[foot, mouth]`. -/
+def namesOf? (t : String) : Option (Array String) := do
+  let t := bare t
+  guard (t.startsWith "[" && t.endsWith "]")
+  let names := membersOf ((t.drop 1).dropEnd 1).toString
+  let plain (c : Char) : Bool := c.isAlphanum || "._'".contains c || c.val > 127
+  guard (!names.isEmpty && names.all (·.all plain))
+  return names
+
 /-- The value of the field `f` that the term `t` of the document is, or none when only a field for
-terms can hold it. `isNumber` tells the texts that a field for a number takes. -/
+terms can hold it, as for a definition `X` that a form would take for the axis. `isNumber` tells the
+texts that a field for a number takes. -/
 def valueOf? (f : Field) (isNumber : String → Bool) (t : String) : Option Value :=
   let t := bare t
   match f.kind with
@@ -976,14 +1460,33 @@ def valueOf? (f : Field) (isNumber : String → Bool) (t : String) : Option Valu
     if isNumber x && isNumber y && isNumber z then some (.triple x y z) else none
   | .choice os => (os.find? (·.text == t)).map (.chosen ·.id)
   | .check => if t == "true" || t == "false" then some (.flag (t == "true")) else none
-  | .texts => (textsOf? t).map fun ts => .text (", ".intercalate ts.toList)
+  | .texts | .copies => do
+    -- (a blank at the end of a text would not come back)
+    let ts ← textsOf? t
+    let words := ", ".intercalate ts.toList
+    if wordsOf words == ts then some (.text words) else none
+  | .sketches => (namesOf? t).map .names
+  | .direction => match directions.find? (·.2 == t) with
+    | some (x, _) => some (.text x)
+    | none => (Read.ofDirection? t).map (.text ·.text)
+  | .axis => if [".x", ".y", ".z"].contains t then some (.text t) else
+      (Read.ofText? t).bind fun r => if r.word.endsWith "Axis" then some (.text r.text) else none
+  | .frame => if [".xy", ".xz", ".yz"].contains t then some (.text t) else
+      if ["FaceFrame.xy", "Approx.flat"].contains t then some (.text ".xy") else
+      (Read.ofText? t).bind fun r => if r.word.endsWith "Frame" then some (.text r.text) else none
+  | .places => do
+    guard (t.startsWith "[" && t.endsWith "]")
+    let ps ← (membersOf ((t.drop 1).dropEnd 1).toString).mapM fun p => do
+      let #[x, y] := membersOf (bare p) | none
+      return s!"{asArgument x} {asArgument y}"
+    return .text (", ".intercalate ps.toList)
   | .body true => (textsOf? t).map .names
   | .body false => (textsOf? s!"[{t}]").map .names
   | .feature _ =>
     let name := bare (if t.startsWith "←" then (t.drop 1).toString else t)
     let plain (c : Char) : Bool := c.isAlphanum || "._'".contains c || c.val > 127
     if !name.isEmpty && name.all plain then some (.names #[name]) else none
-  | _ => some (.text t)
+  | k => if k.words.contains t then none else some (.text t)
 
 /-- The texts of the fields in the text `t` of an argument with the parts `form`. -/
 private def partsOf? (form : Array ArgPart) (t : String) : Option (Array (String × String)) := do
@@ -1016,19 +1519,22 @@ private def partsOf? (form : Array ArgPart) (t : String) : Option (Array (String
       let (a, more) := firstPiece rest
       let (n, value) := firstPiece (bare a).toList
       let value := value.dropWhile blank
-      guard (n == param && value.take 2 == [':', '='])
-      out := out.push (field, bare (String.ofList (value.drop 2)))
-      rest := more
+      if n == param && value.take 2 == [':', '='] then
+        out := out.push (field, bare (String.ofList (value.drop 2)))
+        rest := more
+      else out := out.push (field, dflt)
     | none => pure ()
   guard (rest.all blank)
   return out
 
 /-- The values that the form of `o` has for a call with the arguments `texts`, each a parameter and
-its text, and the fields that can hold their value only as the text of a term. `isNumber` tells the
-texts that a field for a number takes. This is the way back from `Op.make`, but for the features and
-the sketch that the call is applied to; the reason for a call without a form follows the name of the
-feature in a sentence. -/
-def read (o : Op) (texts : Array (String × String)) (isNumber : String → Bool) :
+its text, and the fields that can hold their value only as the text of a term. Where the field of
+the table would take that text for a word of its own, it is in brackets. `isNumber` tells the texts
+that a field for a number takes, and `decl` is the function called. This is the way back from
+`Op.make`, but for the features and the sketch that the call is applied to; the reason for a call
+without a form follows the name of the feature in a sentence. -/
+def read (o : Op) (texts : Array (String × String)) (isNumber : String → Bool)
+    (decl : String := "") :
     Except String (Array (String × Value) × Array String) := do
   let field? (id : String) : Option Field := o.fields.find? (·.id == id)
   let textOf (param : String) : Option String :=
@@ -1038,12 +1544,23 @@ def read (o : Op) (texts : Array (String × String)) (isNumber : String → Bool
   -- the fields that are written say which choice was made
   let mut wanted : Array (String × Array String) := o.args.filterMap fun a =>
     if a.when?.isNone && (textOf a.param).isSome then (field? a.field).bind (·.when?) else none
+  -- and so does the function
+  let mine := o.others.filter fun w => w.decl == decl || w.several == decl
+  for w in mine do wanted := wanted ++ w.when_
+  if mine.isEmpty && decl == o.decl then
+    for w in o.others do
+      let #[(c, ids)] := w.when_ | continue
+      if let some { kind := .choice os, .. } := field? c then
+        wanted := wanted.push (c, (os.map (·.id)).filter (!ids.contains ·))
   let mut done : Array String := #[]
   for a in o.args do
     if done.contains a.param then continue
     done := done.push a.param
-    let some text := textOf a.param | continue
-    let fits (w : OpArg) : Bool := w.when?.all fun (c, ids) =>
+    -- (a choice whose text is the default speaks when nothing is written)
+    let still? := o.args.findSome? fun w =>
+      if w.param == a.param && !w.form.isEmpty then w.dflt? else none
+    let some text := textOf a.param <|> still? | continue
+    let fits (w : OpArg) : Bool := #[w.when?, w.also?].all fun when? => when?.all fun (c, ids) =>
       wanted.all fun (d, js) => c != d || ids.any js.contains
     let ways := o.args.filter fun w => w.param == a.param && fits w
     -- the fields of each way with their values, none for one that takes a term
@@ -1057,10 +1574,16 @@ def read (o : Op) (texts : Array (String × String)) (isNumber : String → Bool
       | let what := (field? a.field).elim a.param (·.label)
         throw s!"has no form: {what.toLower} is code of its own"
     for (id, t, v?) in vs do
+      if let some (_, had) := values.find? (·.1 == id) then
+        if v? == some had then continue
+        throw s!"has no form: {((field? id).elim id (·.label)).toLower} has two values in its code"
       match v? with
       | some v => values := values.push (id, v)
-      | none => values := values.push (id, .text t); terms := terms.push id
-    if let some way := w.when? then wanted := wanted.push way
+      | none =>
+        let asWord := (field? id).any (·.kind.hasWords)
+        values := values.push (id, .text (if asWord then s!"({t})" else t))
+        terms := terms.push id
+    wanted := wanted ++ w.when?.toArray ++ w.also?.toArray
   -- the choices
   for f in o.fields do
     let .choice os := f.kind | continue
@@ -1074,7 +1597,7 @@ def read (o : Op) (texts : Array (String × String)) (isNumber : String → Bool
       values := values.push (f.id, .chosen c.id)
   -- what is not written has its default
   for a in o.args do
-    if !a.form.isEmpty || (textOf a.param).isSome then continue
+    if !a.form.isEmpty || !holds values a.also? || (textOf a.param).isSome then continue
     let some f := field? a.field | continue
     if !holds values a.when? || !f.shown values then continue
     if let some v := a.dflt?.bind (valueOf? f isNumber) then values := values.push (f.id, v)

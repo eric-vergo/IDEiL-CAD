@@ -5,7 +5,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 import Ideil.UI.App.CadPreview
 import LeanTests.CadViewGpu
 import LeanTests.CadPointer
-import LeanTests.FeatureOps
+import LeanTests.FeatureOps.World
 
 /-!
 # The preview of an operation, as a user sees it
@@ -230,10 +230,10 @@ def World.pass (w : World) (ms : Nat) : IO World := do
     IO.sleep 1
   return w
 
-/-- Time passes until `p` holds, at most a minute of the app's time. -/
+/-- Time passes until `p` holds, at most two minutes of the app's time. -/
 def World.until (w : World) (p : State → Bool) : IO World := do
   let mut w := w
-  for _ in [0:1200] do
+  for _ in [0:2400] do
     if p w.sh.st then break
     w ← w.pass 50
     IO.sleep 2
@@ -416,7 +416,7 @@ private def refusals (check : Check) : IO Unit := do
   b.hang.set true
   let w ← (w.act (retype "3/8")).until done
   check "cad preview: after the limit it is given up with a sentence, and OK works"
-    (has (said w.sh.st) "it was not done after 10 s" && okOn w.sh.st) (said w.sh.st)
+    (has (said w.sh.st) "it was not done after 60 s" && okOn w.sh.st) (said w.sh.st)
   let w ← w.pass 100
   check "cad preview: and its worker is ended" ((← b.live).size == 1) ""
   b.hang.set false
@@ -532,7 +532,9 @@ def failures (env : Lean.Environment) : IO (Array String) := do
     LeanTests.FeatureOps.fill "r" (.text "1/4")
     LeanTests.FeatureOps.fill "result" (.choice "cut")
     LeanTests.LoftMode.rest
-  let good := part "def plate : Res Solid := .ok (block (vec 0 0 0) (vec 4 2 (1/2)))"
+  -- (a split needs the sketcher)
+  let good := "import SketchView\n" ++
+    part "def plate : Res Solid := .ok (block (vec 0 0 0) (vec 4 2 (1/2)))"
   LeanTests.LoftMode.within (draws := true) (tries := true) env good do
     hole
     -- (this window draws so roughly that nothing small is marked)
@@ -542,21 +544,23 @@ def failures (env : Lean.Environment) : IO (Array String) := do
     LeanTests.FeatureOps.fill "r" (.text "10")
     LeanTests.LoftMode.rest
     check "a cut that leaves nothing is no refusal, and is said"
-      (has (said (← get).st) "nothing is left" && okOn (← get).st && (tried? (← get).st).isNone)
-    -- a split takes nothing away: two bodies, and no face or edge is marked
+      (has (said (← get).st) "Nothing is left" && okOn (← get).st && (tried? (← get).st).isNone)
+    -- a split takes nothing away: two bodies, and the marks say only which of them is inside
+    LeanTests.FeatureOps.press "form.cancel"
     modify fun w => { w with st := (w.st.openOperation "split").1 }
-    LeanTests.FeatureOps.fill "by" (.choice "plane")
+    LeanTests.FeatureOps.fill "by" (.choice "point")
     LeanTests.FeatureOps.fill "point" (vec "2" "0" "0")
     LeanTests.FeatureOps.fill "normal" (vec "1" "0" "0")
     LeanTests.LoftMode.rest
     check "a split shows its bodies, each in its color" (isSettled (← get).st &&
-      (tried? (← get).st).any fun r => r.marks.isEmpty && !r.same &&
+      (tried? (← get).st).any fun r => r.marks.all (·.2 == .inside) && !r.same &&
         (r.scene.scene.bodies.map (·.color)).toList.eraseDups.length == 2 &&
         r.scene.scene.coming == 0 && has (RunCadPreview.statusText r) "2 bodies" &&
         !has (RunCadPreview.statusText r) "cut away")
     let seen := (tried? (← get).st).map fun r =>
       s!"{repr r.marks} {r.scene.scene.bodies.size} {r.scene.scene.coming} {r.same}"
-    check s!"with nothing marked ({seen})" ((tried? (← get).st).any (·.marks.isEmpty))
+    check s!"one of them is marked as inside ({seen})"
+      ((tried? (← get).st).any (·.marks.size == 6))
     check "and the text stays with it too" ((← LeanTests.LoftMode.text) == good)
   -- an earlier feature is changed: the picture shows the end of the part
   let soft := part ("def plate : Res Solid := .ok (block (vec 0 0 0) (vec 4 2 (1/2)))\n\n" ++

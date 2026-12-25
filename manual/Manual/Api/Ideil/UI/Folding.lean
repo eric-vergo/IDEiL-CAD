@@ -61,6 +61,10 @@ tag := "api-Ideil.UI.Folding-defs"
 
 {apiDecl Ideil.UI.Folding.wrap}
 
+{apiDecl Ideil.UI.Folding.longDetail?}
+
+{apiDecl Ideil.UI.Folding.tailOf?}
+
 {apiDecl Ideil.UI.Folding.notesOf}
 
 {apiDecl Ideil.UI.Folding.remap}

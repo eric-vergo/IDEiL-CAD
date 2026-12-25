@@ -14,12 +14,17 @@ The rules for the caret and for the rows of the CAD layout (`Folding`):
   line that starts the command (`State.landed`).
 * Any other way into a hidden line opens what hides it (`State.revealCaret`): Find, Go to
   Definition, the next problem, Go to Line, undo.
-* A parked caret changes no text. A key that would change it opens the row, and the user sees the
-  code first (`State.atCaret`, `State.openParked`). This holds only for the commands that work at
-  the caret. An edit that has its own places (a replacement, a restored copy, a form) is made as in
-  plain text, and the caret stays at its row (`State.stand`).
+* The keyboard is with the **header** of a row while the caret stands for the row
+  (`State.atHeader`): always for a closed row, and for an open one after a press on its header. The
+  keys then act on the row, no key changes text, and the painters draw a ring around the header and
+  no caret. A press in the code, Enter, or a command that leads to a place brings the caret into the
+  code (`State.enterRow`).
+* A command that works at the caret changes nothing from a header (`State.atCaret`). An edit that
+  has its own places (a replacement, a restored copy, a form) is made as in plain text, and the
+  caret stays at its row (`State.stand`).
 * A selection has each closed row whole or not at all (`Folding.wholeRows`), and the header of each
-  row that it has a part of is marked (`RowView.inSelection`).
+  row that it has a part of is marked (`RowView.inSelection`). One that began at a header is a
+  selection of rows (`State.picksRows`): Delete removes them, and typed text does not replace them.
 
 `State.setRowMode` shows the tab as rows, or as the plain text of the same document.
 -/
@@ -38,7 +43,19 @@ def caretHidden (s : State) : Bool := s.folded && s.cur.fold.map.hides s.buf.cur
 def selectedRow? (s : State) : Option Nat :=
   if s.asRows then s.cur.fold.rowIdx? s.buf.cur.line else none
 
-/-- `s` with the caret at `p`, which stands for its closed row there, and without a selection. -/
+/-- True if the keyboard is with the header of the selected row and not with its code: the caret
+stands for the row (`Folding.parked?`), and nothing is selected. -/
+def atHeader (s : State) : Bool :=
+  s.asRows && s.selection?.isNone && (s.caretHidden || s.cur.fold.parked? == some s.buf.cur)
+
+/-- True if the selection began at a header (`Folding.rowAnchor?`), so that it is one of rows. -/
+def picksRows (s : State) : Bool :=
+  s.asRows && s.anchor.isSome && s.cur.fold.rowAnchor? == s.anchor && s.selection?.isSome
+
+/-- True if the keyboard is with one header, or with the rows selected from one. -/
+def onHeader (s : State) : Bool := s.atHeader || s.picksRows
+
+/-- `s` with the caret at `p`, which stands for its row there, and without a selection. -/
 def parkAt (s : State) (p : Pos) : State :=
   let s := (s.setBuf (s.buf.setCursor p)).setAnchor none
   s.modifyFold ({ · with parked? := some s.buf.cur })
@@ -116,10 +133,6 @@ def foldedPage (s : State) (down : Bool) (page : Nat) : Nat :=
 
 /-! ## Rows -/
 
-/-- The keys that do not act on the text line of a caret that stands for a closed row. Right and
-Enter open the row, and the others do nothing. -/
-def rowKeys (_ : State) : List Key := [.left, .right, .home, .endKey, .enter]
-
 /-- `s` scrolled so that row `i` is on screen: its header, and as much of its code and of its block
 as there is room for. -/
 def revealRow (s : State) (i : Nat) : State :=
@@ -140,23 +153,35 @@ def fitRows (s : State) : State :=
   if s.cur.fold.cols == cols then s else
   s.modifyFold fun f => ({ f with cols } : Folding).remap
 
-/-- `s` with row `i` open and the caret on the line that starts its command. A caret that is in the
-open row stays. -/
+/-- `s` with row `i` selected and the keyboard with its header (`atHeader`). An open row stays open
+and a closed one closed. -/
+def selectRow (s : State) (i : Nat) : State :=
+  match s.cur.fold.rows[i]? with
+  | none => s
+  | some r =>
+    (s.modifyDoc fun d => { d with undo := d.undo.breakGroup }).parkAt ⟨r.found.head, 0⟩
+
+/-- `s` with row `i` open and selected. The keyboard is with its header, except that a caret in the
+code of the open row stays there. -/
 def openRow (s : State) (i : Nat) : State :=
   match s.cur.fold.rows[i]? with
   | none => s
   | some r =>
-    if r.isOpen && r.holds s.buf.cur.line then s else
-    let s := s.modifyFold fun f =>
-      { f.modifyRow i ({ · with isOpen := true }) with parked? := none }
-    s.modifyDoc fun d => { d with buf := d.buf.setCursor ⟨r.found.head, 0⟩, anchor := none,
-                                  undo := d.undo.breakGroup }
+    if r.isOpen && r.holds s.buf.cur.line && !s.onHeader then s else
+    (s.modifyFold (·.modifyRow i ({ · with isOpen := true }))).selectRow i
 
-/-- `s` with row `i` selected: the caret is in it. A closed row stays closed. -/
-def selectRow (s : State) (i : Nat) : State :=
-  match s.cur.fold.rows[i]? with
+/-- `s` with row `i` open and the caret in its code, on the line that starts its command. -/
+def enterRow (s : State) (i : Nat) : State :=
+  (s.openRow i).modifyFold ({ · with parked? := none })
+
+/-- `s`, made from `before` by a change of the text, with the keyboard at the header of its row when
+it was with a header before. No row opens. -/
+def keepHeader (s before : State) : State :=
+  if !before.atHeader then s else
+  if s.caretHidden then s.stand else
+  match s.selectedRow? with
+  | some i => s.selectRow i
   | none => s
-  | some r => if r.isOpen then s.openRow i else s.parkAt ⟨r.found.head, 0⟩
 
 /-- `s` with row `i` closed. A caret in it then stands for the row. -/
 def closeRow (s : State) (i : Nat) : State :=
@@ -171,35 +196,34 @@ def closeRow (s : State) (i : Nat) : State :=
 def pressRow (s : State) (i : Nat) : State :=
   match s.cur.fold.rows[i]? with
   | none => s
-  | some r => if r.isOpen then (s.closeRow i).selectRow i else (s.openRow i).revealRow i
+  | some r => if r.isOpen then (s.closeRow i).selectRow i else
+    ((s.selectRow i).openRow i).revealRow i
 
 /-- `s` with every row open, or with every row closed. The caret stays in its row, and its row stays
 on screen. -/
 def setAllRows (s : State) (isOpen : Bool) : State :=
   let i? := s.selectedRow?
+  let header := s.onHeader
   let s := s.modifyFold fun f =>
     let rows := f.rows.map ({ · with isOpen })
     ({ f with rows, shut := #[], parked? := none } : Folding).remap
   let s := match i? with
-    | some i => if isOpen then s else s.selectRow i
+    | some i => if isOpen && !header then s else s.selectRow i
     | none => s
   s.wholeSelection.scrollToCaretRow
 
-/-- The row whose open code the user sees after a key that would have changed hidden text. The text
-stays as it was. -/
-def openParked (s : State) : State :=
-  match s.selectedRow? with
-  | some i =>
-    let name := ((s.cur.fold.rows[i]?.map (·.key)).getD "")
-    (s.openRow i).withMessage (if name.isEmpty then "The row is open now: type again to change it"
-      else s!"{name} is open now: type again to change it")
-  | none => s.revealCaret
+/-- What a header says to a key or a command that works on text. -/
+def headerText (s : State) : String :=
+  if s.picksRows then "Rows are selected, not their code: Delete removes them, Esc goes back" else
+  let name := ((s.selectedRow?.bind (s.cur.fold.rows[·]?)).map (·.key)).getD ""
+  let what := if name.isEmpty then "The row" else name
+  s!"{what} is selected, not its code: Enter goes into the code"
 
-/-- `f` on `s`, for a command that changes the text at the caret. A caret that stands for a closed
-row changes nothing: the row opens, so that the user sees the text first (`openParked`). With a
-selection, the command works on the selection, whose rows are marked. -/
+/-- `f` on `s`, for a command that changes the text at the caret. While the keyboard is with a
+header, or rows are selected from there, it changes nothing and says so (`headerText`). With a
+selection that began in the code, the command works on the selection, whose rows are marked. -/
 def atCaret (s : State) (f : State → State × Array Cmd) : State × Array Cmd :=
-  if !s.readOnly && s.caretHidden && s.selection?.isNone then (s.openParked, #[]) else f s
+  if !s.readOnly && s.onHeader then s.say s.headerText else f s
 
 /-- The words about closed rows that the selection has and that are not all on screen, or `""`.
 What a key would change must be visible: the rows on screen have a mark, and these words count the
@@ -231,6 +255,17 @@ def noteSelection (s before : State) : State :=
   else if s.message == before.message && !s.message.isEmpty &&
       s.message == before.hiddenSelectionText then s.clearMessage
   else s
+
+/-- `s` after an event, with what it knows of headers only as long as it holds: a caret that went
+into the code or a selection that went away no longer belongs to a header. -/
+def settleHeader (s : State) : State :=
+  let f := s.cur.fold
+  if f.parked?.isNone && f.rowAnchor?.isNone then s else
+  let picks := s.picksRows
+  let stands := s.caretHidden || (f.parked? == some s.buf.cur && s.selection?.isNone)
+  if (picks || f.rowAnchor?.isNone) && (stands || f.parked?.isNone) then s else
+  s.modifyFold fun f => { f with rowAnchor? := if picks then f.rowAnchor? else none
+                                 parked? := if stands then f.parked? else none }
 
 /-- The active tab shown as rows (`on`), or as plain text. The document, its history and the caret
 stay. All rows are closed the first time. Later, the rows that were open are open again. A tab that
@@ -285,7 +320,7 @@ def clickRow (s : State) (i clicks : Nat) (cell : Nat × Nat) : State :=
     else match p? with
       | some p =>
         if clicks > 2 || p.row != i || p.wasOpen == r.isOpen then s else
-        let s := if p.wasOpen then s.openRow i else (s.closeRow i).selectRow i
+        let s := ((if p.wasOpen then s.openRow i else s.closeRow i)).selectRow i
         s.setTopRow p.scroll.1 p.scroll.2
       | none => s
 
@@ -300,11 +335,19 @@ def setRowFacts (s : State) (path : System.FilePath) (facts : Array RowFact) : S
   { s with docs := s.docs.map put,
            other? := s.other?.map fun g => { g with docs := g.docs.map put } }
 
+/-- The row that has a block below it. -/
+def blockRow? (s : State) : Option Nat :=
+  if s.asRows then s.cur.fold.rows.findIdx? (·.blockRows > 0) else none
+
 /-- `s` with a block of `height` points below row `i` of the active tab (the place of a form), and
 none below the other rows. The row can be open or closed. With `none`, the block goes away. The
-block has whole rows, so it can be some points higher than asked. -/
+block has whole rows, so it can be some points higher than asked. The row comes on screen with a new
+block. A block that only changes its height keeps the scroll, unless all of it was on screen. -/
 def setRowBlock (s : State) (block? : Option (Nat × Nat)) : State :=
   let unit := s.rowHund
+  let seen (i : Nat) : Bool := s.cur.fold.map.bands[i]?.any fun b =>
+    s.cur.topRow ≤ b.start && b.stop ≤ s.cur.topRow + max s.editorRows 1
+  let stays := block?.any fun (i, _) => s.blockRow? == some i && !seen i
   let s := s.modifyFold fun f =>
     let rows := f.rows.mapIdx fun k r =>
       { r with blockRows := match block? with
@@ -312,11 +355,7 @@ def setRowBlock (s : State) (block? : Option (Nat × Nat)) : State :=
           | none => 0 }
     ({ f with rows } : Folding).remap
   match block? with
-  | some (i, _) => s.revealRow i
+  | some (i, _) => if stays then s else s.revealRow i
   | none => s
-
-/-- The row that has a block below it. -/
-def blockRow? (s : State) : Option Nat :=
-  if s.asRows then s.cur.fold.rows.findIdx? (·.blockRows > 0) else none
 
 end Ideil.UI.State

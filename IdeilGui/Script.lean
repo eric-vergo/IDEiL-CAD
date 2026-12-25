@@ -336,6 +336,8 @@ def parseLine (line : String) : Except String (Option Step) := do
   -- `@name` instead of `col row`: a named chrome target (`Ideil.UI.PxTargets`)
   | "mouse" :: kind :: t :: rest =>
     if t.startsWith "@" then
+      -- (`%20` is a space of a name, as in the row of `#cad plate`)
+      let t := t.replace "%20" " "
       -- `@name by <dx> <dy>`: that many points from the target's centre (`IdeilGui.targetOffset`)
       match rest with
       | "by" :: dx :: dy :: rest =>

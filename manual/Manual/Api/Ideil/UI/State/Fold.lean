@@ -34,6 +34,12 @@ tag := "api-Ideil.UI.State.Fold-defs"
 
 {apiDecl Ideil.UI.State.selectedRow?}
 
+{apiDecl Ideil.UI.State.atHeader}
+
+{apiDecl Ideil.UI.State.picksRows}
+
+{apiDecl Ideil.UI.State.onHeader}
+
 {apiDecl Ideil.UI.State.parkAt}
 
 {apiDecl Ideil.UI.EditorDoc.stand}
@@ -46,15 +52,17 @@ tag := "api-Ideil.UI.State.Fold-defs"
 
 {apiDecl Ideil.UI.State.foldedPage}
 
-{apiDecl Ideil.UI.State.rowKeys}
-
 {apiDecl Ideil.UI.State.revealRow}
 
 {apiDecl Ideil.UI.State.fitRows}
 
+{apiDecl Ideil.UI.State.selectRow}
+
 {apiDecl Ideil.UI.State.openRow}
 
-{apiDecl Ideil.UI.State.selectRow}
+{apiDecl Ideil.UI.State.enterRow}
+
+{apiDecl Ideil.UI.State.keepHeader}
 
 {apiDecl Ideil.UI.State.closeRow}
 
@@ -62,13 +70,15 @@ tag := "api-Ideil.UI.State.Fold-defs"
 
 {apiDecl Ideil.UI.State.setAllRows}
 
-{apiDecl Ideil.UI.State.openParked}
+{apiDecl Ideil.UI.State.headerText}
 
 {apiDecl Ideil.UI.State.atCaret}
 
 {apiDecl Ideil.UI.State.hiddenSelectionText}
 
 {apiDecl Ideil.UI.State.noteSelection}
+
+{apiDecl Ideil.UI.State.settleHeader}
 
 {apiDecl Ideil.UI.State.setRowMode}
 
@@ -78,6 +88,6 @@ tag := "api-Ideil.UI.State.Fold-defs"
 
 {apiDecl Ideil.UI.State.setRowFacts}
 
-{apiDecl Ideil.UI.State.setRowBlock}
-
 {apiDecl Ideil.UI.State.blockRow?}
+
+{apiDecl Ideil.UI.State.setRowBlock}

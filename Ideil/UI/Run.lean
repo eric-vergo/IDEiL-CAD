@@ -32,6 +32,7 @@ import Ideil.UI.RunCadBodies
 import Ideil.UI.RunCadFeatures
 import Ideil.UI.RunLoft
 import Ideil.UI.RunFeatureOps
+import Ideil.UI.RunRowDrag
 import Ideil.UI.RunRing
 import Ideil.UI.RunSketch
 import Ideil.UI.RunSplit
@@ -124,6 +125,7 @@ def handlers : List CommandHandler := [
   RunEol.handle,  -- Change End of Line Sequence
   RunMru.handle,  -- Palette: Clear Recently Used
   RunMarkdown.handle,  -- Markdown: Open Preview (to the Side)
+  inCad RunCadCamera.handle,  -- the steps of the camera
   inCad RunCad.handle,  -- CAD: Open CAD View to the Side, the views and Fit
   inCad RunCadBodies.handle,  -- CAD: the bodies of a part
   inCad RunCadSelect.handle,  -- CAD: the selection and its source

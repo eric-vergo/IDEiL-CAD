@@ -58,6 +58,16 @@ computes the solid, so it costs what `#cad` costs.
 "Built" is what a computation gave. It is not a proof, and no state has a word for one. A theorem
 linked to a feature has the mark that the app's own re-check gives it (`proved-and-marks.md`).
 
+With "built" comes what the boundary says (`Cad.Effect`): that a definition with a join, a cut or a
+common is the same solid as a feature which it uses, or that nothing is left of it. Two boundaries
+are the same when they have the same edges between the same surfaces, on the same sides, and the same
+whole surfaces as faces (`CadView.Cad.Feature.sameBoundary`). The kernel says whether two surfaces
+are the same (`Surf.same`), exactly. The ends and the middle of an edge are compared within a
+millionth of the size: they only tell which of the curves between two surfaces it is.
+The row then says "removes nothing", "adds nothing" or "takes nothing away" in the place of "built"
+(`RunCadTree.idle?`). A solid whose faces are parted in another way is not found to be the same, and
+the row says "built". The boundary is the one from which the mark was read, so it is made once.
+
 The worker keeps the states it found, each with the environment after its definition. That
 environment stays the same object when text below it changes, so those states cost nothing after
 such an edit.
@@ -80,6 +90,11 @@ A feature that is a part of several bodies is shown with all of them, and its st
 with the weakest of their marks. A function, a list of solids and a sketch have no part "up to"
 them, and the command says why.
 
+When leancad refuses a step of the part, the CAD layout shows the part up to the last step before it
+that is built (`State.partStopped`, `Cad.Parts.stopped?`), and a line under the picture and the row of
+that step name the refused one. The states of the steps are asked for first. Until they are known the
+picture of the older text stays, marked as out of date. The next text is tried as a whole again.
+
 ## The rows
 
 The rows of a part are those of the text (`Ideil.UI.CommandRows`, `code-folding.md`), found in the
@@ -89,7 +104,7 @@ feature's row what the worker said of it: an icon and the operation with its num
 as a word. The word "built" is for an exact solid; a rounded or approximate one says so. No state
 says that a thing is proved: the tick in the row of a theorem is the one of the gutter, under the
 same rules. The label of a `#cad` volume is the state word of its row, which is never cut; the
-number gives way first. While the view has an older text, every state is "out of date". The states
+number, with its bounds in brackets, gives way first. While the view has an older text, every state is "out of date". The states
 are asked for only for the rows on the screen.
 
 ## Row, picture and text

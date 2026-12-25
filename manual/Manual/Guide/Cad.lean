@@ -28,7 +28,7 @@ tag := "cad-first"
 
 Make a block with a hole and a chamfer, and read its volume.
 
-1. Open a folder that you trust ({ref "workspace-trust"}[Workspace Trust]).
+1. Open a folder. If IDEiL asks, trust it ({ref "workspace-trust"}[Workspace Trust]).
 2. Run {cmd}[File: New File], and save the file as `Plate.lean`.
 3. Write this text in the file:
 
@@ -194,8 +194,17 @@ tag := "cad-layout"
 tools above. The same command gives the ordinary window back. {cmd}[File: New Part…] makes a new
 file in this layout.
 
-The first picture of a part is from a corner. {menu}[More] at the end of the ribbon has the views
-and tools that have no button. The line below the picture says that the picture is approximate. Keep
+The first picture of a part is from a corner. The buttons at the lower right of the picture show it
+from a corner, from the front and from the top, turn it by a step ({cmd}[CAD: Turn View Left],
+{cmd}[CAD: Turn View Right]) and change its size ({cmd}[CAD: Zoom In], {cmd}[CAD: Zoom Out]). The
+lines at the lower left are the directions of x, y and z. {menu}[More] at the end of the ribbon has
+the views and tools that have no button. The grid lies at the height of the lowest point of the
+part.
+
+{cmd}[File: Save] saves the text of the part, also when the picture, a row or a form has the
+keyboard.
+
+The line below the picture says that the picture is approximate. Keep
 the pointer on it to see how the picture was made.
 
 The file is the list of features. Each definition, `#cad` command and theorem is a row, in the order
@@ -301,8 +310,9 @@ file is then a row at the left, and the picture stands beside the rows. An empty
 for the first solid in its picture.
 
 *A new solid.* Press {menu}[Block], {menu}[Cylinder], {menu}[Cone], {menu}[Ball] or {menu}[Ring] in
-the ribbon, or use the {menu}[Part] menu. A form opens below the selected row, with values to begin
-with and a free name. The field {menu}[Result] says what becomes of the solid: a new one, or joined
+the ribbon, or use the {menu}[Part] menu. A form opens below the last step of the part, with values
+to begin with and a free name. A new solid always goes to the end of the part, whatever row or face
+is selected. The field {menu}[Result] says what becomes of the solid: a new one, or joined
 to, cut from, or kept in common with another feature, which the next field names. To name it, press
 its row or one of its faces in the picture. {menu}[Join], {menu}[Cut] and {menu}[Common] do the same
 with two features that are there.
@@ -313,15 +323,28 @@ selected and stays closed. The picture then shows the whole part from the same d
 have moved the view yourself. {menu}[Cancel] or {kbd}[Esc] closes the form and writes nothing. If
 the change is refused, the form stays open and says why.
 
+One form is open at a time. If you ask for another one while the first has values that you changed,
+a question offers to keep the first or to drop its values
+({cmd}[Part: Drop the Values of the Open Form]).
+
 *The preview.* While the form is open, the picture shows what {menu}[OK] would make, a moment after
 your last key. What is added is green, and what is cut away is purple. A cut has its outline in
 purple also where the part hides it. For a change of an earlier feature the picture shows the end of
 the part. The file, its undo and its marks do not change. If leancad refuses the values, the form
 gives the reason and {menu}[OK] is off. If there is no preview, for example because it took too
-long, the form says so and {menu}[OK] works.
+long, the form says so and {menu}[OK] works. {menu}[OK] waits for the preview for three seconds at
+most; then it writes, and the row says what is wrong.
+
+*Steps that do nothing.* If a cut misses the part, or a solid that is joined lies inside it, the
+form says so, and {menu}[OK] writes it all the same. The row then says `removes nothing` or
+`adds nothing` in the place of `built`.
+
+*Steps that are refused later.* When a change makes a step impossible, the picture shows the part up
+to the last step before it, and a line below the picture names the step that is refused. The full
+part is shown again when that step works.
 
 *The commands of a row.* They are in the menu of the right button on the row, in the {menu}[Part]
-menu, and on keys while the row is closed and selected.
+menu, and on keys after a click on the row or on one of its faces.
 
 :::table +header
 * * To do this
@@ -333,6 +356,12 @@ menu, and on keys while the row is closed and selected.
 * * Give a new name, also where the feature is used
   * {cmd}[Part: Rename Feature…]
   * {kbd}[F2]
+* * Add a feature directly below this one
+  * {cmd}[Part: Insert After This Step…]
+  * the menu of the row
+* * Move up or down in the part
+  * {cmd}[Part: Move Feature Up], {cmd}[Part: Move Feature Down]
+  * {kbd}[Option] and an arrow key, or drag the row
 * * Delete
   * {cmd}[Part: Delete Feature]
   * {kbd}[Delete]
@@ -357,6 +386,127 @@ row says so, and nothing changes.
 
 *Edits while a form is open.* If you change the text of the same feature, the form takes the new
 values and keeps those that you changed in it. If the feature is gone, the form closes.
+
+# Solids and Cuts from a Sketch
+%%%
+tag := "cad-dialogs"
+%%%
+
+These operations are also in the ribbon and in the {menu}[Part] menu. While a sketch is open, they
+use that sketch. The same sketch can be used by more than one feature. Until you press {menu}[OK],
+the picture shows a preview of the result, and the file does not change.
+
+The field {menu}[Result] has five values. {menu}[New part] makes a solid that stands alone.
+{menu}[Join], {menu}[Cut] and {menu}[Common part] change an earlier feature. {menu}[New body] puts
+the solid beside the bodies of an earlier feature.
+
+*Extrude* draws a sketch up to a solid. {menu}[Extent] says how far:
+
+:::table +header
+* * Extent
+  * What it does
+* * One way
+  * From the sketch, to the distance. A distance below 0 goes the other way.
+* * Both ways, evenly
+  * Half of the distance on each side of the sketch.
+* * Both ways
+  * One distance on each side.
+* * Between two heights
+  * From one height above the sketch to the other.
+* * Through all
+  * Through the full part. This is for a cut and for a common part.
+:::
+
+*Revolve* turns a sketch about an axis in its plane. The axis is the X or the Y axis of the sketch,
+or a line of it. Click the field {menu}[Axis]: the picture then shows the sketch, and you can click
+the line. A line that you mark as construction can be the axis. Turns of 90°, 180°, 270° and a full
+turn are exact. Other angles are approximate, and `#cad` says so.
+
+*Hole* makes round holes in a feature. The places are the points of a sketch and the centers of its
+circles, or places that you type for a flat face. The hole goes through the part or to a depth. Its
+mouth can be plain, wider with a flat step (a counterbore), or wider with a slope (a countersink).
+
+*Split* cuts a part into bodies. All bodies stay. The tool is one of these:
+
+* A sketch that turns about an axis, or that goes straight through the part. The sketch can be an
+  open line or a closed outline. An open line continues straight on at its two ends.
+* A plane or a flat face, at a distance.
+* A plane through a point.
+* A solid.
+
+The preview shows the bodies on the inside of the tool in yellow. The name of an inside body ends
+with `inside`, and the name of the other body ends with `outside`. {menu}[Swap sides] exchanges the
+two. {menu}[Sketch's Y axis to] uses the sketch in another direction, so that one sketch can cut a
+part from six sides. *All six directions* does this in one step. Then a body has the names of the
+directions that it is in: `split1.up`, `split1.up.right`, `split1.up.right.back`. The body in the
+middle is `split1.core`. If the tool does not go fully through a body, the split is refused, and the
+form says where. If a part is cut into many bodies, the picture comes first. The volumes come later,
+and the row of `#cad` says so until then.
+
+*Keep Bodies* makes a part from some of the bodies. Click the bodies, and select if they stay or go.
+Later steps use the bodies that stay.
+
+*Bodies.* If a part has more than one body, the forms have the field {menu}[Bodies]. Click the
+bodies that the operation changes, in the picture or in the list. If you pick none, a split and a
+cut change all bodies, also those that come later when you change a size.
+
+# Edges and Faces by a Click
+%%%
+tag := "cad-edges"
+%%%
+
+A round and a chamfer change edges. A shell and a draft change faces. Open the form, then click in
+the picture. The text gets the names of what you clicked, so that the operation stays on its edge
+when a size changes.
+
+*Clicks.* A click on an edge adds it to the list, and a second click on it removes it. {kbd}[Shift]
+is not necessary. In a field for edges, a click on a face takes all its edges. A click on one of
+them then leaves the others. Edges that continue smoothly from the one that you clicked come with
+it, and the list says how many. Below the list, a button takes all edges between the two features
+that made the last edge.
+
+*A part of several bodies.* One operation changes edges or faces of one body. The body of your first
+click goes into {menu}[Bodies], and a click on another body is not taken.
+
+*The list.* Each line says between which faces the edge is: {lit}`top and right of base`. Put the
+pointer on a line: the picture then marks only that edge. The × of the line removes it, and
+{menu}[Clear] removes all.
+
+*An edge that cannot be picked.* Some edges have no name of their own. An example is a hole through
+a ball: its two rims are between the same two faces. The form does not take one such edge, and it
+says why. A button then takes all the edges that have the same names.
+
+*Input.* While the form is open, the picture shows the feature that the operation starts from. When
+the form closes, you see the part again.
+
+*Round* has one radius for all edges, or up to four radii, each with its own list. An edge has one
+radius: when you click it for another list, it leaves the first.
+
+*Chamfer* cuts at the same distance on the two faces, at two distances, or at a distance and an
+angle. The first distance is measured on the {menu}[First faces]. The form selects them, and you
+can click others.
+
+*Shell* makes a hollow with a wall. Click the faces that are open. You can leave the list empty:
+the hollow is then closed. The wall is on the inside of the present surface, or on the outside.
+
+*Draft* tilts faces so that a part comes out of a mold. Click the field {menu}[Direction of pull],
+and then a flat face or a straight edge, or type three numbers. The part keeps its size at the
+{menu}[Level]. A click on a flat face for the direction also gives its level.
+
+*A size that is too large.* The preview tries your number while you type. If a radius does not fit,
+the form says which one fits, and the button {menu}[Use] puts it in. For several radii, for a
+distance and an angle, and for a draft, the form says only that the shape cannot be made.
+
+*Order.* A shell or a draft cannot be made when a face that you picked continues smoothly into a
+round. The form then names the row of the round. The button {menu}[Put it before] places the new
+feature above that row.
+
+If a size or an earlier feature changes and an edge is not found, the row of the round says so.
+Edit the feature: a line of its list says {menu}[not found in this part]. Remove that line, and
+click the edge again.
+
+A new name for a feature also goes into the lists that use its faces. You cannot delete a feature
+while another one uses its faces: the row says which one does.
 
 # Rings
 %%%
@@ -423,7 +573,8 @@ view draws a free point. It is not a constraint.
 {cmd}[CAD: Sketch Mode] shows the sketch, square to its plane.
 
 *A new sketch by clicks.* In the CAD layout, {cmd}[Part: Sketch…] shows three planes in the picture:
-XY, XZ and YZ. Click one of them, or a flat face of the part. The form has a distance from it and a
+XY, XZ and YZ. Click one of them, or a flat face of the part. If the part hides a plane, use the
+buttons XY, XZ and YZ in the form. The form has a distance from it and a
 turn by quarters. Two arrows, x and y, show how the sketch will lie. OK writes the sketch as a row
 of the part and opens it. If the file has no `import SketchView`, the command adds it.
 
@@ -486,6 +637,78 @@ Each change is an edit of the file. {kbd}[Esc] stops the drag, then ends what yo
 has a segment is written), then the tool, then the selection. It does not close the view. The view
 can show a sketch that is not a `sketch do` block of the file, but it cannot change it. The view
 then says why.
+
+# The Order of a Part
+%%%
+tag := "cad-order"
+%%%
+
+Each feature can use the features above it, and no feature below it.
+
+*A feature in the middle.* A new feature goes to the end of the part. To put one in the middle,
+right-click a row and use {menu}[Insert After This Step…], or select the row and use
+{cmd}[Part: Insert After This Step…]. Then choose the operation from the list. The form opens below
+that row, and the feature goes directly below it. If it changes the feature of the row, the features
+below then use the new one. A feature in the middle cannot use a feature below it: the form then
+says why, and does not write.
+
+*Move a feature.* Drag a row by its header. A thick line shows where the feature lands, and the
+message line says it. {kbd}[Esc] leaves the feature where it is. {cmd}[Part: Move Feature Up] and
+{cmd}[Part: Move Feature Down] move it by one row. The definition moves in the text together with
+its comments, and one undo takes it back.
+
+A move changes the order only. Each feature continues to use the same features as before. Thus a
+feature cannot go above a feature that it uses, or below a feature that uses it. The row then gives
+the names of these features. To give a feature a different input, edit it.
+
+# Mirrors and Patterns
+%%%
+tag := "cad-copies"
+%%%
+
+*Mirror* makes the mirror image of a part. Click a flat face or one of the three base planes in the
+picture. The mirror can also be at a distance from that plane. The field {menu}[Result] says what
+you get: the original and its image as one solid, the two as bodies, or only the image.
+Two bodies cannot overlap. If they would, the form gives the reason and writes nothing.
+
+*Pattern* makes copies. The field {menu}[Copy] says of what:
+
+* A tool, which is cut away at each place. The tool is a solid that stands alone in the file, for
+  example a cylinder with the result {menu}[New part].
+* A piece, which is joined at each place.
+* The full part, joined or as bodies.
+* Bodies of the part, all or the ones that you pick.
+
+The field {menu}[Layout] says where the copies go:
+
+:::table +header
+* * Layout
+  * What you give
+* * In a row
+  * A direction, the distance from one copy to the next, and the count.
+* * In rows, two directions
+  * The same for each of the two directions.
+* * Evenly round an axis
+  * An axis and the count. The copies share the full turn.
+* * Round an axis, by an angle
+  * An axis, the angle from one copy to the next, and the count.
+:::
+
+For a direction, click a straight edge, a round face, or a flat face. A flat face gives the
+direction in which it looks. For an axis, click a round edge, a round face, or a straight edge. The
+buttons below the field give the axes X, Y and Z. {menu}[Typed numbers] shows fields for other
+values. If the picture shows only the tool, use {cmd}[CAD: Show the Whole Part] before you open the
+form.
+
+The count includes the original. A pattern has at most 200 copies. If you pattern bodies, the copies
+are bodies also.
+
+*Leave out a copy.* Click the field {menu}[Leave out], and then click a copy in the preview. The
+number of the copy goes into the field. To get the copy back, press the × beside the number. The
+number stays when you change the count.
+
+If a feature after the pattern uses an edge of one copy, it continues to use that copy when the
+count changes.
 
 # Lofts
 %%%
@@ -573,6 +796,20 @@ proof covers the bounds. It does not cover a loft with a tilted outline, a loft 
 leans, or a loft that is joined to a solid. {ref "cad-numbers"}[The Words Beside a Number] has the
 word for each case.
 
+## A Loft by Clicks
+%%%
+tag := "cad-loft-form"
+%%%
+
+{cmd}[Part: Loft…] makes a loft as a feature. It goes through two or more sketches in parallel
+planes, and each sketch has one closed outline. To make a sketch at a height, use a base plane at a
+distance. The form begins with the sketches that no feature uses. The order of the sketches is not
+important, because the loft goes from the lowest one up.
+
+{menu}[Typed] takes a list of outlines as text, and a flat face can be their plane. {menu}[Skin],
+{menu}[Match], {menu}[Lower end] and {menu}[Upper end] are the choices of the table above. A
+straight skin has no square ends, and the form says so.
+
 # Threads, Pipes and Smooth Outlines
 %%%
 tag := "workspace-approximate"
@@ -610,6 +847,22 @@ computations of it agree. leancad gives no bound on it and no area.
 
 You cannot round, shell, draft or split such a shape. Do that to the solids first, and then join
 them. If a thread or a pipe would cross itself, leancad refuses it and names a size that fits.
+
+## Their Forms
+%%%
+tag := "cad-approximate-forms"
+%%%
+
+{cmd}[Part: Thread…], {cmd}[Part: Pipe…] and {cmd}[Part: Smooth Outline…] make these shapes. The
+title of the form has the word "approximate", also before you press {menu}[OK].
+
+* *Thread.* Click the flat face on which the thread starts, or the round edge of a shaft or of a
+  hole. The thread goes out of the face, or into the part. To cut a thread in a hole, select
+  {menu}[Inside] and the result {menu}[Cut].
+* *Pipe.* The path is a sketch with one chain of lines and arcs. Corners between two lines get the
+  radius of the bends. If you select {menu}[Typed], write a path that is not in one plane.
+* *Smooth outline.* The curve goes through the corners of a sketch, or through its single points.
+  The solid goes from one height to another, or turns about the Y axis of the sketch.
 
 # Sets of Mathlib
 %%%
@@ -649,8 +902,9 @@ theorems about them.
 tag := "cad-step"
 %%%
 
-leancad writes a solid as a STEP file for other CAD programs. The app has no menu item for this. Add
-these lines at the end of the file of {ref "cad-first"}[the first part]:
+leancad writes a solid as a STEP file for other CAD programs. {cmd}[File: Export STEP…] does this
+for the part in the CAD view. To have Lean write the file, add these lines at the end of the file of
+{ref "cad-first"}[the first part]:
 
 ```
 #eval show IO Unit from do
@@ -682,6 +936,40 @@ near the start of the file has the result:
   necessarily wrong. Compare the volume in the other program with the volume that `#cad` shows.
 
 When the comparison finds a difference, leancad refuses the file, and the reason is at `#eval`.
+
+# Files for a 3D Printer
+%%%
+tag := "cad-print"
+%%%
+
+{cmd}[File: Export for Printing…] writes the part in the CAD view as triangles, for the program that
+prepares a print (the slicer). It opens a form:
+
+* *Bodies*: all of them, those that the picture shows, or some of them. One file holds them all, or
+  each body gets a file of its own.
+* *Format*: 3MF keeps the unit and the name and color of each body. STL has triangles only. Its
+  numbers are millimeters.
+* *Accuracy*: how far the triangles may be from the solid. Coarse is 0.2 mm, normal 0.05 mm and fine
+  0.01 mm, or you write a number. A finer file is larger.
+* *Folder* and *Name*: where the files go.
+
+*OK* makes the triangles and checks them. This can take a while. You can continue to look at the
+text, and *Cancel* stops the work. An edit of the document stops it too.
+
+IDEiL then tells you what it found, before it writes anything:
+
+* that each body is closed: the triangles have no gap, and no two of them pass through each other;
+* the number of triangles, the size, and the volume beside the volume that leancad gives;
+* how far the triangles are from the solid. When the words are *not stated*, IDEiL knows no limit,
+  and gives the largest distance that it measured;
+* the thinnest wall. This is an estimate from many places on the surface, and a thinner place is
+  possible. The tip of an edge sharper than 45° counts as a wall, so look at the place too.
+
+*Write* writes the files. When a file with that name exists, the button is *Replace*, and the dialog
+names the file.
+
+If a body has a gap or touches itself along an edge, IDEiL writes no file and gives the place. When
+two faces come too close, another accuracy, finer or coarser, can help.
 
 # The Words Beside a Number
 %%%

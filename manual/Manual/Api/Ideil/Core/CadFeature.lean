@@ -52,6 +52,8 @@ tag := "api-Ideil.Core.CadFeature-types"
 
 {apiDecl Ideil.Core.Cad.ShapeMark}
 
+{apiDecl Ideil.Core.Cad.Effect}
+
 {apiDecl Ideil.Core.Cad.Drawn}
 
 {apiDecl Ideil.Core.Cad.Built}

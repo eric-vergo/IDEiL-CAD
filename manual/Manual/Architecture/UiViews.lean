@@ -435,8 +435,10 @@ about it. Only the map from lines to rows on the screen changes.
 * The scroll position is a line and a row of its group. Thus it stays correct when lines above it
   open or close.
 * A caret in a hidden line opens what hides it when the editor scrolls to it. This serves find, Go
-  to Definition, Next Problem and undo. A caret that stands for a closed row is the exception. The
-  first key that would change the hidden text opens the row and changes nothing.
+  to Definition, Next Problem and undo. A caret that stands for a row is the exception
+  ({name Ideil.UI.State.atHeader}`State.atHeader`): the keyboard is with the header of the row, open
+  or closed. {name Ideil.UI.State.headerKey}`State.headerKey` takes the keys that go from header to
+  header, and a command of the caret changes no text from there.
 
 # Frame Caches
 %%%

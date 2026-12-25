@@ -5,6 +5,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (O
 import Std.Data.HashMap
 import Std.Sync.Mutex
 import Ideil.Core.Hex
+import Ideil.Engine.PrintAnswer
 import Ideil.Engine.StepAnswer
 import Ideil.Engine.Supervised
 import Ideil.Project.CacheDir
@@ -40,9 +41,10 @@ the side of the GUI. The design is in `docs/design/cad-worker.md`.
 * **Stale and late answers.** leancad's computations cannot be stopped, so the supervisor ends the
   whole worker process (`SIGKILL`, `Supervised.Handle.kill`): at once when the document moves on
   while a scene or a picture of an older version is being computed (`Session.update`), and when an
-  answer does not come within the bound `Config.lateMs`, or when the worker ends by itself while it
-  elaborates (`Supervised.Handle.ended?`). The next request starts a fresh worker, also after a
-  worker ended by itself while it was idle. Neither end depends on the worker's cooperation: the
+  answer does not come within the bound (`Config.sceneMs`, `Config.lateMs`), or when the worker ends
+  by itself while it elaborates (`Supervised.Handle.ended?`). The next request starts a fresh
+  worker, also after a worker ended by itself while it was idle. Neither end depends on the worker's
+  cooperation: the
   signal comes first and takes no lock, and the rest of the end runs in a task of its own
   (`Session.endWorker`), so a close, Stop Trusting and the quit do not wait for the worker. A worker
   that does not read a text handed to it within `Config.writeMs` is ended. The worker keeps the
@@ -298,9 +300,13 @@ def checkRange (text : String) (c : CadSolid) : CadSolid :=
 
 /-- The bounds of a session. -/
 structure Config where
-  /-- How long a scene or a picture may take, in milliseconds, before the supervisor ends the
-  worker. Under load, leancad's picture of 512 pixels of the sample sponge in a ball took 13 s,
-  the slowest of the samples; the bound is twice that, rounded up. -/
+  /-- How long a scene, a picture or a STEP file may take, in milliseconds, before the supervisor
+  ends the worker. A cube that one feature cuts from six sides into 27 bodies, each with arcs, takes
+  the largest part of it on a busy computer: the bodies are worked out before the first one is
+  drawn. -/
+  sceneMs : Nat := 120000
+  /-- How long another answer about the document may take, in milliseconds: a state, links, the
+  change of a feature. -/
   lateMs : Nat := 30000
   /-- How long the list of solids may take, in milliseconds. -/
   listMs : Nat := 20000
@@ -326,6 +332,11 @@ structure Config where
   pictureMaxBytes : Nat := 16 * 1024 * 1024
   /-- The largest STEP file read, in bytes. -/
   stepMaxBytes : Nat := 64 * 1024 * 1024
+  /-- How long the files for a 3D printer may take, in milliseconds: long, as the user can stop them
+  (`Session.interrupt`). -/
+  printMs : Nat := 1800000
+  /-- The largest file for a 3D printer read, in bytes. -/
+  printMaxBytes : Nat := 512 * 1024 * 1024
   deriving Inhabited
 
 /-- A running CAD worker. -/
@@ -882,7 +893,7 @@ def Session.fetch (s : Session) (k : Kind) : IO (Except String Answer) := s.newe
   let mut asked := 0
   repeat
     asked := asked + 1
-    match ← s.ask r v req s.cfg.lateMs what true with
+    match ← s.ask r v req s.cfg.sceneMs what true with
     | .error e => return .error e
     | .ok (.cadFile cf) =>
       let name := s!"{cf.sha256}.{ext}"
@@ -928,6 +939,68 @@ def Session.fetch (s : Session) (k : Kind) : IO (Except String Answer) := s.newe
         return .ok a
     | .ok _ => return .error "the CAD worker gave another answer"
   return .error (missingText asked)
+
+/-- The most files for a 3D printer in one answer. -/
+def maxPrintFiles : Nat := 1024
+
+/-- The most lines of the words on the files of one answer. -/
+def maxPrintWords : Nat := 8192
+
+/-- The most bytes of one line of the words on a file for a 3D printer. -/
+def maxPrintText : Nat := 1000
+
+/-- Why the bytes `b` are not the file `f` for a 3D printer that the session gives, or `none`: an
+STL file has as many bytes as its triangles take, and a 3MF file starts as a zip archive does. -/
+def printRefusal? (threeMf : Bool) (f : Protocol.CadPrintFile) (b : ByteArray) : Option String :=
+  let ok := if threeMf then b.extract 0 4 == ⟨#[0x50, 0x4b, 3, 4]⟩ else
+    b.size == 84 + 50 * f.triangles
+  if ok then none else
+    some "the CAD worker's file is not one for a 3D printer, so it is not used"
+
+/-- What the session says when the user stopped the files for a 3D printer. -/
+def stoppedText : String := "the export was stopped"
+
+/-- The files for a 3D printer of the solid `decl` at the document's newest version, each with its
+bytes, which are checked against the hash (`Protocol.Req.cadPrint` has the arguments). Nothing is
+asked once `stopped` says that the user stopped it; `interrupt` ends one that is being made. -/
+def Session.prints (s : Session) (decl : Lean.Name) (name : String) (threeMf : Bool)
+    (deviation : UInt64) (only : Array String) (joined : Bool) (stopped : IO Bool) :
+    IO (Except String (Nat × Array (Protocol.CadPrintFile × ByteArray))) := s.newest do
+  let f ← match ← folder with | .ok f => pure f | .error e => return .error e
+  let (r, v) ← match ← s.ready with | .ok x => pure x | .error e => return .error e
+  if ← stopped then return .error stoppedText
+  let req := Req.cadPrint v decl f.path name threeMf deviation only joined
+  let ext := PrintAnswer.extension threeMf
+  match ← s.ask r v req s.cfg.printMs "file for a 3D printer" true with
+  | .error e => return .error (if ← stopped then stoppedText else e)
+  | .ok (.cadPrints v' files) =>
+    let names := (files.filter fun x => isHash x.sha256).map fun x => s!"{x.sha256}.{ext}"
+    names.forM use
+    try
+      if v' != v then return .error staleText
+      if files.size > maxPrintFiles || files.any (·.words.any (·.utf8ByteSize > maxPrintText)) ||
+          files.foldl (fun n x => n + x.words.size) 0 > maxPrintWords then
+        return .error "the CAD worker's answer is too long, so it is not used"
+      let mut out := #[]
+      for x in files do
+        match ← readFile f x.sha256 ext s.cfg.printMaxBytes with
+        | .refused why => return .error why
+        | .missing => return .error (missingText 1)
+        | .ok bytes =>
+          if let some why := printRefusal? threeMf x bytes then return .error why
+          out := out.push (x, bytes)
+      if let some why ← s.refusal then return .error why
+      if let some why ← s.settingsWarning? then return .error why
+      if (← s.doc.get).version != v then return .error staleText
+      if ← s.closed.get then return .error closedText
+      return .ok (v, out)
+    finally names.forM unuse
+  | .ok _ => return .error "the CAD worker gave another answer"
+
+/-- Ends the worker when it computes something: nobody waits for that any more. The next request
+starts a new one. -/
+def Session.interrupt (s : Session) : IO Unit := do
+  if (← s.inFlight.get).isSome then s.endWorker stoppedText
 
 /-- True while `a` describes the document as it is (its version is the newest), the session is
 open, and trust still permits its folder: what a viewport checks before it shows `a`. -/

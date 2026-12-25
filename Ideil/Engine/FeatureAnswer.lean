@@ -7,10 +7,11 @@ import Ideil.Engine.CadAnswer
 /-!
 # The CAD worker's answers about the features of a part
 
-The answers to `Req.cadFeatures` and `Req.cadState`, through the entry points
-`CadView.Cad.Feature.list` and `CadView.Cad.Feature.state`, which the document's own import of
-`CadView` brings (`Ideil.Engine.CadAnswer.evalEntry`). Each gives one JSON text, which is read here
-as `Ideil.Core.Cad.Features` or `Ideil.Core.Cad.Built`.
+The answers to `Req.cadFeatures`, `Req.cadState` and `Req.cadPicks`, through the entry points
+`CadView.Cad.Feature.list`, `CadView.Cad.Feature.state` and `CadView.Cad.Picks.list`, which the
+document's own import of `CadView` brings (`Ideil.Engine.CadAnswer.evalEntry`). Each gives one JSON
+text, which is read here as `Ideil.Core.Cad.Features`, `Ideil.Core.Cad.Built` or
+`Ideil.Core.Cad.PartPicks`.
 
 The list comes from the elaborated commands alone. A document that does not import `CadView` has no
 features: its answer is an empty list, and whoever shows its rows takes the commands from the text.
@@ -90,10 +91,27 @@ def stateAt (eng : Engine) (doc : Doc) (version : Nat) (decl : Name) : IO Resp :
       | .error e => return .error s!"the state of {decl} is not known: {e}"
       | .ok b => return .cadState version decl b
 
+/-- The answer to `Req.cadPicks version decl`. -/
+def picksAt (eng : Engine) (doc : Doc) (version : Nat) (decl : Name) : IO Resp := do
+  match ← elabAt eng doc version with
+  | .error e => return .error e
+  | .ok (r, _) =>
+    let env := envOf r decl
+    match evalEntry (Environment → Options → Name → BaseIO (Except String String)) env
+        `CadView.Cad.Picks.list stateType with
+    | .error e => return .error e
+    | .ok f =>
+      let read (s : String) : Except String Ideil.Core.Cad.PartPicks := do
+        fromJson? (← Json.parse s)
+      match (← f env {} decl).bind read with
+      | .error e => return .error s!"the names of the edges and faces of {decl} are not known: {e}"
+      | .ok x => return .cadPicks version decl x
+
 /-- The handler of the requests, `none` for any other request. -/
 def answer (eng : Engine) (doc : Doc) : Req → Option (IO Resp)
   | .cadFeatures v => some (featuresAt eng doc v)
   | .cadState v decl => some (stateAt eng doc v decl)
+  | .cadPicks v decl => some (picksAt eng doc v decl)
   | _ => none
 
 end Ideil.Engine.FeatureAnswer

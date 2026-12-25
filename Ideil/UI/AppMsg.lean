@@ -342,6 +342,9 @@ inductive AppMsg where
   /-- What leancad gives for the feature `decl` at `version`. -/
   | cadStated (src : System.FilePath) (sid n version : Nat) (decl : Lean.Name)
       (built : Ideil.Core.Cad.Built)
+  /-- The picks that mean the edges and faces of the solid `decl` at `version`. -/
+  | cadPicked (src : System.FilePath) (sid n version : Nat) (decl : Lean.Name)
+      (picks : Ideil.Core.Cad.PartPicks)
   /-- The kinds that a loft of the document can have, at the version it names. -/
   | cadLofted (src : System.FilePath) (sid n : Nat) (loft : Cad.LoftData)
   /-- A sketch of the document at the version it names. -/
@@ -354,6 +357,8 @@ inductive AppMsg where
   | cadEdits (src : System.FilePath) (sid n serial : Nat) (edits : Ideil.Core.Cad.FeatureEdits)
   /-- What became of the STEP file for `path` that the view asked for. -/
   | cadStepped (src : System.FilePath) (sid n : Nat) (path : System.FilePath) (r : Cad.StepEnd)
+  /-- What became of the files for a 3D printer that the change `serial` of the view asked for. -/
+  | cadPrinted (src : System.FilePath) (sid n serial : Nat) (r : Cad.PrintEnd)
   /-- The request `ask` failed with `why`; `restricted`: workspace trust refuses the folder. -/
   | cadFailed (src : System.FilePath) (sid n : Nat) (ask : Cad.Ask) (why : String)
       (restricted : Bool)

@@ -181,6 +181,41 @@ def places (check : Check) : IO Unit := do
     (match { triangleWith (fun _ _ _ => pure ()) with places := [(3, 0, 0)] }.settle with
       | .error r => r.kind == .malformed
       | .ok _ => false) ""
+  -- a rectangle, each edge at a distance from the origin: it stays where it is drawn
+  let framed (x y : Surd) := sketch do
+    let o ← point "O"
+    let a ← point "A"; let b ← point "B"; let c ← point "C"; let d ← point "D"
+    let ab ← segment "AB" a b; let bc ← segment "BC" b c
+    let cd ← segment "CD" c d; let da ← segment "DA" d a
+    fix o 0 0
+    horizontal ab; vertical bc; horizontal cd; vertical da
+    place a (-x) (-y); place b x (-y); place c x y; place d (-x) y
+    distanceTo o ab 15; distanceTo o bc 15
+    distanceTo o cd 15; distanceTo o da 15
+  settles check "a rectangle by the distances of its edges stays on its sides" (framed 14 13)
+    [("A", pt (-15) (-15)), ("B", pt 15 (-15)), ("C", pt 15 15), ("D", pt (-15) 15)]
+  settles check "and goes with its drawing to the other sides" (framed (-14) 13)
+    [("A", pt 15 (-15)), ("B", pt (-15) (-15)), ("C", pt (-15) 15), ("D", pt 15 15)]
+  check "sketch places: such a rectangle has nothing left free"
+    ((framed 14 13).sided.status.refusal?.isNone &&
+      (framed 14 13).status.refusal?.any (·.kind == .ambiguous)) ""
+  check "sketch places: without its places it is refused"
+    (match { framed 14 13 with places := [] }.settle with
+      | .error r => r.kind == .ambiguous
+      | .ok _ => false) ""
+  -- a line, an arc about the origin and a line, drawn at half the size
+  let profile := sketch do
+    let o ← point "O"
+    let a ← point "A"; let b ← point "B"; let c ← point "C"; let d ← point "D"
+    let ab ← segment "AB" a b
+    let r ← arc "arc" o c b
+    let cd ← segment "CD" c d
+    fix o 0 0; horizontal ab; horizontal cd
+    distanceTo o ab 12; distanceTo o cd 5; radius r 13
+    distance a b 3; distance c d 8
+    place a 1 6; place b 3 6; place c 6 2; place d 10 2
+  settles check "a drawing of half the size keeps the directions of its lines" profile
+    [("A", pt 2 12), ("B", pt 5 12), ("C", pt 12 5), ("D", pt 20 5)]
   -- every sample with a constraint taken out and places near its solution
   for (name, s) in samples do
     let .ok sol := s.solve | check s!"sketch places: {name}" false "refused"

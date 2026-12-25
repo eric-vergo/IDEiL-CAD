@@ -247,7 +247,7 @@ def noneText (l : Nat) (others : Bool) : String :=
 
 /-- What the picture of the CAD layout says in place of a solid when the text beside it shows none:
 how to begin a part. The first solids stand as buttons between the two lines
-(`Ideil.UI.PxBegin`). Empty in every other case. -/
+(`Ideil.UI.PxBegin`). Empty in every other case, also while the picture shows a sketch. -/
 def beginLines (p : Cad.Pane) : Array String :=
   if p.restricted.isSome || p.srcGone || p.dueAt.isSome || p.listed != some p.version ||
       !p.solids.isEmpty || p.picksSketch then #[] else
@@ -308,7 +308,8 @@ def failedWords (p : Cad.Pane) : List String :=
     | .list _ => true
     | .scene _ d _ => p.pick == some d
     | .sketch _ d => p.pick == some d
-    | .links .. | .loft .. | .drag .. | .features _ | .state .. | .edit .. | .step .. => false
+    | .links .. | .loft .. | .drag .. | .features _ | .state .. | .picks .. | .edit ..
+    | .step .. | .print .. | .printSave .. => false
     | .picture _ d w .. => p.pick == some d && w == p.way
   let refusal := if p.picksSketch then ((p.sketch.data?.map (·.refusal)).getD "") else ""
   (mine.back?.map (·.2)).toList ++ (if refusal.isEmpty then [] else [refusal])
@@ -353,6 +354,13 @@ def missingText (p : Cad.Pane) : String :=
     let shown := if ns.length > 3 then ns.take 3 ++ ["others"] else ns
     s!"{ns.length} faces are missing in this picture: {Cad.listText shown}. The solid has them."
 
+/-- What the view says when its picture ends before a refused step (`Cad.Parts.stopped?`). -/
+def stoppedText (p : Cad.Pane) : String :=
+  match p.parts.stopped? with
+  | some x => Ideil.Term.Screen.safeText
+      s!"{x.step} is refused. The picture shows the part up to {x.last}."
+  | none => ""
+
 /-- What the info rows of the picture of the CAD layout hold, with the kinds of `infoLines`: the
 short label, then the faces that the picture lacks, then the status and the worker's words when they
 say more than that the solid is shown. A part without a solid has none, because the picture says how
@@ -362,15 +370,17 @@ def layoutTexts (p : Cad.Pane) : Array (String × Nat) :=
   let quiet := (failedWords p).isEmpty && p.shownScene?.all (·.scene.deviation > 0)
   let worker := if quiet then none else workerText? p
   let missing := missingText p
-  #[(shortLabel p, 0)] ++ (if missing.isEmpty then #[] else #[(missing, 4)]) ++
+  let stopped := stoppedText p
+  #[(shortLabel p, 0)] ++ (if stopped.isEmpty then #[] else #[(stopped, 4)]) ++
+    (if missing.isEmpty then #[] else #[(missing, 4)]) ++
     (if plainly p then #[] else #[(statusText p, 1)]) ++
     (worker.map (·, 2)).toArray
 
 /-- The whole text under the picture of the CAD layout, for the tooltip of its label. -/
 def noteTip (p : Cad.Pane) : Option String :=
   if !p.inLayout || !(beginLines p).isEmpty then none else
-  some ("\n".intercalate ([labelText p, missingText p, statusText p].filter (!·.isEmpty) ++
-    (workerText? p).toList))
+  let own := [labelText p, stoppedText p, missingText p, statusText p].filter (!·.isEmpty)
+  some ("\n".intercalate (own ++ (workerText? p).toList))
 
 /-- The texts `texts`, each with its kind, wrapped to `w` columns in at most `rowsEach` rows, those
 of the kind 3 in the rows of the controller. A longer text ends in `…`. -/
@@ -425,7 +435,7 @@ def solidOfLine (p : Cad.Pane) (l : Nat) : Option Lean.Name :=
 /-- `p` with the solid to show of its list: the one of the `#cad` command it was opened from
 (`solidOfLine`), and none when that command gave none (`Cad.Pane.noneAt`). When the view was opened
 from no command (a comment can speak of `#cad`), or its text no longer has one on that line: the
-one shown, else the first. -/
+one shown, else the first solid, else the first sketch. -/
 def picked (p : Cad.Pane) : Cad.Pane :=
   let byLine := p.pickLine.bind (solidOfLine p)
   let noneAt := if byLine.isSome || p.listed.isNone then none else p.pickLine.filter fun l =>
@@ -435,7 +445,8 @@ def picked (p : Cad.Pane) : Cad.Pane :=
   let p := { p with parts := { p.parts with upTo? } }
   let pick := if noneAt.isSome then none else
     byLine <|> upTo? <|>
-      (p.pick.filter fun d => p.solids.any (·.decl == d)) <|> (p.solids[0]?.map (·.decl))
+      (p.pick.filter fun d => p.solids.any (·.decl == d)) <|>
+        (((p.solids.find? (!·.sketch)) <|> p.solids[0]?).map (·.decl))
   ({ p with pick, noneAt, fitted := p.fitted && pick == p.pick } : Cad.Pane).refreshOverlay
 
 end RunCad
@@ -575,7 +586,14 @@ def cadListedMsg (s : State) (src : System.FilePath) (sid n version : Nat)
     (solids : Array Cad.Solid) : State × Array Cmd :=
   s.cadAnswer src sid n fun p =>
     if version != p.version then p else
-    RunCad.picked { p with solids, listed := some version }
+    let p := { p with solids, listed := some version }
+    match p.parts.stopped? with
+    | none => RunCad.picked p
+    | some x =>
+      -- the new text is tried as a whole; what was shown stays until then, as out of date
+      let scene := p.scene.map ({ · with decl := x.solid })
+      RunCad.picked { p with scene, pick := some x.solid
+                             parts := { p.parts with upTo? := none, stopped? := none } }
 
 /-- A scene of the document at `version` (`AppMsg.cadSceneRead`). The first scene of the solid
 shown fits the camera to its box. In the CAD layout a later one does too when it has grown out of
@@ -681,8 +699,9 @@ def cadFailedMsg (s : State) (src : System.FilePath) (sid n : Nat) (ask : Cad.As
     let p := { p with failed := p.failed.push (ask, why), pictureAfter := 0 }
     match ask with
     | .scene v d _ =>
-      -- a coarse scene of this text stays when the finer one fails
-      if p.scene.any fun o => o.version == v && o.decl == d then p else
+      -- a coarse scene of this text stays when the finer one fails, and in the CAD layout the one
+      -- before it until the last step that is built is known (`State.partStopped`)
+      if p.scene.any fun o => (p.inLayout || o.version == v) && o.decl == d then p else
       ({ p with scene := none, picture := none } : Cad.Pane).refreshOverlay
     | _ => p
 

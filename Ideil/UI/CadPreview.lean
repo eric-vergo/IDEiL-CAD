@@ -2,6 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
+import Ideil.UI.CadFeatures
 import Ideil.UI.CadPane
 
 /-!
@@ -110,10 +111,16 @@ structure Trial where
   why? : Option String := none
   /-- What the picture shows, for the present values only. -/
   shown? : Option Tried := none
+  /-- The new feature in the text whose boundary says whether it does anything (`Cad.Effect`). -/
+  judge? : Option Lean.Name := none
+  /-- What the worker said of `judge?`; `.notChecked` when it could not say. -/
+  judged? : Option Ideil.Core.Cad.Built := none
   /-- When the values or the document moved on last (`State.nowMs`). -/
   movedAt : Nat := 0
   /-- The steps done since then, each with its milliseconds after `movedAt`. -/
   steps : Array (String × Nat) := #[]
+  /-- When OK was pressed while the values were being tried (`State.nowMs`). -/
+  okAt? : Option Nat := none
   /-- True after a trial that took too long: its worker is ended, and the next values get another
   one. -/
   stopped : Bool := false
@@ -125,7 +132,14 @@ namespace Trial
 def pauseMs : Nat := 250
 
 /-- How long a trial may take before it is given up, in milliseconds. -/
-def limitMs : Nat := 10000
+def limitMs : Nat := 60000
+
+/-- How long OK waits for the trial, in milliseconds. After that the change is written, and what is
+wrong with it stands in its row. -/
+def okWaitMs : Nat := 3000
+
+/-- What the form says when OK did not wait any longer. -/
+def okText : String := "the check is not done yet."
 
 /-- `limitMs` while the worker still reads the imports and the text of the document. -/
 def startMs : Nat := 90000
@@ -154,9 +168,13 @@ def solid? (t : Trial) (at_ count : Nat) : Option Lean.Name := do
   if ss.size == count then if let some s := ss[at_]? then return s.decl
   return (← ss.back?).decl
 
-/-- The next request to the worker of the trial: the solids of its text, the coarse scene of `decl?`
-and then the settled one. After a scene that failed it asks for the state of the solid, which tells
-a refusal of the kernel from everything else. -/
+/-- True while the worker is still to say whether the new feature does anything. -/
+def unjudged (t : Trial) : Bool := t.judge?.isSome && t.judged?.isNone
+
+/-- The next request to the worker of the trial: the solids of its text, the coarse scene of
+`decl?`, the state of the new feature (`judge?`) and then the settled scene. After a scene that
+failed it asks for the state of the solid, which tells a refusal of the kernel from everything
+else. -/
 def next? (t : Trial) (decl? : Option Lean.Name) : Option Ask := do
   if t.stopped then none
   if !t.solids?.any (·.1 == t.version) then
@@ -168,6 +186,7 @@ def next? (t : Trial) (decl? : Option Lean.Name) : Option Ask := do
   match t.shown? with
   | none => return .scene t.version d coarseDivisions
   | some r =>
+    if t.unjudged then return .state t.version (← t.judge?)
     if r.scene.divisions < settledDivisions then return .scene t.version d settledDivisions
     none
 

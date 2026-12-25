@@ -193,6 +193,24 @@ def answerFile (w : Worker) (dir : System.FilePath) (v : Nat) (ext : String) (b 
   let frame := fr.map Float.toBits
   return .ok (.cadFile { version := v, sha256, bytes := b.size, frame, sceneHash, marks })
 
+/-- The picks that the stand-in gives for the scene `sh`: face `i` is called `plate.f<i>`, and an
+edge between two faces that have more than one edge in common can only be picked with the others. -/
+def picksIn (sh : Cad.Shape) : Ideil.Core.Cad.PartPicks :=
+  let name (i : Nat) : String := s!"\"plate.f{i}\""
+  let beside (e : Nat) : Array Nat := (sh.edgeParts.getD e {}).faces.qsort (· < ·)
+  let all := Array.range sh.edgeParts.size
+  { edges := all.map fun e =>
+      let same := all.filter (beside · == beside e)
+      let text := s!".edge {" ".intercalate ((beside e).map name).toList}"
+      if (beside e).size != 2 then { pick := { why := "it has one face" } }
+      else if same.size == 1 then { pick := { text } }
+      else { pick := { why := s!"{same.size} edges have these names" }
+             group := { text := s!"{text} (count := {same.size})", edges := same } }
+    faces := (Array.range sh.faces.size).map fun i =>
+      let mine := all.filter fun e => (beside e).contains i
+      { pick := { text := s!".face {name i}" }
+        around := #[{ text := s!".around {name i} {mine.size}", edges := mine }] } }
+
 /-- The stand-in's engine (it finishes every version at once) and its handle, which answers the
 CAD requests from the text it was given. -/
 def Worker.start (w : Worker) : IO (Engine × Ideil.Engine.Supervised.Handle) := do
@@ -241,6 +259,9 @@ def Worker.start (w : Worker) : IO (Engine × Ideil.Engine.Supervised.Handle) :=
       answerFile w dir v "png" (png (if w.fault == .wrongSize then 256 else size)) fr hash marks
     -- links that know no piece of source for any face
     | .cadFeatures v => return .ok (.cadFeatures { version := v })
+    | .cadPicks v decl =>
+      let scene? := (← w.scene?.get).bind fun b => (CadView.Scene.decode b).toOption
+      return .ok (.cadPicks v decl ((scene?.map fun sc => picksIn (App.Cad.shapeOf sc "")).getD {}))
     | .cadLinks v decl sceneHash =>
       let scene? := (← w.scene?.get).bind fun b => (CadView.Scene.decode b).toOption
       let n := (scene?.map (·.faces.size)).getD 0

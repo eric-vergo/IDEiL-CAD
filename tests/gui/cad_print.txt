@@ -1,0 +1,62 @@
+# Export for Printing, for a part of two bodies in a trusted folder: one body as an STL file by clicks in the form, both
+# as one 3MF file, and the same again, which asks before it replaces the file. tests/gui/print_files.py reads the files.
+resize 1500 900 pt
+wait 800
+expect tab = TwoBodies.lean
+menu View CAD: Open CAD View to the Side
+expect kind = cad
+expect 240000 cadtext ~ drawn by the GPU's 3D pass
+expect 60000 cadtext !~ drawing the bodies
+menu File Export for Printing…
+expect targets ~ form.ok
+wait 300
+shot cad_print_form.png
+mouse click @form.choice:bodies
+expect targets ~ form.option:bodies.chosen
+mouse click @form.option:bodies.chosen
+wait 300
+expect targets ~ form.check:body:cube.told.inside
+mouse click @form.check:body:cube.told.inside
+mouse click @form.choice:format
+expect targets ~ form.option:format.stl
+mouse click @form.option:format.stl
+mouse click @form.field:name
+key C-a
+type one
+wait 300
+shot cad_print_chosen.png
+mouse click @form.ok
+expect 240000 message ~ nothing is written yet
+wait 500
+shot cad_print_report.png
+key Enter
+expect 60000 message ~ one-cube.told.outside.stl: written
+menu File Export for Printing…
+expect targets ~ form.ok
+mouse click @form.choice:files
+expect targets ~ form.option:files.joined
+mouse click @form.option:files.joined
+mouse click @form.field:name
+key C-a
+type both
+mouse click @form.ok
+expect 240000 message ~ nothing is written yet
+key Enter
+expect 60000 message ~ both.3mf: written
+menu File Export for Printing…
+expect targets ~ form.ok
+mouse click @form.choice:files
+expect targets ~ form.option:files.joined
+mouse click @form.option:files.joined
+mouse click @form.field:name
+key C-a
+type both
+mouse click @form.ok
+expect 240000 message ~ nothing is written yet
+wait 500
+shot cad_print_replace.png
+key Enter
+expect overlay = none
+wait 1000
+expect message !~ 3mf: written
+quit

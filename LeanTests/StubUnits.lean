@@ -25,8 +25,11 @@ import LeanTests.CadLayoutUI
 import LeanTests.CadLoad
 import LeanTests.CadMesh
 import LeanTests.CadPick
+import LeanTests.CadPicture
 import LeanTests.CadPointer
 import LeanTests.CadPreview
+import LeanTests.CadPrint
+import LeanTests.CadSave
 import LeanTests.CadScene
 import LeanTests.CadSelect
 import LeanTests.CadTree
@@ -67,6 +70,7 @@ import LeanTests.FindLarge
 import LeanTests.FindReferences
 import LeanTests.FolderArg
 import LeanTests.FollowAppearance
+import LeanTests.FormPicks
 import LeanTests.FramePace
 import LeanTests.FramePrimitives
 import LeanTests.FrameTrace
@@ -76,6 +80,7 @@ import LeanTests.GoalsWhileChecking
 import LeanTests.GuiFeatures
 import LeanTests.GuiFlowHarness
 import LeanTests.GuiScriptHarness
+import LeanTests.HeaderKeys
 import LeanTests.HelpMenuDocsServer
 import LeanTests.HiddenBarSignals
 import LeanTests.HiddenTabsPublish
@@ -126,6 +131,7 @@ import LeanTests.NoSettingsFolder
 import LeanTests.OpaqueTimes
 import LeanTests.OutlineHelpScratch
 import LeanTests.OutlineSash
+import LeanTests.OwnFiles
 import LeanTests.OwnSourceLinks
 import LeanTests.PaletteEngineRegressions
 import LeanTests.PaneMath
@@ -422,6 +428,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.TreeWalks.run ck  -- one set of rules for every tree walk; .git never reached
   LeanTests.LakefileDefaults.run ck  -- a lakefile's default targets, read from its code
   LeanTests.TrustRecords.run ck  -- trust records as agreed, git's subject, the terminal title
+  LeanTests.OwnFiles.run ck  -- the Lean files that the user made here need no question
   LeanTests.TrustFixes.run ck  -- the banner's colours, the close request, Stop Trusting, names
   QuitFromDialog.run ck  -- the quit key while a dialog is open quits
   GuiFlowHarness.run ck  -- the flows' harness: target offsets, a quit step with a dialog open
@@ -565,6 +572,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.ProcSample.run ck  -- a gone worker sampled without ps; a session's tree ended
   LeanTests.ProcSample.liveness ck  -- the process probe and the removals that rest on it
   LeanTests.ClosedRows.run ck  -- selections and edits over closed rows, what a header says
+  LeanTests.HeaderKeys.run ck  -- the keys at the header of a row, open or closed
   LeanTests.CodeFolding.run ck  -- folded lines and rows against plain models and a plain tab
   EditDiff.run ck  -- the editor against a model of its text (differential)
   TexMacrosTest.run ck  -- a project's TeX macros in the editor's formulas
@@ -595,11 +603,13 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.Rings.run ck  -- the rings: strokes, places, icons, drawing, settings
   LeanTests.RingsMouse.run ck  -- the rings over a CAD view: gestures through the reducer
   LeanTests.CadLoad.run ck  -- the CAD view: a coarse scene, then the settled one
+  LeanTests.CadPicture.run ck  -- the picture of the CAD layout: grid, axes, buttons, light
   LeanTests.CadViewGpu.run ck  -- the CAD view on the 3D pass: one upload, draws, fallbacks, label
   LeanTests.CadBodies.run ck  -- a part of several bodies: show, hide, color, merge, picture
   LeanTests.CadPick.run ck  -- the part under the pointer: a cube by hand, edges, the box tree
   LeanTests.CadSelect.run ck  -- a selected part after an edit: followed or given up
   LeanTests.CadPointer.run ck  -- mouse and trackpad in the CAD view; the selection and its source
+  LeanTests.FormPicks.run ck  -- edges and faces by name, and what answers a refusal
   LeanTests.CadForm.run ck  -- the form of an operation: keys, pointer and picks
   LeanTests.CadPreview.run ck  -- the preview of an operation in the picture
   LeanTests.CadInput.run ck  -- the CAD view's camera, layers, colours and worker messages
@@ -621,7 +631,9 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.FeatureJson.run ck  -- the features of a part as JSON, as the CAD worker derives it
   LeanTests.CadTree.run ck  -- the rows of the CAD layout and its picture: one selection, the states
   LeanTests.FeatureOps.run ck  -- a part made by clicks: forms, rows, keys, the undo
+  LeanTests.CadSave.run ck  -- a part is saved while its picture, a row or a form has the keyboard
   LeanTests.CadLayoutUI.run ck  -- the CAD layout: on and off, its ribbon, New Part, Export STEP
+  LeanTests.CadPrint.run ck  -- files for 3D printing: closed surfaces, STL and 3MF, the form
   LeanTests.SketchFeatures.run ck  -- sketches as features: planes, turns, holes, cuts
   LeanTests.SketchSolids.run ck  -- sketches to solids to exact volumes
 

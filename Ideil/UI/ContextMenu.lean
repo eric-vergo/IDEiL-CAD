@@ -199,6 +199,8 @@ def forRow (isOpen : Bool) (isGui : Bool := true) (feature? : Option (Bool × Bo
     | some (off, isEnd) =>
       #[cmdItem isGui .cadFeatureEdit "Edit…", cmdItem isGui .cadFeatureRename "Rename…",
         cmdItem isGui .cadFeatureSuppress (if off then "Unsuppress" else "Suppress"),
+        cmdItem isGui .cadInsertAfter "Insert After This Step…",
+        cmdItem isGui .cadFeatureUp "Move Up", cmdItem isGui .cadFeatureDown "Move Down",
         cmdItem isGui .cadFeatureDelete "Delete",
         if isEnd then cmdItem isGui .cadShowWhole "Show the Whole Part"
           else cmdItem isGui .cadShowUpTo "Show the Part up to Here"]

@@ -67,8 +67,9 @@ def triple? (c : Call) (name : String) : Option (Array Rat) := do
   | _ => none
 
 /-- The numbers that tell a solid of the table at a glance, the most important ones first: the sides
-of a block, the two radii of a cone, and a height along a coordinate axis. For another operation, or
-when a number is computed, it is `none`. -/
+of a block, the two radii of a cone, a height along a coordinate axis, how far a sketch is drawn up,
+and where a sketch that splits points to. For another operation, or when a number of a solid is
+computed, it is `none`. -/
 def size? (o : Cad.Op) (c : Call) : Option String := do
   let text (name : String) : Option String := do
     let a ← c.args.find? (·.name == name)
@@ -88,6 +89,29 @@ def size? (o : Cad.Op) (c : Call) : Option String := do
   | "cone" => return s!" {← text "r"} → {← text "s"}{height}"
   | "ball" => return s!", radius {← text "r"}"
   | "ring" => return s!", radius {← text "R"}, tube {← text "r"}"
+  | "extrude" =>
+    let texts := c.args.map fun a => (a.name, a.text)
+    let (vs, _) ← (o.read texts (fun t => (Form.numberProblem? t).isNone) c.callee).toOption
+    let value (id : String) : Option String := vs.findSome? fun
+      | (i, .text t) | (i, .chosen t) => if i == id then some t else none
+      | _ => none
+    match ← value "extent" with
+    | "one" => return s!", distance {← value "d"}"
+    | "even" => return s!", distance {← value "d"}, half on each side"
+    | "both" => return s!", distance {← value "d"} and {← value "back"} back"
+    | "heights" => return s!", from {← value "lo"} to {← value "hi"}"
+    | _ => return ", through all"
+  | "split" =>
+    let texts := c.args.map fun a => (a.name, a.text)
+    let (vs, _) ← (o.read texts (fun t => (Form.numberProblem? t).isNone) c.callee).toOption
+    let way (id : String) : Option String := do
+      let (_, .chosen v) ← vs.find? (·.1 == id) | none
+      let f ← o.fields.find? (·.id == id)
+      let .choice os := f.kind | none
+      let w ← os.find? (·.id == v)
+      if v == "drawn" then none else
+        some (if v == "six" then ", all six directions" else s!", to {w.title}")
+    way "plane" <|> way "stand"
   | _ => none
 
 /-- The operation that the row of `f` is named for: that of the call that makes the feature. For two
@@ -123,13 +147,51 @@ def looks (f : Feature) : String × String :=
       let call := f.operation
       ("symbol-misc", if call.isEmpty || call == "call" || call == "same" then "code" else call)
 
+/-- The features of `fs` that the feature `i` rests on, itself among them. -/
+partial def restsOn (fs : Features) (i : Nat) (seen : Array Nat := #[]) : Array Nat :=
+  if seen.contains i then seen else
+  ((fs.features[i]?.map (·.uses)).getD #[]).foldl (init := seen.push i) fun seen j =>
+    restsOn fs j seen
+
+/-- The features that the `#cad` commands of `fs` show. -/
+def shownBy (fs : Features) : Array Nat :=
+  (fs.commands.filter (·.kind == .shown)).flatMap (·.features)
+
+/-- The sign of `f` and the place of its input, when it is two solids with a sign between them of
+which the first is an earlier feature. -/
+def signed? (f : Feature) : Option (String × Nat) := do
+  let c ← f.calls[0]?
+  let .joins sign := (← Cad.Ops.ofDecl? c.callee).shape | none
+  return (sign, ← (← c.args[0]?).feature?)
+
+/-- What is said of a feature with the sign `sign` that leaves its input as it was. -/
+def idleText? : String → Option String
+  | "\\" => some "Removes nothing: the tool misses the part."
+  | "∪" => some "Adds nothing: the part has it already."
+  | "∩" => some "Takes nothing away: the part lies inside the tool."
+  | _ => none
+
+/-- What is said of a feature that leaves nothing. -/
+def nothingText : String := "Nothing is left of the part."
+
+/-- What is said of the feature `f` of `fs` in the state `b` when it is built and does nothing: it
+gives its input again (`Cad.Effect.sameAs`), or nothing is left of it. -/
+def idle? (fs : Features) (f : Feature) (b : Built) : Option String := do
+  if f.suppressed then none
+  let .built _ _ effect := b | none
+  let (sign, i) ← signed? f
+  match effect with
+  | .untold => none
+  | .nothing => some nothingText
+  | .sameAs of => if of.contains (← fs.features[i]?).decl then idleText? sign else none
+
 /-- The state word, its tone and the lines under the header for the state `b`, where `nameOf` gives
 the name of a feature. -/
 def stateOf (nameOf : Lean.Name → String) : Built → String × RowTone × Array String
   | .notChecked => ("", .muted, #[])
-  | .built .exact bodies => ("built", .plain, bodyNotes bodies)
-  | .built .rounded bodies => ("built, rounded", .plain, bodyNotes bodies)
-  | .built .approximate bodies => ("approximate", .warn, bodyNotes bodies)
+  | .built .exact bodies _ => ("built", .plain, bodyNotes bodies)
+  | .built .rounded bodies _ => ("built, rounded", .plain, bodyNotes bodies)
+  | .built .approximate bodies _ => ("approximate", .warn, bodyNotes bodies)
   | .refused why operation origin? =>
     let at_ := match origin? with
       | some d => s!"{nameOf d} was refused first: "
@@ -147,10 +209,15 @@ where
   bodyNotes (bodies : Array String) : Array String :=
     if bodies.isEmpty then #[] else #[s!"bodies: {", ".intercalate bodies.toList}"]
 
-/-- What the row of the feature `f` in the state `b` shows. -/
-def header (nameOf : Lean.Name → String) (f : Feature) (b : Built) : RowHeader :=
+/-- What the row of the feature `f` in the state `b` shows. `idle?` is what is said of a feature
+that does nothing: its first words take the place of the state word. -/
+def header (nameOf : Lean.Name → String) (f : Feature) (b : Built)
+    (idle? : Option String := none) : RowHeader :=
   let (icon, detail) := looks f
   let (state, tone, notes) := stateOf nameOf b
+  if let some why := idle? then
+    let word := (((why.splitOn ":").headD why).dropEndWhile (· == '.')).toString
+    { icon, detail, state := word.decapitalize, tone := .warn, notes, said := #[why] } else
   if f.suppressed && !(b matches .refused .. | .broken) then
     { icon, detail, state := "suppressed", tone := .muted, struck := true }
   else { icon, detail, state, tone, notes, struck := f.suppressed }
@@ -159,9 +226,9 @@ def header (nameOf : Lean.Name → String) (f : Feature) (b : Built) : RowHeader
 theorem is about the recipe of the part, so the mark of the solid stands beside the theorem. -/
 def markOfPart (f : Feature) (b : Built) : String × RowTone :=
   match b with
-  | .built .exact _ => (s!"{f.name}: exact", .plain)
-  | .built .rounded _ => (s!"{f.name}: rounded", .plain)
-  | .built .approximate _ => (s!"{f.name}: approximate", .warn)
+  | .built .exact .. => (s!"{f.name}: exact", .plain)
+  | .built .rounded .. => (s!"{f.name}: rounded", .plain)
+  | .built .approximate .. => (s!"{f.name}: approximate", .warn)
   | .notChecked | .outOfDate => ("", .muted)
   | _ => (s!"{f.name}: no solid", .warn)
 
@@ -174,8 +241,9 @@ def facts (fs : Features) (built : Lean.Name → Built) (gen : Nat)
   let nameOf (d : Lean.Name) : String :=
     ((fs.features.find? (·.decl == d)).map (·.name)).getD d.toString
   let mut out := fs.features.map fun f =>
-    { key := f.name, gen? := some gen
-      header := { header nameOf f (built f.decl) with said := said f.decl.toString } }
+    let b := built f.decl
+    let h := header nameOf f b (idle? fs f b)
+    { key := f.name, gen? := some gen, header := { h with said := said f.decl.toString ++ h.said } }
   let mut seen : Array String := #[]
   for f in fs.features.reverse do
     let (state, tone) := markOfPart f (built f.decl)
@@ -201,7 +269,7 @@ def onTree (s : State) (f : State → State) : State :=
 the first command there. The caret stays at `p`. -/
 private def openOnlyRow (p : Core.Pos) (s : State) : State :=
   if s.cur.fold.rows.size > 1 || !s.asRows then s else
-  let s := s.openRow 0
+  let s := s.enterRow 0
   s.setBuf (s.buf.setCursor p)
 
 /-- The text shown as rows, or as plain text while *Lean Text* is on. -/
@@ -229,14 +297,18 @@ private def treeFacts (s : State) : State := Id.run do
   let now := some (uid, gen, p.version, p.parts.stamp)
   if s.cadLayout.tree.facts? == now then return s
   let some fs := p.parts.of? p.version | return s
+  let inPart (d' : String) : Bool := (shownBy fs).any fun j => (restsOn fs j).any fun i =>
+    (fs.features[i]?).any (·.decl.toString == d')
   let said (d' : String) : Array String :=
     (match s.cadLayout.tree.said? with
       | some (src, v, x, why) =>
         if src == d.doc.path && v == p.version && x == d' then #[why] else #[]
       | none => #[]) ++
-    (if p.parts.upTo?.any (·.toString == d') && !p.picksSketch then
-        #["The picture shows the part up to here."]
-      else #[])
+    (if p.picksSketch || !p.parts.upTo?.any (·.toString == d') then #[] else
+      match p.parts.stopped? with
+      | some x => #[s!"The picture shows the part up to here: {x.step} is refused."]
+      | none => if inPart d' then #["The picture shows the part up to here."] else
+          #["The picture shows only this: it is a part of its own."])
   let s := s.setRowFacts d.doc.path (facts fs (p.parts.stateOf p.version) gen said)
   let tree := { s.cadLayout.tree with facts? := now }
   return { s with cadLayout := { s.cadLayout with tree } }

@@ -23,7 +23,8 @@ reports of the solids is compared with the closed form worked out by hand:
 * sketches on the top face of the plate, with its edge and its hole taken: they go up with the face
   when the plate gets thicker, and say so when the edge is not there;
 * cuts by an open chain, turned about the three axes, and by closed outlines: the parts have the
-  volume of the whole.
+  volume of the whole; the same with the sides changed about, the sketch turned, and by a plane;
+* holes at the points of a sketch on a face, and cuts that go through the whole part.
 
 What cannot be done is refused with its reason, and a sketch with freedom left gives a solid with a
 remark. `Chain.encloses`, which sorts holes from islands without roots, is compared with polygons of
@@ -150,6 +151,31 @@ def through : Res Bodies := feature do (← cube).split (← cut.extrudeCutter (
 
 /-- The cube cut by the plate's outlines, carried through it. -/
 def stamped : Res Bodies := feature do (← cube).split (← plate.extrudeCutter (plane := .xy))
+
+/-- The cube cut by the chain, turned about the z axis, with the two sides changed about. -/
+def swapped : Res Bodies := feature do
+  (← cube).split (← cut.revolveCutter .y (plane := .xz) (swap := true))
+
+/-- The cube cut by the same chain turned round, so that its cap is at the bottom. -/
+def below : Res Bodies := feature do
+  (← cube).split (← cut.revolveCutter .y (plane := .turned .xz 2))
+
+/-- The cube cut by the plane 5 above its middle. -/
+def halved : Res Bodies := feature do (← cube).split (← Sketch.Plane.cutter .xy (offset := 5))
+
+/-- A sketch on the top of the plate with two places for holes: a single point and a circle. The
+ends of a construction line and the origin are no places. -/
+def places (h : Surd) : Sketch :=
+    sketch (plane := .face (feature do plate.extrude 0 h) (.face "places.top")) do
+  let o ← point "O"
+  let p ← point "P"
+  let _ ← disc "k" 20 15 1
+  let e ← point "E"
+  let r ← segment "OE" o e
+  construction r
+  fix o 0 0
+  fix p 20 5
+  fix e 5 5
 
 /-- What the checks read of a solid: its volume and the names of its faces. -/
 def told (s : Res Solid) : Except String (String × List String) := do
@@ -407,6 +433,20 @@ def cuts (check : Check) : IO Unit := do
     [("through.inside", "8730 - 120·π"), ("through.outside", "18270 + 120·π")]
   parts "a cube cut by outlines with holes" stamped
     [("stamped.inside", "6750 - 270·π"), ("stamped.outside", "20250 + 270·π")]
+  parts "a cube cut with its sides changed about" swapped
+    [("swapped.inside", "6860/3·π + 48·π^2"), ("swapped.outside", "27000 - 6860/3·π - 48·π^2")]
+  parts "a cube cut by the same chain from below" below
+    [("below.inside", "27000 - 6860/3·π - 48·π^2"), ("below.outside", "6860/3·π + 48·π^2")]
+  let within := fun (b : Res Bodies) (p : P3) =>
+    match b with
+    | .ok ⟨x :: _⟩ => holds (.ok x.solid) p
+    | _ => false
+  check "sketch feature: the inside is at the top, and at the bottom with the sketch turned"
+    (within once (vec 0 0 14) && !within once (vec 0 0 (-14)) &&
+      within below (vec 0 0 (-14)) && !within below (vec 0 0 14)) ""
+  parts "a cube cut by a plane at a distance" halved
+    [("halved.inside", "9000"), ("halved.outside", "18000")]
+  refused check "the sides of a closed outline" (plate.extrudeCutter (swap := true)) "encloses"
   let mixed := sketch do
     let _ ← disc "k" 0 0 1
     let a ← point "A"
@@ -415,6 +455,27 @@ def cuts (check : Check) : IO Unit := do
     fix a 5 0
     fix b 9 0
   refused check "a cut by an open chain and a circle" (mixed.extrudeCutter) "AB do not close"
+
+/-- The checks of holes at the points of a sketch and of cuts that go through. -/
+def holes (check : Check) : IO Unit := do
+  let base (h : Surd) : Res Solid := feature do plate.extrude 0 h
+  for (h, volume) in ([(5, "4000 - 135·π"), (8, "6400 - 216·π")] : List (Surd × String)) do
+    gives check s!"two holes through a plate {h} thick"
+      (do (← base h).drilledBy (places h) (.through 2)) volume
+  gives check "two holes to a depth" (do (← base 5).drilledBy (places 5) (.blind 2 3))
+    "4000 - 131·π"
+  gives check "two holes with a wider mouth"
+    (do (← base 5).drilledBy (places 5) (.through 2 (head := .counterbore 4 1))) "4000 - 141·π"
+  refused check "holes at the points of a sketch without any"
+    (do (← base 5).drilledBy cut (.through 2)) "no place for it"
+  refused check "holes that go away from the part"
+    (do (← base 5).drilledBy (places 5) (.through 2) (flip := true)) ""
+  let bore := sketch do
+    let _ ← disc "k" 20 10 2
+  gives check "a cut through all" (do return (← base 5) \ (← bore.extrudeThrough (← base 5).extent))
+    "4000 - 145·π"
+  refused check "a cut through all by an open chain" (do cut.extrudeThrough (← base 5).extent)
+    "close"
 
 /-! ## Sketches on a part -/
 
@@ -476,5 +537,6 @@ def run (check : Check) : IO Unit := do
   planes check
   freedom check
   cuts check
+  holes check
 
 end LeanTests.SketchFeatures

@@ -57,26 +57,40 @@ def filled (o : Op) : Array (String × Value) := o.fields.filterMap fun f =>
     | .feature _ => some (.names #[if f.id == "input" then "base" else "drilled"])
     | .body _ => some (.names #["top.inside", "top.outside"])
     | .edges => some (.text "[.edge \"base.top\" \"base.left\"]")
-    | .faces => some (.text "[.face \"base.top\"]")
+    | .faces | .face => some (.text "[.face \"base.top\"]")
     | .plane => some (.text ".xz")
     | .sketch => some (.text "plan")
-    | .texts => some (.text "3, 2-2")
+    | .sketches => some (.names #["foot", "mouth"])
+    | .texts | .copies => some (.text "3, 2-2")
     | _ => none).map (f.id, ·)
 
 /-- The form of `o` with every choice, with the boxes ticked and not, with a face as a plane, and
-without each field that can stay empty. -/
+without each field that can stay empty. A field that a choice hides keeps its first value. What the
+form refuses to go together is left out. -/
 def variants (o : Op) : Array (Array (String × Value)) := Id.run do
   let mut out := #[filled o]
-  for f in o.fields do
+  let (choices, rest) := o.fields.partition fun f => f.kind matches .choice _
+  for f in choices ++ rest do
+    -- each form with each of the values in the field, where it is shown
+    let each (values : Array Value) := out.flatMap fun vs =>
+      if f.shown vs then values.map (set vs f.id) else #[vs]
+    let too (texts : Array String) := out ++ (out.filter f.shown).flatMap fun vs =>
+      texts.map fun t => set vs f.id (.text t)
     match f.kind with
-    | .choice os => for c in os do out := out ++ out.map (set · f.id (.chosen c.id))
-    | .check =>
-      out := out ++ #[true, false].flatMap fun on => out.map (set · f.id (.flag on))
-    | .plane =>
-      out := out ++ out.map (set · f.id (.text "← (← slab).faceFrame (.face \"slab.top\")"))
+    | .choice os => out := each (os.map (.chosen ·.id))
+    | .check => out := each #[.flag true, .flag false]
+    | .plane => out := too #["← (← slab).faceFrame (.face \"slab.top\")"]
+    | .axis | .direction | .frame =>
+      let edge := "(← slab).edge" ++ (if f.kind == .frame then "Frame" else "Axis") ++
+        " (.edge \"slab.top\" \"slab.left\")"
+      let face := if f.kind == .axis then "faceAxis" else "faceFrame"
+      out := too #[s!"← {edge}", s!"← (← slab).{face} (.face \"slab.top\")"]
     | _ => if f.check == .optional then
         if let some vs := out[0]? then out := out.push (vs.filter (·.1 != f.id))
-  return out
+  let bound := o.fields.filterMap fun f => match f.check with
+    | .only _ _ _ why => some why
+    | _ => none
+  return out.filter fun vs => !(o.refusals vs).any fun (_, why) => bound.any (has why ·)
 
 /-- The commands of `text` after the header `env`; `#cad` evaluates nothing, as in the CAD
 worker. -/
@@ -195,16 +209,19 @@ def failures (env : Environment) : IO (Array String) := do
     ask (.delete "block1" false)
     rest
     check "deleted again, the text is the one before" ((← text) == before)
-  -- every operation of the table whose function is there writes text that Lean accepts; those on
-  -- a sketch are in `tests/fixtures/cad/FeatureWrite.lean`, where there is one
-  let known := Ops.table.filter fun op => (op.decl.isEmpty || env.contains op.decl.toName) &&
-    !op.fields.any (·.kind matches .sketch)
+  -- every operation of the table whose functions are there writes text that Lean accepts; those
+  -- with a sketch or on bodies are in the fixture tests/fixtures/cad/FeatureWrite.lean
+  let known := Ops.table.filter fun op =>
+    (op.decl.isEmpty || (#[op.decl] ++ op.others.map (·.decl)).all (env.contains ·.toName)) &&
+      !op.fields.any (·.kind matches .sketch | .sketches) && !has op.decl "Kernel.Bodies."
   if known.size < 9 then out.modify (·.push "the operations on solids are not there")
   for op in known do
     inView env part do
-      let picks := (filled op).filter fun (id, _) =>
-        op.fields.any fun f => f.id == id && f.check != .optional
-      ask (.insert (← make op.id picks) "" "" .none)
+      -- (the part is one solid, so it has no bodies to pick)
+      let bodies := (op.fields.filter (·.kind matches .body _)).map (·.id)
+      let typed := (filled op).filterMap fun (k, v) => if bodies.contains k then none else
+        some (k, if k == "from" then .chosen "typed" else v)
+      ask (.insert (← make op.id typed) "" "" .none)
       rest
       let t ← text
       let bad ← errors env t
@@ -286,13 +303,15 @@ run_cmd do
 /-- The table of the operations, and what an answer of the worker must hold to. -/
 def run (check : Check) : IO Unit := do
   let ids := (Ops.table.map (·.id)).toList
+  check "features: a word of the sketches is no name for a feature"
+    ((UI.Form.nameProblem? #[] "angle").isSome && (UI.Form.nameProblem? #[] "corner").isNone) ""
   check "features: each operation has a name of its own" (ids.eraseDups.length == ids.length) ""
   for op in Ops.table do
     let fields := op.fields.map (·.id)
     check s!"features: {op.id}: each argument has a field"
       (op.args.all fun a => fields.contains a.field) ""
     check s!"features: {op.id}: the choice that shows a field is a field"
-      (op.fields.all fun f => f.when?.all fun (o, _) => fields.contains o) ""
+      (op.fields.all fun f => #[f.when?, f.also?].all (·.all fun (o, _) => fields.contains o)) ""
   -- what the forms write is read back as it was
   let number (t : String) : Bool := (plainNumber? t).isSome
   let texts (m : Make) : Array (String × String) :=
@@ -300,14 +319,53 @@ def run (check : Check) : IO Unit := do
   for op in Ops.table do
     for vs in variants op do
       let m ← make op.id vs
-      match op.read (texts m) number with
+      match op.read (texts m) number m.decl with
       | .error e => check s!"features: {op.id} is read back" false s!"{e}: {texts m}"
       | .ok (ws, terms) =>
-        let rest := vs.filter fun (id, _) => !ws.any (·.1 == id) &&
-          ["input", "other", "sketch", "result", "bodies"].contains id
-        let again := op.make (ws ++ rest)
+        -- (what the call alone does not say is as it was)
+        let rest := vs.filter fun (id, _) => id == "result" || !ws.any (·.1 == id) &&
+          ["input", "other", "sketch", "bodies"].contains id
+        let again := op.make (ws.filter (·.1 != "result") ++ rest)
         check s!"features: {op.id} is read back" (terms.isEmpty &&
-          (again.toOption.map texts) == some (texts m)) s!"{texts m}: {repr ws}"
+          (again.toOption.map fun k => (k.decl, texts k)) == some (m.decl, texts m))
+          s!"{m.decl} {texts m}: {repr ws}"
+  -- what stands in the text is not taken for a word of the form that is spelled the same
+  let argument (t : String) : String := (inBrackets? t).getD t.trimAscii.toString
+  for op in Ops.table do
+    let mut others : Array String := #[]
+    for vs in variants op do
+      let m ← make op.id vs
+      for a in m.args do
+        for word in ["X", "Y", "Z", "XY", "XZ", "YZ", "new", "join", "all", "whole", "one", "even",
+            "true", "false", "vec", "skips", "a.b", "X + Y", "(X) + (Y)", "f X", "(f X).axis",
+            "[\" 3\"]", "[\"3\", \"2-2\"]",
+            "N.X"] do
+          -- (also inside a call that several fields give)
+          let own := [".y", ".xy", ".xz", "10"].filter fun t => (a.text.splitOn t).length > 1
+          for text in word :: own.map (a.text.replace · (asArgument word)) do
+            let before := (texts m).map fun (p, t) => (p, if p == a.param then text else t)
+            let .ok (ws, terms) := op.read before number m.decl | continue
+            let rest := vs.filter fun (id, _) => !ws.any (·.1 == id) &&
+              ["input", "other", "sketch", "result", "bodies"].contains id
+            -- (a form shows a term in a field for terms, or in the field of the table)
+            let fields := op.fields.map fun f =>
+              if terms.contains f.id then { f with kind := .term, check := .given } else f
+            let shown := { op with fields }
+            for o in [op, shown] do
+              let .ok again := o.make (ws ++ rest) | continue
+              let after := (again.args.find? (·.param == a.param)).map (·.text)
+              unless after.map argument == some (argument text) do
+                others := others.push s!"{a.param}: {text}: {after}, {repr ws}"
+    check s!"features: {op.id}: what stands in the text stays what it is" others.isEmpty
+      ("\n".intercalate (others.toList.take 5))
+  let counted := (Ops.find? "pattern").bind fun op => do
+    let number (t : String) : Bool := (plainNumber? t).isSome
+    let (vs, _) ← (op.read #[("tool", "tool"), ("axis", "Z"), ("count", "6")] number
+      "LeanKernel.Solid.cutAround").toOption
+    (op.make (set vs "count" (.text "8") ++ #[("input", .names #["base"])])).toOption
+  check "features: another count leaves an axis of the document as it is"
+    (counted.map (fun m => (texts m).filter (!·.2.isEmpty)) ==
+      some #[("tool", "tool"), ("axis", "Z"), ("count", "8")]) (repr counted).pretty
   let written (id : String) (vs : Array (String × Value)) (param : String) : IO String := do
     let some op := Ops.find? id | throw (IO.userError id)
     let m ← make id (vs.foldl (fun out (k, v) => set out k v) (filled op))
@@ -322,12 +380,60 @@ def run (check : Check) : IO Unit := do
       ("chamfer", #[("how", .chosen "two"), ("e", .text "W / 2")], "b", ".two 1 (W / 2)"),
       ("chamfer", #[("how", .chosen "angle")], "b", ".angled 1 (.ofDegrees 45)"),
       ("draft", #[("a", .text "-5")], "a", ".ofDegrees (-5)"),
-      ("split", #[("by", .chosen "plane")], "tool", "Cutter.plane (vec 0 0 0) (vec 0 0 1)"),
-      ("split", #[("by", .chosen "turned"), ("plane", .text "XZ")], "tool",
-        "(← plan.revolveCutter .y (plane := .xz))"),
-      ("cutAlong", #[("without", .text " 3 ,2-2,")], "without", "[\"3\", \"2-2\"]"),
-      ("cutAround", #[("axis", .text "X")], "axis", ".x"),
-      ("bodiesAlong", #[("only", .names #["a.\"b"])], "only", "[\"a.\\\"b\"]")] do
+      ("split", #[("by", .chosen "point")], "tool", "Cutter.plane (vec 0 0 0) (vec 0 0 1)"),
+      ("split", #[("by", .chosen "plane"), ("offset", .text "3"), ("swap", .flag true)], "tool",
+        "(← Sketch.Plane.cutter .xy (offset := 3) (swap := true))"),
+      ("split", #[], "tool", "(← plan.revolveCutter .y)"),
+      ("split", #[("plane", .chosen "down"), ("axis", .text ".line \"s1\"")], "tool",
+        "(← plan.revolveCutter (.line \"s1\") (plane := .turned .xz 2))"),
+      ("split", #[("plane", .chosen "six"), ("swap", .flag true)], "tools",
+        "(← plan.revolveCutters .y (swap := true))"),
+      ("split", #[("by", .chosen "sketch"), ("stand", .chosen "right")], "tool",
+        "(← plan.extrudeCutter (plane := .turned .xz 3))"),
+      ("keep", #[("only", .names #["a.inside"])], "l", "[\"a.inside\"]"),
+      ("split", #[("by", .chosen "sketch"), ("swap", .flag true)], "tool",
+        "(← plan.extrudeCutter (swap := true))"),
+      ("extrude", #[], "lo", "0"),
+      ("extrude", #[("extent", .chosen "even"), ("d", .text "W")], "lo", "-W / 2"),
+      ("extrude", #[("extent", .chosen "both"), ("back", .text "a + 1")], "lo", "-(a + 1)"),
+      ("extrude", #[("extent", .chosen "through"), ("result", .chosen "cut")], "reach",
+        "(← base).extent"),
+      ("revolve", #[], "degrees", ""),
+      ("revolve", #[("turn", .chosen "angle")], "degrees", "90"),
+      ("hole", #[], "h", ".through 2"),
+      ("hole", #[("goes", .chosen "blind"), ("head", .chosen "bore")], "h",
+        ".blind 2 5 (head := .counterbore 4 1)"),
+      ("hole", #[("head", .chosen "sink"), ("d", .text "W / 2")], "h",
+        ".through (W / 2) (head := .countersink 4 90)"),
+      ("hole", #[("at", .chosen "typed"), ("places", .text "5 5, 15 -5")], "places",
+        "[(5, 5), (15, -5)]"),
+      ("hole", #[("at", .chosen "typed")], "face", ".face \"base.top\""),
+      ("pattern", #[("without", .text " 3 ,2-2,")], "without", "[\"3\", \"2-2\"]"),
+      ("pattern", #[("layout", .chosen "round"), ("axis", .text "X")], "axis", ".x"),
+      ("pattern", #[("layout", .chosen "round"), ("axis", .text "(X)")], "axis", "X"),
+      ("pattern", #[("without", .text "(skips)")], "without", "skips"),
+      ("pattern", #[("dir", .text "Z")], "dir", "vec 0 0 1"),
+      ("pattern", #[("dir", .text "← (← base).faceFrame (.face \"base.top\")")], "dir",
+        "(← (← base).faceFrame (.face \"base.top\")).k"),
+      ("pattern", #[("dir", .text "← (← base).edgeAxis (.edge \"base.top\" \"base.left\")")], "dir",
+        "(← (← base).edgeAxis (.edge \"base.top\" \"base.left\")).dir"),
+      ("pattern", #[("layout", .chosen "round"), ("by", .chosen "typed"),
+        ("axisAt", .triple "1" "W" "0")], "axis", "⟨(vec 1 W 0), (vec 0 0 1)⟩"),
+      ("pattern", #[("what", .chosen "bodies"), ("only", .names #["a.\"b"])], "only",
+        "[\"a.\\\"b\"]"),
+      ("mirror", #[], "plane", ".yz"),
+      ("mirror",
+        #[("plane", .text "XY"), ("where", .chosen "off"), ("offset", .text "-3")], "plane",
+        ".offset .xy (-3)"),
+      ("mirror", #[("plane", .text "← (← base).faceFrame (.face \"base.top\")"),
+        ("where", .chosen "off")], "plane",
+        ".offset (← (← base).faceFrame (.face \"base.top\")) 10"),
+      ("mirror", #[("keeps", .chosen "image")], "keep", "false"),
+      ("thread", #[("way", .chosen "into")], "plane", ".over .xy"),
+      ("pipe", #[], "bend", "8"),
+      ("loft", #[], "l", "[foot, mouth]"),
+      ("loft", #[("matching", .chosen "starting")], "matching", ".starting [0, 0]"),
+      ("loft", #[("above", .chosen "lean")], "above", ".leaning 15")] do
     let got ← written id vs param
     check s!"features: {id} writes {param}" (got == want) s!"{got}"
   let edges := ("edges", "[.edge \"a.b\" \"a.c\"]")
@@ -335,11 +441,46 @@ def run (check : Check) : IO Unit := do
   check "features: even sizes with a first face are two sizes" (has two "two") two
   let own := reads "chamfer" #[edges, ("b", "slant")]
   check "features: a value of its own has no form" (has own "has no form: size") own
-  for (field, v) in [("count", Value.text "2.5"), ("count", .text "0"),
+  let refused (id : String) (vs : Array (String × Value)) (field : String) : IO Unit := do
+    let some op := Ops.find? id | throw (IO.userError id)
+    check s!"features: {id}: a value of {field} is refused"
+      ((op.refusals (vs.foldl (fun out (k, v) => set out k v) (filled op))).any (·.1 == field)) ""
+  refused "extrude" #[("extent", .chosen "through"), ("result", .chosen "new")] "extent"
+  refused "extrude" #[("d", .text "0")] "d"
+  refused "hole" #[("at", .chosen "typed"), ("places", .text "5 5, 15")] "places"
+  refused "hole" #[("d", .text "-2")] "d"
+  for (field, v) in [("count", Value.text "2.5"), ("count", .text "0"), ("count", .text "201"),
       ("tool", .names #["base"])] do
-    let some op := Ops.find? "cutAlong" | throw (IO.userError "cutAlong")
-    check s!"features: {field} {repr v} is refused"
-      ((op.refusals (set (filled op) field v)).any (·.1 == field)) ""
+    refused "pattern" #[(field, v)] field
+  let grid (n : String) :=
+    #[("layout", Value.chosen "grid"), ("count2", .text "20"), ("count", .text n)]
+  refused "pattern" (grid "11") "count"
+  refused "mirror" #[("what", .chosen "bodies")] "keeps"
+  refused "pattern" #[("layout", .chosen "round"),
+    ("axis", .text "← (← base).faceFrame (.face \"base.top\")")] "axis"
+  if let some op := Ops.find? "pattern" then
+    check "features: two hundred copies are taken, and a hidden second count is not counted"
+      ((op.refusals ((grid "10").foldl (fun out (k, v) => set out k v) (filled op))).isEmpty &&
+        (op.refusals (set (set (filled op) "count" (.text "200")) "count2" (.text "9"))).isEmpty) ""
+  -- which function is called
+  for (id, vs, decl) in [("mirror", #[], "Solid.mirrored"),
+      ("mirror", #[("keeps", Value.chosen "apart")], "Solid.mirroredApart"),
+      ("mirror", #[("what", .chosen "bodies"), ("keeps", .chosen "image")], "Bodies.mirrored"),
+      ("pattern", #[], "Solid.cutAlong"),
+      ("pattern", #[("what", .chosen "join"), ("layout", .chosen "angle")], "Solid.joinAround"),
+      ("pattern", #[("what", .chosen "bodies"), ("layout", .chosen "grid")],
+        "Bodies.copiedAlong"),
+      ("pipe", #[("from", .chosen "typed")], "Approx.pipe"),
+      ("loft", #[("from", .chosen "typed")], "Loft.body")] do
+    let some op := Ops.find? id | throw (IO.userError id)
+    let m ← make id (vs.foldl (fun out (k, v) => set out k v) (filled op))
+    check s!"features: {id} calls {decl}" (m.decl == "LeanKernel." ++ decl) m.decl
+  check "features: the form of a loft has each kind that has a command"
+    (UI.Cad.LoftKind.all.all fun k =>
+    match k.id.splitOn "." with
+    | [field, c] => (Ops.find? "loft").any (·.fields.any fun f => f.id == field &&
+        match f.kind with | .choice os => os.any (·.id == c) | _ => false)
+    | _ => false) ""
   let some round := Ops.find? "round" | throw (IO.userError "round")
   check "features: a round without an edge is refused"
     ((round.refusals (set (filled round) "edges" (.text "[]"))).any (·.1 == "edges")) ""

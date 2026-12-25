@@ -4,15 +4,17 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Lean.Data.Json
 import Ideil.Core.CadFeature
+import Ideil.Core.CadPicks
 import Ideil.Core.CadWrite
 
 /-!
 # The features of a part as JSON
 
 The types that the interface and the CAD worker share about the features of a part
-(`Ideil.Core.Cad.Features`, `Ideil.Core.Cad.Built`, `Ideil.Core.Cad.FeatureEdit`) belong to the
-core, which imports nothing of the `Lean` library. Their `ToJson` and `FromJson` are here, for
-`Ideil.Engine.Protocol` and for the entries of the package `cadview`.
+(`Ideil.Core.Cad.Features`, `Ideil.Core.Cad.Built`, `Ideil.Core.Cad.PartPicks`,
+`Ideil.Core.Cad.FeatureEdit`) belong to the core, which imports nothing of the `Lean` library. Their
+`ToJson` and `FromJson` are here, for `Ideil.Engine.Protocol` and for the entries of the package
+`cadview`.
 
 `cadview` has these types as well, and derives their JSON, so the instances here are what Lean
 derives. A structure is the object of its fields, each under its name without a `?` at its end, and
@@ -178,6 +180,14 @@ instance : ToJson ShapeMark := ⟨fun
   | .approximate => "approximate"⟩
 instance : FromJson ShapeMark := ⟨wordOf? [.exact, .rounded, .approximate]⟩
 
+instance : ToJson Effect := ⟨fun
+  | .untold => "untold"
+  | .nothing => "nothing"
+  | .sameAs of => withData "sameAs" [("of", toJson of)]⟩
+instance : FromJson Effect := ⟨fun j => do
+  if let .str _ := j then return ← wordOf? [.untold, .nothing] j
+  return .sameAs (← (← j.getObjVal? "sameAs").getObjValAs? _ "of")⟩
+
 instance : ToJson Drawn := ⟨fun
   | .fixed => "fixed"
   | .free => "free"
@@ -186,8 +196,8 @@ instance : FromJson Drawn := ⟨wordOf? [.fixed, .free, .conflict]⟩
 
 instance : ToJson Built := ⟨fun
   | .notChecked => "notChecked"
-  | .built mark bodies =>
-    withData "built" [("mark", toJson mark), ("bodies", toJson bodies)]
+  | .built mark bodies effect =>
+    withData "built" [("mark", toJson mark), ("bodies", toJson bodies), ("effect", toJson effect)]
   | .refused why operation origin? =>
     withData "refused" [("why", toJson why), ("operation", toJson operation),
       ("origin?", toJson origin?)]
@@ -201,6 +211,7 @@ instance : FromJson Built := ⟨fun j => do
   if let .str _ := j then return ← wordOf? [.notChecked, .broken, .outOfDate] j
   if let some d := (j.getObjVal? "built").toOption then
     return .built (← d.getObjValAs? _ "mark") (← d.getObjValAs? _ "bodies")
+      (← d.getObjValAs? _ "effect")
   if let some d := (j.getObjVal? "refused").toOption then
     return .refused (← d.getObjValAs? _ "why") (← d.getObjValAs? _ "operation")
       (← d.getObjValAs? _ "origin?")
@@ -222,11 +233,11 @@ instance : FromJson MakeArg := ⟨fun j => do
   return { param, text, named, dflt }⟩
 
 instance : ToJson Make := ⟨fun ⟨op, stem, decl, sign, input, other, method, args, on, several,
-    bodies⟩ =>
+    bodies, also⟩ =>
   Json.mkObj <| [("op", toJson op), ("stem", toJson stem), ("decl", toJson decl),
     ("sign", toJson sign), ("input", toJson input), ("other", toJson other),
     ("method", toJson method), ("args", toJson args), ("on", toJson on),
-    ("several", toJson several), ("bodies", toJson bodies)]⟩
+    ("several", toJson several), ("bodies", toJson bodies), ("also", toJson also)]⟩
 instance : FromJson Make := ⟨fun j => do
   let op ← j.getObjValAs? _ "op"
   let stem ← j.getObjValAs? _ "stem"
@@ -239,7 +250,8 @@ instance : FromJson Make := ⟨fun j => do
   let on ← j.getObjValAs? _ "on"
   let several ← j.getObjValAs? _ "several"
   let bodies ← j.getObjValAs? _ "bodies"
-  return { op, stem, decl, sign, input, other, method, args, on, several, bodies }⟩
+  let also ← j.getObjValAs? _ "also"
+  return { op, stem, decl, sign, input, other, method, args, on, several, bodies, also }⟩
 
 instance : ToJson Follow := ⟨fun
   | .one => "one"
@@ -258,7 +270,9 @@ instance : ToJson FeatureEdit := ⟨fun
   | .delete feature reconnect =>
     withData "delete" [("feature", toJson feature), ("reconnect", toJson reconnect)]
   | .suppress feature off =>
-    withData "suppress" [("feature", toJson feature), ("off", toJson off)]⟩
+    withData "suppress" [("feature", toJson feature), ("off", toJson off)]
+  | .move feature by_ below =>
+    withData "move" [("feature", toJson feature), ("by_", toJson by_), ("below", toJson below)]⟩
 instance : FromJson FeatureEdit := ⟨fun j => do
   if let some d := (j.getObjVal? "insert").toOption then
     return .insert (← d.getObjValAs? _ "make") (← d.getObjValAs? _ "name")
@@ -271,6 +285,55 @@ instance : FromJson FeatureEdit := ⟨fun j => do
     return .delete (← d.getObjValAs? _ "feature") (← d.getObjValAs? _ "reconnect")
   if let some d := (j.getObjVal? "suppress").toOption then
     return .suppress (← d.getObjValAs? _ "feature") (← d.getObjValAs? _ "off")
+  if let some d := (j.getObjVal? "move").toOption then
+    return .move (← d.getObjValAs? _ "feature") (← d.getObjValAs? _ "by_")
+      (← d.getObjValAs? _ "below")
   throw "no change of a feature"⟩
+
+instance : ToJson PickText := ⟨fun ⟨text, why⟩ =>
+  Json.mkObj <| [("text", toJson text), ("why", toJson why)]⟩
+instance : FromJson PickText := ⟨fun j => do
+  let text ← j.getObjValAs? _ "text"
+  let why ← j.getObjValAs? _ "why"
+  return { text, why }⟩
+
+instance : ToJson GroupPick := ⟨fun ⟨text, edges⟩ =>
+  Json.mkObj <| [("text", toJson text), ("edges", toJson edges)]⟩
+instance : FromJson GroupPick := ⟨fun j => do
+  let text ← j.getObjValAs? _ "text"
+  let edges ← j.getObjValAs? _ "edges"
+  return { text, edges }⟩
+
+instance : ToJson Heading := ⟨fun ⟨numbers, level⟩ =>
+  Json.mkObj <| [("numbers", toJson numbers), ("level", toJson level)]⟩
+instance : FromJson Heading := ⟨fun j => do
+  let numbers ← j.getObjValAs? _ "numbers"
+  let level ← j.getObjValAs? _ "level"
+  return { numbers, level }⟩
+
+instance : ToJson EdgeWay := ⟨fun ⟨pick, group, chain, heading⟩ =>
+  Json.mkObj <| [("pick", toJson pick), ("group", toJson group), ("chain", toJson chain),
+    ("heading", toJson heading)]⟩
+instance : FromJson EdgeWay := ⟨fun j => do
+  let pick ← j.getObjValAs? _ "pick"
+  let group ← j.getObjValAs? _ "group"
+  let chain ← j.getObjValAs? _ "chain"
+  let heading ← j.getObjValAs? _ "heading"
+  return { pick, group, chain, heading }⟩
+
+instance : ToJson FaceWay := ⟨fun ⟨pick, around, heading⟩ =>
+  Json.mkObj <| [("pick", toJson pick), ("around", toJson around), ("heading", toJson heading)]⟩
+instance : FromJson FaceWay := ⟨fun j => do
+  let pick ← j.getObjValAs? _ "pick"
+  let around ← j.getObjValAs? _ "around"
+  let heading ← j.getObjValAs? _ "heading"
+  return { pick, around, heading }⟩
+
+instance : ToJson PartPicks := ⟨fun ⟨edges, faces⟩ =>
+  Json.mkObj <| [("edges", toJson edges), ("faces", toJson faces)]⟩
+instance : FromJson PartPicks := ⟨fun j => do
+  let edges ← j.getObjValAs? _ "edges"
+  let faces ← j.getObjValAs? _ "faces"
+  return { edges, faces }⟩
 
 end Ideil.Engine.Protocol

@@ -67,7 +67,7 @@ private def textOps (s : State) (f : Form) (i k : Nat) (t : TextField) (r : PxRe
   let m := s.uiMetrics
   let th := s.theme
   let mut out := inputOps s r focus bad
-  if let some (.vector parts _) := f.kindAt? i then
+  if let some (.vector parts ..) := f.kindAt? i then
     out := out.push (.text (r.x + inset) (PxThemeEd.mid s r 11) (parts.getD k "") 11 th.dim.fg)
   let (x, w) := textRoom s f i k r
   out := out.push (.clip x r.y (w + 1) r.h)
@@ -99,6 +99,11 @@ private def bodyOps (s : State) (f : Form) (sh : Sheet) : Array ChromeOp := Id.r
     match t with
     | .text i k =>
       let focus := f.focused && f.focus == .at i k
+      if f.live == some i && k == 0 && f.takesHeading i then
+        -- the vector that takes a click has the frame of a live pick field
+        let last := (((List.range 3).filterMap fun n => sh.body.get? (.text i n)).getLast?).getD r
+        out := out.push (.stroke (r.x - 2) (r.y - 2) (last.x + last.w + 4 - r.x) (r.h + 4)
+          Cad.Mark.selected.color 1 6)
       if let some x := f.textAt? (.at i k) then
         out := out ++ textOps s f i k x r focus (troubles.any fun t => t.field == i && t.part == k)
     | .less i | .more i =>
@@ -134,13 +139,19 @@ private def bodyOps (s : State) (f : Form) (sh : Sheet) : Array ChromeOp := Id.r
         let say := if !live then "Click here to pick" else
           match f.pickField? i with
           | some (.feature, _) | some (.body, _) | some (.sketch, _) => "Click it in the view"
+          | some (.edges, _) => "Click edges, or a face for all of its edges"
           | _ => "Click in the picture"
         out := out.push (.text (r.x + inset) (PxThemeEd.mid s r 12)
           (m.ellipsize 12 400 say (r.w - min r.w (2 * inset))) 12 th.dim.fg)
-      for h : k in [0:ps.size] do
-        let row : PxRect := ⟨r.x, r.y + 3 + k * chipH, r.w, chipH⟩
-        out := out.push (.text (row.x + inset) (PxThemeEd.mid s row 12)
-          (m.ellipsize 12 400 ps[k].label (r.w - min r.w (inset + 28))) 12 th.editor.fg)
+      for c in sh.chips do
+        if c.field != i then continue
+        if f.over? == some (i, c.place) then
+          out := out.push (.rect (c.box.x + 2) c.box.y (c.box.w - min c.box.w 4) c.box.h
+            th.selection.bg 3)
+        for h : n in [0:c.lines.size] do
+          out := out.push (.text (c.box.x + inset)
+            (PxThemeEd.mid s ⟨c.box.x, c.box.y + n * chipLine, c.box.w, chipH⟩ 12) c.lines[n] 12
+            th.editor.fg)
     | .drop .. =>
       out := out.push (.icon (Codicon.cp "close") (r.x + 3) (r.y + (r.h - min r.h 14) / 2) 14
         th.dim.fg)
@@ -164,6 +175,9 @@ private def footOps (s : State) (f : Form) (sh : Sheet) : Array ChromeOp := Id.r
   out := out ++ sh.footLines.map (lineOp s)
   let ok := f.status.ok
   for (t, r) in sh.foot do
+    if t matches .fix then
+      out := out ++ PxThemeEd.button s r ((f.fixNow?.map (·.label)).getD "") true 12
+      continue
     let (words, spot, main) := match t with
       | .ok => ("OK", Form.Spot.ok, true)
       | .apply => ("Apply", .apply, false)

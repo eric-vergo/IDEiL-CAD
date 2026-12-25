@@ -524,6 +524,7 @@ stroke @<target> <dx> <dy> <ms> [left|right|middle] [+shift …]
                              in one frame, with the times of a stroke of ms milliseconds that ends now:
                              a motion to the target's centre, a press, eight drags to the offset (one
                              event, the places before it in its trail) and the release
+mouse <kind> @cad:<x>,<y>,<z> press where the picture of the CAD view shows this point of the solid
 mouse <kind> @text:<s>[#n]   press where the frame's cells show <s> (`_` = space; #n the n-th
                              occurrence in reading order)
 mouse <kind> @chrome:<s>     press on the first pixel chrome label containing <s>

@@ -35,6 +35,7 @@ def words (r : Cad.Tried) : Array (Option Cad.Mark × String) :=
   #[(none, "Preview, not written")] ++
     (if has .added then #[(some .added, "added")] else #[]) ++
     (if has .cut then #[(some .cut, "cut away")] else #[]) ++
+    (if has .inside then #[(some .inside, "inside"), (none, "the rest is outside")] else #[]) ++
     (if r.scene.scene.bodies.size > 1 then
       #[(none, s!"{r.scene.scene.bodies.size} bodies")] else #[])
 

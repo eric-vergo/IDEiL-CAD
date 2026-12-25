@@ -34,6 +34,14 @@ tag := "api-Ideil.UI.RunCadPreview-defs"
 
 {apiDecl Ideil.UI.RunCadPreview.nothingText}
 
+{apiDecl Ideil.UI.RunCadPreview.unchangedText}
+
+{apiDecl Ideil.UI.RunCadPreview.signed?}
+
+{apiDecl Ideil.UI.RunCadPreview.judge?}
+
+{apiDecl Ideil.UI.RunCadPreview.idleText?}
+
 {apiDecl Ideil.UI.RunCadPreview.noPassText}
 
 {apiDecl Ideil.UI.RunCadPreview.beforeText}

@@ -58,8 +58,34 @@ title bar. `Ribbon.Group.commands` is its table: an entry is a `Command`, with t
 of `RingSets.face`, so that the rings, the menus, the palette and the ribbon name a command alike. A
 command that is not in the program is not in the table. An entry that needs something
 (`Ribbon.needs?`) is dimmed, and a press on it says what it needs. Entries for which there is no
-room are in the menu of the last button. Undo, redo and save act on the text while the picture has
-the focus, and the views act on the picture while the text has it (`RunCadLayout.routed`).
+room are in the menu of the last button. The tools of a sketch are not in the ribbon: they are in the
+row over the picture (`SketchBar`), with the constraints that fit the selection.
+
+**The picture and its text are one document.** Undo, redo, save, revert and close act on the text while
+the picture has the focus, and the views act on the picture while the text has it
+(`RunCadLayout.routed`). The commands that these give to the shell are about the text too, and the
+shell finds the group that has it (`State.fileView`): it saves the text, asks its questions about it,
+and gives the focus back to the picture. A key of a command goes the same way from a row's header and
+from a form.
+
+**The corners of the picture** (`Ideil/UI/PxCorner.lean`) are there in this layout only. At the lower
+left are the axes of the scene as the camera sees them. At the lower right are buttons for the views
+from a corner, from the front and from the top, for a step of a turn to each side, and for the zoom.
+While a sketch is shown only the zoom is there.
+
+**The grid of the ground** (`CadGpu.groundOf`) lies on the plane of the lowest point of the part. Its
+step is the least of 1, 2 and 5 times a power of ten that is an eighth of the part or more, and it is
+three steps wider than the part. It is a mesh of its own, drawn into the same target: before the part
+when the camera looks down, after it when the camera looks up, so that the nearer one covers the other.
+The first of the two draws clears the target, and the second one keeps its colours. There is no grid
+where the plane is seen from its edge, in a sketch, or without the 3D pass.
+
+**The light** stands still in the scene (`CadGpu.lightDir`), above, in front and a little to the right.
+Each of the six sides of a block has a brightness of its own, which does not change when the camera
+turns. The picture of the CPU has the light at the viewer.
+
+**The mark beside a state word** (`PxRows.stateMark?`) comes from the word alone and says no more than
+the word: a square for a solid, a circle for a theorem.
 
 **File: New Part…** asks for a name and makes a Lean file with the import and the names that a part
 needs, open in the CAD layout. Its picture says how to begin.
@@ -72,6 +98,9 @@ only when that comparison left nothing open. Otherwise it says "not checked", wi
 file that contradicts its solid is not written, and neither is one for a text that has changed
 since. An existing file is replaced only after a question, and only if it is still the one that the
 question was about.
+
+**File: Export for Printing…** writes STL or 3MF files (see [the files for 3D
+printing](cad-print.md)).
 
 ## Versions
 
@@ -423,7 +452,9 @@ A part is a file in which each feature is a definition. A command or a form chan
 feature deleted, a feature switched off or on (`Ideil.Core.Cad.FeatureEdit`). What an operation is, is
 an entry in the table `Ideil.Core.Cad.Ops.table`, and no operation has code of its own. The entry has
 the fields of the form, how they become the arguments of the call (`Op.make`), and by the same data
-the way back from a call in the text to the values of the form (`Op.read`). An argument that the form
+the way back from a call in the text to the values of the form (`Op.read`). A form takes `X` or `XY`
+for an axis or a plane of the coordinates; a definition of the document with such a name is read as
+`(X)`, in brackets, and written back as it stands. An argument that the form
 does not show, such as the second size of an even chamfer, goes back to its default.
 
 * The CAD worker computes the edits (`Req.cadEdit`, `CadView.Cad.Write.write`), since syntax and
@@ -447,9 +478,11 @@ does not show, such as the second size of an even chamfer, goes back to its defa
 * A split may come to stand on the bodies of another split, or on one solid in their place. The split
   of one solid is then compared as the split of several that leancad defines it by. Its bodies get
   other names, so the change is refused when a step names one of them, and the step is named.
-* A name is changed wherever Lean resolved it, and in the names of faces and bodies that start with
-  it. If the name stands at a place that Lean did not resolve, the change is refused. A comment or a
-  docstring stays, and the message names its line. Other files are not looked at.
+* A name is changed wherever Lean resolved it, and in the names of faces and bodies: at their start,
+  behind the split that a tool belongs to (`right.knife.wall`), and in the name of a face that a
+  feature makes between others (`round.base:right&base:top`), whose names are put in order again. If
+  the name stands at a place that Lean did not resolve, the change is refused. A comment, a docstring
+  or a text of another kind stays, and the message names its line. Other files are not looked at.
 * The editor checks the answer (`Ideil.Core.Cad.editsRefusal?`: the old text of each edit, their
   order, no two insertions at one place, their number and size) and writes it as one
   undo step, only into the text for which the change was asked. If the text changed in between,

@@ -337,7 +337,9 @@ scene request in flight), `current`; `close`; `overlap:PATH:RELEASE` and `cleanu
 `wait-file:PATH:MS` (waits at most `MS` for `PATH` to exist). -/
 def cadSession (args : List String) : IO UInt32 := do
   let rec opts (cfg : Config) : List String → Config × List String
-    | "--late-ms" :: n :: rest => opts { cfg with lateMs := n.toNat?.getD cfg.lateMs } rest
+    | "--late-ms" :: n :: rest =>
+      let ms := n.toNat?.getD cfg.lateMs
+      opts { cfg with lateMs := ms, sceneMs := ms } rest
     | "--reasks" :: n :: rest => opts { cfg with reasks := n.toNat?.getD cfg.reasks } rest
     | "--write-ms" :: n :: rest => opts { cfg with writeMs := n.toNat?.getD cfg.writeMs } rest
     | rest => (cfg, rest)

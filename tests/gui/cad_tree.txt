@@ -38,6 +38,7 @@ expect cadlit ~ faces=0
 # an edit in the row of the plate
 mouse click @row:base
 expect cadrows ~ *base (open): block
+key Enter
 key End
 key BS
 key BS
@@ -59,14 +60,23 @@ expect dirty = false
 expect 240000 cadrows ~ two ✓✓: theorem
 wait 500
 shot cad_tree_saved.png
-mouse press @ribbon.cadLeanText
-mouse release @ribbon.cadLeanText
+# from header to header by keys: the volume of an open row stands whole under its header
+mouse click @row:two
+key Down
+key Right
+expect cadrows ~ *#cad bore (open)
+wait 500
+shot cad_tree_long_words.png
+key Left
+key Up
+key Left
+expect cadrows !~ two (open)
+menu View CAD: Lean Text
 expect cadlayout ~ leantext=true
 expect cadrows = 
 wait 800
 shot cad_tree_lean_text.png
-mouse press @ribbon.cadLeanText
-mouse release @ribbon.cadLeanText
+menu View CAD: Lean Text
 expect cadrows ~ base
 # a narrow window
 resize 900 700 pt

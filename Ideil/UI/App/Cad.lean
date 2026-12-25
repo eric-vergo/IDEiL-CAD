@@ -5,6 +5,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (O
 import CadView.Scene.Color
 import CadView.Scene.Merge
 import Ideil.UI.App.Files
+import Ideil.UI.CadPrint
 import Ideil.UI.EngineBridge.Config
 import Ideil.Project.CadFeatures
 
@@ -23,7 +24,8 @@ tick, `sync` keeps them in step:
 * When the session has the view's version and no request is under way, the view's next request
   (`Cad.Pane.next?`) runs in a task of its own, never on the thread of the GUI; its answer comes
   back as a message (`AppMsg.cadListed`, `cadSceneRead`, `cadPictured`, `cadLinked`, `cadLofted`,
-  `cadFeatured`, `cadStated`, `cadEdits`, `cadSketched`, `cadDragged`, `cadStepped`, `cadFailed`).
+  `cadFeatured`, `cadStated`, `cadPicked`, `cadEdits`, `cadSketched`, `cadDragged`, `cadStepped`,
+  `cadFailed`).
 * A view that waits for nothing asks for everything again when its project changed,
   although its document is the same (`outdated`): a module was built again, or what Lake missed can
   be there.
@@ -178,9 +180,25 @@ def builtOf : Ideil.Core.Cad.Built → Ideil.Core.Cad.Built
   | .refused why op origin? =>
     .refused (Ideil.Term.Screen.safeText why) (Ideil.Term.Screen.safeText op) origin?
   | .notEvaluated why => .notEvaluated (Ideil.Term.Screen.safeText why)
-  | .built mark bodies => .built mark (bodies.map Ideil.Term.Screen.safeText)
+  | .built mark bodies effect => .built mark (bodies.map Ideil.Term.Screen.safeText) effect
   | .sketched st n why => .sketched st n (Ideil.Term.Screen.safeText why)
   | b => b
+
+/-- The checked picks `x` with their sentences visible-safe. A term goes into the document as it is,
+so one with a character that is not shown is no pick. -/
+def picksOf (x : Ideil.Core.Cad.PartPicks) : Ideil.Core.Cad.PartPicks :=
+  let safe := Ideil.Term.Screen.safeText
+  let one (p : Ideil.Core.Cad.PickText) : Ideil.Core.Cad.PickText :=
+    if safe p.text != p.text then { why := "its names hold a character that is not shown" }
+    else { p with why := safe p.why }
+  let group (g : Ideil.Core.Cad.GroupPick) : Ideil.Core.Cad.GroupPick :=
+    if safe g.text != g.text then {} else g
+  let way (h : Ideil.Core.Cad.Heading) : Ideil.Core.Cad.Heading :=
+    { numbers := h.numbers.map safe, level := safe h.level }
+  { edges := x.edges.map fun e =>
+      { e with pick := one e.pick, group := group e.group, heading := way e.heading }
+    faces := x.faces.map fun f =>
+      { f with pick := one f.pick, around := f.around.map group, heading := way f.heading } }
 
 /-- The checked sketch `d` as the view keeps it, its texts visible-safe. -/
 def sketchOf (d : Ideil.Engine.Protocol.CadSketchData) : Cad.SketchData :=
@@ -264,10 +282,52 @@ def writeStep (s : Ideil.Project.CadWorker.Session) (v : Nat) (d : Lean.Name)
       finally s.release ans
   catch e => return .refused (toString e)
 
+/-- Has the session of `live` make the files for a 3D printer of `job` from the text of the version
+`v`, checks them (`Session.prints`) and keeps them in `live` for `savePrint`. Nothing is written. An
+edit of the document stops it. -/
+def makePrint (live : CadLive) (serial v : Nat) (job : Cad.PrintJob) : IO Cad.PrintEnd := do
+  try
+    unless ← Ideil.Rt.IO.isDir job.folder do
+      return .refused s!"There is no folder {job.folder}."
+    match ← live.session.prints job.decl job.name job.threeMf job.deviation job.only job.joined
+        live.stopped.get with
+    | .error e => return .refused (Ideil.Term.Screen.safeText e)
+    | .ok (v', files) =>
+      if v' != v then return .refused staleText
+      let paths := CadPrint.pathsOf job (files.map (·.1.body))
+      let mut out := #[]
+      for ((f, bytes), path) in files.zip paths do
+        let found ← Ideil.Rt.IO.observe path
+        if found matches .other _ then
+          return .refused s!"{path} is not a file that IDEiL can write."
+        out := out.push { path, bytes := bytes.size, triangles := f.triangles, found
+                          words := f.words.map Ideil.Term.Screen.safeText : Cad.PrintFile }
+      live.prints.set (some (serial, paths.zip (files.map (·.2))))
+      return .made out
+  catch e => return .refused (toString e)
+
+/-- Writes the files that `makePrint` made as the change `serial` of the view, each with the checked
+write of a user file (`writeChecked`). It stops at the first one that cannot be written. -/
+def savePrint (live : CadLive) (serial : Nat) (found : Array Ideil.Core.Recorded) :
+    IO Cad.PrintEnd := do
+  let some (n, files) ← live.prints.swap none | return .refused CadPrint.goneText
+  if n != serial || files.size != found.size then return .refused CadPrint.goneText
+  let mut saved := #[]
+  for ((path, bytes), r) in files.zip found do
+    let name := path.fileName.getD path.toString
+    match ← (Ideil.Rt.IO.writeChecked path bytes r).toBaseIO with
+    | .ok (.written _) => saved := saved.push path
+    | .ok (.conflict _) =>
+      return .refused s!"{name} changed on the disk after the question. It was left as it is." saved
+    | .ok (.refused why) => return .refused s!"{path} {why}" saved
+    | .error e => return .refused s!"{name}: {e}" saved
+  return .saved saved
+
 /-- The request `a` (number `n`) of the view of `src` to its live session, as the message of its
-answer. It runs in a task of its own. A failure says the session's or the worker's words; in a
+answer. It runs in a task of its own. `serial` is the number of the change of the view that asks for
+files for a printer (`Cad.Pane.printing`). A failure says the session's or the worker's words; in a
 folder that trust refuses it says why and marks the view restricted. -/
-def answer (live : CadLive) (a : Cad.Ask) (n : Nat) : IO Event := do
+def answer (live : CadLive) (a : Cad.Ask) (n : Nat) (serial : Nat := 0) : IO Event := do
   let s := live.session
   let src := live.src
   let sid := s.id
@@ -277,10 +337,16 @@ def answer (live : CadLive) (a : Cad.Ask) (n : Nat) : IO Event := do
   if let some why ← s.refusal then
     if let .step _ _ path _ := a then
       return .app (.cadStepped src sid n path (.refused why))
+    if a matches .print .. | .printSave .. then
+      return .app (.cadPrinted src sid n serial (.refused why))
     return .app (.cadFailed src sid n a why true)
   match a with
   | .step v d path found only =>
     return .app (.cadStepped src sid n path (← writeStep s v d path found only))
+  | .print v job =>
+    return .app (.cadPrinted src sid n serial (← makePrint live serial v job))
+  | .printSave _ _ found =>
+    return .app (.cadPrinted src sid n serial (← savePrint live serial found))
   | .list v =>
     match ← s.solids with
     | .ok (v', ss) =>
@@ -323,6 +389,11 @@ def answer (live : CadLive) (a : Cad.Ask) (n : Nat) : IO Event := do
     | .error e => fail e
     | .ok (v', b) => if v' != v then fail staleText else
       return .app (.cadStated src sid n v d (builtOf b))
+  | .picks v d =>
+    match ← s.picks d with
+    | .error e => fail e
+    | .ok (v', x) => if v' != v then fail staleText else
+      return .app (.cadPicked src sid n v d (picksOf x))
   | .edit v serial e =>
     match ← s.edits e with
     | .error e =>
@@ -424,7 +495,10 @@ def sync (sh : Shell) : IO Shell := do
         let keys ← IO.mkRef #[]
         let look ← IO.mkRef { wanted := sh.st.inputsWanted }
         let last ← IO.mkRef none
-        let l : CadLive := { src, session, handed, updating, keys, look, last }
+        let prints ← IO.mkRef none
+        let stopped ← IO.mkRef false
+        let l : CadLive :=
+          { src, session, handed, updating, keys, look, last, prints, stopped }
         lives := lives.push l
         -- Even an idle replacement must ask for the list behind the new gate. The old
         -- geometry disappears before the task runs, including in a hidden tab.
@@ -449,6 +523,13 @@ def sync (sh : Shell) : IO Shell := do
     let loading ← if p.asking.isNone then pure none else loadingNow l.session
     if loading != p.loading then
       sh := { sh with st := sh.st.modifyCad src ({ · with loading }), needFrame := true }
+    -- files for a printer that nobody waits for any more
+    if p.printing.isNone then
+      if p.asking.isSome && l.printAsk == p.asking then
+        l.stopped.set true
+        l.session.interrupt
+      else if (← l.prints.get).isSome && !(sh.st.dialog?.any fun d =>
+          d.buttons.any fun (_, a) => a matches .printSave ..) then l.prints.set none
     if p.asking.isSome then continue
     if (← l.handed.get) != p.version then continue
     if ← l.updating.get then continue
@@ -460,10 +541,13 @@ def sync (sh : Shell) : IO Shell := do
     if a matches .picture .. then
       if sh.st.nowMs < p.pictureAfter then continue
     let n := l.asks + 1
-    lives := lives.map fun x => if x.src == src then { x with asks := n } else x
+    let prints := a matches .print ..
+    if prints then l.stopped.set false
+    lives := lives.map fun x => if x.src == src then
+      { x with asks := n, printAsk := if prints then some n else none } else x
     let st := sh.st.modifyCad src fun q => { q with asking := some n, askedAt := sh.st.nowMs }
     sh := { sh with st, needFrame := true }
-    let t ← IO.asTask (prio := .dedicated) (answer l a n)
+    let t ← IO.asTask (prio := .dedicated) (answer l a n ((p.printing.map (·.1)).getD 0))
     sh := { sh with jobs := sh.jobs.push t }
   return { sh with cadLive := lives }
 

@@ -213,6 +213,9 @@ def table : Array (String × Icon) := #[
       "M1.5 4.25L6.5 7L11.5 4.25M6.5 7V12.4M12 9.5V14.5M9.5 12H14.5" }),
   ("part-export", {
     lines := "M5 6.5H2.5V14H13.5V6.5H11M8 10.5V1.75M5.25 4.5L8 1.75L10.75 4.5" }),
+  ("part-print", {
+    fills := #[("M5 8.5H11V12.5H5Z", 60)],
+    lines := "M2 14H14M2.5 14V2H13.5V14M5 12.5V8.5H11V12.5M8 2V5M6.75 5H9.25L8 6.75Z" }),
   ("pane-infoview", {
     fills := #[("M14.25 2.75V13.25H10V2.75Z", 60)],
     lines := "M1.75 2.75H14.25V13.25H1.75ZM10 2.75V13.25" }),
@@ -220,7 +223,14 @@ def table : Array (String × Icon) := #[
     lines := "M2 3H8.5M4.5 6.35H14M4.5 9.7H11.5M2 13H7" }),
   ("pane-cad-layout", {
     fills := #[("M1.75 2.75H14.25V5.75H1.75Z", 60)],
-    lines := "M1.75 2.75H14.25V13.25H1.75ZM1.75 5.75H14.25M6.25 5.75V13.25" })]
+    lines := "M1.75 2.75H14.25V13.25H1.75ZM1.75 5.75H14.25M6.25 5.75V13.25" }),
+  -- the marks beside the state of a row: squares for solids, round ones for theorems
+  ("mark-built", { fills := #[("M4 4H12V12H4Z", 100)] }),
+  ("mark-refused", { lines := "M3 3H13V13H3ZM5.5 5.5L10.5 10.5M10.5 5.5L5.5 10.5" }),
+  ("mark-suppressed", { dashes := "M3 3H13V13H3Z" }),
+  ("mark-outdated", { lines := "M3 3H13V13H3ZM8 5.5V8.5H10.5" }),
+  ("mark-open", { lines := "M12.3 10.5A5 5 0 1 1 12.3 5.5" }),
+  ("mark-unchecked", { lines := "M3 8A5 5 0 1 1 13 8A5 5 0 1 1 3 8ZM6 8H10" })]
 
 /-- The drawn icon `name`. -/
 def icon? (name : String) : Option Icon := (table.find? (·.1 == name)).map (·.2)

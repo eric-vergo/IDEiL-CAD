@@ -2,6 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
+import Ideil.UI.CadPrint
 import Ideil.UI.RunCadExport
 import Ideil.UI.RunSearch
 import Ideil.UI.PxDialog  -- `scrollMax`: how far a tall dialog's body scrolls
@@ -41,8 +42,8 @@ def dialogRun (run : Command → State → State × Array Cmd) (s : State) (a : 
   match a with
   | .cancel =>
     -- an overwrite dialog's Cancel disarms the second Ctrl-S; a replace one goes idle
-    let s0 := s0.setOverwriteArmed false
-    let s0 := s0.clearCloseAfterSave  -- a cancelled save keeps the tab
+    -- (the file of a save is the text beside the picture when that has the focus)
+    let s0 := s0.fileDone (s0.fileView.setOverwriteArmed false).clearCloseAfterSave
     let s0 :=
       match s.search.phase with
       | .confirm => s0.setSearch fun st => { st with phase := .idle } | _ => s0
@@ -71,10 +72,12 @@ def dialogRun (run : Command → State → State × Array Cmd) (s : State) (a : 
       -- (`State.closeAfterSaved` on the shell's save answer)
       (s1.modifyDoc fun d => { d with closeAfterSave := true }, c.push .save)
     | _ => (s0, #[.save])
-  | .overwrite => (s0.setOverwriteArmed true, #[.save])
+  | .overwrite => (s0.fileDone (s0.fileView.setOverwriteArmed true), #[.save])
   | .saveAsReplace p found => (s0, #[.saveAs p (.ofFound found)])
   -- the revert keeps the tab
-  | .revert => (s0.setOverwriteArmed false |>.clearCloseAfterSave, #[.checkDisk false true])
+  | .revert =>
+    let t := (s0.fileView.setOverwriteArmed false).clearCloseAfterSave
+    (s0.fileDone t, #[.checkDisk false true])
   | .replaceAll token => s.doReplace token
   | .run c => run c s0
   -- the shell deletes, `treeMsg` answers
@@ -89,6 +92,7 @@ def dialogRun (run : Command → State → State × Array Cmd) (s : State) (a : 
     (s0.withMessage s!"Deleting {p.fileName.getD p.toString}…", #[.io (.deletePath p toTrash)])
   | .exportTheme p => (s0.withMessage "Exporting theme…", #[.io (.exportTheme s0.themeSpec p true)])
   | .exportStep src p found => s0.startStep src p (.ofFound found)
+  | .printSave src serial found => s0.savePrint src serial (found.map .ofFound)
   | .createBlueprint r f =>
     (s0.withMessage "Creating a blueprint from the project's code…", #[.io (.scaffold r (some f))])
   | .migrateComparator r =>

@@ -103,9 +103,10 @@ deriving Repr, BEq, DecidableEq, Inhabited
 
 /-- How a draw looks. A color is `0xRRGGBBAA`. -/
 structure Style where
-  /-- The color the target is cleared to before the draw. -/
+  /-- The color the target is cleared to before the draw. With alpha 0 the target keeps its colors
+  and only the depth is cleared: the draw goes over what the draw before it left. -/
   clear : UInt32
-  /-- The color of the faces, shaded by the angle of their normal to the view. -/
+  /-- The color of the faces, shaded by the angle of their normal to the light. -/
   face : UInt32
   /-- The color of the edges in front of every face. -/
   edge : UInt32
@@ -147,8 +148,8 @@ structure Draw where
   /-- The clip matrix by columns: a vertex's position `p` goes to `clip * (p, 1)`, with a depth from
   0 (near) to 1 (far) after the division by w. -/
   clip : Vector UInt32 16
-  /-- The normal matrix by columns: a vertex's normal `n` goes to `normal * n` in the view's frame
-  (x right, y up, z toward the viewer). -/
+  /-- The normal matrix by columns, a rotation: a vertex's normal `n` goes to `normal * n` in the
+  light's frame, whose z points to the light. -/
   normal : Vector UInt32 9
   /-- The style. -/
   style : Style

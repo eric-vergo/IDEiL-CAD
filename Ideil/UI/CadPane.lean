@@ -2,6 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
+import Ideil.Core.CadPicks
 import Ideil.Core.CadWrite
 import Ideil.Core.CodeWords
 import Ideil.Lang.Lex
@@ -109,6 +110,48 @@ structure Solid where
   stop? : Option (Nat × Nat) := none
   deriving Repr, BEq, Inhabited
 
+/-- The files for a 3D printer that the user asks for. -/
+structure PrintJob where
+  /-- The definition of the solid, the loft or the part. -/
+  decl : Lean.Name
+  /-- The name of the files, without an extension: the title of the whole. -/
+  name : String
+  /-- The folder that they go into. -/
+  folder : System.FilePath
+  /-- 3MF files, else STL files. -/
+  threeMf : Bool
+  /-- The wanted accuracy in millimetres, as a binary64 word. -/
+  deviation : UInt64
+  /-- The bodies, by name; empty for all of them. -/
+  only : Array String := #[]
+  /-- One file with all bodies, else one for each. -/
+  joined : Bool := true
+  deriving Repr, BEq, Inhabited
+
+/-- A file for a 3D printer that is made and not yet written. -/
+structure PrintFile where
+  /-- Where it goes. -/
+  path : System.FilePath
+  /-- Its size in bytes. -/
+  bytes : Nat
+  /-- The number of its triangles. -/
+  triangles : Nat
+  /-- What was found of its bodies, in lines for the user. -/
+  words : Array String
+  /-- What is at the path now. -/
+  found : Ideil.Core.Found := .absent
+  deriving Repr, BEq, Inhabited
+
+/-- What became of the files for a 3D printer (`Ask.print`, `Ask.printSave`). -/
+inductive PrintEnd where
+  /-- They are made, and nothing is written. -/
+  | made (files : Array PrintFile)
+  /-- They are written. -/
+  | saved (paths : Array System.FilePath)
+  /-- It stopped for the reason `why`; the files `saved` are written, and no other. -/
+  | refused (why : String) (saved : Array System.FilePath := #[])
+  deriving Repr, BEq, Inhabited
+
 /-- A request of a CAD view to the CAD worker. -/
 inductive Ask where
   /-- The solids and sketches of the document at `version`. -/
@@ -131,12 +174,19 @@ inductive Ask where
   | features (version : Nat)
   /-- What leancad gives for the feature `decl`. -/
   | state (version : Nat) (decl : Lean.Name)
+  /-- The picks that mean the edges and faces of the solid `decl`. -/
+  | picks (version : Nat) (decl : Lean.Name)
   /-- The edits that change the features of the document; `serial` counts the changes asked. -/
   | edit (version serial : Nat) (edit : Ideil.Core.Cad.FeatureEdit)
   /-- The STEP file of `decl`, written to `path` when `found` is what is there: of a part of several
   bodies, of those named in `only`, or of all of them when that is empty. -/
   | step (version : Nat) (decl : Lean.Name) (path : System.FilePath)
       (found : Ideil.Core.Recorded) (only : Array String := #[])
+  /-- The files for a 3D printer of `job`, made and not yet written. -/
+  | print (version : Nat) (job : PrintJob)
+  /-- The files for a 3D printer that were made last, as the change `serial`, are written: each when
+  what is at its path is the one of `found`. -/
+  | printSave (version serial : Nat) (found : Array Ideil.Core.Recorded)
   deriving Repr, BEq, Inhabited
 
 /-- What became of a STEP file that the view asked for (`Ask.step`). -/
@@ -148,6 +198,16 @@ inductive StepEnd where
   | taken (found : Ideil.Core.Found)
   /-- Nothing was written, for the reason `why`. -/
   | refused (why : String)
+  deriving Repr, BEq, Inhabited
+
+/-- The picks of a solid, as the CAD worker gave them. -/
+structure PartNames where
+  /-- The version of the document. -/
+  version : Nat
+  /-- The solid. -/
+  decl : Lean.Name
+  /-- What a click on each of its edges and faces can write. -/
+  picks : Ideil.Core.Cad.PartPicks
   deriving Repr, BEq, Inhabited
 
 /-- A STEP file that the view is to write. -/
@@ -169,7 +229,8 @@ structure Export where
 /-- The version a request is about. -/
 def Ask.version : Ask → Nat
   | .list v | .scene v .. | .picture v .. | .links v .. | .loft v _ | .sketch v _
-  | .drag v .. | .features v | .state v _ | .edit v .. | .step v .. => v
+  | .drag v .. | .features v | .state v _ | .picks v _ | .edit v .. | .step v .. | .print v _
+  | .printSave v .. => v
 
 /-- What becomes of the edits that the worker computes. -/
 inductive EditUse where
@@ -453,6 +514,10 @@ structure Pane where
   links : Option Links := none
   /-- Ask for the links of the scene shown. -/
   wantLinks : Bool := Ready.links
+  /-- What a click on the edges and faces of a solid can write (`shownPicks?`). -/
+  picks : Option PartNames := none
+  /-- Ask for the picks of the scene shown: a form takes edges or faces. -/
+  wantPicks : Bool := false
   /-- The kinds that the loft shown can have, of the text of its version. -/
   loft : Option LoftData := none
   /-- The features of the document, and the one up to which the part is shown. -/
@@ -461,6 +526,9 @@ structure Pane where
   wantFeatures : Bool := Ready.features
   /-- The STEP file that waits to be written (`Ask.step`). -/
   exporting : Option Export := none
+  /-- The files for a 3D printer that are to be made or written (`Ask.print`, `Ask.printSave`), with
+  the number of the change of the view that asked. -/
+  printing : Option (Nat × Ask) := none
   /-- The scenes to ask for. -/
   load : Load := {}
   /-- The layer that took a press and gets every event until the release. -/
@@ -591,6 +659,17 @@ def shownLinks? (p : Pane) : Option Links := do
   let sc ← p.shownScene?
   p.links.filter fun l => !l.sceneHash.isEmpty && l.sceneHash == sc.scene.sceneHash
 
+/-- The picks of the edges and faces of the scene shown, `none` while the view is out of date or
+they have not come. A list of another length than the scene's belongs to another drawing of it. -/
+def shownPicks? (p : Pane) : Option Ideil.Core.Cad.PartPicks := do
+  if p.outOfDate then none
+  let sc ← p.shownScene?
+  let x ← p.picks
+  if x.version != sc.version || x.decl != sc.decl then none
+  if x.picks.edges.size != sc.scene.edgeParts.size || x.picks.faces.size != sc.scene.faces.size then
+    none
+  return x.picks
+
 /-- The text above the sketch picked, as a hash. -/
 def aboveSketch (p : Pane) : UInt64 :=
   let line := ((p.pick.bind p.parts.find?).map (·.span.start.line)).getD 0
@@ -639,6 +718,7 @@ def nextShown? (p : Pane) : Option Ask := do
         p.sketch.dragAt.2.toBits
       if open_ a then return a
   if let some e := p.exporting then return .step e.version e.decl e.path e.found e.only
+  if let some (_, a) := p.printing then return a
   if p.listed != some p.version then
     let a := Ask.list p.version
     if !open_ a then none
@@ -667,6 +747,9 @@ def nextShown? (p : Pane) : Option Ask := do
   let hash := (sc.map (·.scene.sceneHash)).getD ""
   if p.wantLinks && !hash.isEmpty && !(p.links.any (·.sceneHash == hash)) then
     let a := Ask.links p.version d hash
+    if open_ a then return a
+  if p.wantPicks && sc.isSome && !(p.picks.any fun x => x.version == p.version && x.decl == d) then
+    let a := Ask.picks p.version d
     if open_ a then return a
   if p.asksLoft && !(p.loft.any fun l => l.version == p.version && l.decl == d) then
     let a := Ask.loft p.version d
@@ -726,8 +809,10 @@ def waitingText? (p : Pane) : Option String :=
   | some (.edit ..) =>
     if p.writing?.any (·.use == .keep) then none else some "changing the part…"
   | some (.step ..) => some "writing the STEP file and checking it…"
+  | some (.print ..) => some "making the triangles for the printer and checking them…"
+  | some (.printSave ..) => some "writing the files…"
   | some (.links ..) | some (.loft ..) | some (.drag ..) | some (.features _)
-  | some (.state ..) => none
+  | some (.state ..) | some (.picks ..) => none
   | some (.picture _ _ _ size ..) =>
     if size > previewSize then some "preview while computing the full picture…"
     else some "computing the picture…"

@@ -1,0 +1,76 @@
+# Files for 3D printing
+
+**File: Export for Printing…** writes a solid, a loft, or the bodies of a part as STL or 3MF files.
+The code:
+
+- `cadview/CadView/Cad/Print/Closed.lean`: triangles as one closed surface, checked (`Shell`);
+- `cadview/CadView/Cad/Print/Tree.lean`: triangles that pass through each other, and the thinnest
+  wall;
+- `cadview/CadView/Cad/Print/Stl.lean`, `cadview/CadView/Cad/Print/ThreeMf.lean`: the two formats;
+- `cadview/CadView/Cad/Print/Body.lean`: one body, and the words on it (`Printed`);
+- `cadview/CadView/Cad/Print.lean`: the entry point of the CAD worker (`files`) and a function for
+  scripts (`save`);
+- `Ideil/Engine/PrintAnswer.lean`: the answer to `Req.cadPrint`; `Session.prints` in
+  `Ideil/Project/CadWorker.lean` reads and checks the files;
+- `Ideil/UI/CadPrint.lean`, `Ideil/UI/RunCadPrint.lean`: the form, the question, the command.
+
+## From the boundary to a closed surface
+
+The triangles are those of [the mesh](cad-mesh.md) at the wanted accuracy. That mesh samples each
+edge once, and the faces on both sides name its points by index, so two neighbouring faces share
+their points. Nothing joins points because they are near each other.
+
+The files hold numbers of 32 bits, so the points are rounded first and everything is checked on the
+rounded points: what is checked is what is written. Points that become equal are one point, and a
+triangle whose corners become equal is left out. Then each of these is a refusal, with a place:
+
+- a face without triangles (`Shell.ofMesh`), named as the user knows it;
+- a triangle without area;
+- a side of a triangle that has not exactly one other triangle on it, the other way round: a gap, or
+  a body that touches itself along an edge (`Shell.facts`);
+- a volume that is not above 0;
+- two triangles that pass through each other (`Tree.crossing?`), decided in exact arithmetic where
+  floating point is not sure;
+- a volume that differs from leancad's by more than the area times the accuracy.
+
+Nothing is repaired. One body that is refused refuses the export, so no file lacks a body.
+
+## The accuracy
+
+The wanted accuracy `δ` covers the rounding: the mesh is asked for `δ` less what the rounding can
+move a point (`roundingOf`). The words say "within" only where the mesh has a bound (`Mesh.bound?`),
+and add that it is computed in floating point with one assumed step. An edge that leancad follows in
+floating point has no bound. Then the words say that the accuracy is not stated, why, and the
+largest distance of the points looked at, called measured. The bound is one from leancad's boundary:
+where leancad's own mark is not "exact", the words call that boundary approximate. A loft whose
+surface leancad computes in floating point has no stated accuracy, and no volume to compare with.
+
+The thinnest wall is an estimate: from many places on the surface, the distance straight in to the
+other side, where the two sides are within 45° of parallel (`Tree.thinnest`). A thinner place
+between them can be missed, and the tip of an edge sharper than 45° counts as a wall.
+
+## The formats
+
+STL is the binary form: 80 bytes, a count, and 50 bytes for each triangle, in millimetres. It has no
+unit, no names and no bodies.
+
+3MF follows the 3MF Core Specification, version 1.4.0
+(<https://github.com/3MFConsortium/spec_core>, commit 997b385e). A file is a zip archive with three
+parts, stored without compression, which the specification allows. The model part has the unit
+millimetre, one object with a name for each body, one build item for each, and a base material with
+the colour of a body that has one. The specification is under the BSD 2-Clause licence; no text of it
+is in this repository.
+
+## The app
+
+The form is that of the operations ([the form](form.md)) with fields of its own. OK checks the
+values, and the view asks its worker (`Cad.Ask.print`). The form stays open with a sentence, the
+editor stays usable, and Cancel ends the worker (`Session.interrupt`): leancad's computation cannot
+be stopped in another way. An edit of the document ends it too, as its answer would be about an older
+text. While files are made the view gets no new picture.
+
+Nothing is written before a dialog has told the size, the number of triangles and the words of each
+file. Its button is **Replace**, and Cancel has the selection, when a file is there. Each file is
+written with the checked write of a user file, and only onto what the dialog named. The names come
+from the user and from the bodies; a character of a body's name that is no letter, digit, `_`, `-` or
+full stop becomes `_`.

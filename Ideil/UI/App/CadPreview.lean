@@ -78,7 +78,7 @@ def sync (sh : Shell) : IO Shell := do
       let l : CadLive :=
         { src := t.src, session, handed := ← IO.mkRef t.version, updating := ← IO.mkRef false
           keys := ← IO.mkRef #[], look := ← IO.mkRef {}
-          last := ← IO.mkRef none }
+          last := ← IO.mkRef none, prints := ← IO.mkRef none, stopped := ← IO.mkRef false }
       let trial := { t with sid := session.id, asking := none, ready := false }
       sh := { sh with cadTrial? := some l, st := { sh.st with trial? := some trial } }
       pure l

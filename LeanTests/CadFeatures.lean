@@ -161,7 +161,7 @@ def run (check : String → Bool → String → IO Unit) (dir : System.FilePath)
       | .ok (_, b) => return b
       | .error e => return .notEvaluated s!"no answer: {e}"
     let isBuilt (b : Built) (exact : Bool) : Bool := match b with
-      | .built m _ => !exact || m == .exact
+      | .built m .. => !exact || m == .exact
       | _ => false
     for (n, exact) in [("base", true), ("drilled", true), ("wide", true), ("joint", true),
         ("many", false), ("two", false)] do

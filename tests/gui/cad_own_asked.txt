@@ -1,0 +1,13 @@
+# The part of cad_own.txt after another program changed it, or with a lakefile beside it (tests/gui/app-flows.sh flow
+# cad-own): the question comes, nothing is drawn, and after Esc the banner stays.
+wait 800
+expect 30000 tab = Part1.lean
+expect 30000 overlay ~ dialog Trust this folder?
+wait 500
+shot cad_own_asked.png
+key Esc
+expect overlay = none
+expect chrome ~ Restricted mode
+wait 3000
+expect cadtext !~ drawn by the GPU
+quit

@@ -1,0 +1,67 @@
+# A bolt of a head and a thread by clicks alone in the hidden app (tests/gui/app-flows.sh flow cad-bolt), the engine on:
+# the thread starts at a face that is clicked, and "approximate" stands in the form before OK.
+resize 1440 900 pt
+wait 800
+menu File New Part…
+expect overlay ~ New part
+key Enter
+expect tab = Part1.lean
+expect 60000 targets ~ begin.cadBlock
+wait 800
+mouse click @begin.cadBlock
+expect 60000 targets ~ form.ok
+mouse click @form.field:lo.0
+key C-a
+type -8
+mouse click @form.field:lo.1
+key C-a
+type -8
+mouse click @form.field:lo.2
+key C-a
+type -6
+mouse click @form.field:hi.0
+key C-a
+type 8
+mouse click @form.field:hi.1
+key C-a
+type 8
+mouse click @form.field:hi.2
+key C-a
+type 0
+mouse click @form.field:name
+key C-a
+type head
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 60000 cadrows ~ *head: block
+expect 120000 cad ~ stale=false
+wait 2000
+menu Part Thread…
+expect 60000 targets ~ form.ok
+wait 300
+mouse click @form.pick:plane
+wait 400
+mouse click @tile:editor2 by 0 -60
+mouse click @form.field:name
+key C-a
+type bolt
+wait 5000
+shot cad_bolt_form.png
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 60000 cadrows ~ *bolt
+expect 180000 cadparts ~ bolt=built
+wait 3000
+shot cad_bolt.png
+mouse click @row:bolt 2
+expect 60000 targets ~ form.ok
+mouse click @form.field:length
+key C-a
+type 30
+wait 5000
+shot cad_bolt_longer_form.png
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+wait 5000
+shot cad_bolt_longer.png
+quit

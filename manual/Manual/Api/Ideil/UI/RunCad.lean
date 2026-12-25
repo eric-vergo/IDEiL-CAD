@@ -115,6 +115,8 @@ tag := "api-Ideil.UI.RunCad-defs"
 
 {apiDecl Ideil.UI.RunCad.missingText}
 
+{apiDecl Ideil.UI.RunCad.stoppedText}
+
 {apiDecl Ideil.UI.RunCad.layoutTexts}
 
 {apiDecl Ideil.UI.RunCad.noteTip}

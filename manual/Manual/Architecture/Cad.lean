@@ -585,7 +585,7 @@ that explains it. These are the modules of IDEiL:
   {api}`Ideil.Engine.SketchAnswer`, {api}`Ideil.Engine.LoftAnswer`,
   {api}`Ideil.Engine.FeatureAnswer`, {api}`Ideil.Engine.FeatureJson`,
   {api}`Ideil.Engine.WriteAnswer`,
-  {api}`Ideil.Engine.StepAnswer`
+  {api}`Ideil.Engine.StepAnswer`, {api}`Ideil.Engine.PrintAnswer`
 
   The answers of a CAD worker: the list of the solids of a document, and the scene and the picture
   of one solid. The answers about the source text of a scene, about a sketch,
@@ -645,8 +645,13 @@ that explains it. These are the modules of IDEiL:
 : {api}`Ideil.UI.FormEdit`, {api}`Ideil.UI.RunFeatureOps`, {api}`Ideil.UI.PxBegin`
 
   The values of a form from the text of a feature, and the change of the text from the values. The
-  commands that make, edit, rename, switch off and delete features. The buttons in the picture of an
-  empty part.
+  commands that make, edit, rename, move, switch off and delete features. The buttons in the picture
+  of an empty part.
+
+: {api}`Ideil.UI.RunRowDrag`
+
+  A feature taken by the header of its row to another place in the part: the place where it lands,
+  and the change that it asks the writer for.
 
 : {api}`Ideil.UI.CadPreview`, {api}`Ideil.UI.RunCadPreview`, {api}`Ideil.UI.CadDiff`,
   {api}`Ideil.UI.CadDrawn`, {api}`Ideil.UI.PxCadPreview`
@@ -664,7 +669,8 @@ that explains it. These are the modules of IDEiL:
   the selection and the rings as layers. The commands on each ring and their icons.
 
 : {api}`Ideil.UI.CadLayoutState`, {api}`Ideil.UI.State.CadLayout`, {api}`Ideil.UI.RunCadLayout`,
-  {api}`Ideil.UI.Ribbon`, {api}`Ideil.UI.PxRibbon`, {api}`Ideil.UI.RunCadExport`
+  {api}`Ideil.UI.Ribbon`, {api}`Ideil.UI.PxRibbon`, {api}`Ideil.UI.RunCadExport`,
+  {api}`Ideil.UI.CadPrint`, {api}`Ideil.UI.RunCadPrint`
 
   The CAD layout: the text at the left, its picture at the right, and one row of commands above. The
   ordinary window, which comes back when the layout is switched off. The table of the row, and its

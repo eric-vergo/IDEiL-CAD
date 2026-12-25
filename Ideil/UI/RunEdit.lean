@@ -37,7 +37,7 @@ def targetLines (s : State) : Nat × Nat :=
   | none => (s.buf.cur.line, s.buf.cur.line)
 
 /-- Applies a line operation as one undo step, and maps the selection anchor with the text. A `none`
-result (a move of the first line up) does nothing. At a closed row it opens the row
+result (a move of the first line up) does nothing. From a header it changes nothing
 (`State.atCaret`). -/
 def lineEdit (s : State) (f : Buffer → Nat → Nat → Option (Buffer × (Pos → Pos)))
     (physical : Option (Document.Layout → Nat → Nat → Option EndChange) := none) :

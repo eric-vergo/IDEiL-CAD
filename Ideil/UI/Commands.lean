@@ -297,10 +297,18 @@ inductive Command where
   | cadFeatureRename
   /-- Part: Suppress or Unsuppress Feature. -/
   | cadFeatureSuppress
+  /-- Part: Insert After This Step…: asks for an operation, whose feature goes below this one. -/
+  | cadInsertAfter
+  /-- Part: Move Feature Up: above the feature before it. -/
+  | cadFeatureUp
+  /-- Part: Move Feature Down: below the feature after it. -/
+  | cadFeatureDown
   /-- Part: Delete Feature. -/
   | cadFeatureDelete
   /-- Part: Delete Feature and Reconnect. Those that use the feature take its input. -/
   | cadFeatureReconnect
+  /-- Part: Drop the Values of the Open Form, and go on to the form that was asked for. -/
+  | cadFormDrop
   /-- CAD: Show the Part up to This Feature. -/
   | cadShowUpTo
   /-- CAD: Show the Whole Part. -/
@@ -315,6 +323,15 @@ inductive Command where
   | cadSelectNext
   /-- CAD: Fit Selection. -/
   | cadFitSelection
+  -- The camera of a CAD view in steps, as its keys move it (`RunCadCamera`).
+  /-- CAD: Turn View Left. -/
+  | cadTurnLeft
+  /-- CAD: Turn View Right. -/
+  | cadTurnRight
+  /-- CAD: Zoom In. -/
+  | cadZoomIn
+  /-- CAD: Zoom Out. -/
+  | cadZoomOut
   -- The bodies of a part in a CAD view (`RunCadBodies`).
   /-- CAD: Hide Body. -/
   | cadHideBody
@@ -558,6 +575,9 @@ inductive Command where
   | cadNewPart
   /-- File: Export STEP… It writes the solid of the CAD view to a STEP file. -/
   | cadExportStep
+  /-- File: Export for Printing… It opens the form for the STL or 3MF files of the solid of the CAD
+  view. -/
+  | cadExportPrint
   /-- The overflow button of the ribbon. It opens the menu of the commands that do not fit. It is an
   internal step of the button, and is never in the palette. -/
   | cadRibbonMore
@@ -604,6 +624,7 @@ def all : Array Command := #[
   cadRefresh, toggleSpaceMouse,
   cadShowUpTo, cadShowWhole, cadSelectFeature,
   cadRevealSource, cadRevealInView, cadClearSelection, cadSelectNext, cadFitSelection,
+  cadTurnLeft, cadTurnRight, cadZoomIn, cadZoomOut,
   cadHideBody, cadOnlyBody, cadAllBodies, cadBodies, cadBodyColor,
   cadRing 0, cadRing 1, cadRing 2,
   cadSketchMode, cadSketchTool .select, cadSketchTool (.draw .point), cadSketchTool (.draw .line),
@@ -643,8 +664,9 @@ def all : Array Command := #[
   blueprintScaffold, blueprintMigrateComparator,
   workspaceSymbols,
   toggleStatusBar, webOpenBrowser, panelTabsMore,
-  cadLayout, cadLeanText, cadNewPart, cadExportStep, cadRibbonMore,
-  cadFeatureEdit, cadFeatureRename, cadFeatureSuppress, cadFeatureDelete, cadFeatureReconnect]
+  cadLayout, cadLeanText, cadNewPart, cadExportStep, cadExportPrint, cadRibbonMore,
+  cadFeatureEdit, cadFeatureRename, cadFeatureSuppress, cadInsertAfter, cadFeatureUp,
+  cadFeatureDown, cadFeatureDelete, cadFeatureReconnect, cadFormDrop]
   ++ Core.Cad.Ops.table.map fun o => cadOperation o.id
 
 /-- True if the command acts on the parts selected in a CAD view. -/
@@ -666,12 +688,12 @@ def isCadSketch : Command → Bool
 /-- True if the command makes or changes a feature of a part. -/
 def isCadFeature : Command → Bool
   | cadOperation _ | cadFeatureEdit | cadFeatureRename | cadFeatureSuppress | cadFeatureDelete
-  | cadFeatureReconnect => true
+  | cadInsertAfter | cadFeatureUp | cadFeatureDown | cadFeatureReconnect | cadFormDrop => true
   | _ => false
 
 /-- True if the command is one of the CAD layout. -/
 def isCadLayout : Command → Bool
-  | cadLayout | cadLeanText | cadNewPart | cadExportStep | cadRibbonMore => true
+  | cadLayout | cadLeanText | cadNewPart | cadExportStep | cadExportPrint | cadRibbonMore => true
   | _ => false
 
 /-- True if the command is one that only the GUI shell can do (the palette hides these commands in
@@ -840,12 +862,20 @@ def title : Command → String
   | cadFeatureEdit => "Part: Edit Feature…"
   | cadFeatureRename => "Part: Rename Feature…"
   | cadFeatureSuppress => "Part: Suppress or Unsuppress Feature"
+  | cadInsertAfter => "Part: Insert After This Step…"
+  | cadFeatureUp => "Part: Move Feature Up"
+  | cadFeatureDown => "Part: Move Feature Down"
   | cadFeatureDelete => "Part: Delete Feature"
   | cadFeatureReconnect => "Part: Delete Feature and Reconnect"
+  | cadFormDrop => "Part: Drop the Values of the Open Form"
   | cadRevealInView => "CAD: Select What the Source Here Makes"
   | cadClearSelection => "CAD: Clear Selection"
   | cadSelectNext => "CAD: Select Next Part under the Pointer"
   | cadFitSelection => "CAD: Fit Selection"
+  | cadTurnLeft => "CAD: Turn View Left"
+  | cadTurnRight => "CAD: Turn View Right"
+  | cadZoomIn => "CAD: Zoom In"
+  | cadZoomOut => "CAD: Zoom Out"
   | cadHideBody => "CAD: Hide Body"
   | cadOnlyBody => "CAD: Show Only This Body"
   | cadAllBodies => "CAD: Show All Bodies"
@@ -869,6 +899,7 @@ def title : Command → String
   | cadLeanText => "CAD: Lean Text"
   | cadNewPart => "File: New Part…"
   | cadExportStep => "File: Export STEP…"
+  | cadExportPrint => "File: Export for Printing…"
   | cadRibbonMore => "CAD: More Commands of the Ribbon"
   | splitEditor => "View: Split Editor Right"
   | joinEditors => "View: Join Editors"

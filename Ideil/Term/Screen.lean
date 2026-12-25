@@ -216,6 +216,9 @@ inductive ChromeOp where
   The GUI's backend puts each edge on the nearest device pixel. It draws a rule whose size is not
   zero at least one device pixel thick, as browsers draw borders. -/
   | rule (x y : Int) (w h : Nat) (color : Color) (alpha : Nat := 255)
+  /-- A line from (x0, y0) to (x1, y1), all in hundredths of a point, `thick` hundredths wide and
+  centred on the line: a piece of a curve, whose ends whole points would move visibly. -/
+  | seg (x0 y0 x1 y1 : Int) (color : Color) (thick : Nat := 100) (alpha : Nat := 255)
   /-- One character `ch` of the glyph face `face`, at an em of `size` hundredths of a point. The
   face is `ChromeOp.faceUi`, `faceEditor`, `faceIcons`, or a font file that the back end was given
   (`Backend.glyphFace`). The baseline origin of the character is at (x, y) hundredths of a point. If
@@ -279,6 +282,9 @@ def bounds : ChromeOp → Option (Int × Int × Int × Int)
     let m : Int := (blur * 150 : Nat) + 100
     some (x * 100 - m, y * 100 - m, (x + w) * 100 + m, (y + h) * 100 + m)
   | .rule x y w h .. | .bitmap _ x y w h .. => some (x, y, x + w, y + h)
+  | .seg x0 y0 x1 y1 _ t _ =>
+    let pad : Int := t + 100
+    some (min x0 x1 - pad, min y0 y1 - pad, max x0 x1 + pad, max y0 y1 + pad)
   | .glyph x y _ _ size .. => some (x - 4 * size, y - 4 * size, x + 4 * size, y + 4 * size)
   | .shift dx dy op => (bounds op).map fun (x0, y0, x1, y1) => (x0 + dx, y0 + dy, x1 + dx, y1 + dy)
   | .clip .. | .unclip | .tiles | .tile .. => none
@@ -338,6 +344,7 @@ def translateSub (dx dy : Int) : ChromeOp → Option ChromeOp
   | .tiles => some .tiles
   | .tile c r cs rs x y => some (.tile c r cs rs (x + dx) (y + dy))
   | .rule x y w h c a => keep (.rule (x + dx) (y + dy) w h c a)
+  | .seg x0 y0 x1 y1 c t a => keep (.seg (x0 + dx) (y0 + dy) (x1 + dx) (y1 + dy) c t a)
   | .glyph x y ch f size c m a => keep (.glyph (x + dx) (y + dy) ch f size c m a)
   | .bitmap k x y w h c a => keep (.bitmap k (x + dx) (y + dy) w h c a)
   | .shift a b op => translateSub (a + dx) (b + dy) op
@@ -378,7 +385,8 @@ origin. -/
 def subBound : Int := 1073741824
 
 /-- `op` with its sub-point coordinates in the range that a signed 32-bit word holds. These
-coordinates are those of a rule, a glyph, a block of cells, a mask, and the offsets of a `shift`.
+coordinates are those of a rule, a line, a glyph, a block of cells, a mask, and the offsets of a
+`shift`.
 
 * A rule is cut to `subBound` on each side (`none` when nothing of it is left).
 * A different op whose origin, size or offset is past the limit is dropped (`none`). Such an op
@@ -396,6 +404,8 @@ def fitSub (op : ChromeOp) : Option ChromeOp :=
     let (x0, x1) := (max x (-b), min (x + w) b)
     let (y0, y1) := (max y (-b), min (y + h) b)
     if x1 ≤ x0 || y1 ≤ y0 then none else some (.rule x0 y0 (x1 - x0).toNat (y1 - y0).toNat c a)
+  | .seg x0 y0 x1 y1 _ t _ =>
+    if inB x0 && inB y0 && inB x1 && inB y1 && (t : Int) ≤ b then some op else none
   | .glyph x y _ _ size .. => if inB x && inB y && (size : Int) ≤ b then some op else none
   | .tile _ _ _ _ x y => if inB x && inB y then some op else none
   | .bitmap _ x y w h .. =>

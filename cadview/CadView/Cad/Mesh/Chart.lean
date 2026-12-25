@@ -54,7 +54,8 @@ inductive Shape where
   /-- A circular cone whose half angle has the sine `s` and the cosine `c`. -/
   | cone (s c : Float)
   /-- A torus: the circle of radius `r` centred `R` out from the axis, turned about it. It is a
-  ring where `r < R`, an apple where `r > R > 0`, and a lemon where `R < 0`. -/
+  ring where `r < R`, a horn where `r = R`, an apple where `r > R > 0`, and a lemon where
+  `R < 0`. -/
   | torus (R r : Float)
   /-- An extrusion, a surface of revolution, an offset, an ellipsoid or a saddle. -/
   | patch (p : Patch)
@@ -175,7 +176,7 @@ def singularTurned (c : Chart) (h : Float) : Bool :=
     p.poles.2.any (fun a => (h - a).abs ≤ 1e-12)
   | .sphere _ => h.abs ≥ pi / 2 * (1 - 1e-12)
   | .cone .. => h ≤ 0
-  | .torus R r => (R ≤ 0 || r > R) && R + r * h.cos ≤ r.abs * 1e-12
+  | .torus R r => (R ≤ 0 || r ≥ R) && R + r * h.cos ≤ r.abs * 1e-12
   | _ => false
 
 /-- The value of `v` on the chart's lines that map to one point, the lower and the upper, when
@@ -187,8 +188,17 @@ def singularV (c : Chart) : Option Float × Option Float :=
   | .sphere _ => (some (-(pi / 2)), some (pi / 2))
   | .cone .. => (some 0, none)
   | .torus R r =>
-    if R ≤ 0 || r > R then let h := Float.acos (-R / r); (some (-h), some h) else (none, none)
+    if R ≤ 0 || r ≥ R then let h := Float.acos (-R / r); (some (-h), some h) else (none, none)
   | _ => (none, none)
+
+/-- The value of `v` on that of the chart's lines that map to one point which is nearer to `v`
+(`v` itself when there is none). Both lines of a horn torus map to its tip, and a point beside the
+tip tells them apart. -/
+def nearLine (c : Chart) (v : Float) : Float :=
+  match c.singularV with
+  | (some a, some b) => if (v - a).abs ≤ (b - v).abs then a else b
+  | (some a, none) | (none, some a) => a
+  | (none, none) => v
 
 /-- Whether `u` is an angle, periodic with period `2π`. -/
 def periodicU (c : Chart) : Bool :=
@@ -197,6 +207,20 @@ def periodicU (c : Chart) : Bool :=
 /-- Whether `v` is an angle too: a ring torus. -/
 def periodicV (c : Chart) : Bool :=
   match c.shape with | .patch p => p.ring | .torus R r => R > 0 && r < R | _ => false
+
+/-- The tip of a horn torus, the one point where its tube touches the axis: a curve of the surface
+can go through it. `none` for every other chart. -/
+def hornTip? (c : Chart) : Option F3 :=
+  match c.shape with | .torus R r => if R > 0 && r == R then some c.o else none | _ => none
+
+/-- `x` moved by whole turns to within half a turn of `a`. -/
+def beside (a x : Float) : Float := a + wrapAngle (x - a)
+
+/-- The parameters `q` of a point a short way from one with the parameters `p`, unwrapped to lie
+within half a turn of them where the chart's parameters are angles that close. -/
+def unwrapped (c : Chart) (p q : P2) : P2 :=
+  ⟨if c.periodicU then beside p.u q.u else q.u,
+   if c.periodicV || c.hornTip?.isSome then beside p.v q.v else q.v⟩
 
 /-- The largest of `|cos x|` for `x` from `a` to `b`. -/
 def maxAbsCos (a b : Float) : Float :=

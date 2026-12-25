@@ -232,10 +232,21 @@ inductive ShapeMark where
   | approximate
   deriving ToJson, BEq, Inhabited
 
+/-- What the boundary of a feature says about the features that it uses. The boundaries are compared
+part by part (`sameBoundary`), so everything but `untold` is certain. -/
+inductive Effect where
+  /-- Nothing is known, or it is another solid than each of them. -/
+  | untold
+  /-- It is the same solid as each of these features, which it uses. -/
+  | sameAs (of : Array Name)
+  /-- Its boundary is empty: nothing is left. -/
+  | nothing
+  deriving ToJson, Inhabited
+
 /-- The answer of `state`. -/
 inductive Built where
   /-- leancad builds it. -/
-  | built (mark : ShapeMark) (bodies : Array String)
+  | built (mark : ShapeMark) (bodies : Array String) (effect : Effect)
   /-- leancad refuses it. -/
   | refused (why operation : String) (origin? : Option Name)
   /-- It has an error. -/
@@ -410,10 +421,13 @@ structure Written where
   /-- The arguments. -/
   args : Array Syntax := #[]
 
-/-- The constant that `x.field` calls, where the elaborator did not say. -/
-def fieldOf? (field : String) : ReadM (Option Name) := do
+/-- The constant that `x.field` calls, where the elaborator did not say. `x?` is the constant `x`:
+a sketch has fields of its own with the names of those of a solid. -/
+def fieldOf? (field : String) (x? : Option Name := none) : ReadM (Option Name) := do
   let env ← getEnv
-  return [``Solid, bodiesName, ``Loft, ``Loft.Built].findSome? fun ns =>
+  let ofSketch := ((x?.bind env.find?).map (·.type)).any (·.isConstOf sketchName)
+  let all := [``Solid, bodiesName, ``Loft, ``Loft.Built, sketchName]
+  return (if ofSketch then [sketchName] else all).findSome? fun ns =>
     let c := ns ++ field.toName
     if env.contains c then some c else none
 
@@ -456,10 +470,16 @@ partial def written? (stx : Syntax) : ReadM (Option Written) := do
     let found := if split.any (·.2.isEmpty) then found.map ((·.1, [])) else
       (split.find? (!·.2.isEmpty)).orElse fun _ => found
     match found with
-    | some (c, []) => return some { callee := c }
+    | some (c, []) =>
+      -- (`s.shelledOn` of a value `s` of the body, as in `fun s => s.shelledOn …`)
+      if let .str x f := stx.getId.eraseMacroScopes then
+        if !x.isAnonymous && split.isEmpty && c.getString! == f then
+          return some { callee := c, receiver? := some (mkIdentFrom stx x) }
+      return some { callee := c }
     | some (c, fields) =>
       let whole? := (rangeOf? stx).bind fun r => ctx.names[(r.start.byteIdx, r.stop.byteIdx)]?
-      let f? ← if whole?.isSome then pure whole? else fieldOf? (".".intercalate fields)
+      let f? ← if whole?.isSome then pure whole? else
+        fieldOf? (".".intercalate fields) (some c)
       let some f := f? | return none
       let some r := rangeOf? stx | return none
       let short := (".".intercalate fields).utf8ByteSize + 1
@@ -540,11 +560,11 @@ partial def isPlain (stx : Syntax) : ReadM Bool := do
     match ← constAt? stx with
     | some (c, []) =>
       return (← read).features.contains c || (← getEnv).isConstructor c ||
-        c.getRoot == `LeanKernel
+        [`LeanKernel, `Sketch].contains c.getRoot
     | _ => return false
   | ``Parser.Term.app | ``Parser.Term.proj | ``Parser.Term.pipeProj | `«term_<|_» =>
     let some w ← written? stx | return false
-    unless (← getEnv).isConstructor w.callee || w.callee.getRoot == `LeanKernel ||
+    unless (← getEnv).isConstructor w.callee || [`LeanKernel, `Sketch].contains w.callee.getRoot ||
       (← read).features.contains w.callee || wrappers.contains w.callee do return false
     if let some r := w.receiver? then
       unless ← isPlain r do return false
@@ -571,6 +591,12 @@ partial def argOf (parent : Nat) (p : Param) (stx : Syntax) (named : Bool) : Rea
   let mut out : Arg :=
     { name := p.name, kind := p.kind, span? := some (spanOf (← read).map r)
       text := ← textAt r, named, plain := ← isPlain stx }
+  if p.kind == .rule || p.kind == .other then
+    -- a function that is written out: the call that it makes
+    let fn ← peel stx
+    if fn.getKind == ``Parser.Term.fun && fn[1].getKind == ``Parser.Term.basicFun then
+      let i? ← callOf (← peel fn[1][3]) (some parent)
+      return { out with calls := i?.toArray }
   unless p.kind == .solid || p.kind == .list || p.kind == .other do return out
   out := { out with feature? := ← featureAt? stx }
   if out.feature?.isNone then
@@ -609,7 +635,7 @@ partial def callOf (stx : Syntax) (parent? : Option Nat) : ReadM (Option Nat) :=
     unless k.makes do return none
     let isFeature := (← read).features.contains w.callee
     if isFeature && k.params.isEmpty then return none
-    let known := w.callee.getRoot == `LeanKernel
+    let known := !isFeature && [`LeanKernel, `Sketch].contains w.callee.getRoot
     put (if known then w.callee.componentsRev.head!.toString else "call") w.callee do
       let named := w.args.filterMap fun a =>
         if a.getKind == ``Parser.Term.namedArgument then some (a[1].getId.eraseMacroScopes, a[3])
@@ -885,14 +911,67 @@ def list (env : Environment) (opts : Options) (trees : Array (Option InfoTree)) 
 
 /-! ### The state of a feature -/
 
-/-- What leancad gives for the solid of `r`: its mark, or its refusal. -/
-def markOf (clear : Bool) (r : Res Solid) : Except (String × String) ShapeMark := do
+/-- What tells the edges between the same surfaces from each other: the points of `e` at its start,
+in its middle and at its stop, or, of a closed curve, its middle and the points a quarter apart. -/
+private def edgePoints (e : Edge) : Array F3 :=
+  let at_ (x : Curve.At) : P3 := e.curve.point x
+  (match e.tips.orElse fun _ => e.ends.map fun (p, q) => (at_ p, at_ q) with
+    | some (p, q) => #[p, e.mark, q]
+    | none => #[e.mark, at_ (.turn 1 0), at_ (.turn 0 1)]).map P3.float
+
+/-- True when `a` and `b` have the same edges between the same surfaces, and the same whole surfaces
+as faces: then they bound the same solid. Whether two surfaces are the same is asked of the kernel
+(`Surf.same`), since one surface can be written in several ways; that and the sides of the faces are
+exact. The points of an edge lie on its surfaces and only tell which of the curves between them it
+is, so a millionth of the size of the solid is enough for them. Two boundaries of one solid that
+part its faces in another way are not found to be the same. -/
+def sameBoundary (a b : Brep) : Bool := Id.run do
+  if a.edges.length != b.edges.length || a.whole.length != b.whole.length then return false
+  -- each surface as the first one that is the same, and whether it faces the other way
+  let mut firsts : Array Surf := #[]
+  let mut numbers : Array (Array (Nat × Bool)) := #[]
+  for x in #[a, b] do
+    let mut own := #[]
+    for s in x.surfs do
+      match (Array.range firsts.size).findSome? fun i =>
+          (firsts[i]?.bind (·.same s)).map fun turned => (i, turned) with
+      | some n => own := own.push n
+      | none => own := own.push (firsts.size, false); firsts := firsts.push s
+    numbers := numbers.push own
+  let faceOf (own : Array (Nat × Bool)) (i : Nat) (out : Bool) : Nat :=
+    let (n, turned) := own.getD i (firsts.size, false)
+    2 * n + (if out != turned then 1 else 0)
+  let wholes (x : Brep) (own : Array (Nat × Bool)) : Array Nat :=
+    (x.whole.toArray.map fun (i, out) => faceOf own i out).qsort (· < ·)
+  let uses (e : Edge) (own : Array (Nat × Bool)) (back : Bool) : Array Nat :=
+    (e.uses.toArray.map fun u =>
+      2 * faceOf own u.surf u.out + (if u.fwd != back then 1 else 0)).qsort (· < ·)
+  let (na, nb) := (numbers.getD 0 #[], numbers.getD 1 #[])
+  if wholes a na != wholes b nb then return false
+  let mut left := b.edges.toArray.map fun e =>
+    (uses e nb false, uses e nb true, e.ends.isSome, edgePoints e)
+  let size := left.foldl (init := 0) fun m (_, _, _, ps) =>
+    ps.foldl (init := m) fun m p => max m (max p.x.abs (max p.y.abs p.z.abs))
+  let near (ps qs : Array F3) : Bool := ps.size == qs.size && (ps.zip qs).all fun (p, q) =>
+    (p.x - q.x).abs + (p.y - q.y).abs + (p.z - q.z).abs ≤ 1e-6 * size
+  for e in a.edges do
+    let (us, ps, isOpen) := (uses e na false, edgePoints e, e.ends.isSome)
+    -- (an edge can run the other way)
+    let some i := left.findIdx? fun (vs, back, o, qs) => o == isOpen &&
+        (us == vs && near ps qs || isOpen && us == back && near ps qs.reverse)
+      | return false
+    left := left.eraseIdxIfInBounds i
+  return true
+
+/-- What leancad gives for the solid of `r`: its mark and its boundary, or its refusal. -/
+def markOf (clear : Bool) (r : Res Solid) : Except (String × String) (ShapeMark × Brep) := do
   let told (e : Refusal) := (e.why, e.operation.getD "")
   let s ← r.mapError told
   let b ← (boundary? s).mapError told
   let word := kernelWord b
-  return if word.exact && clear then .exact
+  let mark := if word.exact && clear then .exact
     else if word.mark == .rounded then .rounded else .approximate
+  return (mark, b)
 
 /-- What leancad gives for the bodies of `r`: the weakest of their marks and their names, or its
 refusal. -/
@@ -905,7 +984,7 @@ def bodiesMarkOf (clear : Bool) (r : Res Bodies) :
       discard <| (b.mesh (1 / 16)).mapError fun e => (e.why, e.operation.getD "")
       mark := .approximate
       continue
-    match ← markOf clear (.ok x.solid) with
+    match (← markOf clear (.ok x.solid)).1 with
     | .exact => pure ()
     | .rounded => if mark == .exact then mark := .rounded
     | .approximate => mark := .approximate
@@ -914,6 +993,17 @@ def bodiesMarkOf (clear : Bool) (r : Res Bodies) :
 /-- The states found so far. An entry belongs to the environment in which it was found, so it stays
 true for as long as the text up to the feature stays. -/
 private initialize known : IO.Ref (Array (Environment × Name × Built)) ← IO.mkRef #[]
+
+/-- The boundaries of the last solids that were built, each with its definition. An entry holds for
+every environment with this definition, thus also for those of the features below it. -/
+private initialize boundaries : IO.Ref (Array (Expr × Name × Brep)) ← IO.mkRef #[]
+
+private unsafe def sameValueUnsafe (a b : Expr) : Bool := ptrAddrUnsafe a == ptrAddrUnsafe b
+
+/-- True when `a` and `b` are one object: the value of one definition, elaborated once. A definition
+that is elaborated again has another one, also when its text is the same. -/
+@[implemented_by sameValueUnsafe]
+private opaque sameValue (a b : Expr) : Bool
 
 /-- The most states that are kept. -/
 def maxKnown : Nat := 512
@@ -927,6 +1017,34 @@ partial def stateOf (env : Environment) (opts : Options) (decl : Name) : BaseIO 
     (if a.size ≥ maxKnown then a.extract (maxKnown / 2) a.size else a).push (env, decl, b)
   return b
 where
+  /-- Keeps the boundary `b` of the solid `c` with the value `value`. -/
+  keep (c : Name) (value : Expr) (b : Brep) : BaseIO Unit :=
+    boundaries.modify fun a =>
+      (if a.size ≥ maxKnown then a.extract (maxKnown / 2) a.size else a).push (value, c, b)
+  /-- The boundary of the solid `c` of `env`, when it has one. It is built when it is not kept. -/
+  boundaryIn (c : Name) : BaseIO (Option Brep) := do
+    let some value := (env.find? c).bind (·.value? (allowOpaque := true)) | return none
+    if let some (_, _, b) := (← boundaries.get).find? fun (v, d, _) =>
+        d == c && sameValue v value then return some b
+    let .ok o ← View.openedAs env opts c | return none
+    if o.record.refused?.isSome then return none
+    let .ok (.ok (_, b)) := evalWith o.env opts o.record.decl o.record.result (markOf o.clear)
+      | return none
+    keep c value b
+    return some b
+  /-- What the boundary `b` of a definition with the value `value` says about the features of the
+  file that it uses. Only a definition that joins, cuts or takes what is common is compared. -/
+  effect (b : Brep) (value : Expr) : BaseIO Effect := do
+    let used := value.getUsedConstants
+    unless [``Union.union, ``SDiff.sdiff, ``Inter.inter].any used.contains do return .untold
+    if b.edges.isEmpty && b.whole.isEmpty then return .nothing
+    let mut same := #[]
+    for c in used do
+      if c == decl || !Source.ofFile env c then continue
+      let some ty := (env.find? c).map (·.type) | continue
+      let .ok (some .solid) ← inEnv env opts (featureKind? ty) | continue
+      if (← boundaryIn c).any (sameBoundary b) then same := same.push c
+    return if same.isEmpty then .untold else .sameAs same
   /-- The state, computed. -/
   find : BaseIO Built := do
     let some info := env.find? decl | return .broken
@@ -937,21 +1055,28 @@ where
     | .ok o =>
       if let some why := o.record.refused? then return .notEvaluated why
       let r := o.record
-      let found : Except String (Except (String × String) (ShapeMark × Array String)) :=
-        if r.bodies then evalBodies o.env opts r.decl r.result (bodiesMarkOf o.clear) else
-        if r.built then
+      let found : Except String
+          (Except (String × String) (ShapeMark × Array String × Option Brep)) :=
+        if r.bodies then evalBodies o.env opts r.decl r.result fun b =>
+          (bodiesMarkOf o.clear b).map fun (m, names) => (m, names, none)
+        else if r.built then
           evalBuilt o.env opts r.decl r.result fun b => do
             if let some why := b.no then throw (why.why, why.operation.getD "")
             discard <| (View.builtBytesOf b 8).mapError (·, "")
-            return (.approximate, #[])
+            return (.approximate, #[], none)
         else if r.loft then
           evalLoft o.env opts r.decl r.result fun t =>
-            t.mapError (fun e => (e.why, e.operation.getD "")) |>.map fun _ => (.approximate, #[])
+            t.mapError (fun e => (e.why, e.operation.getD ""))
+              |>.map fun _ => (.approximate, #[], none)
         else evalWith o.env opts r.decl r.result fun s =>
-          (markOf o.clear s).map fun m => (m, #[])
+          (markOf o.clear s).map fun (m, b) => (m, #[], some b)
       match found with
       | .error why => return .notEvaluated why
-      | .ok (.ok (mark, bodies)) => return .built mark bodies
+      | .ok (.ok (mark, bodies, boundary?)) =>
+        let (some b, some value) := (boundary?, info.value? (allowOpaque := true))
+          | return .built mark bodies .untold
+        keep decl value b
+        return .built mark bodies (← effect b value)
       | .ok (.error (why, operation)) =>
         -- the first feature that this one uses and that is refused in the same words
         let used := match info.value? (allowOpaque := true) with

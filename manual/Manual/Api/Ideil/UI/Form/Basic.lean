@@ -63,6 +63,8 @@ tag := "api-Ideil.UI.Form.Basic-defs"
 
 {apiDecl Ideil.UI.Form.Picked.same}
 
+{apiDecl Ideil.UI.Form.Value.same}
+
 {apiDecl Ideil.UI.Form.Values}
 
 {apiDecl Ideil.UI.Form.Values.get?}
@@ -80,6 +82,12 @@ tag := "api-Ideil.UI.Form.Basic-defs"
 {apiDecl Ideil.UI.Form.writeNumber}
 
 {apiDecl Ideil.UI.Form.numberProblem?}
+
+{apiDecl Ideil.UI.Form.numberHelp}
+
+{apiDecl Ideil.UI.Form.isLeanWords}
+
+{apiDecl Ideil.UI.Form.wordsOf}
 
 {apiDecl Ideil.UI.Form.above0}
 
@@ -103,11 +111,15 @@ tag := "api-Ideil.UI.Form.Basic-defs"
 
 {apiDecl Ideil.UI.Form.values}
 
+{apiDecl Ideil.UI.Form.touched}
+
 {apiDecl Ideil.UI.Form.kindAt?}
 
 {apiDecl Ideil.UI.Form.isShown}
 
 {apiDecl Ideil.UI.Form.troubles}
+
+{apiDecl Ideil.UI.Form.explained}
 
 {apiDecl Ideil.UI.Form.problem?}
 

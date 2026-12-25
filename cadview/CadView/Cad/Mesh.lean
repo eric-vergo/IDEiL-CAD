@@ -144,6 +144,18 @@ def withVertex (points : Array F3) (on : Array Held) (tol : Float) (line : Array
       return line.extract 0 q ++ #[id] ++ line.extract q line.size
   return line
 
+/-- The points `line` of the polyline of an edge that goes through the point `id` without an end
+there, with `id` among them: in place of a point at the same place (but not of an end, one of
+`ends`), or put in (`withVertex`). -/
+def through (points : Array F3) (on : Array Held) (tol : Float) (ends : Std.HashSet Nat)
+    (line : Array Nat) (id : Nat) : Array Nat :=
+  let p := points[id]!
+  let near := 1e-7 * (1 + len p)
+  if on.any (fun s => !((s.away p).abs ≤ near)) || line.contains id then line else
+  let line := line.map fun k =>
+    if len (points[k]! - p) ≤ near && !ends.contains k then id else k
+  withVertex points on tol line id
+
 /-- A boundary's triangles and polylines, with their bounds (see the module docstring). -/
 structure Mesh where
   /-- The table of points. -/
@@ -377,6 +389,32 @@ def tessellateWithin (b : Brep) (δ : Float) (available : Scene.Caps) : Except S
       if line.size != e.points.size then
         edges := edges.set! i { e with points := line }
         for k in along[i]! do pinched := pinched.set! k true
+  -- The places where an edge without ends goes through a vertex of one of its faces, as where a
+  -- hole touches the border of its face, and where an edge goes through the tip of a horn torus.
+  -- leancad has no vertex on the edge there, and the face, which is pinched, needs one point.
+  let ends := endPoint.fold (fun s _ id => s.insert id) (∅ : Std.HashSet Nat)
+  let mut corners : Array (Array Nat) := faces.map fun _ => #[]
+  for i in [0:edges.size] do
+    for k in along[i]! do
+      for n in [2 * i, 2 * i + 1] do
+        if let some id := endPoint.get? n then corners := corners.modify k (·.push id)
+  for k in [0:faces.size] do
+    if let .ok c := charts[k]! then
+      if let some p := c.hornTip? then
+        room ← spend room 1 0 0
+        points := points.push p
+        corners := corners.modify k (·.push (points.size - 1))
+  for i in [0:edges.size] do
+    let e := edges[i]!
+    let closed := (paths[i]!.toOption.map (·.closed)).getD false
+    let horned := along[i]!.any fun k => (charts[k]!).toOption.any (·.hornTip?.isSome)
+    if !e.sampled || !(closed || horned) then continue
+    let on := along[i]!.map fun k => faces[k]!.surf.held
+    let mut line := e.points
+    for k in along[i]! do
+      for id in corners[k]! do line := through points on edgeTol ends line id
+    if line.size != e.points.size then room ← spend room 0 0 (line.size - e.points.size)
+    edges := edges.set! i { e with points := line }
   -- The faces.
   let mut out : Array MeshFace := #[]
   for k in [0:faces.size] do

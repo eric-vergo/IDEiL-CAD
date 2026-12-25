@@ -260,10 +260,11 @@ def markedBlock (clear edge : UInt32) : IO (Array Answer × String) := do
     faces := #[⟨2, 2, shadedTo light⟩, ⟨10, 2, shadedTo strong⟩],
     edges := #[⟨6, 1, light⟩, ⟨10, 1, strong⟩] }]
   let f ← frame
-  -- a face at 45° to each axis has the normal's z at 1 / √3
-  let k : Float := 0.3 + 0.7 / Float.sqrt 3
+  -- (the light is at the viewer: a face of the block has the cosine 1 / √3 to it)
+  let lit : Float := 0.5 + 0.5 / Float.sqrt 3
+  let k : Float := 0.3 + 0.7 * lit
   let low : Float := markFloor.toNat.toFloat / 255
-  let km : Float := low + (1 - low) / Float.sqrt 3
+  let km : Float := low + (1 - low) * lit
   let names := [(pixelOf clear, '.'), (pixelOf face k, '-'), (pixelOf edge, '#'),
     (pixelOf strong km, 'S'), (pixelOf light km, 'P'), (pixelOf strong, 's'), (pixelOf light, 'p')]
   let mut out := ""
@@ -287,11 +288,11 @@ def markChecks (ck : String → Bool → String → IO Unit) (record : Bool) : I
     let f ← frame
     ck s!"marks: a marked face shows in its color, one beside it as before (its triangle {name})"
       (ans == #[.done] && near (pixel f (-0.4) (-0.4)) (pixelOf strong) &&
-        near (pixel f 0.3 (-0.2)) (58, 58, 58, 255)) s!"{repr ans} {pixel f (-0.4) (-0.4)}"
+        near (pixel f 0.3 (-0.2)) (125, 125, 125, 255)) s!"{repr ans} {pixel f (-0.4) (-0.4)}"
     let ans ← run #[withMarks (drawOf mesh (style 0)) #[⟨1 - a, 1, shadedTo strong⟩] #[]]
     let across := pixel (← frame) 0.3 (-0.2)
     ck s!"marks: a marked face across the view keeps the floor of its color (its triangle {name})"
-      (ans == #[.done] && near across (pixelOf strong (markFloor.toNat.toFloat / 255)))
+      (ans == #[.done] && near across (pixelOf strong ((1 + markFloor.toNat.toFloat / 255) / 2)))
       s!"{repr ans} {across}"
     -- each pixel is the one of before, or was the face's and is the mark's
     let px (b : ByteArray) (i : Nat) : Nat × Nat × Nat × Nat :=
@@ -389,8 +390,8 @@ def checks (record : Bool) : IO Nat := do
   let face := (192, 192, 192, 255)
   ck "depth: the nearer triangle shows where they overlap (A drawn first)"
     (near (pixel f1 (-0.4) (-0.4)) face) s!"{pixel f1 (-0.4) (-0.4)}"
-  ck "shading: the triangle across the view shows at 0.3 of the face color"
-    (near (pixel f1 0.3 (-0.2)) (58, 58, 58, 255)) s!"{pixel f1 0.3 (-0.2)}"
+  ck "shading: the triangle across the view shows at 0.65 of the face color"
+    (near (pixel f1 0.3 (-0.2)) (125, 125, 125, 255)) s!"{pixel f1 0.3 (-0.2)}"
   ck "clear: the background is the clear color" (near (pixel f1 0.8 0.8) (32, 32, 64, 255))
     s!"{pixel f1 0.8 0.8}"
   ck "edges: an edge on a face is visible in the edge color"

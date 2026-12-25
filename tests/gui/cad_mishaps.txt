@@ -1,0 +1,116 @@
+# What goes wrong while a part is made by clicks (tests/gui/app-flows.sh flow cad-mishaps), the engine on: a name in
+# use, values that are refused, a word that is no number, a cut that misses the part, and a second form while the first
+# has values.
+resize 1440 900 pt
+wait 800
+# a new part beside Part1.lean: the next free name
+menu File New Part…
+expect overlay ~ New part
+expect 10000 overlay ~ Part2.lean
+key Enter
+expect tab = Part2.lean
+expect cadlayout ~ on text=427
+expect 60000 targets ~ begin.cadBlock
+# a block without a height: refused in the form, nothing is written
+mouse click @begin.cadBlock
+expect 60000 targets ~ form.ok
+mouse click @form.field:hi.2
+key C-a
+type 0
+expect 120000 cadtrial ~ Refused
+mouse click @form.ok
+wait 1000
+expect targets ~ form.ok
+expect cadtrial ~ Refused
+expect cadrows !~ block1
+shot cad_mishaps_refused.png
+# a word that is no number, told in plain words
+mouse click @form.field:hi.2
+key C-a
+type tall
+expect 90000 cadtrial ~ is no number that Lean can read
+mouse click @form.ok
+wait 1000
+expect targets ~ form.ok
+expect cadrows !~ block1
+shot cad_mishaps_word.png
+mouse click @form.field:hi.2
+key C-a
+type .5
+expect 5000 cadtrial ~ OK waits for this value
+mouse click @form.field:hi.2
+key C-a
+type 10
+# (the line under the field goes, and the fields below it move up)
+wait 400
+mouse click @form.field:name
+key C-a
+type base
+# OK at once, before the values are tried
+mouse click @form.ok
+expect 60000 cadrows ~ base: block 10 × 10 × 10 | built
+# two steps more, then a cut while the first row is selected: it goes to the end, and misses the part
+mouse click @ribbon.cadBall
+expect 60000 targets ~ form.ok
+mouse click @form.field:name
+key C-a
+type knob
+mouse click @form.ok
+expect 60000 cadrows ~ knob: join: ball, radius 5 | built
+mouse click @row:base
+mouse click @row:base
+expect cadrows ~ *base: block
+mouse click @ribbon.cadCylinder
+expect 60000 targets ~ form.drop:input.0
+wait 300
+shot cad_mishaps_at_end.png
+mouse click @form.choice:result
+expect targets ~ form.option:result.cut
+mouse click @form.option:result.cut
+mouse click @form.field:p.0
+key C-a
+type 100
+mouse click @form.field:q.0
+key C-a
+type 100
+mouse click @form.field:name
+key C-a
+type window
+expect 90000 cadtrial ~ misses the part
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 60000 cadrows ~ knob: join: ball, radius 5 | built / *window: cut
+expect 60000 cadrows ~ removes nothing
+wait 1500
+shot cad_mishaps_misses.png
+# a second form, while the first has typed values: it is asked for, and opens in its own row
+mouse click @row:knob 2
+expect 60000 targets ~ form.field:r
+mouse click @form.field:r
+key C-a
+type 7
+mouse click @row:base 2
+expect overlay ~ Another form is open
+wait 300
+shot cad_mishaps_two_forms.png
+key Enter
+expect overlay !~ Another form
+expect targets ~ form.field:r
+mouse click @row:base 2
+expect overlay ~ Another form is open
+key Right
+key Enter
+expect 60000 targets ~ form.field:hi.0
+wait 500
+shot cad_mishaps_second_form.png
+key Esc
+expect cadrows ~ knob: join: ball, radius 5
+# the volume, whole, in the open row of the command
+mouse click @row:#cad%20window
+expect 120000 cadrows ~ (open)
+wait 1500
+shot cad_mishaps_volume.png
+key C-s
+expect dirty = false
+wait 500
+quit

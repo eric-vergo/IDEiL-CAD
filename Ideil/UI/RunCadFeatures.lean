@@ -49,11 +49,10 @@ def noViewText : String := "No CAD view of this file is open (CAD: Open CAD View
 def noShape? (f : Feature) : Option String :=
   if f.broken then some s!"{f.name} has an error, so there is no shape to show" else
   match f.kind with
-  | .solid | .loft | .sketch => none
+  | .solid | .loft | .sketch | .bodies => none
   | .function =>
     some s!"{f.name} is a function: only a feature that calls it has a shape"
   | .group => some s!"{f.name} holds several solids: only one solid can be shown alone"
-  | .bodies => some s!"{f.name} gives several bodies, and the CAD view shows one solid"
 
 end RunCadFeatures
 
@@ -112,18 +111,29 @@ def cadStatedMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl
     if version != p.version then p else
     { p with parts := p.parts.withState version decl built }
 
+/-- The picks of the edges and faces of a solid (`AppMsg.cadPicked`). -/
+def cadPickedMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl : Lean.Name)
+    (picks : Ideil.Core.Cad.PartPicks) : State × Array Cmd :=
+  s.cadAnswer src sid n fun p =>
+    if version != p.version then p else { p with picks := some { version, decl, picks } }
+
 /-- Shows `decl?` in the view `src`: the part up to that feature, or with `none` the solid of a
-`#cad` command. The camera stays. -/
+`#cad` command. The camera stays, but for a sketch: it is seen square, and after it the part is seen
+as before it, or from a corner. -/
 def cadShowPart (s : State) (src : System.FilePath) (decl? : Option Lean.Name) : State :=
   s.modifyCad src fun p =>
-    let parts := { p.parts with upTo? := decl?, stamp := p.parts.stamp + 1 }
+    let parts := { p.parts with upTo? := decl?, stopped? := none, stamp := p.parts.stamp + 1 }
     if decl?.isSome && decl? == p.pick then { p with parts } else
     let fitted := p.fitted
     let q := RunCad.picked { p with
       parts, pick := none, pickLine := none, noneAt := none, scene := none, picture := none
       links := none, loft := none, sketch := {}, sel := {} }
-    if !q.picksSketch then { q with fitted } else
-    -- (a sketch is seen square, and the camera of the part comes back after it)
+    if !q.picksSketch then
+      if !p.picksSketch then { q with fitted } else
+      match p.sketch.before? with
+      | some camera => { q with camera, fitted := true }
+      | none => { q with camera := q.camera.standard .iso, fitted := false }
+    else
     let before? := if p.picksSketch then p.sketch.before? else if p.fitted then some p.camera
       else none
     ({ q with fitted := false, sketch := { q.sketch with before? } } : Cad.Pane).ofAbove
@@ -155,6 +165,12 @@ def cadFeatureHere? (s : State) : Except String (System.FilePath × Features × 
     | throw "The text cursor stands in no feature of the part"
   return (src, f, x)
 
+/-- Shows the solid of a `#cad` command again in the view `src`. The whole of it comes into the
+picture, unless the user has moved the camera. -/
+def cadWholeShown (s : State) (src : System.FilePath) : State :=
+  (s.cadShowPart src none).modifyCad src fun p =>
+    if p.manualFrame || p.picksSketch then p else { p with fitted := false }
+
 /-- Shows the solid of a `#cad` command again. -/
 def cadShowWhole (s : State) : State × Array Cmd :=
   let src := s.cur.kind.cadSrc?.getD s.cur.doc.path
@@ -162,7 +178,7 @@ def cadShowWhole (s : State) : State × Array Cmd :=
   | none => s.say noViewText
   | some p =>
     if p.parts.upTo?.isNone then s.say "The CAD view shows the whole part" else
-    (s.cadShowPart src none, #[.redraw])
+    (s.cadWholeShown src, #[.redraw])
 
 /-- Selects in the view `src` the faces that the text of the feature `decl` made, in the place of
 the selection before; with `reveal` the text of the feature is brought into view in the group beside
@@ -177,7 +193,8 @@ def cadSelectFeature (s : State) (src : System.FilePath) (decl : Lean.Name) (rev
   let parts := l.ofSpan sc.shape x.span
   if parts.isEmpty then throw s!"{x.name} made no face of the solid shown"
   let s := s.modifyCad src fun p =>
-    { p with sel := parts.foldl (fun sel q => sel.pick sc q true) p.sel.cleared }
+    { p with sel := { parts.foldl (fun sel q => sel.pick sc q true) p.sel.cleared with
+        ofRow := true } }
   return if reveal then s.cadShowSource src else s
 
 end State

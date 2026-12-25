@@ -49,7 +49,8 @@ def parts : List Features :=
 
 /-- Every state of a feature. -/
 def states : List Built :=
-  [.notChecked, .built .exact #[], .built .rounded #["a", "b"], .built .approximate #[],
+  [.notChecked, .built .exact #[] (.sameAs #[`a]), .built .exact #[] .nothing,
+    .built .exact #[], .built .rounded #["a", "b"], .built .approximate #[],
     .refused "why" "op" (some `A.b), .refused "why" "" none, .broken, .notEvaluated "why",
     .outOfDate, .sketched .fixed 0 "", .sketched .free 3 "", .sketched .conflict 0 "why"]
 
@@ -57,10 +58,11 @@ def states : List Built :=
 def edits : List FeatureEdit :=
   let make : Make := { op := "o", stem := "s", decl := "d", sign := "∪", input := "i",
                        other := "p", method := true,
-                       args := #[⟨"a", "1", true, false⟩, ⟨"b", "2", false, true⟩],
-                       on := "plan", several := "e", bodies := #["top.inside", "rest"] }
+                       args := #[⟨"a", "1", true, false⟩, ⟨"b", "2", false, true⟩]
+                       on := "k", several := "e", bodies := #["b.inside"], also := #["f"] }
   [.insert make "n" "f" .one, .insert make "n" "f" .all, .insert make "n" "f" .none,
-    .change "f" make, .rename "f" "n", .delete "f" true, .delete "f" false, .suppress "f" true]
+    .change "f" make, .rename "f" "n", .delete "f" true, .delete "f" false, .suppress "f" true,
+    .move "f" "g" true]
 
 /-- The JSON of all values above, by the instances in scope. -/
 macro "wire%" : term => `((toJson parts, toJson states, toJson edits))

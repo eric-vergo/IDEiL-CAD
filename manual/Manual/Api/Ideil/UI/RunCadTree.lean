@@ -40,6 +40,18 @@ tag := "api-Ideil.UI.RunCadTree-defs"
 
 {apiDecl Ideil.UI.RunCadTree.looks}
 
+{apiDecl Ideil.UI.RunCadTree.restsOn}
+
+{apiDecl Ideil.UI.RunCadTree.shownBy}
+
+{apiDecl Ideil.UI.RunCadTree.signed?}
+
+{apiDecl Ideil.UI.RunCadTree.idleText?}
+
+{apiDecl Ideil.UI.RunCadTree.nothingText}
+
+{apiDecl Ideil.UI.RunCadTree.idle?}
+
 {apiDecl Ideil.UI.RunCadTree.stateOf}
 
 {apiDecl Ideil.UI.RunCadTree.header}

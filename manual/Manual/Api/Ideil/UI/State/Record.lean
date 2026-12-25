@@ -52,4 +52,6 @@ tag := "api-Ideil.UI.State.Record-types"
 
 {apiDecl Ideil.UI.QuoteOf}
 
+{apiDecl Ideil.UI.RowDrag}
+
 {apiDecl Ideil.UI.State}

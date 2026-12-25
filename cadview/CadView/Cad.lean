@@ -15,7 +15,9 @@ import CadView.Cad.Command
 import CadView.Cad.View
 import CadView.Cad.SeveralReport
 import CadView.Cad.SeveralStep
+import CadView.Cad.Print
 import CadView.Cad.SeveralView
+import CadView.Cad.Picks
 import CadView.Cad.Mesh
 import CadView.Cad.Source
 import CadView.Cad.LoftKind
@@ -43,7 +45,9 @@ a theorem to a solid. The design is in `docs/design/cad-command.md`.
 * `CadView.Cad.View`: what IDEiL's CAD worker evaluates: the solids, a scene, a picture.
 * `CadView.Cad.SeveralReport`: the words for a part of several bodies.
 * `CadView.Cad.SeveralView`: the scene and the picture of such a part.
+* `CadView.Cad.Picks`: the picks that mean the edges and faces of a solid.
 * `CadView.Cad.SeveralStep`: its STEP file, each body a solid with its name.
+* `CadView.Cad.Print`: the STL and 3MF files of a solid or of bodies, for 3D printing.
 * `CadView.Cad.Mesh`: triangles of a boundary with a stated bound, and their scene.
 * `CadView.Cad.Source`: which source text made a face.
 * `CadView.Cad.Feature`: the features of a part, from its elaborated file.
