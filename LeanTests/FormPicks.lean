@@ -7,6 +7,7 @@ import Ideil.UI.FormPick
 import LeanKernel
 import LeanTests.CadView
 import LeanTests.Support.CadModel
+import Sketch
 
 /-!
 # Edges and faces by name: the picks of the source, their words, and what answers a refusal
@@ -19,6 +20,8 @@ Run from `LeanTests/StubUnits.lean` (alone: `IDEIL_TEST_UNITS=LeanTests.FormPick
   that means nothing there is said to be lost.
 * The refusals of leancad's own rounds, chamfers, shells and drafts, made here by leancad, are read:
   the size that fits is a button, and the preview of that size is not refused.
+* A pick over an outline of a sketch that is gone is refused, and the form says what may have
+  changed in the sketch.
 -/
 
 namespace LeanTests.FormPicks
@@ -137,10 +140,48 @@ private def answers (check : Check) : IO Unit := do
   tried "shell" #[("t", .text "5")] fun vs => do
     (← box).shelledOn [.face "base.top"] (num vs "t")
 
+/-- A round on an edge over a sketched outline that is not there any more, refused by leancad, and
+the words of the form for it. -/
+private def redrawn (check : Check) : IO Unit := do
+  let drawn (l : List (String × LeanKernel.Surd)) : Sketch := Sketch.Build.sketch do
+    for (n, x) in l do
+      let c ← Sketch.Build.point ""
+      let k ← Sketch.Build.circle n c
+      Sketch.Build.fix c x 0
+      Sketch.Build.radius k 1
+  let feature (name : String) (kind : Ideil.Core.Cad.FeatureKind) (uses : Array Nat) :
+      Ideil.Core.Cad.Feature :=
+    { decl := .mkSimple name, name, kind, uses, span := default }
+  let fs : Ideil.Core.Cad.Features :=
+    { features := #[feature "sketch1" .sketch #[], feature "pad" .solid #[0]] }
+  let form : Form := { spec := { op := "round", title := "Round", fields := #[] }, entries := #[] }
+  let told (l : List (String × LeanKernel.Surd)) (a b : String) : String :=
+    let s := do
+      (← LeanKernel.feature ((drawn l).extrude 0 2) "pad").filletedOn [.edge a b] (1 / 8)
+    match s with
+    | .ok _ => "made"
+    | .error e => (FormFix.about fs form e.why).1
+  let three := [("k", 0), ("m", 5), ("n", 10)]
+  check "form picks: the edge over an outline is found by the outline's name"
+    (told three "pad.m.top" "pad.m.m" == "made") (told three "pad.m.top" "pad.m.m")
+  let gone := told (three.eraseIdx 1) "pad.m.top" "pad.m.m"
+  check "form picks: a pick on an outline that is gone says so"
+    (gone == "a round of radius 1/8 cannot be made: no edge between top and m of pad.m, where 1 is \
+      expected; there is no face top of pad.m or m of pad.m. The outline m of sketch1 is gone, is \
+      a hole now, or begins with another line. Pick again") gone
+  let hole := told three "pad.m.hole.m" "pad.k.top"
+  check "form picks: a pick on a hole that is gone says so"
+    (hole.endsWith "The hole m of sketch1 is gone, is no hole any more, or begins with another \
+      line. Pick again") hole
+  let more := told three "pad.top" "pad.k"
+  check "form picks: a pick from when the sketch had one outline says so"
+    (more.endsWith "The outlines or the lines of sketch1 have changed. Pick again") more
+
 /-- The checks of this file. -/
 def run (check : Check) : IO Unit := do
   reading check
   picking check
   answers check
+  redrawn check
 
 end LeanTests.FormPicks

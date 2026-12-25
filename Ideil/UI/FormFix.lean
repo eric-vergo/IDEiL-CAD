@@ -10,7 +10,8 @@ import Ideil.UI.Form.Basic
 # What answers a refusal
 
 leancad says why an operation is refused, and in some cases what would do: the largest radius that
-fits, or that a draft has to come before a round. This module reads these sentences, says them in
+fits, or that a draft has to come before a round. A pick that finds nothing on a sketched part comes
+with what may have changed in the sketch. This module reads these sentences, says them in
 the words of the form, and makes the values that a button at the foot of the form puts in
 (`Form.Fix`).
 
@@ -123,8 +124,8 @@ def size? (op : String) (vs : Values) (why : String) : Option (String × Fix) :=
 
 /-- The row that has to come after the operation, when `why` says that a face picked runs on
 smoothly into the face of a round: the features of `fs` with their places. The name of the face
-that is not picked says which one it is; the name of a round's face has the sides beside its edge.
--/
+that is not picked says which one it is: a face that rounds an edge has the sides beside it in its
+name. -/
 def behind? (fs : Features) (why : String) : Option (Nat × Feature) := do
   let rest ← after? why " runs on smoothly into " ", which is not picked"
   let name := ((rest.splitOn " ").findRev? fun w => (w.splitOn ".").length > 1).getD ""
@@ -133,6 +134,27 @@ def behind? (fs : Features) (why : String) : Option (Nat × Feature) := do
   if maker.isEmpty then none
   let i ← fs.features.findIdx? fun f => f.name == maker || maker.startsWith (f.name ++ ".")
   return (i, ← fs.features[i]?)
+
+/-- What has changed in a sketch, when `why` says that there is no face of a name that a feature of
+`fs` made from that sketch gave: the faces over a sketch with several outlines have the name of
+their outline, `plate.b1.top` (`Sketch.Chain.tag`). -/
+def redrawn? (fs : Features) (why : String) : Option String := do
+  let gone ← (why.splitOn "; there is no face ")[1]?
+  (gone.splitOn " or ").findSome? fun name => do
+    let (maker, _) := Core.Cad.nameParts name
+    let made := fun (f : Feature) => do
+      let sketch ← f.uses.findSome? fun i => fs.features[i]?.filter (·.kind matches .sketch)
+      if f.name == maker then
+        return s!"The outlines or the lines of {sketch.name} have changed. Pick again"
+      guard (maker.startsWith (f.name ++ "."))
+      let outline := (maker.drop (f.name.length + 1)).toString
+      guard (!(outline.splitOn ".").any fun part => part.all Char.isDigit)
+      let (what, now) := if outline.endsWith ".hole"
+        then (s!"hole {outline.dropEnd 5}", "no hole any more")
+        else (s!"outline {outline}", "a hole now")
+      return s!"The {what} of {sketch.name} is gone, is {now}, or begins with another line. \
+        Pick again"
+    fs.features.findSome? made
 
 /-- `why` without the feature that it names at its end, `(in round1)`, and that name. -/
 private def origin (why : String) : String × String :=
@@ -155,7 +177,9 @@ def about (fs : Features) (f : Form) (why : String) : String × Option Fix := Id
   let why := own
   if let some (words, x) := size? f.spec.op f.values why then
     return (Core.Cad.plainNames words, some x)
-  let some (i, row) := behind? fs why | return (Core.Cad.plainNames why, none)
+  let some (i, row) := behind? fs why
+    | let more := ((redrawn? fs why).map (". " ++ ·)).getD ""
+      return (Core.Cad.plainNames why ++ more, none)
   let what := f.spec.title.toLower
   let face := match f.spec.op with
     | "shell" => "an open face"
