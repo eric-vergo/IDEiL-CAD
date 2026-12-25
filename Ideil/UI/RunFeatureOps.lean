@@ -344,7 +344,7 @@ private def showsFeature (p : Cad.Pane) (decl : Lean.Name) : Bool := Id.run do
     | return false
   if sc.version != p.version then return false
   if shown == decl then return true
-  let .ok name := writtenName p shown | return false
+  let .ok name := RunForm.writtenName p shown | return false
   let .ok i := FormEdit.feature? fs name | return false
   return (fs.features[i]?).any (·.decl == decl)
 
