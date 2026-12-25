@@ -162,7 +162,7 @@ structure Field where
   kind : FieldKind
   /-- Its value when the form opens. -/
   init : Value
-  /-- True when a number or a name may be left empty. -/
+  /-- True when a number, a name or a term may be left empty. -/
   optional : Bool := false
   /-- A sentence on a limit, always shown under the field; empty for none. -/
   note : String := ""
@@ -507,7 +507,8 @@ private def troubleOf (taken : Array String) (vs : Values) (i : Nat) (d : Field)
     else (nameProblem? taken t.text).elim checked fun say => some { field := i, say }
   | .term, .text t =>
     if t.text.trimAscii.isEmpty then
-      some { field := i, say := s!"{d.label}: write its value.", missing := true }
+      if d.optional then none else
+        some { field := i, say := s!"{d.label}: write its value.", missing := true }
     else (termProblem? t.text).elim checked fun say => some { field := i, say }
   | .pick what least most _, .picks ps =>
     if ps.size < least then
