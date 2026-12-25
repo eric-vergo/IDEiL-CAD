@@ -151,8 +151,11 @@ structure Folding where
   parked? : Option Pos := none
   /-- The anchor of a selection that began at a header (`State.picksRows`). -/
   rowAnchor? : Option Pos := none
+  /-- The results of the `#cad` commands: the index of the row, the volume, and its label
+  (`State.fitResults`). -/
+  results : Array (Nat × String × String) := #[]
   /-- The words of the headers of open rows that have no room in one line, by the index of the row:
-  they are shown whole under the header (`State.fitDetails`). -/
+  they are shown whole under the header (`Folding.longDetail?`). -/
   tails : Array (Nat × String) := #[]
   /-- The last press on a header, until the text changes. -/
   pressed? : Option RowPress := none
@@ -206,6 +209,22 @@ def wrap (t : String) (cols : Nat) : Array String := Id.run do
     unless line.isEmpty do out := out.push line
   return out
 
+/-- The words after the name in the header of row `i`, which is `r` with the fact `x?`, when one
+line has no room for them beside the name and the state. The room is an estimate from the number of
+characters: words that are a little too long can still end in `…`. -/
+def longDetail? (f : Folding) (i : Nat) (r : FoldRow) (x? : Option RowFact) : Option String :=
+  let h : RowHeader := (x?.map (·.header)).getD {}
+  let name := if h.name.isEmpty then r.key else h.name
+  let (detail, state) := match f.results.find? (·.1 == i) with
+    | some (_, value, label) => (value, label)
+    | none =>
+      (if h.detail.isEmpty && r.found.kind == .setup then r.found.name else h.detail, h.state)
+  -- (the chevron, the icon, the ends, and a mark or `out of date`)
+  let need := 12 + 2 * h.indent + name.length + detail.length + max state.length 11
+  -- (the font of a drawn header, which has two rows, is narrower than a cell)
+  let need := if f.headerRows > 1 then need * 85 / 100 else need
+  if detail.isEmpty || need ≤ f.cols then none else some detail
+
 /-- The words of the header of row `i` that are shown under it (`tails`), while the row is open. -/
 def tailOf? (f : Folding) (i : Nat) : Option String :=
   if f.rows[i]?.any (·.isOpen) then (f.tails.find? (·.1 == i)).map (·.2) else none
@@ -224,6 +243,9 @@ def notesOf (f : Folding) (i : Nat) (r : FoldRow) (x? : Option RowFact) : Array 
 def remap (f : Folding) : Folding :=
   if !f.rowsOn then { f with map := FoldMap.ofBands (bandsOf f.folds) } else
   let xs := f.rowFacts
+  let tails := f.rows.zipIdx.filterMap fun (r, i) =>
+    if r.isOpen then (f.longDetail? i r (xs[i]?.getD none)).map (i, ·) else none
+  let f := { f with tails }
   { f with map := FoldMap.ofBands (f.rows.mapIdx fun i r =>
       { first := r.first, last := r.last,
         above := f.headerRows + (f.notesOf i r (xs[i]?.getD none)).size,

@@ -142,34 +142,21 @@ def rowCheck (s : State) : Nat → String :=
     | .unconfirmed _ | .noProject _ => all "not confirmed"
     | _ => all ""
 
-/-- What the header of row `i` of the active tab says, from the facts and the result of its `#cad`
-command. -/
-private def detailAt (s : State) (i : Nat) (row : FoldRow) : RowHeader := Id.run do
-  let f := s.cur.fold
-  let h := RowView.headerOf row (f.facts.find? fun x => !row.key.isEmpty && x.key == row.key)
-    s.cur.editGen
-  if row.found.kind != .hash then return h
-  for (d, own) in (s.shownDiags s.cur s.diagnostics).zip s.diagnostics do
-    if d.severity == .info && isCadResult own && f.rowIdx? d.start.line == some i then
-      return RowView.withResult h (some d.message)
-  return h
-
-/-- `s` with the words after the name in the headers of its open rows below the header, when one
-line has no room for them beside the name and the state (`Folding.tails`). The room is an estimate
-from the number of characters; the words of a header that is still too long end in `…`. -/
-def fitDetails (s : State) : State :=
-  let one (s : State) : State :=
+/-- `s` with the results of the `#cad` commands in `Folding.results`, in both editor groups: a
+result that the header of an open row has no room for is shown under it. -/
+def fitResults (s : State) : State :=
+  let one (s : State) : State := Id.run do
+    if !s.asRows then return s
     let f := s.cur.fold
-    if !s.asRows || !(f.rows.any (·.isOpen) || !f.tails.isEmpty) then s else
-    let tails := f.rows.zipIdx.filterMap fun (row, i) =>
-      if !row.isOpen then none else
-      let h := detailAt s i row
-      -- (the chevron, the icon, the ends, and one mark)
-      let need := 12 + 2 * h.indent + h.name.length + h.detail.length + h.state.length
-      -- (the font of a drawn header is narrower than a cell)
-      let need := if s.pxGeom.isSome then need * 85 / 100 else need
-      if h.detail.isEmpty || need ≤ f.cols then none else some (i, h.detail)
-    if tails == f.tails then s else s.modifyFold fun f => ({ f with tails } : Folding).remap
+    let mut out := #[]
+    if s.diagnostics.any fun d => d.severity == .info && isCadResult d then
+      for (d, own) in (s.shownDiags s.cur s.diagnostics).zip s.diagnostics do
+        if d.severity == .info && isCadResult own then
+          if let some i := f.rowIdx? d.start.line then
+            if let some x := RowView.resultParts? d.message then
+              if f.rows[i]?.any (·.isOpen) then out := out.push (i, x)
+    if out == f.results then return s
+    return s.modifyFold fun f => ({ f with results := out } : Folding).remap
   let s := one s
   if s.isSplit then (one s.swapped).swapped else s
 

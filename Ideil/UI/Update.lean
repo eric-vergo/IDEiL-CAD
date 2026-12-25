@@ -875,7 +875,7 @@ def update (s : State) (e : Event) : State × Array Cmd :=
   -- a CAD result in the message line goes with the tab, the text and the check that it is of
   let s' := s'.settleQuote
   -- the words of an open row that its header has no room for, below it
-  let s' := s'.fitDetails
+  let s' := s'.fitResults
   -- a caret that left the header of its row is in the code
   let s' := s'.settleHeader
   -- a selection of closed rows that are not all on screen says so

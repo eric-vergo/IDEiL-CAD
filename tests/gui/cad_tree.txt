@@ -38,6 +38,7 @@ expect cadlit ~ faces=0
 # an edit in the row of the plate
 mouse click @row:base
 expect cadrows ~ *base (open): block
+key Enter
 key End
 key BS
 key BS
