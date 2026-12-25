@@ -241,7 +241,7 @@ private def importLines (s : State) (src : System.FilePath) (fs : Features) :
       | none => d.buf.lines.size
     let ls := d.buf.lines.extract 0 stop
     let isImport (l : String) : Bool :=
-      ["import ", "public import ", "meta import ", "public meta import "].any l.startsWith
+      ["import ", "public import ", "meta import ", "public meta import "].any (l.startsWith ·)
     (ls, (Array.range ls.size).foldl (init := none) fun m i =>
       if isImport ls[i]! then some i else m)
 
