@@ -192,7 +192,7 @@ private def reading (fs : Features) (f : Feature) : Except String Reading := do
         else if c.operation == "same" then "is another feature under a new name"
         else s!"is made by {c.operation}, which has no form")
   -- (some of the bodies, which the form names one by one)
-  if !on && c.args.any (·.name == "only") then let _ ← bodiesIn c
+  if !on then let _ ← bodiesIn { c with args := c.args.filter (·.name == "only") }
   match o.shape with
   | .makes =>
     let r ← ofCall o c

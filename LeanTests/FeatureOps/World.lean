@@ -560,6 +560,7 @@ def sketchFailures (env : Environment) : IO (Array String) := do
     onText
     command .undo
     check "and one undo takes it back" ((← text) == one)
+    rest
     change "gap" #[("only", picked .body #["top.outside.bottom.inside"])]
     check "only the bodies picked"
       (has (← text) "(1 / 10) (only := [\"top.outside.bottom.inside\"])")
@@ -746,7 +747,7 @@ def dressFailures (env : Environment) : IO (Array String) := do
     command .undo
     rest
     -- a face set back
-    begin "setback" "wall"
+    below "setback" "wall"
     check "a part without a split takes picked faces" ((← field "which") == "picked")
     liveAt "faces"
     clickSolid 60 20 5
