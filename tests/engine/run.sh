@@ -2098,7 +2098,7 @@ else
   # the walk over leancad's functions; the wrong copy leaves out the reason of one of them
   scan_rule KernelFunctions "CAD kernel function controls passed" "LeanKernel.Solid.turn" '[``Solid.turn]' '[]'
   # a walk that goes on through what the scan leaves out comes from a wrapper to all that makes a boundary
-  scan_rule KernelFunctions "CAD kernel function controls passed" "LeanKernel.Brep.corners" '!leftOut n k && ' ""
+  scan_rule KernelFunctions "CAD kernel function controls passed" "LeanKernel.Brep.measure" '!leftOut n k && ' ""
   rm -rf "$dt_"
 fi
 fi  # cadscan
