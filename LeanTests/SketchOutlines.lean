@@ -158,10 +158,10 @@ structure Tally where
   kept : Nat := 0
   /-- Picks that were refused. -/
   refused : Nat := 0
-  /-- Picks that found an edge over the same outline, which became a hole or is none any more. The
-  names of a sketch with one region do not say which walls are those of a hole, so this is only for
-  a part of one region, before the change or after it. -/
-  same : Nat := 0
+  /-- Picks that found an edge where a hole became an outline, or an outline a hole, and the part
+  has one region before the change or after it. The names of a sketch with one region do not say
+  which walls are those of a hole, so such a pick stays with the wall and not with its side. -/
+  sides : Nat := 0
   /-- Picks that found an edge over another outline. -/
   wrong : List String := []
 deriving Repr, Inhabited
@@ -172,15 +172,14 @@ def tried (w : Way) (old l : List Drawn) (h : Surd) (picks : List (EdgePick × O
   let s ← w.part (sketched l) h
   let b ← Brep.make s
   let single := fun (l : List Drawn) => (l.filter fun o => !o.isHole l).length == 1
-  let letter := fun (o : Option String) => o.map (·.take 1 |>.copy)
+  let turned := old.any fun o => l.any fun q => q.letter == o.letter && q.isHole l != o.isHole old
   return picks.foldl (init := {}) fun t (p, own) =>
     match b.pickEdges s [p] with
     | .error _ => { t with refused := t.refused + 1 }
     | .ok is =>
       let now := is.map fun i => (b.edges[i]?).bind fun e => outlineOf l (w.back (P3.float e.mark))
       if now.all (· == own) then { t with kept := t.kept + 1 }
-      else if (single old || single l) && now.all (letter · == letter own) then
-        { t with same := t.same + 1 }
+      else if turned && (single old || single l) then { t with sides := t.sides + 1 }
       else { t with wrong := s!"{repr p}" :: t.wrong }
 
 /-! ## One change each -/
@@ -331,7 +330,7 @@ def campaign (ws : List Way) (circles : Bool) (seed wanted : Nat) : Nat × List 
       state := s
       let .ok r := tried w l l' 3 picks | continue
       tallies := tallies.modify kind fun a =>
-        { kept := a.kept + r.kept, refused := a.refused + r.refused, same := a.same + r.same
+        { kept := a.kept + r.kept, refused := a.refused + r.refused, sides := a.sides + r.sides
           wrong := r.wrong ++ a.wrong }
   return (parts, tallies)
 
