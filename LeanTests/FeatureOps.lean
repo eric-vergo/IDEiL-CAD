@@ -529,7 +529,7 @@ def copyFailures (env : Environment) : IO (Array String) := do
           has (← text) "Approx.thread 10 (3 / 2) 20")
         check "the plane is turned over" (has (← text) "(plane := .over .xy)")
         press "row:thread1" 2
-        check "and read back" ((← field "way") == "into" && (← field "plane") == "XY plane")
+        check "and read back" ((← field "way") == "into" && (← field "plane") == "XY")
       press "form.cancel"
   -- in the middle of the part, and moved
   within flange do
