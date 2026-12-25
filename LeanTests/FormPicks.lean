@@ -118,13 +118,15 @@ private def answers (check : Check) : IO Unit := do
     | .error e => e.why
   let tried (op : String) (vs : Values) (again : Values → LeanKernel.Res LeanKernel.Solid) :
       IO Unit := do
-    let no := why (again vs)
-    match FormFix.size? op vs no with
-    | none => check s!"form picks: {op}: the refusal gives a size" false no
-    | some (_, x) =>
-      let vs' := vs.map fun (k, w) => (k, ((x.values.find? (·.1 == k)).map (·.2)).getD w)
-      check s!"form picks: {op}: «{x.label}» is not refused"
-        ((why (again vs')).isEmpty && !no.isEmpty) s!"{no}; {why (again vs')}"
+    let mut now := vs
+    let mut said := #[why (again vs)]
+    -- (a shell names the first face that is too near, so a second size can follow)
+    for _ in [0:3] do
+      let some (_, x) := FormFix.size? op now said.back! | break
+      now := now.map fun (k, w) => (k, ((x.values.find? (·.1 == k)).map (·.2)).getD w)
+      said := said.push (why (again now))
+    check s!"form picks: {op}: the refusal gives a size, and it is not refused"
+      (said.size > 1 && !said[0]!.isEmpty && said.back!.isEmpty) s!"{said}"
   let num (vs : Values) (k : String) : LeanKernel.Surd :=
     .ofRat ((number? (vs.text k)).getD 0)
   tried "round" #[("r", .text "9")] fun vs => do (← box).filletedOn [edge] (num vs "r")

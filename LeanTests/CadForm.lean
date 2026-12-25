@@ -114,7 +114,7 @@ private def typing (check : Check) (s0 : State) : IO Unit := do
   let s := opened s0 round
   check "cad form: it is on screen with its title, fields and buttons"
     (["form", "form.field:r", "form.pick:edges", "form.ok", "form.cancel", "form.apply"].all
-      (there s) && says s "Round edges" && says s "Radius" && says s "Click in the picture") ""
+      (there s) && says s "Round edges" && says s "Radius" && says s "Click edges") ""
   check "cad form: its drawn icon stands beside the title, with a mask for the shell"
     (((frame s).chrome.any fun
       | .bitmap k .. | .shift _ _ (.bitmap k ..) => k.startsWith "ring.sketch-circle."

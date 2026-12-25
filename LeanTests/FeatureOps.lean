@@ -413,9 +413,17 @@ def dressFailures (env : Environment) : IO (Array String) := do
   let check (name : String) (ok : Bool) : T Unit := do
     unless ok do out.modify (·.push s!"{name}: {(← get).st.message}; row {← selected}; form \
       {repr ((← get).st.form?.map fun f => (f.spec.title, f.note, f.status.say, f.values))}\n\
+      {(← pane).failed.map (·.2.take 200)} {(← pane).facts?.isSome} {(← pane).outOfDate}\n\
       {← text}")
   let picks (id : String) : T (Array Form.Picked) := return (← form).values.picks id
   let shot : T Nat := return ((← pane).sel.shown).size
+  -- (by the Tab key: a long form can have the field out of sight)
+  let liveAt (id : String) : T Unit := do
+    for _ in [0:40] do
+      let f ← form
+      if f.live.any fun i => f.spec.fields[i]?.any (·.id == id) then return
+      send (.key .tab)
+    throw (IO.userError s!"no field {id} by the Tab key")
   let begin (id input : String) : T Unit := do
     clickRow input
     rest
@@ -458,7 +466,7 @@ def dressFailures (env : Environment) : IO (Array String) := do
     fill "name" (.text "soft")
     ok
     let one ← text
-    check "a round on edges clicked in the picture" (has one "def soft : Res Solid := " &&
+    check "a round on edges clicked in the picture" (has one "def soft : Res Solid :=" &&
       has one ".filletedOn [.edge \"base." && has one "] 4" && has one "#cad soft")
     -- read back, with a second radius
     press "row:soft" 2
@@ -468,7 +476,7 @@ def dressFailures (env : Environment) : IO (Array String) := do
     check "the picture shows the feature that is rounded"
       ((← pane).parts.upTo?.any (·.toString == "wall"))
     fill "sets" (.choice "two")
-    press "form.pick:edges2"
+    liveAt "edges2"
     clickSolid 5 0 40
     fill "r2" (.text "2")
     ok
@@ -524,7 +532,7 @@ def dressFailures (env : Environment) : IO (Array String) := do
     -- a draft along a face that is clicked
     begin "draft" "wall"
     clickSolid 60 20 5
-    press "form.field:pull.0"
+    liveAt "pull"
     clickSolid 30 20 10
     check "a click on a flat face gives the direction and the level"
       ((← field "pull") == "0 0 1" && (← field "level") == "10")

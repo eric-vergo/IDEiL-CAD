@@ -298,6 +298,11 @@ def resolved (x : Named) (p : Picked) : Picked := Id.run do
     (Named.term? (x.picks.edges.getD e {}).pick.text).any (alike t)
   if let some e := one? then
     if let .ok q := edge x e then return { q with text := p.text }
+  -- the groups that leancad has found for this scene, before the names of the faces
+  let groups := x.picks.faces.flatMap (·.around) ++ x.picks.edges.map (·.group)
+  let group? := groups.find? fun g => !g.edges.isEmpty && g.edges.all (x.counts <| .edge ·) &&
+    (Named.term? g.text).any (alike t)
+  if let some g := group? then return group x p.text t.words g.edges
   let beside (e : Nat) : Array Nat := (x.sc.shape.edgeParts.getD e {}).faces
   let (mine, want) := match t with
     | .edge a b 0 count #[] => (all.filter fun e =>
