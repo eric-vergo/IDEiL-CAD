@@ -735,8 +735,8 @@ private def patternWays : Array OpWay :=
     ("apart", "Solid.apartAlong", "Solid.apartAround"),
     ("bodies", "Bodies.copiedAlong", "Bodies.copiedAround")]
   ways.flatMap fun (what, along, around) =>
-    #[⟨"LeanKernel." ++ along, #[("what", #[what]), ("layout", alongLayouts)]⟩,
-      ⟨"LeanKernel." ++ around, #[("what", #[what]), ("layout", aroundLayouts)]⟩]
+    #[⟨"LeanKernel." ++ along, #[("what", #[what]), ("layout", alongLayouts)], ""⟩,
+      ⟨"LeanKernel." ++ around, #[("what", #[what]), ("layout", aroundLayouts)], ""⟩]
 
 /-- The fields of a pattern. -/
 private def patternFields : Array Field :=
@@ -813,9 +813,9 @@ private def mirror : Op :=
     help := "The mirror image of a part or of bodies, beside the original or in its place"
     decl := "LeanKernel.Solid.mirrored", shape := .changes, stem := "mirror"
     others := #[
-      ⟨"LeanKernel.Solid.mirrored", #[("what", #["part"]), ("keeps", #["joined", "image"])]⟩,
-      ⟨"LeanKernel.Solid.mirroredApart", #[("what", #["part"]), ("keeps", #["apart"])]⟩,
-      ⟨"LeanKernel.Bodies.mirrored", #[("what", #["bodies"]), ("keeps", #["apart", "image"])]⟩]
+      ⟨"LeanKernel.Solid.mirrored", #[("what", #["part"]), ("keeps", #["joined", "image"])], ""⟩,
+      ⟨"LeanKernel.Solid.mirroredApart", #[("what", #["part"]), ("keeps", #["apart"])], ""⟩,
+      ⟨"LeanKernel.Bodies.mirrored", #[("what", #["bodies"]), ("keeps", #["apart", "image"])], ""⟩]
     fields := #[inputField,
       { id := "what", label := "Mirror", default? := some (.chosen "part")
         kind := .choice #[⟨"part", "The whole part", ""⟩, ⟨"bodies", "Bodies of the part", ""⟩] },
@@ -876,8 +876,8 @@ private def rounded : Array Op := #[
   { id := "pipe", title := "Pipe", icon := "loft-smooth", group := .surface
     help := "A round pipe or a wire along a path; the result is approximate"
     decl := "Sketch.pipe", shape := .makes, stem := "pipe", approximate := true, on := "sketch"
-    others := #[⟨"Sketch.pipe", #[("from", #["sketch"])]⟩,
-      ⟨"LeanKernel.Approx.pipe", #[("from", #["typed"])]⟩]
+    others := #[⟨"Sketch.pipe", #[("from", #["sketch"])], ""⟩,
+      ⟨"LeanKernel.Approx.pipe", #[("from", #["typed"])], ""⟩]
     fields := #[
       { id := "from", label := "Path", default? := some (.chosen "sketch")
         kind := .choice #[⟨"sketch", "The lines and arcs of a sketch", ""⟩,
@@ -904,10 +904,10 @@ private def rounded : Array Op := #[
     decl := "Sketch.smoothExtrude", shape := .makes, stem := "smooth", approximate := true
     on := "sketch"
     others := #[
-      ⟨"Sketch.smoothExtrude", #[("from", #["sketch"]), ("how", #["up"])]⟩,
-      ⟨"Sketch.smoothRevolve", #[("from", #["sketch"]), ("how", #["whole", "angle"])]⟩,
-      ⟨"LeanKernel.Approx.extruded", #[("from", #["typed"]), ("how", #["up"])]⟩,
-      ⟨"LeanKernel.Approx.revolved", #[("from", #["typed"]), ("how", #["whole", "angle"])]⟩]
+      ⟨"Sketch.smoothExtrude", #[("from", #["sketch"]), ("how", #["up"])], ""⟩,
+      ⟨"Sketch.smoothRevolve", #[("from", #["sketch"]), ("how", #["whole", "angle"])], ""⟩,
+      ⟨"LeanKernel.Approx.extruded", #[("from", #["typed"]), ("how", #["up"])], ""⟩,
+      ⟨"LeanKernel.Approx.revolved", #[("from", #["typed"]), ("how", #["whole", "angle"])], ""⟩]
     fields := #[
       { id := "from", label := "Points", default? := some (.chosen "sketch")
         kind := .choice #[⟨"sketch", "The corners or points of a sketch", ""⟩,
@@ -955,8 +955,8 @@ private def loft : Op :=
   { id := "loft", title := "Loft", icon := "loft-smooth", group := .surface
     help := "A solid with a skin through outlines in parallel planes"
     decl := "Sketch.loft", shape := .makes, stem := "loft"
-    others := #[⟨"Sketch.loft", #[("from", #["sketch"])]⟩,
-      ⟨"LeanKernel.Loft.body", #[("from", #["typed"])]⟩]
+    others := #[⟨"Sketch.loft", #[("from", #["sketch"])], ""⟩,
+      ⟨"LeanKernel.Loft.body", #[("from", #["typed"])], ""⟩]
     fields := #[
       { id := "from", label := "Outlines", default? := some (.chosen "sketch")
         kind := .choice #[⟨"sketch", "Of sketches", ""⟩, ⟨"typed", "Typed", ""⟩] },
@@ -1071,7 +1071,7 @@ def table : Array Op := #[
   { id := "extrude", title := "Extrude", icon := "feature-extrude", group := .sketch
     help := "A sketch drawn up to a solid"
     decl := "Sketch.extrude", shape := .makes, stem := "extrude", on := "sketch"
-    others := #[⟨"Sketch.extrudeThrough", #[("extent", #["through"])]⟩]
+    others := #[⟨"Sketch.extrudeThrough", #[("extent", #["through"])], ""⟩]
     fields := #[sketchField,
       { id := "extent", label := "Extent", default? := some (.chosen "one")
         kind := .choice #[⟨"one", "One way", ""⟩, ⟨"even", "Both ways, evenly", ""⟩,
@@ -1117,7 +1117,7 @@ def table : Array Op := #[
   { id := "hole", title := "Hole", icon := "feature-hole", group := .detail
     help := "Round holes at the points of a sketch, or at places on a flat face"
     decl := "LeanKernel.Solid.drilledBy", shape := .changes, stem := "hole"
-    others := #[⟨"LeanKernel.Solid.drilledOn", #[("at", #["typed"])]⟩]
+    others := #[⟨"LeanKernel.Solid.drilledOn", #[("at", #["typed"])], ""⟩]
     fields := #[inputField,
       { id := "at", label := "Places", default? := some (.chosen "sketch")
         kind := .choice #[⟨"sketch", "The points of a sketch", ""⟩,

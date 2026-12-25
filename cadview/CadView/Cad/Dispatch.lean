@@ -1467,7 +1467,7 @@ private def bodyPiece (whole : Piece) (name : String) : Piece :=
 
 -- Whether the term `e` with the scan `s` can reach a split.
 private def splits (e : Expr) (s : Scan) : Bool :=
-  let names := #[``Bodies.split, ``Solid.split]
+  let names := #[``Bodies.split, ``Solid.split, ``Bodies.splitEach, ``Solid.splitEach]
   let has (x : Expr) := (x.find? fun c => c.isConst && names.contains c.constName!).isSome
   !s.complete || has e || s.deps.any fun d => d.value?.any has
 

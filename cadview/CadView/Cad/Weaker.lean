@@ -299,7 +299,9 @@ that `LeanKernel.Body.of` gives such a body is not looked into (`ownMark`), so w
 boundary out of one is listed here. -/
 def bodiesList : Array Weaker :=
   #[⟨``LeanKernel.Bodies.split, readsWhy "decides which bodies the tool goes through"⟩,
-    ⟨``LeanKernel.Solid.split, readsWhy "decides whether the tool goes through the solid"⟩] ++
+    ⟨``LeanKernel.Solid.split, readsWhy "decides whether the tool goes through the solid"⟩,
+    ⟨``LeanKernel.Bodies.splitEach, readsWhy "decides which bodies the tools go through"⟩,
+    ⟨``LeanKernel.Solid.splitEach, readsWhy "decides which parts the tools go through"⟩] ++
   #[``LeanKernel.Body.boundary, ``LeanKernel.Body.measures, ``LeanKernel.Body.rec,
       ``LeanKernel.Body.recOn, ``LeanKernel.Body.casesOn].map
     (⟨·, givenWhy "takes what a body keeps beside its solid"⟩)
