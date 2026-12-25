@@ -358,11 +358,30 @@ def firstPiece (t : List Char) : String × List Char := Id.run do
     rest := rest.drop 1
   return (out, rest)
 
+/-- True when the bracket at the start of the text `t` closes at its end. -/
+def isBracketed (t : String) : Bool := Id.run do
+  unless t.startsWith "(" do return false
+  let mut rest := t.toList
+  let mut depth := 0
+  let mut quoted := false
+  let mut escaped := false
+  for c in t.toList do
+    rest := rest.drop 1
+    if quoted then
+      quoted := escaped || c != '"'
+      escaped := !escaped && c == '\\'
+    else if c == '"' then quoted := true
+    else if "([{⟨".contains c then depth := depth + 1
+    else if ")]}⟩".contains c then
+      depth := depth - 1
+      if depth == 0 then return rest.isEmpty
+  return false
+
 /-- `t` without the round brackets around it. -/
 def bare (t : String) : String := Id.run do
   let mut t := t.trimAscii.toString
   for _ in [0:8] do
-    unless t.startsWith "(" && (firstPiece t.toList).2.isEmpty do break
+    unless isBracketed t do break
     t := ((t.drop 1).dropEnd 1).trimAscii.toString
   return t
 
