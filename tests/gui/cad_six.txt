@@ -1,5 +1,5 @@
 # Pieces of a turning cube of 57 made by clicks and typed values alone in the hidden app (tests/gui/app-flows.sh
-# flow cad-print), the engine on: one sketch, drawn at half its size, cuts the cube from all six directions in one split,
+# flow cad-six), the engine on: one sketch, drawn at half its size, cuts the cube from all six directions in one split,
 # and one corner, one edge, one centre and the core are kept. The first three are clicked in the picture.
 resize 1440 900 pt
 wait 800
@@ -169,7 +169,7 @@ expect 60000 cad ~ stale=false
 key Esc
 expect 60000 cadtext ~ the sketch is solved
 wait 600
-shot cad_print_profile.png
+shot cad_six_profile.png
 mouse click @sketch.cadSketchFinish
 mouse click @ribbon.cadSplit
 expect 60000 targets ~ form.ok
@@ -180,7 +180,7 @@ mouse click @form.option:plane.six
 expect 240000 cadtrial ~ Preview. Nothing is written yet.
 expect cadtrial !~ shown=none
 wait 500
-shot cad_print_split_form.png
+shot cad_six_split_form.png
 mouse click @form.ok
 expect 240000 targets !~ form.ok
 expect 240000 cadrows ~ *split1
@@ -189,7 +189,7 @@ expect 600000 cad ~ stale=false
 expect 600000 cad ~ bodies=27 coming=0
 expect 600000 beside !~ has not finished this part
 wait 2000
-shot cad_print_27.png
+shot cad_six_27.png
 mouse click @ribbon.cadKeep
 expect 60000 targets ~ form.ok
 wait 300
@@ -204,7 +204,7 @@ mouse click @form.offer:only.0
 expect 240000 cadtrial ~ Preview. Nothing is written yet.
 expect cadtrial !~ shown=none
 wait 500
-shot cad_print_keep_form.png
+shot cad_six_keep_form.png
 mouse click @form.ok
 expect 240000 targets !~ form.ok
 expect 240000 cadrows ~ *bodies1
@@ -213,5 +213,5 @@ expect 600000 cad ~ stale=false
 expect 600000 cad ~ bodies=4 coming=0
 expect 600000 beside !~ has not finished this part
 wait 2000
-shot cad_print_kept.png
+shot cad_six_kept.png
 quit

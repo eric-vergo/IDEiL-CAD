@@ -195,7 +195,7 @@ and the command row says whether the behaviour is tested.
 | `cadUnion` | Part: Join… | none | `FeatureOps: feature ops: every operation of the table is in the palette and in the Part menu` | n.a. (GUI only) | none | none |
 | `cadDifference` | Part: Cut… | none | `FeatureOps: feature ops: every operation of the table is in the palette and in the Part menu` | n.a. (GUI only) | none | none |
 | `cadIntersection` | Part: Common… | none | `FeatureOps: feature ops: every operation of the table is in the palette and in the Part menu` | n.a. (GUI only) | none | none |
-| `cadKeep` | Part: Keep Bodies… | none | `FeatureOps: bodies are taken away` | n.a. (GUI only) | `cad_print` | none |
+| `cadKeep` | Part: Keep Bodies… | none | `FeatureOps: bodies are taken away` | n.a. (GUI only) | `cad_six` | none |
 | `cadExtrude` | Part: Extrude… | none | `FeatureOps: a cut through all` | n.a. (GUI only) | `cad_cube` | none |
 | `cadRevolve` | Part: Revolve… | none | `FeatureOps: a whole turn writes no angle` | n.a. (GUI only) | `cad_torus` | none |
 | `cadHole` | Part: Hole… | none | `FeatureOps: a hole at the points of a sketch` | n.a. (GUI only) | `cad_bracket` | none |
