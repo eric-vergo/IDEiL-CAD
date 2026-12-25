@@ -1,0 +1,37 @@
+# A part whose 27 bodies take their time (tests/gui/app-flows.sh flow cad-progress), the engine on, in the CAD layout:
+# the sign that says how long it takes, the bodies one after the other, Stop, the words after it, and Refresh View.
+resize 1500 900 pt
+wait 800
+expect tab = SlowCube.lean
+menu View CAD Layout
+expect cadlayout ~ on
+expect 240000 targets ~ corner.cadStop
+expect cadtext ~ computing the edges…
+wait 300
+shot progress_first.png
+# some of the bodies are drawn, and the others come
+expect 600000 cadtext ~ of 27
+expect targets ~ corner.cadStop
+wait 300
+shot progress_some.png
+mouse press @corner.cadStop
+mouse release @corner.cadStop
+expect cadtext ~ Stopped:
+expect cadtext ~ of 27 bodies are drawn
+expect cadtext ~ Refresh View goes on with the rest
+expect targets !~ corner.cadStop
+wait 3000
+expect cadtext ~ Stopped:
+shot progress_stopped.png
+key C-S-p
+expect overlay ~ pick
+type CAD: Refresh View
+key Enter
+expect overlay = none
+expect cadtext !~ Stopped:
+expect 900000 cadtext ~ drawn by the GPU's 3D pass
+expect 900000 cadtext !~ drawing the bodies
+expect cadtext !~ Stopped:
+wait 500
+shot progress_all.png
+quit

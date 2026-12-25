@@ -157,6 +157,9 @@ def step (t : Trial) (name : String) (now : Nat) : Trial :=
 def stepsText (t : Trial) : String :=
   " ".intercalate (t.steps.map fun (n, ms) => s!"{n}={ms}").toList
 
+/-- What the form says after a trial whose next body took too long. -/
+def lateBodyText : String := "the next body took too long."
+
 /-- What the form says after a trial that took too long. -/
 def lateText (ms : Nat) : String := s!"it was not done after {ms / 1000} s."
 
@@ -187,6 +190,7 @@ def next? (t : Trial) (decl? : Option Lean.Name) : Option Ask := do
   match t.shown? with
   | none => return .scene t.version d coarseDivisions
   | some r =>
+    if r.scene.scene.coming > 0 then return .scene t.version d r.scene.divisions
     if t.unjudged then return .state t.version (← t.judge?)
     if r.scene.divisions < settledDivisions then return .scene t.version d settledDivisions
     none

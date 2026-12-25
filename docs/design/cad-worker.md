@@ -175,6 +175,15 @@ version.
   minutes." The import is over when the worker states a line above the first as in elaboration. The 30 s
   are twice the slowest sample, rounded up: leancad's picture of 512 pixels of the sponge of level 2
   in a ball took 11.6 s on an idle machine and 13.1 s under load; its scene took 0.7 s.
+- **Body by body.** A request for the scene of a part of several bodies without `whole` is answered in
+  about a second (`CadView.Cad.SeveralView.pollMs`), with the bodies that are drawn by then, or with
+  `CadView.Scene.workingText` while the bodies are not known yet. The evaluation and the drawings go on
+  in the worker, and the next request finds them, so edits and OK get their turn in between.
+  `Session.drawing` says what is being drawn. While it does, a newer text ends the worker as it does
+  within a request. The bound counts from the last body that came: after `Config.bodyWaitMs` (10
+  minutes) without a further one the worker is ended (`Session.drew`). It is long because the user sees
+  how many bodies are there and can stop. The state of the part that was drawn last uses what its
+  scene has evaluated (`SeveralView.evaluated?`).
 - **Ended by itself.** A worker that ends while it elaborates (the folder's code exits, a stack
   overflow, the system ends it for its memory) fails the request at once with the reason
   (`Supervised.Handle.ended?`), not at the elaboration bound: the exit that the supervised engine

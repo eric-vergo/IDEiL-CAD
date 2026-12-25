@@ -94,6 +94,7 @@ def face (c : Command) : String × String :=
   | .cadBodies => ("list-unordered", "Bodies")
   | .cadBodyColor => ("symbol-color", "Body Color")
   | .cadRefresh => ("refresh", "Refresh View")
+  | .cadStop => ("debug-stop", "Stop Drawing")
   | .cadViewSide => ("split-horizontal", "Open CAD View")
   | .palette => ("search", "All Commands")
   | .cadSketchMode => ("edit", "Sketch Mode")

@@ -305,6 +305,10 @@ structure Config where
   the largest part of it on a busy computer: the bodies are worked out before the first one is
   drawn. -/
   sceneMs : Nat := 120000
+  /-- How long a part of several bodies may go without a further body, in milliseconds, before the
+  drawing is given up (`Session.drew`). Its scene comes in many answers, each in about a second. The
+  user sees how many bodies are there and can stop it, so the bound is long. -/
+  bodyWaitMs : Nat := 600000
   /-- How long another answer about the document may take, in milliseconds: a state, links, the
   change of a feature. -/
   lateMs : Nat := 30000
@@ -442,6 +446,32 @@ inductive Loading where
   | modules (since count : Nat) (mathlib : Bool)
   deriving BEq, Repr, Inhabited
 
+/-- A scene that is being made. -/
+structure Drawing where
+  /-- The version of the document. -/
+  version : Nat
+  /-- What is drawn: the definition and the resolution. -/
+  what : String
+  /-- When it began, or when its last body came (`IO.monoMsNow`). -/
+  since : Nat
+  /-- How many bodies are to come, once that is known. -/
+  left? : Option Nat := none
+  deriving Repr, Inhabited
+
+/-- `d?` after an answer at the time `now`: the scene `what` of `version` still lacks `left?`
+bodies. The time counts anew with another scene, with the first number of bodies, and with fewer of
+them. -/
+def Drawing.after (d? : Option Drawing) (version : Nat) (what : String) (left? : Option Nat)
+    (now : Nat) : Drawing :=
+  match d?.filter fun d => d.version == version && d.what == what with
+  | none => { version, what, since := now, left? }
+  | some d =>
+    let moved : Bool := match d.left?, left? with
+      | some a, some b => b < a
+      | none, some _ => true
+      | _, none => false
+    { d with left? := left?.orElse fun _ => d.left?, since := if moved then now else d.since }
+
 /-- The session of one document's CAD worker (see the module docstring). -/
 structure Session where
   /-- The session's number in this process. -/
@@ -476,6 +506,8 @@ structure Session where
   ticket : IO.Ref Nat
   /-- The version of the scene or picture being computed, when one is. -/
   inFlight : IO.Ref (Option Nat)
+  /-- The scene that is being made, also between two requests for its bodies. -/
+  drawing : IO.Ref (Option Drawing)
   /-- The workers started so far. -/
   starts : IO.Ref Nat
   /-- The process ids and reason for each worker shutdown. -/
@@ -602,6 +634,7 @@ def Session.openFor (file : System.FilePath) (version : Nat) (text : String)
     handLock := ← Std.Mutex.new ()
     ticket := ← IO.mkRef 0
     inFlight := ← IO.mkRef none
+    drawing := ← IO.mkRef none
     starts := ← IO.mkRef 0
     ended := ← IO.mkRef #[]
     readyMs := ← IO.mkRef #[]
@@ -627,6 +660,7 @@ That part waits for a write to the worker that is under way, and such a write ca
 process holds the input of the worker. Thus, a close, Stop Trusting and the quit do not wait
 for it. -/
 def Session.endWorker (s : Session) (why : String) : IO Unit := do
+  s.drawing.set none
   let some r ← s.running.modifyGet (fun r => (r, none)) | return
   let (initial, finish) ← r.handle.observeShutdown
   r.handle.signal
@@ -649,21 +683,33 @@ def Session.handOver (s : Session) (r : Running) : IO Unit :=
       r.eng.update d.version d.text
     | .error e => s.endWorker s!"workspace trust refuses the folder: {e}"
 
-/-- The document is now at `version` with `text`, which was read at `readAt?`. When a scene
-or a picture of an older version is being computed, the worker is ended at once (its answer would be
-stale); else a running worker gets the text (after the gate).
+/-- The document is now at `version` with `text`, which was read at `readAt?`. When a scene or a
+picture of an older version is being computed, the worker is ended at once (its answer would be
+stale); else a running worker gets the text (after the gate). The same holds between two requests
+for the bodies of a scene (`drawing`), because the worker goes on with them. With `keep` the worker
+keeps its work: the new text begins with the text that the worker has, so the part is the same. The
+call then lets the request under way end first.
 
 The caller gives each new text a version greater than any it gave before: an answer is current
 for the version it names (`Session.isCurrent`), and a text under a version that the worker already
 has is not handed over. The call writes the text to the worker and can take up to
 `Config.writeMs`, so it runs off the UI thread. -/
 def Session.update (s : Session) (version : Nat) (text : String)
-    (readAt? : Option Ideil.Core.TextOrigin) : IO Unit := do
+    (readAt? : Option Ideil.Core.TextOrigin) (keep : Bool := false) : IO Unit := do
+  if keep then
+    -- (a request for bodies is answered in about a second)
+    for _ in [0:250] do
+      if (← s.inFlight.get).isNone then break
+      IO.sleep 20
   s.doc.set { version, text, readAt? }
   if let some v ← s.inFlight.get then
     if v < version then
       s.endWorker "the document moved on"
       return
+  if keep then s.drawing.modify (·.map ({ · with version, left? := none }))
+  else if (← s.drawing.get).any (·.version < version) then
+    s.endWorker "the document moved on"
+    return
   if let some r ← s.running.get then s.handOver r
 
 /-- The worker, started now when none runs, or when the one that runs has ended by itself
@@ -940,6 +986,14 @@ def Session.fetch (s : Session) (k : Kind) : IO (Except String Answer) := s.newe
     | .ok _ => return .error "the CAD worker gave another answer"
   return .error (missingText asked)
 
+/-- The scene `what` of `version` still lacks `left?` bodies (`none`: it is not known how
+many). The result is how long no body came, in milliseconds (`Config.bodyWaitMs`). -/
+def Session.drew (s : Session) (version : Nat) (what : String) (left? : Option Nat) : IO Nat := do
+  let now ← IO.monoMsNow
+  let d := Drawing.after (← s.drawing.get) version what left? now
+  s.drawing.set (some d)
+  return now - d.since
+
 /-- The most files for a 3D printer in one answer. -/
 def maxPrintFiles : Nat := 1024
 
@@ -1019,7 +1073,7 @@ def Session.isCurrent (s : Session) (a : Answer) : IO Bool := do
 
 The result is `false` while a request is under way or the worker works. -/
 def Session.stale? (s : Session) (saved : Bool) : IO Bool := do
-  if (← s.inFlight.get).isSome then return false
+  if (← s.inFlight.get).isSome || (← s.drawing.get).isSome then return false
   if saved && (← s.refused.get) then return true
   let some r ← s.running.get | return false
   unless (← r.eng.status).finished == some (← r.given.get) do return false

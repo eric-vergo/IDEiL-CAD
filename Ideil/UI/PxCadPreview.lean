@@ -37,7 +37,7 @@ def words (r : Cad.Tried) : Array (Option Cad.Mark × String) :=
     (if has .cut then #[(some .cut, "cut away")] else #[]) ++
     (if has .inside then #[(some .inside, "inside"), (none, "the rest is outside")] else #[]) ++
     (if r.scene.scene.bodies.size > 1 then
-      #[(none, s!"{r.scene.scene.bodies.size} bodies")] else #[])
+      #[(none, RunCadPreview.bodiesText r)] else #[])
 
 /-- The label of the preview `r` in the lower left corner of the picture. -/
 def label (s : State) (l : Layout) (r : Cad.Tried) : Array ChromeOp := Id.run do

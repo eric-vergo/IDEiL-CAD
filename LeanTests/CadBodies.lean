@@ -60,7 +60,8 @@ def serveOne : B Bool := do
       let before := ((← (← read).last.get).filter (·.1 == d)).map (·.2)
       let have_ := (before.map (·.held k)).getD #[]
       match ← CadAnswer.sceneBytes w.doc.1.finalEnv d k have_ (whole := false) with
-      | .error e => pure (fail e)
+      | .error e =>
+        pure (if e == CadView.Scene.workingText then .cadSceneWaits src 1 n v d else fail e)
       | .ok bytes =>
         match (CadView.Scene.decode bytes).mapError (·.text) with
         | .error e => pure (fail e)

@@ -13,7 +13,8 @@ The shell's side of the preview of an operation (`Ideil.UI.Cad.Trial`): one CAD 
 beside the workers of the open CAD views. It starts when a form that wants a preview opens, with
 the text of the document, so that the imports are read while the user fills in the form. It ends
 with the form, after a trial that took too long, and with everything else that ends CAD workers
-(`CadWorker.stopRefused`, `CadWorker.closeAll`). There is never more than one.
+(`CadWorker.stopRefused`, `CadWorker.closeAll`). There is never more than one. After OK for
+a part of several bodies the worker takes the place of the document's (`handOn`).
 
 Its session is that of any CAD view (`Ideil.UI.App.Cad.openSession`): the folder's trust is asked
 before the worker starts and before each text, and the worker evaluates a text only as `#cad` would.
@@ -33,24 +34,13 @@ namespace Ideil.UI.App.CadPreview
 
 open Ideil.Term (Event)
 
-/-- The answer to the request `a` (number `n`) of the trial. The worker gives a part of several
-bodies in steps, and the preview waits for the last of them. -/
-def whole (live : CadLive) (a : Cad.Ask) (n : Nat) : IO Event := do
-  let mut left := 0
-  repeat
-    let e ← Cad.answer live a n
-    let .app (.cadSceneRead _ _ _ _ _ msg) := e | return e
-    let coming := msg.scene.coming
-    if coming == 0 || left != 0 && coming ≥ left then return e
-    left := coming
-  return .app (.cadFailed live.src live.session.id n a "the bodies did not come" false)
-
 /-- The answer to the request `a` (number `n`) of the trial. A scene comes with what differs from
-the scene `old?` of the document. -/
+the scene `old?` of the document, once all its bodies are there. -/
 def answer (live : CadLive) (old? : Option Cad.Shape) (a : Cad.Ask) (n : Nat) : IO Event := do
-  match ← whole live a n with
+  match ← Cad.answer live a n with
   | .app (.cadSceneRead src sid n v d msg) =>
     let some old := old? | return .app (.cadSceneRead src sid n v d msg)
+    if msg.scene.coming > 0 then return .app (.cadSceneRead src sid n v d msg)
     let r := Cad.Diff.of old msg.scene
     return .app (.cadSceneRead src sid n v d
       { msg with scene := r.shape, marks := r.marks, same := r.same })
@@ -62,10 +52,40 @@ def close (sh : Shell) : IO Shell := do
   l.session.close "the preview is over"
   return { sh with cadTrial? := none }
 
+/-- The worker `l` of a preview whose form is closed. When it draws, or has drawn, the bodies of a
+part that OK has written, it becomes the worker of the document's view, so that the drawing goes on:
+the text of the view begins with the text that the worker has (`Cad.trialText`), and the worker gets
+the rest of it. Until the view has that text the worker waits. In every other case it ends. The
+folder's trust is asked for the new text as for any other. -/
+def handOn (sh : Shell) (l : CadLive) : IO Shell := do
+  let several := (← l.session.drawing.get).isSome || (← l.last.get).isSome
+  if !several || (← l.session.closed.get) || (← l.updating.get) then return ← close sh
+  let text := (← l.session.doc.get).text
+  let tab? := sh.st.allDocs.find? fun d => d.kind == .text && d.doc.path == l.src
+  let (some p, some tab) := (sh.st.paneOf? l.src, tab?) | close sh
+  if p.restricted.isSome then return ← close sh
+  if Cad.trialText ("\n".intercalate tab.buf.lines.toList) != text then return ← close sh
+  if p.srcGen != some (tab.uid, tab.editGen) then return sh
+  let version := max p.version (← l.session.doc.get).version + 1
+  for old in sh.cadLive do
+    if old.src == l.src then old.session.close "the worker of the preview goes on"
+  l.updating.set true
+  discard <| IO.asTask (prio := .dedicated) do
+    try l.session.update version p.text p.readAt (keep := true)
+    finally
+      l.handed.set version
+      l.updating.set false
+  let st := sh.st.modifyCad l.src fun p => { p with version, sid := l.session.id, asking := none }
+  return { sh with st, cadTrial? := none, needFrame := true
+                   cadLive := (sh.cadLive.filter (·.src != l.src)).push l }
+
 /-- Keeps the worker of the preview in step with the trial of the state: opened for it and ended
 with it, given its newest text, and asked for what the trial needs next. -/
 def sync (sh : Shell) : IO Shell := do
-  let some t := sh.st.trial? | close sh
+  let some t := sh.st.trial?
+    | match sh.cadTrial? with
+      | some l => return ← handOn sh l
+      | none => return sh
   if t.stopped then return ← close sh
   let mut sh := sh
   -- a session of an older trial, or a closed one (Stop Trusting)

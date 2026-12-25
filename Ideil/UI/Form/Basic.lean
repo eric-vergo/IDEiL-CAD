@@ -247,6 +247,8 @@ deriving Inhabited
 inductive Preview
   /-- It is being made. -/
   | working
+  /-- `drawn` of the `total` bodies of the part are shown, and the others come. OK works. -/
+  | drawing (drawn total : Nat)
   /-- It is shown. -/
   | built
   /-- The kernel or Lean refuses the values. -/
@@ -717,6 +719,9 @@ def status (f : Form) : Status :=
           { say := if f.waiting?.isSome then
               "Working on the preview. OK follows it; press OK again to write without it."
               else s!"Working on the preview. Nothing is written yet.{shape}", ok := true }
+        | some (.drawing k n) =>
+          { say := s!"Preview: {k} of {n} bodies so far. Nothing is written yet, and OK need not \
+              wait.{shape}", ok := true }
         | some .built => { say := s!"Preview. Nothing is written yet.{shape}", ok := true }
         | some (.refused why) => { say := s!"Refused: {stopped why}", bad := true }
         | some (.unfinished why) =>
@@ -952,7 +957,7 @@ def previewed (f : Form) (gen : Nat) (p : Preview) : Form × Act :=
   if gen != f.gen then (f, .none) else
   let g := { f with preview? := some (gen, p) }
   match p, f.waiting? with
-  | .working, _ | _, none => (g, .none)
+  | .working, _ | _, none => (g, .none)  -- (an OK does not wait for the other bodies)
   | .refused _, _ | .idle _, _ => ({ g with waiting? := none }, .none)
   | _, some again => g.accept again
 

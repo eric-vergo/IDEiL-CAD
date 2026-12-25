@@ -793,7 +793,7 @@ def drawCad (scr : Screen) (s : State) (l : Layout) : Screen := Id.run do
   let x0 := l.text.x
   let w := l.text.w
   let bg := th.editor.bg
-  for (bx, label, _) in (if p.inLayout then #[] else RunCad.buttons) do
+  for (bx, label, _) in RunCad.buttonsOf p do
     if bx + label.length ≤ w then
       scr := scr.putStr a.y (x0 + bx) label { th.accent with bg, bold := true }
   if a.h ≥ 2 && !p.inLayout then

@@ -29,6 +29,11 @@ def labelText : String :=
 /-- `labelText` for the CAD layout, whose rows are short. The whole text is its tooltip. -/
 def shortLabel : String := "Approximate preview of what OK would write"
 
+/-- How many bodies the preview `r` has, and how many of them are drawn while others come. -/
+def bodiesText (r : Cad.Tried) : String :=
+  let (n, coming) := (r.scene.scene.bodies.size, r.scene.scene.coming)
+  if coming == 0 then s!"{n} bodies" else s!"{n - coming} of {n} bodies"
+
 /-- The status row of a CAD view while it shows the preview `r`. -/
 def statusText (r : Cad.Tried) : String :=
   if r.same then "The solid stays the same. Nothing is written yet." else
@@ -42,7 +47,7 @@ def statusText (r : Cad.Tried) : String :=
     | false, true => "Purple is cut away. "
     | false, false => ""
   let n := r.scene.scene.bodies.size
-  let bodies := if n > 1 then s!"{n} bodies, each in its color. " else ""
+  let bodies := if n > 1 then s!"{bodiesText r}, each in its color. " else ""
   s!"{what}{bodies}Nothing is written yet."
 
 /-- The CAD view `p` with the scene of the preview `r` in the place of its own. -/
