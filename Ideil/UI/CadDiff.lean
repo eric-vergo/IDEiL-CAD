@@ -228,9 +228,9 @@ private def edgeMark? (new : Shape) (lines : Array (Array Vec3)) (tol : Float) (
 
 /-- The faces of `new` that `old` has not, each marked as added or cut away, and the edges of `old`
 that `new` has not. A face between two bodies of `new` that lies in the material of `old` has no
-mark: it parts the solid, and the bodies have their colors. The time is linear in the faces of `new` (at most `2 * samples` points each)
-and in the edges of both, for each a walk down a tree; the edges of `old` are compared with the
-edges of `new` near them. -/
+mark: it parts the solid, and the bodies have their colors. The time is linear in the faces of `new`
+(at most `2 * samples` points each) and in the edges of both, for each a walk down a tree; the edges
+of `old` are compared with the edges of `new` near them. -/
 def of (old new : Shape) : Result := Id.run do
   if !old.hasTriangles || !new.hasTriangles then return { shape := new, same := false }
   let size := max old.size new.size
