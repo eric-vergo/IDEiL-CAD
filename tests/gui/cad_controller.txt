@@ -4,7 +4,7 @@ wait 600
 expect tab = PlateWithHoles.lean
 menu View CAD: Open CAD View to the Side
 expect kind = cad
-expect 120000 cadtext ~ within 2.19427e-3
+expect 120000 cadtext ~ within 1.88248e-3
 expect 120000 cadtext ~ drawn by the GPU
 expect screen !~ SpaceMouse
 ndof held

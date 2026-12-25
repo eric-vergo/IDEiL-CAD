@@ -57,3 +57,5 @@ tag := "api-Ideil.UI.RunCadCamera-defs"
 {apiDecl Ideil.UI.State.cadCameraMouse}
 
 {apiDecl Ideil.UI.State.cadCameraKey}
+
+{apiDecl Ideil.UI.RunCadCamera.handle}

@@ -53,6 +53,8 @@ tag := "api-Ideil.UI.App.Cad-defs"
 
 {apiDecl Ideil.UI.App.Cad.builtOf}
 
+{apiDecl Ideil.UI.App.Cad.picksOf}
+
 {apiDecl Ideil.UI.App.Cad.sketchOf}
 
 {apiDecl Ideil.UI.App.Cad.sizeText}
@@ -64,6 +66,10 @@ tag := "api-Ideil.UI.App.Cad-defs"
 {apiDecl Ideil.UI.App.Cad.pictureKey}
 
 {apiDecl Ideil.UI.App.Cad.writeStep}
+
+{apiDecl Ideil.UI.App.Cad.makePrint}
+
+{apiDecl Ideil.UI.App.Cad.savePrint}
 
 {apiDecl Ideil.UI.App.Cad.answer}
 

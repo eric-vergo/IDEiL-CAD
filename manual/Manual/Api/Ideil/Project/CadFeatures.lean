@@ -37,3 +37,9 @@ tag := "api-Ideil.Project.CadFeatures-defs"
 {apiDecl Ideil.Project.CadWorker.Session.features}
 
 {apiDecl Ideil.Project.CadWorker.Session.state}
+
+{apiDecl Ideil.Project.CadWorker.maxPickBytes}
+
+{apiDecl Ideil.Project.CadWorker.checkPicks}
+
+{apiDecl Ideil.Project.CadWorker.Session.picks}

@@ -52,6 +52,18 @@ tag := "api-IdeilGui.CadGpu-defs"
 
 {apiDecl IdeilGui.CadGpu.styleOf}
 
+{apiDecl IdeilGui.CadGpu.boundsOf}
+
+{apiDecl IdeilGui.CadGpu.lightDir}
+
+{apiDecl IdeilGui.CadGpu.groundStep}
+
+{apiDecl IdeilGui.CadGpu.groundOf}
+
+{apiDecl IdeilGui.CadGpu.groundKey}
+
+{apiDecl IdeilGui.CadGpu.groundColor}
+
 {apiDecl IdeilGui.CadGpu.meshOf}
 
 {apiDecl IdeilGui.CadGpu.spansOf}
@@ -75,6 +87,8 @@ tag := "api-IdeilGui.CadGpu-defs"
 {apiDecl IdeilGui.CadGpu.send}
 
 {apiDecl IdeilGui.CadGpu.releaseStale}
+
+{apiDecl IdeilGui.CadGpu.overFirst}
 
 {apiDecl IdeilGui.CadGpu.drawView}
 

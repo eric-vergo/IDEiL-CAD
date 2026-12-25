@@ -648,6 +648,13 @@ that explains it. These are the modules of IDEiL:
   commands that make, edit, rename, move, switch off and delete features. The buttons in the picture
   of an empty part.
 
+: {api}`Ideil.Core.CadPicks`, {api}`Ideil.Core.CadPickTerm`, {api}`Ideil.UI.FormPick`,
+  {api}`Ideil.UI.FormFix`
+
+  Edges and faces picked by clicks. The CAD worker gives the pick to write for each of them. Picks
+  as terms of the document and in words. What a form takes for one click. What the form offers when
+  leancad refuses an operation, such as the largest radius that fits.
+
 : {api}`Ideil.UI.RunRowDrag`
 
   A feature taken by the header of its row to another place in the part: the place where it lands,
@@ -676,15 +683,21 @@ that explains it. These are the modules of IDEiL:
   ordinary window, which comes back when the layout is switched off. The table of the row, and its
   drawing. A new part, and the export of a STEP file with the result of its check.
 
+: {api}`Ideil.UI.PxCorner`, {api}`Ideil.UI.PxPlanes`, {api}`Ideil.UI.SketchPlane`
+
+  The corners of the picture: the sign of the axes and the buttons of the camera. The planes that a
+  form can take, computed for the picture and drawn in it.
+
 : {api}`Ideil.UI.CadSketch`, {api}`Ideil.UI.CadSketchKind`, {api}`Ideil.UI.RunSketch`,
   {api}`Ideil.UI.SketchEdit`, {api}`Ideil.UI.SketchShape`, {api}`Ideil.UI.SketchBar`,
-  {api}`Ideil.UI.CadReady`, {api}`Ideil.UI.CadLoftKind`, {api}`Ideil.UI.RunLoft`
+  {api}`Ideil.UI.CadReady`, {api}`Ideil.UI.CadLoftKind`, {api}`Ideil.UI.RunLoft`,
+  {api}`Ideil.UI.SketchDraw`
 
   The sketch that a CAD view shows, its kinds of parts, and its layer. The changes of the source
-  text that a gesture makes. The place of a sketch on the screen, and its state in words. The row
-  of tool buttons over a sketch. The list of the parts of the view that are complete: the palette
-  does not show a command of the others. The kinds of a loft, and the change of its call in the
-  source text when one is chosen.
+  text that a gesture makes, also when it writes several statements. The place of a sketch on the
+  screen, and its state in words. The row of tool buttons over a sketch. The list of the parts of
+  the view that are complete: the palette does not show a command of the others. The kinds of a
+  loft, and the change of its call in the source text when one is chosen.
 
 The shell of the view ({api}`Ideil.UI.App.Cad`) is in
 {ref "arch-ui-shell"}[the chapter on the shell], its drawing ({api}`Ideil.UI.PxCad`) in

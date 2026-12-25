@@ -44,6 +44,8 @@ tag := "api-Ideil.UI.PxRibbon-defs"
 
 {apiDecl Ideil.UI.PxRibbon.widthOf}
 
+{apiDecl Ideil.UI.PxRibbon.entries}
+
 {apiDecl Ideil.UI.PxRibbon.places}
 
 {apiDecl Ideil.UI.PxRibbon.moreBox}

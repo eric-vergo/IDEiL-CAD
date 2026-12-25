@@ -940,9 +940,12 @@ private partial def wallCalls (e : Expr) (depth : Nat := 8) (within? : Option Na
           return { c with probe := mkAppN e.getAppFn step }
       return steps ++ inner
     if let some test := wallTest? f then
-      if args.size == 3 && (← getEnv).contains test then
+      -- (the test is about the offset that a shell takes when no other one is given)
+      let plain := args.size == 3 ||
+        args.size == 4 && args[3]!.consumeMData.isConstOf ``Solid.sharply
+      if plain && (← getEnv).contains test then
         return (← wallCalls args[0]! depth within?).push
-          { call := e, within?, probe := probeOf test args }
+          { call := e, within?, probe := probeOf test (args.extract 0 3) }
     if #[``ite, ``dite, ``cond].contains f || (← isMatcher f) then return #[]
     let ours := (moduleOf? (← getEnv) f).all fun m => !isKernel m && !isLeanLibrary m
     if ours && depth > 0 then

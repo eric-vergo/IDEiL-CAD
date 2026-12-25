@@ -71,11 +71,11 @@ tag := "api-Ideil.Core.CadOps-defs"
 
 {apiDecl Ideil.Core.Cad.plainNumber?}
 
-{apiDecl Ideil.Core.Cad.isBracketed}
+{apiDecl Ideil.Core.Cad.firstPiece}
+
+{apiDecl Ideil.Core.Cad.inBrackets?}
 
 {apiDecl Ideil.Core.Cad.asArgument}
-
-{apiDecl Ideil.Core.Cad.firstPiece}
 
 {apiDecl Ideil.Core.Cad.bare}
 
@@ -109,7 +109,7 @@ tag := "api-Ideil.Core.CadOps-defs"
 
 {apiDecl Ideil.Core.Cad.FieldKind.words}
 
-{apiDecl Ideil.Core.Cad.inBrackets?}
+{apiDecl Ideil.Core.Cad.FieldKind.hasWords}
 
 {apiDecl Ideil.Core.Cad.Value.term}
 

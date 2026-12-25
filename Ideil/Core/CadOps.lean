@@ -1541,6 +1541,7 @@ def read (o : Op) (texts : Array (String × String)) (isNumber : String → Bool
     ((texts.find? (·.1 == param)).map (·.2)).filter (!·.trimAscii.isEmpty)
   let mut values : Array (String × Value) := #[]
   let mut terms : Array String := #[]
+  let mut given : Array String := #[]
   -- the fields that are written say which choice was made
   let mut wanted : Array (String × Array String) := o.args.filterMap fun a =>
     if a.when?.isNone && (textOf a.param).isSome then (field? a.field).bind (·.when?) else none
@@ -1574,6 +1575,7 @@ def read (o : Op) (texts : Array (String × String)) (isNumber : String → Bool
       | let what := (field? a.field).elim a.param (·.label)
         throw s!"has no form: {what.toLower} is code of its own"
     for (id, t, v?) in vs do
+      given := given.push id
       if let some (_, had) := values.find? (·.1 == id) then
         if v? == some had then continue
         throw s!"has no form: {((field? id).elim id (·.label)).toLower} has two values in its code"
@@ -1603,6 +1605,11 @@ def read (o : Op) (texts : Array (String × String)) (isNumber : String → Bool
     if let some v := a.dflt?.bind (valueOf? f isNumber) then values := values.push (f.id, v)
     else if f.check != .optional then
       throw s!"has no form: its code gives no {f.label.toLower}"
+  -- a value of the code that the form does not show would be lost when the form is written
+  for id in given do
+    let some f := field? id | continue
+    unless f.shown values do
+      throw s!"has no form: its code gives {f.label.toLower} in a way that the form does not have"
   return (values, terms)
 
 end Op

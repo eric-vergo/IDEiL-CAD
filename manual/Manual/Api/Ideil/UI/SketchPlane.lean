@@ -19,7 +19,7 @@ tag := "api-Ideil.UI.SketchPlane"
 shortTitle := "UI.SketchPlane"
 %%%
 
-*Layer:* {ref "api-layer-ui"}[UI]
+*Layer:* {ref "api-layer-ui"}[UI] · *Architecture:* {ref "arch-cad"}[CAD Inside IDEiL]
 
 {apiModule Ideil.UI.SketchPlane}
 

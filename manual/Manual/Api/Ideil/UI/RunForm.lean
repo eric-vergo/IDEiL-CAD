@@ -30,13 +30,13 @@ tag := "api-Ideil.UI.RunForm-defs"
 
 {apiDecl Ideil.UI.RunForm.writingText}
 
+{apiDecl Ideil.UI.RunForm.waitText}
+
 {apiDecl Ideil.UI.RunForm.lostText}
 
 {apiDecl Ideil.UI.RunForm.writtenName}
 
 {apiDecl Ideil.UI.RunForm.copyIn?}
-
-{apiDecl Ideil.UI.RunForm.pickedOf}
 
 {apiDecl Ideil.UI.State.modifyForm}
 
@@ -57,6 +57,8 @@ tag := "api-Ideil.UI.RunForm-defs"
 {apiDecl Ideil.UI.State.formPicked}
 
 {apiDecl Ideil.UI.State.formNote}
+
+{apiDecl Ideil.UI.State.readingNames}
 
 {apiDecl Ideil.UI.State.formSelect}
 

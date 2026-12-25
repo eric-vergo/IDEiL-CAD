@@ -50,6 +50,12 @@ tag := "api-Ideil.UI.Form.Basic-types"
 
 {apiDecl Ideil.UI.Form.Trouble}
 
+{apiDecl Ideil.UI.Form.AxisPeek}
+
+{apiDecl Ideil.UI.Form.InputPeek}
+
+{apiDecl Ideil.UI.Form.Fix}
+
 {apiDecl Ideil.UI.Form.Act}
 
 {apiDecl Ideil.UI.Form}
@@ -93,11 +99,15 @@ tag := "api-Ideil.UI.Form.Basic-defs"
 
 {apiDecl Ideil.UI.Form.termProblem?}
 
+{apiDecl Ideil.UI.Form.sketchWords}
+
 {apiDecl Ideil.UI.Form.nameProblem?}
 
 {apiDecl Ideil.UI.Form.PickKind.word}
 
 {apiDecl Ideil.UI.Form.PickKind.count}
+
+{apiDecl Ideil.UI.Form.Picked.total}
 
 {apiDecl Ideil.UI.Form.named}
 
@@ -125,6 +135,8 @@ tag := "api-Ideil.UI.Form.Basic-defs"
 
 {apiDecl Ideil.UI.Form.previewNow?}
 
+{apiDecl Ideil.UI.Form.approximateWord}
+
 {apiDecl Ideil.UI.Form.status}
 
 {apiDecl Ideil.UI.Form.answer}
@@ -140,6 +152,8 @@ tag := "api-Ideil.UI.Form.Basic-defs"
 {apiDecl Ideil.UI.Form.pickField?}
 
 {apiDecl Ideil.UI.Form.picksAt}
+
+{apiDecl Ideil.UI.Form.takesHeading}
 
 {apiDecl Ideil.UI.Form.wants?}
 
@@ -158,6 +172,12 @@ tag := "api-Ideil.UI.Form.Basic-defs"
 {apiDecl Ideil.UI.Form.chosen}
 
 {apiDecl Ideil.UI.Form.toggle}
+
+{apiDecl Ideil.UI.Form.withValues}
+
+{apiDecl Ideil.UI.Form.setOffers}
+
+{apiDecl Ideil.UI.Form.fixNow?}
 
 {apiDecl Ideil.UI.Form.setPicks}
 

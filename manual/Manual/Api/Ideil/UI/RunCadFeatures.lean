@@ -46,6 +46,8 @@ tag := "api-Ideil.UI.RunCadFeatures-defs"
 
 {apiDecl Ideil.UI.State.cadStatedMsg}
 
+{apiDecl Ideil.UI.State.cadPickedMsg}
+
 {apiDecl Ideil.UI.State.cadShowPart}
 
 {apiDecl Ideil.UI.State.cadFeatureOfSelection?}

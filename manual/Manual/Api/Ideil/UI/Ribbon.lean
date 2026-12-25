@@ -41,9 +41,11 @@ tag := "api-Ideil.UI.Ribbon-defs"
 
 {apiDecl Ideil.UI.Ribbon.Group.name}
 
+{apiDecl Ideil.UI.Ribbon.Group.operations}
+
 {apiDecl Ideil.UI.Ribbon.Group.commands}
 
-{apiDecl Ideil.UI.Ribbon.sketchTools}
+{apiDecl Ideil.UI.Ribbon.rank}
 
 {apiDecl Ideil.UI.Ribbon.moreCommands}
 
