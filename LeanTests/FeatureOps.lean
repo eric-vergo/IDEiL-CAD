@@ -208,9 +208,8 @@ def failures (env : Environment) : IO (Array String) := do
     check "to the empty part, byte for byte" ((← text) == empty)
   out.get
 
-/-- A block and two sketches: a circle beside the Y axis, and an open line. The first line stands
-for the import of the sketcher, which the test has already. -/
-def sketched : String := "section SketchView
+/-- A block and two sketches: a circle beside the Y axis, and an open line. -/
+def sketched : String := "import SketchView
 open LeanKernel Solid
 
 def base : Res Solid := feature do return block (vec (-15) (-15) (-15)) (vec 15 15 15)
