@@ -188,7 +188,8 @@ The names that a scan saw compiled under a symbol of other code are kept for the
 ## Main definitions
 
 * `CadView.Cad.Weaker`, `CadView.Cad.weakerList`: the functions and their reasons.
-* `CadView.Cad.ownMark`: what reads a boundary and does not weaken the label, with the reasons.
+* `CadView.Cad.ownMark`: what reads a boundary or rounds and marks its result itself, with the
+  reasons.
 * `CadView.Cad.Scan`, `CadView.Cad.scan`: what a term reaches.
 * `CadView.Cad.Replacement`, `CadView.Cad.csimpForms`: the code that compiled code runs in the
   place of a constant.
@@ -308,18 +309,34 @@ def bodiesList : Array Weaker :=
 module docstring). An entry is taken off when leancad closes its gap. -/
 def weakerList : Array Weaker := unmarkedList ++ readersList ++ bodiesList
 
-/-- Functions of leancad that read a boundary and need no entry in `weakerList`, each with the
-constants that the scan leaves out below it. Each entry has a reason why no solid of its result
+/-- Functions of leancad that read a boundary or round and need no entry in `weakerList`, each with
+the constants that the scan leaves out below it. Each entry has a reason why no solid of its result
 depends on what these constants compute without a mark that says so:
 
 * `LeanKernel.Body.of name s` puts the boundary of `s` beside `s`, to be worked out when it is asked
   for. The solid of the body is `s`. What takes the boundary out again is in `bodiesList`.
+* The operations with copies (`LeanKernel.Solid.cutCopies`, `LeanKernel.Solid.joinCopies`,
+  `LeanKernel.Solid.copied`, `LeanKernel.Solid.mirrored`, `LeanKernel.Bodies.copied`) take the
+  places of the copies from `LeanKernel.Pattern.copies`, which turns by angles in degrees. Each
+  place has the mark of its angle (`LeanKernel.Angle.ofDegrees`), and `LeanKernel.Copy.place` gives
+  that mark to the solid that it places. Only these operations are excepted: a file that takes the
+  places itself, and with them their numbers without the mark, keeps the weaker label.
+* `LeanKernel.Bodies.apart` looks at the boundary of what two bodies have in common, to refuse
+  bodies that overlap. It changes no solid, and marks both bodies as no more exact than that
+  boundary.
 
 A function that decides something by a boundary belongs here only when it lowers the mark of each
-solid that it gives by the exactness of that boundary. The table is right for the copy of leancad
+solid that it gives by the exactness of that boundary, and one that rounds only when it marks each
+solid that it gives so. The table is right for the copy of leancad
 that this package was built with; with any other one the label is approximate (`kernelDiffers?`). -/
 def ownMark : List (Name × List Name) :=
-  [(``LeanKernel.Body.of, [``LeanKernel.Brep.make, ``LeanKernel.Brep.measure])]
+  [(``LeanKernel.Body.of, [``LeanKernel.Brep.make, ``LeanKernel.Brep.measure]),
+    (``LeanKernel.Solid.cutCopies, [``LeanKernel.Pattern.copiesBut]),
+    (``LeanKernel.Solid.joinCopies, [``LeanKernel.Pattern.copiesBut]),
+    (``LeanKernel.Solid.copied, [``LeanKernel.Pattern.copiesBut]),
+    (``LeanKernel.Solid.mirrored, [``LeanKernel.Pattern.copies]),
+    (``LeanKernel.Bodies.copied, [``LeanKernel.Pattern.copiesBut]),
+    (``LeanKernel.Bodies.apart, [``LeanKernel.Body.isEmpty, ``LeanKernel.Body.boundary])]
 
 /-- True if the scan does not follow the constant `c` that the value of `f` names (`ownMark`). -/
 def leftOut (f c : Name) : Bool :=

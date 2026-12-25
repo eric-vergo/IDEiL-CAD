@@ -1486,6 +1486,8 @@ private structure BodyNotes where
   warnings : Array String := #[]
   /-- Why its values are not exact, each a reason. -/
   reasons : Array String := #[]
+  /-- What a reader has to know of its recipe (`LeanKernel.Solid.remarks`), each a sentence. -/
+  remarks : Array String := #[]
 
 private def BodyNotes.warn (n : BodyNotes) (w : String) : BodyNotes :=
   { n with warnings := n.warnings.push w }
@@ -1549,6 +1551,7 @@ private def sayBodies (whole : Piece) (rows : Array BodyRow) (notes : Array Body
   let all (f : BodyNotes → Array String) : Array (String × Array String) :=
     gathered <| named.flatMap fun (r, n) => (f n).map (·, r.name)
   let of (names : Array String) : String := bodiesWords names rows.size
+  for (w, names) in all (·.remarks) do logInfoAt t m!"In {of names}: {w}"
   for (w, names) in all (·.errors) do logErrorAt t m!"In {of names}: {w}"
   for (w, names) in all (·.warnings) do logWarningAt t m!"In {of names}: {w}"
   for (w, names) in all (·.reasons) do
@@ -1687,6 +1690,10 @@ private def reportBodies (session : Measure.Session) (env : Environment) (whole 
       let (row, note) ← bodyRow whole depth s angles name sel bounds
       rows := rows.push row
       notes := notes.push note
+  notes := Array.zipWith (as := notes) (bs := parts) fun n (_, recipe?) =>
+    match recipe?.bind (Measure.solidOf? true) with
+    | some solid => { n with remarks := solid.remarks.toArray }
+    | none => n
   Core.checkInterrupted
   if (← session.status) == .stale then return
   let links := linksTo env whole.expr

@@ -1471,6 +1471,7 @@ if lane cad || lane cadvalues; then  # the #cad command of the library cadview (
 #                 definition of the file that imports it);
 #   sketched/     a solid that the sketcher makes, in the private lean with the sketcher's modules;
 #   Bodies.lean   a part of several bodies: the sum, a line for each body, their labels, colors and refusals
+#   Patterns.lean copies of tools and bodies: exact where every angle is, and weaker for a place taken without its mark
 #   ClosedForms.lean  reads closed forms back and compares what they stand for with the value: a family
 #                 made in the program, the values of round parts, and each one in the messages of this
 #                 run with its decimal;
@@ -1564,6 +1565,7 @@ if lane cad; then
 cad_fixture Weaker "cad: each function of the weakening list, and floating point, make the label approximate; none is left out"
 fi
 cad_fixture Bodies "cad: a part of several bodies: the sum under the weakest label, each body under the label that it has alone, colors and refusals"
+cad_fixture Patterns "cad: parts with copies: exact where every angle is, rounded where the kernel marks one so, approximate where a file takes the places without their marks"
 cad_fixture VolumeBounds "cad: a reported volume outside its bounds or negative shows an error and no value; a box or a surface given by hand weakens the label"
 # The whole messages for lofts, in both workers: LoftWords.expected has the words of the theorem.
 for e in supervised builtin; do
