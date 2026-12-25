@@ -75,3 +75,60 @@ def Mine.Solid.cutCopies (s tool : Solid) : Res Solid := do
   return cuts s (← (← (Pattern.around .z 7).copiesBut []).mapM (·.place tool))
 
 #cad Mine.Solid.cutCopies plate drill
+
+/-! A mark that a file loses: the numbers of rounded copies in a recipe that says it is exact. -/
+
+/-- The seven holes without their notes. -/
+def bared : Res Solid := do return (← seven).bare
+
+#cad bared
+
+/-- The notes taken off by the file. -/
+def strip : Solid → Solid
+  | .note _ s => strip s
+  | .union a b => .union (strip a) (strip b)
+  | .inter a b => .inter (strip a) (strip b)
+  | .diff a b => .diff (strip a) (strip b)
+  | s => s
+
+def stripped : Res Solid := do return strip (← seven)
+
+#cad stripped
+
+def ringOfPegs : Res Solid := feature do (block (vec 5 0 0) (vec 6 1 1)).copiedAround .z 7
+
+/-- A stock block as large as the seven pegs. -/
+def stock : Res Solid := do
+  let some b := (← ringOfPegs).extent | refuse .invalid "no box"
+  return block (vec (.ofRat b.lo.1) (.ofRat b.lo.2.1) (.ofRat b.lo.2.2))
+    (vec (.ofRat b.hi.1) (.ofRat b.hi.2.1) (.ofRat b.hi.2.2))
+
+#cad stock
+
+/-- A cylinder from a surface of one of the holes. -/
+def again : Res Solid := do
+  let l := (← seven).surfsOf.filterMap fun s => match s with
+    | .cyl c a r => some (c, a, r)
+    | _ => none
+  let some (c, _, r) := l.getLast? | refuse .invalid "no cylinder"
+  return cylinder (vec c.x c.y 0) (vec c.x c.y 1) (r + c.x * c.x)
+
+#cad again
+
+/-- Bodies apart, without their notes. -/
+def bareBodies : Res Bodies := do return ⟨(← loosePegs).list.map fun x => .of x.name x.solid.bare⟩
+
+#cad bareBodies
+
+/-- A mark that the file raises. -/
+def raised : Res Solid := do return (← seven).renoted fun n => { n with mark := .exact }
+
+#cad raised
+
+/-- Eight holes, whose angles are exact, and a block as large as they reach: the copies are exact,
+and the scan cannot tell that nothing was lost on the way. -/
+def around : Res Solid := do
+  let some b := (← bolts).extent | refuse .invalid "no box"
+  return block (vec 0 0 0) (vec 1 1 (.ofRat b.hi.2.2))
+
+#cad around

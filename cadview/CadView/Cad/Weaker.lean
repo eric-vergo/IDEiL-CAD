@@ -4,6 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (O
 -/
 import Lean
 import LeanKernel
+import CadView.Cad.Allowed
 import CadView.Cad.Link
 
 /-!
@@ -321,16 +322,29 @@ depends on what these constants compute without a mark that says so:
   places itself, and with them their numbers without the mark, keeps the weaker label.
 * `LeanKernel.Bodies.apart` looks at the boundary of what two bodies have in common, to refuse
   bodies that overlap. It changes no solid, and marks both bodies as no more exact than that
-  boundary.
+  boundary, or than the two bodies where their boxes tell it (`LeanKernel.Body.boxMark`).
 * `LeanKernel.Bodies.split` decides for each body whether the tool goes through it, by boxes where
   they tell and else by the boundaries of its two halves. It marks what it makes of a body as no
-  more exact than the boundaries that it read for that (`LeanKernel.Body.cutMark`,
-  `LeanKernel.Body.boundMark`).
+  more exact than the boundaries that it read for that, and no more exact than the tool where boxes
+  tell it and the two are not far apart (`LeanKernel.Body.cutMark`, `LeanKernel.Body.boxMark`).
+* `LeanKernel.Bodies.splitEach` decides by `split` alone. It gives a body another name, and hands on
+  beside it what the body keeps, without looking at it.
+
+`LeanKernel.Bodies.keep` and `LeanKernel.Bodies.without` choose whole bodies by their names and need
+no entry.
+
+What takes a frame or an axis from a boundary (`LeanKernel.Solid.faceFrame`,
+`LeanKernel.Solid.faceAxis`, `LeanKernel.Solid.edgeAxis`, `LeanKernel.Solid.edgeFrame`,
+`LeanKernel.Solid.drilledOn`) has no entry: nothing in the recipe says how exact its numbers are.
 
 A function that decides something by a boundary belongs here only when it lowers the mark of each
 solid that it gives by the exactness of that boundary, and one that rounds only when it marks each
 solid that it gives so. The table is right for the copy of leancad
-that this package was built with; with any other one the label is approximate (`kernelDiffers?`). -/
+that this package was built with; with any other one the label is approximate (`kernelDiffers?`).
+
+A mark is a note in the recipe, and a file can lose it. So every entry but the first counts only in a
+term whose own code names nothing but the functions of `allowed` (`CadView.Cad.Allowed`); in any
+other term the scan follows what the entry leaves out, and finds a reason there. -/
 def ownMark : List (Name × List Name) :=
   [(``LeanKernel.Body.of, [``LeanKernel.Brep.make, ``LeanKernel.Brep.measure]),
     (``LeanKernel.Solid.cutCopies, [``LeanKernel.Pattern.copiesBut]),
@@ -338,9 +352,16 @@ def ownMark : List (Name × List Name) :=
     (``LeanKernel.Solid.copied, [``LeanKernel.Pattern.copiesBut]),
     (``LeanKernel.Solid.mirrored, [``LeanKernel.Pattern.copies]),
     (``LeanKernel.Bodies.copied, [``LeanKernel.Pattern.copiesBut]),
-    (``LeanKernel.Bodies.apart, [``LeanKernel.Body.isEmpty, ``LeanKernel.Body.boundary]),
+    (``LeanKernel.Bodies.apart, [``LeanKernel.Body.isEmpty, ``LeanKernel.Body.boundary,
+      ``LeanKernel.Body.boxMark]),
     (``LeanKernel.Bodies.split, [``LeanKernel.Body.box?, ``LeanKernel.Body.cut,
-      ``LeanKernel.Body.cutMark, ``LeanKernel.Body.boundMark])]
+      ``LeanKernel.Body.cutMark, ``LeanKernel.Body.boundMark]),
+    (``LeanKernel.Bodies.splitEach, [``LeanKernel.Body.boundary, ``LeanKernel.Body.measures])]
+
+/-- True if a term can lose the mark for which the function `f` stands in `ownMark`, so that the scan
+trusts it only beside functions of `allowed`. `LeanKernel.Body.of` gives none: its solid does not
+depend on what is left out. -/
+def losesMark (f : Name) : Bool := f != ``LeanKernel.Body.of
 
 /-- True if the scan does not follow the constant `c` that the value of `f` names (`ownMark`). -/
 def leftOut (f c : Name) : Bool :=
@@ -1667,9 +1688,13 @@ of each constant outside leancad and Lean's own library that the scan reaches, e
 definitions that Lean makes to take a value apart (`madeForMatch`). leancad's own calls of
 `LeanKernel.Solid.prim` and `LeanKernel.Solid.mapped` pass a box that leancad computed or that the
 part already had, so a solid made of leancad's constructors keeps its label. A surface given by
-hand (`givesSurface`) is decided from the same values, by the constants that each keeps. -/
-def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (exact : Array Expr := #[])
-    (forms : CsimpForms := {}) : MetaM Scan := do
+hand (`givesSurface`) is decided from the same values, by the constants that each keeps.
+
+What `ownMark` leaves out for a mark is left out only while `marks` holds. Where the term's own code
+names something that is not `allowed`, the scan starts again without it. -/
+partial def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget)
+    (exact : Array Expr := #[]) (forms : CsimpForms := {}) (marks : Bool := true) :
+    MetaM Scan := do
   let term ← keptParts e exact
   let roots := term.consts
   let before (a b : Name × Nat) : Bool := a.1.quickLt b.1 || (a.1 == b.1 && a.2 < b.2)
@@ -1685,6 +1710,8 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (exact : Ar
   -- what compiled code keeps of the value of each constant outside leancad and Lean's own library
   let mut kept : Std.HashMap Name Kept := {}
   let mut complete := true
+  -- whether something was left out for a mark that the term can lose
+  let mut trusted := false
   let mut frontier : Array Nat := Array.range nodes.size
   while complete && !frontier.isEmpty do
     let mut fresh : Array Nat := #[]
@@ -1707,7 +1734,9 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (exact : Ar
       found := found.set! i rs
       -- (`leftOut` is about leancad's own `f`: a constant of that name elsewhere is not trusted)
       for k in ks do
-        if trustedConst env c && leftOut c k.1 then continue
+        if trustedConst env c && leftOut c k.1 then
+          if losesMark c then trusted := true
+          if marks || !losesMark c then continue
         let j := ids.getD k nodes.size
         if j == nodes.size then
           ids := ids.insert k j
@@ -1717,6 +1746,11 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (exact : Ar
           fresh := fresh.push j
         next := next.modify i (·.push j)
     frontier := fresh.qsort fun a b => before nodes[a]! nodes[b]!
+  if trusted && marks then
+    let own := kept.fold (fun l _ k => l ++ k.consts) term.consts
+    let code := kept.fold (fun l c _ => l ++ ((env.find? c).bind (·.value? true)).toArray) #[e]
+    unless allowedOnly env (own.filter (trustedConst env)) code do
+      return ← scan env e budget exact forms false
   -- the constants of the term that reach each node, as a set of indices of `roots`
   let mut reach : Array Nat := nodes.map fun _ => 0
   let mut work : Array Nat := #[]
