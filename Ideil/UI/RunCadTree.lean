@@ -335,7 +335,7 @@ private def treeStates (s : State) : State := Id.run do
       | none =>
         (fs.features.filter (·.theorems.any (·.line?.any r.holds))).map (·.decl)
   -- (an open form offers the bodies of the feature that it changes)
-  let input? := do
+  let input? : Option Feature := do
     let f ← s.form?
     if f.src != d.doc.path || !f.spec.fields.any (·.kind matches .pick .body _ _ _) then none
     let p ← (f.values.picks "input")[0]?
