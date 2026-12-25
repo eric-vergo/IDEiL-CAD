@@ -27,6 +27,7 @@ import Manual.Api.Ideil.UI.CadPane
 import Manual.Api.Ideil.UI.CadPart
 import Manual.Api.Ideil.UI.CadPick
 import Manual.Api.Ideil.UI.CadPreview
+import Manual.Api.Ideil.UI.CadPrint
 import Manual.Api.Ideil.UI.CadReady
 import Manual.Api.Ideil.UI.CadSelect
 import Manual.Api.Ideil.UI.CadSketch
@@ -66,8 +67,10 @@ import Manual.Api.Ideil.UI.Form.Geo
 import Manual.Api.Ideil.UI.Form.TextField
 import Manual.Api.Ideil.UI.FormAnswer
 import Manual.Api.Ideil.UI.FormEdit
+import Manual.Api.Ideil.UI.FormFix
 import Manual.Api.Ideil.UI.FormHost
 import Manual.Api.Ideil.UI.FormOp
+import Manual.Api.Ideil.UI.FormPick
 import Manual.Api.Ideil.UI.FormPlace
 import Manual.Api.Ideil.UI.Fuzzy
 import Manual.Api.Ideil.UI.FuzzyScore
@@ -100,6 +103,7 @@ import Manual.Api.Ideil.UI.Nav
 import Manual.Api.Ideil.UI.Ndof
 import Manual.Api.Ideil.UI.Outline
 import Manual.Api.Ideil.UI.OutlineLean
+import Manual.Api.Ideil.UI.OwnFiles
 import Manual.Api.Ideil.UI.Paint.Decode
 import Manual.Api.Ideil.UI.Paint.Pairs
 import Manual.Api.Ideil.UI.Paint.Probe
@@ -113,6 +117,7 @@ import Manual.Api.Ideil.UI.PxCad
 import Manual.Api.Ideil.UI.PxCadPreview
 import Manual.Api.Ideil.UI.PxCadSelect
 import Manual.Api.Ideil.UI.PxChrome
+import Manual.Api.Ideil.UI.PxCorner
 import Manual.Api.Ideil.UI.PxCrumbs
 import Manual.Api.Ideil.UI.PxDialog
 import Manual.Api.Ideil.UI.PxDiff
@@ -169,6 +174,7 @@ import Manual.Api.Ideil.UI.RunCadExport
 import Manual.Api.Ideil.UI.RunCadFeatures
 import Manual.Api.Ideil.UI.RunCadLayout
 import Manual.Api.Ideil.UI.RunCadPreview
+import Manual.Api.Ideil.UI.RunCadPrint
 import Manual.Api.Ideil.UI.RunCadSelect
 import Manual.Api.Ideil.UI.RunCadTree
 import Manual.Api.Ideil.UI.RunChrome
@@ -355,6 +361,7 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.CadPart"}[`Ideil.UI.CadPart`] — The parts of a scene as a CAD view keeps them
 * {ref "api-Ideil.UI.CadPick"}[`Ideil.UI.CadPick`] — The part under the pointer
 * {ref "api-Ideil.UI.CadPreview"}[`Ideil.UI.CadPreview`] — The preview of an operation, in the state
+* {ref "api-Ideil.UI.CadPrint"}[`Ideil.UI.CadPrint`] — What Export for Printing asks and says
 * {ref "api-Ideil.UI.CadReady"}[`Ideil.UI.CadReady`] — Which parts of the CAD view are complete
 * {ref "api-Ideil.UI.CadSelect"}[`Ideil.UI.CadSelect`] — The selection of a CAD view
 * {ref "api-Ideil.UI.CadSketch"}[`Ideil.UI.CadSketch`] — A sketch in a CAD view
@@ -405,8 +412,11 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.FormAnswer"}[`Ideil.UI.FormAnswer`] — What becomes of the answer of a form
 * {ref "api-Ideil.UI.FormEdit"}[`Ideil.UI.FormEdit`] — Between the text of a feature and the form of
   its operation
+* {ref "api-Ideil.UI.FormFix"}[`Ideil.UI.FormFix`] — What answers a refusal
 * {ref "api-Ideil.UI.FormHost"}[`Ideil.UI.FormHost`] — What holds a form
 * {ref "api-Ideil.UI.FormOp"}[`Ideil.UI.FormOp`] — The form of an operation of the table
+* {ref "api-Ideil.UI.FormPick"}[`Ideil.UI.FormPick`] — A click on an edge or a face, as a thing
+  picked
 * {ref "api-Ideil.UI.FormPlace"}[`Ideil.UI.FormPlace`] — Where a form stands
 * {ref "api-Ideil.UI.Fuzzy"}[`Ideil.UI.Fuzzy`] — Fuzzy matching
 * {ref "api-Ideil.UI.FuzzyScore"}[`Ideil.UI.FuzzyScore`] — The fuzzy score of VS Code, for the
@@ -443,6 +453,8 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.Ndof"}[`Ideil.UI.Ndof`] — State of a multi-axis controller
 * {ref "api-Ideil.UI.Outline"}[`Ideil.UI.Outline`] — Outline of a file without an engine
 * {ref "api-Ideil.UI.OutlineLean"}[`Ideil.UI.OutlineLean`] — Syntactic Lean outline
+* {ref "api-Ideil.UI.OwnFiles"}[`Ideil.UI.OwnFiles`] — The Lean files that the app wrote itself: the
+  record
 * {ref "api-Ideil.UI.Paint.Decode"}[`Ideil.UI.Paint.Decode`] — Paint provenance: the decode
 * {ref "api-Ideil.UI.Paint.Pairs"}[`Ideil.UI.Paint.Pairs`] — Paint provenance: the pairs
 * {ref "api-Ideil.UI.Paint.Probe"}[`Ideil.UI.Paint.Probe`] — Paint provenance: the probe specs
@@ -460,6 +472,7 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.PxCadSelect"}[`Ideil.UI.PxCadSelect`] — The selection of a CAD view in pixels
 * {ref "api-Ideil.UI.PxChrome"}[`Ideil.UI.PxChrome`] — Pixel chrome: the status bar and the chrome
   of the frame
+* {ref "api-Ideil.UI.PxCorner"}[`Ideil.UI.PxCorner`] — The corners of the picture of the CAD layout
 * {ref "api-Ideil.UI.PxCrumbs"}[`Ideil.UI.PxCrumbs`] — The breadcrumbs in pixels
 * {ref "api-Ideil.UI.PxDialog"}[`Ideil.UI.PxDialog`] — Dialogs and the message toast in pixels
 * {ref "api-Ideil.UI.PxDiff"}[`Ideil.UI.PxDiff`] — The chrome of the diff tab in pixels
@@ -525,6 +538,7 @@ modules, with the title of each module's docstring:
   answers, the part up to a feature, and the three-way selection
 * {ref "api-Ideil.UI.RunCadLayout"}[`Ideil.UI.RunCadLayout`] — The CAD layout, the reducer side
 * {ref "api-Ideil.UI.RunCadPreview"}[`Ideil.UI.RunCadPreview`] — The preview of an operation
+* {ref "api-Ideil.UI.RunCadPrint"}[`Ideil.UI.RunCadPrint`] — Export for Printing
 * {ref "api-Ideil.UI.RunCadSelect"}[`Ideil.UI.RunCadSelect`] — The selection of a CAD view: the
   pointer, the keys and the commands
 * {ref "api-Ideil.UI.RunCadTree"}[`Ideil.UI.RunCadTree`] — The rows of the CAD layout and its
@@ -764,6 +778,8 @@ modules, with the title of each module's docstring:
 
 {include 1 Manual.Api.Ideil.UI.CadPreview}
 
+{include 1 Manual.Api.Ideil.UI.CadPrint}
+
 {include 1 Manual.Api.Ideil.UI.CadReady}
 
 {include 1 Manual.Api.Ideil.UI.CadSelect}
@@ -842,9 +858,13 @@ modules, with the title of each module's docstring:
 
 {include 1 Manual.Api.Ideil.UI.FormEdit}
 
+{include 1 Manual.Api.Ideil.UI.FormFix}
+
 {include 1 Manual.Api.Ideil.UI.FormHost}
 
 {include 1 Manual.Api.Ideil.UI.FormOp}
+
+{include 1 Manual.Api.Ideil.UI.FormPick}
 
 {include 1 Manual.Api.Ideil.UI.FormPlace}
 
@@ -910,6 +930,8 @@ modules, with the title of each module's docstring:
 
 {include 1 Manual.Api.Ideil.UI.OutlineLean}
 
+{include 1 Manual.Api.Ideil.UI.OwnFiles}
+
 {include 1 Manual.Api.Ideil.UI.Paint.Decode}
 
 {include 1 Manual.Api.Ideil.UI.Paint.Pairs}
@@ -935,6 +957,8 @@ modules, with the title of each module's docstring:
 {include 1 Manual.Api.Ideil.UI.PxCadSelect}
 
 {include 1 Manual.Api.Ideil.UI.PxChrome}
+
+{include 1 Manual.Api.Ideil.UI.PxCorner}
 
 {include 1 Manual.Api.Ideil.UI.PxCrumbs}
 
@@ -1047,6 +1071,8 @@ modules, with the title of each module's docstring:
 {include 1 Manual.Api.Ideil.UI.RunCadLayout}
 
 {include 1 Manual.Api.Ideil.UI.RunCadPreview}
+
+{include 1 Manual.Api.Ideil.UI.RunCadPrint}
 
 {include 1 Manual.Api.Ideil.UI.RunCadSelect}
 

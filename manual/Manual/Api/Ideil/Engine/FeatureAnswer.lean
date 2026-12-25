@@ -42,4 +42,6 @@ tag := "api-Ideil.Engine.FeatureAnswer-defs"
 
 {apiDecl Ideil.Engine.FeatureAnswer.stateAt}
 
+{apiDecl Ideil.Engine.FeatureAnswer.picksAt}
+
 {apiDecl Ideil.Engine.FeatureAnswer.answer}

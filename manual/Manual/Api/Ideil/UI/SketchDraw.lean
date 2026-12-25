@@ -19,7 +19,7 @@ tag := "api-Ideil.UI.SketchDraw"
 shortTitle := "UI.SketchDraw"
 %%%
 
-*Layer:* {ref "api-layer-ui"}[UI]
+*Layer:* {ref "api-layer-ui"}[UI] · *Architecture:* {ref "arch-cad"}[CAD Inside IDEiL]
 
 {apiModule Ideil.UI.SketchDraw}
 
@@ -33,6 +33,8 @@ tag := "api-Ideil.UI.SketchDraw-defs"
 {apiDecl Ideil.UI.Cad.SketchData.rectangle}
 
 {apiDecl Ideil.UI.Cad.circleThrough?}
+
+{apiDecl Ideil.UI.Cad.turnSteps}
 
 {apiDecl Ideil.UI.Cad.arcCurve}
 

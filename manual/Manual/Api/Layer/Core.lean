@@ -8,6 +8,8 @@ import Manual.Api.Ideil.Core.AppIdentity
 import Manual.Api.Ideil.Core.Buffer
 import Manual.Api.Ideil.Core.CadFeature
 import Manual.Api.Ideil.Core.CadOps
+import Manual.Api.Ideil.Core.CadPickTerm
+import Manual.Api.Ideil.Core.CadPicks
 import Manual.Api.Ideil.Core.CadWrite
 import Manual.Api.Ideil.Core.CaseFold
 import Manual.Api.Ideil.Core.CharClass
@@ -54,6 +56,9 @@ module's docstring:
 * {ref "api-Ideil.Core.CadFeature"}[`Ideil.Core.CadFeature`] — The features of a part
 * {ref "api-Ideil.Core.CadOps"}[`Ideil.Core.CadOps`] — The table of the operations of the CAD
   workspace
+* {ref "api-Ideil.Core.CadPickTerm"}[`Ideil.Core.CadPickTerm`] — Picks of edges and faces, as terms
+  and in words
+* {ref "api-Ideil.Core.CadPicks"}[`Ideil.Core.CadPicks`] — What a click on a part can write
 * {ref "api-Ideil.Core.CadWrite"}[`Ideil.Core.CadWrite`] — The edits of the features of a part
 * {ref "api-Ideil.Core.CaseFold"}[`Ideil.Core.CaseFold`] — Unicode simple case folding
   (generated; do not edit)
@@ -90,6 +95,10 @@ module's docstring:
 {include 1 Manual.Api.Ideil.Core.CadFeature}
 
 {include 1 Manual.Api.Ideil.Core.CadOps}
+
+{include 1 Manual.Api.Ideil.Core.CadPickTerm}
+
+{include 1 Manual.Api.Ideil.Core.CadPicks}
 
 {include 1 Manual.Api.Ideil.Core.CadWrite}
 

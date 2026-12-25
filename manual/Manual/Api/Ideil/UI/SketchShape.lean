@@ -34,6 +34,8 @@ tag := "api-Ideil.UI.SketchShape-defs"
 
 {apiDecl Ideil.UI.Cad.SketchData.curve}
 
+{apiDecl Ideil.UI.Cad.unitOf}
+
 {apiDecl Ideil.UI.Cad.SketchData.polygon}
 
 {apiDecl Ideil.UI.Cad.spansAt}

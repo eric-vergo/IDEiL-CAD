@@ -208,6 +208,13 @@ command	cadDrawSegment	cad-sketch
 command	cadDrawRun	cad-sketch
 command	cadDrawCircle	cad-sketch
 command	cadDrawArc	cad-sketch
+command	cadDrawArc3	cad-sketch
+command	cadDrawRectangle	cad-sketch
+command	cadSketchTake	cad-sketch
+command	cadSketchMark	cad-sketch
+command	cadSketchPlane	cad-sketch
+command	cadSketchFinish	cad-sketch
+command	cadSketch	cad-sketch
 command	cadConstrainFix	cad-sketch
 command	cadConstrainCoincident	cad-sketch
 command	cadConstrainDistance	cad-sketch

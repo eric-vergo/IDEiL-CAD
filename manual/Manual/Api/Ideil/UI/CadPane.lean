@@ -30,9 +30,17 @@ tag := "api-Ideil.UI.CadPane-types"
 
 {apiDecl Ideil.UI.Cad.Solid}
 
+{apiDecl Ideil.UI.Cad.PrintJob}
+
+{apiDecl Ideil.UI.Cad.PrintFile}
+
+{apiDecl Ideil.UI.Cad.PrintEnd}
+
 {apiDecl Ideil.UI.Cad.Ask}
 
 {apiDecl Ideil.UI.Cad.StepEnd}
+
+{apiDecl Ideil.UI.Cad.PartNames}
 
 {apiDecl Ideil.UI.Cad.Export}
 
@@ -122,6 +130,8 @@ tag := "api-Ideil.UI.CadPane-defs"
 {apiDecl Ideil.UI.Cad.Pane.withHidden}
 
 {apiDecl Ideil.UI.Cad.Pane.shownLinks?}
+
+{apiDecl Ideil.UI.Cad.Pane.shownPicks?}
 
 {apiDecl Ideil.UI.Cad.Pane.aboveSketch}
 
