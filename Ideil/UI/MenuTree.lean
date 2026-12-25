@@ -46,7 +46,8 @@ private def tui (title : String) (cmd : Command) : MenuDef :=
 private def sep : MenuDef := { title := "" }
 private def tuiSep : MenuDef := { title := "", tuiOnly := true }
 
-/-- The command menus, left to right: File, Edit, View, Go, Lean, Git, Blueprint, Terminal, Help. -/
+/-- The command menus, left to right: File, Edit, View, Go, Lean, Part, Git, Blueprint, Terminal,
+Help. -/
 def menus : Array (String × Array MenuDef) := #[
   -- `Open…` (Go to File…) is in Go
   ("File", #[c "New File" .newFile, c "New Part…" .cadNewPart,
@@ -120,6 +121,16 @@ def menus : Array (String × Array MenuDef) := #[
     c "Quick Fix…" .quickFix, c "Show Hover" .hover, c "Rename Symbol" .rename, sep,
     c "Comparator: Audit" .comparatorAudit, c "Compare With…" .compareWith, sep,
     c "Scratchpad" .scratchpad]),
+  -- the operations of the table, group by group, and what acts on the selected feature
+  ("Part", (Core.Cad.OpGroup.all.flatMap fun g =>
+      let ops := (Core.Cad.Ops.table.filter (·.group == g)).map fun o =>
+        c s!"{o.title}…" (.cadOperation o.id)
+      if ops.isEmpty then #[] else ops.push sep) ++
+    #[c "Edit Feature…" .cadFeatureEdit, c "Rename Feature…" .cadFeatureRename,
+      c "Suppress or Unsuppress Feature" .cadFeatureSuppress,
+      c "Delete Feature" .cadFeatureDelete, sep,
+      c "Show the Part up to This Feature" .cadShowUpTo,
+      c "Show the Whole Part" .cadShowWhole]),
   ("Git", #[c "Commit…" .gitCommit, c "Stash" .gitStash, c "Refresh" .gitRefresh, sep,
     c "Diff with HEAD" .gitDiffHead]),
   ("Blueprint", #[c "Build" .blueprintBuild, c "Rebuild (force)" .blueprintRebuildForce,
@@ -156,8 +167,11 @@ def items (isGui : Bool) (name : String) : Array MenuItem :=
       else some (ContextMenu.cmdItem isGui cmd e.title)
     | none => none
 
-/-- The top level of the `≡` menu: one row for each menu, which opens that menu as a submenu. -/
-def topItems : Array MenuItem := names.map fun n => { title := n, action := .submenu n }
+/-- The top level of the `≡` menu: one row for each menu, which opens that menu as a submenu. A menu
+without an entry for the shell is left out. -/
+def topItems (isGui : Bool) : Array MenuItem :=
+  (names.filter fun n => !(items isGui n).isEmpty).map fun n =>
+    { title := n, action := .submenu n }
 
 /-- Each command in the tree (the menu side of the coverage test). -/
 def commands : Array Command := menus.foldl (fun acc (_, es) => acc ++ es.filterMap (·.cmd)) #[]

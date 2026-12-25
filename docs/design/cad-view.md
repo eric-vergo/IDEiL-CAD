@@ -402,11 +402,16 @@ does not show, such as the second size of an even chamfer, goes back to its defa
   environment. What Lean does not accept is refused with Lean's words.
 * Then it compares what the file means (`CadView.Cad.Write.meansTheSame`). The new text is read from
   the first change on, and the commands that name the changed feature are elaborated again, each in
-  the environment that it has in the file; the others are carried over. Each definition has the type
-  and the value that it had, but for what was asked: the other name, the input in the place of the
-  deleted feature, the changed argument. If not, nothing is written, with the definition named. The
-  proofs that name a renamed feature are tried for some seconds; one that takes longer is named in the
-  message.
+  the environment that it has in the file; the others are carried over. A `#cad` that the change does
+  not touch is left out, also behind `set_option … in`. When a later command runs a definition that was
+  carried over, all is tried again with each definition elaborated. Each definition, also a `private`
+  one, has the type and the value that it had, but for what was asked: the other name, the input in the
+  place of the deleted feature, the changed argument. If not, nothing is written, with the definition
+  named. The proofs that name a renamed feature are tried for some seconds; one that takes longer is
+  named in the message.
+* A split may come to stand on the bodies of another split, or on one solid in their place. The split
+  of one solid is then compared as the split of several that leancad defines it by. Its bodies get
+  other names, so the change is refused when a step names one of them, and the step is named.
 * A name is changed wherever Lean resolved it, and in the names of faces and bodies that start with
   it. If the name stands at a place that Lean did not resolve, the change is refused. A comment or a
   docstring stays, and the message names its line. Other files are not looked at.

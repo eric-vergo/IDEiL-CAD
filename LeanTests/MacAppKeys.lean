@@ -35,7 +35,7 @@ def macEvent (b : Binding) : Key × Mods :=
 
 /-- The focus a binding is tried in. -/
 def focusOf : Scope → Focus
-  | .editor | .any => .editor
+  | .editor | .any | .row => .editor
   | .sidebar => .sidebar
 
 private def base : State :=
@@ -52,7 +52,10 @@ private def shadowChecks (check : Check) : IO Unit := do
     let some l := KeyMap.appLabel b | continue
     let (k, m) := macEvent b
     let s := { base with focus := focusOf b.scope }
-    if (s.macTextKey k m).isSome then bad := bad.push s!"{l} (macTextKey)"
+    -- the keys of a closed row are looked up before all others, in a table of their own
+    if b.scope == .row then
+      if KeyMap.lookupRow (.key k m) true != some b.cmd then bad := bad.push s!"{l} (row)"
+    else if (s.macTextKey k m).isSome then bad := bad.push s!"{l} (macTextKey)"
     else if KeyMap.lookup s.focus (.key k m) true != some b.cmd then
       -- an earlier row with the same key wins (it is then that row's label the app shows first)
       let first := KeyMap.lookup s.focus (.key k m) true
