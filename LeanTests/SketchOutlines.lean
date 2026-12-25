@@ -91,7 +91,7 @@ def Drawn.isHole (o : Drawn) (l : List Drawn) : Bool :=
 
 /-- The outline that the point is on, or else the innermost one that it is in, by its letter, with
 the word `hole` when it is the outline of a hole. -/
-def owner (l : List Drawn) (p : Float × Float) : Option String := do
+def outlineOf (l : List Drawn) (p : Float × Float) : Option String := do
   let on := l.find? fun o => (o.holds p).1
   let around := (l.filter fun o => (o.holds p).2).mergeSort fun a b => a.w ≤ b.w
   let o ← on <|> around.head?
@@ -150,7 +150,7 @@ def clicks (w : Way) (l : List Drawn) (h : Surd) : Res (Nat × List (EdgePick ×
   let b ← Brep.make s
   let picks := (b.edgePicks s (List.range b.edges.length)).zip b.edges
   return (b.edges.length, picks.filterMap fun (p, e) =>
-    p.toOption.map (·, owner l (w.back (P3.float e.mark))))
+    p.toOption.map (·, outlineOf l (w.back (P3.float e.mark))))
 
 /-- What became of picks: on the same outline, refused, on another one. -/
 structure Tally where
@@ -177,7 +177,7 @@ def tried (w : Way) (old l : List Drawn) (h : Surd) (picks : List (EdgePick × O
     match b.pickEdges s [p] with
     | .error _ => { t with refused := t.refused + 1 }
     | .ok is =>
-      let now := is.map fun i => (b.edges[i]?).bind fun e => owner l (w.back (P3.float e.mark))
+      let now := is.map fun i => (b.edges[i]?).bind fun e => outlineOf l (w.back (P3.float e.mark))
       if now.all (· == own) then { t with kept := t.kept + 1 }
       else if (single old || single l) && now.all (letter · == letter own) then
         { t with same := t.same + 1 }
