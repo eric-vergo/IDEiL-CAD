@@ -340,6 +340,11 @@ def PickKind.word (k : PickKind) (n : Nat := 1) : String :=
 def PickKind.count (k : PickKind) (n : Nat) : String :=
   s!"{if n == 1 then "one" else toString n} {k.word n}"
 
+/-- The number of edges or faces that the things `ps` stand for: a thing for all edges of a face
+stands for each of them. -/
+def Picked.total (ps : Array Picked) : Nat :=
+  ps.foldl (fun n p => n + (if p.grouped then max 1 p.more.size else 1)) 0
+
 /-- The feature, sketch or offer called `name` as a thing picked. -/
 def named (kind : PickKind) (name : String) : Picked :=
   { kind, names := #[#[name]], label := name, decl := name }
@@ -698,6 +703,12 @@ private def emptyPick? (f : Form) : Option Nat :=
   (Array.range f.spec.fields.size).find? fun i =>
     f.isShown i && (f.pickField? i).isSome && (f.picksAt i).isEmpty
 
+/-- The first field shown that takes any number of edges or faces. -/
+private def openEnded? (f : Form) : Option Nat :=
+  (Array.range f.spec.fields.size).find? fun i =>
+    f.isShown i && (f.pickField? i).any fun (k, _, most) =>
+      (k == .edges || k == .faces) && most.isNone
+
 /-- The form with the keys at `s`. The text there is selected when `select` holds. A pick field
 that gets them takes the clicks from then on, and so does a vector that a click can give. -/
 def focusOn (f : Form) (s : Spot) (select : Bool := true) : Form :=
@@ -719,14 +730,14 @@ def changed (f : Form) : Form :=
 
 /-- The open form of `spec` with the values `preset` where they are given, else the fields' own. The
 first number has the keys, with its text selected; the first pick field that has too little takes
-the clicks, or the first empty one. -/
+the clicks, or the first one for any number of edges or faces, or the first empty one. -/
 def start (spec : Spec) (src : System.FilePath) (preset : Values := #[])
     (srcGen : Option (Nat × Nat) := none) (target? : Option String := none)
     (taken : Array String := #[]) : Form :=
   let entries := spec.fields.map fun d => .of ((preset.get? d.id).getD d.init)
   let f : Form := { spec, entries, src, srcGen, target?, taken }
   let f := { f with base := f.values }
-  let f := { f with live := f.openPick? <|> f.emptyPick? }
+  let f := { f with live := f.openPick? <|> f.openEnded? <|> f.emptyPick? }
   let isNumber : Spot → Bool
     | .at i _ => match f.kindAt? i with
       | some (.number _) | some (.vector ..) => true

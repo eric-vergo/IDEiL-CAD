@@ -249,7 +249,8 @@ def sheet (s : State) (f : Form) (w : Nat) : Sheet := Id.run do
       lines := lines ++ ls
       labelEnd := y1
       if let (.pick what .., .picks ps) := (d.kind, e) then
-        let (ls, y2) := stack m #[if ps.isEmpty then "none" else what.count ps.size] pad y1 11 .dim
+        let n := if ps.isEmpty then "none" else what.count (Form.Picked.total ps)
+        let (ls, y2) := stack m #[n] pad y1 11 .dim
         lines := lines ++ ls
         labelEnd := y2
     -- the value

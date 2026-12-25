@@ -440,9 +440,29 @@ def dressFailures (env : Environment) : IO (Array String) := do
     onText
     command .undo
     rest
-    -- a shell that a round stands before
+    -- a shell that a round stands before; the faces that its row lights up are not picked
+    begin "shell" "soft"
+    check "the faces of the selected row are not taken over" ((← picks "faces").isEmpty)
+    clickSolid 60 20 5
+    rest
+    check "the row that stands in the way is named, with a button"
+      (has (← form).status.say "soft" && (← form).fixNow?.any (·.label == "Put it before soft"))
+    press "form.fix"
+    rest
+    check "and before that row it is not refused" ((← form).status.ok && (← form).fixNow?.isNone)
+    ok
+    let order ← text
+    check "the shell stands before the round" (has order "(← wall).shelledOn [" &&
+      has order "(← shell1).filletedOn [")
+    onText
+    command .undo
+    rest
+    -- a shell open at a face
     begin "shell" "wall"
     clickSolid 60 20 5
+    fill "t" (.text "40")
+    rest
+    check "a wall that is too thick, with one that fits" (← form).fixNow?.isSome
     fill "t" (.text "2")
     ok
     check "a shell open at a face" (has (← text) ".shelledOn [.face \"base.right\"] 2")

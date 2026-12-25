@@ -151,8 +151,8 @@ def formAct (s : State) (f : Form) (act : Form.Act) : State × Array Cmd :=
 
 /-- Opens the form `spec` about the document `src`. An open form is cancelled first. `target?` is
 the definition that is edited, `preset` the values that differ from the fields' own, and `taken` the
-names that a name field refuses. The edges or faces selected in the view of `src` go into the first
-field that takes them. -/
+names that a name field refuses. The edges or faces selected by clicks in the view of `src` go into
+the first field that takes them; those that the row of a feature lights up do not. -/
 def openForm (s : State) (spec : Form.Spec) (src : System.FilePath)
     (target? : Option String := none) (preset : Form.Values := #[]) (taken : Array String := #[]) :
     State × Array Cmd :=
@@ -165,7 +165,7 @@ def openForm (s : State) (spec : Form.Spec) (src : System.FilePath)
   let chosen : Form.Values := Id.run do
     let some p := s.formPane? src | return #[]
     let some sc := p.facts? | return #[]
-    if p.outOfDate || p.sel.shown.isEmpty then return #[]
+    if p.outOfDate || p.sel.ofRow || p.sel.shown.isEmpty then return #[]
     let .ok decl := writtenName p (p.pick.getD .anonymous) | return #[]
     for d in spec.fields do
       let .pick what _ most _ := d.kind | continue

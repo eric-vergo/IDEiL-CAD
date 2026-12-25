@@ -5,7 +5,7 @@ resize 1440 900 pt
 wait 800
 expect tab = Bracket.lean
 menu View CAD Layout
-expect 120000 cadrows ~ *wall
+expect 120000 cadrows ~ wall:
 expect 120000 cad ~ stale=false
 wait 1500
 mouse click @ribbon.cadRound
@@ -19,8 +19,8 @@ type 6
 mouse click @form.choice:sets
 expect targets ~ form.option:sets.two
 mouse click @form.option:sets.two
-expect targets ~ form.field:edges2
-mouse click @form.field:edges2
+expect targets ~ form.pick:edges2
+mouse click @form.pick:edges2
 mouse click @cad:60,40,5
 expect 60000 targets ~ form.drop:edges2.0
 mouse click @form.field:r2

@@ -182,7 +182,8 @@ def cadSelectFeature (s : State) (src : System.FilePath) (decl : Lean.Name) (rev
   let parts := l.ofSpan sc.shape x.span
   if parts.isEmpty then throw s!"{x.name} made no face of the solid shown"
   let s := s.modifyCad src fun p =>
-    { p with sel := parts.foldl (fun sel q => sel.pick sc q true) p.sel.cleared }
+    { p with sel := { parts.foldl (fun sel q => sel.pick sc q true) p.sel.cleared with
+        ofRow := true } }
   return if reveal then s.cadShowSource src else s
 
 end State

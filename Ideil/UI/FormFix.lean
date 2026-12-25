@@ -122,15 +122,23 @@ def size? (op : String) (vs : Values) (why : String) : Option (String × Fix) :=
   | _ => none
 
 /-- The row that has to come after the operation, when `why` says that a face picked runs on
-smoothly into a round or a chamfer: the features of `fs` with their places. The name of the face
-that is not picked says which one it is. -/
+smoothly into the face of a round: the features of `fs` with their places. The name of the face
+that is not picked says which one it is; the name of a round's face has the sides beside its edge.
+-/
 def behind? (fs : Features) (why : String) : Option (Nat × Feature) := do
   let rest ← after? why " runs on smoothly into " ", which is not picked"
   let name := ((rest.splitOn " ").findRev? fun w => (w.splitOn ".").length > 1).getD ""
+  if (name.splitOn "&").length < 2 then none
   let maker := Core.Cad.featureOfName name
   if maker.isEmpty then none
   let i ← fs.features.findIdx? fun f => f.name == maker || maker.startsWith (f.name ++ ".")
   return (i, ← fs.features[i]?)
+
+/-- `why` without the feature that it names at its end, `(in round1)`, and that name. -/
+private def origin (why : String) : String × String :=
+  match why.splitOn " (in " with
+  | [a, b] => if b.endsWith ")" then (a, (b.dropEnd 1).toString) else (why, "")
+  | _ => (why, "")
 
 /-- The words for the refusal `why` of the form `f` in a document with the features `fs`, and what
 answers it. `why` begins with the name of leancad's function, which the title of the form stands
@@ -140,6 +148,11 @@ def about (fs : Features) (f : Form) (why : String) : String × Option Fix := Id
   let why := match own.find? fun (s : String) => why.startsWith s with
     | some s => (why.drop s.length).toString
     | none => why
+  -- (what another feature is refused for is not answered by a value of this form)
+  let (own, at_) := origin why
+  if !at_.isEmpty && f.target? != some at_ && fs.features.any (·.name == at_) then
+    return (Core.Cad.plainNames why, none)
+  let why := own
   if let some (words, x) := size? f.spec.op f.values why then
     return (Core.Cad.plainNames words, some x)
   let some (i, row) := behind? fs why | return (Core.Cad.plainNames why, none)

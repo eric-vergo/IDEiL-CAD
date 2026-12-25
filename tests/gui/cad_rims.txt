@@ -5,7 +5,7 @@ resize 1440 900 pt
 wait 800
 expect tab = Rims.lean
 menu View CAD Layout
-expect 120000 cadrows ~ *bored
+expect 120000 cadrows ~ bored:
 expect 120000 cad ~ stale=false
 wait 1500
 mouse click @ribbon.cadRound

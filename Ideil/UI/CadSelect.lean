@@ -127,6 +127,8 @@ structure Selection where
   text : String := ""
   /-- True when `picked` was made with the links of its scene. -/
   linked : Bool := false
+  /-- True when the parts were selected by the row of their feature, and not by clicks on them. -/
+  ofRow : Bool := false
   /-- The place of the text cursor that `fromText` belongs to. -/
   cursor? : Option (Nat × Nat) := none
   /-- The pointer when it was last over the picture, in window points. -/
@@ -399,7 +401,8 @@ def Selection.waits (sel : Selection) (id : Nat) : Bool := !sel.picked.isEmpty &
 def Selection.pick (sel : Selection) (sc : SceneFacts) (p : Part) (more : Bool) : Selection :=
   let base := if more && !sel.waits sc.id then sel else { sel with picked := #[], shown := #[] }
   let base := { base with
-    note := "", scene := sc.id, version := sc.version, text := sc.text, linked := sc.links?.isSome }
+    note := "", scene := sc.id, version := sc.version, text := sc.text, linked := sc.links?.isSome
+    ofRow := false }
   match base.shown.findIdx? (· == p) with
   | some i => { base with picked := base.picked.eraseIdxIfInBounds i,
                           shown := base.shown.eraseIdxIfInBounds i }
@@ -410,6 +413,6 @@ def Selection.pick (sel : Selection) (sc : SceneFacts) (p : Part) (more : Bool) 
 
 /-- Nothing selected. -/
 def Selection.cleared (sel : Selection) : Selection :=
-  { sel with picked := #[], shown := #[], note := "" }
+  { sel with picked := #[], shown := #[], note := "", ofRow := false }
 
 end Ideil.UI.Cad
