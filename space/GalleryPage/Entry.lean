@@ -61,8 +61,9 @@ structure Section where
   theorems : Array Entry
   deriving Inhabited, Repr
 
-/-- The definitions of leancad's proofs that the statements use and the page explains in words only.
-The page "Workspace is R^3" is about them. -/
-def explained : Array Lean.Name := #[`LeanKernel.Space, `LeanKernel.Solid.regular]
+/-- The definitions of leancad's proofs that the statements use and `manual/Manual/Gallery.lean`
+explains in words only. -/
+def explained : Array Lean.Name := #[`LeanKernel.Space, `LeanKernel.Solid.regular,
+  `LeanKernel.Surd.val, `LeanKernel.Surd.Fit, `LeanKernel.V3.toSpace, `LeanKernel.V3.Fit]
 
 end GalleryPage

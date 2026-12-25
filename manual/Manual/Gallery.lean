@@ -74,6 +74,13 @@ kernel accepts a solid, the limits tell you.
 `frontier s.regular` is its surface. {ref "workspace-is-real-space"}[Workspace is R^3] tells you
 which points these are. The set is closed, thus it contains its surface.
 
+*Numbers and points.* The kernel has its own exact numbers and points. `x.val` is the real number for
+the number `x` of the kernel, and `p.toSpace` is the point of space for its point `p`. `x.Fit` and
+`p.Fit` tell you that the number or the point is well formed. `Space` is Mathlib's Euclidean space.
+
+*Other words.* After the theorems of a group, the list gives the definitions of leancad's proofs that
+the statements use.
+
 *Is a ball, a sphere, a solid torus, a torus.* A solid torus is the shape of a ring with its inside,
 and a torus is the surface of a ring. A sphere is the surface of a ball. These words are used here up
 to homeomorphism,

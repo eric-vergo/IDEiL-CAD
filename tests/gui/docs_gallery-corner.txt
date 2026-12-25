@@ -15,7 +15,11 @@ expect tab = CAD: Corner.lean
 expect 160000 cadtext ~ drawn by the GPU's 3D pass
 mouse click @text:[Iso]
 wait 800
-mouse drag @tile:editor by 90 -20 right
+mouse press @tile:editor by 0 0 middle
+mouse drag @tile:editor by -32 12 middle
+mouse release @tile:editor by -32 12 middle
+wait 300
+mouse click @text:[Fit]
 wait 800
 shot gallery-corner.png
 quit

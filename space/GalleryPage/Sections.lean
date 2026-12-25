@@ -412,7 +412,7 @@ def sections : Array Section := #[
         test on the recipe, with `by decide +kernel`. If a test fails, the theorem says nothing \
         about the part."]
     definitions := #[``LeanKernel.Solid.isTorus, ``LeanKernel.Solid.isConvex,
-      ``LeanKernel.Solid.convexMissesAxis, ``Shapes.solidTorus, ``Shapes.disc, ``Shapes.axial,
+      ``LeanKernel.Solid.convexMissesAxis, ``LeanKernel.solidTorus, ``Shapes.disc, ``Shapes.axial,
       ``Shapes.revolved, ``LeanKernel.Spec.radius]
     theorems := #[
       { name := ``General.torus
@@ -505,7 +505,7 @@ def sections : Array Section := #[
           round and straight and have the same axis." }] },
   { title := "The General Theorems About Volume"
     text := #["In these theorems, each size is a number of the kernel."]
-    definitions := #[``LeanKernel.Spec.legFit, ``LeanKernel.Spec.IsArc]
+    definitions := #[``LeanKernel.Spec.legFit, ``LeanKernel.Spec.IsArc, ``LeanKernel.Solid.axial]
     theorems := #[
       { name := ``General.napkinRing
         words := "Drill a hole of radius `r` through the center of a ball of radius `R`, with \
