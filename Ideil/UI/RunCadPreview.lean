@@ -78,8 +78,8 @@ def judge? (fs : Cad.Features) (f : Form) : Option Lean.Name := do
   return inside ++ name.toName
 
 /-- What the form `f` of a new feature says when it does nothing to the part, `fs` being the
-features of the document. `judged?` is what the boundaries say (`Cad.Trial.judged?`), which is sure;
-`same` is true when the preview shows no change. -/
+features of the document. `judged?` is what the boundaries say (`Cad.Trial.judged?`), which is sure
+and goes before the picture; `same` is true when the preview shows no change. -/
 def idleText? (fs : Cad.Features) (f : Form) (judged? : Option Cad.Built) (same : Bool) :
     Option String := do
   let (sign, start?) ← signed? fs f
@@ -96,6 +96,8 @@ def idleText? (fs : Cad.Features) (f : Form) (judged? : Option Cad.Built) (same 
       let name (i : Nat) : String := (fs.features[i]?.map (·.name)).getD ""
       return s!"The part does not get it: it starts from {name i}, and the part ends with \
         {name last}. Choose {name last} as its feature."
+  -- (a new feature with another boundary changes the part, also when the picture misses a face)
+  if judged? matches some (.built ..) then none
   return unchangedText
 
 /-- What the form says when the GPU does not draw the scene of the preview. -/

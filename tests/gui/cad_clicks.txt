@@ -55,6 +55,9 @@ expect 60000 targets ~ form.ok
 mouse click @form.field:name
 key C-a
 type tip
+# (the picture misses the side of this cone, and the part is another one all the same)
+expect 120000 cadtrial ~ settled=
+expect cadtrial !~ changes nothing
 mouse click @form.ok
 expect 60000 cadrows ~ *tip:
 mouse click @ribbon.cadBlock

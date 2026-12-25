@@ -136,10 +136,12 @@ def idleFailures (env : Environment) : IO (Array String) := do
     rest
     let states := (← rows).map fun v => (v.header.name, v.header.state)
     for (name, want) in [("missed", "removes nothing"), ("inside", "adds nothing"),
-        ("larger", "takes nothing away"), ("shallow", "built"), ("drilled", "built"),
-        ("after", "removes nothing")] do
+        ("larger", "takes nothing away"), ("after", "removes nothing")] do
       unless states.contains (name, want) do
         out.modify (·.push s!"the row of {name} does not say {want}: {states}")
+    for name in ["shallow", "drilled", "crossed"] do
+      unless states.any (fun (n, w) => n == name && !w.isEmpty && !has w "nothing") do
+        out.modify (·.push s!"the row of {name} says that it does nothing: {states}")
   out.get
 
 /-- The failures of the gestures. -/
@@ -148,7 +150,7 @@ def failures (env : Environment) : IO (Array String) := do
   let check (name : String) (ok : Bool) : T Unit := do
     unless ok do out.modify (·.push s!"{name}: {← tale}; {(← get).st.message}; row {← selected}; \
       form {(← get).st.form?.map fun f => (f.spec.title, f.note, f.values.map (·.1))}\n{← text}")
-  within (draws := true) (links := true) (tries := true) env empty do
+  let steps : IO Unit := within (draws := true) (links := true) (tries := true) env empty do
     modify fun w => { w with st := (w.st.switchTab 0).1 }
     command .cadLayout
     rest
@@ -379,6 +381,8 @@ def failures (env : Environment) : IO (Array String) := do
       command .undo
       check "one undo takes one change back" ((← text) == t)
     check "to the empty part, byte for byte" ((← text) == empty)
+  -- (a step that cannot go on does not hide the failures before it)
+  try steps catch e => out.modify (·.push s!"stopped: {e}")
   out.get
 
 run_cmd do

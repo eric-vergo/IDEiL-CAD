@@ -47,6 +47,10 @@ tag := "api-Ideil.UI.CadPreview-defs"
 
 {apiDecl Ideil.UI.Cad.Trial.limitMs}
 
+{apiDecl Ideil.UI.Cad.Trial.okWaitMs}
+
+{apiDecl Ideil.UI.Cad.Trial.okText}
+
 {apiDecl Ideil.UI.Cad.Trial.startMs}
 
 {apiDecl Ideil.UI.Cad.Trial.graceMs}
@@ -58,5 +62,7 @@ tag := "api-Ideil.UI.CadPreview-defs"
 {apiDecl Ideil.UI.Cad.Trial.lateText}
 
 {apiDecl Ideil.UI.Cad.Trial.solid?}
+
+{apiDecl Ideil.UI.Cad.Trial.unjudged}
 
 {apiDecl Ideil.UI.Cad.Trial.next?}

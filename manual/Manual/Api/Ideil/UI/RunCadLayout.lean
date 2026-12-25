@@ -50,6 +50,8 @@ tag := "api-Ideil.UI.RunCadLayout-defs"
 
 {apiDecl Ideil.UI.RunCadLayout.partName}
 
+{apiDecl Ideil.UI.RunCadLayout.nameFollow}
+
 {apiDecl Ideil.UI.RunCadLayout.newPart}
 
 {apiDecl Ideil.UI.RunCadLayout.onPicture}

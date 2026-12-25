@@ -32,10 +32,6 @@ tag := "api-Ideil.UI.RunFeatureOps-defs"
 
 {apiDecl Ideil.UI.RunFeatureOps.newNamePrompt}
 
-{apiDecl Ideil.UI.RunFeatureOps.restsOn}
-
-{apiDecl Ideil.UI.RunFeatureOps.shownBy}
-
 {apiDecl Ideil.UI.RunFeatureOps.firstValues}
 
 {apiDecl Ideil.UI.RunFeatureOps.newForm}
@@ -47,6 +43,8 @@ tag := "api-Ideil.UI.RunFeatureOps-defs"
 {apiDecl Ideil.UI.State.sketchPlane}
 
 {apiDecl Ideil.UI.State.editFeature}
+
+{apiDecl Ideil.UI.State.dropForm}
 
 {apiDecl Ideil.UI.State.renameFeature}
 
@@ -61,6 +59,8 @@ tag := "api-Ideil.UI.RunFeatureOps-defs"
 {apiDecl Ideil.UI.State.featureFaceKey}
 
 {apiDecl Ideil.UI.State.featureRowMouse}
+
+{apiDecl Ideil.UI.State.partStopped}
 
 {apiDecl Ideil.UI.State.partFollow}
 

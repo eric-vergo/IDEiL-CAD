@@ -30,6 +30,8 @@ tag := "api-Ideil.UI.CadFeatures-types"
 
 {apiDecl Ideil.UI.Cad.KnownState}
 
+{apiDecl Ideil.UI.Cad.Stopped}
+
 {apiDecl Ideil.UI.Cad.Parts}
 
 # Definitions
