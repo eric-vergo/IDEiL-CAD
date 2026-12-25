@@ -52,8 +52,6 @@ tag := "api-Ideil.UI.RunCadFeatures-defs"
 
 {apiDecl Ideil.UI.State.cadFeatureHere?}
 
-{apiDecl Ideil.UI.State.cadShowUpTo}
-
 {apiDecl Ideil.UI.State.cadShowWhole}
 
 {apiDecl Ideil.UI.State.cadSelectFeature}
