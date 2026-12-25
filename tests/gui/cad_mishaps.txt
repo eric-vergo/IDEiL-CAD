@@ -90,14 +90,14 @@ mouse click @form.field:r
 key C-a
 type 7
 mouse click @row:base 2
-expect overlay ~ not written
+expect overlay ~ Another form is open
 wait 300
 shot cad_mishaps_two_forms.png
 key Enter
-expect overlay !~ not written
+expect overlay !~ Another form
 expect targets ~ form.field:r
 mouse click @row:base 2
-expect overlay ~ not written
+expect overlay ~ Another form is open
 key Right
 key Enter
 expect 60000 targets ~ form.field:hi.0
