@@ -1,0 +1,59 @@
+# The preview in the CAD layout (tests/gui/app-flows.sh flow cad-preview), the engine on: on an empty part the first
+# solid takes the place of the buttons in the picture, and they come back with Esc; a drill through that solid is shown
+# as cut away, and the rows stay as they are.
+resize 1440 900 pt
+wait 800
+menu File New Part…
+expect overlay ~ New part
+key Enter
+expect tab = Part1.lean
+expect 60000 targets ~ begin.cadBlock
+mouse click @begin.cadBlock
+expect 60000 targets ~ form.ok
+expect 120000 cadtrial ~ settled=
+expect targets !~ begin.cadBlock
+expect screen ~ Approximate preview of what OK would write
+expect cadsource ~ dirty=false undo=0
+probe cadtrial
+wait 600
+shot cad_preview_empty_part.png
+key Esc
+expect cadtrial = none
+expect 5000 targets ~ begin.cadBlock
+expect cadsource ~ dirty=false undo=0
+mouse click @begin.cadBlock
+expect 60000 targets ~ form.ok
+expect 120000 cadtrial ~ settled=
+mouse click @form.ok
+expect 60000 cadrows ~ block 10 × 10 × 10 | built
+expect 240000 cadtext ~ drawn by the GPU's 3D pass
+mouse click @ribbon.cadCylinder
+expect 60000 targets ~ form.ok
+mouse click @form.choice:result
+expect targets ~ form.option:result.cut
+mouse click @form.option:result.cut
+mouse click @form.field:p.0
+key C-a
+type 5
+mouse click @form.field:p.1
+key C-a
+type 5
+mouse click @form.field:q.0
+key C-a
+type 5
+mouse click @form.field:q.1
+key C-a
+type 5
+mouse click @form.field:r
+key C-a
+type 2
+expect 5000 cadtrial ~ shown=none
+expect 120000 cadtrial ~ settled=
+expect cadrows !~ cylinder
+expect cadsource ~ undo=1
+probe cadtrial
+wait 600
+shot cad_preview_rows.png
+key Esc
+expect cadtrial = none
+quit
