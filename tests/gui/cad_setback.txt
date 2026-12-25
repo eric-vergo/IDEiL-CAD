@@ -33,7 +33,7 @@ mouse click @form.ok
 expect 60000 targets !~ form.ok
 expect 60000 cadrows ~ *setback1
 expect 60000 cad ~ stale=false
-expect 60000 beside ~ volume 32000
+expect 60000 cadrows ~ volume about 32000
 wait 1500
 shot cad_setback_made.png
 mouse click @row:setback1 2
@@ -46,7 +46,7 @@ wait 3000
 mouse click @form.ok
 expect 60000 targets !~ form.ok
 expect 60000 cad ~ stale=false
-expect 60000 beside ~ volume 28000
+expect 60000 cadrows ~ volume about 28000
 wait 1500
 shot cad_setback_more.png
 quit
