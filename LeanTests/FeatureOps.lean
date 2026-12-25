@@ -142,7 +142,8 @@ def failures (env : Environment) : IO (Array String) := do
     command .undo
     rest
     check "and is one undo too" ((← text) == texts.back!)
-    if (← selected).2 then clickRow "rim"
+    -- (an undo opens the row where the text changed)
+    modify fun w => { w with st := w.st.setAllRows false }
     clickRow "rim"
     check "a click opens its row at once" ((← selected) == ("rim", true))
     clickRow "rim"

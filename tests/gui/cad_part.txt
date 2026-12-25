@@ -15,7 +15,7 @@ wait 1000
 shot cad_part_empty.png
 key Enter
 key Enter
-type def base : Solid := block (vec 0 0 0) (vec 4 2 1)
+type def base : Res Solid := feature do return block (vec 0 0 0) (vec 4 2 1)
 key Enter
 type #cad base
 expect 240000 cadtext ~ drawn by the GPU's 3D pass

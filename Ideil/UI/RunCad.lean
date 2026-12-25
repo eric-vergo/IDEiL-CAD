@@ -326,7 +326,8 @@ def workerText? (p : Cad.Pane) : Option String :=
 
 /-- The label of the picture of the CAD layout. The whole text is its tooltip (`noteTip`). -/
 def shortLabel (p : Cad.Pane) : String :=
-  if p.picksSketch then Cad.sketchLabel else "Approximate picture (the pointer here shows how)"
+  if p.picksSketch then Cad.sketchLabel else
+  "Approximate picture (the pointer here shows how)"
 
 /-- True if the view shows its solid and there is nothing else to say about it: the picture is of
 the text as it is, nothing is selected, awaited or failed, and the worker states how far the drawing

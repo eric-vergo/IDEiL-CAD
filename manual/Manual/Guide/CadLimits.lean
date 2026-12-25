@@ -65,11 +65,9 @@ tag := "cad-limits-shapes"
   this, and a thin lip stays over the hole.
 * *Edges that are not lines or circles.* A pipe tee or a cross hole in a pin has such edges. leancad
   makes no round or chamfer on them.
-* *The direction of the wall of a hole.* `facing` selects a face by its direction. For the wall of a
-  hole, the direction depends on the operation. `bevelled`, `blended`, `edited`, `hollowed` and
-  `wrapped` use the direction out of the solid, that is, into the hole. `shell`, `sharply`,
-  `drafted` and `taggedOn` use the opposite direction. If you give the wrong one, the operation does
-  not find the wall, *and no message says so*. Look at the result in the CAD view.
+* *The direction of the wall of a hole.* `facing` selects a face by its direction out of the solid.
+  The wall of a hole faces into the hole. If you give the opposite direction, the operation is
+  refused and says so.
 * *A wall that is too thick.* A shell whose wall leaves no hollow gives the full solid. `#cad` warns
   about most such calls, but not about a call in a branch, for example after `if`.
 * *Refusals of correct shapes.* leancad refuses a part when it cannot decide a step, also when the

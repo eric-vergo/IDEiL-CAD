@@ -33,6 +33,12 @@ tag := "api-Ideil.UI.PxSketch-defs"
 
 {apiDecl Ideil.UI.PxSketch.disc}
 
+{apiDecl Ideil.UI.PxSketch.fillStep}
+
+{apiDecl Ideil.UI.PxSketch.fill}
+
+{apiDecl Ideil.UI.PxSketch.dashed}
+
 {apiDecl Ideil.UI.PxSketch.numberAt?}
 
 {apiDecl Ideil.UI.PxSketch.ops}

@@ -52,8 +52,6 @@ tag := "api-Ideil.UI.RunRing-defs"
 
 {apiDecl Ideil.UI.State.ringTick}
 
-{apiDecl Ideil.UI.State.ringWakeAt?}
-
 {apiDecl Ideil.UI.State.cadWakeAt?}
 
 {apiDecl Ideil.UI.State.openRing}
