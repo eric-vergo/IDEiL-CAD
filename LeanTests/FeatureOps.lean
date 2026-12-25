@@ -4,6 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.UI.RunFeatureOps
 import LeanTests.CadTree
+import Sketch
 
 /-!
 # A part made by clicks alone: the ribbon, the forms, the rows and the undo
@@ -203,8 +204,144 @@ def failures (env : Environment) : IO (Array String) := do
     check "to the empty part, byte for byte" ((← text) == empty)
   out.get
 
+/-- A block and two sketches: a circle beside the Y axis, and an open line. The first line stands
+for the import of the sketcher, which the test has already. -/
+def sketched : String := "section SketchView
+open LeanKernel Solid
+
+def base : Res Solid := feature do return block (vec (-15) (-15) (-15)) (vec 15 15 15)
+
+def round : Sketch := open Sketch.Build in sketch do
+  let c ← point \"C\"
+  let k ← circle \"ring\" c
+  fix c 5 0
+  radius k 2
+
+def edge : Sketch := open Sketch.Build in sketch do
+  let a ← point \"A\"
+  let b ← point \"B\"
+  let _ ← segment \"s1\" a b
+  fix a 0 5
+  fix b 20 5
+
+#cad base
+"
+
+/-- The failures of the forms that take a sketch. -/
+def sketchFailures (env : Environment) : IO (Array String) := do
+  let out ← IO.mkRef #[]
+  let check (name : String) (ok : Bool) : T Unit := do
+    unless ok do out.modify (·.push s!"{name}: {(← get).st.message}; row {← selected}; form \
+      {(← get).st.form?.map fun f => (f.spec.title, f.note, f.values)}\n{← text}")
+  let change (row : String) (vs : Array (String × Form.Value)) : T Unit := do
+    press s!"row:{row}" 2
+    for (id, v) in vs do fill id v
+    ok
+  let picked (k : Form.PickKind) (names : Array String) : Form.Value :=
+    .picks (names.map (Form.named k))
+  within (links := true) env sketched do
+    modify fun w => { w with st := (w.st.switchTab 0).1 }
+    command .cadLayout
+    rest
+    onText
+    clickRow "round"
+    clickRow "round"
+    command (.cadOperation "extrude")
+    check "extrude begins with the sketch of the row, joined to the part"
+      ((← field "sketch") == "round" && (← field "result") == "join" && (← field "input") == "base")
+    fill "extent" (.choice "through")
+    press "form.ok"
+    check "through all is refused for a join" ((← get).st.form?.isSome && (← text) == sketched)
+    fill "result" (.choice "cut")
+    ok
+    check "a cut through all" (has (← text) "def extrude1 : Res Solid := " &&
+      has (← text) "(← base) \\ (← round.extrudeThrough (← base).extent)")
+    let through ← text
+    press "row:extrude1" 2
+    check "a double click reads it back" ((← field "extent") == "through" &&
+      (← field "result") == "cut" && (← field "sketch") == "round" && (← field "input") == "base")
+    fill "extent" (.choice "even")
+    fill "d" (.text "8")
+    ok
+    check "another extent is another function" (has (← text)
+      "(← base) \\ (← round.extrude (-8 / 2) (8 / 2))" ||
+      has (← text) "(← base) \\ (← round.extrude (-(8) / 2) (8 / 2))")
+    check "and its form has the one distance again" (← do
+      press "row:extrude1" 2
+      let d ← field "d"
+      let e ← field "extent"
+      press "form.cancel"
+      return d == "8" && e == "even")
+    onText
+    command .undo
+    check "one undo" ((← text) == through)
+    rest
+    change "extrude1" #[("result", .choice "new"), ("extent", .choice "one")]
+    check "a new part has no earlier feature" (has (← text) "round.extrude 0 8" ||
+      has (← text) "round.extrude 0 10")
+    onText
+    command .undo
+    rest
+    -- turned
+    clickRow "round"
+    clickRow "round"
+    command (.cadOperation "revolve")
+    check "revolve begins with the Y axis" ((← field "axis") == "Y" || (← field "axis") == "y")
+    fill "result" (.choice "new")
+    ok
+    check "a whole turn writes no angle" (has (← text) "round.revolve .y\n")
+    change "revolve1" #[("turn", .choice "angle"), ("degrees", .text "90")]
+    check "an angle has its name" (has (← text) "round.revolve .y (degrees := 90)")
+    -- split
+    clickRow "extrude1"
+    clickRow "extrude1"
+    command (.cadOperation "split")
+    check "a split begins with the sketch that nothing uses" ((← field "sketch") == "edge" &&
+      (← field "by") == "turned" && (← field "input") == "extrude1")
+    fill "name" (.text "top")
+    ok
+    check "a split gives bodies" (has (← text) "def top : Res Bodies := " &&
+      has (← text) "(← extrude1).split (← edge.revolveCutter .y)")
+    change "top" #[("swap", .flag true), ("plane", .choice "up")]
+    check "the sides are swapped in the text" (has (← text)
+      "edge.revolveCutter .y (plane := .xz) (swap := true)")
+    press "row:top" 2
+    check "and read back" ((← field "plane") == "up" && (← form).values.get? "swap" ==
+      some (.flag true))
+    press "form.cancel"
+    command (.cadOperation "split")
+    fill "name" (.text "bottom")
+    fill "plane" (.choice "down")
+    ok
+    check "a second split takes all bodies" (has (← text)
+      "(← top).split (← edge.revolveCutter .y (plane := .turned .xz 2))")
+    change "bottom" #[("only", picked .body #["top.outside"])]
+    check "or one of them" (has (← text) "(only := [\"top.outside\"])")
+    -- a solid and bodies
+    command (.cadOperation "ball")
+    fill "result" (.choice "body")
+    ok
+    check "a new body beside the others" (has (← text) "(← bottom).withBody (ball ")
+    -- a hole
+    clickRow "base"
+    clickRow "base"
+    command (.cadOperation "hole")
+    fill "at" (.choice "sketch")
+    fill "sketch" (picked .sketch #["round"])
+    fill "head" (.choice "bore")
+    ok
+    check "a hole at the points of a sketch" (has (← text)
+      "(← base).drilledBy round (.through 2 (head := .counterbore 4 1))")
+    change "hole1" #[("head", .choice "plain"), ("goes", .choice "blind")]
+    check "to a depth, with a plain mouth" (has (← text) "(← base).drilledBy round (.blind 2 5)")
+  out.get
+
 run_cmd do
   let bad ← failures (← getEnv)
+  unless bad.isEmpty do throwError String.intercalate "\n" bad.toList
+
+run_cmd do
+  let bad ← sketchFailures (← getEnv)
   unless bad.isEmpty do throwError String.intercalate "\n" bad.toList
 
 /-- The checks of keys, menus and first values. -/
