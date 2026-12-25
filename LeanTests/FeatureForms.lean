@@ -257,10 +257,9 @@ def byHand (env : Environment) : IO (Array String) := do
       if now != shown then bad := bad.push s!"{code}: the form shows {id} as {now}"
       let .ok results ← byForm st text "" | bad := bad.push s!"{code}: no form"; continue
       -- OK without a change writes nothing, and with one every other argument stays
-      match results[0]? with
-      | some (_, .ok new) => if new != text then bad := bad.push s!"{code} became {new}"
-      | some (_, .error why) => bad := bad.push s!"{code}: OK is refused: {why}"
-      | none => bad := bad.push s!"{code}: nothing was tried"
+      match (results[0]?.map (·.2)).getD (.error "nothing was tried") with
+      | .ok new => if new != text then bad := bad.push s!"{code} became {new}"
+      | .error why => bad := bad.push s!"{code}: OK is refused: {why}"
       for (what, new) in results do
         let .ok new := new | continue
         for word in ["(only := ", "[\"top.inside\"", "some_", "\"top.outside\"]", " false",
