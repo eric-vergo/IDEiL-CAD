@@ -197,8 +197,10 @@ def failures (env : Environment) : IO (Array String) := do
     ask (.delete "block1" false)
     rest
     check "deleted again, the text is the one before" ((← text) == before)
-  -- every operation of the table whose function is there writes text that Lean accepts
-  let known := Ops.table.filter fun op => op.decl.isEmpty || env.contains op.decl.toName
+  -- every operation of the table whose function is there writes text that Lean accepts; those with
+  -- a sketch are in the fixture tests/fixtures/cad/FeatureWrite.lean, over a part that has one
+  let known := Ops.table.filter fun op => (op.decl.isEmpty || env.contains op.decl.toName) &&
+    !op.fields.any (·.kind matches .sketch)
   if known.size < 9 then out.modify (·.push "the operations on solids are not there")
   for op in known do
     inView env part do
