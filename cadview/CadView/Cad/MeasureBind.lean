@@ -225,6 +225,9 @@ inductive Failure where
   | memory
   /-- Lean's check of the recipe goes on, and its answer comes later (`Checking`). -/
   | checking
+  /-- The bodies of the part come from a split, which looks at boundaries to tell which bodies it
+  goes through. Lean's kernel is not asked to work out a boundary. -/
+  | split
   deriving BEq
 
 /-- The limit in raw heartbeats shared by all equality checks of a command. A raw heartbeat is one

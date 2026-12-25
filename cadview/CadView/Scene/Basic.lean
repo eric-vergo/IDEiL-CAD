@@ -13,6 +13,10 @@ each face and edge, the bounding box of it all, and a message. It is plain data,
 identifiers, with nothing to evaluate, so that a process that never links the CAD kernel can draw
 it.
 
+A part of several bodies is one scene too: `Scene.bodies` says which vertices, faces and edges are
+whose, each body with its name and its color. A writer can leave out the geometry of a body that the
+reader has (`BodyState.kept`); `CadView.Scene.merge` puts it back.
+
 A scene is a picture of a solid. As a whole it is always approximate (`CadView.Scene.label`),
 whatever the labels of its faces and edges say. The format has no way to say that something is
 proved.
@@ -34,6 +38,8 @@ layout is in `docs/design/cad-scene-format.md`.
 * `CadView.Scene.Label`: approximate, or exact and not proved.
 * `CadView.Scene.Box`: a box.
 * `CadView.Scene.Face`, `CadView.Scene.Edge`.
+* `CadView.Scene.Body`, `CadView.Scene.BodyState`: a body of a part of several, and what the scene
+  has of it.
 * `CadView.Scene`: the scene.
 * `CadView.Scene.tightBox`: the smallest box around a scene's points.
 * `CadView.Scene.bound?`: the deviation of a scene, when it states one.
@@ -125,9 +131,58 @@ structure Edge where
   points : FloatArray := .empty
   deriving Inhabited
 
+/-- What a scene has of a body. -/
+inductive BodyState where
+  /-- Its geometry. -/
+  | drawn
+  /-- No geometry: the reader said that it has that of this recipe. -/
+  | kept
+  /-- No geometry yet: a later scene has it. -/
+  | pending
+  /-- No geometry, for the reason in the body's message. -/
+  | failed
+  deriving Repr, BEq, DecidableEq, Inhabited
+
+/-- The byte of a state in the file. -/
+def BodyState.toByte : BodyState → UInt8
+  | .drawn => 0
+  | .kept => 1
+  | .pending => 2
+  | .failed => 3
+
+/-- The state whose byte in the file is `b`, or `none` when `b` names no state. -/
+def BodyState.ofByte? (b : UInt8) : Option BodyState :=
+  #[BodyState.drawn, .kept, .pending, .failed][b.toNat]?
+
+/-- A body of a part of several bodies. Its vertices, faces and edges are runs of those of the
+scene: they come after those of the bodies before it. -/
+structure Body where
+  /-- Its name, which no other body of the scene has; the user's own text. -/
+  name : String
+  /-- The color that the file gives it, `0xRRGGBB`, `none` when it gives none. -/
+  color : Option UInt32 := none
+  /-- What tells its recipe from others: two words made from the recipe's bytes. -/
+  key : UInt64 × UInt64 := (0, 0)
+  /-- What the scene has of it. -/
+  state : BodyState := .drawn
+  /-- The resolution of its geometry (`CadView.Cad.View.deviationOf`), `0` without any. -/
+  divisions : UInt32 := 0
+  /-- The deviation of its geometry, as `Scene.deviation`. -/
+  deviation : Float := 0
+  /-- What the writer says of it, such as why it is not drawn. -/
+  message : String := ""
+  /-- The number of its vertices. -/
+  vertices : Nat := 0
+  /-- The number of its faces. -/
+  faces : Nat := 0
+  /-- The number of its edges. -/
+  edges : Nat := 0
+  deriving Inhabited
+
 end Scene
 
-/-- The geometry of one solid for the viewport (see the module docstring). -/
+/-- The geometry of one solid, or of a part of several bodies, for the viewport (see the module
+docstring). -/
 structure Scene where
   /-- A box that holds every vertex position and every edge point. -/
   box : Scene.Box := {}
@@ -144,6 +199,8 @@ structure Scene where
   faces : Array Scene.Face := #[]
   /-- The edges, in the order of the kernel's edges (`LeanKernel.Brep.edges`). -/
   edges : Array Scene.Edge := #[]
+  /-- The bodies of a part of several bodies, in its order; none for a single solid. -/
+  bodies : Array Scene.Body := #[]
   /-- A message for the person who looks at the scene, such as why parts of the solid are not in
   it; empty when there is none. -/
   message : String := ""

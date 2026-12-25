@@ -57,14 +57,16 @@ def encodedSize (s : Scene) : Nat :=
   headerBytes + 8 * s.vertices.size
     + s.faces.foldl (fun n f => n + faceBytes f) 0
     + s.edges.foldl (fun n e => n + edgeBytes e) 0
+    + 4 + s.bodies.foldl (fun n b => n + bodyMinBytes + b.name.utf8ByteSize +
+        b.message.utf8ByteSize) 0
     + s.message.utf8ByteSize
 
 /-- The bytes of `s` in the format of `version`: the header (the magic, the version, the label of
 the scene, the box, the deviation, the counts of vertices, faces and edges, the length of the
-message), the vertex table, the faces, the edges, then the message. The counts are those of the flat
-arrays: a vertex table whose size is not a multiple of six, or a list of indices or coordinates
-not a multiple of three, or an edge of more than 255 faces, gives a file that the decoder reads
-differently or refuses;
+message), the vertex table, the faces, the edges, the bodies, then the message. The counts are those
+of the flat arrays: a vertex table whose size is not a multiple of six, or a list of indices or
+coordinates not a multiple of three, or an edge of more than 255 faces, gives a file that the
+decoder reads differently or refuses;
 `encodeChecked` refuses such a scene before it writes. -/
 def encode (s : Scene) : ByteArray := Id.run do
   let mut out := ByteArray.emptyWithCapacity (encodedSize s)
@@ -101,6 +103,17 @@ def encode (s : Scene) : ByteArray := Id.run do
     out := putU32 out e.pointCount.toUInt32
     for x in e.points do
       out := putF64 out x
+  out := putU32 out s.bodies.size.toUInt32
+  for b in s.bodies do
+    out := putText out b.name
+    out := putU32 out (b.color.getD noColor)
+    out := putU64 (putU64 out b.key.1) b.key.2
+    out := putU8 out b.state.toByte
+    out := putU32 out b.divisions
+    out := putF64 out b.deviation
+    out := putText out b.message
+    for n in [b.vertices, b.faces, b.edges] do
+      out := putU32 out n.toUInt32
   return out ++ s.message.toUTF8
 
 end CadView.Scene

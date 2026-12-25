@@ -31,6 +31,10 @@ gives a bound or an approximation as a rational (`LeanKernel.Iv.sqrtLo`, `LeanKe
 `LeanKernel.simplest`, `LeanKernel.amid`) is not on it: the solid made from that rational is the
 solid that the term describes, and its values are exact for it.
 
+A part of several bodies keeps the boundary of each body beside its solid. A solid does not depend
+on it, so making a body counts nothing (`CadView.Cad.ownMark`), and what reads the boundary of a
+body counts (`CadView.Cad.bodiesList`).
+
 `CadView.Cad.weakerList` names each such function with its reason. `CadView.Cad.scan` looks through
 a term and, transitively, through the definitions it uses, down into leancad's own, for any of them,
 and for anything that computes in floating point (a constant whose type mentions `Float`, in the
@@ -184,6 +188,7 @@ The names that a scan saw compiled under a symbol of other code are kept for the
 ## Main definitions
 
 * `CadView.Cad.Weaker`, `CadView.Cad.weakerList`: the functions and their reasons.
+* `CadView.Cad.ownMark`: what reads a boundary and does not weaken the label, with the reasons.
 * `CadView.Cad.Scan`, `CadView.Cad.scan`: what a term reaches.
 * `CadView.Cad.Replacement`, `CadView.Cad.csimpForms`: the code that compiled code runs in the
   place of a constant.
@@ -289,9 +294,36 @@ def unmarkedList : Array Weaker := #[
   ⟨``LeanKernel.Solid.Corner.between, givenWhy "carries a cross-section along an edge"⟩
 ]
 
+/-- What reads the boundary that a body keeps (`LeanKernel.Body`), or which decides by it. The value
+that `LeanKernel.Body.of` gives such a body is not looked into (`ownMark`), so whatever takes the
+boundary out of one is listed here. -/
+def bodiesList : Array Weaker :=
+  #[⟨``LeanKernel.Bodies.split, readsWhy "decides which bodies the tool goes through"⟩,
+    ⟨``LeanKernel.Solid.split, readsWhy "decides whether the tool goes through the solid"⟩] ++
+  #[``LeanKernel.Body.boundary, ``LeanKernel.Body.measures, ``LeanKernel.Body.rec,
+      ``LeanKernel.Body.recOn, ``LeanKernel.Body.casesOn].map
+    (⟨·, givenWhy "takes what a body keeps beside its solid"⟩)
+
 /-- The functions of leancad whose use makes the label approximate, each with its reason (see the
 module docstring). An entry is taken off when leancad closes its gap. -/
-def weakerList : Array Weaker := unmarkedList ++ readersList
+def weakerList : Array Weaker := unmarkedList ++ readersList ++ bodiesList
+
+/-- Functions of leancad that read a boundary and need no entry in `weakerList`, each with the
+constants that the scan leaves out below it. Each entry has a reason why no solid of its result
+depends on what these constants compute without a mark that says so:
+
+* `LeanKernel.Body.of name s` puts the boundary of `s` beside `s`, to be worked out when it is asked
+  for. The solid of the body is `s`. What takes the boundary out again is in `bodiesList`.
+
+A function that decides something by a boundary belongs here only when it lowers the mark of each
+solid that it gives by the exactness of that boundary. The table is right for the copy of leancad
+that this package was built with; with any other one the label is approximate (`kernelDiffers?`). -/
+def ownMark : List (Name × List Name) :=
+  [(``LeanKernel.Body.of, [``LeanKernel.Brep.make, ``LeanKernel.Brep.measure])]
+
+/-- True if the scan does not follow the constant `c` that the value of `f` names (`ownMark`). -/
+def leftOut (f c : Name) : Bool :=
+  (ownMark.lookup f).any (·.contains c)
 
 /-- True if `c` is the name of an entry of `weakerList`. -/
 def listed (c : Name) : Bool :=
@@ -1329,7 +1361,12 @@ where
     | .letE n t v b _ =>
       go env v
       Meta.withLetDecl n t v fun x => go env (b.instantiate1 x)
-    | .mdata _ b | .proj _ _ b => go env b
+    | .proj s i b =>
+      -- (a field of a body after its solid, without the name of its function)
+      if s == ``LeanKernel.Body && i ≥ 2 then
+        modify fun s => { s with consts := s.consts.insert ``LeanKernel.Body.boundary }
+      go env b
+    | .mdata _ b => go env b
     | _ => return
 
 /-- The functions of leancad that take a box from their caller (`takesBox`) through which `e`
@@ -1647,7 +1684,9 @@ def scan (env : Environment) (e : Expr) (budget : Nat := scanBudget) (exact : Ar
           pure (some k.consts)
       let (rs, ks) := scanStep env forms c level value?
       found := found.set! i rs
+      -- (`leftOut` is about leancad's own `f`: a constant of that name elsewhere is not trusted)
       for k in ks do
+        if trustedConst env c && leftOut c k.1 then continue
         let j := ids.getD k nodes.size
         if j == nodes.size then
           ids := ids.insert k j

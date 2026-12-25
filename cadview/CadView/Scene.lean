@@ -6,6 +6,8 @@ import CadView.Scene.Basic
 import CadView.Scene.Format
 import CadView.Scene.Encode
 import CadView.Scene.Decode
+import CadView.Scene.Color
+import CadView.Scene.Merge
 
 /-!
 # The neutral scene format
@@ -18,4 +20,6 @@ without linking the CAD kernel. The byte layout is in `docs/design/cad-scene-for
 * `CadView.Scene.Format`: the constants of the file and the caps of the decoder.
 * `CadView.Scene.Encode`: the encoder.
 * `CadView.Scene.Decode`: the decoder and the checked encoder.
+* `CadView.Scene.Color`: the colors of bodies, and their text.
+* `CadView.Scene.Merge`: the bodies that a reader has, put back into a scene that leaves them out.
 -/

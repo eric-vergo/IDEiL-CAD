@@ -44,9 +44,10 @@ def FacePart.nameText (f : FacePart) : String :=
 /-- The kind of the surface of `f`. -/
 def FacePart.kindText (f : FacePart) : String := if f.surface.isEmpty then "face" else f.surface
 
-/-- The part `p` in words: `bore (cylinder)`, `plane`, `edge between bore and top`. -/
+/-- The part `p` in words: `bore (cylinder)`, `plane`, `edge between bore and top`; in a part of
+several bodies with its body, `bore (cylinder) of the body "lid"`. -/
 def Shape.partName (s : Shape) (p : Part) : String :=
-  match p with
+  let own := match p with
   | .face i =>
     let f := s.faces.getD i {}
     if f.tags.isEmpty then f.kindText else
@@ -59,6 +60,9 @@ def Shape.partName (s : Shape) (p : Part) : String :=
     | [] => "edge"
     | [a] => s!"edge of {short a}"
     | fs => s!"edge between {listText (fs.map short)}"
+  match (s.bodyOf? p).bind (s.bodies[·]?) with
+  | some b => s!"{own} of the body \"{b.shown}\""
+  | none => own
 
 namespace Pane
 

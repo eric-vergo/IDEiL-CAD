@@ -30,6 +30,7 @@ private def otherNames : Solid := .note ⟨.rounded, ["width", "width", "高さ"
 private def otherMark : Solid := .note ⟨.exact, ["width", "高さ", "width"], [], false, []⟩ sample
 private def otherRemark : Solid :=
   .note ⟨.rounded, ["width", "高さ", "width"], [], false, ["loose"]⟩ sample
+private def otherNamed : Solid := .note ⟨.rounded, ["width", "高さ", "width"], [], true, []⟩ sample
 private def nestedMarks : Solid :=
   .note ⟨.approximate, [], [], true, ["loose"]⟩ (namedBlock ∪ otherMark)
 
@@ -179,7 +180,8 @@ run_cmd Elab.Command.liftCoreM do
 run_cmd Elab.Command.liftCoreM do
   onThread <| limits (← proposal ``sample false)
   for n in [``sample, ``changed, ``otherBox, ``slotSolid, ``enumBlock, ``clipped, ``badPart,
-      ``namedBlock, ``otherNames, ``otherMark, ``otherRemark, ``nestedMarks,
+      ``namedBlock, ``otherNames, ``otherMark, ``otherRemark, ``otherNamed,
+      ``nestedMarks,
       ``awkward, ``right, ``eqBlock, ``beqBlock, ``indexBlock, ``elseBlock, ``listBlock] do
     check n (← proposal n false)
   for n in [``success, ``failureResult] do check n (← proposal n true) (result := true)
@@ -188,6 +190,7 @@ run_cmd Elab.Command.liftCoreM do
   check ``otherNames named (some .recipe)
   check ``otherRemark named (some .recipe)
   check ``otherMark named (some .recipe)
+  check ``otherNamed named (some .recipe)
   check ``namedBlock original (some .recipe)
   check ``changed original (some .recipe)
   check ``otherBox original (some .recipe)

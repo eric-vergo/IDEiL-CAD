@@ -2,6 +2,8 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
+import CadView.Scene.Color
+import CadView.Scene.Merge
 import Ideil.UI.App.Files
 import Ideil.UI.EngineBridge.Config
 import Ideil.Project.CadFeatures
@@ -53,7 +55,8 @@ def openSession : CadOpener := fun src version text readAt? =>
 /-- A solid or sketch of the worker's list as the view keeps it: its name, the line of its term, and
 which of the two it is. -/
 def solidOf (c : Ideil.Engine.Protocol.CadSolid) : Cad.Solid :=
-  { decl := c.decl, line? := c.range?.map (·.start.line), sketch := c.sketch }
+  { decl := c.decl, line? := c.range?.map (·.start.line), sketch := c.sketch,
+    stop? := c.range?.map fun r => (r.stop.line, r.stop.col) }
 
 /-- The faces of `sc` as the view keeps them, each with its run of the scene's triangles. -/
 def facesOf (sc : CadView.Scene) : Array Cad.FacePart := Id.run do
@@ -80,19 +83,66 @@ def edgesOf (sc : CadView.Scene) : Array Cad.EdgePart := Id.run do
     first := first + segCount
   return out
 
+/-- The bodies of `sc` as the view keeps them, each with its runs, and the faces `faces` and the
+edges `edges` with the places of their bodies. -/
+def bodiesOf (sc : CadView.Scene) (faces : Array Cad.FacePart) (edges : Array Cad.EdgePart) :
+    Array Cad.BodyPart × Array Cad.FacePart × Array Cad.EdgePart := Id.run do
+  let colors := CadView.Scene.colorsOf sc.bodies
+  let mut (faces, edges) := (faces, edges)
+  let mut out := Array.mkEmpty sc.bodies.size
+  let mut (v, f, e, tri, seg) := (0, 0, 0, 0, 0)
+  for h : i in [0:sc.bodies.size] do
+    let b := sc.bodies[i]
+    let (tri0, seg0) := (tri, seg)
+    for k in [f:f + b.faces] do
+      faces := faces.modify k ({ · with body := i })
+      tri := tri + (faces.getD k {}).triCount
+    for k in [e:e + b.edges] do
+      edges := edges.modify k ({ · with body := i })
+      seg := seg + (edges.getD k {}).segCount
+    let mut box? : Option Cad.Box := none
+    for k in [v:v + b.vertices] do
+      let at_ : Cad.Vec3 := ⟨sc.vertices.get! (6 * k), sc.vertices.get! (6 * k + 1),
+        sc.vertices.get! (6 * k + 2)⟩
+      box? := some (Cad.Pick.join (box?.getD ⟨at_, at_⟩) ⟨at_, at_⟩)
+    out := out.push
+      { name := b.name, shown := Cad.shownName (Ideil.Term.Screen.safeText b.name),
+        ownColor? := b.color, color := colors.getD i 0, message := RunCad.shownWords b.message
+        state := match b.state with
+          | .drawn | .kept => .drawn
+          | .pending => .coming
+          | .failed => if b.faces > 0 then .drawn else .failed
+        firstTri := tri0, triCount := tri - tri0, firstSeg := seg0, segCount := seg - seg0,
+        drawTri := tri0, drawSeg := seg0, box? }
+    (v, f, e) := (v + b.vertices, f + b.faces, e + b.edges)
+  return (out, faces, edges)
+
 /-- What the view keeps of the decoded scene `sc`: its box, its vertex table and the triangles of
 its faces (one array, in the order of the faces), the points of its edges, its parts and the box
 tree that finds them, its stated deviation and its message, and no label (`Cad.Shape`). The work is
 done once, in the task that decoded the scene. -/
 def shapeOf (sc : CadView.Scene) (sceneHash : String := "") : Ideil.UI.Cad.Shape :=
   let v (p : CadView.Scene.Vec3) : Cad.Vec3 := ⟨p.x, p.y, p.z⟩
+  let (bodies, faces, edgeParts) := bodiesOf sc (facesOf sc) (edgesOf sc)
   let shape : Ideil.UI.Cad.Shape := {
     sceneHash, points := sc.edges.foldl (fun n e => n + e.pointCount) 0,
     box := ⟨v sc.box.lo, v sc.box.hi⟩, verts := sc.vertices,
     tris := sc.faces.foldl (fun t f => t ++ f.triangles) #[], deviation := sc.deviation,
-    edges := sc.edges.map (·.points), message := sc.message, faces := facesOf sc,
-    edgeParts := edgesOf sc }
+    edges := sc.edges.map (·.points), message := sc.message, faces, edgeParts, bodies }
   { shape with index := .of shape }
+
+/-- The answer `sc`, whose bytes have the hash `hash`, as the view keeps it. In a part of several
+bodies, those that the answer leaves out come from the last scene `before` of the same part, and the
+second result is the scene for the next answer. The hash of such a scene is that of its own bytes:
+those that the worker writes for the whole part. It is empty while bodies are still to come.
+`hashOf` is the hash of the names of scene files; a test that is interpreted has another. -/
+def joined (before : Option CadView.Scene) (sc : CadView.Scene) (hash : String)
+    (hashOf : ByteArray → String := Ideil.Rt.sha256Bytes) :
+    Except String (Cad.Shape × Option CadView.Scene) := do
+  if sc.bodies.isEmpty then return (shapeOf sc hash, none)
+  let all ← ((before.getD {}).merge sc).mapError ("the CAD worker's scene is refused: " ++ ·)
+  let hash := if all.waiting > 0 then "" else hashOf all.encode
+  return (shapeOf all hash, some all)
 
 /-- A range as the view keeps it: line and column of its start and of its end. -/
 def rangeOf (r : Ideil.Engine.Range) : (Nat × Nat) × (Nat × Nat) :=
@@ -187,13 +237,14 @@ def pictureKey (a : Answer) : String := a.sha256 ++ ".png"
 checked (`Session.fetch`), and written with the checked write of a user file (`writeChecked`). It
 first looks at the path, so a question about a file there comes before the work. -/
 def writeStep (s : Ideil.Project.CadWorker.Session) (v : Nat) (d : Lean.Name)
-    (path : System.FilePath) (found : Ideil.Core.Recorded) : IO Cad.StepEnd := do
+    (path : System.FilePath) (found : Ideil.Core.Recorded) (only : Array String := #[]) :
+    IO Cad.StepEnd := do
   try
     match Ideil.Core.SaveStep.decide found (← Ideil.Rt.IO.observe path) with
     | .refuse => return .refused s!"{path} is not a file that IDEiL can write"
     | .conflict => return .taken (← Ideil.Rt.IO.observe path)
     | _ => pure ()
-    match ← s.fetch (.step d ((path.fileStem.getD "part").take 100).copy) with
+    match ← s.fetch (.step d ((path.fileStem.getD "part").take 100).copy only) with
     | .error e => return .refused e
     | .ok ans =>
       try
@@ -223,21 +274,27 @@ def answer (live : CadLive) (a : Cad.Ask) (n : Nat) : IO Event := do
       return .app (.cadStepped src sid n path (.refused why))
     return .app (.cadFailed src sid n a why true)
   match a with
-  | .step v d path found => return .app (.cadStepped src sid n path (← writeStep s v d path found))
+  | .step v d path found only =>
+    return .app (.cadStepped src sid n path (← writeStep s v d path found only))
   | .list v =>
     match ← s.solids with
     | .ok (v', ss) =>
       if v' != v then fail staleText else return .app (.cadListed src sid n v (ss.map solidOf))
     | .error e => fail e
   | .scene v d divisions =>
-    match ← s.fetch (.scene d divisions) with
+    let have_ := match (← live.last.get).filter (·.1 == d) with
+      | some (_, sc) => sc.held divisions
+      | none => #[]
+    match ← s.fetch (.scene d divisions have_ (whole := false)) with
     | .error e => fail e
     | .ok ans =>
       try
         if ans.version != v || !(← s.isCurrent ans) then fail staleText else
-        match ans.scene with
-        | .ok sc => return .app (.cadSceneRead src sid n v d
-            { scene := shapeOf sc ans.sha256, divisions })
+        let before := ((← live.last.get).filter (·.1 == d)).map (·.2)
+        match ans.scene.bind (joined before · ans.sha256) with
+        | .ok (scene, all?) =>
+          live.last.set (all?.map (d, ·))
+          return .app (.cadSceneRead src sid n v d { scene, divisions })
         | .error e => fail e
       finally s.release ans
   | .links v d hash =>
@@ -278,9 +335,9 @@ def answer (live : CadLive) (a : Cad.Ask) (n : Nat) : IO Event := do
     | .ok (v', values, note) =>
       if v' != v then fail staleText else
       return .app (.cadDragged src sid n v d serial values (Ideil.Term.Screen.safeText note))
-  | .picture v d w size sceneHash points =>
+  | .picture v d w size sceneHash points hidden =>
     let start ← IO.monoMsNow
-    match ← s.fetch (.picture d w size sceneHash points) with
+    match ← s.fetch (.picture d w size sceneHash points hidden) with
     | .error e => fail e
     | .ok ans =>
       try
@@ -297,7 +354,7 @@ def answer (live : CadLive) (a : Cad.Ask) (n : Nat) : IO Event := do
           ImageStore.put key 0 ans.bytes
           return .app (.cadPictured src sid n
             { version := v, decl := d, way := w, size, key, frame := ans.frame,
-              sceneHash, marks := ans.marks, elapsedMs := (← IO.monoMsNow) - start })
+              sceneHash, marks := ans.marks, hidden, elapsedMs := (← IO.monoMsNow) - start })
       finally s.release ans
 
 /-- The time between two looks at whether the answers of a view still hold, in milliseconds. A look
@@ -359,7 +416,8 @@ def sync (sh : Shell) : IO Shell := do
         let updating ← IO.mkRef false
         let keys ← IO.mkRef #[]
         let look ← IO.mkRef { wanted := sh.st.inputsWanted }
-        let l : CadLive := { src, session, handed, updating, keys, look }
+        let last ← IO.mkRef none
+        let l : CadLive := { src, session, handed, updating, keys, look, last }
         lives := lives.push l
         -- Even an idle replacement must ask for the list behind the new gate. The old
         -- geometry disappears before the task runs, including in a hidden tab.

@@ -890,6 +890,19 @@ def markOf (clear : Bool) (r : Res Solid) : Except (String × String) ShapeMark 
   return if word.exact && clear then .exact
     else if word.mark == .rounded then .rounded else .approximate
 
+/-- What leancad gives for the bodies of `r`: the weakest of their marks and their names, or its
+refusal. -/
+def bodiesMarkOf (clear : Bool) (r : Res Bodies) :
+    Except (String × String) (ShapeMark × Array String) := do
+  let part ← r.mapError fun e => (e.why, e.operation.getD "")
+  let mut mark := ShapeMark.exact
+  for x in part.list do
+    match ← markOf clear (.ok x.solid) with
+    | .exact => pure ()
+    | .rounded => if mark == .exact then mark := .rounded
+    | .approximate => mark := .approximate
+  return (mark, part.list.toArray.map (·.name))
+
 /-- The states found so far. An entry belongs to the environment in which it was found, so it stays
 true for as long as the text up to the feature stays. -/
 private initialize known : IO.Ref (Array (Environment × Name × Built)) ← IO.mkRef #[]
@@ -916,17 +929,19 @@ where
     | .ok o =>
       if let some why := o.record.refused? then return .notEvaluated why
       let r := o.record
-      let found : Except String (Except (String × String) ShapeMark) :=
+      let found : Except String (Except (String × String) (ShapeMark × Array String)) :=
+        if r.bodies then evalBodies o.env opts r.decl r.result (bodiesMarkOf o.clear) else
         if r.built then
           evalBuilt o.env opts r.decl fun b => (View.builtBytesOf b 8).mapError (·, "")
-            |>.map fun _ => .approximate
+            |>.map fun _ => (.approximate, #[])
         else if r.loft then
           evalLoft o.env opts r.decl r.result fun t =>
-            t.mapError (fun e => (e.why, e.operation.getD "")) |>.map fun _ => .approximate
-        else evalWith o.env opts r.decl r.result (markOf o.clear)
+            t.mapError (fun e => (e.why, e.operation.getD "")) |>.map fun _ => (.approximate, #[])
+        else evalWith o.env opts r.decl r.result fun s =>
+          (markOf o.clear s).map fun m => (m, #[])
       match found with
       | .error why => return .notEvaluated why
-      | .ok (.ok mark) => return .built mark #[]
+      | .ok (.ok (mark, bodies)) => return .built mark bodies
       | .ok (.error (why, operation)) =>
         -- the first feature that this one uses and that is refused in the same words
         let used := match info.value? (allowOpaque := true) with

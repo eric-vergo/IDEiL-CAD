@@ -5,10 +5,12 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (O
 import Lean
 import LeanKernel
 import CadView.Scene.Basic
+import CadView.Scene.Color
 import CadView.Cad.Exactness
 import CadView.Cad.Weaker
 import CadView.Cad.Recheck
 import CadView.Cad.Report
+import CadView.Cad.SeveralReport
 import CadView.Cad.Record
 import CadView.Cad.Link
 import CadView.Cad.Shown
@@ -164,6 +166,11 @@ def solidType (result : Bool) : Expr :=
   if result then mkApp2 (.const ``Except [0, 0]) (.const ``Refusal []) (.const ``Solid [])
   else .const ``Solid []
 
+/-- The type of a part of several bodies, or of the result of an operation when `result` is true. -/
+def bodiesType (result : Bool) : Expr :=
+  if result then mkApp2 (.const ``Except [0, 0]) (.const ``Refusal []) (.const ``Bodies [])
+  else .const ``Bodies []
+
 /-- The type of a loft, or of the result of an operation that makes one when `result` is true, or
 of a loft with solids when `built` is true. -/
 def loftTypeOf (result : Bool) (built : Bool := false) : Expr :=
@@ -187,6 +194,19 @@ an operation (`result` true), or the error of the evaluation. -/
 @[implemented_by evalWithUnsafe]
 opaque evalWith {α : Type} (env : Environment) (opts : Options) (decl : Name) (result : Bool)
     (f : Res Solid → α) : Except String α
+
+/-- As `evalWithUnsafe`, for a part of several bodies. -/
+unsafe def evalBodiesUnsafe {α : Type} (env : Environment) (opts : Options) (decl : Name)
+    (result : Bool) (f : Res Bodies → α) : Except String α := do
+  declaredAs env decl (bodiesType result)
+  if result then return f (← env.evalConst (Res Bodies) opts decl)
+  else return f (.ok (← env.evalConst Bodies opts decl))
+
+/-- As `evalWith`, for a definition `decl` that is a part of several bodies or the result of an
+operation with it. -/
+@[implemented_by evalBodiesUnsafe]
+opaque evalBodies {α : Type} (env : Environment) (opts : Options) (decl : Name) (result : Bool)
+    (f : Res Bodies → α) : Except String α
 
 /-- As `evalWithUnsafe`, for a loft. -/
 unsafe def evalLoftUnsafe {α : Type} (env : Environment) (opts : Options) (decl : Name)
@@ -368,7 +388,8 @@ def kidsOf (all : Array Piece) (p : Piece) : Array Piece :=
 
 /-- The type of the term with the record `r`. -/
 def Record.type (r : Record) : Expr :=
-  if r.loft then loftTypeOf r.result r.built else solidType r.result
+  if r.loft then loftTypeOf r.result r.built
+  else if r.bodies then bodiesType r.result else solidType r.result
 
 /-- Whether `ty` is the type of a loft with solids. -/
 def isBuilt (ty : Expr) : MetaM Bool := isDefEq ty (loftTypeOf false true)
@@ -950,10 +971,34 @@ private def warnOfWalls (session : Measure.Session) (all : Array Piece) : TermEl
       | none => "This shell is solid"
     logWarningAt place.stx m!"{where_}: {why.why}"
 
+/-- A color of a body in the command `#cad`: the name of the body and a color, both as text. -/
+syntax cadColor := str " := " str
+
 /-- `#cad t` reports leancad's values for the solid `t` (a `LeanKernel.Solid` or a
 `LeanKernel.Res LeanKernel.Solid`) with their labels, its refusals at the refused part, and the
-theorems linked to it (see the module docstring of `CadView.Cad.Command`). -/
-syntax (name := cad) "#cad " term : command
+theorems linked to it (see the module docstring of `CadView.Cad.Command`). For a part of several
+bodies (`LeanKernel.Bodies` or `LeanKernel.Res LeanKernel.Bodies`) it reports each body by itself,
+and their volumes added up. `#cad t where "top.inside" := "red", "top.outside" := "#3366cc"` gives
+colors to bodies for the CAD view; they change nothing else. -/
+syntax (name := cad) "#cad " term (ppLine "where " cadColor,+)? : command
+
+/-- The colors that the clause `where "top.inside" := "red", …` of a command gives, each with the
+place and the name of its body. A color that is no word of `Scene.colorWords` and not of the form
+`#rrggbb`, and a second color for a body, are errors at their places and are left out. -/
+def colorsOf (stx : Syntax) : CoreM (Array (Syntax × String × UInt32)) := do
+  let mut out := #[]
+  for c in stx[1].getSepArgs do
+    let (some name, some text) := (c[0].isStrLit?, c[2].isStrLit?) | continue
+    let some color := Scene.colorOf? text
+      | logErrorAt c[2] m!"#cad does not know the color {text}. A color is one of \
+          {", ".intercalate (Scene.colorWords.map (·.1)).toList}, or # and six digits such as \
+          #cc3322."
+        continue
+    if out.any fun (_, n, _) => n == name then
+      logErrorAt c[0] m!"the body {name} has two colors"
+      continue
+    out := out.push (c[0], name, color)
+  return out
 
 /-! ### Bounds on the volume -/
 
@@ -1393,6 +1438,274 @@ private def confirmAndReport (session : Measure.Session) (all : Array Piece) (s 
     discard <| publish session prior false
   Core.checkInterrupted
 
+/-! ### Parts of several bodies -/
+
+/-- The body `t` of the part `r`, or the refusal: the term that Lean's kernel is asked about for
+the recipe of a body. -/
+def bodyAt (r : Res Bodies) (t : String) : Res Solid := r.bind (·.body t)
+
+-- The term of the body `name` of the part `whole`.
+private def bodyPiece (whole : Piece) (name : String) : Piece :=
+  let e := if whole.result then whole.expr else
+    mkApp3 (.const ``Except.ok [0, 0]) (.const ``Refusal []) (.const ``Bodies []) whole.expr
+  { whole with expr := mkApp2 (.const ``bodyAt []) e (mkStrLit name), result := true }
+
+-- Whether the term `e` with the scan `s` can reach a split.
+private def splits (e : Expr) (s : Scan) : Bool :=
+  let names := #[``Bodies.split, ``Solid.split]
+  let has (x : Expr) := (x.find? fun c => c.isConst && names.contains c.constName!).isSome
+  !s.complete || has e || s.deps.any fun d => d.value?.any has
+
+-- Whether the recipes `parts` are the bodies of the part `whole`, by Lean's kernel, one after the
+-- other until one is not accepted or the time is over.
+private def bindBodies (session : Measure.Session) (whole : Piece) (first deadline : Nat)
+    (parts : Array (String × Option ByteArray)) (asks : Except Measure.Failure Unit) :
+    CoreM (Array (Except Measure.Failure Measure.BoundRequest)) := do
+  if let .error why := asks then return parts.map fun _ => .error why
+  let build := session.lease.build
+  Measure.onThread <| Measure.Budget.within deadline fun fuel => do
+    let mut out := #[]
+    let mut no? : Option Measure.Failure := none
+    for (name, recipe?) in parts do
+      if let some why := no? then
+        out := out.push (.error why)
+        continue
+      let some bytes := recipe?.bind (Measure.proposedFor? build first true ·)
+        | out := out.push (.error .data)
+          continue
+      let r ← (Measure.bindRequest fuel build first true (bodyPiece whole name).expr #[] bytes).run
+      if let .error why := r then no? := some why
+      out := out.push r
+    return out
+
+/-- What the command says of one body, beside its line in the message. -/
+private structure BodyNotes where
+  /-- Errors, each a sentence. -/
+  errors : Array String := #[]
+  /-- Warnings, each a sentence. -/
+  warnings : Array String := #[]
+  /-- Why its values are not exact, each a reason. -/
+  reasons : Array String := #[]
+
+private def BodyNotes.warn (n : BodyNotes) (w : String) : BodyNotes :=
+  { n with warnings := n.warnings.push w }
+
+-- The line and the notes of a body: the same decisions, in the same order, as `reportSelection`
+-- and `reportFailure` make for a single solid. `angles` is the scan of the whole term.
+private def bodyRow (whole : Piece) (depth : Nat) (s : Scan) (angles : Angles) (name : String)
+    (sel : Measure.Selection) (bounds : Bounds) : TermElabM (BodyRow × BodyNotes) := do
+  let bounds := knowing angles.scan (angles.marks.map (·.2)) bounds
+  let failure (why : Refusal) (did : String) : BodyRow × BodyNotes :=
+    let told := s!"leancad did not {did} its boundary: {why.why}"
+    let fine := bounds matches .found .. | .running
+    ({ name, bounds, why := if fine then "leancad gives no exact volume" else "no volume" },
+      if fine then { warnings := #[told] } else { errors := #[told] })
+  match sel.outcome with
+  | .refused why =>
+    return ({ name, why := "refused" }, { errors := #[s!"leancad refused it: {why.why}"] })
+  | .failed why => return failure why "build or measure"
+  | .counted _ why => return failure why "measure"
+  | .contradicted c =>
+    return ({ name, why := "no value: it contradicts the bounds of its recipe" },
+      { errors := #[contradictionText c depth s.byHand s.surfaces] })
+  | .measured m word check =>
+    if let .found a _ := bounds then
+      match m.volume.beside word.exact bounds with
+      | .shown => pure ()
+      | .hidden =>
+        return ({ name, bounds, why := "leancad's approximate value does not lie within them" }, {})
+      | .error =>
+        return ({ name, why := "no value: two volumes disagree" },
+          { errors := #[disagreementText m.volume a
+            (byHandAdvice s.byHand ++ surfacesAdvice s.surfaces)] })
+    let allows := angles.scan.complete && angles.scan.hits.isEmpty
+    let l := (sel.label? allows).getD .approximate
+    let against := match bounds with
+      | .found a _ => some (m.volume.against a)
+      | _ => none
+    let mut notes : BodyNotes := {}
+    let compared := against == some .inside && bounds.close
+    unless compared || (bounds.close && check matches .notCompared) do
+      if let some w := boundsWarning? check depth then
+        notes := notes.warn w
+    if against == some .open_ then
+      notes := notes.warn "The volume is not shown to lie within its bounds."
+    if let some why := sel.failure then
+      notes := notes.warn why.words
+    if sel.differs then
+      notes := notes.warn "The ordinary CAD result differs from the independent measurement. The \
+        values shown are from the independent measurement."
+    if l == .approximate then
+      let ws := (← warningsFor #[whole] word angles #[[]] sel.otherWord).flatMap (·.2)
+      unless ws.isEmpty do notes := { notes with reasons := #[reasonsText ws] }
+    return ({ name, value? := some (l, m.volume), bounds }, notes)
+
+-- What the message says: the rows, and each note once with the bodies that it is about.
+private def sayBodies (whole : Piece) (rows : Array BodyRow) (notes : Array BodyNotes) :
+    TermElabM Unit := do
+  let t := whole.stx
+  logInfoAt t (bodiesText rows (cad.compilation.get (← getOptions)))
+  let named := rows.zip notes
+  let all (f : BodyNotes → Array String) : Array (String × Array String) :=
+    gathered <| named.flatMap fun (r, n) => (f n).map (·, r.name)
+  let of (names : Array String) : String := bodiesWords names rows.size
+  for (w, names) in all (·.errors) do logErrorAt t m!"In {of names}: {w}"
+  for (w, names) in all (·.warnings) do logWarningAt t m!"In {of names}: {w}"
+  for (w, names) in all (·.reasons) do
+    logWarningAt t m!"Not exact in {of names}, so the values there are approximate: \
+      {w}."
+  if rows.any (·.waiting) then
+    logWarningAt t "leancad has not finished these bodies yet: they are still being measured, and \
+      their numbers appear here by themselves when each has ended."
+
+/-- The most time that the bounds of one body get at least, in milliseconds. -/
+private def leastBounds : Nat := 2000
+
+-- `#cad` for the part `whole` of several bodies, whose definition is `decl`. All bodies together
+-- have the time of the command. `named` are the names in its clause of colors.
+private def reportBodies (session : Measure.Session) (env : Environment) (whole : Piece)
+    (decl : Name) (s : Scan) (forms : CsimpForms) (budget depth ms : Nat)
+    (named : Array (Syntax × String)) : TermElabM Unit := do
+  let t := whole.stx
+  let prior ← Core.getMessageLog
+  let bounded := cad.bounds.get (← getOptions)
+  let first := if bounded then noComparison else depth
+  let limit := min ms 600000
+  let began ← IO.monoMsNow
+  let deadline := began + max limit 5000
+  let hosted := session.lease.late?.isSome
+  let patient := !hosted || ms > cad.timeout.defValue
+  -- a host that hears of late answers elaborates the command again, so it is not held back
+  let waits (soon : Nat) : BaseIO Nat := do
+    let now ← IO.monoMsNow
+    return if patient then deadline - now else min soon (deadline - now)
+  let opts ← getOptions
+  let work : CoreM (Task (Except String (Res Bodies))) := pure <|
+    Task.spawn (prio := .dedicated) fun _ => evalBodies env opts decl whole.result id
+  let task ← Measure.partsTask session (memoKey env whole.expr s first) work
+  let patience ← if ms == 0 then pure 0 else waits valuePatience
+  let some answer ← awaitFor task patience (some session)
+    | if (← session.status) == .stale then return
+      let comes ← Measure.leaveSome session [task.map (sync := true) fun _ => ()] 0
+      let next := if comes then ": its bodies are still being worked out, and they appear here by \
+          themselves when that has ended."
+        else ", so no body is shown. Its computation cannot be stopped and goes on. To wait \
+          longer: set_option cad.timeout <milliseconds> in #cad …"
+      logWarningAt t m!"leancad has not finished this part yet{next}"
+      discard <| publish session prior false
+      return
+  let parts ← match answer with
+    | .error err =>
+      logErrorAt t m!"#cad could not evaluate this part: {err}"
+      discard <| publish session prior false
+      return
+    | .ok (.error why) =>
+      let place := match why.feature with
+        | some f => s!"leancad refused the feature {f}"
+        | none => "leancad refused this part"
+      logErrorAt t m!"{place}: {why.why}"
+      discard <| publish session prior false
+      return
+    | .ok (.ok parts) => pure parts
+  let names := parts.map (·.1)
+  for (r, n) in named do
+    unless names.contains n do
+      logWarningAt r m!"there is no body {nameText n}; the bodies are {bodiesWords names 0}"
+  if let some n := names.find? fun n => names.count n > 1 then
+    logErrorAt t m!"{names.count n} bodies have the name {nameText n}, so no body is told by its \
+      name. No value is shown."
+    discard <| publish session prior false
+    return
+  if parts.isEmpty then
+    logErrorAt t "this part has no body"
+    discard <| publish session prior false
+    return
+  -- the reports of the bodies, then the bounds, both beside each other
+  let missing := Refusal.mk .unsupported "its recipe is too large for #cad" [] none none
+  let measured ← parts.mapM fun (_, recipe?) => match recipe? with
+    | some recipe => Measure.bodyTask session first recipe
+    | none => pure (.pure (.ok (.failed missing)))
+  let live := (← session.status) == .live && session.lease.tool.isSome
+  let bound ← bindBodies session whole first (← checkBy deadline patient) parts <|
+    if !live then .error .origin else if splits whole.expr s then .error .split else .ok ()
+  let each := max leastBounds (2 * limit / parts.size)
+  let build := if live then session.lease.build else ⟨Array.replicate 32 0⟩
+  let mut within : Array (Option (Task Measure.BoundsAnswer)) := #[]
+  for ((_, recipe?), b) in parts.zip bound do
+    let some bytes := recipe?.bind (Measure.proposedFor? build first true ·)
+      | within := within.push none
+        continue
+    let some request := Measure.request? bytes | within := within.push none; continue
+    if !bounded || !Measure.canBound request.value then
+      within := within.push none
+      continue
+    let b? := b.toOption
+    let key := if b?.isSome then bytes else "weak".toUTF8 ++ bytes
+    within := within.push <| some <| ← Measure.boundsTask session key each <|
+      Measure.calculateBounds session (b?.map (·.question)) (Measure.boundsUntil request.value) each
+  let stop := (← IO.monoMsNow) + (← waits valuePatience)
+  let left : BaseIO Nat := return stop - (← IO.monoMsNow)
+  let p ← anglesOf session env whole.expr s forms budget deadline
+  let mut rows : Array BodyRow := #[]
+  let mut notes : Array BodyNotes := #[]
+  let mut pending : List (Task Unit) := []
+  let mut verified := false
+  for i in [0:parts.size] do
+    let (name, recipe?) := parts[i]!
+    let asked := bound[i]?.getD (.error .data)
+    let outcome? ← awaitFor measured[i]! (← left) (some session)
+    let bounds ← match within[i]! with
+      | none => pure (if bounded then .none "its recipe has none" else .off)
+      | some b => match ← awaitFor b (← left) (some session) with
+        | some (.ok a) => pure (.found a asked.isOk)
+        | some (.error why) => pure (.none why)
+        | none =>
+          pending := b.map (sync := true) (fun _ => ()) :: pending
+          pure (if hosted then .running else .none (Measure.Failure.noBounds .timeout))
+    if (← session.status) == .stale then return
+    match outcome? with
+    | none =>
+      pending := measured[i]!.map (sync := true) (fun _ => ()) :: pending
+      rows := rows.push { name, bounds := knowing s #[] bounds, waiting := hosted
+                          why := if hosted then "being measured" else "not measured in time" }
+      notes := notes.push {}
+    | some (.error why) =>
+      rows := rows.push { name, bounds := knowing s #[] bounds, why := "no volume" }
+      notes := notes.push { warnings := #[why] }
+    | some (.ok outcome) =>
+      let mut c : Measure.Candidate := ⟨outcome, recipe?⟩
+      -- where there are no bounds to hold the volume against, leancad's own at `depth` do it
+      if bounded && bounds matches .none _ && outcome matches .measured .. then
+        if let some solid := recipe?.bind (Measure.solidOf? true) then
+          let work := Task.spawn (prio := .dedicated) fun _ => c.compared solid depth
+          if let some k ← awaitFor work (deadline - (← IO.monoMsNow)) (some session) then c := k
+      let (sel, _) ← Measure.onThread <|
+        choose session #[bodyPiece whole name] first deadline patient c p (some asked)
+      let angles ← finalScan env whole.expr s forms budget p sel.marks
+      if (sel.failure.isNone && outcome matches .measured ..) || bounds matches .found _ true then
+        verified := true
+      let (row, note) ← bodyRow whole depth s angles name sel bounds
+      rows := rows.push row
+      notes := notes.push note
+  Core.checkInterrupted
+  if (← session.status) == .stale then return
+  let links := linksTo env whole.expr
+  let sayLinks : TermElabM Unit := do
+    unless links.isEmpty do logInfoAt t (← linksText links)
+  let comes ← Measure.leaveSome session pending
+  let rows' := if comes then rows else rows.map ({ · with waiting := false })
+  sayBodies whole rows' notes
+  sayLinks
+  if ← publish session prior verified then
+    -- the host does not confirm this command any more: every number has its weaker label
+    let weak := rows'.map fun r => { r with
+      value? := r.value?.map fun (_, v) => (.approximate, v), bounds := r.bounds.weak }
+    let why : BodyNotes := { warnings := #[Measure.Failure.origin.words] }
+    sayBodies whole weak (notes.map fun n =>
+      { n with warnings := n.warnings ++ why.warnings })
+    sayLinks
+    discard <| publish session prior false
+
 private initialize retired : IO.Ref Bool ← IO.mkRef false
 
 private def checkedHost (host : Measure.Host) : Measure.Host := fun env ctx => do
@@ -1456,6 +1769,8 @@ private partial def runCad (host : Measure.Host) (stx : Syntax) (before : Enviro
     (solid? : Option Expr := none) :
     TermElabM Unit := do
   let t := stx[1]
+  let colored ← if solid?.isSome then pure #[] else colorsOf stx[2]
+  let colors := colored.map (·.2)
   let ms := cad.timeout.get (← getOptions)
   let budget := cad.scanBudget.get (← getOptions)
   let depth := cad.boundsDepth.get (← getOptions)
@@ -1467,7 +1782,7 @@ private partial def runCad (host : Measure.Host) (stx : Syntax) (before : Enviro
   if e.hasSyntheticSorry then return
   let ty ← inferType e
   -- a term of another type is shown by solids when a library says how (`CadView.Cad.Shown`)
-  if (← solidKind? ty).isNone && (← loftKind? ty).isNone && !e.hasMVar && !e.hasFVar then
+  if !(← isSolidType ty) && (← loftKind? ty).isNone && !e.hasMVar && !e.hasFVar then
     let thm := freshName (← getEnv) ((← getEnv).mainModule ++ `_cadSet)
     if let some solids ← shownBy? t e thm (say := cad.evaluate.get (← getOptions)) budget then
       for (s, words?) in solids do
@@ -1476,8 +1791,10 @@ private partial def runCad (host : Measure.Host) (stx : Syntax) (before : Enviro
         runCad host stx before s
       return
   let loft? ← loftKind? ty
-  let some result ← (match loft? with | some r => pure (some r) | none => solidKind? ty)
-    | throwErrorAt t "#cad needs a solid (LeanKernel.Solid or LeanKernel.Res LeanKernel.Solid) or \
+  let bodies? ← bodiesKind? ty
+  let some result ← (match loft? <|> bodies? with | some r => pure (some r) | none => solidKind? ty)
+    | throwErrorAt t "#cad needs a solid (LeanKernel.Solid or LeanKernel.Res LeanKernel.Solid), a \
+        part of several bodies (LeanKernel.Bodies or LeanKernel.Res LeanKernel.Bodies) or \
         a loft (LeanKernel.Res LeanKernel.Loft, LeanKernel.Loft.Built), not a term of \
         type{indentExpr ty}"
   if e.hasMVar || e.hasFVar then
@@ -1486,13 +1803,16 @@ private partial def runCad (host : Measure.Host) (stx : Syntax) (before : Enviro
   -- the definition that holds the term
   let decl := freshName (← getEnv) ((← getEnv).mainModule ++ `_cad)
   let built ← isBuilt ty
-  addSolidDecl decl (if loft?.isSome then loftTypeOf result built else solidType result) e
+  let holds := if loft?.isSome then loftTypeOf result built
+    else if bodies?.isSome then bodiesType result else solidType result
+  addSolidDecl decl holds e
   let v ← vet decl e budget
   let s := v.scan
   let env ← getEnv
   let record : Record :=
     { decl := decl, start := range.start.byteIdx, stop := range.stop.byteIdx, result := result,
-      loft := loft?.isSome, built, refused? := v.refused? decl budget }
+      loft := loft?.isSome, built, bodies := bodies?.isSome, colors,
+      refused? := v.refused? decl budget }
   modifyEnv (recordExt.addEntry · record)
   unless cad.evaluate.get (← getOptions) do return
   let entries := commandElabAttribute.getEntries (← getEnv) `CadView.Cad.cad
@@ -1534,6 +1854,12 @@ private partial def runCad (host : Measure.Host) (stx : Syntax) (before : Enviro
       reportLoft whole trees bounds.weak
       discard <| publish session prior false
     return
+  if bodies?.isSome then
+    reportBodies session env whole decl s v.forms budget depth ms
+      (colored.map fun (r, n, _) => (r, n))
+    return
+  if let some (r, _) := colored[0]? then
+    logErrorAt r "only the bodies of a part of several bodies have colors"
   let bounded := cad.bounds.get (← getOptions)
   -- bounds of the recipe take the place of the comparison, which is made only where there are none
   let first := if bounded then noComparison else depth

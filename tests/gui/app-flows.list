@@ -30,6 +30,7 @@ cad-pick
 cad-pick-cpu
 cad-form
 cad-ring
+cad-bodies
 cad-controller
 cad-sketch
 cad-sketched

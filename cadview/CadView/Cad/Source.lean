@@ -892,6 +892,9 @@ def links (env : Environment) (opts : Options) (trees : Array (Option Elab.InfoT
   | .error e => return .error e
   | .ok (env, r) =>
     if r.loft then return .error "the faces of a loft are not followed to the source"
+    if r.bodies then
+      return .error "the faces of a part of several bodies are told by their names, and are not \
+        followed to the source"
     let act : CoreM Answer := (linksOf (trees.filterMap id) r).run'
     let ctx : Core.Context := {
       fileName := "<cad>", fileMap := default, options := opts, maxRecDepth := 10000

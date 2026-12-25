@@ -1008,6 +1008,31 @@ tag := "commands-cad"
   * —
   * app only
   * {ref "cad-view"}[The CAD View]
+* * {cmd}[CAD: Hide Body]
+  * —
+  * —
+  * app only
+  * {ref "cad-bodies"}[Several Bodies]
+* * {cmd}[CAD: Show Only This Body]
+  * —
+  * —
+  * app only
+  * {ref "cad-bodies"}[Several Bodies]
+* * {cmd}[CAD: Show All Bodies]
+  * —
+  * —
+  * app only
+  * {ref "cad-bodies"}[Several Bodies]
+* * {cmd}[CAD: Show or Hide a Body…]
+  * —
+  * —
+  * app only
+  * {ref "cad-bodies"}[Several Bodies]
+* * {cmd}[CAD: Change Body Color…]
+  * —
+  * —
+  * app only
+  * {ref "cad-bodies"}[Several Bodies]
 * * {cmd}[CAD: Open Ring 1]
   * —
   * —
