@@ -45,6 +45,8 @@ tag := "api-Ideil.UI.RunCad-defs"
 
 {apiDecl Ideil.UI.RunCad.topRows}
 
+{apiDecl Ideil.UI.RunCad.deviceRows}
+
 {apiDecl Ideil.UI.RunCad.infoRows}
 
 {apiDecl Ideil.UI.RunCad.rowsEach}
@@ -54,8 +56,6 @@ tag := "api-Ideil.UI.RunCad-defs"
 {apiDecl Ideil.UI.RunCad.pictureRect}
 
 {apiDecl Ideil.UI.RunCad.picturePt?}
-
-{apiDecl Ideil.UI.RunCad.deviceRows}
 
 {apiDecl Ideil.UI.RunCad.geom?}
 
@@ -103,7 +103,17 @@ tag := "api-Ideil.UI.RunCad-defs"
 
 {apiDecl Ideil.UI.RunCad.statusText}
 
+{apiDecl Ideil.UI.RunCad.failedWords}
+
 {apiDecl Ideil.UI.RunCad.workerText?}
+
+{apiDecl Ideil.UI.RunCad.shortLabel}
+
+{apiDecl Ideil.UI.RunCad.plainly}
+
+{apiDecl Ideil.UI.RunCad.layoutTexts}
+
+{apiDecl Ideil.UI.RunCad.noteTip}
 
 {apiDecl Ideil.UI.RunCad.infoLines}
 

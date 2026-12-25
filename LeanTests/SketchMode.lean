@@ -140,7 +140,7 @@ def mousePt (kind : MouseKind) (pt : Nat × Nat) (button : MouseButton := .left)
 /-- The buttons of the row of tools with the middle of each. -/
 def bar : T (Array ((Nat × Nat) × SketchBar.Button)) := do
   let p ← pane
-  let some r := RunCad.picturePt? (layout (← get).st) (RunCad.deviceRows p) | return #[]
+  let some r := RunCad.picturePt? (layout (← get).st) p | return #[]
   let some d := p.sketch.data? | return #[]
   return (SketchBar.places r (SketchBar.buttons d p.sketch)).map fun (x, b) =>
     ((x + SketchBar.size / 2, r.y + Cad.barTop + SketchBar.size / 2), b)

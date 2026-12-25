@@ -25,7 +25,7 @@ the picture has a solid, is not on screen or has no room. -/
 private def room? (s : State) (l : Layout) : Option PxRect := do
   if !s.cadLayout.on || !s.cur.kind.isCad || !RunCad.drawsPixels s l then none
   if (RunCad.beginLines s.cur.cad).isEmpty then none
-  let r ← RunCad.picturePt? l (RunCad.deviceRows s.cur.cad)
+  let r ← RunCad.picturePt? l s.cur.cad
   if r.h < 48 + 2 * gap + PxRibbon.entryH then none
   return r
 

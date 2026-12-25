@@ -139,7 +139,7 @@ def ops (s : State) (l : Layout) : Array ChromeOp := Id.run do
   if !p.picksSketch then return #[]
   let some d := p.sketch.data? | return #[]
   let some g := RunCad.geom? l p | return #[]
-  let some r := RunCad.picturePt? l (RunCad.deviceRows p) | return #[]
+  let some r := RunCad.picturePt? l p | return #[]
   let c := p.camera
   let screenOf := Cad.screenOf d.frame c g
   -- a drag keeps the sketch current; another edit makes it old
@@ -225,7 +225,7 @@ def ops (s : State) (l : Layout) : Array ChromeOp := Id.run do
 def masks (s : State) (l : Layout) : Array MaskSpec :=
   let p := s.cur.cad
   if !p.picksSketch then #[] else
-  match p.sketch.data?, RunCad.picturePt? l (RunCad.deviceRows p) with
+  match p.sketch.data?, RunCad.picturePt? l p with
   | some d, some r => SketchBar.masks s r d p.sketch
   | _, _ => #[]
 
@@ -236,7 +236,7 @@ def targets (s : State) (l : Layout) : Array (String × PxRect) := Id.run do
   let p := s.cur.cad
   if !s.cur.kind.isCad || !p.picksSketch then return #[]
   let some d := p.sketch.data? | return #[]
-  let some r := RunCad.picturePt? l (RunCad.deviceRows p) | return #[]
+  let some r := RunCad.picturePt? l p | return #[]
   let some g := RunCad.geom? l p | return #[]
   let mut out := (SketchBar.places r (SketchBar.buttons d p.sketch)).map fun (x, b) =>
     (s!"sketch.{b.command.key}", (⟨x, r.y + Cad.barTop, SketchBar.size, SketchBar.size⟩ : PxRect))

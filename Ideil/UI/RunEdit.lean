@@ -37,10 +37,11 @@ def targetLines (s : State) : Nat × Nat :=
   | none => (s.buf.cur.line, s.buf.cur.line)
 
 /-- Applies a line operation as one undo step, and maps the selection anchor with the text. A `none`
-result (a move of the first line up) does nothing. -/
+result (a move of the first line up) does nothing. At a closed row it opens the row
+(`State.atCaret`). -/
 def lineEdit (s : State) (f : Buffer → Nat → Nat → Option (Buffer × (Pos → Pos)))
     (physical : Option (Document.Layout → Nat → Nat → Option EndChange) := none) :
-    State × Array Cmd :=
+    State × Array Cmd := s.atCaret fun s =>
   let (lo, hi) := targetLines s
   match f s.buf lo hi with
   | none => (s, #[])
@@ -56,9 +57,7 @@ def lineEdit (s : State) (f : Buffer → Nat → Nat → Option (Buffer × (Pos 
 
 /-- Deletes the selection, or applies the word deletion `f` (its own undo step). -/
 def deleteWord (s : State) (f : Buffer → Buffer) : State × Array Cmd :=
-  match s.selection? with
-  | some (a, c) => s.edit (·.deleteRange a c) .other
-  | none => s.edit f .other
+  s.editDelete f .other
 
 /-- The edit commands, or `none` for the other commands. -/
 def handle (c : Command) (s : State) : Option (State × Array Cmd) :=

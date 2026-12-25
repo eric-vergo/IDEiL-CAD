@@ -40,7 +40,7 @@ namespace State
 height). -/
 def ringView? (s : State) (l : Layout := layout s) : Option (Int × Int × Int × Int) :=
   if !s.cur.kind.isCad then none else
-  (RunCad.picturePt? l (RunCad.deviceRows s.cur.cad)).map fun r => (r.x, r.y, r.w, r.h)
+  (RunCad.picturePt? l s.cur.cad).map fun r => (r.x, r.y, r.w, r.h)
 
 /-- The time of the event `m` on the clock of `nowMs`. -/
 def ringTime (s : State) (m : Mouse) : Nat := if m.timeMs == 0 then s.nowMs else m.timeMs

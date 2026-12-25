@@ -72,6 +72,10 @@ tag := "api-Ideil.UI.RunTree-defs"
 
 {apiDecl Ideil.UI.State.restoreLoses}
 
+{apiDecl Ideil.UI.State.recoveryLayout}
+
+{apiDecl Ideil.UI.State.holdsCopy}
+
 {apiDecl Ideil.UI.State.restoreRecovery}
 
 {apiDecl Ideil.UI.State.appMsg}

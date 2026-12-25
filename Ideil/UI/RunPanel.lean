@@ -224,12 +224,13 @@ def replaceCurrent (s : State) : State × Array Cmd :=
     | some (a, b) =>
       let r := (f.replacementsFor s.buf.lines #[(a, b)])[0]!  -- `$1` / `$&` with regex on
       let s1 := s.setCursorAt a
-      let (s2, cs) := s1.edit (fun buf =>
+      match s1.tryEdit (fun buf =>
         let line := buf.getLine a.line
         let line' := Find.replaceInLine line #[(a, b)] r
         { buf with lines := buf.lines.set! a.line line' }.setCursor ⟨a.line, a.col + r.length⟩)
-          .other
-      if s2.readOnly then (s2, cs) else
+          .other with
+      | .error why => s1.say why
+      | .ok (s2, cs) =>
       let after := s2.buf.cur
       let f := f.recompute s2.doc.path s2.buf.lines after (reveal := true)
       let s3 := s2.findShow { f with navigated := true } (keep := f.current.isNone)
@@ -250,10 +251,11 @@ def replaceAllMatches (s : State) : State × Array Cmd :=
     if f.error.isSome then s.say "No results" else
     let (lines', n) := Find.replaceEvery s.buf.lines f.toQuery f.replacement
     if n == 0 then s.say "No results" else
-    let (s2, cs) := s.edit (fun buf =>
+    match s.tryEdit (fun buf =>
       let b' := { buf with lines := lines' }
-      b'.setCursor (b'.clamp buf.cur)) .other
-    if s2.readOnly then (s2, cs) else
+      b'.setCursor (b'.clamp buf.cur)) .other with
+    | .error why => s.say why
+    | .ok (s2, cs) =>
     let f := f.recompute s2.doc.path s2.buf.lines s2.buf.cur
     -- matches the replacement made (it contains the query): counted now, or by the running search
     let more := if f.searchWanted then ""

@@ -66,26 +66,33 @@ def holds (src : System.FilePath) (d : EditorDoc) : Bool :=
   d.kind == .text && d.doc.path == src
 
 /-- `f` on each tab of the document `src` in the focused group, made the active one for it. The
-commands are those of the tab that is shown. -/
-private def onTabsHere (s : State) (src : System.FilePath) (f : State → State × Array Cmd) :
-    State × Array Cmd := Id.run do
+commands are those of the tab that is shown. When `f` fails for one tab, nothing changes. -/
+private def onTabsHere (s : State) (src : System.FilePath)
+    (f : State → Except String (State × Array Cmd)) : Except String (State × Array Cmd) := do
   let active := s.active
   let mut s := s
   let mut cmds := #[]
   for i in [0:s.docs.size] do
     unless holds src s.docs[i]! do continue
-    let (s', c) := f { s with active := i }
+    let (s', c) ← f { s with active := i }
     s := { s' with active }
     if i == active then cmds := cmds ++ c
   return (s, cmds)
 
 /-- `onTabsHere` in both editor groups. -/
-private def onTabs (s : State) (src : System.FilePath) (f : State → State × Array Cmd) :
-    State × Array Cmd :=
-  let (s, c) := s.onTabsHere src f
-  if !s.isSplit then (s, c) else
-  let (s', c') := s.swapped.onTabsHere src f
-  (s'.swapped, c ++ c')
+private def onTabs (s : State) (src : System.FilePath)
+    (f : State → Except String (State × Array Cmd)) : Except String (State × Array Cmd) := do
+  let (s, c) ← s.onTabsHere src f
+  if !s.isSplit then return (s, c)
+  let (s', c') ← s.swapped.onTabsHere src f
+  return (s'.swapped, c ++ c')
+
+/-- The changes `g` in the active tab, as an undo step of their own. The rows of the tab stay as
+they are. -/
+private def tryGesture (s : State) (g : Cad.Gesture) : Except String (State × Array Cmd) := do
+  let s := s.modifyDoc fun d => { d with undo := d.undo.breakGroup }
+  let (s, c) ← if s.asRows then s.tryWrite g else s.tryRanges g (some s.buf.cur)
+  return (s.modifyDoc fun d => { d with undo := d.undo.breakGroup }, c)
 
 /-- The tabs of `src` with their edit generations. -/
 private def tabsOf (s : State) (src : System.FilePath) : Array (Nat × Nat) :=
@@ -119,16 +126,18 @@ def sketchFresh? (s : State) (src : System.FilePath) :
   return (d, tab.buf.lines)
 
 /-- The changes `g` in the document `src`, as one undo step in each of its tabs. The view takes the
-new text at once. -/
-def writeSource (s : State) (src : System.FilePath) (g : Cad.Gesture) :
-    State × Array Cmd :=
-  let (s, c) := s.onTabs src fun s =>
-    let s := s.modifyDoc fun d => { d with undo := d.undo.breakGroup }
-    -- (in rows, the rows stay as they are, and the caret stays in its row)
-    let (s, c) := if s.asRows then s.writeRanges g else s.editRanges g (some s.buf.cur)
-    (s.modifyDoc fun d => { d with undo := d.undo.breakGroup }, c)
+new text at once. The error says why no tab changed. -/
+def tryWriteSource (s : State) (src : System.FilePath) (g : Cad.Gesture) :
+    Except String (State × Array Cmd) := do
+  let (s, c) ← s.onTabs src (·.tryGesture g)
   let gen? := (s.allDocs.find? (holds src)).map fun d => (d.uid, d.editGen)
-  (s.modifyCad src fun p => { p with dueAt := some s.nowMs, dueGen := gen? }, c.push .redraw)
+  return (s.modifyCad src fun p => { p with dueAt := some s.nowMs, dueGen := gen? }, c.push .redraw)
+
+/-- `tryWriteSource`, with the reason in the view when no tab changed. -/
+def writeSource (s : State) (src : System.FilePath) (g : Cad.Gesture) : State × Array Cmd :=
+  match s.tryWriteSource src g with
+  | .ok r => r
+  | .error why => s.noteCad src why
 
 /-- The change that `make` computes from the sketch shown and the lines of its text, with the words
 that the view then says; or why there is none. -/
@@ -138,7 +147,9 @@ private def gesture (s : State) (src : System.FilePath)
   match (do let (d, lines) ← s.sketchFresh? src; make d lines : Except String _) with
   | .error why => s.noteCad src why
   | .ok (g, note) =>
-    let (s, c) := s.writeSource src g
+    match s.tryWriteSource src g with
+    | .error why => s.noteCad src why
+    | .ok (s, c) =>
     (s.modifyCad src fun p => { p with sketch := then_ { p.sketch with note } }, c)
 
 /-! ## Drags -/
@@ -148,9 +159,14 @@ and so are the cursor and the undo steps. -/
 private def takeBack (s : State) (src : System.FilePath) (h : Cad.SketchHold) :
     State × Array Cmd :=
   if !h.wrote then (s, #[]) else
-  s.onTabs src fun s =>
-    let (s, c) := s.doUndo
-    (s.modifyDoc fun d => { d with undo := { d.undo with future := [] } }, c)
+  let back (s : State) : State × Array Cmd :=
+    let (s', c) := s.doUndo
+    -- (a caret that stands for a closed row stays there: the undo is a part of the drag)
+    let s' := if s.caretHidden then s'.stand else s'
+    (s'.modifyDoc fun d => { d with undo := { d.undo with future := [] } }, c)
+  match s.onTabs src (pure <| back ·) with
+  | .ok r => r
+  | .error _ => (s, #[])
 
 /-- Ends the drag of the view of `src` and leaves the text as it was at the press. -/
 def sketchDragBack (s : State) (src : System.FilePath) : State × Array Cmd :=
@@ -188,11 +204,13 @@ def sketchFollow (s : State) (src : System.FilePath) : State × Array Cmd := Id.
   match h.data.moved h.lines point d.values (Cad.digitsFor size) with
   | .error why => return (s.modifyCad src dropped).noteCad src why
   | .ok g =>
-    let (s, _) := s.takeBack src h
-    let (s, c) := s.onTabs src fun s =>
-      let s := s.modifyDoc fun d => { d with undo := d.undo.breakGroup }
-      let (s, c) := s.editRanges g (some s.buf.cur)
-      (s.modifyDoc fun d => { d with undo := d.undo.breakGroup }, c)
+    let (s, taken) := s.takeBack src h
+    match s.onTabs src (·.tryGesture g) with
+    | .error why =>
+      -- the text is that of the press
+      let (s, c) := (s.modifyCad src dropped).noteCad src why
+      return (s, taken ++ c)
+    | .ok (s, c) =>
     let tabs := s.tabsOf src
     let s := s.modifyCad src fun p =>
       { p with sketch := { p.sketch with hold? := some { h with tabs, wrote := true } } }
@@ -375,7 +393,7 @@ def sketchMouse (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cm
   let d ← p.sketch.data?
   let l := layout s
   let g ← RunCad.geom? l p
-  let r ← RunCad.picturePt? l (RunCad.deviceRows p)
+  let r ← RunCad.picturePt? l p
   let row? := d.rowUnder? (r.x, r.y, r.w, r.h) a.x a.y
   let at_ := (a.x, a.y)
   let place? := Cad.onPlane? d.frame p.camera a.u a.v
@@ -630,7 +648,7 @@ def State.sketchLayer (s : State) (a : Cad.At) (m : Mouse) : Option (State × Ar
   if !p.picksSketch then none
   let hit? : Option (Nat × SketchBar.Button) := do
     guard (p.sketch.hold?.isNone && (m.kind == .press || m.button == .none))
-    let r ← RunCad.picturePt? (layout s) (RunCad.deviceRows p)
+    let r ← RunCad.picturePt? (layout s) p
     let bs := SketchBar.buttons (← p.sketch.data?) p.sketch
     let i ← SketchBar.under? r bs a.x a.y
     return (i, ← bs[i]?)

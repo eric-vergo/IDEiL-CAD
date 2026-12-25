@@ -986,7 +986,7 @@ def Run.op (run : Run) (sh : Shell) (k : Nat) : IO Shell := do
     let line := d.buf.getLine 0
     if line.isEmpty then return sh
     let hit : SearchHit := { path := d.doc.path, pos := ⟨0, 0⟩, len := 1, text := line }
-    let (st, cs, _, _) := s.replaceInBufs #[(i, #[hit])] (#["E", "a", "b", "F"][← run.w.rand 4]!)
+    let (st, cs, _) := s.replaceInBufs #[(i, #[hit])] (#["E", "a", "b", "F"][← run.w.rand 4]!)
     runCmds run.hk pf { sh with st } cs
   | "restore" =>
     -- a recovery copy of a Lean file is restored into its tab (Open Folder with copies kept)

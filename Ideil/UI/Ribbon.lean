@@ -77,6 +77,11 @@ def sketchTools : Array Command :=
   #[.cadSketchFinish, .cadSketchTool .select, .cadSketchTool .run, .cadSketchTool .rectangle,
     .cadSketchTool (.draw .circle), .cadSketchTool .arc3, .cadSketchDimension, .cadSketchMark]
 
+/-- What the overflow menu always has: the views and the tools of the picture that have no place in
+the band. -/
+def moreCommands : Array Command :=
+  #[.cadBack, .cadLeft, .cadBottom, .cadFitSelection, .cadRefresh]
+
 /-- The picture of the CAD layout: the CAD view in one of the two columns. -/
 def picture? (s : State) : Option Cad.Pane :=
   if s.cur.kind.isCad then some s.cur.cad else
@@ -97,8 +102,10 @@ def needs? (s : State) (c : Command) : Option String :=
       if p.restricted.isSome then some s!"{lead}: {RunCad.restrictedText}" else
       (test p).map fun w => s!"{lead} needs {w}"
   match c with
-  | .cadFit | .cadIso | .cadFront | .cadTop | .cadRight | .cadBack | .cadLeft | .cadBottom =>
-    picture fun _ => none
+  | .cadFit | .cadIso | .cadFront | .cadTop | .cadRight | .cadBack | .cadLeft | .cadBottom
+  | .cadRefresh => picture fun _ => none
+  | .cadFitSelection => picture fun p =>
+    if p.sel.shown.isEmpty then some "a selected part in the picture" else none
   | .cadSketchMode => picture fun p =>
     if p.solids.any (·.sketch) || p.parts.list?.any (·.features.any (·.kind == .sketch)) then none
     else some "a sketch in the part (Sketch makes one)"
@@ -157,6 +164,10 @@ def buttons (s : State) : Array Button := Id.run do
       let c := cs[i]
       out := out.push { command := c, on := isOn s c, needs? := needs? s c, first := i == 0 }
   return out
+
+/-- The entries of `moreCommands`, which the overflow menu has after those that do not fit. -/
+def moreButtons (s : State) : Array Button :=
+  moreCommands.mapIdx fun i c => { command := c, needs? := needs? s c, first := i == 0 }
 
 /-- The rows of the overflow menu for the entries `bs`. -/
 def menuItems (bs : Array Button) : Array MenuItem :=
