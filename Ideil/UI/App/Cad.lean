@@ -24,7 +24,7 @@ tick, `sync` keeps them in step:
 * When the session has the view's version and no request is under way, the view's next request
   (`Cad.Pane.next?`) runs in a task of its own, never on the thread of the GUI; its answer comes
   back as a message (`AppMsg.cadListed`, `cadSceneRead`, `cadPictured`, `cadLinked`, `cadLofted`,
-  `cadFeatured`, `cadStated`, `cadPicked`, `cadEdits`, `cadSketched`, `cadDragged`, `cadStepped`,
+  `cadFeatured`, `cadStated`, `cadPicked`, `cadEdits`, `cadSketched`, `cadDragged`,
   `cadFailed`).
 * A view that waits for nothing asks for everything again when its project changed,
   although its document is the same (`outdated`): a module was built again, or what Lake missed can
@@ -183,7 +183,7 @@ def builtOf : Ideil.Core.Cad.Built → Ideil.Core.Cad.Built
   | .built mark bodies effect =>
     let safe := Ideil.Term.Screen.safeText
     .built mark (bodies.map safe) <| match effect with
-      | .overlap pairs => .overlap (pairs.map fun (a, b) => (safe a, safe b))
+      | .overlap pairs seems => .overlap (pairs.map fun (a, b) => (safe a, safe b)) seems
       | e => e
   | .sketched st n why => .sketched st n (Ideil.Term.Screen.safeText why)
   | b => b
@@ -259,42 +259,20 @@ def checkPicture (a : Answer) (size : Nat) : Except String Unit := do
 /-- The key of a picture in the picture store: its SHA-256 and `.png`. -/
 def pictureKey (a : Answer) : String := a.sha256 ++ ".png"
 
-/-- Writes the STEP file of the solid `d` of the version `v` of the session `s` to `path`, when
-`found` is what is there: the file is the worker's, read with its hash, its size and its first line
-checked (`Session.fetch`), and written with the checked write of a user file (`writeChecked`). It
-first looks at the path, so a question about a file there comes before the work. -/
-def writeStep (s : Ideil.Project.CadWorker.Session) (v : Nat) (d : Lean.Name)
-    (path : System.FilePath) (found : Ideil.Core.Recorded) (only : Array String := #[]) :
-    IO Cad.StepEnd := do
-  try
-    match Ideil.Core.SaveStep.decide found (← Ideil.Rt.IO.observe path) with
-    | .refuse => return .refused s!"{path} is not a file that IDEiL can write"
-    | .conflict => return .taken (← Ideil.Rt.IO.observe path)
-    | _ => pure ()
-    match ← s.fetch (.step d ((path.fileStem.getD "part").take 100).copy only) with
-    | .error e => return .refused e
-    | .ok ans =>
-      try
-        if ans.version != v || !(← s.isCurrent ans) then
-          return .refused "the text changed meanwhile. Export it again"
-        let some c := ans.step? | return .refused "the file came without its check"
-        match ← Ideil.Rt.IO.writeChecked path ans.bytes found with
-        | .written _ =>
-          return .written ans.bytes.size c.places (c.left.map Ideil.Term.Screen.safeText) c.fitted
-        | .conflict f => return .taken f
-        | .refused why => return .refused s!"{path} {why}"
-      finally s.release ans
-  catch e => return .refused (toString e)
-
-/-- Has the session of `live` make the files for a 3D printer of `job` from the text of the version
-`v`, checks them (`Session.prints`) and keeps them in `live` for `savePrint`. Nothing is written. An
-edit of the document stops it. -/
+/-- Has the session of `live` make the files of the export `job` from the text of the version `v`,
+checks them (`Session.prints`, `Session.steps`) and keeps them in `live` for `savePrint`. Nothing is
+written. An edit of the document stops it. -/
 def makePrint (live : CadLive) (serial v : Nat) (job : Cad.PrintJob) : IO Cad.PrintEnd := do
   try
     unless ← Ideil.Rt.IO.isDir job.folder do
       return .refused s!"There is no folder {job.folder}."
-    match ← live.session.prints job.decl job.name job.threeMf job.deviation job.only job.joined
-        live.stopped.get with
+    let stopped := live.stopped.get
+    let made ← match job.format with
+      | .step => live.session.steps job.decl job.name job.only job.joined stopped
+      | f =>
+        live.session.prints job.decl job.name (f == .threeMf) job.deviation job.only job.joined
+          stopped
+    match made with
     | .error e => return .refused (Ideil.Term.Screen.safeText e)
     | .ok (v', files) =>
       if v' != v then return .refused staleText
@@ -304,8 +282,12 @@ def makePrint (live : CadLive) (serial v : Nat) (job : Cad.PrintJob) : IO Cad.Pr
         let found ← Ideil.Rt.IO.observe path
         if found matches .other _ then
           return .refused s!"{path} is not a file that IDEiL can write."
-        out := out.push { path, bytes := bytes.size, triangles := f.triangles, found
-                          words := f.words.map Ideil.Term.Screen.safeText : Cad.PrintFile }
+        let (brief, words) := match f.step? with
+          | some c => CadPrint.stepWords job c.places c.left c.fitted
+          | none => (f.brief, f.words)
+        out := out.push { path, bytes := bytes.size, found
+                          brief := brief.map Ideil.Term.Screen.safeText
+                          words := words.map Ideil.Term.Screen.safeText : Cad.PrintFile }
       live.prints.set (some (serial, paths.zip (files.map (·.2))))
       return .made out
   catch e => return .refused (toString e)
@@ -329,8 +311,8 @@ def savePrint (live : CadLive) (serial : Nat) (found : Array Ideil.Core.Recorded
 
 /-- The request `a` (number `n`) of the view of `src` to its live session, as the message of its
 answer. It runs in a task of its own. `serial` is the number of the change of the view that asks for
-files for a printer (`Cad.Pane.printing`). A failure says the session's or the worker's words; in a
-folder that trust refuses it says why and marks the view restricted. -/
+the files of an export (`Cad.Pane.printing`). A failure says the session's or the worker's words; in
+a folder that trust refuses it says why and marks the view restricted. -/
 def answer (live : CadLive) (a : Cad.Ask) (n : Nat) (serial : Nat := 0) : IO Event := do
   let s := live.session
   let src := live.src
@@ -339,14 +321,10 @@ def answer (live : CadLive) (a : Cad.Ask) (n : Nat) (serial : Nat := 0) : IO Eve
     let r ← s.refusal
     return .app (.cadFailed src sid n a (r.getD why) r.isSome)
   if let some why ← s.refusal then
-    if let .step _ _ path _ := a then
-      return .app (.cadStepped src sid n path (.refused why))
     if a matches .print .. | .printSave .. then
       return .app (.cadPrinted src sid n serial (.refused why))
     return .app (.cadFailed src sid n a why true)
   match a with
-  | .step v d path found only =>
-    return .app (.cadStepped src sid n path (← writeStep s v d path found only))
   | .print v job =>
     return .app (.cadPrinted src sid n serial (← makePrint live serial v job))
   | .printSave _ _ found =>
@@ -554,7 +532,7 @@ def sync (sh : Shell) : IO Shell := do
     -- a drawing that the user stopped
     if p.halted?.isSome && (← l.session.drawing.get).isSome then
       l.session.endWorker "the drawing was stopped"
-    -- files for a printer that nobody waits for any more
+    -- files of an export that nobody waits for any more
     if p.printing.isNone then
       if p.asking.isSome && l.printAsk == p.asking then
         l.stopped.set true

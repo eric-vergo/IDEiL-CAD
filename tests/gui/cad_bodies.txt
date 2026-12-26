@@ -24,14 +24,16 @@ key C-S-p
 expect overlay ~ pick
 type File: Export STEP
 key Enter
-expect overlay ~ Export STEP
-key Enter
-expect message ~ 26 of 27 bodies
-expect 100000 message ~ CutCube.step:
+expect targets ~ form.ok
+mouse click @form.choice:files
+expect targets ~ form.option:files.joined
+mouse click @form.option:files.joined
+mouse click @form.ok
+expect 100000 message ~ nothing is written yet
 wait 300
 shot bodies_exported.png
-key Esc
-expect overlay = none
+key Enter
+expect 60000 message ~ CutCube.step: written
 mouse click @tile:editor by 0 0 left
 key C-S-p
 expect overlay ~ pick

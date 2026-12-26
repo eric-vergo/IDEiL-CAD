@@ -36,6 +36,16 @@ tag := "api-Ideil.UI.RunCadTree-defs"
 
 {apiDecl Ideil.UI.RunCadTree.size?}
 
+{apiDecl Ideil.UI.RunCadTree.bodiesText}
+
+{apiDecl Ideil.UI.RunCadTree.edgesText}
+
+{apiDecl Ideil.UI.RunCadTree.does?}
+
+{apiDecl Ideil.UI.RunCadTree.bodiesOf}
+
+{apiDecl Ideil.UI.RunCadTree.onBodies?}
+
 {apiDecl Ideil.UI.RunCadTree.operation?}
 
 {apiDecl Ideil.UI.RunCadTree.looks}
@@ -51,6 +61,10 @@ tag := "api-Ideil.UI.RunCadTree-defs"
 {apiDecl Ideil.UI.RunCadTree.nothingText}
 
 {apiDecl Ideil.UI.RunCadTree.idle?}
+
+{apiDecl Ideil.UI.RunCadTree.overlaps?}
+
+{apiDecl Ideil.UI.RunCadTree.approximateText}
 
 {apiDecl Ideil.UI.RunCadTree.stateOf}
 

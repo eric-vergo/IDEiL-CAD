@@ -27,7 +27,7 @@ with the other modules of the same fixes).
    background reaches 4.5:1 (WCAG's figure for text) in each of `ThemeSpec.presets`, IDEiL Light
    included, and the colours the painter draws are those; a theme whose list selection pairs
    badly still gets a readable foreground.
-2. **The close request is never swallowed** (`State.closeRequestDialog`): with recovery copies
+2. **The close request is never swallowed** (`State.dialogLeave`): with recovery copies
    off and the trust prompt up, the window's close button quits (the prompt closes unanswered,
    nothing is recorded); with an unsaved buffer it asks the quit question instead; the quit
    question itself still quits on a second close request.

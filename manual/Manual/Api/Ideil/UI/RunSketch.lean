@@ -52,17 +52,19 @@ tag := "api-Ideil.UI.RunSketch-defs"
 
 {apiDecl Ideil.UI.State.sketchFollow}
 
+{apiDecl Ideil.UI.State.sketchCentred}
+
 {apiDecl Ideil.UI.State.sketchTake}
+
+{apiDecl Ideil.UI.State.sketchConstrain}
+
+{apiDecl Ideil.UI.State.sketchDimension}
 
 {apiDecl Ideil.UI.State.sketchMouse}
 
 {apiDecl Ideil.UI.State.sketchDelete}
 
 {apiDecl Ideil.UI.State.sketchKey}
-
-{apiDecl Ideil.UI.State.sketchConstrain}
-
-{apiDecl Ideil.UI.State.sketchDimension}
 
 {apiDecl Ideil.UI.State.sketchShown}
 

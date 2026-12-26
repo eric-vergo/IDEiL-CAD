@@ -72,7 +72,7 @@ tag := "api-Ideil.Project.Trust-defs"
 
 {apiDecl Ideil.Project.Trust.sessionOwn}
 
-{apiDecl Ideil.Project.Trust.ownCap}
+{apiDecl Ideil.Project.Trust.ownSeen}
 
 {apiDecl Ideil.Project.Trust.ownEntries}
 

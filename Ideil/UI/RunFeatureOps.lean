@@ -475,7 +475,8 @@ def dropForm (s : State) : State × Array Cmd :=
   | some (.cadOperation id) => s.openOperation id
   | some .cadFeatureEdit => s.editFeature
   | some .cadSketchPlane => s.sketchPlane
-  | some .cadExportPrint => RunCadPrint.exportPrint s
+  | some .cadExportPrint => RunCadPrint.openExport false s
+  | some .cadExportStep => RunCadPrint.openExport true s
   | _ => (s.closeForm, #[.redraw])
 
 /-! ### Changes without a form -/
@@ -817,7 +818,8 @@ def handle (c : Command) (s : State) : Option (State × Array Cmd) :=
   | .cadFeatureReconnect => some (s.deleteFeature true)
   | .cadShowUpTo => some s.showUpToFeature
   | .cadFormDrop => some s.dropForm
-  | .cadExportPrint => some (s.oneForm c RunCadPrint.exportPrint)
+  | .cadExportPrint => some (s.oneForm c (RunCadPrint.openExport false))
+  | .cadExportStep => some (s.oneForm c (RunCadPrint.openExport true))
   | _ => none
 
 end RunFeatureOps

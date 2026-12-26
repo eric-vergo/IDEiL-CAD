@@ -51,6 +51,7 @@ def parts : List Features :=
 def states : List Built :=
   [.notChecked, .built .exact #[] (.sameAs #[`a]), .built .exact #[] .nothing,
     .built .exact #["a", "b"] (.overlap #[("a", "b")]),
+    .built .exact #["a", "b"] (.overlap #[("a", "b")] true),
     .built .exact #[], .built .rounded #["a", "b"], .built .approximate #[],
     .refused "why" "op" (some `A.b), .refused "why" "" none, .broken, .notEvaluated "why",
     .outOfDate, .sketched .fixed 0 "", .sketched .free 3 "", .sketched .conflict 0 "why"]

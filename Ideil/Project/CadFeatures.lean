@@ -94,8 +94,8 @@ def Session.state (s : Session) (decl : Lean.Name) : IO (Except String (Nat × B
         | .notEvaluated why => .notEvaluated (shortened why)
         | .built mark bodies effect =>
           .built mark ((bodies.extract 0 maxFeatures).map shortened) <| match effect with
-            | .overlap pairs => .overlap <| (pairs.extract 0 maxFeatures).map fun (a, b) =>
-              (shortened a, shortened b)
+            | .overlap pairs seems => .overlap ((pairs.extract 0 maxFeatures).map fun (a, b) =>
+              (shortened a, shortened b)) seems
             | e => e
         | .sketched st n why => .sketched st n (shortened why)
         | b => b)

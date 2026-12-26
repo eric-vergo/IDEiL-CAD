@@ -46,7 +46,8 @@ def writingText : String := "Writing it into the part…"
 
 /-- What the form of `op` says while it waits for what OK asked for. -/
 def waitText (op : String) : String :=
-  if op == CadPrint.formOp then CadPrint.workText else writingText
+  if op == CadPrint.formOp then CadPrint.workText
+  else if op == CadPrint.stepOp then CadPrint.stepWorkText else writingText
 
 /-- What the form says when its change of the document was given up. -/
 def lostText : String := "Nothing was written. Press OK once more."
@@ -56,7 +57,7 @@ them. -/
 private def isWritten (t : String) : Bool :=
   (t.splitOn ".").all fun part => match part.toList with
     | [] => false
-    | c :: rest => c.isAlpha && rest.all fun c => c.isAlphanum || c == '_' || c == '\''
+    | c :: rest => Lang.Lex.isIdFirst c && rest.all Lang.Lex.isIdRest
 
 /-- The name by which the document of `p` can speak of the solid or sketch `decl`, or why it has
 none. The definition that a `#cad` or `#sketch` command makes has a name of the command's own,

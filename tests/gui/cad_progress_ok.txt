@@ -19,16 +19,16 @@ type 30
 expect 600000 cadtrial ~ of 27 bodies so far
 expect screen ~ of 27 bodies, each in its color
 expect cadsource ~ dirty=false undo=0
-probe cadtrial
-wait 300
+wait 3000
 shot progress_preview.png
+probe cad
+probe cadtrial
 mouse click @form.ok
 expect 20000 targets !~ form.ok
 expect cadsource ~ dirty=true undo=1
-probe cadtext
-expect 60000 cadtext ~ of 27
-probe cadtext
-wait 300
+expect 120000 cad ~ stale=false
+expect 60000 cad ~ bodies=27
+probe cad
 shot progress_after_ok.png
 expect 900000 cadtext ~ drawn by the GPU's 3D pass
 expect 900000 cadtext !~ drawing the bodies

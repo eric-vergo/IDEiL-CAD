@@ -1112,13 +1112,16 @@ how many have none. Bounds wider than a tenth of the volume say nothing beside a
 has the value with its label alone (`BodyRow.told`).
 
 Nor is there one where two bodies are not shown to be apart, since a volume that is in both would
-count twice (`Meets`). `LeanKernel.Bodies.overlaps` tells it of the finished recipes, so no feature
+count twice (`Meets`). `LeanKernel.Bodies.meetings` tells it of the finished recipes, so no feature
 that adds material can be left out: one of the two lies in a solid that the other was cut by, as
 after a split (`Spec.partsApart_holds`), or boxes, cells or an exact boundary show that they have no
 volume in common. Where the part has a box that is given by hand (`Scan.byHand`), only the first
 counts. Bodies that are shown to overlap get a warning with their names, others a line that says
-that it is not known. It is worked out in a task of its own that the memo keeps with the bodies
-(`PartBodies.overlaps`). The lines, marks and files of the single bodies stay as they are.
+that it is not known. What boxes and boundaries tell is no more exact than the two bodies: with
+recipes that are not exact the sum has that mark, the message says that no overlap was found and
+that this is no proof, and two bodies only “seem to overlap”. It is worked out in a task of its own
+that the memo keeps with the bodies (`PartBodies.overlaps`). The lines, marks and files of the
+single bodies stay as they are.
 
 Lean's kernel looks at the names and recipes of all bodies at once (`Measure.bindBodies`), so the
 splits and copies before them are worked out once. It works out a split where boxes tell on which
@@ -1145,7 +1148,7 @@ the part does not have, or for a single solid, is an error at that name. The rec
 holds the colors (`Record.colors`) and says that the term is a part of several bodies
 (`Record.bodies`).
 
-`CadView.Cad.SeveralStep.file` writes the bodies, or chosen ones, as one STEP file, each as a solid
+`CadView.Cad.SeveralStep.files` writes the bodies, or chosen ones, as one STEP file, each as a solid
 with the name of its body. leancad's comparison of the file with the solids does not read the names.
 
 ## Terms that are no solid

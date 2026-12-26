@@ -31,7 +31,11 @@ tag := "api-Ideil.UI.RunDialog-defs"
 
 {apiDecl Ideil.UI.State.dialogClose}
 
+{apiDecl Ideil.UI.State.dialogLeave}
+
 {apiDecl Ideil.UI.State.dialogRun}
+
+{apiDecl Ideil.UI.State.settleQuestion}
 
 {apiDecl Ideil.UI.State.listHint}
 

@@ -70,7 +70,7 @@ raw \e[<66;20;3M
 expect_row 0 ^   1  xtheorem t
 # Ctrl-W: the close dialog ([Save] [Discard] [Cancel]); [Cancel] keeps the tab, [Discard] closes it
 key C-w
-expect Unsaved changes in q\.lean\. Ctrl-W again closes, Esc cancels
+expect Unsaved changes in q\.lean\. Enter saves, Tab and Enter discard, Esc cancels
 expect_row 11 \[Save\] \[Discard\] \[Cancel\]
 click 47 12
 expect_not \[Discard\]

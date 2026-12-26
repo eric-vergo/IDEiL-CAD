@@ -32,6 +32,12 @@ tag := "api-Ideil.UI.SketchDraw-defs"
 
 {apiDecl Ideil.UI.Cad.SketchData.rectangle}
 
+{apiDecl Ideil.UI.Cad.sizesOf}
+
+{apiDecl Ideil.UI.Cad.sizesDrawn}
+
+{apiDecl Ideil.UI.Cad.SketchData.centreRectangle}
+
 {apiDecl Ideil.UI.Cad.circleThrough?}
 
 {apiDecl Ideil.UI.Cad.turnSteps}

@@ -59,6 +59,8 @@ tag := "api-Ideil.UI.CadPreview-defs"
 
 {apiDecl Ideil.UI.Cad.Trial.stepsText}
 
+{apiDecl Ideil.UI.Cad.Trial.lateBodyText}
+
 {apiDecl Ideil.UI.Cad.Trial.lateText}
 
 {apiDecl Ideil.UI.Cad.Trial.solid?}

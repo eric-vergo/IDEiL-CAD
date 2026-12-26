@@ -5,8 +5,8 @@
 # The runner also checks screenshots, including the changed drawing in both CAD renderers.
 # No GUI lock (background instances).
 # Usage: bash tests/gui/app-flows.sh [out-dir [flow…]]   flows: web lean gesture gate menupick policy staticmath ownsrc noper nodeview figures stats sitemarks replay fresh
-#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-preview cad-ring cad-bodies cad-progress cad-print cad-controller cad-sketch cad-sketch-cube cad-sketched cad-loft cad-layout cad-own cad-tree cad-clicks cad-kept cad-mishaps cad-suppress cad-cube cad-six cad-overlap cad-bracket cad-dressed cad-hollow cad-order cad-rims cad-halves cad-setback cad-torus cad-copies cad-loft-form cad-bolt cad-reorder cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
-#        recover-nohome saveconflict saveappears lineendings lonecr hotexit hotexit-quit hotexit-newline
+#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-preview cad-ring cad-bodies cad-progress cad-print cad-controller cad-sketch cad-sketch-cube cad-centre cad-sketched cad-loft cad-layout cad-own cad-tree cad-clicks cad-kept cad-mishaps cad-suppress cad-cube cad-six cad-overlap cad-bracket cad-dressed cad-hollow cad-order cad-rims cad-halves cad-setback cad-torus cad-copies cad-loft-form cad-bolt cad-reorder cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
+#        recover-nohome saveconflict close-asks code-rows saveappears lineendings lonecr hotexit hotexit-quit hotexit-newline
 #        saved-verdict system-quit bidi books library launch-elan scaffold (default: all); docs (not in the default:
 #        the built manual and books, APP_FLOWS_DOCS and APP_FLOWS_BOOKS); trust-fsmonitor (not in the default: its
 #        row in scripts/accept.sh); codesite (not in the default: it clones real built projects; its row in
@@ -1232,7 +1232,7 @@ PY
       if run cad_ring "$w/part" "IDEIL_ENGINE=off IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" samples/PlateWithHoles.lean; then
         rm -rf "$w"
       fi ;;
-    cad-print)  # the files for a 3D printer of a part with two bodies: one body as STL, both as 3MF, again onto them
+    cad-print)  # the files for a 3D printer of a part with two bodies: one body as STL, both as 3MF, again onto them, a STEP file each
       w="$(mktemp -d /tmp/ideil-app-cad-print.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part" "$w/out"
       printf '%s\n' "$w/part" > "$w/trust"
       if run cad_print "$w/part" "IDEIL_ENGINE=off IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" tests/fixtures/cadview/TwoBodies.lean; then
@@ -1275,7 +1275,21 @@ PY
       rm -f "$out/progress_"{first,some,stopped,all,preview,after_ok,ok}.png
       e="IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home"; ok=1
       GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-3000} run cad_progress "$w/part" "$e" tests/fixtures/cadview/SlowCube.lean || ok=0
-      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-3000} run cad_progress_ok "$w/part" "$e" tests/fixtures/cadview/SlowCube.lean || ok=0
+      if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-3000} run cad_progress_ok "$w/part" "$e" tests/fixtures/cadview/SlowCube.lean; then
+        # the bodies drawn before OK are not drawn again: the first picture of the new text has no fewer
+        python3 -I - "$w/part.run/gui.log" <<'PY' || { fail=1; ok=0; }
+import re, sys
+probes = [l[6:] for l in open(sys.argv[1], encoding="utf-8", errors="replace") if l.startswith("probe ")]
+of = lambda key: [l for l in probes if l.split("\t")[0] == key]
+version = [int(m[1]) for l in of("cad") if (m := re.search(r"\bv(\d+)", l))]
+before = re.search(r"(\d+) of 27 bodies so far", of("cadtrial")[0])
+first = re.search(r"\bbodies=(\d+) coming=(\d+)", of("cad")[-1])
+old, new = int(before[1]) if before else 0, int(first[1]) - int(first[2]) if first else 0
+print(f"cad-progress: {old} bodies before OK, {new} in the first picture after it, versions {version}")
+if len(version) != 2 or version[0] >= version[1] or old < 1 or new < old:
+    sys.exit("app-flows: FAIL (cad-progress: the drawing did not go on after OK)")
+PY
+      else ok=0; fi
       [ $ok = 1 ] && rm -rf "$w" ;;
     cad-controller)  # the same cap and button reports, with Metal and with a CPU picture
       for path in gpu cpu; do
@@ -1531,6 +1545,11 @@ LEAN
       printf '%s\n' "$w/part" > "$w/trust"
       if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-900} run cad_sketch_cube "$w/part" \
           "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/part"; then rm -rf "$w"; fi ;;
+    cad-centre)  # a cube from a square about its centre, one number for its side, the engine on
+      w="$(mktemp -d /tmp/ideil-app-cad-centre.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
+      printf '%s\n' "$w/part" > "$w/trust"
+      if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-900} run cad_centre "$w/part" \
+          "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/part"; then rm -rf "$w"; fi ;;
     cad-cube)  # a cube of 27 bodies, by clicks and typed values alone, the engine on
       w="$(mktemp -d /tmp/ideil-app-cad-cube.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
       printf '%s\n' "$w/part" > "$w/trust"
@@ -1613,7 +1632,8 @@ def halves : Res Bodies := feature do
 #cad halves
 LEAN
       case "$f" in cad-rims) part=Rims ;; cad-halves) part=Halves ;; *) part=Bracket ;; esac
-      if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-900} run "${f/-/_}" "$w/part" \
+      case "$f" in cad-dressed) cflow=cad_dressed ;; cad-hollow) cflow=cad_hollow ;; cad-order) cflow=cad_order ;; cad-rims) cflow=cad_rims ;; cad-halves) cflow=cad_halves ;; esac
+      if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-900} run "$cflow" "$w/part" \
           "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/$part.lean"; then
         if [ "$f" = cad-halves ]; then  # the changed feature keeps what its form did not change
           mkdir -p "$w/again"; echo "$w/again" >> "$w/trust"
@@ -2122,6 +2142,19 @@ DYLD_INSERT_LIBRARIES=$w/selfquit.dylib SELFQUIT_WHEN=$w/$c/fire SELFQUIT_LOG=$w
       printf 'def a := 1\n' > "$w/$n1"; printf 'def b := 2\n' > "$w/$n2"
       run quit_names_apart "$w/proj" "IDEIL_ENGINE=off IDEIL_RECOVERY=off IDEIL_HOME=$w/home" \
         "$w/$n1" "$w/$n2" && rm -rf "$w" ;;
+    close-asks)  # Close Tab on unsaved work (tests/gui/close_asks.txt): the key that asked, pressed twice and held, never
+      # answers the question; Enter saves a.lean and Tab with Enter discards the change of b.lean
+      w="$(mktemp -d /tmp/ideil-app-close-asks.XXXXXX)"; mkdir -p "$w/proj"
+      printf 'def a := 1\n' > "$w/a.lean"; printf 'def b := 2\n' > "$w/b.lean"
+      if run close_asks "$w/proj" "IDEIL_ENGINE=off IDEIL_RECOVERY=off" "$w/a.lean" "$w/b.lean"; then
+        if [ "$(cat "$w/proj/a.lean")" != "-- mine def a := 1" ] || [ "$(cat "$w/proj/b.lean")" != "def b := 2" ]; then
+          echo "app-flows: FAIL ($f: on disk at the end: '$(cat "$w/proj/a.lean")' / '$(cat "$w/proj/b.lean")')"; fail=1
+        else summary="$summary $f:ok"; rm -rf "$w"; fi
+      fi ;;
+    code-rows)  # a Lean file as rows (tests/gui/code_rows.txt): opened by clicks, edited in place, and undo, which
+      # lights the row that it changed and closes the one that the undo before it opened
+      w="$(mktemp -d /tmp/ideil-app-code-rows.XXXXXX)"; mkdir -p "$w/proj"
+      if run code_rows "$w/proj" "" samples/PlateWithHoles.lean; then summary="$summary $f:ok"; rm -rf "$w"; fi ;;
     quit-save-all)  # the quit dialog's default button, Save All, by Enter: two unsaved tabs saved and IDEiL quits,
       # the Scratchpad input's recovery copy the only one left, and the next start restores the input
       # (tests/gui/quit_save_all.txt, tests/gui/quit_save_all_restore.txt); then with recovery copies on and their folder not

@@ -111,7 +111,7 @@ def run (check : Check) : IO Unit := do
       let (sp, _) :=
         update s (.mouse { kind := .press, button := .left, col := c, row := li.infoview.y })
       check s!"‖ click pauses with {fname} focus" sp.cur.info.paused s!"col {c} row {row}"
-  -- `×` twice on a dirty tab closes it
+  -- `×` twice on a dirty tab asks, and closes nothing
   let dt : State :=
     { docs := #[{ (tab "a") with doc := { path := "/w/a.lean", dirty := true } }, tab "b"],
                       cols := 140, rows := 40, isGui := true }
@@ -124,9 +124,8 @@ def run (check : Check) : IO Unit := do
     let press : Event := .mouse { kind := .press, button := .left, col := c, row := lt.tabBar.y }
     let (d1, _) := update dt press
     let (d2, _) := update d1 press
-    check "tab × twice on a dirty tab closes"
-      ((d1.mode matches .confirmClose 0) && d2.docs.size == 1 &&
-        (d1.message.splitOn "×").length == 2)
+    check "tab × twice on a dirty tab asks and does not close"
+      ((d1.mode matches .confirmClose 0) && d2.docs.size == 2 && d2.dialog?.isSome)
       s!"{d1.message} / {d2.docs.size}"
   -- GUI key names in the pin message
   let (pn, _) := RunInfoview.pin { iv0 with focus := .editor }

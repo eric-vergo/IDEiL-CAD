@@ -162,11 +162,12 @@ def restoreTab (s : State) (it : RestoreItem) : State × Bool :=
   let noticed := if b.kind == .file && it.diskMtime != b.mtime then it.diskMtime else none
   let readAt := b.readAt? it.diskMtime it.diskAt
   let s := s.modifyDoc fun d =>
+    let here := d.doc.readAt.map (·.place) == readAt.map (·.place)
     { d with restored := some (restoreNotice it),
-             undo := if d.doc.readAt.map (·.place) == readAt.map (·.place) then d.undo.breakGroup
-               else {},
+             undo := if here then d.undo.breakGroup else {},
              diskNoticed := noticed.orElse fun _ => d.diskNoticed,
-             doc := { d.doc with readAt := TextOrigin.taken d.doc.readAt readAt,
+             doc := { d.doc with readAt := if here then TextOrigin.taken d.doc.readAt readAt
+                                   else readAt,
                                  mtime := if b.kind == .file && it.disk.isSome then b.mtime
                                    else d.doc.mtime } }
   (s, true)
@@ -280,16 +281,6 @@ quit request answers it: the quit key, the menu's Quit, the close button and a q
 system are ignored while it is open, and only its own buttons and their keys answer it. -/
 def quitDialogOpen (s : State) : Bool :=
   s.mode == .confirmQuit && s.dialog?.isSome
-
-/-- What a close request does to an open dialog before the quit key runs: any dialog other than a
-quit question (the trust prompt, a question about a delete or a tab close) closes without an
-answer, as a menu command closes it. A quit question never gets here (`quitDialogOpen`). -/
-def closeRequestDialog (s : State) : State :=
-  match s.dialog? with
-  | some d =>
-    if (d.keyButton? (.ctrl 'q')).isSome then s
-    else { s with overlay := none, mode := .normal, message := "" }
-  | none => s
 
 end State
 

@@ -111,7 +111,23 @@ structure Solid where
   stop? : Option (Nat × Nat) := none
   deriving Repr, BEq, Inhabited
 
-/-- The files for a 3D printer that the user asks for. -/
+/-- A format of the files that an export writes. -/
+inductive FileFormat where
+  /-- 3MF, for a 3D printer. -/
+  | threeMf
+  /-- Binary STL, for a 3D printer. -/
+  | stl
+  /-- STEP, for another CAD program. -/
+  | step
+  deriving Repr, BEq, Inhabited
+
+/-- The extension of a file of the format `f`. -/
+def FileFormat.extension : FileFormat → String
+  | .threeMf => "3mf"
+  | .stl => "stl"
+  | .step => "step"
+
+/-- The files that the user asks an export for. -/
 structure PrintJob where
   /-- The definition of the solid, the loft or the part. -/
   decl : Lean.Name
@@ -119,31 +135,33 @@ structure PrintJob where
   name : String
   /-- The folder that they go into. -/
   folder : System.FilePath
-  /-- 3MF files, else STL files. -/
-  threeMf : Bool
-  /-- The wanted accuracy in millimetres, as a binary64 word. -/
-  deviation : UInt64
+  /-- Their format. -/
+  format : FileFormat
+  /-- The wanted accuracy of triangles in millimetres, as a binary64 word; none for STEP. -/
+  deviation : UInt64 := 0
   /-- The bodies, by name; empty for all of them. -/
   only : Array String := #[]
+  /-- How many bodies the part has, `0` for a single solid. -/
+  bodies : Nat := 0
   /-- One file with all bodies, else one for each. -/
   joined : Bool := true
   deriving Repr, BEq, Inhabited
 
-/-- A file for a 3D printer that is made and not yet written. -/
+/-- A file of an export that is made and not yet written. -/
 structure PrintFile where
   /-- Where it goes. -/
   path : System.FilePath
   /-- Its size in bytes. -/
   bytes : Nat
-  /-- The number of its triangles. -/
-  triangles : Nat
-  /-- What was found of its bodies, in lines for the user. -/
+  /-- What the user needs to know first of it, one line for each body. -/
+  brief : Array String
+  /-- What else was found, in lines for the user. -/
   words : Array String
   /-- What is at the path now. -/
   found : Ideil.Core.Found := .absent
   deriving Repr, BEq, Inhabited
 
-/-- What became of the files for a 3D printer (`Ask.print`, `Ask.printSave`). -/
+/-- What became of the files of an export (`Ask.print`, `Ask.printSave`). -/
 inductive PrintEnd where
   /-- They are made, and nothing is written. -/
   | made (files : Array PrintFile)
@@ -179,26 +197,11 @@ inductive Ask where
   | picks (version : Nat) (decl : Lean.Name)
   /-- The edits that change the features of the document; `serial` counts the changes asked. -/
   | edit (version serial : Nat) (edit : Ideil.Core.Cad.FeatureEdit)
-  /-- The STEP file of `decl`, written to `path` when `found` is what is there: of a part of several
-  bodies, of those named in `only`, or of all of them when that is empty. -/
-  | step (version : Nat) (decl : Lean.Name) (path : System.FilePath)
-      (found : Ideil.Core.Recorded) (only : Array String := #[])
-  /-- The files for a 3D printer of `job`, made and not yet written. -/
+  /-- The files of the export `job`, made and not yet written. -/
   | print (version : Nat) (job : PrintJob)
-  /-- The files for a 3D printer that were made last, as the change `serial`, are written: each when
+  /-- The files of the export that was made last, as the change `serial`, are written: each when
   what is at its path is the one of `found`. -/
   | printSave (version serial : Nat) (found : Array Ideil.Core.Recorded)
-  deriving Repr, BEq, Inhabited
-
-/-- What became of a STEP file that the view asked for (`Ask.step`). -/
-inductive StepEnd where
-  /-- The file has `bytes` bytes. leancad's check of it went to `10 ^ -places` of a millimetre and
-  left `left` open; `fitted`: it showed at least that the edges fit. -/
-  | written (bytes : Nat) (places : Int) (left : Array String) (fitted : Bool)
-  /-- Nothing was written: the file `found` is at the path. -/
-  | taken (found : Ideil.Core.Found)
-  /-- Nothing was written, for the reason `why`. -/
-  | refused (why : String)
   deriving Repr, BEq, Inhabited
 
 /-- The picks of a solid, as the CAD worker gave them. -/
@@ -211,26 +214,10 @@ structure PartNames where
   picks : Ideil.Core.Cad.PartPicks
   deriving Repr, BEq, Inhabited
 
-/-- A STEP file that the view is to write. -/
-structure Export where
-  /-- The version of the text whose solid it is. -/
-  version : Nat
-  /-- The definition of the solid. -/
-  decl : Lean.Name
-  /-- Where the file goes. -/
-  path : System.FilePath
-  /-- What may be there: nothing, or the file that the user said to replace. -/
-  found : Ideil.Core.Recorded := .absent
-  /-- The bodies that the file is to hold, by name; empty for all of them. -/
-  only : Array String := #[]
-  /-- How many bodies the part has, `0` for a single solid. -/
-  bodies : Nat := 0
-  deriving Repr, BEq, Inhabited
-
 /-- The version a request is about. -/
 def Ask.version : Ask → Nat
   | .list v | .scene v .. | .picture v .. | .links v .. | .loft v _ | .sketch v _
-  | .drag v .. | .features v | .state v _ | .picks v _ | .edit v .. | .step v .. | .print v _
+  | .drag v .. | .features v | .state v _ | .picks v _ | .edit v .. | .print v _
   | .printSave v .. => v
 
 /-- What becomes of the edits that the worker computes. -/
@@ -529,9 +516,7 @@ structure Pane where
   parts : Parts := {}
   /-- Ask for the features. -/
   wantFeatures : Bool := Ready.features
-  /-- The STEP file that waits to be written (`Ask.step`). -/
-  exporting : Option Export := none
-  /-- The files for a 3D printer that are to be made or written (`Ask.print`, `Ask.printSave`), with
+  /-- The files of an export that are to be made or written (`Ask.print`, `Ask.printSave`), with
   the number of the change of the view that asked. -/
   printing : Option (Nat × Ask) := none
   /-- The scenes to ask for. -/
@@ -748,7 +733,6 @@ def nextShown? (p : Pane) : Option Ask := do
       let a := Ask.drag p.version data.decl n point p.sketch.dragAt.1.toBits
         p.sketch.dragAt.2.toBits
       if open_ a then return a
-  if let some e := p.exporting then return .step e.version e.decl e.path e.found e.only
   if let some (_, a) := p.printing then return a
   if p.listed != some p.version then
     let a := Ask.list p.version
@@ -877,8 +861,9 @@ def waitingText? (p : Pane) : Option String :=
   | some (.sketch ..) => some "solving the sketch…"
   | some (.edit ..) =>
     if p.writing?.any (·.use == .keep) then none else some "changing the part…"
-  | some (.step ..) => some "writing the STEP file and checking it…"
-  | some (.print ..) => some "making the triangles for the printer and checking them…"
+  | some (.print _ job) =>
+    if job.format == .step then some "making the STEP files and checking them…"
+    else some "making the triangles for the printer and checking them…"
   | some (.printSave ..) => some "writing the files…"
   | some (.links ..) | some (.loft ..) | some (.drag ..) | some (.features _)
   | some (.state ..) | some (.picks ..) => none

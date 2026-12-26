@@ -318,9 +318,9 @@ so the stub tests drive the GUI one frame at a time. `stampClicks` counts double
 **The close button and the quit key.** The close button becomes `Event.closeRequest`, which the reducer
 treats like the quit key: with recovery copies kept the app quits at once, otherwise an unsaved buffer
 asks, and the loop ends only on `Cmd.quit` (`recovery-and-hot-exit.md`). The quit key with a dialog
-open (Cmd-Q, which the macOS menu bar hands on as Ctrl-Q with Cmd held) closes a dialog that has no
-answer for that key, unanswered, and runs the quit command (`State.closeRequestDialog`); the quit
-question keeps its own answer for the key (Discard). This follows what VS Code does with the native
+open (Cmd-Q, which the macOS menu bar hands on as Ctrl-Q with Cmd held) closes the dialog without an
+answer and runs the quit command (`State.dialogLeave`); a quit question ignores the key
+(`State.quitDialogOpen`). This follows what VS Code does with the native
 dialogs a macOS user meets by default. Keeping the dialog modal for the quit key, or quitting at once
 whatever the dialog, were rejected: the latter would skip the quit question where no copies can be
 written. The scripted harness (`IdeilGui.Script.wrap`) presses its quit confirmation again while the app

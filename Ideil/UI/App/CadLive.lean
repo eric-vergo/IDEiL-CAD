@@ -46,7 +46,7 @@ structure CadLive where
   updating : IO.Ref Bool
   /-- The number of requests sent so far (each request has the next number). -/
   asks : Nat := 0
-  /-- The number of the last request, when it was for files for a 3D printer (`Cad.Ask.print`). -/
+  /-- The number of the last request, when it was for the files of an export (`Cad.Ask.print`). -/
   printAsk : Option Nat := none
   /-- The keys of the pictures that this view put in the picture store, newest last, at most
   `keptKeys`: the picture store keeps them. -/
@@ -56,10 +56,10 @@ structure CadLive where
   /-- The last scene of a part of several bodies, whole, with its definition: the bodies that did
   not change are taken from it (`CadView.Scene.merge`). -/
   last : IO.Ref (Option (Lean.Name × CadView.Scene))
-  /-- The files for a 3D printer that wait for the user's word, with the number of the change of the
+  /-- The files of an export that wait for the user's word, with the number of the change of the
   view that asked for them (`Cad.Ask.printSave`). -/
   prints : IO.Ref (Option (Nat × Array (System.FilePath × ByteArray)))
-  /-- True when the user stopped the files for a 3D printer that are being made. -/
+  /-- True when the user stopped the files of an export that are being made. -/
   stopped : IO.Ref Bool
 
 /-- How many picture keys a view keeps in the picture store: the picture shown and the one

@@ -968,6 +968,11 @@ tag := "commands-cad"
   * —
   * app only
   * {ref "cad-view"}[The CAD View]
+* * {cmd}[CAD: Stop Drawing]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[The CAD View]
 * * {cmd}[CAD: Show the Part up to This Feature]
   * {menu}[Part ▸ Show the Part up to This Feature]
   * {kbd}[Cmd-Enter]
@@ -1114,6 +1119,11 @@ tag := "commands-cad"
   * app only
   * {ref "cad-sketch"}[Sketches]
 * * {cmd}[Sketch: Draw Rectangle]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Draw Centre Rectangle]
   * —
   * —
   * app only

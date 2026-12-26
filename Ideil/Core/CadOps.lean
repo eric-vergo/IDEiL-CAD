@@ -404,12 +404,16 @@ def inBrackets? (t : String) : Option String := Id.run do
       return if left == 0 then some ((t.drop 1).dropEnd 1).trimAscii.toString else none
   return none
 
+/-- `t` as one line: a line break and the blanks round it become one blank. -/
+def oneLine (t : String) : String :=
+  " ".intercalate (((t.splitOn "\n").map (·.trimAscii.toString)).filter (!·.isEmpty))
+
 /-- `t` as an argument of a call: with brackets unless it is one numeral, one name or one list, or
 has them. -/
 def asArgument (t : String) : String :=
   let t := t.trimAscii.toString
   if (inBrackets? t).isSome then t else
-  let plain := t.all fun c => c.isAlphanum || c == '.' || c == '_' || c == '\''
+  let plain := t.all fun (c : Char) => c.isAlphanum || "._'".contains c || c.val > 127
   let dot := t.startsWith "." && !((t.toList[1]?).any Char.isAlpha)
   let list := t.startsWith "[" && (firstPiece t.toList).2.isEmpty
   if list || (plain && !dot && !t.endsWith ".") then t else s!"({t})"
@@ -1365,6 +1369,15 @@ def find? (id : String) : Option Op := table.find? (·.id == id)
 def ofDecl? (decl : String) : Option Op :=
   if decl.isEmpty then none else table.find? fun o =>
     o.decl == decl || o.several == decl || o.others.any fun w => w.decl == decl || w.several == decl
+
+/-- The functions that apply an operation on one solid to bodies. -/
+def onBodies : List String := ["LeanKernel.Bodies.on", "LeanKernel.Bodies.onEach"]
+
+/-- The functions that put a new part into a part, with the results that stand for them. -/
+def intoBodies : List (String × String) :=
+  [("LeanKernel.Bodies.cutBy", "cut"), ("LeanKernel.Bodies.keptIn", "common"),
+    ("LeanKernel.Bodies.joinTo", "join"), ("LeanKernel.Bodies.withBody", "body"),
+    ("LeanKernel.Solid.withBody", "body")]
 
 end Ops
 

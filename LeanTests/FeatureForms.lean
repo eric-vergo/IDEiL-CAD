@@ -155,11 +155,20 @@ def optionals (env : Environment) (c : Name) : Array (String × Array String) :=
     | _ => break
   return out
 
+/-- What tells the calls of an operation apart here: the function, the features, whether one or
+several bodies are named, and which arguments are written. The numbers do not matter. -/
+def shape (m : Make) : String :=
+  let args := m.args.map fun a => (a.param, a.dflt, a.text.isEmpty)
+  s!"{m.decl} {m.sign} {m.method} {m.input} {m.other} {min m.bodies.size 2} {m.on.isEmpty} {args}"
+
 /-- The definitions of the feature `t` by the operation `o` with its choices, each with its call at
-the end of the text. -/
+the end of the text. The writer has Lean check each one, which takes nearly all of the time here, so
+there is one of each `shape`, and the file is taken apart once. -/
 def bodies (known : Command.State) (o : Ideil.Core.Cad.Op) : IO (Array String) := do
+  let .ok f ← Write.fileOf known.env {} known.infoState.trees.toArray
+    | throw (IO.userError "the features above are not read")
   let mut out := #[]
-  let mut made : Array Make := #[]
+  let mut made : Array String := #[]
   for vs in variants o do
     for input in ["base", "top"] do
       let named := set vs "input" (.names #[input])
@@ -167,10 +176,11 @@ def bodies (known : Command.State) (o : Ideil.Core.Cad.Op) : IO (Array String) :
       for vs in [named, set named "bodies" (.names #["top.inside"]),
           set named "only" (.names #[])] do
         let .ok (m : Make) := o.make vs | continue
-        -- (forms that differ only in a field that the call has no use for)
-        if made.contains m then continue
-        made := made.push m
-        let .ok text ← written known before (.insert m "t" "" .none) | continue
+        if made.contains (shape m) then continue
+        made := made.push (shape m)
+        let .ok (m : Write.Make) := fromJson? (toJson m) | continue
+        let .ok a ← ((Write.insert m "t" "" .none).run f).run | continue
+        let text := Write.applied before a.edits 0 before.utf8ByteSize
         -- (a new part is shown at once; the call has to be the last of the text)
         let text := (text.splitOn "\n#cad").headD text
         if !out.contains text then out := out.push text
@@ -194,9 +204,9 @@ def added (known : Command.State) : IO (Array String × Array (String × String)
         for (p, values) in optionals known.env c do
           for v in values do
             for piece in [s!" ({p} := {v})", s!" {v}"] do
-              -- (each argument once for each function of an operation)
+              -- (each argument once for each function of an operation, and none twice in a call)
               let key := s!"{c} {piece} {has text "top)"}"
-              if seen.contains key then continue
+              if seen.contains key || has text s!"({p} := " then continue
               let text := text.trimAsciiEnd.toString ++ piece ++ "\n"
               let st ← process known text
               if !accepted st then continue

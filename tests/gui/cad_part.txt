@@ -1,6 +1,6 @@
 # A new part (tests/gui/app-flows.sh flow cad-layout): an empty trusted folder. New Part makes the file in the CAD
 # layout with an empty picture that says how to begin; two lines later the picture shows the solid; Export STEP writes
-# it and says what leancad's check gave; again onto the same file it asks first.
+# it after a window that says what leancad's check gave; again onto the same file it asks first.
 # (wide enough for the entry of the STEP file in the ribbon)
 resize 1680 900 pt
 wait 800
@@ -26,20 +26,20 @@ key C-s
 expect dirty = false
 mouse press @ribbon.cadExportStep
 mouse release @ribbon.cadExportStep
-expect overlay ~ Export STEP
+expect targets ~ form.ok
 wait 400
 shot cad_part_export_ask.png
-key Enter
-expect 120000 message ~ Part1.step:
+mouse click @form.ok
+expect 120000 message ~ nothing is written yet
 wait 500
 shot cad_part_export_done.png
-expect message ~ Part1.step: written
-key Esc
+key Enter
+expect 60000 message ~ Part1.step: written
 mouse press @ribbon.cadExportStep
 mouse release @ribbon.cadExportStep
-expect overlay ~ Export STEP
-key Enter
-expect 60000 message ~ already exists
+expect targets ~ form.ok
+mouse click @form.ok
+expect 60000 message ~ nothing is written yet
 wait 500
 shot cad_part_export_replace.png
 key Esc

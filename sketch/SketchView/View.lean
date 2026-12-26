@@ -158,6 +158,38 @@ def frameOf (s : Sketch) : Except String (Array UInt64) := do
     #[p.x, p.y, p.z].mapM Numeric.scalar
   return xs.map Float.toBits
 
+/-- What `across` says of the lines `ls` about the point `c`, from the distance `d` of each. -/
+def acrossText (s : Sketch) (c : Nat) (ls : Array Nat) (d : LeanKernel.Surd) : String :=
+  s!"{d + d} across {", ".intercalate (ls.map s.nameOf).toList} about {s.nameOf c}"
+
+/-- The constraints `cs` of `s` as a user has them: those that one statement adds with one number
+are one. `at_` gives the statement of each. -/
+def together (s : Sketch) (at_ : Nat → Option Statement) (cs : Array ConstraintData) :
+    Array ConstraintData := Id.run do
+  let mut out : Array ConstraintData := #[]
+  let mut last : Option (Span × Nat × LeanKernel.Surd × Array Nat) := none
+  for (c, k) in cs.zipIdx do
+    let shared? : Option (Span × Nat × Nat × LeanKernel.Surd) := do
+      let st ← (at_ k).filter (·.shares)
+      let .distance p l d ← s.constraints[k]? | none
+      return (st.range, p, l, d)
+    match shared? with
+    | none =>
+      out := out.push c
+      last := none
+    | some (r, p, l, d) =>
+      let before? := last.filter (·.1 == r)
+      let ls := ((before?.map (·.2.2.2)).getD #[]).push l
+      let one := { c with text := acrossText s p ls d, entities := #[p] ++ ls }
+      match before?, out.back? with
+      | some _, some b =>
+        let state := if b.state == "conflict" || c.state == "conflict" then "conflict"
+          else if b.state == "free" || c.state == "free" then "free" else "fixed"
+        out := out.pop.push { one with state, repeats := b.repeats || c.repeats }
+      | _, _ => out := out.push one
+      last := some (r, p, d, ls)
+  return out
+
 /-- The data of the sketch `s` written by the block `block?`. -/
 def dataOf (s : Sketch) (block? : Option Block) : Except String Data := do
   let st := s.sided.status
@@ -184,6 +216,7 @@ def dataOf (s : Sketch) (block? : Option Block) : Except String Data := do
       state := stateWord (if broken.contains k then .conflict else st.constraints.getD k .free)
       repeats := st.repeats.getD k false,
       range? := at?.map (span ·.range), dimension? := (at?.bind (·.numbers[0]?)).map span }
+  let constraints := together s (statement (·.constraints)) constraints
   let places := s.places.toArray.mapIdx fun k (p, _) =>
     let at? := statement (·.places) k
     { point := p, range? := at?.map (span ·.range),

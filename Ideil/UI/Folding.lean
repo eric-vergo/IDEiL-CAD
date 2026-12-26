@@ -56,6 +56,9 @@ structure RowHeader where
   name : String := ""
   /-- The words after the name, dim (`radius 1/4`). -/
   detail : String := ""
+  /-- Shorter words in the place of `detail`, for a header without room for it: `volume about 7.8`
+  for a closed form. It is empty when there are none; then `detail` is cut. -/
+  short : String := ""
   /-- The state word at the right end (`built`, `refused`). -/
   state : String := ""
   /-- The color of the state word. -/
@@ -69,6 +72,8 @@ structure RowHeader where
   /-- Lines shown under the header also while the row is closed: why a command on the row was
   refused, or that the picture ends here. -/
   said : Array String := #[]
+  /-- Lines for the pointer alone: why the state word is what it is. -/
+  why : Array String := #[]
 deriving Repr, BEq, Inhabited
 
 /-- What the engine or another part of the app says of the row named `key`. -/
@@ -159,6 +164,13 @@ structure Folding where
   tails : Array (Nat × String) := #[]
   /-- The last press on a header, until the text changes. -/
   pressed? : Option RowPress := none
+  /-- The row that an undo or a redo opened, by its index. It closes again with the next change of
+  the text, unless the person opened or closed it or went into its code (`Folding.modifyRow`,
+  `State.settleRestored`). -/
+  undoOpened? : Option Nat := none
+  /-- The first and the last row that the last undo or redo changed, by their indices: the painters
+  light them up until the next key, press or command (`State.settleRestored`). -/
+  lit? : Option (Nat × Nat) := none
   /-- The display map of the hidden lines (`Folding.remap`). -/
   map : FoldMap := {}
 deriving Inhabited
@@ -354,7 +366,10 @@ def dropUndated (f : Folding) : Folding :=
 nothing. -/
 def afterText (f : Folding) (old new : Array String) : Folding :=
   if f.isPlain && f.facts.isEmpty || sameLines old new then f else
-  let f := { f.dropUndated with pressed? := none }
+  let rows := match f.undoOpened? with
+    | some i => f.rows.modify i ({ · with isOpen := false })
+    | none => f.rows
+  let f := { f.dropUndated with rows, pressed? := none, undoOpened? := none, lit? := none }
   if f.isPlain then f else
   let d := LineDiff.of old new
   let (rows, shut) := if f.rows.isEmpty then (#[], #[]) else
@@ -368,7 +383,8 @@ def withRows (f : Folding) (lines : Array String) : Folding :=
 /-- `f` with row `i` changed by `g`, as the user asked for it. -/
 def modifyRow (f : Folding) (i : Nat) (g : FoldRow → FoldRow) : Folding :=
   let key := (f.rows[i]?.map (·.key)).getD ""
-  remap { f with rows := f.rows.modify i g, shut := f.shut.erase key }
+  remap { f with rows := f.rows.modify i g, shut := f.shut.erase key,
+                 undoOpened? := f.undoOpened?.filter (· != i) }
 
 /-- `f` with line `l` on screen: the row or the folds that hide it are open. -/
 def reveal (f : Folding) (l : Nat) : Folding :=

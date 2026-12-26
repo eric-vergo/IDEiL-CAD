@@ -357,9 +357,7 @@ inductive AppMsg where
       (values : Array UInt64) (note : String)
   /-- The edits of the document that do the change number `serial` of its features. -/
   | cadEdits (src : System.FilePath) (sid n serial : Nat) (edits : Ideil.Core.Cad.FeatureEdits)
-  /-- What became of the STEP file for `path` that the view asked for. -/
-  | cadStepped (src : System.FilePath) (sid n : Nat) (path : System.FilePath) (r : Cad.StepEnd)
-  /-- What became of the files for a 3D printer that the change `serial` of the view asked for. -/
+  /-- What became of the files of the export that the change `serial` of the view asked for. -/
   | cadPrinted (src : System.FilePath) (sid n serial : Nat) (r : Cad.PrintEnd)
   /-- The request `ask` failed with `why`; `restricted`: workspace trust refuses the folder. -/
   | cadFailed (src : System.FilePath) (sid n : Nat) (ask : Cad.Ask) (why : String)
