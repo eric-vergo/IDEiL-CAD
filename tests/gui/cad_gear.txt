@@ -21,7 +21,7 @@ expect 60000 targets ~ form.ok
 mouse click @form.field:teeth
 key C-a
 type 8
-expect 400000 cadtrial ~ 12
+expect 400000 cadtrial ~ 12 fits
 wait 500
 shot cad_gear_refused.png
 key C-a
