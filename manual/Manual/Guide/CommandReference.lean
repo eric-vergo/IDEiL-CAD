@@ -1118,6 +1118,11 @@ tag := "commands-cad"
   * —
   * app only
   * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Draw Centre Rectangle]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
 * * {cmd}[Sketch: Take Edge of the Part]
   * —
   * —

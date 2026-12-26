@@ -182,6 +182,10 @@ def ops (s : State) (l : Layout) : Array ChromeOp := Id.run do
     else if p.sketch.tool == .rectangle then
       if let (some a, some b) := (placed[0]?, placed[1]?) then
         draft := draft ++ lines g (#[a, (b.1, a.2), b, (a.1, b.2), a].map screenOf) fg 1 200
+    else if p.sketch.tool == .centreRectangle then
+      if let (some o, some b) := (placed[0]?, placed[1]?) then
+        let a := (2 * o.1 - b.1, 2 * o.2 - b.2)
+        draft := draft ++ lines g (#[a, (b.1, a.2), b, (a.1, b.2), a].map screenOf) fg 1 200
     else if p.sketch.tool == .arc3 then
       let arc? := do Cad.arcCurve (← placed[0]?) (← placed[1]?) (← placed[2]?) unit
       draft := draft ++ lines g ((arc?.getD placed).map screenOf) fg 1 200

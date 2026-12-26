@@ -107,6 +107,7 @@ def face (c : Command) : String × String :=
   | .cadSketchTool (.draw .arc) => ("sketch-arc", "Arc")
   | .cadSketchTool .arc3 => ("sketch-arc-points", "Arc through 3 Points")
   | .cadSketchTool .rectangle => ("sketch-rectangle", "Rectangle")
+  | .cadSketchTool .centreRectangle => ("sketch-rectangle-centre", "Centre Rectangle")
   | .cadSketchTool .take => ("sketch-take", "Take Edge")
   | .cadSketchDimension => ("sketch-dimension", "Dimension")
   | .cadSketchMark => ("sketch-construction", "Construction")

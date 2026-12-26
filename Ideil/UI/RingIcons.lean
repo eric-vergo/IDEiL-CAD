@@ -87,6 +87,8 @@ def table : Array (String × Icon) := #[
   ("sketch-circle", { fills := #[("M7 8a1 1 0 1 0 2 0a1 1 0 1 0 -2 0Z", 100)],
                       lines := "M2.5 8a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0 -11 0Z" }),
   ("sketch-rectangle", { lines := "M2.5 4.5H13.5V11.5H2.5Z" }),
+  ("sketch-rectangle-centre", {
+    fills := #[(dot "8" "8", 100)], lines := "M2.5 3.5H13.5V12.5H2.5Z" }),
   ("sketch-dimension", { lines :=
     "M2 3.5V12.5M14 3.5V12.5M2.5 8H13.5M2.5 8L5 6.5M2.5 8L5 9.5M13.5 8L11 6.5M13.5 8L11 9.5" }),
   ("sketch-point", {

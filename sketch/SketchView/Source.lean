@@ -43,6 +43,9 @@ inductive Adds where
   | entity (head : String)
   /-- A constraint, by the function of `Sketch.Build` that adds it. -/
   | constraint (head : String)
+  /-- `count` constraints of one kind about one number (`Statement.parts`), each as the function
+  `head` of `Sketch.Build` adds it. -/
+  | constraints (head : String) (count : Nat)
   /-- A place. -/
   | place
   /-- That an entity is construction. -/
@@ -70,6 +73,8 @@ structure Statement where
   numbers : Array Span := #[]
   /-- True for a part of what a statement takes from the solid that the sketch lies on. -/
   taken : Bool := false
+  /-- True for one of several constraints that a statement adds with one number. -/
+  shares : Bool := false
 deriving Inhabited, Repr, BEq
 
 /-- The `sketch do` block of a sketch. -/
@@ -106,10 +111,12 @@ def references : List (String × List (String × String) × List String) :=
   [("edgeOf", [("point", "start"), ("point", "stop"), ("segment", "line")], ["fix", "fix"]),
    ("circleOf", [("point", "centre"), ("circle", "round")], ["fix", "radius"])]
 
-/-- `s` itself, or for an edge of a part the statements that would add the same: each has the range
-of `s`, and a variable of `s` becomes the field of it that the entity is. -/
+/-- `s` itself, or for a statement that adds several parts the statements that would add the same,
+each with the range of `s`. For an edge of a part, a variable of `s` becomes the field of it that the
+entity is. -/
 def Statement.parts (s : Statement) : Array Statement :=
   match s.adds with
+  | .constraints head n => .replicate n { s with adds := .constraint head, shares := true }
   | .reference head =>
     let (_, entities, constraints) := (references.find? (·.1 == head)).getD ("", [], [])
     let part : Statement := { adds := .construction, range := s.range, taken := true }
@@ -152,6 +159,14 @@ def readTerm (stx : Syntax) : Adds × Option String × Array Span :=
   if entityHeads.contains head then (.entity head, args[0]?.bind (·.isStrLit?), #[])
   else if let some (_, at?) := constraintHeads.find? (·.1 == head) then
     (.constraint head, none, ((at?.bind (args[·]?)).map written).getD #[])
+  else if head == "across" then
+    -- one constraint for each line of a list that is written out
+    match args[1]? with
+    | some l =>
+      if l.isOfKind `«term[_]» then
+        (.constraints "distanceTo" l[1].getSepArgs.size, none, ((args[2]?).map written).getD #[])
+      else (.unknown, none, #[])
+    | none => (.unknown, none, #[])
   else if head == "place" then
     let xs := (args.extract 1 3).map written
     (.place, none, if args.size == 3 && xs.all (·.size == 1) then xs.flatten else #[])

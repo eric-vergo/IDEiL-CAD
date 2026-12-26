@@ -211,6 +211,7 @@ command	cadDrawCircle	cad-sketch
 command	cadDrawArc	cad-sketch
 command	cadDrawArc3	cad-sketch
 command	cadDrawRectangle	cad-sketch
+command	cadDrawCentreRectangle	cad-sketch
 command	cadSketchTake	cad-sketch
 command	cadSketchMark	cad-sketch
 command	cadSketchPlane	cad-sketch
