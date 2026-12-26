@@ -194,7 +194,8 @@ private def wrong (check : Check) (s0 : State) : IO Unit := do
   let named (t : String) : State := typed (on s "form.field:name" |> (key · [.ctrl 'a'])) t
   check "cad form: a name that is taken, a word of Lean and a name with a space are refused"
     (says (named "plate") "is taken" && says (named "theorem") "word of Lean" &&
-      says (named "a b") "A name starts") ""
+      says (named "a b") "A name has no blanks: a_b" &&
+      says (named "1a") "A name starts") ""
 
 private def picks (check : Check) (s0 : State) : IO Unit := do
   let s := typed (opened s0 round) "1/8"
