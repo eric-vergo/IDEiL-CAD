@@ -100,7 +100,7 @@ scrolls with pixel chrome. This follows `ScrollbarState` of VS Code: the place o
 share of the position in the deepest position.
 
 * The editor groups scroll by rows of the cell height and the part of a row, until the last line is
-  at the top (`editor.scrollBeyondLastLine`).
+  at the top (`editor.scrollBeyondLastLine`; `EditorDoc.lastTopRow`).
 * The tree scrolls by the heights of its rows.
 * The infoview and the build output scroll by rows and the part of a row, until their last row is at
   the bottom.
@@ -115,11 +115,13 @@ def position? (s : State) (l : Layout) (pane : Layout.ScrollPane) : Option (Nat 
     | .editor =>
       let i ← s.scrollInfo .editor
       let sub := if s.pixelScroll then s.cur.subShown else 0
-      pure (i.top * u + sub, (i.total - min i.total 1) * u)
+      -- (a tab with closed rows ends at the header of the last one)
+      let last := if s.folded then s.cur.lastTopRow else i.total - min i.total 1
+      pure (i.top * u + sub, last * u)
     | .editor2 =>
       let d ← s.otherCur?
       let i ← s.scrollInfo .editor2
-      pure (i.top * u + d.subShown, (i.total - min i.total 1) * u)
+      pure (i.top * u + d.subShown, d.lastTopRow * u)
     | .tree =>
       let rs := s.tree.rows
       let hs := FileTree.rowPt rs

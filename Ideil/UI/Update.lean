@@ -621,11 +621,15 @@ def updateCore (s : State) (e : Event) (fuel : Nat := 1) : State × Array Cmd :=
     let s := s.quickPickOutside restorePreview m
     -- a press closes the menu and ends a sash drag that missed its release
     let s := if m.kind == .press then { s.closeMenu with sash? := none, pressPt? := m.pt } else s
+    -- a left press also ends the drag of a row that missed its release
+    let s := if m.kind == .press && m.button == .left then { s with rowDrag? := none } else s
     -- a press closes the popups; Ctrl-click goes to the definition; motion (GUI) rests
     let s := { s.navMouseClose m with centerJump := false }
     -- scrollbars, the gutter's marks, the tab strip's wheel / middle press / ‹ ›, the
     -- breadcrumbs' file menu, the panel header's buttons and Build rows, the outline's wheel
-    match s.rowDragMouse m <|> s.featureRowMouse Command.run m <|> s.barsMouse Command.run m with
+    -- (a scroll bar lies over the rows of a CAD document: a press on it is for none of them)
+    match s.rowDragMouse m <|> s.scrollbarMouse m <|> s.featureRowMouse Command.run m <|>
+      s.barsMouse Command.run m with
     | some r => r
     | none =>
     -- the split editor (border, tab drag); a press in the other group focuses it and goes

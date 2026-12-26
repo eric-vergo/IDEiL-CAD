@@ -3,6 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import LeanTests.CodeFolding
+import LeanTests.ScrollbarPoints
 import LeanTests.ReplaceInFilesDialog
 import LeanTests.SharedSettingsFolder
 
@@ -18,7 +19,9 @@ what the user can see:
   a code action and a rename change the text while the caret stands for a closed row. When the text
   did not change, no message says that it did, and no recovery copy is removed;
 * **signs**: what the header of a closed row, and the head line of a closed fold, say of the code
-  that is hidden.
+  that is hidden;
+* **bar**: a press on the scroll bar beside the rows of a CAD document scrolls them, and opens,
+  moves and selects none.
 -/
 
 namespace LeanTests.ClosedRows
@@ -463,11 +466,103 @@ def signs (check : Check) (c : State) : IO Unit := do
       (s.gutterMarker? 9).isNone) s!"{repr (s.gutterMarker? 10)}"
   check "signs: an open one does not" (((s.setFolds #[]).gutterMarker? 10).isNone) ""
 
+/-- The document of `s` with a CAD view that knows each `def` of it as a feature: its rows can be
+taken by the header (`State.featureRowMouse`). -/
+def withFeatures (s : State) : State :=
+  let src := s.cur.doc.path
+  let features := s.cur.fold.rows.filterMap fun r =>
+    if r.key.startsWith "part" && !r.key.endsWith "_vol" then
+      some { decl := r.key.toName, name := r.key, span := ⟨⟨0, 0⟩, ⟨0, 0⟩⟩ : Cad.Feature }
+    else none
+  let view : EditorDoc :=
+    { kind := .cad src
+      cad := { version := 1, srcGen := some (s.cur.uid, s.cur.editGen)
+               parts := { list? := some { version := 1, features } } } }
+  PixelHitPath.settle { s with docs := s.docs.push view }
+
+/-- The scroll bar beside the rows: a press on it is for no row. -/
+def bar (check : Check) : IO Unit := do
+  let text := "\n".intercalate (modelFile 60).toList
+  let closed := withFeatures (PixelHitPath.run1
+    (PixelHitPath.scene 1200 900 #["/w/a.lean"] (text := text)) .toggleRows)
+  -- all that a press on a header changes; the scroll position is none of it
+  let same (s t : State) : Bool :=
+    let keys (s : State) := s.cur.fold.rows.map fun r => (r.key, r.isOpen)
+    t.buf.lines == s.buf.lines && keys t == keys s && t.selectedRow? == s.selectedRow? &&
+      t.buf.cur == s.buf.cur && t.rowDrag?.isNone && t.message == s.message &&
+      t.form?.map (·.values) == s.form?.map (·.values) &&
+      t.overlay.isNone && t.cur.editGen == s.cur.editGen
+  let ev := ScrollbarPoints.ev
+  let form := match Cad.Ops.table[0]? with
+    | some o => PixelHitPath.settle
+      (closed.openForm (Form.ofOp o) closed.cur.doc.path (target? := some "part1")).1
+    | none => closed
+  check "bar: a form in a row" (form.formHost? == some (.row false)) ""
+  for (name, s) in [("closed rows", closed), ("one row open", PixelHitPath.settle
+      (closed.openRow 2)), ("a form in a row", form)] do
+    let some sl := ScrollbarPoints.slider? s .editor | check s!"bar: {name}: a bar" false ""
+    let x := sl.thumb.x + sl.thumb.w / 2
+    let y := sl.thumb.y + sl.thumb.h / 2
+    let far := y + sl.band.h / 3
+    let header (y : Nat) : Bool := (s.rowPartAt? ((ScrollbarPoints.at_ s .press x y).row -
+      (layout s).text.y)).any (·.2 matches .header _)
+    -- a height of the thumb and one of the track at which a header stands beside the bar
+    let find (a b : Nat) : Nat := ((List.range (b - a)).find? (header <| a + ·)).getD 0 + a
+    let onThumb := find (y - 20) (sl.thumb.y + sl.thumb.h)
+    let inTrack := find far (sl.band.y + sl.band.h)
+    check s!"bar: {name}: a header stands beside the thumb and beside the track"
+      (header onThumb && header inTrack) s!"{onThumb} {inTrack}"
+    let a := ev s .press x onThumb
+    let b := ev a .drag x (onThumb + 40)
+    let c := ev b .drag x (onThumb + 120)
+    let d := ev c .release x (onThumb + 120)
+    check s!"bar: {name}: the thumb pulled scrolls the list, and changes no row"
+      (a.cur.topRow == s.cur.topRow && b.cur.topRow > s.cur.topRow && c.cur.topRow > b.cur.topRow &&
+        d.cur.topRow == c.cur.topRow && [a, b, c, d].all (same s) && d.drag.isNone)
+      s!"{[a, b, c, d].map (·.cur.topRow)} {[a, b, c, d].map (same s)} {d.message}"
+    let t := ev s .press x inTrack
+    let u := ev t .release x inTrack
+    check s!"bar: {name}: a press in the track goes there, and changes no row"
+      (t.cur.topRow > s.cur.topRow && u.cur.topRow == t.cur.topRow && [t, u].all (same s))
+      s!"{t.cur.topRow} {u.cur.topRow} {same s t} {same s u}"
+    let twice := (evs u [.mouse { ScrollbarPoints.at_ u .press x inTrack with clicks := 2 }]).1
+    check s!"bar: {name}: nor by a second press there" (same s twice && twice.sbDrag?.isSome) ""
+    let right := (evs s [.mouse { ScrollbarPoints.at_ s .press x onThumb with
+      button := .right }]).1
+    check s!"bar: {name}: a right press on it opens the menu of no row" (same s right) ""
+    -- the end of the bar is the last row, and the thumb stays under the pointer on the way
+    let e := ev (ev s .press x onThumb) .drag x (sl.band.y + sl.band.h + 40)
+    check s!"bar: {name}: its end is the last row" (e.cur.topRow == e.cur.lastTopRow)
+      s!"{e.cur.topRow} of {e.cur.lastTopRow}"
+    let bad := ScrollbarPoints.dragSweep s .editor
+    check s!"bar: {name}: the thumb stays under the pointer" (bad == some #[])
+      s!"{bad.map (·.extract 0 3)}"
+    let bad := ScrollbarPoints.trackPresses s .editor
+    check s!"bar: {name}: a press in the track centres the thumb" (bad == some #[])
+      s!"{bad.map (·.extract 0 3)}"
+  -- a row that is dragged can be let go over the bar, and a drag whose end was missed is over
+  let some v := (closed.rowsShown closed.editorRows).find? (·.row.key == "part2")
+    | check "bar: a row to drag" false ""
+  let some (_, r) := (PxTargets.targets closed).find? (·.1 == s!"row:{v.row.key}")
+    | check "bar: its header" false ""
+  let some sl := ScrollbarPoints.slider? closed .editor | check "bar: a bar" false ""
+  let (x, y) := (r.x + r.w / 2, r.y + r.h / 2)
+  let held := ev (ev closed .press x y) .drag x (y - 72)
+  check "bar: a row is taken by its header" (held.rowDrag?.any (·.over?.isSome)) held.message
+  let over := ev held .drag (sl.band.x + sl.band.w / 2) (y - 72)
+  check "bar: over the bar the drag of a row goes on"
+    (over.rowDrag?.any (·.over?.isSome) && over.cur.topRow == held.cur.topRow) over.message
+  let pressed := ev held .press (sl.thumb.x + sl.thumb.w / 2) (sl.thumb.y + 5)
+  let pulled := ev pressed .drag (sl.thumb.x + sl.thumb.w / 2) (sl.thumb.y + 65)
+  check "bar: after a missed release the thumb is pulled, and not the row"
+    (pulled.rowDrag?.isNone && pulled.cur.topRow > held.cur.topRow) pulled.message
+
 /-- The checks of this module. -/
 def run (check : Check) : IO Unit := do
   let c ← scene check
   selections check c
   placedEdits check c
+  bar check
   recoveryCopies check
   signs check c
 
