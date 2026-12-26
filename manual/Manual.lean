@@ -44,8 +44,10 @@ asks for its values and writes the operation into the file as Lean text. The app
 
 A solid and its numbers are the results of a calculation by the kernel *leancad*, and the picture is
 an approximation. A word beside each number tells you how far you can rely on it. With the word
-*guaranteed* beside a volume, Lean checked a proof of the interval that you see. The word
-*exact, not proved* tells you that the number is computed and has no proof. You can also write
+*guaranteed* beside a volume, Lean checked a proof about the calculation: the volume of the recipe
+lies in each interval that the calculation gives. You still trust Lean, its compiler and the
+computer. The word *exact, not proved* tells you that the number is computed and has no proof.
+{ref "cad-numbers"}[The Words Beside a Number] tells you what each word means. You can also write
 theorems about a part. {ref "cad"}[Computer-Aided Design] starts with a first part, and
 {ref "cad-limits"}[Known Limits of the CAD Workspace] tells you what does not work yet.
 
