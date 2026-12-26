@@ -1066,7 +1066,8 @@ private def gear : Op :=
         check := .positive
         note := "The pitch diameter divided by the number of teeth. Two gears that mesh have the \
           same module" },
-      { id := "teeth", label := "Teeth", kind := .number, default? := num "20", check := .whole },
+      { id := "teeth", label := "Teeth", kind := .number, default? := num "20", check := .whole
+        note := "12 or more at a pressure angle of 20 degrees" },
       { id := "width", label := "Width", kind := .number, default? := num "10"
         check := .positive },
       { id := "bore", label := "Bore", kind := .number, default? := num "0"
