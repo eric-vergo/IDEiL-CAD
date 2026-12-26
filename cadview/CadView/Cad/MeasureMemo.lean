@@ -248,8 +248,9 @@ structure PartBodies where
   that is too large and for a body in floating point, which has its line of the message instead
   (`approximateLine`), computed in a task. -/
   bodies : Array (String × Option ByteArray × Option (Task String))
-  /-- The pairs of bodies that are not shown to be apart (`LeanKernel.Bodies.overlaps`). -/
-  overlaps : Task (List Overlap)
+  /-- The pairs of bodies that are not shown to be apart, and how exact it is that the others are
+  (`LeanKernel.Bodies.meetings`). -/
+  overlaps : Task (List Overlap × Exactness)
   deriving Inhabited
 
 /-- The bodies of a part, or why leancad refuses the part. -/
@@ -610,7 +611,7 @@ def partsTask (s : Session) (key : MemoKey) (boxed : Bool)
       | .ok b => .ok {
           bodies := b.list.toArray.map fun x => (x.name, bodyRecipe? x, x.shown.map fun v =>
             Task.spawn (prio := .dedicated) fun _ => approximateLine v)
-          overlaps := Task.spawn (prio := .dedicated) fun _ => b.overlaps (boxed := boxed) }
+          overlaps := Task.spawn (prio := .dedicated) fun _ => b.meetings (boxed := boxed) }
     if let .ok (.ok b) := value then
       let now := (← owner.get).getD s
       for x in b.list do

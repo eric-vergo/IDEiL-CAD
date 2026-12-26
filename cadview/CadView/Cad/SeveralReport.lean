@@ -73,8 +73,9 @@ def nameText (name : String) : String :=
 
 /-- What is known of whether bodies of a part overlap. -/
 inductive Meets where
-  /-- All of them are shown to be apart. -/
-  | apart
+  /-- All of them are shown to be apart. The bodies whose distance tells it are marked so, `exact`
+  where it is told by the recipes alone. -/
+  | apart (mark : Exactness := .exact)
   /-- These pairs are not shown to be apart. -/
   | told (pairs : Array Overlap)
   /-- It is being looked at. -/
@@ -84,7 +85,8 @@ inductive Meets where
   deriving BEq, Repr, Inhabited
 
 /-- What the pairs `l` of a part say. -/
-def Meets.of (l : List Overlap) : Meets := if l.isEmpty then .apart else .told l.toArray
+def Meets.of (l : List Overlap) (mark : Exactness) : Meets :=
+  if l.isEmpty then .apart mark else .told l.toArray
 
 /-- True if the body has a number to show. -/
 def BodyRow.hasNumber (r : BodyRow) : Bool := r.value?.isSome || r.bounds matches .found ..
@@ -148,17 +150,19 @@ def totalValue (rows : Array BodyRow) : Option (Scene.Label × Enclosed) := do
   return (.approximate, { val := 0, iv, decimal := iv.decimal? places, form := "" })
 
 /-- The bodies added up, as a row without a name. It has a number only when every body has, and all
-of them are shown to be apart. -/
+of them are shown to be apart. It is no more exact than what shows that. -/
 def total (rows : Array BodyRow) (meets : Meets) : BodyRow :=
   let waiting := rows.any (·.waiting)
-  if meets != .apart then { name := "", waiting } else
-  let running := rows.any (·.bounds matches .running)
-  { name := ""
-    value? := totalValue rows
-    bounds := match totalBounds rows with
-      | some (a, c) => .found a c
-      | none => if running then .running else .off
-    waiting }
+  match meets with
+  | .apart mark =>
+    let running := rows.any (·.bounds matches .running)
+    { name := ""
+      value? := (totalValue rows).map fun (l, v) => (if mark == .exact then l else .approximate, v)
+      bounds := match totalBounds rows with
+        | some (a, c) => .found { a with mark := a.mark.min mark } c
+        | none => if running then .running else .off
+      waiting }
+  | _ => { name := "", waiting }
 
 /-- The pairs `l` of bodies as they stand in a sentence: `a and b`, or how many they are. -/
 private def pairsText (l : Array Overlap) : String :=
@@ -166,12 +170,17 @@ private def pairsText (l : Array Overlap) : String :=
   | #[o] => s!"{nameText o.one} and {nameText o.other}"
   | _ => s!"{l.size} pairs of them"
 
+/-- What is said of the pairs `l` that overlap: no more than that it seems so where the recipes of
+one are not exact. -/
+private def overlapWord (l : Array Overlap) : String :=
+  if l.all (·.mark == .exact) then "overlap" else "seem to overlap"
+
 /-- Why the volumes of the bodies are not added up, after the first words of the message. -/
 def Meets.why : Meets → String
-  | .apart => ""
+  | .apart _ => ""
   | .told l =>
     let sure := l.filter (·.sure)
-    if sure.isEmpty then s!": {pairsText l} may overlap" else s!": {pairsText sure} overlap"
+    if sure.isEmpty then s!": {pairsText l} may overlap" else s!": {pairsText sure} {overlapWord sure}"
   | .running => ": whether bodies overlap is being looked at"
   | .late => ": whether bodies overlap was not told in time"
 
@@ -205,6 +214,10 @@ def bodiesMeaning (rows : Array BodyRow) (meets : Meets) : String := Id.run do
       body, as it is written down, lies in the printed interval."
     if sum.bounds matches .found .. then
       out := out ++ " The first line adds up the intervals of the bodies."
+  if let .apart mark := meets then
+    if mark != .exact && (total rows meets).hasNumber then
+      out := out ++ s!"\nNo overlap of the bodies was found, with numbers marked {mark}. That is no \
+        proof that there is none."
   let mut marks : Array String := #[]
   for r in rows do
     if let .found a _ := r.bounds then
@@ -244,8 +257,8 @@ def Meets.warning? : Meets → Option String
   | .told l =>
     let sure := l.filter (·.sure)
     if sure.isEmpty then none
-    else some s!"{pairsWords sure} overlap, so the volumes of the bodies are not added up. Each \
-      body has its own volume, and stands whole in a file of the part."
+    else some s!"{pairsWords sure} {overlapWord sure}, so the volumes of the bodies are not added \
+      up. Each body has its own volume, and stands whole in a file of the part."
   | _ => none
 
 /-- The words about bodies of which it is not known whether they overlap, when there are any. -/

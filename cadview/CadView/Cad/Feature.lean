@@ -243,8 +243,8 @@ inductive Effect where
   /-- Its boundary is empty: nothing is left. -/
   | nothing
   /-- It has several bodies, and in each of these pairs the two are shown to have some volume in
-  common. -/
-  | overlap (pairs : Array (String × String))
+  common. With `seems` that rests on recipes that are not exact. -/
+  | overlap (pairs : Array (String × String)) (seems : Bool := false)
   deriving ToJson, Inhabited
 
 /-- The answer of `state`. -/
@@ -1046,12 +1046,17 @@ def bodiesMarkOf (clear : Bool) (r : Res Bodies) :
 /-- The most pairs of bodies that overlap that a state has. -/
 def maxOverlaps : Nat := 6
 
-/-- The first pairs of the bodies of `r` that are shown to overlap, by their recipes and boxes: no
-boundary is built for it. -/
-def overlapping (r : Res Bodies) : Array (String × String) :=
+/-- The most pairs of bodies whose boxes a state looks at. -/
+def maxPairs : Nat := 40
+
+/-- The first pairs of the bodies of `r` that are shown to overlap by some cells of their boxes. It
+is to be quick, since each feature asks it: no boundary is built, and a part with more than
+`maxPairs` pairs that the recipes alone do not tell apart is not looked at. `#cad` tells the rest. -/
+def overlapping (r : Res Bodies) : Array Overlap :=
   match r with
-  | .ok b => (((b.overlaps (boundaries := 0)).filter (·.sure)).take maxOverlaps).toArray.map
-      fun o => (o.one, o.other)
+  | .ok b =>
+    if (b.overlaps (boxed := false)).length > maxPairs then #[] else
+    (((b.overlaps (boundaries := 0) (cells := 2048)).filter (·.sure)).take maxOverlaps).toArray
   | .error _ => #[]
 
 /-- The states found so far. An entry belongs to the environment in which it was found, so it stays
@@ -1124,7 +1129,7 @@ where
       let part := kept?.getD (evalBodies o.env opts r.decl r.result id)
       let found : Except String
           (Except (String × String)
-            (ShapeMark × Array String × Option Brep × Array (String × String))) :=
+            (ShapeMark × Array String × Option Brep × Array Overlap)) :=
         if r.bodies then part.map fun b =>
           (bodiesMarkOf o.clear b).map fun (m, names) => (m, names, none, overlapping b)
         else if r.built then
@@ -1141,7 +1146,9 @@ where
       match found with
       | .error why => return .notEvaluated why
       | .ok (.ok (mark, bodies, boundary?, overlaps)) =>
-        unless overlaps.isEmpty do return .built mark bodies (.overlap overlaps)
+        unless overlaps.isEmpty do
+          let pairs := overlaps.map fun o => (o.one, o.other)
+          return .built mark bodies (.overlap pairs (seems := overlaps.any (·.mark != .exact)))
         let (some b, some value) := (boundary?, info.value? (allowOpaque := true))
           | return .built mark bodies .untold
         keep decl value b
