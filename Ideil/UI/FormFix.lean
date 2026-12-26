@@ -187,7 +187,8 @@ private def alongCone? (f : Form) (why : String) : Option (String × Option Fix)
     some (s!"{lead}. Make a round of its own for the edges from one tip: with them alone, the form \
       has the choice {grows}", none)
   | "round", none => some (lead, none)
-  | _, some _ => some (s!"{lead}. A chamfer cannot be made there; Round has the choice {grows}", none)
+  | _, some _ =>
+    some (s!"{lead}. A chamfer cannot be made there; Round has the choice {grows}", none)
   | _, none => some (lead, none)
 
 /-- The words for the refusal `why` of the form `f` in a document with the features `fs`, and what

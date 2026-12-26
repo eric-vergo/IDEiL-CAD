@@ -1225,7 +1225,8 @@ def table : Array Op := #[
         note := "At the end that is farthest from the tip of the cone. At the tip it is 0" },
       { id := "sets", label := "Radii", default? := some (.chosen "one")
         kind := .choice #[⟨"one", "One for all", ""⟩, ⟨"two", "Two", ""⟩, ⟨"three", "Three", ""⟩,
-          ⟨"four", "Four", ""⟩, ⟨"tip", "Radius grows from the tip", ""⟩] }] ++ roundSet "2" #["two", "three", "four"] ++
+          ⟨"four", "Four", ""⟩, ⟨"tip", "Radius grows from the tip", ""⟩] }] ++
+      roundSet "2" #["two", "three", "four"] ++
       roundSet "3" #["three", "four"] ++ roundSet "4" #["four"] ++ #[bodiesField]
     args := #[{ plain "edges" with when? := some ("sets", #["one", "tip"]) },
       { plain "r" with when? := some ("sets", #["one"]) },
