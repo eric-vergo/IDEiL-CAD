@@ -61,7 +61,7 @@ What the worker evaluates comes from the packages `cadview` and `sketch`, in the
 the entry points of `CadView.Cad.View` (`solids`), of `CadView.Cad.SeveralView` (`scene`,
 `picture`), of `CadView.Cad.Source` (`links`), of `CadView.Cad.LoftKind` (`view`), of
 `CadView.Cad.Feature` (`list`, `state`), of `CadView.Cad.Write` (`write`), of
-`CadView.Cad.SeveralStep` (`file`, a STEP file with what leancad's check of it gave), of
+`CadView.Cad.SeveralStep` (`files`, STEP files with what leancad's check of each gave), of
 `CadView.Cad.Print` (`files`, STL and 3MF files, see [the files for 3D printing](cad-print.md)) and of
 `SketchView.View`. The engine executable loads the CAD libraries for the file's import of `CadView`.
 Their entry points use arguments and results of types of Lean's core library. The worker evaluates

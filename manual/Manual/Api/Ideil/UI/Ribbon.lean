@@ -45,6 +45,8 @@ tag := "api-Ideil.UI.Ribbon-defs"
 
 {apiDecl Ideil.UI.Ribbon.Group.commands}
 
+{apiDecl Ideil.UI.Ribbon.label}
+
 {apiDecl Ideil.UI.Ribbon.rank}
 
 {apiDecl Ideil.UI.Ribbon.moreCommands}

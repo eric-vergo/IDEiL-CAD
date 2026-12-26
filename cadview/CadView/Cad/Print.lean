@@ -73,7 +73,9 @@ structure File where
   bytes : ByteArray
   /-- The number of its triangles. -/
   triangles : Nat
-  /-- What a user is told of it. -/
+  /-- What a user needs to know first, one line for each body. -/
+  brief : Array String
+  /-- What else a user is told of it. -/
   words : Array String
   deriving Inhabited
 
@@ -92,9 +94,15 @@ private def fileOf (kind : Kind) (title body : String) (l : Array (Item × Print
     | .stl => pure (stl (l.map (·.2.shell)))
     | .threeMf => threeMf title (noteOf l δ) (l.map fun (i, x) =>
         { name := if i.name.isEmpty then title else i.name, color := i.color, shell := x.shell })
-  let words := if l.size == 1 then l[0]!.2.words δ else
-    l.flatMap fun (i, x) => #[s!"“{i.name}”"] ++ x.words δ
-  return { body, bytes, words, triangles := l.foldl (fun n (_, x) => n + x.shell.tris.size) 0 }
+  -- what is true of each body is said once, before the rest
+  let all := l.map fun (i, x) => (i.name, x.words δ)
+  let same := (all[0]!.2).filter fun w => all.all (·.2.contains w)
+  let words := if l.size == 1 then all[0]!.2 else
+    (if same.isEmpty then #[] else #["Each body:"] ++ same) ++ all.flatMap fun (n, ws) =>
+      #[s!"“{n}”:"] ++ ws.filter (!same.contains ·)
+  let brief := l.map fun (i, x) => (if l.size == 1 then "" else s!"“{i.name}”: ") ++ x.brief
+  let triangles := l.foldl (fun n (_, x) => n + x.shell.tris.size) 0
+  return { body, bytes, brief, words, triangles }
 
 /-- The files of the kind `kind` for the bodies `items` with the accuracy `δ`: one with all of them
 when `joined`, else one for each. `title` names the whole. -/
@@ -126,10 +134,10 @@ def ofResult (r : Res Solid) (δ : Float) : BaseIO (Except String Printed) := do
 asks for 3MF files, else they are STL files; `deviation` holds the bits of the wanted accuracy in
 millimetres; `only` names the bodies, all of them when it is empty; `joined` asks for one file with
 all of them. `name` is the title of the whole. For each file the result has the name of its body,
-its bytes, the number of its triangles and the lines for the user. -/
+its bytes, the number of its triangles, the lines that a user needs first and the others. -/
 def files (env : Environment) (opts : Options) (decl : Name) (name : String) (threeMf : Bool)
     (deviation : UInt64) (only : Array String) (joined : Bool) :
-    BaseIO (Except String (Array (String × ByteArray × Nat × Array String))) := do
+    BaseIO (Except String (Array (String × ByteArray × Nat × Array String × Array String))) := do
   let (env, r) ← match ← View.shapeOf env opts decl with
     | .error e => return .error e
     | .ok x => pure x
@@ -162,7 +170,7 @@ def files (env : Environment) (opts : Options) (decl : Name) (name : String) (th
       | .ok act => pure (.ok #[{ name := "", printed := ← act }])
   return do
     let out ← make (if threeMf then .threeMf else .stl) name (← items) δ joined
-    return out.map fun f => (f.body, f.bytes, f.triangles, f.words)
+    return out.map fun f => (f.body, f.bytes, f.triangles, f.brief, f.words)
 
 /-! ### From a Lean file -/
 
@@ -230,6 +238,6 @@ def save {α : Type} [Printable α] (x : α) (folder : System.FilePath) (name : 
     let path := folder / s!"{stem}.{kind.extension}"
     IO.FS.writeBinFile path f.bytes
     IO.println s!"{path}: {f.bytes.size} bytes, {grouped f.triangles} triangles"
-    for w in f.words do IO.println s!"  {w}"
+    for w in f.brief ++ f.words do IO.println s!"  {w}"
 
 end CadView.Cad.Print

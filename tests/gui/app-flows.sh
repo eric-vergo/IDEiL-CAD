@@ -1232,7 +1232,7 @@ PY
       if run cad_ring "$w/part" "IDEIL_ENGINE=off IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" samples/PlateWithHoles.lean; then
         rm -rf "$w"
       fi ;;
-    cad-print)  # the files for a 3D printer of a part with two bodies: one body as STL, both as 3MF, again onto them
+    cad-print)  # the files for a 3D printer of a part with two bodies: one body as STL, both as 3MF, again onto them, a STEP file each
       w="$(mktemp -d /tmp/ideil-app-cad-print.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part" "$w/out"
       printf '%s\n' "$w/part" > "$w/trust"
       if run cad_print "$w/part" "IDEIL_ENGINE=off IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" tests/fixtures/cadview/TwoBodies.lean; then

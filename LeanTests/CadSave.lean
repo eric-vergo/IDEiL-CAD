@@ -166,11 +166,17 @@ def leaving (check : Check) : IO Unit := do
       let sh ← if beside then command sh .focusGroup2 else pure sh
       let src := (Ribbon.picture? sh.st).isSome
       let st := sh.st.modifyCad file fun p =>
-        { p with solids := #[{ decl := `base }], listed := some p.version, pick := some `base }
+        { p with
+          solids := #[{ decl := `base }], listed := some p.version, pick := some `base
+          dueAt := none, dueGen := none
+          scene := some { id := 1, version := p.version, decl := `base, scene := {} } }
       let sh ← command { sh with st := PixelHitPath.settle st } .cadExportStep
-      let name := match sh.st.overlay with | some (.quickPick q) => q.query | _ => ""
-      check s!"cad save: Export STEP (picture: {beside}) offers the name of the part"
-        (src && name == (file.withExtension "step").toString) s!"{name} {look sh}"
+      let (folder, name) := match sh.st.form? with
+        | some f => (f.values.text "folder", f.values.text "name")
+        | none => ("", "")
+      check s!"cad save: Export STEP (picture: {beside}) offers the folder and the name of the part"
+        (src && some name == file.fileStem && some folder == file.parent.map (·.toString))
+        s!"{folder} {name} {look sh}"
 
 /-- Runs the checks of this module, reporting each through `check`. -/
 def run (check : Check) : IO Unit := do

@@ -85,11 +85,29 @@ tag := "api-Ideil.UI.SketchEdit-defs"
 
 {apiDecl Ideil.UI.Cad.argument}
 
+{apiDecl Ideil.UI.Cad.SketchData.angleSeen?}
+
+{apiDecl Ideil.UI.Cad.bare}
+
+{apiDecl Ideil.UI.Cad.plain?}
+
+{apiDecl Ideil.UI.Cad.negated}
+
+{apiDecl Ideil.UI.Cad.angleRefused?}
+
+{apiDecl Ideil.UI.Cad.SketchData.angleMeant}
+
 {apiDecl Ideil.UI.Cad.SketchData.measure?}
+
+{apiDecl Ideil.UI.Cad.SketchData.obvious}
 
 {apiDecl Ideil.UI.Cad.SketchData.constraining}
 
 {apiDecl Ideil.UI.Cad.SketchData.keeping}
+
+{apiDecl Ideil.UI.Cad.SketchConstraint.number?}
+
+{apiDecl Ideil.UI.Cad.SketchData.isAngle}
 
 {apiDecl Ideil.UI.Cad.SketchData.dimensioned}
 

@@ -26,8 +26,8 @@ namespace Ideil.Engine.PrintAnswer
 open Lean Protocol CadAnswer
 
 /-- What the entry point gives for each file: the name of its body, its bytes, the number of its
-triangles and the lines for the user. -/
-abbrev Made := Array (String × ByteArray × Nat × Array String)
+triangles, the lines that a user needs first and the others. -/
+abbrev Made := Array (String × ByteArray × Nat × Array String × Array String)
 
 /-- The type of `CadView.Cad.Print.files`. -/
 abbrev Files := Environment → Options → Name → String → Bool → UInt64 → Array String → Bool →
@@ -36,7 +36,7 @@ abbrev Files := Environment → Options → Name → String → Bool → UInt64 
 /-- The type of `CadView.Cad.Print.files`, as an expression: that of `Files`. -/
 def filesType : Expr :=
   let made := arrayT <| prodT (tc ``String) <| prodT (tc ``ByteArray) <| prodT (tc ``Nat) <|
-    arrayT (tc ``String)
+    prodT (arrayT (tc ``String)) (arrayT (tc ``String))
   arrowT (tc ``Lean.Environment) <| arrowT (tc ``Lean.Options) <| arrowT (tc ``Lean.Name) <|
     arrowT (tc ``String) <| arrowT (tc ``Bool) <| arrowT (tc ``UInt64) <|
       arrowT (arrayT (tc ``String)) <| arrowT (tc ``Bool) <| baseIOT <| exceptT made
@@ -58,8 +58,9 @@ def printAt (eng : Engine) (doc : Doc) (version : Nat) (decl : Name) (dir : Syst
       match ← f env {} decl name threeMf deviation only joined with
       | .error e => return .error e
       | .ok made =>
-        let files ← made.mapM fun (body, bytes, triangles, words) =>
-          return { body, triangles, words, sha256 := ← writeAnswer dir (extension threeMf) bytes }
+        let files ← made.mapM fun (body, bytes, triangles, brief, words) => do
+          let sha256 ← writeAnswer dir (extension threeMf) bytes
+          return { body, sha256, triangles, brief, words : CadPrintFile }
         return .cadPrints version files
 
 /-- The handler of `Req.cadPrint`, `none` for any other request. -/

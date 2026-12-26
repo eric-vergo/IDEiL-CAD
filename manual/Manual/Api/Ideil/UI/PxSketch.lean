@@ -41,8 +41,6 @@ tag := "api-Ideil.UI.PxSketch-defs"
 
 {apiDecl Ideil.UI.PxSketch.dashed}
 
-{apiDecl Ideil.UI.PxSketch.numberAt?}
-
 {apiDecl Ideil.UI.PxSketch.frameOps}
 
 {apiDecl Ideil.UI.PxSketch.ops}

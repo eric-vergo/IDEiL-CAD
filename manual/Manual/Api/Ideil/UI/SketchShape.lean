@@ -74,7 +74,15 @@ tag := "api-Ideil.UI.SketchShape-defs"
 
 {apiDecl Ideil.UI.Cad.sketchLabel}
 
-{apiDecl Ideil.UI.Cad.SketchConstraint.number?}
+{apiDecl Ideil.UI.Cad.SketchData.shownNumber?}
+
+{apiDecl Ideil.UI.Cad.SketchData.numberAt?}
+
+{apiDecl Ideil.UI.Cad.SketchData.numbers}
+
+{apiDecl Ideil.UI.Cad.SketchData.numberUnder?}
+
+{apiDecl Ideil.UI.Cad.SketchData.numbersOf}
 
 {apiDecl Ideil.UI.Cad.SketchData.numbered?}
 

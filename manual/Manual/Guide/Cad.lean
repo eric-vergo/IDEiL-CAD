@@ -280,8 +280,8 @@ Select a face, or move the pointer to it. These commands then operate on its bod
 {cmd}[CAD: Show or Hide a Body…] opens a list of the bodies. A hidden body is hidden only in this
 view. The file does not change, and the volumes stay the same.
 
-{cmd}[File: Export STEP…] writes the bodies that the view shows into one file. Each is a solid with
-the name of its body. The dialog says how many bodies the file has.
+{cmd}[File: Export STEP…] writes the bodies into files for other CAD programs, one for each body or
+one for all. {ref "cad-step"}[A STEP File] tells more.
 
 You can also write the colors yourself, as a name or as six hexadecimal digits:
 
@@ -960,7 +960,17 @@ tag := "cad-step"
 %%%
 
 leancad writes a solid as a STEP file for other CAD programs. {cmd}[File: Export STEP…] does this
-for the part in the CAD view. To have Lean write the file, add these lines at the end of the file of
+for the part in the CAD view. It opens a form:
+
+* *Bodies*: all of them, those that the picture shows, or some of them.
+* *Files*: one for each body, or one for all. Each body is a solid with its name.
+* *Folder* and *Name*: where the files go. A file of one body has the name of the body after yours.
+
+*OK* makes the files, and leancad reads each one back. IDEiL then tells you where the files go, and
+for each file *checked* or *not checked*, before it writes anything. *Write* writes the files. When
+a file with that name exists, the button is *Replace*, and the dialog names the file.
+
+To have Lean write a file, add these lines at the end of the file of
 {ref "cad-first"}[the first part]:
 
 ```
@@ -1013,14 +1023,17 @@ prepares a print (the slicer). It opens a form:
 *OK* makes the triangles and checks them. This can take a while. You can continue to look at the
 text, and *Cancel* stops the work. An edit of the document stops it too.
 
-IDEiL then tells you what it found, before it writes anything:
+IDEiL then tells you what it found, before it writes anything. The first lines have the most
+important facts of each file:
 
 * that each body is closed: the triangles have no gap, and no two of them pass through each other;
-* the number of triangles, the size, and the volume beside the volume that leancad gives;
-* how far the triangles are from the solid. When the words are *not stated*, IDEiL knows no limit,
-  and gives the largest distance that it measured;
+* the size of the body;
 * the thinnest wall. This is an estimate from many places on the surface, and a thinner place is
   possible. The tip of an edge sharper than 45° counts as a wall, so look at the place too.
+
+The lines below have the rest: the place of the thinnest wall, the number of triangles, the volume
+beside the volume that leancad gives, and how far the triangles are from the solid. When the words
+are *not stated*, IDEiL knows no limit, and gives the largest distance that it measured.
 
 *Write* writes the files. When a file with that name exists, the button is *Replace*, and the dialog
 names the file.

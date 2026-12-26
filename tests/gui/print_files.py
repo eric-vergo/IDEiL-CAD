@@ -1,4 +1,5 @@
-"""Reads the files of the flow `cad-print` with the standard library: each surface closed and outwards, its volume right."""
+"""Reads the files of the flow `cad-print` with the standard library: each surface closed and outwards, its volume right,
+and one named solid in each STEP file."""
 import struct, sys, zipfile
 import xml.etree.ElementTree as ET
 
@@ -43,3 +44,10 @@ for mesh in model.findall(".//m:mesh", ns):
     volumes.append(volume(points, [tuple(int(t.get(k)) for k in ("v1", "v2", "v3"))
                                    for t in mesh.findall(".//m:triangle", ns)]))
 near("both bodies as 3MF", volumes, [32, 32])
+
+for body in ("cube.told.inside", "cube.told.outside"):
+    step = open(f"{folder}/steps-{body}.step", encoding="ascii").read()
+    if step.count("MANIFOLD_SOLID_BREP('") != 1 or f"MANIFOLD_SOLID_BREP('{body}'" not in step:
+        sys.exit(f"cad-print: FAIL (the STEP file of {body} does not hold this one body)")
+    if "checked against its solid" not in step:
+        sys.exit(f"cad-print: FAIL (the STEP file of {body} does not say that it was checked)")

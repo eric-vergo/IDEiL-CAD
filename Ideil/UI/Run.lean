@@ -26,7 +26,6 @@ import Ideil.UI.RunMru
 import Ideil.UI.RunMarkdown
 import Ideil.UI.RunCad
 import Ideil.UI.RunCadLayout
-import Ideil.UI.RunCadExport
 import Ideil.UI.RunCadSelect
 import Ideil.UI.RunCadBodies
 import Ideil.UI.RunCadFeatures
@@ -131,7 +130,6 @@ def handlers : List CommandHandler := [
   inCad RunCadSelect.handle,  -- CAD: the selection and its source
   inCad RunRing.handle,  -- CAD: the rings
   inCad RunSketch.handle,  -- CAD: sketch mode
-  RunCadExport.handle,  -- File: Export STEP…
   RunCadLayout.handle,  -- View: CAD Layout, its ribbon, New Part
   RunSplit.handle,  -- the split editor
   RunWeb.handle,  -- Open URL in Web View, Close Web View

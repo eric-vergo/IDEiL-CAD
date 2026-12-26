@@ -635,8 +635,8 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.CadTree.run ck  -- the rows of the CAD layout and its picture: one selection, the states
   LeanTests.FeatureOps.run ck  -- a part made by clicks: forms, rows, keys, the undo
   LeanTests.CadSave.run ck  -- a part is saved while its picture, a row or a form has the keyboard
-  LeanTests.CadLayoutUI.run ck  -- the CAD layout: on and off, its ribbon, New Part, Export STEP
-  LeanTests.CadPrint.run ck  -- files for 3D printing: closed surfaces, STL and 3MF, the form
+  LeanTests.CadLayoutUI.run ck  -- the CAD layout: on and off, its ribbon, New Part
+  LeanTests.CadPrint.run ck  -- the exports: closed surfaces, STL, 3MF and STEP, the form
   LeanTests.SketchFeatures.run ck  -- sketches as features: planes, turns, holes, cuts
   LeanTests.SketchOutlines.run ck  -- picks on a sketch with several outlines after a change
   LeanTests.SketchSolids.run ck  -- sketches to solids to exact volumes

@@ -9,7 +9,7 @@ import LeanTests.CadLayoutUI
 import LeanTests.CadPointer
 
 /-!
-# Files for 3D printing: the check of the triangles, the bytes, and the form
+# The files of the exports: the check of the triangles, the bytes, and the form
 
 Run from `LeanTests/StubUnits.lean` (alone: `IDEIL_TEST_UNITS=LeanTests.CadPrint.run`).
 
@@ -131,6 +131,10 @@ def parts (check : Check) : IO Unit := do
     (((make .threeMf "p" items 0.05 false).toOption.map (·.map (·.body))) ==
         some (items.map (·.name)) &&
       ((make .threeMf "p" items 0.05 true).toOption.map (·.size)) == some 1) ""
+  let said := (((make .threeMf "p" items 0.05 true).toOption.bind (·[0]?)).map (·.words)).getD #[]
+  check "print: in a file with several bodies the note on the walls is said once"
+    ((said.filter (·.startsWith "The thinnest wall is an estimate")).size == 1 &&
+      (said.filter (·.startsWith "Thinnest wall: about 2 mm, near")).size == 2) s!"{said}"
   let bad : Item := { name := "lid", printed := .error "it has a gap" }
   check "print: a body that is refused refuses the export, with its name"
     (why (make .stl "p" (items.push bad) 0.05 true) == "the body “lid”: it has a gap") ""
@@ -317,7 +321,7 @@ def form (check : Check) : IO Unit := do
       dropped.form?.any (·.values.text "name" == "a")) (line again)
   let all := on s "form.ok"
   check "print form: OK asks for all bodies, a file each, 3MF within 0.05 mm, and stays open"
-    ((job? all).any (fun j => j.only.isEmpty && !j.joined && j.threeMf &&
+    ((job? all).any (fun j => j.only.isEmpty && !j.joined && j.format == .threeMf &&
         j.deviation == (0.05 : Float).toBits && j.folder.toString == "/w" && j.name == "a") &&
       line all == CadPrint.workText) s!"{repr (job? all)} {line all}"
   -- some bodies, one file, STL, an own accuracy, another place
@@ -328,7 +332,8 @@ def form (check : Check) : IO Unit := do
   let t := on t s!"form.check:{CadPrint.bodyId "arm"}"
   let t := write (write (write t "own" "0.02") "folder" "out") "name" "lid.stl"
   check "print form: the chosen bodies in one STL file, with an own accuracy, in another folder"
-    ((job? (on t "form.ok")).any fun j => j.only == #["core", "cap"] && j.joined && !j.threeMf &&
+    ((job? (on t "form.ok")).any fun j =>
+      j.only == #["core", "cap"] && j.joined && j.format == .stl &&
       j.deviation == (0.02 : Float).toBits && j.folder.toString == "/w/out" && j.name == "lid")
     s!"{repr (job? (on t "form.ok"))} {line t}"
   let wrong := on (write t "own" "0") "form.ok"
@@ -347,12 +352,18 @@ def form (check : Check) : IO Unit := do
       (job? (on refused "form.ok")).isSome) (line refused)
   -- the question
   let file (p : String) (found : Found) : Cad.PrintFile :=
-    { path := p, bytes := 684, triangles := 12, words := #["One closed body."], found }
+    { path := p, bytes := 684, brief := #["closed, thinnest wall about 2 mm"]
+      words := #["12 triangles.", "This is an estimate."], found }
   let made := answer all (.made #[file "/w/a-core.3mf" .absent, file "/w/a-arm.3mf" .absent])
   let d (s : State) : Dialog := (s.dialog?).getD { title := "", buttons := #[] }
   check "print: the files are told before anything is written, and the form is closed"
     (made.form?.isNone && (d made).buttons[0]?.any (·.1 == "Write") && (d made).sel == 0 &&
-      (d made).body.contains "One closed body.") s!"{(d made).body}"
+      (d made).body.contains "a-core.3mf (684 bytes): closed, thinnest wall about 2 mm")
+    s!"{(d made).body}"
+  check "print: what a user looks for comes first, and what is true of each file is said once"
+    ((d made).body.toList.drop 2 == ["a-core.3mf (684 bytes): closed, thinnest wall about 2 mm",
+      "a-arm.3mf (684 bytes): closed, thinnest wall about 2 mm", "", "Each file:", "12 triangles.",
+      "This is an estimate."]) s!"{(d made).body}"
   let old : Found := .file { dev := 1, ino := 2, size := 3, mtime := (4, 5) }
   let again := answer all (.made #[file "/w/a-core.3mf" .absent, file "/w/a-arm.3mf" old])
   let body := "\n".intercalate (d again).body.toList
@@ -370,11 +381,90 @@ def form (check : Check) : IO Unit := do
   check "print: when a file cannot be written the dialog names those that were"
     ((d half).body.contains "/w/a-core.3mf") s!"{(d half).body}"
   -- the names of the files
-  let j : Cad.PrintJob := { decl := `base, name := "a", folder := "/w", threeMf := false,
-                            deviation := 0, joined := false }
+  let j : Cad.PrintJob := { decl := `base, name := "a", folder := "/w", format := .stl,
+                            joined := false }
   let paths := CadPrint.pathsOf j #["x/../y", "X_.._y", "z"]
   check "print: a body's name cannot leave the folder, and no two files have one name"
     (paths.map (·.toString) == #["/w/a-x_.._y.stl", "/w/a-X_.._y-2.stl", "/w/a-z.stl"]) s!"{paths}"
+
+/-- Export STEP as a user meets it: the same form without the fields for a printer. -/
+def step (check : Check) : IO Unit := do
+  let line (s : State) : String := (s.form?.map (·.status.say)).getD "no form"
+  let s := CadLayoutUI.run1 (window #["core", "arm", "cap"]) .cadExportStep
+  let ids := (s.form?.map fun f => f.spec.fields.map (·.id)).getD #[]
+  check "step form: bodies, files, folder and name, and no field for a printer"
+    (["bodies", "files", "folder", "name"].all ids.contains &&
+      ["format", "accuracy", "own"].all (!ids.contains ·)) s!"{ids}"
+  let all := on s "form.ok"
+  check "step form: OK asks for all bodies, a STEP file each, and stays open"
+    ((job? all).any (fun j => j.only.isEmpty && !j.joined && j.format == .step &&
+        j.folder.toString == "/w" && j.name == "a") && line all == CadPrint.stepWorkText)
+    s!"{repr (job? all)} {line all}"
+  let paths := ((job? all).map (CadPrint.pathsOf · #["core", "arm", "cap"])).getD #[]
+  check "step form: each file has the name of its body"
+    (paths.map (·.toString) == #["/w/a-core.step", "/w/a-arm.step", "/w/a-cap.step"]) s!"{paths}"
+  let pick (s : State) (field option : String) : State :=
+    on (on s s!"form.choice:{field}") s!"form.option:{field}.{option}"
+  let t := on (pick (pick s "bodies" "chosen") "files" "joined")
+    s!"form.check:{CadPrint.bodyId "arm"}"
+  let some two := job? (on (write t "name" "lid.STP") "form.ok")
+    | check "step form: two bodies in one file" false (line t)
+  check "step form: the chosen bodies in one file, and an ending that was typed is not doubled"
+    (two.only == #["core", "cap"] && two.joined && two.name == "lid") s!"{repr two}"
+  let hidden := (window #["core", "arm", "cap"]).modifyCad "/w/a.lean" (·.withHidden #["arm"])
+  check "step form: with a hidden body it offers those in the picture"
+    ((job? (on (CadLayoutUI.run1 hidden .cadExportStep) "form.ok")).any
+      (·.only == #["core", "cap"])) ""
+  -- what is said of a file
+  let said (j : Cad.PrintJob) (left : Array String) (fitted : Bool) : String :=
+    let (b, w) := CadPrint.stepWords j 9 left fitted
+    "\n".intercalate (b ++ w).toList
+  let one : Cad.PrintJob := { decl := `base, name := "a", folder := "/w", format := .step }
+  let has (t w : String) : Bool := (t.splitOn w).length > 1
+  let good := said one #[] false
+  let bad := said one #["whether an edge is on its torus"] false
+  let fits := said one #["the surfaces"] true
+  check "step: checked only when nothing was left open"
+    (good.startsWith "checked\n" && has good "Checked: leancad read the file back" &&
+      has good "They agree within 1.E-9 mm." && bad.startsWith "not checked\n" &&
+      fits.startsWith "not checked\n" && has fits "- the surfaces" &&
+      !has bad "Checked:" && !has fits "Checked:") (good ++ bad ++ fits)
+  check "step: a file with several bodies says how many of them it holds"
+    (has (said two #[] false) "The file holds 2 of 3 bodies." && !has good "The file holds") ""
+  -- the question and the refusal
+  let file (p : String) (l : Array String) : Cad.PrintFile :=
+    let (brief, words) := CadPrint.stepWords { one with bodies := 2, joined := false } 7 l false
+    { path := p, bytes := 684, brief, words }
+  let made := answer all (.made #[file "/w/a-core.step" #[], file "/w/a-arm.step" #["a torus"]])
+  let body := ((made.dialog?).map (·.body)).getD #[]
+  check "step: before anything is written the question says which file is checked"
+    (made.form?.isNone && body.contains "a-core.step (684 bytes): checked" &&
+      body.contains "a-arm.step (684 bytes): not checked" &&
+      made.dialog?.any (·.title == "Export STEP")) s!"{body}"
+  let refused := answer all (.refused "the body “arm”: nothing is left of it")
+  check "step: a refusal stays in the form as a sentence"
+    (line refused == "the body “arm”: nothing is left of it" && refused.overlay.isNone)
+    (line refused)
+
+open LeanKernel CadView.Cad in
+/-- The STEP files of bodies: a file for each has the one body under its name. -/
+def stepFiles (check : Check) : IO Unit := do
+  match Solid.split (Solid.block (vec 0 0 0) (vec 4 4 4)) (Solid.halfSpace (vec 0 0 1) 2) "cut" with
+  | .error e => check "step: a part of two bodies" false (toString e)
+  | .ok p => for x in p.list do
+    match SeveralStep.ofChosen x.name [x] with
+    | .error e => check s!"step: the file of the body {x.name}" false (toString e)
+    | .ok (text, v) =>
+      check s!"step: the file of one body holds one solid with its name, checked ({x.name})"
+        ((text.splitOn "MANIFOLD_SOLID_BREP('").length == 2 && v.left.isEmpty &&
+          (text.splitOn s!"MANIFOLD_SOLID_BREP('{x.name}'").length == 2) s!"{v.left}"
+
+-- The entry points of the exports have the types with which the CAD worker evaluates them.
+run_meta do
+  for (n, ty) in [(``CadView.Cad.SeveralStep.files, Ideil.Engine.StepAnswer.filesType),
+      (``CadView.Cad.Print.files, Ideil.Engine.PrintAnswer.filesType)] do
+    unless (← Lean.getConstInfo n).type == ty do
+      throwError "{n} does not have the type that the CAD worker evaluates"
 
 /-- Files written from a Lean file. -/
 def saved (check : Check) : IO Unit := do
@@ -391,6 +481,8 @@ def run (check : Check) : IO Unit := do
   finer check
   bytes check
   form check
+  step check
+  stepFiles check
   saved check
 
 end LeanTests.CadPrint

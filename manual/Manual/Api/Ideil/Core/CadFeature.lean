@@ -67,6 +67,8 @@ tag := "api-Ideil.Core.CadFeature-defs"
 
 {apiDecl Ideil.Core.Cad.Span.holds}
 
+{apiDecl Ideil.Core.Cad.Arg.fits}
+
 {apiDecl Ideil.Core.Cad.Feature.operation}
 
 {apiDecl Ideil.Core.Cad.Feature.shows}

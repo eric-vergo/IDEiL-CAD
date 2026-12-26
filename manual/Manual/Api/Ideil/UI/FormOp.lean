@@ -54,6 +54,8 @@ tag := "api-Ideil.UI.FormOp-defs"
 
 {apiDecl Ideil.UI.Form.initOf}
 
+{apiDecl Ideil.UI.Form.twiceText}
+
 {apiDecl Ideil.UI.Form.ofOpField}
 
 {apiDecl Ideil.UI.Form.ofOp}
