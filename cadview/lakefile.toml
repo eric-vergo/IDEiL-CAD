@@ -22,7 +22,7 @@ relaxedAutoImplicit = false
 [[require]]
 name = "leancad"
 git = "https://github.com/eric-vergo/leancad.git"
-rev = "19d7c376c5d1537f8f39d642f44738e478b6e315"
+rev = "0d2ef2076e0b2284da409c581e18a7be8fbc2181"
 
 # The library: the command, the scene, its binary form, the encoder and the bounded decoder.
 [[lean_lib]]

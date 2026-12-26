@@ -430,6 +430,16 @@ def edge : Sketch := open Sketch.Build in sketch do
 #cad base
 "
 
+/-- The place in the window of the point `(x, y, z)` of space in the picture. -/
+def seen (x y z : Float) : T (Nat × Nat) := do
+  let s := (← get).st
+  let s := if s.cur.kind.isCad then s else s.swapped
+  unless s.cur.kind.isCad do throw (IO.userError "the CAD view is behind another tab")
+  let some g := RunCad.geom? (layout s) s.cur.cad | throw (IO.userError "no picture")
+  let (u, v) := s.cur.cad.camera.project ⟨x, y, z⟩
+  let (a, b) := g.ofView u v
+  return (LeanTests.CadView.rnd a, LeanTests.CadView.rnd b)
+
 /-- The failures of the forms that take a sketch. -/
 def sketchFailures (env : Environment) : IO (Array String) := do
   let out ← IO.mkRef #[]
@@ -442,7 +452,49 @@ def sketchFailures (env : Environment) : IO (Array String) := do
     ok
   let picked (k : Form.PickKind) (names : Array String) : Form.Value :=
     .picks (names.map (Form.named k))
-  within (links := true) env sketched do
+  -- the axes of the sketch by clicks in the picture, for `op`, whose field begins with the Y axis
+  let axes (op : String) : T Unit := do
+    let lit : T (Option String) := return (← pane).sketch.axisAt?
+    let point (x y : Float) : T Unit := do
+      let (a, b) ← seen x y 0
+      send (.mouse (PaneScroll.at_ (← get).st .drag a b))
+    let click (x y : Float) : T Unit := do
+      let (a, b) ← seen x y 0
+      clickAt a b
+    press "form.pick:axis"
+    rest
+    check s!"{op}: the field for the axis shows the sketch" (← pane).picksSketch
+    check s!"{op}: the origin is in view, also when the sketch lies beside it"
+      ((← pane).viewBox?.any (·.lo.x ≤ 0))
+    point 1.5 0
+    check s!"{op}: the X axis lights up under the pointer" ((← lit) == some "X")
+    point 1.5 1.5
+    check s!"{op}: and goes out beside it" ((← lit) == none)
+    point 0 0
+    check s!"{op}: the origin is on both, so on none" ((← lit) == none)
+    click 1.5 1.5
+    check s!"{op}: a click beside the axes picks nothing" ((← field "axis") == "Y" &&
+      has (← form).note "Nothing is there")
+    click 1.5 0
+    rest
+    check s!"{op}: a click picks the X axis, and the part comes back"
+      ((← field "axis") == "X" && !(← pane).picksSketch && (← lit) == none)
+    -- (the sketch comes again when the keys come back to the field)
+    press "form.field:name"
+    press "form.pick:axis"
+    rest
+    click 0 (-3)
+    rest
+    check s!"{op}: and the Y axis" ((← field "axis") == "Y" && !(← pane).picksSketch)
+    -- (the sketch comes again when the keys come back to the field)
+    press "form.field:name"
+    press "form.pick:axis"
+    rest
+    click 0 (-3)
+    rest
+    check s!"{op}: the axis that the field has stays, and the part comes back"
+      ((← field "axis") == "Y" && !(← pane).picksSketch)
+  let steps : T Unit := do
     modify fun w => { w with st := (w.st.switchTab 0).1 }
     command .cadLayout
     rest
@@ -488,6 +540,7 @@ def sketchFailures (env : Environment) : IO (Array String) := do
     clickRow "round"
     command (.cadOperation "revolve")
     check "revolve begins with the Y axis" ((← field "axis") == "Y" || (← field "axis") == "y")
+    axes "revolve"
     fill "result" (.choice "new")
     ok
     check "a whole turn writes no angle" (has (← text) "round.revolve .y\n")
@@ -499,6 +552,17 @@ def sketchFailures (env : Environment) : IO (Array String) := do
     command (.cadOperation "split")
     check "a split begins with the sketch that nothing uses" ((← field "sketch") == "edge" &&
       (← field "by") == "turned" && (← field "input") == "extrude1")
+    axes "split"
+    for _ in [0:2] do
+      press "form.field:name"
+      press "form.pick:axis"
+      rest
+      let (a, b) ← seen 12 5 0
+      clickAt a b
+      rest
+      check "a line of the sketch, which stays when it is clicked again"
+        ((← field "axis") == "edge.s1" && !(← pane).picksSketch)
+    fill "axis" (.picks #[{ Form.named .axis "Y" with decl := "" }])
     fill "name" (.text "top")
     ok
     check "a split gives bodies" (has (← text) "def top : Res Bodies := " &&
@@ -602,6 +666,23 @@ def sketchFailures (env : Environment) : IO (Array String) := do
       (has (← text) "(← bottom).on \"top.inside\" fun s => s.drilledBy round (.through 3)")
     change "bore" #[("bodies", picked .body #[])]
     check "and all of them again" (has (← text) "(← bottom).drilledBy round (.through 3)")
+  -- (a step that cannot go on does not hide the failures before it)
+  within (links := true) env sketched do
+    try steps catch e => out.modify (·.push s!"stopped: {e}")
+  -- a number with a name in the file
+  within env (sketched.replace "def round" "def size : Surd := 8\n\ndef round") do
+    modify fun w => { w with st := (w.st.switchTab 0).1 }
+    command .cadLayout
+    rest
+    onText
+    clickRow "round"
+    clickRow "round"
+    command (.cadOperation "extrude")
+    for (id, v) in #[("result", .choice "new"), ("extent", .choice "one"), ("d", .text "size")] do
+      fill id v
+    ok
+    check "an extrusion by a number with a name"
+      ((← get).st.form?.isNone && has (← text) "round.extrude 0 size")
   out.get
 
 /-- A plate with an upright. -/
@@ -622,10 +703,9 @@ def wall : Res Solid := feature do
 def clickSolid (x y z : Float) : T Unit := do
   let s := (← get).st
   let s := if s.cur.kind.isCad then s else s.swapped
-  let some g := RunCad.geom? (layout s) s.cur.cad | throw (IO.userError "no picture")
-  let (u, v) := s.cur.cad.camera.project ⟨x, y, z⟩
-  let (a, b) := g.ofView u v
-  clickAt (LeanTests.CadView.rnd a) (LeanTests.CadView.rnd b)
+  modify fun w => { w with st := s }
+  let (a, b) ← seen x y z
+  clickAt a b
 
 /-- The failures of the forms that take edges and faces, with leancad's own scenes, picks and
 refusals. -/
@@ -857,6 +937,158 @@ def dressFailures (env : Environment) : IO (Array String) := do
       | _ => #[]
     check s!"the bodies of the part before the split are offered, not {offers}"
       (offers.qsort (· < ·) == #["halves.inside", "halves.outside"])
+  out.get
+
+/-- A wedge inside two cones with one tip, between two balls about it: the cones meet along an edge
+that runs straight out from the tip. -/
+def crescent : String := "open LeanKernel Solid
+
+def up : Res Solid := feature do
+  return frustum (vec 0 0 0) (vec 0 0 6) 0 8
+
+def side : Res Solid := feature do
+  return (← up) ∩ frustum (vec 0 0 0) (vec 6 0 0) 0 8
+
+def ended : Res Solid := feature do
+  return (← side) ∩ ball (vec 0 0 0) (7 / 2)
+
+def hollow : Res Solid := feature do
+  return (← ended) \\ ball (vec 0 0 0) 1
+
+def crescent : Res Solid := feature do
+  return (← hollow) ∩ block (vec (-9) (-9) (-9)) (vec 9 0 9)
+
+#cad crescent
+"
+
+/-- A ball with a hole through it: its two rims lie between the same two faces. -/
+def bored : String := "open LeanKernel Solid
+
+def globe : Res Solid := feature do
+  return ball (vec 0 0 0) 20
+
+def bored : Res Solid := feature do
+  return (← globe) \\ cylinder (vec 0 0 (-30)) (vec 0 0 30) 8
+
+#cad bored
+"
+
+/-- The failures of the form of a round along the edge of two cones, whose radius grows from their
+tip. -/
+def tipFailures (env : Environment) : IO (Array String) := do
+  let out ← IO.mkRef #[]
+  let check (name : String) (ok : Bool) : T Unit := do
+    unless ok do out.modify (·.push s!"{name}: {(← get).st.message}; row {← selected}; form \
+      {repr ((← get).st.form?.map fun f => (f.spec.title, f.note, f.status.say, f.values))}\n\
+      {(← pane).failed.map (·.2.take 200)} {(← pane).facts?.isSome}\n{← text}")
+  let offered : T Bool := return (← form).spec.fields.any fun d => d.id == "sets" &&
+    match d.kind with | .choice os => os.any (·.1 == "tip") | _ => false
+  -- the view begins again and has its first picture; the finer one and the names are to come
+  let firstPicture : T Unit := do
+    command .cadRefresh
+    for _ in [0:40] do
+      let p ← pane
+      if p.shownScene?.any (·.version == p.version) then break
+      send (.tick ((← get).st.nowMs + 400))
+      discard LeanTests.LoftMode.serveOne
+  let begin : T Unit := do
+    clickRow "crescent"
+    rest
+    command (.cadOperation "round")
+    rest
+  try within (draws := true) (links := true) (tries := true) env crescent do
+    modify fun w => { w with st := (w.st.switchTab 0).1 }
+    command .cadLayout
+    rest
+    -- (from the front: the isometric view looks along the edge)
+    command .cadFront
+    rest
+    begin
+    check "without an edge the radius that grows is not offered" (!(← offered))
+    -- the edge of the two cones, at the middle of its length
+    clickSolid 1.35 (-1.1906) 1.35
+    rest
+    check "the edge of two cones is taken" (((← form).values.picks "edges").size == 1)
+    check "and the radius that grows is offered" (← offered)
+    check "one radius is refused, and the button puts in the other way"
+      ((← form).fixNow?.any (·.label == "Let the radius grow") &&
+        has (← form).status.say "Radius grows from the tip" && !(← form).status.ok)
+    fill "r" (.text "0.4")
+    rest
+    press "form.fix"
+    rest
+    check "the button keeps the number" ((← form).values.choice "sets" == "tip" &&
+      (← field "far") == "0.4" && (← form).status.ok)
+    fill "far" (.text "9")
+    rest
+    check "a radius that is too large is refused in words, and no function is named"
+      (!(← form).status.ok && has (← form).status.say "smaller radius" &&
+        !has (← form).status.say "eased")
+    fill "far" (.text "0.4")
+    rest
+    ok
+    let one ← text
+    check "what is written has the names and one number" (has one ".easedOn [.edge \"" &&
+      has one "#cad round1")
+    press "row:round1" 2
+    rest
+    check "it opens again with the same number and the same way" ((← field "far") == "0.4" &&
+      (← form).values.choice "sets" == "tip" && (← offered) &&
+      ((← form).values.picks "edges").size == 1 && (← pane).sel.shown.size == 1)
+    fill "far" (.text "0.3")
+    rest
+    ok
+    check "another number changes nothing else" ((← text) != one && has (← text) ".easedOn [.edge")
+    onText
+    command .undo
+    check "one undo" ((← text) == one)
+    command .undo
+    rest
+    -- beside an edge of another kind it is not offered: the rim of the cone on the ball
+    begin
+    clickSolid 1.35 (-1.1906) 1.35
+    clickSolid 2.5 (-1.261) 2.1
+    rest
+    check "with an edge of another kind it is not offered, and the form says what to do"
+      (((← form).values.picks "edges").size == 2 && !(← offered) &&
+        has (← form).status.say "round of its own")
+  catch e => out.modify (·.push (toString e))
+  -- a click on the first picture, before the names are there and before the finer picture
+  try within (draws := true) (links := true) (tries := true) env crescent do
+    modify fun w => { w with st := (w.st.switchTab 0).1 }
+    command .cadLayout
+    rest
+    command .cadFront
+    rest
+    firstPicture
+    let coarse := (← pane).shownScene?.map (·.id)
+    clickRow "crescent"
+    command (.cadOperation "round")
+    clickSolid 1.35 (-1.1906) 1.35
+    check "the click waits for the names" ((← form).held.size == 1)
+    rest
+    check "a finer picture came in between" ((← pane).shownScene?.map (·.id) != coarse)
+    check "and the click is not lost" (((← form).values.picks "edges").size == 1 &&
+      (← form).held.isEmpty)
+  catch e => out.modify (·.push (toString e))
+  -- the same on an edge that cannot be picked alone: the offer for both is there
+  try within (draws := true) (links := true) (tries := true) env bored do
+    modify fun w => { w with st := (w.st.switchTab 0).1 }
+    command .cadLayout
+    rest
+    command .cadIso
+    rest
+    firstPicture
+    clickRow "bored"
+    command (.cadOperation "round")
+    clickSolid 8 0 (Float.sqrt 336)
+    check "the click on a rim waits" ((← form).held.size == 1)
+    rest
+    check "it is refused with the reason, and a button takes both rims"
+      (((← form).values.picks "edges").isEmpty && !(← form).note.isEmpty)
+    press "form.offer:edges.0"
+    check "both rims" (((← form).values.picks "edges").size == 1 && (← pane).sel.shown.size == 2)
+  catch e => out.modify (·.push (toString e))
   out.get
 
 /-- A flange with a drill beside it, and two outlines at two heights. -/

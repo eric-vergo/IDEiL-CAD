@@ -81,4 +81,22 @@ expect 60000 cadrows ~ *torus: revolve
 wait 2000
 wait 600
 shot cad_torus_quarter.png
+# the Y axis of the sketch in place of the line on it: beyond the end of the line the axis lights up under the pointer,
+# and a click takes it
+mouse click @row:torus 2
+expect 60000 targets ~ form.ok
+mouse click @form.pick:axis
+expect 60000 targets ~ sketch.on:s1
+wait 500
+mouse drag @sketch.origin by 0 420 none
+wait 300
+shot cad_torus_axis_lit.png
+mouse click @sketch.origin by 0 420
+expect 60000 targets !~ sketch.on:s1
+wait 1000
+shot cad_torus_axis_picked.png
+mouse click @form.ok
+expect 150000 targets !~ form.ok
+expect 60000 cadrows ~ *torus: revolve
+expect 60000 cad ~ stale=false
 quit

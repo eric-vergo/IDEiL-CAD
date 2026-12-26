@@ -1793,10 +1793,21 @@ def isMake (env : Environment) (name : Name → Name) (c : Cmd) (n : Name) (m : 
     ((b.on?.map (·.2)).getD #[]) == m.bodies &&
     b.input?.map (·.decl) == name? m.input && b.other?.map (·.decl) == name? m.other
 
-/-- `s`, or `#check t` for `#eval t`. -/
-def looked (s : Syntax) : Syntax :=
-  if s.isOfKind ``Command.eval then .node .none ``Command.check #[mkAtomFrom s "#check", s[1]]
+/-- `s`, or `#check t` for `#eval t` and `#eval! t`, also behind `in`. -/
+partial def looked (s : Syntax) : Syntax :=
+  if s.isOfKind ``Command.in then s.setArg 2 (looked s[2])
+  else if s.isOfKind ``Command.eval || s.isOfKind ``Command.evalBang then
+    .node .none ``Command.check #[mkAtomFrom s "#check", s[1]]
   else s
+
+/-- The word of a command that runs a program of the file, `run_cmd`, `run_elab` or `run_meta`, also
+behind `in`. -/
+partial def runs? (s : Syntax) : Option String :=
+  if s.isOfKind ``Command.in then runs? s[2]
+  else if s.isOfKind ``runCmd then some "run_cmd"
+  else if s.isOfKind ``runElab then some "run_elab"
+  else if s.isOfKind ``runMeta then some "run_meta"
+  else none
 
 /-- The definition `d`, a part of a declaration, with `sorry` as its value. -/
 def withoutProof (d : Syntax) : Syntax :=
@@ -1810,7 +1821,9 @@ def proofPatience : Nat := 8000
 
 /-- Refuses the edits `es` when a definition of the file would mean something else after them than
 `aim` says, or could not be read any more. Gives what the user should know. The proofs that name a
-renamed feature are tried for `patience` milliseconds; the statements of all are compared.
+renamed feature are tried for `patience` milliseconds; the statements of all are compared. A command
+that runs a program (`runs?`) is read and not run, and the answer names it; the edits are refused
+when it brings a definition, since that one is then missing.
 
 With `carry` the definitions that the edits cannot reach are taken as they are, without compiled
 code. A command that runs one of them, as `example : four = 4 := by native_decide`, fails then, and
@@ -1861,6 +1874,7 @@ partial def meansTheSame (es : Array Ed) (aim : Aim) (patience : Nat := proofPat
   let mut kept : Std.HashSet Name := {}
   let mut left := patience
   let mut untried : Array String := #[]
+  let mut notRun : Array String := #[]
   let lineOf (k : Nat) : Nat := (after.map.toPosition ⟨k⟩).line
   for k in [first:f.cmds.size + 1] do
     let c? := f.cmds[k]?
@@ -1906,6 +1920,9 @@ partial def meansTheSame (es : Array Ed) (aim : Aim) (patience : Nat := proofPat
     unless !ms.hasErrors && stx.getKind == c.stx.getKind && (rangeOf? stx).any (·.1 == start) do
       throw s!"after this change Lean would not read {words}"
     at_ := (rangeOf? stx).elim start (·.2)
+    if let some word := runs? stx then
+      notRun := notRun.push s!"{word} (line {lineOf start})"
+      continue
     -- (nothing is computed here: `#eval` has its term looked at)
     let stx := looked stx
     let limit := if isTheorem && isRename then max left 1 else 0
@@ -2037,8 +2054,12 @@ partial def meansTheSame (es : Array Ed) (aim : Aim) (patience : Nat := proofPat
     if root.isAnonymous && st0.env.contains c || rule.isOwn env c || expected.contains c ||
         (within? old).any kept.contains then continue
     throw s!"after this change there would be a definition {c} more, so nothing is written"
-  return if untried.isEmpty then "" else
-    s!"The proof of {listed untried} was not tried with the new name"
+  let mut notes := #[]
+  unless untried.isEmpty do
+    notes := notes.push s!"The proof of {listed untried} was not tried with the new name"
+  unless notRun.isEmpty do
+    notes := notes.push s!"Not run again with this change, so not checked: {listed notRun}"
+  return ". ".intercalate notes.toList
 
 /-! ### The actions -/
 

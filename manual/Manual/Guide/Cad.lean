@@ -174,8 +174,10 @@ rest. The operation *Keep Bodies* leaves fewer bodies to draw.
 * Without triangles or without the GPU, the CAD worker calculates a picture. It has `z` up, so the
   top view then shows only the edges.
 
-After an edit, the view keeps the last picture and says that it is out of date. The new picture
-then replaces it. The same occurs after a build of a module that the file imports. If you close the
+After an edit, or when you leave a sketch, the part before the change stays in the picture, dimmed,
+and the row below says so. You can turn it, but you cannot select on it. It goes as a whole when the
+first body of the new part is there. {menu}[Stop] leaves it. If the new text has no part, the reason
+takes its place. The same occurs after a build of a module that the file imports. If you close the
 tab of the file, the view keeps the last text and says so.
 
 The CAD worker is a separate Lean process, and it uses about as much memory as the Lean process of
@@ -429,10 +431,15 @@ the solid beside the bodies of an earlier feature.
   * Through the full part. This is for a cut and for a common part.
 :::
 
+A distance can also be the name of a number in the file. For a cube with one number for its size,
+write `def size : Surd := 57` above the sketch. Then type `size` for the rectangle about its centre
+and for the distance. When you change the 57, the full cube changes.
+
 *Revolve* turns a sketch about an axis in its plane. The axis is the X or the Y axis of the sketch,
 or a line of it. Click the field {menu}[Axis]: the picture then shows the sketch, and you can click
-the line. A line that you mark as construction can be the axis. Turns of 90°, 180°, 270° and a full
-turn are exact. Other angles are approximate, and `#cad` says so.
+the line or one of the two axes. The axis below the pointer becomes orange. A line that you mark as
+construction can be the axis. Turns of 90°, 180°, 270° and a full turn are exact. Other angles are
+approximate, and `#cad` says so.
 
 *Hole* makes round holes in a feature. The places are the points of a sketch and the centers of its
 circles, or places that you type for a flat face. The hole goes through the part or to a depth. Its
@@ -440,8 +447,9 @@ mouth can be plain, wider with a flat step (a counterbore), or wider with a slop
 
 *Split* cuts a part into bodies. All bodies stay. The tool is one of these:
 
-* A sketch that turns about an axis, or that goes straight through the part. The sketch can be an
-  open line or a closed outline. An open line continues straight on at its two ends.
+* A sketch that turns about an axis, or that goes straight through the part. Click the axis in the
+  picture, as for *Revolve*. The sketch can be an open line or a closed outline. An open line
+  continues straight on at its two ends.
 * A plane or a flat face, at a distance.
 * A plane through a point.
 * A solid.
@@ -499,6 +507,15 @@ the form closes, you see the part again.
 
 *Round* has one radius for all edges, or up to four radii, each with its own list. An edge has one
 radius: when you click it for another list, it leaves the first.
+
+*A radius that grows.* Two cones with one tip can meet along a straight edge that runs out from the
+tip. No ball of one size rolls along such an edge, so one radius is refused. The button
+{menu}[Let the radius grow] changes the round: its radius is then 0 at the tip and grows evenly.
+Type the radius that it has at the far end of the edge. If you pick several edges, the number is for
+the end that is farthest from the tip. The choice {menu}[Radius grows from the tip] under
+{menu}[Radii] does the same. The form shows it only when all the edges that you picked start at the
+same tip. For other edges, make a different round. Make this round before you
+set back the faces, and then pick the face of the round for the set-back too.
 
 *Chamfer* cuts at the same distance on the two faces, at two distances, or at a distance and an
 angle. The first distance is measured on the {menu}[First faces]. The form selects them, and you
@@ -1137,6 +1154,11 @@ numbers, each with its own word. A decimal beside a formula is always rounded.
     Examples are a tilted outline, an end that leans, and an outline with a parabola.
   * Use the interval as a calculation, not as a proof. The words "for a recipe that can hold rounded
     numbers" can follow here too.
+* * `computed bounds, not proved`, in the first line for a part of several bodies
+  * Lean has checked the interval of each body, and the line adds them up. That no two bodies
+    overlap is a result of leancad, and no proof covers it.
+  * Use the sum as a calculation. Where a proof is necessary, use the intervals of the single
+    bodies.
 * * `computed bounds, being confirmed`
   * Lean still compares the recipe with the term, and the message does not wait for that.
   * Wait. The message changes by itself to `guaranteed` or to `computed bounds, not confirmed`.

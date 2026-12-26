@@ -1,0 +1,59 @@
+# A round along the edge in which two cones with one tip meet, in the hidden app (tests/gui/app-flows.sh flow cad-tip), the
+# engine on: one radius is refused, a button lets the radius grow from the tip, and the feature opens again with its number.
+# `@cad:x,y,z` is a point of the solid.
+resize 1440 900 pt
+wait 800
+expect tab = Crescent.lean
+menu View CAD Layout
+expect 120000 cadrows ~ crescent:
+expect 120000 cad ~ stale=false
+wait 1500
+mouse click @ribbon.cadRound
+expect 60000 targets ~ form.ok
+# from the front: the isometric view looks along the edge
+expect 60000 targets ~ corner.cadFront
+mouse click @corner.cadFront
+wait 2500
+mouse click @cad:1.35,-1.1906,1.35
+expect 60000 targets ~ form.drop:edges.0
+expect 60000 targets ~ form.fix
+shot cad_tip_refused.png
+mouse click @form.fix
+expect 60000 targets ~ form.field:far
+mouse click @form.field:far
+key C-a
+type 0.4
+expect 60000 cadtrial ~ Preview. Nothing is written yet.
+wait 3000
+shot cad_tip_preview.png
+key C-a
+type 9
+expect 60000 cadtrial ~ smaller radius
+shot cad_tip_too_large.png
+key C-a
+type 0.4
+expect 60000 cadtrial ~ Preview. Nothing is written yet.
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 60000 cadrows ~ *round1
+expect 60000 cad ~ stale=false
+wait 4000
+shot cad_tip_round.png
+# it opens again with its number, and the menu has the choice
+mouse click @row:round1 2
+expect 60000 targets ~ form.field:far
+wait 2500
+mouse click @form.choice:sets
+expect targets ~ form.option:sets.tip
+shot cad_tip_again.png
+mouse click @form.option:sets.tip
+mouse click @form.field:far
+key C-a
+type 0.3
+expect 60000 cadtrial ~ Preview. Nothing is written yet.
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 60000 cad ~ stale=false
+wait 4000
+shot cad_tip_smaller.png
+quit

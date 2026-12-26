@@ -52,7 +52,7 @@ inductive PickKind
   | faces
   /-- A sketch. -/
   | sketch
-  /-- An axis: a line of a sketch. -/
+  /-- An axis in the plane of a sketch: a line of it, or its X or Y axis. -/
   | axis
   /-- A plane: a flat face, or a base plane. -/
   | plane
@@ -425,7 +425,7 @@ def PickKind.where_ : PickKind → String
   | .edges | .faces => "in the picture"
   | .plane => "in the picture: a base plane or a flat face"
   | .heading => "in the picture: a flat face or a straight edge"
-  | .axis => "in the picture: a line of a sketch"
+  | .axis => "in the picture: a line or an axis of the sketch"
   | .along => "in the picture: an edge, or a round or flat face"
   | .place => "in the picture: a flat face or a round edge"
   | .copy => "in the preview"
@@ -579,6 +579,9 @@ structure Form where
   named? : Option (Nat × Nat) := none
   /-- The first faces of a chamfer as the form chose them, by their texts. -/
   firstFaces : Array String := #[]
+  /-- For a form that takes edges: `some true` while each edge picked runs straight out from one and
+  the same tip of a cone, `some false` while only some do. -/
+  fromTip? : Option Bool := none
   /-- Clicks that wait for the picks, each with the number of its scene (`Cad.SceneData.id`) and the
   parts under the pointer, the front one first. A part has its reference beside it, which tells it
   in a later scene. -/

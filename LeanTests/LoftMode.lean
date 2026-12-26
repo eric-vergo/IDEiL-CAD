@@ -6,6 +6,7 @@ import CadView
 import Ideil.Engine.FeatureAnswer
 import Ideil.Engine.LinksAnswer
 import Ideil.Engine.LoftAnswer
+import Ideil.Engine.SketchAnswer
 import Ideil.Project.CadFeatures
 import Ideil.Engine.WriteAnswer
 import Ideil.UI.App.Cad
@@ -157,6 +158,15 @@ def answerTo (a : Cad.Ask) : T AppMsg := do
     | .links _ d h => if !w.links then pure (fail "not asked in these tests") else
       match ← ask (.cadLinks v d h) with
       | .cadLinks l => pure (.cadLinked src 1 n v d (App.Cad.linksOf l))
+      | .error e => pure (fail e)
+      | _ => pure (fail "another answer")
+    | .sketch _ d =>
+      let some r := SketchAnswer.answer (← SketchAnswer.Kept.new) (engineOf w)
+        (return (w.version, w.doc.2)) (.cadSketch v d) | pure (fail "no answer")
+      match ← r with
+      | .cadSketch d => match Ideil.Project.CadWorker.checkSketch w.doc.2 d with
+        | .ok d => pure (.cadSketched src 1 n (App.Cad.sketchOf d))
+        | .error e => pure (fail e)
       | .error e => pure (fail e)
       | _ => pure (fail "another answer")
     | .edit _ i e => match ← ask (.cadEdit v e) with

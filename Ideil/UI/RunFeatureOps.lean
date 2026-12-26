@@ -257,7 +257,8 @@ def newForm (fs : Features) (o : Op) (sel? : Option Nat) (bodies : Array String 
       init := .text (FormEdit.freeName taken o.stem) },
     { id := FormEdit.afterId, label := "", kind := .name, optional := true
       init := .text (after.getD ""), shown := fun _ => false }] }
-  (spec, formValues o (firstValues fs o sel? after?), taken)
+  let values := formValues o (firstValues fs o sel? after?)
+  (FormPick.beforeScene spec values, values, taken)
 
 /-- The form of the feature `f` of `fs` with the values of its text, or why it has none. `bodies`
 are those of the feature that it changes. -/
@@ -269,7 +270,7 @@ def editForm (fs : Features) (f : Feature) (bodies : Array String := #[]) :
   let lost := r.values.filterMap fun (id, v) =>
     if v matches .text _ && !values.any (·.1 == id) then some id else none
   let op := r.op.withTerms lost
-  return (fitted fs bodies op (Form.ofOp op previews f.name),
+  return (FormPick.beforeScene (fitted fs bodies op (Form.ofOp op previews f.name)) values,
     -- (the plane of a sketch comes with the things picked that its term names)
     if r.op.id == "sketch" then
       ((r.values.findSome? fun | ("plane", .text t) => Form.ofSketchPlane? t | _ => none).getD #[])
@@ -771,7 +772,7 @@ def partStopped (s : State) : State := Id.run do
   -- no step is built: the picture of the text before says nothing of this one
   if p.scene.isNone then return s
   return s.modifyCad src fun p =>
-    ({ p with scene := none, picture := none } : Cad.Pane).refreshOverlay
+    ({ p.forget pick with scene := none, picture := none } : Cad.Pane).refreshOverlay
 
 /-- The form `f` of a new feature after a change of the text to the features `fs`: when its name is
 in use now (as after Apply), it gets a free one, and the features that it has not picked are those
@@ -792,7 +793,7 @@ private def formRenewed (s : State) (f : Form) (fs : Features) (gen? : Option (N
     if own.contains id then (id, init.getD v) else match v with
     | .picks #[] => (id, (first.get? id).getD v)
     | _ => (id, v)
-  let g := Form.start spec f.src values gen? none taken
+  let g := Form.start (FormPick.beforeScene spec values) f.src values gen? none taken
   return { g with focused := f.focused, focus := f.focus, live := f.live, scroll := f.scroll,
                   gen := f.gen + 1, reveal := false, base := if f.touched then f.base else g.base }
 
@@ -819,7 +820,7 @@ private def formRefresh (s : State) : State × Array Cmd := Id.run do
       (f.values.get? id).map (Form.opValue ·) == (f.base.get? id).map (Form.opValue ·)
     let values := new.map fun (id, v) => if same id then (id, v) else
       (id, (f.values.get? id).getD v)
-    let g := Form.start spec f.src values gen? f.target? f.taken
+    let g := Form.start (FormPick.beforeScene spec values) f.src values gen? f.target? f.taken
     let fresh := Form.start spec f.src new gen? f.target? f.taken
     return ({ s with form? := some <|
       { g with base := fresh.values, focused := f.focused, focus := f.focus, live := f.live,

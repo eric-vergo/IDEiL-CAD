@@ -866,6 +866,17 @@ def s : Res Solid := do\n  let r : Surd := 2\n  return ball (vec 0 0 0) (r + 1)\
   | .error why => throwError why
   | .ok note => unless (note.splitOn "proof of t (line 3) was not tried").length > 1 do
     throwError "the note: {note}"
+  -- a program of the file is not run again, and that is said; a definition that it makes is missing
+  for word in ["run_cmd", "run_elab", "run_meta", "open Nat in\nrun_cmd"] do
+    let ran := "open LeanKernel Solid\n" ++ base ++ word ++ " pure ()\n#eval! 1\n"
+    let name := (word.splitOn "\n").getLastD ""
+    match ← act env ran (.rename "base" "plate") with
+    | .error why => throwError why
+    | .ok (_, a) => unless a.note == s!"Not run again with this change, so not checked: {name} (line 3)" do
+      throwError "the note: {a.note}"
+  refuses env "a definition that a program makes" ("open LeanKernel Solid\n" ++ base ++
+    "open Lean in\nrun_cmd Elab.Command.elabCommand (← `(def $(mkIdent `made) := 1))\n")
+    (.rename "base" "plate") "made would not be in the file"
 
 /-! ### A split of one body, and of several -/
 

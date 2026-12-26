@@ -22,6 +22,7 @@ Run from `LeanTests/StubUnits.lean` (alone: `IDEIL_TEST_UNITS=LeanTests.FormPick
   the size that fits is a button, and the preview of that size is not refused.
 * A pick over an outline of a sketch that is gone is refused, and the form says what may have
   changed in the sketch.
+* Edges that run out from the tip of a cone have a round of their own, whose radius grows.
 -/
 
 namespace LeanTests.FormPicks
@@ -180,11 +181,63 @@ private def redrawn (check : Check) : IO Unit := do
   check "form picks: a pick from when the sketch had one outline says so"
     (more.endsWith "The outlines or the lines of sketch1 have changed. Pick again") more
 
+/-- Edges that run out from the tip of a cone: which rounds are offered, and what the form says when
+leancad refuses one radius. -/
+private def growing (check : Check) : IO Unit := do
+  let x ← named fun _ => "base"
+  let good := (Array.range x.picks.edges.size).filter fun e =>
+    !(x.picks.edges.getD e {}).pick.text.isEmpty
+  let (a, b, c) := (good[0]!, good[1]!, good[2]!)
+  let x := { x with picks := { x.picks with edges := x.picks.edges.mapIdx fun i e =>
+    if i == a || i == b then { e with tip? := some a } else if i == c then { e with tip? := some c }
+      else e } }
+  let told (es : Array Nat) : Option Bool :=
+    FormPick.fromTip? x (es.filterMap fun e => (FormPick.edge x e).toOption)
+  check "form picks: edges from one tip" (told #[a, b] == some true && told #[c] == some true)
+    s!"{told #[a, b]} {told #[c]}"
+  check "form picks: edges from two tips, or one beside an edge of another kind"
+    (told #[a, c] == some false && told #[a, good[3]!] == some false) ""
+  check "form picks: other edges" ((told #[good[3]!]).isNone && (told #[]).isNone) ""
+  let some o := Ideil.Core.Cad.Ops.find? "round" | check "form picks: the round" false ""
+  let ways (s : Spec) : Array String := s.fields.flatMap fun d => match d.id, d.kind with
+    | "sets", .choice os => os.map (·.1)
+    | _, _ => #[]
+  let spec := Form.ofOp o
+  check "form picks: the radius that grows is a choice only where it is wanted"
+    (!(ways (FormPick.withTipWay spec false)).contains "tip" &&
+      (ways (FormPick.withTipWay (FormPick.withTipWay spec true) true)).count "tip" == 1)
+    s!"{ways spec}"
+  -- leancad's own refusal
+  let cone (q : LeanKernel.P3) : LeanKernel.Solid :=
+    LeanKernel.Solid.frustum (LeanKernel.vec 0 0 0) q 0 8
+  let part : LeanKernel.Solid :=
+    ((cone (LeanKernel.vec 0 0 6)).called "up" ∩ (cone (LeanKernel.vec 6 0 0)).called "side" ∩
+      (LeanKernel.Solid.ball (LeanKernel.vec 0 0 0) 3).called "out") \
+        (LeanKernel.Solid.ball (LeanKernel.vec 0 0 0) 1).called "in"
+  let edges : List LeanKernel.EdgePick := [.edge "up.wall" "side.wall" (count := 2)]
+  let why (r : LeanKernel.Res LeanKernel.Solid) : String := match r with
+    | .ok _ => ""
+    | .error e => e.why
+  let form (fromTip? : Option Bool) : Form :=
+    { Form.start spec "a.lean" (spec.fields.map fun d => (d.id, d.init)) none none #[] with
+      fromTip? }
+  let no := why (part.filletedOn edges 1)
+  let (words, fix?) := FormFix.about {} (form (some true)) no
+  check "form picks: one radius along two cones: the button lets it grow"
+    (fix?.any fun f => f.values.choice "sets" == "tip" && f.values.text "far" == "1") s!"{no}"
+  check "form picks: no function of leancad is named" ((words.splitOn "eased").length == 1 &&
+    ((FormFix.about {} (form none) no).1.splitOn "eased").length == 1) words
+  check "form picks: beside other edges there is no button"
+    ((FormFix.about {} (form (some false)) no).2.isNone && !no.isEmpty) no
+  let grown := why (part.easedOn edges (2 / 5))
+  check "form picks: leancad makes the round that grows" grown.isEmpty grown
+
 /-- The checks of this file. -/
 def run (check : Check) : IO Unit := do
   reading check
   picking check
   answers check
   redrawn check
+  growing check
 
 end LeanTests.FormPicks
