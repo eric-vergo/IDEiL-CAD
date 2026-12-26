@@ -174,3 +174,12 @@ def beside : Bodies :=
     .of "b" ((block (vec 5 5 5) (vec 6 6 6)).withMark .approximate)]⟩
 
 #cad beside
+
+/-- Two balls that overlap, with boxes given by hand that do not hold them: no box tells that they
+are apart. -/
+def lying : Bodies :=
+  ⟨[.of "a" (.prim [(.sphere (vec 0 0 0) 4, false)] (some ⟨(0, 0, 0), (1, 1, 1)⟩)),
+    .of "b" (.prim [(.sphere (vec 1 0 0) 4, false)] (some ⟨(9, 0, 0), (10, 1, 1)⟩))]⟩
+
+set_option cad.bounds false in
+#cad lying

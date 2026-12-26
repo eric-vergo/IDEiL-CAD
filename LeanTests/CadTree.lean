@@ -262,5 +262,10 @@ def run (check : Check) : IO Unit := do
   let r := RowView.resultParts? "Not confirmed now: volume about 2, approximate (at compilation)"
   check "cad tree: the words before a result and after its label stay"
     (r == some ("Not confirmed now: volume about 2", "approximate (at compilation)")) s!"{repr r}"
+  let r := RowView.withResult { name := "bodies1" }
+    (some "2 bodies, no volume for all of them together: a and b overlap\n  a: 8, exact, not proved")
+  check "cad tree: a part without a volume for all of its bodies says why in its row"
+    (r.detail == "2 bodies, no volume for all of them together: a and b overlap" && r.state == "")
+    s!"{r.detail}; {r.state}"
 
 end LeanTests.CadTree

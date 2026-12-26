@@ -116,11 +116,14 @@ def resultParts? (t : String) : Option (String × String) :=
         (s!"{value} ({bounds}", l) else (value, label)
     | _ => (value, label)
 
-/-- The header `h` of a row with the result `t?` of its `#cad` command. -/
+/-- The header `h` of a row with the result `t?` of its `#cad` command. A first line without a label,
+as that of a part whose bodies have no volume for all of them together, stands there as it is. -/
 def withResult (h : RowHeader) (t? : Option String) : RowHeader :=
-  match t?.bind resultParts? with
-  | some (value, label) => { h with detail := value, state := label }
+  match t? with
   | none => h
+  | some t => match resultParts? t with
+    | some (value, label) => { h with detail := value, state := label }
+    | none => { h with detail := (t.takeWhile (· != '\n')).toString }
 
 end RowView
 

@@ -1049,14 +1049,14 @@ def maxOverlaps : Nat := 6
 /-- The most pairs of bodies whose boxes a state looks at. -/
 def maxPairs : Nat := 40
 
-/-- The first pairs of the bodies of `r` that are shown to overlap by a few cells of their boxes. It
+/-- The first pairs of the bodies of `r` that are shown to overlap by some cells of their boxes. It
 is to be quick, since each feature asks it: no boundary is built, and a part with more than
 `maxPairs` pairs that the recipes alone do not tell apart is not looked at. `#cad` tells the rest. -/
 def overlapping (r : Res Bodies) : Array Overlap :=
   match r with
   | .ok b =>
     if (b.overlaps (boxed := false)).length > maxPairs then #[] else
-    (((b.overlaps (boundaries := 0) (cells := 256)).filter (·.sure)).take maxOverlaps).toArray
+    (((b.overlaps (boundaries := 0) (cells := 2048)).filter (·.sure)).take maxOverlaps).toArray
   | .error _ => #[]
 
 /-- The states found so far. An entry belongs to the environment in which it was found, so it stays
