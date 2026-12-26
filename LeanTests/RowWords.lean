@@ -139,6 +139,15 @@ def approximate (check : Check) (c : State) : IO Unit := do
   let some e := row "exact, not proved" #[] | check "row words: the row of the result" false ""
   check "row words: beside an exact value the doubts count as before" (e.warnings == 4)
     s!"{e.warnings}"
+  -- a part whose bodies have no volume together
+  let whole := "4 bodies, 1 in floating point, so the volumes are not added up"
+  let ds := #[diag .info s!"{whole}\n  a: volume 1, exact, not proved", diag .warning reason]
+  let g := c.modifyDoc fun d => { d with diagnostics := ds }
+  let some p := (g.rowsShown 60).find? (·.row.key == "#cad three")
+    | check "row words: the row of a part" false ""
+  check "row words: a part without one volume says so, without a label and without yellow"
+    (p.header.detail.endsWith whole && p.header.short.endsWith "4 bodies" &&
+      p.header.state.isEmpty && p.warnings == 0 && p.why.size == 1) s!"{p.warnings} {repr p.header}"
   let f : Ideil.Core.Cad.Feature :=
     { decl := `a, name := "a", kind := .solid, span := ⟨⟨0, 0⟩, ⟨0, 9⟩⟩ }
   let h := RunCadTree.header toString f (.built .approximate #[])

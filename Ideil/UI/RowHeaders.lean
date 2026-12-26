@@ -156,11 +156,17 @@ def shortValue (value : String) : String := Id.run do
   let out := s!"{lead}about {number}"
   return if out.length < value.length then out else ""
 
-/-- The header `h` of a row with the result `t?` of its `#cad` command. -/
+/-- The header `h` of a row with the result `t?` of its `#cad` command. A part whose bodies have no
+volume together has a result without a label: its first line says why, and the header has no state
+then. -/
 def withResult (h : RowHeader) (t? : Option String) : RowHeader :=
-  match t?.bind resultParts? with
-  | some (value, label) => { h with detail := value, short := shortValue value, state := label }
-  | none => h
+  match t?.bind resultParts?, t? with
+  | some (value, label), _ =>
+    { h with detail := value, short := shortValue value, state := label }
+  | none, some t =>
+    let line := (t.takeWhile (· != '\n')).toString
+    { h with detail := line, short := (line.takeWhile (· != ',')).toString }
+  | none, none => h
 
 end RowView
 
@@ -255,7 +261,8 @@ def rowsShown (s : State) (h : Nat) : Array RowView := Id.run do
       let result? := (results.find? (·.1 == i)).map (·.2)
       let header := RowView.withResult (RowView.headerOf row x? s.cur.editGen) result?
       -- (beside another label than "approximate" such a warning says something of its own)
-      let quiet := header.state.startsWith "approximate"
+      let quiet := header.state.startsWith "approximate" ||
+        (header.state.isEmpty && result?.isSome)
       let warnings := if quiet then warnings else warnings + own.size
       out := out.push
         { idx := i, row, from_ := r, to := r + 1, cut, goesOn := false, inSelection
