@@ -246,8 +246,8 @@ def ofOpField (d : Core.Cad.Field) : Field :=
     shown := fun vs => d.shown (opValues vs) }
 
 /-- The sizes of a gear that follow from the values `vs` of its form, under the field `id`: the
-diameters of its pitch, tip and root circles, and the distance between its axis and that of the gear
-beside it. Empty while they cannot be told. -/
+diameters of its pitch, tip and root circles, with a word on many teeth, and the distance between
+its axis and that of the gear beside it. Empty while they cannot be told. -/
 def gearText (id : String) (vs : Values) : String := Id.run do
   let num (id : String) : Option Rat := (number? (vs.text id)).filter (0 < ·)
   let some m := num "module" | return ""
@@ -256,8 +256,9 @@ def gearText (id : String) (vs : Values) : String := Id.run do
   match id with
   | "teeth" =>
     if z ≤ 5 / 2 then return "" else
+    let slow := if z > 30 then " So many teeth take a minute or more." else ""
     return s!"Pitch diameter {show_ (m * z)}, tip {show_ (m * (z + 2))}, \
-      root {show_ (m * (z - 5 / 2))}."
+      root {show_ (m * (z - 5 / 2))}.{slow}"
   | "beside" => match num "beside" with
     | some y => return s!"Distance of the axes: {show_ (m * (z + y) / 2)}."
     | none => return ""

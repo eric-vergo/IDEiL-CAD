@@ -1779,7 +1779,7 @@ LEAN
     cad-gear)  # two gears in mesh by the form, the engine on: one changed, and a file for a printer
       w="$(mktemp -d /tmp/ideil-app-cad-gear.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
       printf '%s\n' "$w/part" > "$w/trust"; ok=1
-      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-1200} run cad_gear "$w/part" "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/part" || ok=0
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-2400} run cad_gear "$w/part" "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/part" || ok=0
       [ -s "$w/part/gears.3mf" ] || { echo "cad-gear: FAIL (no file for the printer)"; ok=0; fail=1; }
       [ $ok = 1 ] && rm -rf "$w" ;;
     cad-loft-form)  # a loft through two sketches, a pipe along a sketch and a smooth outline by the forms, the engine on

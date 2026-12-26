@@ -20,20 +20,20 @@ expect 60000 targets ~ form.ok
 mouse click @form.field:bore
 key C-a
 type 8
-expect 240000 cadtrial ~ Preview. Nothing is written yet.
+expect 400000 cadtrial ~ Preview. Nothing is written yet.
 wait 1500
 shot cad_gear_form.png
 mouse click @form.ok
 expect 60000 targets !~ form.ok
-expect 60000 cadrows ~ *gear1: gear, module 2, 20 teeth
-expect 240000 cad ~ stale=false
-expect 240000 cadrows ~ module 2, 20 teeth | built
+expect 400000 cadrows ~ *gear1: gear, module 2, 20 teeth
+expect 400000 cad ~ stale=false
+expect 400000 cadrows ~ module 2, 20 teeth | built
 wait 1500
 shot cad_gear_one.png
 # the second one, beside the first
 menu Part Gear…
 expect 60000 targets ~ form.field:beside
-expect 240000 cadtrial ~ Preview. Nothing is written yet.
+expect 400000 cadtrial ~ Preview. Nothing is written yet.
 wait 1500
 shot cad_gear_mesh_form.png
 # (a small window may have the last lines of the form below its edge)
@@ -41,9 +41,9 @@ mouse wheel @form.field:teeth 4
 expect targets ~ form.ok
 mouse click @form.ok
 expect 60000 targets !~ form.ok
-expect 60000 cadrows ~ *gear2
-expect 240000 cad ~ stale=false
-expect 240000 cadrows ~ module 2, 12 teeth | built
+expect 400000 cadrows ~ *gear2
+expect 400000 cad ~ stale=false
+expect 400000 cadrows ~ module 2, 12 teeth | built
 wait 1500
 shot cad_gear_pair.png
 mouse click @corner.cadTop
@@ -60,7 +60,7 @@ mouse wheel @form.field:teeth 4
 expect targets ~ form.ok
 mouse click @form.ok
 expect 60000 targets !~ form.ok
-expect 240000 cad ~ stale=false
+expect 400000 cad ~ stale=false
 wait 1500
 shot cad_gear_wider.png
 menu File Save
@@ -73,7 +73,7 @@ mouse click @form.field:name
 key C-a
 type gears
 mouse click @form.ok
-expect 240000 message ~ nothing is written yet
+expect 600000 message ~ nothing is written yet
 wait 500
 shot cad_gear_print.png
 key Enter

@@ -270,10 +270,12 @@ def run (check : Check) : IO Unit := do
   let sizes (l : List (String × String)) : List String :=
     ["teeth", "beside"].map (Form.gearText · (l.toArray.map fun (id, t) => (id, .text t)))
   let told := sizes [("module", "2"), ("teeth", "20"), ("beside", "40")] ++
-    sizes [("module", "2.5"), ("teeth", "17"), ("beside", "w")] ++ sizes [("module", "w")]
+    sizes [("module", "2.5"), ("teeth", "17"), ("beside", "w")] ++
+    sizes [("module", "1"), ("teeth", "40")]
   check "cad tree: the form of a gear tells its diameters and the distance of the axes"
     (told == ["Pitch diameter 40, tip 44, root 35.", "Distance of the axes: 60.",
-      "Pitch diameter 42.5, tip 47.5, root 36.25.", "", "", ""]) s!"{told}"
+      "Pitch diameter 42.5, tip 47.5, root 36.25.", "",
+      "Pitch diameter 40, tip 42, root 37.5. So many teeth take a minute or more.", ""]) s!"{told}"
   let r := RowView.resultParts? "volume 8 - 1/16·π ≈ 7.8, exact, not proved\narea 3"
   check "cad tree: the label of a volume is the state of its row, whole"
     (r == some ("volume 8 - 1/16·π ≈ 7.8", "exact, not proved")) s!"{repr r}"

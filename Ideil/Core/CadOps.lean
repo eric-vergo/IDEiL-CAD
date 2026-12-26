@@ -1065,8 +1065,7 @@ private def gear : Op :=
       { id := "module", label := "Module", kind := .number, default? := num "2"
         check := .positive
         note := "Pitch diameter by teeth; the same for both" },
-      { id := "teeth", label := "Teeth", kind := .number, default? := num "20", check := .whole
-        note := "A gear with 40 teeth takes about a minute" },
+      { id := "teeth", label := "Teeth", kind := .number, default? := num "20", check := .whole },
       { id := "width", label := "Width", kind := .number, default? := num "10"
         check := .positive },
       { id := "bore", label := "Bore diameter", kind := .number, default? := num "0"
