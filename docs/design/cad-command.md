@@ -1107,7 +1107,9 @@ recipe, the scan of its code, the measuring program and the proposals of angles.
 one that it would have alone, or a weaker one: the scan and the term are those of the whole part.
 The sum is exact only when each volume is and its closed form is at most 120 characters; its bounds
 are the sum of all bounds and are confirmed only when all are, for a recipe marked as the worst of
-them (`totalValue`, `totalBounds`). Without a volume of each body there is no sum, and the line says
+them (`totalValue`, `totalBounds`). For more than one body the first line never says "guaranteed":
+Lean checks the interval of each body, and that the bodies are apart is leancad's word. So its label
+is "computed bounds, not proved" where each body has "guaranteed" (`BodyRow.added`). Without a volume of each body there is no sum, and the line says
 how many have none. Bounds wider than a tenth of the volume say nothing beside a value, so the line
 has the value with its label alone (`BodyRow.told`).
 
@@ -1119,7 +1121,8 @@ volume in common. Where the part has a box that is given by hand (`Scan.byHand`)
 counts. Bodies that are shown to overlap get a warning with their names, others a line that says
 that it is not known. What boxes and boundaries tell is no more exact than the two bodies: with
 recipes that are not exact the sum has that mark, the message says that no overlap was found and
-that this is no proof, and two bodies only “seem to overlap”. It is worked out in a task of its own
+that this is no proof, and two bodies only “seem to overlap”. They also only seem to where the scan
+of the term calls it approximate. It is worked out in a task of its own
 that the memo keeps with the bodies (`PartBodies.overlaps`). The lines, marks and files of the
 single bodies stay as they are.
 
