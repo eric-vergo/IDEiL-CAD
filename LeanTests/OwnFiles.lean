@@ -23,9 +23,9 @@ screen. "Runs" is the decision that each start of an engine asks (`Ideil.Project
    link, and a file next to it that it imports.
 4. **The user's word** (`word`): Stop Trusting, a remembered Stay restricted, and a store that is
    not there.
-5. **The text of the tab** (`tabs`, `unread`): the disk has the recorded text again, and the tab has
-   that of somebody else, from a recovery copy or because it stayed open. Records that cannot be
-   read, and a link in their place.
+5. **The text of the tab** (`tabs`, `history`, `unread`): the disk has the recorded text again, and
+   the tab has that of somebody else, from a recovery copy, because it stayed open, or by Undo and
+   Redo after a save. Records that cannot be read, and a link in their place.
 6. **The record** (`lines`): its lines, and what a tampered one says.
 -/
 
@@ -66,13 +66,15 @@ def command (sh : Shell) (c : Command) : IO Shell := do
   let (st, cs) := c.run sh.st
   answered { sh with st } cs
 
-/-- `sh` after the answer `name` to the question for a path that `c` asks. -/
+/-- `sh` after the answer `name` to the question for a path that `c` asks, and the next tick: the
+trust of a file that is new on the disk is asked for then. -/
 def named (sh : Shell) (c : Command) (name : String) : IO Shell := do
   let sh ← command sh c
   let sh := { sh with st := { sh.st with overlay := match sh.st.overlay with
     | some (.quickPick q) => some (.quickPick { q with query := name })
     | o => o } }
-  event sh (.key .enter)
+  let sh ← event sh (.key .enter)
+  event sh (.tick 1000)
 
 /-- A new window on `root` in which the user opens `file`. -/
 def opened (root file : System.FilePath) : IO Shell := do
@@ -406,6 +408,63 @@ def tabs (check : Check) : IO Unit := do
     discard <| named (window dir) .cadNewPart "Part2.lean"
     check "own files: nor when another file has a record" (!(← runs')) ""
 
+/-- Undo and Redo bring texts back that the tab had before a save. -/
+def history (check : Check) : IO Unit := do
+  let back (sh : Shell) (what : String) (t : String) : IO Unit := do
+    check s!"own files: {what}: does not run" (sh.st.buf.lines.contains t && !(← runs sh))
+      (← look sh)
+  -- the user deletes the line of somebody else and saves: the file has the recorded text again
+  for c in [Command.undo, Command.redo] do
+    inFolder fun dir _ => do
+      let how := if c == .undo then "Undo" else "Redo"
+      let file ← part dir
+      let own ← IO.FS.readFile file
+      IO.FS.writeFile file (own ++ foreign ++ "\n")
+      let sh ← opened dir file
+      let mine := { sh with st := withText sh.st.dialogClose (own.dropEnd 1).toString }
+      let sh ← if c == .undo then pure mine else do
+        command { mine with st := withText mine.st (own ++ foreign) } .undo
+      let sh ← command sh .save
+      check s!"own files: before {how}: the file has the recorded text"
+        ((← IO.FS.readFile file) == own && !(sh.st.buf.lines.contains foreign)) (← look sh)
+      let sh ← command { sh with st := sh.st.dialogClose } c
+      back sh s!"{how} to a text of somebody else after a save" foreign
+      let sh ← command { sh with st := sh.st.dialogClose } .save
+      back sh s!"{how} to a text of somebody else, saved again" foreign
+      questioned check s!"{how} to a text of somebody else, saved, opened again" (← opened dir file)
+  -- a recovery copy of a text of somebody else, undone, saved, and redone
+  inFolder fun dir _ => withCopies do
+    let file ← part dir
+    let own ← IO.FS.readFile file
+    IO.FS.writeFile file foreign
+    ended (← opened dir file) (foreign ++ " and more")
+    IO.FS.writeFile file own
+    let sh ← opened dir file
+    let sh ← command { sh with st := sh.st.dialogClose } .restoreRecovery
+    let sh ← command { sh with st := sh.st.dialogClose } .undo
+    let sh ← command { sh with st := sh.st.dialogClose } .save
+    let sh ← command { sh with st := sh.st.dialogClose } .redo
+    back sh "a recovery copy, Undo, Save, Redo" (foreign ++ " and more")
+    let sh ← command { sh with st := sh.st.dialogClose } .save
+    back sh "a recovery copy, Undo, Save, Redo, Save" (foreign ++ " and more")
+    questioned check "a recovery copy, Undo, Save, Redo, Save, opened again" (← opened dir file)
+  -- the same bytes at a new place (the folder was moved) do not give the digest back
+  let origin (p d : String) : Ideil.Core.TextOrigin := { place := p, digest := some d }
+  let taken := Ideil.Core.TextOrigin.taken
+  check "own files: a tab without a digest gets none from a reading that keeps its history"
+    (taken (some { place := "/a" }) (some (origin "/b" "d")) == some { place := "/b" } &&
+      taken none (some (origin "/b" "d")) == some { place := "/b" } &&
+      taken (some (origin "/a" "d")) (some (origin "/b" "d")) == some (origin "/b" "d")) ""
+  -- the user's own texts: Undo and Redo across saves
+  inFolder fun dir _ => do
+    let file ← part dir
+    let mut sh ← opened dir file
+    for t in ["#eval 1\n", "#eval 2\n", "#eval 3\n"] do sh ← saved sh t
+    for c in [Command.undo, .undo, .undo, .redo, .redo, .save, .undo, .save, .redo] do
+      sh ← command sh c
+      free check s!"own texts across saves, {c.title}" sh
+    free check "own texts across saves, opened again" (← opened dir file)
+
 /-- Records that cannot be read, and a link in their place. -/
 def unread (check : Check) : IO Unit := do
   inFolder fun dir store => do
@@ -480,6 +539,7 @@ def run (check : Check) : IO Unit := do
   company check
   word check
   tabs check
+  history check
   unread check
 
 end LeanTests.OwnFiles

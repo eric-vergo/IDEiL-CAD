@@ -127,6 +127,13 @@ def distance (p q : Pt) (d : Surd) : Build Unit := constrain (.distance p.id q.i
 /-- The distance from the point `p` to the whole line through `l` is `d`. -/
 def distanceTo (p : Pt) (l : Straight) (d : Surd) : Build Unit := constrain (.distance p.id l.id d)
 
+/-- The whole lines through `ls` lie at one distance from the point `c`, and `d` is twice that
+distance. Two parallel lines on both sides of `c` are then `d` apart with `c` in the middle, and the
+four sides of a square about `c` are `d` long. The choices say on which side of `c` each line
+lies. -/
+def across (c : Pt) (ls : List Straight) (d : Surd) : Build Unit :=
+  ls.forM fun l => distanceTo c l (d / 2)
+
 /-- The radius of `o` is `r`. -/
 def radius (o : Round) (r : Surd) : Build Unit := constrain (.radius o.id r)
 

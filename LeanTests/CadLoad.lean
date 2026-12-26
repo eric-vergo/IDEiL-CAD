@@ -92,12 +92,12 @@ def steps : Array Nat := #[Cad.coarseDivisions, Cad.settledDivisions]
 def refined (check : Check) : IO Unit := do
   let (sh, asked) ← opened
   let sh ← pumpTo sh (·.shownScene?.isSome)
-  check "cad load: the coarse scene is shown first, current, and the settled one is asked for next"
+  check "cad load: the coarse scene is shown first, current, and the features are asked for next"
     (shown? sh.st == some (1, Cad.coarseDivisions) &&
-      ((pane? sh.st).any fun p => !p.outOfDate && p.next?.any fun
-        | .scene _ _ n => n == Cad.settledDivisions
-        | _ => false) &&
-      (edgeLines (frame sh.st)).size == 12) s!"{shown? sh.st}"
+      ((pane? sh.st).any fun p => !p.outOfDate && p.next? matches some (.features 1)) &&
+      (edgeLines (frame sh.st)).size == 12)
+    s!"{shown? sh.st}, {(edgeLines (frame sh.st)).size} lines, \
+      next {repr ((pane? sh.st).bind (·.next?))}"
   let before := (pane? sh.st).map (·.camera)
   let sh := { sh with st := settle (cmd sh.st .cadTop).1 }
   let turned := (pane? sh.st).map (·.camera)

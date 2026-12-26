@@ -301,7 +301,8 @@ def restoreRecovery (s : State) (p : System.FilePath) (t : Option String)
       let here := s.doc.readAt.map (·.place) == readAt?.map (·.place)
       let s' := s'.modifyDoc fun d =>
         { d with undo := if here then d.undo else {},
-                 doc := { d.doc with readAt := TextOrigin.taken d.doc.readAt readAt? } }
+                 doc := { d.doc with
+                   readAt := if here then TextOrigin.taken d.doc.readAt readAt? else readAt? } }
       let undoes := if here then s!", {s'.keyOf .undo} undoes" else ""
       (s'.withMessage s!"Restored {name} from its recovery copy ({s'.keyOf .save} saves{undoes})",
         cs)

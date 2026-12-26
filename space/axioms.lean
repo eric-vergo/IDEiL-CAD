@@ -154,6 +154,83 @@ def wrapped (s : String) : String :=
     else (done.push line, w)
   "\n".intercalate (done.push last).toList
 
+/-- The words `ws` in lines of at most 100 characters: the first begins with `first`, the others
+with `later`. -/
+def filled (ws : List String) (first later : String) : List String :=
+  let (done, line, _) := ws.foldl (init := (#[], first, true)) fun (done, line, start) w =>
+    if start then (done, line ++ w, false)
+    else if line.length + w.length < 100 then (done, line ++ " " ++ w, false)
+    else (done.push line, later ++ w, false)
+  (done.push line).toList
+
+/-- The lines `doc` of a docstring, each paragraph and each item of a list filled anew. -/
+def docBroken (doc : List String) : List String := Id.run do
+  let mut out : List String := []
+  let mut words : List String := []
+  let mut first := ""
+  let mut later := ""
+  for l in doc ++ [""] do
+    let ws := (l.splitOn " ").filter (!·.isEmpty)
+    if ws.isEmpty || ws.head? == some "*" then
+      unless words.isEmpty do out := out ++ filled words first later
+      words := []
+      if ws.isEmpty then out := out ++ [""]
+    if words.isEmpty then
+      first := (l.takeWhile (· == ' ')).toString
+      later := if ws.head? == some "*" then first ++ "  " else first
+    words := words ++ ws
+  return out.dropLast
+
+/-- The place where the line `cs` of code is broken: the last space before the column 100 that
+follows a comma or an operator and is in as few brackets as possible. There is none in a line with
+a comment, and none inside a string. -/
+def breakAt (cs : List Char) : Option Nat := Id.run do
+  let mut best : Option (Nat × Nat) := none
+  let mut depth := 0
+  let mut quoted := false
+  let mut word := ""
+  let mut i := 0
+  for c in cs.take 101 do
+    if c == '"' then quoted := !quoted
+    if !quoted then
+      if "([{⟨⟪".contains c then depth := depth + 1
+      if ")]}⟩⟫".contains c then depth := depth - 1
+    if c == ' ' && !quoted then
+      if word == "--" then return none
+      if (word.endsWith "," || [":=", "do", "∧", "∨", "→", "=", "+", "-"].contains word) &&
+          (best.all fun (d, _) => depth ≤ d) then
+        best := some (depth, i)
+      word := ""
+    else word := word.push c
+    i := i + 1
+  return best.map (·.2)
+
+/-- The line `l` of code in lines of at most 100 characters, where `breakAt` finds a place; the
+lines after the first begin with `later`. -/
+partial def codeBroken (l later : String) : List String :=
+  if l.length ≤ 100 then [l] else
+    match breakAt l.toList with
+    | none => [l]
+    | some i =>
+      let rest := later ++ String.ofList (l.toList.drop (i + 1))
+      if rest.length < l.length then String.ofList (l.toList.take i) :: codeBroken rest later
+      else [l]
+
+/-- The source `s` of a definition with its long lines broken: the paragraphs of a docstring that
+has one are filled anew, and the rest of a line of code goes two columns further in. Apart from
+spaces and line breaks the text is the same. -/
+def linesBroken (s : String) : String := Id.run do
+  let mut out : List String := []
+  let mut doc : List String := []
+  for l in s.splitOn "\n" do
+    if !doc.isEmpty || l.trimAscii.startsWith "/--" then
+      doc := doc ++ [l]
+      if (l.splitOn "-/").length > 1 then
+        out := out ++ (if doc.any (·.length > 100) then docBroken doc else doc)
+        doc := []
+    else out := out ++ codeBroken l ((l.takeWhile (· == ' ')).toString ++ "  ")
+  return "\n".intercalate (out ++ doc)
+
 /-- The first lines of a generated chapter with the title `title` and the tag `tag`. -/
 def chapterHead (title tag : String) : String :=
   s!"/-\n\
@@ -190,10 +267,12 @@ its parts and its theorems with their marks. `statement` gives the statement of 
 prints it, `source` the source of a part. -/
 def galleryOf (page : Array GalleryPage.Section) (statement source : Name → String) : String :=
     Id.run do
+  let sourcesOf (names : Array Name) := "\n\n".intercalate
+    (names.map fun d => linesBroken (source d)).toList
   let mut t := chapterHead "The Parts and the Theorems" "gallery-theorems"
   t := t ++ wrapped s!"This list has {(page.map (·.theorems.size)).sum} theorems. Each has the \
     word *Proved* and the statement as Lean prints it. The source of a part is the source in its \
-    file." ++ "\n"
+    file. This list breaks its long lines." ++ "\n"
   for s in page do
     t := t ++ s!"\n# {s.title}\n"
     let mut list := false
@@ -205,7 +284,7 @@ def galleryOf (page : Array GalleryPage.Section) (statement source : Name → St
     for h in s.shots do
       t := t ++ s!"\n:::shot {repr h.name} {repr h.alt}\n{wrapped h.caption}\n:::\n"
     unless s.parts.isEmpty do
-      t := t ++ s!"\n```\n{"\n\n".intercalate (s.parts.map source).toList}\n```\n"
+      t := t ++ s!"\n```\n{sourcesOf s.parts}\n```\n"
     for e in s.theorems do
       let who := " and ".intercalate checkers.toList
       t := t ++ s!"\n{wrapped s!"*Proved*, accepted by {who}: `{e.name}`. {e.words}"}\n"
@@ -213,7 +292,7 @@ def galleryOf (page : Array GalleryPage.Section) (statement source : Name → St
       t := t ++ s!"\n```\n{statement e.name}\n```\n"
     unless s.definitions.isEmpty do
       t := t ++ s!"\nThe statements use these definitions of leancad's proofs:\n\n```\n{
-        "\n\n".intercalate (s.definitions.map source).toList}\n```\n"
+        sourcesOf s.definitions}\n```\n"
   return t
 
 /-- The source of a definition, with its docstring, from the file that its library was built from.
@@ -374,6 +453,14 @@ unsafe def main (args : List String) : IO UInt32 := do
     #[("definitions.txt", record), (chapterFile, chapterOf page said), ("gallery.txt",
       galleryRecord), (galleryFile, galleryOf parts said fun d =>
         ((sources.find? (·.1 == d)).map (·.2)).getD "")]
+  for (d, s) in sources do
+    let text (s : String) := s.toList.filter (!·.isWhitespace)
+    unless text (linesBroken s) == text s do
+      fault s!"the page does not have the text of {d} as it is in its file"
+  for (f, s) in files do
+    if f.extension == some "lean" then
+      for l in s.splitOn "\n" do
+        if l.length > 100 then fault s!"{f} has a line of more than 100 characters: {l}"
   if args == ["record"] then
     if ← bad.get then
       IO.println "axioms: the record is not written"

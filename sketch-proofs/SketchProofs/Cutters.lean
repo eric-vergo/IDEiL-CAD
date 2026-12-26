@@ -165,7 +165,10 @@ private theorem tested_solidOf {sk : Sketch} {l : List Region} {make : Chain →
     obtain rfl := Except.ok.inj h
     refine tested_cuts (hm r (by simp) _ (.inl rfl) u hu) fun v hv => ?_
     obtain ⟨o, ho, e⟩ := of_mapM hc v hv
-    exact hm r (by simp) o (.inr ho) v e
+    obtain ⟨w, hw, e⟩ := of_bind e
+    obtain rfl := Except.ok.inj e
+    -- the word for a hole is a note, which `Tested` does not read
+    exact hm r (by simp) o (.inr ho) w hw
   · obtain ⟨m, hs, h⟩ := of_bind h
     obtain rfl := Except.ok.inj h
     refine tested_unions fun t ht => ?_
@@ -173,8 +176,8 @@ private theorem tested_solidOf {sk : Sketch} {l : List Region} {make : Chain →
     obtain ⟨u, hu, e⟩ := of_bind e
     obtain ⟨c, hc, e⟩ := of_bind e
     obtain rfl := Except.ok.inj e
-    -- the name of an outline is a note, which `Tested` does not read
-    refine tested_cuts (show (u.tagged _).Tested from hm r hr _ (.inl rfl) u hu) fun v hv => ?_
+    -- so is the name of an outline
+    refine tested_cuts (a := u) (hm r hr _ (.inl rfl) u hu) fun v hv => ?_
     obtain ⟨o, ho, e⟩ := of_mapM hc v hv
     obtain ⟨w, hw, e⟩ := of_bind e
     obtain rfl := Except.ok.inj e

@@ -180,8 +180,8 @@ where
 private structure Last where
   /-- The environment in which the definition was evaluated. -/
   env : Environment
-  /-- The definition. -/
-  decl : Name
+  /-- The record of the definition. -/
+  record : Record
   /-- What the definition gives. -/
   part : Task (Except String (Res Bodies))
   /-- Its bodies, or why there are none. -/
@@ -193,10 +193,42 @@ private structure Last where
 single solid, the reference belongs to the process. -/
 private initialize last : IO.Ref (Option Last) ← IO.mkRef none
 
+/-- What the part of the record `r` depends on in `env`, as the memo of the measures has it
+(`CadView.Cad.memoKey`): the term, all that it reaches in the file, and the code of that. There is
+none when the scan of the term did not see all. -/
+private def keyIn (env : Environment) (r : Record) : BaseIO (Option MemoKey) := do
+  let act : MetaM (Option MemoKey) := do
+    let some e := (env.find? r.decl).bind (·.value? (allowOpaque := true)) | return none
+    let s ← scanTerm env e scanBudget (← csimpForms)
+    return if s.complete then some (memoKey env e s 0) else none
+  let ctx : Core.Context :=
+    { fileName := "<cad>", fileMap := default, maxRecDepth := 10000, maxHeartbeats := 0 }
+  match ← (act.run'.toIO ctx { env }).toBaseIO with
+  | .ok (k, _) => return k
+  | .error _ => return none
+
+/-- The last evaluation, when it is that of the part of the record `r` in `env`: the same definition
+of the same environment, or the same term over the same import with all that it reaches unchanged.
+An edit below the part, or of something that the part does not use, so leaves it its bodies. -/
+private def lastFor? (env : Environment) (opts : Options) (r : Record) : BaseIO (Option Last) := do
+  let some k ← last.get | return none
+  if opts != {} || r.result != k.record.result then return none
+  if k.record.decl == r.decl && sameEnv k.env env then return some k
+  let term (env : Environment) (r : Record) : Option Expr :=
+    ((env.find? r.decl).bind (·.value? (allowOpaque := true))).map withoutSyntax
+  -- (another part of the file has another term, which costs no scan)
+  if !sameImport k.env env || term k.env k.record != term env r then return none
+  let some a ← keyIn k.env k.record | return none
+  let some b ← keyIn env r | return none
+  return if a == b then some k else none
+
 /-- The evaluation of the part of the record `r`, from the last request or begun now. -/
 private def begun (env : Environment) (opts : Options) (r : Record) : BaseIO Last := do
-  if let some k ← last.get then
-    if opts == {} && k.decl == r.decl && sameEnv k.env env then return k
+  if let some k ← lastFor? env opts r then
+    -- (the next request about this text finds it at once)
+    let k := { k with env, record := r }
+    last.set (some k)
+    return k
   -- (the bodies before are not needed while these are computed)
   last.set none
   let part := Task.spawn (prio := .dedicated) fun _ => evalBodies env opts r.decl r.result id
@@ -206,7 +238,7 @@ private def begun (env : Environment) (opts : Options) (r : Record) : BaseIO Las
         | some f => s!"in the feature {f}: {why}"
         | none => toString why)
     | .ok b => .ok (b.list.toArray.map keep)
-  let k : Last := { env, decl := r.decl, part, value, under := ← IO.mkRef none }
+  let k : Last := { env, record := r, part, value, under := ← IO.mkRef none }
   if opts == {} then last.set (some k)
   return k
 
@@ -219,8 +251,7 @@ def bodiesOf (env : Environment) (opts : Options) (r : Record) :
 about it and has evaluated it. The boundaries that the bodies have by now are in it. -/
 def evaluated? (env : Environment) (opts : Options) (r : Record) :
     BaseIO (Option (Except String (Res Bodies))) := do
-  let some k ← last.get | return none
-  unless opts == {} && k.decl == r.decl && sameEnv k.env env do return none
+  let some k ← lastFor? env opts r | return none
   if ← IO.hasFinished k.part then return some k.part.get else return none
 
 /-- The scene of the solid or of the part `decl` (`CadView.Cad.View.shapeOf`, `sceneOf`), or why

@@ -286,8 +286,8 @@ def wrong : Nat × Nat := Id.run do
 /-- The checks of extrusions, holes and names. -/
 def extrusions (check : Check) : IO Unit := do
   gives check "a plate with two holes from one sketch" slab "4000 - 125·π"
-    (some ["slab.1", "slab.2", "slab.3", "slab.4", "slab.left_hole", "slab.right", "slab.top",
-      "slab.bottom"])
+    (some ["slab.1", "slab.2", "slab.3", "slab.4", "slab.hole.left_hole", "slab.hole.right",
+      "slab.top", "slab.bottom"])
   gives check "the plate from 5 down to -5" (plate.extrude 5 (-5)) "8000 - 250·π"
   gives check "a circle alone" (ring.extrude 0 3) "12·π" (some ["ring", "top", "bottom"])
   let island := sketch do
@@ -485,7 +485,7 @@ def rise (h : Surd) : Res Solid := feature do plate.extrude 0 h
 /-- A circle on the top of the plate, 5 away from its first edge and above the hole on the right. -/
 def boss (h : Surd) : Sketch := sketch (plane := .face (rise h) (.face "rise.top")) do
   let e ← edgeOf "e" (.edge "rise.top" "rise.1")
-  let k ← circleOf "k" (.edge "rise.top" "rise.right")
+  let k ← circleOf "k" (.edge "rise.top" "rise.hole.right")
   let c ← point "C"
   let r ← circle "boss" c
   radius r 2
@@ -515,7 +515,7 @@ def onParts (check : Check) : IO Unit := do
   refused check "an edge that is not there"
     (on do let _ ← edgeOf "e" (.edge "rise.top" "rise.9")) "e was not found in the part"
   refused check "a round edge taken as a straight one"
-    (on do let _ ← edgeOf "e" (.edge "rise.top" "rise.right")) "not straight"
+    (on do let _ ← edgeOf "e" (.edge "rise.top" "rise.hole.right")) "not straight"
   refused check "a straight edge taken as a circle"
     (on do let _ ← circleOf "e" (.edge "rise.top" "rise.1")) "does not run on a circle"
   refused check "an edge in a sketch without a part"

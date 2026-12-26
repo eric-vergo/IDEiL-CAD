@@ -5,7 +5,7 @@
 # The runner also checks screenshots, including the changed drawing in both CAD renderers.
 # No GUI lock (background instances).
 # Usage: bash tests/gui/app-flows.sh [out-dir [flow…]]   flows: web lean gesture gate menupick policy staticmath ownsrc noper nodeview figures stats sitemarks replay fresh
-#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-preview cad-ring cad-bodies cad-progress cad-print cad-controller cad-sketch cad-sketch-cube cad-sketched cad-loft cad-layout cad-own cad-tree cad-clicks cad-kept cad-mishaps cad-suppress cad-cube cad-six cad-overlap cad-bracket cad-dressed cad-hollow cad-order cad-rims cad-halves cad-setback cad-torus cad-copies cad-loft-form cad-bolt cad-reorder cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
+#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-preview cad-ring cad-bodies cad-progress cad-print cad-controller cad-sketch cad-sketch-cube cad-centre cad-sketched cad-loft cad-layout cad-own cad-tree cad-clicks cad-kept cad-mishaps cad-suppress cad-cube cad-six cad-overlap cad-bracket cad-dressed cad-hollow cad-order cad-rims cad-halves cad-setback cad-torus cad-copies cad-loft-form cad-bolt cad-reorder cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
 #        recover-nohome saveconflict close-asks code-rows saveappears lineendings lonecr hotexit hotexit-quit hotexit-newline
 #        saved-verdict system-quit bidi books library launch-elan scaffold (default: all); docs (not in the default:
 #        the built manual and books, APP_FLOWS_DOCS and APP_FLOWS_BOOKS); trust-fsmonitor (not in the default: its
@@ -1275,7 +1275,21 @@ PY
       rm -f "$out/progress_"{first,some,stopped,all,preview,after_ok,ok}.png
       e="IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home"; ok=1
       GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-3000} run cad_progress "$w/part" "$e" tests/fixtures/cadview/SlowCube.lean || ok=0
-      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-3000} run cad_progress_ok "$w/part" "$e" tests/fixtures/cadview/SlowCube.lean || ok=0
+      if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-3000} run cad_progress_ok "$w/part" "$e" tests/fixtures/cadview/SlowCube.lean; then
+        # the bodies drawn before OK are not drawn again: the first picture of the new text has no fewer
+        python3 -I - "$w/part.run/gui.log" <<'PY' || { fail=1; ok=0; }
+import re, sys
+probes = [l[6:] for l in open(sys.argv[1], encoding="utf-8", errors="replace") if l.startswith("probe ")]
+of = lambda key: [l for l in probes if l.split("\t")[0] == key]
+version = [int(m[1]) for l in of("cad") if (m := re.search(r"\bv(\d+)", l))]
+before = re.search(r"(\d+) of 27 bodies so far", of("cadtrial")[0])
+first = re.search(r"\bbodies=(\d+) coming=(\d+)", of("cad")[-1])
+old, new = int(before[1]) if before else 0, int(first[1]) - int(first[2]) if first else 0
+print(f"cad-progress: {old} bodies before OK, {new} in the first picture after it, versions {version}")
+if len(version) != 2 or version[0] >= version[1] or old < 1 or new < old:
+    sys.exit("app-flows: FAIL (cad-progress: the drawing did not go on after OK)")
+PY
+      else ok=0; fi
       [ $ok = 1 ] && rm -rf "$w" ;;
     cad-controller)  # the same cap and button reports, with Metal and with a CPU picture
       for path in gpu cpu; do
@@ -1531,6 +1545,11 @@ LEAN
       printf '%s\n' "$w/part" > "$w/trust"
       if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-900} run cad_sketch_cube "$w/part" \
           "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/part"; then rm -rf "$w"; fi ;;
+    cad-centre)  # a cube from a square about its centre, one number for its side, the engine on
+      w="$(mktemp -d /tmp/ideil-app-cad-centre.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
+      printf '%s\n' "$w/part" > "$w/trust"
+      if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-900} run cad_centre "$w/part" \
+          "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/part"; then rm -rf "$w"; fi ;;
     cad-cube)  # a cube of 27 bodies, by clicks and typed values alone, the engine on
       w="$(mktemp -d /tmp/ideil-app-cad-cube.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
       printf '%s\n' "$w/part" > "$w/trust"
@@ -1539,7 +1558,7 @@ LEAN
     cad-overlap)  # a new body that overlaps another one until a later feature makes room, the engine on
       w="$(mktemp -d /tmp/ideil-app-cad-overlap.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
       printf '%s\n' "$w/part" > "$w/trust"
-      cat > "$w/part/Core.lean" <<'LEAN'
+      cat > "$w/Core.lean" <<'LEAN'
 import CadView
 
 open LeanKernel Solid
@@ -1555,7 +1574,7 @@ def bodies1 : Res Bodies := feature do (← split1).keep ["split1.inside"]
 #cad bodies1
 LEAN
       if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-900} run cad_overlap "$w/part" \
-          "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/part/Core.lean"; then rm -rf "$w"; fi ;;
+          "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/Core.lean"; then rm -rf "$w"; fi ;;
     cad-six)  # a cube cut from six sides in one split, four of its bodies kept, the engine on
       w="$(mktemp -d /tmp/ideil-app-cad-six.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
       printf '%s\n' "$w/part" > "$w/trust"

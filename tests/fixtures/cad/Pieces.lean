@@ -138,3 +138,22 @@ def touchedRest : Res Bodies := feature do (← touchedEach).without ["far.touch
 #eval marks touchedEach
 #eval marks touchedKept
 #eval marks touchedRest
+
+/-! Bounds wider than a tenth of the volume are not shown beside a value. -/
+
+def wide (width : Rat) : CadView.Cad.VolumeBounds where
+  lo := 185193 - width
+  hi := 185193 + width
+  reached := false
+  cells := 1
+  about := .recipe
+  unsure := false
+
+def row (width : Rat) : CadView.Cad.BodyRow where
+  name := "body"
+  value? := some (.approximate, .of 185193)
+  bounds := .found (wide width) false
+
+#eval (row 2000000).told.volume
+#eval (row 9000).told.volume
+#eval CadView.Cad.bodiesText #[row 2000000, row 2000000] .apart

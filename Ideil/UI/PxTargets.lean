@@ -241,7 +241,7 @@ def tabCheckTip (s : State) (i : Nat) : Option String := do
   if i != s.active || s.drawingOther then return c.describe
   let c := s.describeCheck i c
   -- the check item as the bar would show it (`checkShown`: unsaved, partial)
-  let items := [s.engineLabel, checkShown s].filter (!·.isEmpty)
+  let items := [engineShown s, checkShown s].filter (!·.isEmpty)
   -- the workers' lines without the status item's own `Click: Restart Engine`
   let ws := ((EngineWorkers.hoverText s).map fun t =>
     (t.splitOn "\n").filter (· != "Click: Restart Engine")).getD []
@@ -253,6 +253,8 @@ again, while its run is busy (`State.recheckWhy`, `State.engineRun`), then the k
 def engineTip (s : State) : Option String :=
   let why := if s.recheckWhy.isEmpty || !(s.engineRun matches .busy) then []
     else [State.checkingAgainText s.recheckWhy none]
+  -- the program's own words, which the bar of the CAD layout does not say (`engineShown`)
+  let why := why ++ if s.plainWords then [s.engineLabel, s.checkLabel].filter (!·.isEmpty) else []
   match why ++ (EngineWorkers.hoverText s).toList with
   | [] => none
   | ls => some ("\n".intercalate ls)

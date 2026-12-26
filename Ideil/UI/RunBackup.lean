@@ -162,11 +162,12 @@ def restoreTab (s : State) (it : RestoreItem) : State × Bool :=
   let noticed := if b.kind == .file && it.diskMtime != b.mtime then it.diskMtime else none
   let readAt := b.readAt? it.diskMtime it.diskAt
   let s := s.modifyDoc fun d =>
+    let here := d.doc.readAt.map (·.place) == readAt.map (·.place)
     { d with restored := some (restoreNotice it),
-             undo := if d.doc.readAt.map (·.place) == readAt.map (·.place) then d.undo.breakGroup
-               else {},
+             undo := if here then d.undo.breakGroup else {},
              diskNoticed := noticed.orElse fun _ => d.diskNoticed,
-             doc := { d.doc with readAt := TextOrigin.taken d.doc.readAt readAt,
+             doc := { d.doc with readAt := if here then TextOrigin.taken d.doc.readAt readAt
+                                   else readAt,
                                  mtime := if b.kind == .file && it.disk.isSome then b.mtime
                                    else d.doc.mtime } }
   (s, true)

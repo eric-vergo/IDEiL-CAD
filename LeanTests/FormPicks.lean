@@ -169,10 +169,13 @@ private def redrawn (check : Check) : IO Unit := do
     (gone == "a round of radius 1/8 cannot be made: no edge between top of pad.m and m of pad.m, \
       where 1 is expected; there is no face top of pad.m or m of pad.m. The outline m of sketch1 \
       is gone, is a hole now, or begins with another line. Pick again") gone
-  let hole := told three "pad.m.hole.m" "pad.k.top"
+  let hole := told three "pad.k.hole.m.m" "pad.k.top"
   check "form picks: a pick on a hole that is gone says so"
-    (hole.endsWith "The hole m of sketch1 is gone, is no hole any more, or begins with another \
-      line. Pick again") hole
+    (hole.endsWith "The hole m in the outline k of sketch1 is gone, is not in that outline any \
+      more, or one of the two begins with another line. Pick again") hole
+  let one := told [("k", 0)] "pad.hole.m" "pad.top"
+  check "form picks: a pick on the hole of a single outline says that it is gone"
+    (one.endsWith "The holes of sketch1 have changed. Pick again") one
   let more := told three "pad.top" "pad.k"
   check "form picks: a pick from when the sketch had one outline says so"
     (more.endsWith "The outlines or the lines of sketch1 have changed. Pick again") more

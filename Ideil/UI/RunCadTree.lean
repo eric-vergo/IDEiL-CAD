@@ -3,6 +3,8 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.Core.CadOps
+import Ideil.Core.CadPickTerm
+import Ideil.Core.Text
 import Ideil.UI.Form.Basic
 import Ideil.UI.Ribbon
 import Ideil.UI.RunCadFeatures
@@ -39,6 +41,7 @@ namespace Ideil.UI
 
 open Ideil.Core
 open Ideil.Core.Cad (Arg Built Call Feature Features ShapeMark)
+open Ideil.Core.Text (plural)
 
 namespace RunCadTree
 
@@ -114,29 +117,158 @@ def size? (o : Cad.Op) (c : Call) : Option String := do
     way "plane" <|> way "stand"
   | _ => none
 
+/-- The names of bodies `ns` in words: the name of a single one, else how many there are. -/
+def bodiesText : Array String → String
+  | #[n] => n
+  | ns => plural ns.size "body" "bodies"
+
+/-- The picks in the text `t` in words: how many edges they are, or the edges of how many faces.
+Edges that are named one by one are counted. Two faces can have an edge in common, so the edges of
+several faces are not. It is empty for picks that are code of their own. -/
+def edgesText (t : String) : String := Id.run do
+  let some ps := Cad.pickTermsOf? (Cad.oneLine t) | return ""
+  let mut edges := 0
+  let mut faces : Array Nat := #[]
+  for (_, p) in ps do
+    match p with
+    | .edge _ _ nth count _ => edges := edges + if nth > 0 then 1 else count
+    | .around _ n => faces := faces.push n
+    | .face .. => return ""
+  match edges, faces with
+  | 0, #[] => return ""
+  | 0, #[n] => return plural n "edge"
+  | 0, fs => return s!"edges of {fs.size} faces"
+  | n, #[] => return plural n "edge"
+  | n, fs => return s!"{plural n "edge"} and those of {plural fs.size "face"}"
+
+/-- What the operation `o` of the table with the call `c` does to a part, in two pieces: the one
+that matters most (`hole 3.4 through`), and more of it (`counterbore 6.2 × 12`, `at 0, 0`). The
+bodies that it is for come between the two. `none` for an operation that has no words of its own
+here, and for a call whose numbers cannot be told from its text. -/
+def does? (o : Cad.Op) (c : Call) : Option (String × List String) := do
+  let texts := c.args.map fun a => (a.name, Cad.oneLine a.text)
+  let (vs, _) ← (o.read texts (fun t => (Form.numberProblem? t).isNone) c.callee).toOption
+  let value (id : String) : Option String := vs.findSome? fun
+    | (i, .text t) | (i, .chosen t) => if i == id && !t.isEmpty then some t else none
+    | _ => none
+  let named (id : String) : Array String := (vs.findSome? fun
+    | (i, .names ns) => if i == id then some ns else none
+    | _ => none).getD #[]
+  let some_ (ts : List String) : List String := ts.filter (!·.isEmpty)
+  let faces (id : String) : String :=
+    match (value id).bind fun t => Cad.pickTermsOf? t with
+    | some ps => if ps.isEmpty then "" else plural ps.size "face"
+    | none => ""
+  match o.id with
+  | "hole" =>
+    let goes := match value "goes", value "depth" with
+      | some "blind", some h => s!", {h} deep"
+      | _, _ => " through"
+    let mouth := match value "head", value "wide" with
+      | some "bore", some w => s!"counterbore {w} × {(value "deep").getD "?"}"
+      | some "sink", some w => s!"countersink {w}"
+      | _, _ => ""
+    let where_ := match value "places", value "sketch" with
+      | some ps, _ =>
+        match Cad.membersOf ps with
+        | #[p] => s!"at {", ".intercalate ((Cad.piecesOf p).getD [p])}"
+        | l => s!"{l.size} places"
+      | none, some plan => s!"at the points of {bare plan}"
+      | none, none => ""
+    return (s!"hole {← value "d"}{goes}", some_ [mouth, where_])
+  | "round" =>
+    let sets := ["", "2", "3", "4"].filterMap fun k => (value ("r" ++ k)).map fun r =>
+      (r, edgesText ((value ("edges" ++ k)).getD ""))
+    match sets with
+    | [] => none
+    | [(r, edges)] => return (s!"round {r}", some_ [edges])
+    | l => return (s!"round {" and ".intercalate (l.map (·.1))}", [])
+  | "chamfer" =>
+    let size := match value "how", value "e", value "a" with
+      | some "two", some e, _ => s!" × {e}"
+      | some "angle", _, some a => s!" at {a}°"
+      | _, _, _ => ""
+    return (s!"chamfer {← value "d"}{size}", some_ [edgesText ((value "edges").getD "")])
+  | "shell" =>
+    let open_ := faces "faces"
+    return (s!"shell, wall {← value "t"}", if open_.isEmpty then [] else [s!"open at {open_}"])
+  | "draft" => return (s!"draft {← value "a"}°", some_ [faces "faces"])
+  | "setback" =>
+    return (s!"set back {← value "t"}",
+      some_ [faces "faces", if (named "only").isEmpty then "" else bodiesText (named "only")])
+  | "keep" =>
+    let ns := named "only"
+    if ns.isEmpty then none else
+    return (s!"{if value "mode" == some "delete" then "without" else "keep"} {bodiesText ns}", [])
+  | _ => none
+
+/-- The names of bodies in the arguments `params` of `c`; empty when it has none, or when they are
+code of their own. -/
+def bodiesOf (c : Call) (params : List String) : Array String :=
+  match c.args.find? fun a => params.contains a.name && !a.text.isEmpty with
+  | none => #[]
+  | some a =>
+    ((Cad.Op.textsOf? a.text).orElse fun _ => Cad.Op.textsOf? s!"[{Cad.bare a.text}]").getD #[]
+
+/-- What the row of `f` is about when its call works on several bodies: the place of the call inside
+it, or the name of the feature that goes into the part, the words before it (`cut: `), and the
+bodies. A change of bodies that is code of its own has no call inside it. -/
+def onBodies? (f : Feature) : Option ((Nat ⊕ String) × String × Array String) := do
+  let c ← f.calls[0]?
+  if Cad.Ops.onBodies.contains c.callee then
+    let inner := match c.args.findSome? (·.calls[0]?) with
+      | some i => .inl i
+      | none => .inr "changed by code"
+    return (inner, "", bodiesOf c ["s", "t", "l", "only"])
+  let (_, result) ← Cad.Ops.intoBodies.find? (·.1 == c.callee)
+  let a ← (c.args.extract 1 c.args.size).find? (·.kind == .solid)
+  let bodies := bodiesOf c ["only"]
+  match a.calls with
+  | #[k] => return (.inl k, s!"{result}: ", bodies)
+  | _ =>
+    let t := bare (Cad.oneLine a.text)
+    return (.inr (if t.startsWith "←" then (t.drop 1).trimAscii.toString else t), s!"{result}: ",
+      bodies)
+
 /-- The operation that the row of `f` is named for: that of the call that makes the feature. For two
 solids with a sign between them of which one is a call of its own, it is the call, with the title of
 the sign before it. -/
 def operation? (f : Feature) : Option (Cad.Op × Call × String) := do
-  let c ← f.calls[0]?
+  let (i, before) := match onBodies? f with
+    | some (.inl i, before, _) => (i, before)
+    | _ => (0, "")
+  let c ← f.calls[i]?
   let o ← Cad.Ops.ofDecl? c.callee
   if o.shape matches .joins _ then
-    let parts := f.calls.filter fun x => x.parent? == some 0 && x.operation != "same"
+    let parts := f.calls.filter fun x => x.parent? == some i && x.operation != "same"
     if h : parts.size = 1 then
       if let some o' := Cad.Ops.ofDecl? parts[0].callee then
-        unless o'.shape matches .joins _ do return (o', parts[0], o.title.toLower ++ ": ")
-  return (o, c, "")
+        unless o'.shape matches .joins _ do return (o', parts[0], before ++ o.title.toLower ++ ": ")
+  return (o, c, before)
 
-/-- The icon and the words after the name in the row of `f`. -/
-def looks (f : Feature) : String × String :=
+/-- The icon and the words after the name in the row of `f`. `count` is how many bodies the feature
+has, 0 when that is not known. -/
+def looks (f : Feature) (count : Nat := 0) : String × String :=
+  let bodies := match onBodies? f with
+    | some (_, _, ns) => if ns.isEmpty then [] else [s!"on {bodiesText ns}"]
+    | none => []
   match operation? f with
   | some (o, c, before) =>
-    let what := match size? o c with
-      | some t => o.title.toLower ++ t
-      | none => ", ".intercalate (o.title.toLower :: (numbers o c).toList)
+    let what := match does? o c with
+      | some (first, more) =>
+        let all := if o.id == "setback" && bodies.isEmpty && more.isEmpty && count > 1 then
+          [s!"{count} bodies"] else []
+        ", ".intercalate (first :: bodies ++ more ++ all)
+      | none =>
+        let own := match size? o c with
+          | some t => o.title.toLower ++ t
+          | none => ", ".intercalate (o.title.toLower :: (numbers o c).toList)
+        ", ".intercalate (own :: bodies)
     if f.kind == .function then ("symbol-method", s!"function: {before}{o.title.toLower}") else
     (o.icon, before ++ what)
   | none =>
+    if let some (.inr name, before, _) := onBodies? f then
+      ("feature-split", ", ".intercalate (s!"{before}{name}" :: bodies)) else
     match f.kind with
     | .sketch => ("symbol-ruler", "sketch")
     | .loft => ("loft-smooth", "loft")
@@ -181,7 +313,7 @@ def idle? (fs : Features) (f : Feature) (b : Built) : Option String := do
   let .built _ _ effect := b | none
   let (sign, i) ← signed? f
   match effect with
-  | .untold | .overlap _ => none
+  | .untold | .overlap .. => none
   | .nothing => some nothingText
   | .sameAs of => if of.contains (← fs.features[i]?).decl then idleText? sign else none
 
@@ -189,11 +321,17 @@ def idle? (fs : Features) (f : Feature) (b : Built) : Option String := do
 (`Cad.Effect.overlap`), and whether it is a warning: it is one until a later feature is made from
 this one, which can make room. -/
 def overlaps? (fs : Features) (i : Nat) (b : Built) : Option (String × Bool) := do
-  let .built _ _ (.overlap pairs) := b | none
+  let .built _ _ (.overlap pairs seems) := b | none
   let shown := pairs.extract 0 2
   let more := if pairs.size ≤ shown.size then "" else " and others"
   let told := "; ".intercalate (shown.map fun (a, b) => s!"{a} and {b}").toList
-  return (s!"{told}{more} overlap.", !fs.features.any (·.uses.contains i))
+  let word := if seems then "seem to overlap" else "overlap"
+  return (s!"{told}{more} {word}.", !fs.features.any (·.uses.contains i))
+
+/-- What the pointer says of the word "approximate" in the row of a feature. -/
+def approximateText : String :=
+  "Approximate: leancad does not call this shape exact, since some of its numbers can be rounded. \
+    That is no fault to repair. The row of the #cad command says more."
 
 /-- The state word, its tone and the lines under the header for the state `b`, where `nameOf` gives
 the name of a feature. With `awaited` the worker is still to say the state for the present text. -/
@@ -204,7 +342,7 @@ def stateOf (nameOf : Lean.Name → String) (b : Built) (awaited : Bool := false
   | .notChecked => ("", .muted, #[])
   | .built .exact bodies _ => ("built", .plain, bodyNotes bodies)
   | .built .rounded bodies _ => ("built, rounded", .plain, bodyNotes bodies)
-  | .built .approximate bodies _ => ("approximate", .warn, bodyNotes bodies)
+  | .built .approximate bodies _ => ("approximate", .plain, bodyNotes bodies)
   | .refused why operation origin? =>
     let at_ := match origin? with
       | some d => s!"{nameOf d} was refused first: "
@@ -229,15 +367,22 @@ bodies that overlap (`overlaps?`): as a warning it is also shown while the row i
 def header (nameOf : Lean.Name → String) (f : Feature) (b : Built)
     (idle? : Option String := none) (awaited : Bool := false)
     (overlaps? : Option (String × Bool) := none) : RowHeader :=
-  let (icon, detail) := looks f
+  let count := match b with
+    | .built _ bodies _ => bodies.size
+    | _ => 0
+  let (icon, detail) := looks f count
   let (state, tone, notes) := stateOf nameOf b awaited
+  let whyWord := if !awaited && b matches .built .approximate .. then #[approximateText] else #[]
   if let some why := idle? then
     let word := (((why.splitOn ":").headD why).dropEndWhile (· == '.')).toString
-    { icon, detail, state := word.decapitalize, tone := .warn, notes, said := #[why] } else
+    { icon, detail, state := word.decapitalize, tone := .warn, notes, said := #[why]
+      why := whyWord }
+  else
   if f.suppressed && !(b matches .refused .. | .broken) then
     { icon, detail, state := "suppressed", tone := .muted, struck := true }
   else
-    let h : RowHeader := { icon, detail, state, tone, notes, struck := f.suppressed }
+    let h : RowHeader := { icon, detail, state, tone, notes, struck := f.suppressed
+                           why := whyWord }
     match overlaps? with
     | some (told, warns) => if awaited then h else
       if warns then { h with tone := .warn, said := #[told] }
@@ -250,7 +395,7 @@ def markOfPart (f : Feature) (b : Built) : String × RowTone :=
   match b with
   | .built .exact .. => (s!"{f.name}: exact", .plain)
   | .built .rounded .. => (s!"{f.name}: rounded", .plain)
-  | .built .approximate .. => (s!"{f.name}: approximate", .warn)
+  | .built .approximate .. => (s!"{f.name}: approximate", .plain)
   | .notChecked | .outOfDate => ("", .muted)
   | _ => (s!"{f.name}: no solid", .warn)
 
@@ -296,13 +441,17 @@ private def openOnlyRow (p : Core.Pos) (s : State) : State :=
   let s := s.enterRow 0
   s.setBuf (s.buf.setCursor p)
 
-/-- The text shown as rows, or as plain text while *Lean Text* is on. -/
+/-- The text shown as rows, or as plain text while *Lean Text* is on. When the layout opens, the
+list stands at its first row, wherever the caret is. -/
 private def treeMode (s : State) : State :=
   let rows := !s.cadLayout.leanText
   match Ribbon.text? s with
   | some d => Id.run do
     if d.lang != .lean || d.fold.rowsOn == rows then return s
-    let s := s.onTree fun t => (t.setRowMode rows).openOnlyRow d.buf.cur
+    let opens := rows && d.fold.rows.isEmpty && s.cadLayout.kept?.any (·.carets.isEmpty)
+    let s := s.onTree fun t =>
+      let t := (t.setRowMode rows).openOnlyRow d.buf.cur
+      if opens then t.setTopRow 0 0 else t
     let some k := s.cadLayout.kept? | return s
     let some now := Ribbon.text? s | return s
     if !rows || k.carets.any (·.1 == d.uid) then return s

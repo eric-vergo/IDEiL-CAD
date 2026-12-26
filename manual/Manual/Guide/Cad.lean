@@ -341,6 +341,12 @@ long, the form says so and {menu}[OK] works. {menu}[OK] waits for the preview fo
 most; then it writes, and the row says what is wrong. The bodies of a split appear one after the
 other. {menu}[OK] does not wait for them, and the drawing goes on in the picture of the part.
 
+*What a row says.* After its name a row says what the step does: `hole 3.4 through, on split1.up`,
+`round 1, 4 edges`, `set back 0.1, 4 bodies`. At its right end stands the state. The word
+`approximate` is about the numbers of the shape and asks for nothing: hold the pointer over the row
+to read why. Yellow and red ask for something. A long volume is shown rounded, as
+`volume about 63671.5`; the pointer and the open row give it whole.
+
 *Steps that do nothing.* If a cut misses the part, or a solid that is joined lies inside it, the
 form says so, and {menu}[OK] writes it all the same. The row then says `removes nothing` or
 `adds nothing` in the place of `built`.
@@ -668,6 +674,11 @@ ring of the right button has the same commands.
   (start, end and a place between them). Then click the places. A click on a point uses that point.
   A run of segments ends at a point of the sketch, at its first point, with {kbd}[Enter], with
   {kbd}[Esc], or with a double click. The next run or arc goes on from its end.
+* *A rectangle about its centre*: use {cmd}[Sketch: Draw Centre Rectangle]. Click the centre (the
+  origin catches the click), then a corner. A field asks for the size. Type the width and the height
+  as `57 x 40`, or only `57` for a square. {kbd}[Esc] closes the field, and {kbd}[Enter] or
+  {kbd}[Esc] in the picture then takes the size as it is drawn. The centre stays in the middle when
+  you change a number. A square has one number for its size.
 * *Construction*: {cmd}[Sketch: Mark or Unmark as Construction] sets or clears the mark of what is
   selected. Construction is drawn in dashes and is no edge of the outline.
 * *Constrain* the selection. The row below the picture names the constraints that agree with it, and

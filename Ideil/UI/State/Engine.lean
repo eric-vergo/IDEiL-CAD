@@ -2,7 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
-import Ideil.UI.State.Layout
+import Ideil.UI.State.CadLayout
 
 /-!
 # Applying engine updates
@@ -264,7 +264,7 @@ private def applyToActive (s : State) (u : EngineUpdate) : State :=
     engineRun := if forActive then u.engineRun.getD s.engineRun else s.engineRun
     recheckWhy := if forActive then u.recheckWhy.getD s.recheckWhy else s.recheckWhy
     checkRun := if forActive then u.checkRun.getD s.checkRun else s.checkRun
-    message := u.message.getD s.message
+    message := (u.message.map s.engineMessage).getD s.message
     build := match u.build with
       | some d =>
         -- a new run (fewer lines than before) clears the jump selection

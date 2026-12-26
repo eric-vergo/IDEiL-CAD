@@ -28,6 +28,11 @@ row names.
 
 namespace Ideil.UI
 
+/-- The tag after the mark of the engine item when the file is checked and leancad still computes in
+the process of the engine (`Engine.EngineStatus.computing`). That process uses a core, and in the
+embedded engine it is the editor. -/
+def computingTag : String := " [leancad computing]"
+
 /-- What the engine of the active document does. -/
 inductive EngineRun where
   /-- No engine checks the file. The engine is off, the file is not a Lean file or is untitled, or

@@ -24,10 +24,10 @@ used, and a refusal gives the reason of the first try.
 
 `Printed.words` tells what was found. **The accuracy** is stated only where the mesh has a bound
 (`CadView.Cad.Mesh.Mesh.bound?`), with the rounding of the file added to it, and the words say how
-good that bound is: it assumes one step, and it is computed in floating point. Otherwise the words
-say that the accuracy is not stated and why, with the largest distance that was measured. The bound
-is one from leancad's boundary. Where leancad's own mark for that boundary is not "exact", the words
-say that the boundary is approximate.
+good that bound is: it is computed (in floating point, with one assumed step) and not proved. Else
+the words say that the accuracy is not stated and why, with the largest distance that was measured.
+The bound is one from leancad's boundary. Where leancad's own mark for that boundary is not "exact",
+the words say that the boundary is approximate.
 
 ## Main definitions
 
@@ -273,8 +273,8 @@ def Printed.words (x : Printed) (δ : Float) : Array String := Id.run do
   let from_ := if x.exact then "the solid" else
     "the boundary that leancad found, which is itself approximate"
   out := out.push <| match x.accuracy with
-    | .within d => s!"The triangles are within {upText (min d x.made)} mm of {from_}. This is a \
-        bound computed in floating point, with one assumed step."
+    | .within d => s!"The triangles are within {upText (min d x.made)} mm of {from_}. That bound \
+        is computed, not proved."
     | .notStated why gap => s!"How far the triangles are from the solid is not stated: {why}." ++
         match gap with
         | some g => s!" At the places measured, the middles of the triangles and of their sides, \

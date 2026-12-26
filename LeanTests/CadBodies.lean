@@ -249,6 +249,20 @@ def failures (env : Environment) : IO (Array String) := do
     rest
     check "after an edit of one body the others are not drawn again"
       ((← rows).size == 3 && (← drawnNow).sum == 2)
+  -- the evaluation of a part serves a newer text in which the part is the same
+  within env plain do
+    let evaluated (text : String) : B Bool := do
+      let e := (← LoftMode.elaborate env text).finalEnv
+      let some r := (CadView.Cad.records e).back? | return false
+      return (← CadView.Cad.SeveralView.evaluated? e {} r).isSome
+    check "text below the part leaves the worker its bodies"
+      (← evaluated (plain ++ "\ntheorem two : 1 + 1 = 2 := rfl\n"))
+    check "so does a change of what the part does not use"
+      (← evaluated (plain.replace "def cube" "def other : Nat := 3\n\ndef cube"))
+    check "a change of a step before the last one does not"
+      (!(← evaluated (plain.replace "(vec 4 4 4)" "(vec 4 4 5)")))
+    check "nor does another part"
+      (!(← evaluated (file "#cad halves")))
   -- one solid
   within env (file "#cad cube") do
     command .cadHideBody
