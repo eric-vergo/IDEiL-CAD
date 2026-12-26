@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Proved Properties: IdeilProofs.Core.LineDiff</title>
 <link rel="stylesheet" href="../chapter.css"></head><body><main>
-<p class="nav"><a href="../../index.html">The IDEiL Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
+<p class="nav"><a href="../../index.html">The IDEiL-CAD Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
 <h1 id="proved-IdeilProofs___Core___LineDiff">Module <code>IdeilProofs.<wbr>Core.<wbr>LineDiff</code></h1>
 <p class="src">source <code>proofs/<wbr>IdeilProofs/<wbr>Core/<wbr>LineDiff.<wbr>lean</code></p>
 <div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><strong>What changed between two versions of a document&#x27;s lines</strong></p><p>These are properties of <code>Ideil.<wbr>Core.<wbr>LineDiff.<wbr>of</code>. This function finds the change after each edit in the editor. The editor gives this change to the undo history and to the per-line caches. The common prefix and the common suffix that it returns are common to the two versions. They do not overlap in either version.</p>
@@ -29,4 +29,4 @@
 <section class="thm" id="IdeilProofs___Core___LineDiff___of_valid"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Core.<wbr>LineDiff.<wbr>of_<wbr>valid</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Core.LineDiff.of_valid (old new : Array String) :
   IdeilProofs.Core.LineDiff.Valid (Ideil.Core.LineDiff.of old new) old new</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/LineDiff.lean:88</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><code>LineDiff.<wbr>of old new</code> describes the change from <code>old</code> to <code>new</code>.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>LineDiff</code>.</p></section>
 <p class="nav"><a href="../IdeilProofs-Core-Invisible/index.html">← <code>IdeilProofs.<wbr>Core.<wbr>Invisible</code></a> · <a href="../IdeilProofs-Core-SaveCheck/index.html"><code>IdeilProofs.<wbr>Core.<wbr>SaveCheck</code> →</a></p>
-</main><footer>IDEiL 0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25) (site, tree 4fce7bd7f815571a136889cabc8fec7a584499a2)</footer></body></html>
+</main><footer>IDEiL 0.0.1 (commit c7ee1a3c204b, source 586e89d52341, Lean 4.36.0, 2026-12-26) (site, tree 32385b06818258afa4e572bc89cdcd678fe967a0)</footer></body></html>

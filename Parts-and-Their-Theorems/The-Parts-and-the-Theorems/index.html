@@ -1,0 +1,1293 @@
+<!DOCTYPE html>
+<html><head><base href="./../../"/><meta charset="utf-8"/><meta name="viewport" content="height=device-height, width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1"/><title>The Parts and the Theorems</title><script src="toc-resize-preload.js"></script><script src="theme-preload.js"></script><link rel="stylesheet" href="book.css"/><link rel="stylesheet" href="verso-vars.css"/><script defer="defer" src="-verso-search/elasticlunr.min.js"></script><script defer="defer" src="-verso-search/fuzzysort.min.js"></script><script defer="defer" src="-verso-search/search-index.js"></script><script type="module" src="-verso-search/search-init.js"></script><link rel="stylesheet" href="-verso-search/search-box.css"/><link rel="stylesheet" href="-verso-search/search-page.css"/><link rel="stylesheet" href="-verso-search/search-highlight.css"/><link rel="stylesheet" href="-verso-search/domain-display.css"/><script src="-verso-search/search-highlight.js" defer="defer"></script><script src="toc-resize.js" defer="defer"></script><script src="theme-toggle.js" defer="defer"></script><script src="-verso-data/katex/katex.js" defer="defer"></script><script src="-verso-data/katex/math.js" defer="defer"></script><script src="-verso-data/ideil-book-links.js"></script><script src="-verso-data/ideil-source-links.js"></script><script src="-verso-data/popper.min.js"></script><script src="-verso-data/verso-highlighted-code.js"></script><script src="-verso-data/tippy.umd.min.js"></script><link rel="stylesheet" href="-verso-data/pilean-figure.css"/><link rel="stylesheet" href="-verso-data/pilean-inline.css"/><link rel="stylesheet" href="-verso-data/pilean-motion.css"/><link rel="stylesheet" href="-verso-data/pilean-page.css"/><link rel="stylesheet" href="-verso-data/tippy-border.css"/><link rel="stylesheet" href="-verso-data/tippy.css"/><link rel="stylesheet" href="-verso-data/verso-docstring.css"/><link rel="stylesheet" href="-verso-data/verso-highlighted-code.css"/><link rel="stylesheet" href="-verso-data/verso-table.css"/><link rel="stylesheet" href="-verso-data/katex/katex.css"/><meta name="ideil-source-url" content="https://github.com/eric-vergo/IDEiL-CAD/blob/c7ee1a3c204b277d319673f54aa764711367797f"/><link rel="stylesheet" href="-verso-data/ideil-manual.css"/></head><body><header><div class="header-logo-wrapper"><a href id="logo"><img src="-verso-data/ideil-logo.png"/></a></div><div class="header-title-wrapper"><a href class="header-title"><h1>IDEiL-CAD</h1></a></div></header><input type="checkbox" id="toggle-toc" aria-label="Table of contents" aria-controls="toc"/><label for="toggle-toc" id="toggle-toc-click"><span class="line line1"></span><span class="line line2"></span><span class="line line3"></span></label><div class="with-toc"><div class="toc-backdrop"></div><nav id="toc"><div class="first"><a href class="toc-title"><h1>IDEiL-CAD</h1></a><div class="split-tocs"><div class="split-toc book"><div class="title"><label for="--verso-manual-toc-----bookRoot" class="toggle-split-toc"><input type="checkbox" class="toggle-split-toc" id="--verso-manual-toc-----bookRoot" aria-labelledby="--verso-manual-title-----bookRoot"/></label><span id="--verso-manual-title-----bookRoot" class>Table of Contents</span></div><table><tr class="numbered"><td class="num">1.</td><td><a href="User-Guide/#user-guide">User Guide</a></td></tr><tr class="current numbered"><td class="num">2.</td><td><a href="Parts-and-Their-Theorems/#gallery">Parts and Their Theorems</a></td></tr><tr class="numbered"><td class="num">3.</td><td><a href="Workspace-is-R___3/#workspace-is-real-space">Workspace is R^3</a></td></tr><tr class="numbered"><td class="num">4.</td><td><a href="Architecture/#architecture">Architecture</a></td></tr><tr class="numbered"><td class="num">5.</td><td><a href="API-Reference/#api-reference">API Reference</a></td></tr><tr class="numbered"><td class="num">6.</td><td><a href="Proved-Properties/#proved-properties">Proved Properties</a></td></tr><tr class="numbered"><td class="num">7.</td><td><a href="Figures-of-Proved-Statements/#proved-pictures">Figures of Proved Statements</a></td></tr><tr class="numbered"><td class="num">8.</td><td><a href="Non-Lean-Surface/#non-lean-surface">Non-Lean Surface</a></td></tr><tr class="unnumbered"><td class="num"></td><td><a href="Figures/#The-IDEiL-CAD-Manual--Figures">Figures</a></td></tr><tr class="numbered"><td class="num">9.</td><td><a href="This-Build/#this-build">This Build</a></td></tr><tr class="numbered"><td class="num">10.</td><td><a href="Licences/#licences">Licenses</a></td></tr></table></div><div class="split-toc"><div class="title"><label for="--verso-manual-toc-gallery" class="toggle-split-toc"><input type="checkbox" class="toggle-split-toc" id="--verso-manual-toc-gallery" aria-labelledby="--verso-manual-title-gallery" checked="checked"/></label><span class="number">2.</span> <span id="--verso-manual-title-gallery" class><a href="Parts-and-Their-Theorems/#gallery">Parts and Their Theorems</a></span></div><table><tr class="numbered"><td class="num">2.1.</td><td><a href="Parts-and-Their-Theorems/How-to-Read-a-Theorem-of-This-Chapter/#gallery-read">How to Read a Theorem of This Chapter</a></td></tr><tr class="numbered"><td class="num">2.2.</td><td><a href="Parts-and-Their-Theorems/What-the-Marks-of-This-Chapter-Tell/#gallery-marks">What the Marks of This Chapter Tell</a></td></tr><tr class="numbered"><td class="num">2.3.</td><td><a href="Parts-and-Their-Theorems/What--approximate--Beside-a-Volume-Means/#gallery-approximate">What <strong>approximate</strong> Beside a Volume Means</a></td></tr><tr class="numbered"><td class="num">2.4.</td><td><a href="Parts-and-Their-Theorems/Try-the-Files/#gallery-try">Try the Files</a></td></tr><tr class="current numbered"><td class="num">2.5.</td><td><a href="Parts-and-Their-Theorems/The-Parts-and-the-Theorems/#gallery-theorems">The Parts and the Theorems</a></td></tr></table></div><div class="split-toc"><div class="title"><label for="--verso-manual-toc-gallery-theorems" class="toggle-split-toc"><input type="checkbox" class="toggle-split-toc" id="--verso-manual-toc-gallery-theorems" aria-labelledby="--verso-manual-title-gallery-theorems" checked="checked"/></label><span class="number">2.5.</span> <span id="--verso-manual-title-gallery-theorems" class="current"><a href="Parts-and-Their-Theorems/The-Parts-and-the-Theorems/#gallery-theorems">The Parts and the Theorems</a></span></div><table><tr class="numbered"><td class="num">2.5.1.</td><td><a href="Parts-and-Their-Theorems/The-Parts-and-the-Theorems/#The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--A-Revolved-Circle-Is-a-Torus">A Revolved Circle Is a Torus</a></td></tr><tr class="numbered"><td class="num">2.5.2.</td><td><a href="Parts-and-Their-Theorems/The-Parts-and-the-Theorems/#The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--An-O-Ring-from-a-Sketch">An O-Ring from a Sketch</a></td></tr><tr class="numbered"><td class="num">2.5.3.</td><td><a href="Parts-and-Their-Theorems/The-Parts-and-the-Theorems/#The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--An-O-Ring-from-Numbers">An O-Ring from Numbers</a></td></tr><tr class="numbered"><td class="num">2.5.4.</td><td><a href="Parts-and-Their-Theorems/The-Parts-and-the-Theorems/#The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--Other-Rings">Other Rings</a></td></tr><tr class="numbered"><td class="num">2.5.5.</td><td><a href="Parts-and-Their-Theorems/The-Parts-and-the-Theorems/#The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--Parts-Without-a-Hole">Parts Without a Hole</a></td></tr><tr class="numbered"><td class="num">2.5.6.</td><td><a href="Parts-and-Their-Theorems/The-Parts-and-the-Theorems/#The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--Parts-with-a-Closed-Cavity">Parts with a Closed Cavity</a></td></tr><tr class="numbered"><td class="num">2.5.7.</td><td><a href="Parts-and-Their-Theorems/The-Parts-and-the-Theorems/#The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--A-Bar-That-Turns-in-a-Window">A Bar That Turns in a Window</a></td></tr><tr class="numbered"><td class="num">2.5.8.</td><td><a href="Parts-and-Their-Theorems/The-Parts-and-the-Theorems/#The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--Pegs-and-Holes">Pegs and Holes</a></td></tr><tr class="numbered"><td class="num">2.5.9.</td><td><a href="Parts-and-Their-Theorems/The-Parts-and-the-Theorems/#The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--Two-Links-of-a-Chain">Two Links of a Chain</a></td></tr><tr class="numbered"><td class="num">2.5.10.</td><td><a href="Parts-and-Their-Theorems/The-Parts-and-the-Theorems/#The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--A-Shaft-in-a-Hole___-for-All-Sizes-in-the-Tolerances">A Shaft in a Hole, for All Sizes in the Tolerances</a></td></tr><tr class="numbered"><td class="num">2.5.11.</td><td><a href="Parts-and-Their-Theorems/The-Parts-and-the-Theorems/#The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--Two-Napkin-Rings">Two Napkin Rings</a></td></tr><tr class="numbered"><td class="num">2.5.12.</td><td><a href="Parts-and-Their-Theorems/The-Parts-and-the-Theorems/#The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--A-Cone___-a-Ball-and-a-Cylinder">A Cone, a Ball and a Cylinder</a></td></tr><tr class="numbered"><td class="num">2.5.13.</td><td><a href="Parts-and-Their-Theorems/The-Parts-and-the-Theorems/#The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--The-Common-Part-of-Two-Crossed-Rods">The Common Part of Two Crossed Rods</a></td></tr><tr class="numbered"><td class="num">2.5.14.</td><td><a href="Parts-and-Their-Theorems/The-Parts-and-the-Theorems/#The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--Revolved-Outlines">Revolved Outlines</a></td></tr><tr class="numbered"><td class="num">2.5.15.</td><td><a href="Parts-and-Their-Theorems/The-Parts-and-the-Theorems/#The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--A-Cube-Cut-into-27-Bodies">A Cube Cut into 27 Bodies</a></td></tr><tr class="numbered"><td class="num">2.5.16.</td><td><a href="Parts-and-Their-Theorems/The-Parts-and-the-Theorems/#The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--Cuts-of-Your-Own">Cuts of Your Own</a></td></tr><tr class="numbered"><td class="num">2.5.17.</td><td><a href="Parts-and-Their-Theorems/The-Parts-and-the-Theorems/#The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--A-Part-as-a-Set-of-Points">A Part as a Set of Points</a></td></tr><tr class="numbered"><td class="num">2.5.18.</td><td><a href="Parts-and-Their-Theorems/The-Parts-and-the-Theorems/#The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--The-General-Theorems-About-Shapes">The General Theorems About Shapes</a></td></tr><tr class="numbered"><td class="num">2.5.19.</td><td><a href="Parts-and-Their-Theorems/The-Parts-and-the-Theorems/#The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--The-General-Theorems-About-Fit-and-Motion">The General Theorems About Fit and Motion</a></td></tr><tr class="numbered"><td class="num">2.5.20.</td><td><a href="Parts-and-Their-Theorems/The-Parts-and-the-Theorems/#The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--The-General-Theorems-About-Volume">The General Theorems About Volume</a></td></tr></table></div></div></div><div class="last"><ul id="meta-links"><li><a href="https://github.com/eric-vergo/IDEiL-CAD/blob/c7ee1a3c204b277d319673f54aa764711367797f">Source Code</a></li></ul><div class="theme-toggle" role="radiogroup" aria-label="Color theme" data-verso-theme-toggle hidden="hidden"><button type="button" role="radio" aria-checked="false" data-theme-choice="light" title="Light theme">☀ Light</button><button type="button" role="radio" aria-checked="false" data-theme-choice="dark" title="Dark theme">☾ Dark</button><button type="button" role="radio" aria-checked="false" data-theme-choice="auto" title="Follow the system's color scheme">Auto</button></div></div></nav><div class="toc-resize-handle"></div><main><div class="content-wrapper"><nav class="prev-next-buttons"><a class="local-button active" href="Parts-and-Their-Theorems/Try-the-Files/#gallery-try" rel="prev" title="2.4. Try the Files"><span class="arrow">←</span><span class="where">2.4. Try the Files</span></a><a class="local-button active" href="Workspace-is-R___3/#workspace-is-real-space" rel="next" title="3. Workspace is R^3"><span class="where">3. Workspace is R^3</span><span class="arrow">→</span></a></nav><section><h1 id="gallery-theorems">2.5. The Parts and the Theorems<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=gallery-theorems&amp;canonical=1" title="Permalink">🔗</a></span></h1><p>This list has 58 theorems. Each has the word <strong>Proved</strong> and the statement as Lean prints it. The
+source of a part is the source in its file. This list breaks its long lines.</p><section><h2 id="The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--A-Revolved-Circle-Is-a-Torus">2.5.1. A Revolved Circle Is a Torus<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--A-Revolved-Circle-Is-a-Torus&amp;canonical=1" title="Permalink">🔗</a></span></h2><p>This theorem is about each circle beside the axis. The two groups that follow show parts with
+numbers: open <code>Gallery/SketchedRing.lean</code> or <code>Gallery/ORing.lean</code> of the folder <code>space/</code> in the
+app.</p><p><strong>A number of the kernel</strong> is a number that the kernel can write: a rational number, or an
+expression with square roots.</p><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.General.revolvedCircle</code>. Draw a full
+circle as one arc back to its start. If the kernel accepts it as an outline to revolve, the
+solid is the revolved disc. It is a solid torus exactly when the radius is less than the
+distance of the center from the axis. The same is true for the surface and the torus.</p><p><strong>Limits:</strong> The circle must be drawn with numbers of the kernel. The axis is the z axis.</p><pre>∀ (a c : LeanKernel.Solid.P2) (ccw : Bool) (s : LeanKernel.Solid),
+  a.1.Fit →
+    a.2.Fit →
+      c.1.Fit →
+        c.2.Fit →
+          LeanKernel.Solid.revolvePath a [LeanKernel.Solid.Leg.arc c ccw a] =
+              Except.ok s →
+            (0 : ℝ) &lt; LeanKernel.Spec.radius c a ∧
+              LeanKernel.Spec.radius c a ≤ c.1.val ∧
+                s.regular =
+                    Shapes.revolved
+                      (Shapes.disc (LeanKernel.Spec.pt2 c)
+                        (LeanKernel.Spec.radius c a)) ∧
+                  (Nonempty
+                        (↑s.regular ≃ₜ ↑(Metric.closedBall (0 : ℂ) (1 : ℝ)) × Circle) ↔
+                      LeanKernel.Spec.radius c a &lt; c.1.val) ∧
+                    (Nonempty (↑(frontier s.regular) ≃ₜ Circle × Circle) ↔
+                      LeanKernel.Spec.radius c a &lt; c.1.val)
+</pre><p>The statements use these definitions of leancad's proofs:</p><pre>/-- The closed round disc of radius `r` about `c`. -/
+def disc (c : ℝ × ℝ) (r : ℝ) : Set (ℝ × ℝ) := {p | (p.1 - c.1) ^ 2 + (p.2 - c.2) ^ 2 ≤ r ^ 2}
+
+/-- The distance of a point from the z axis, and its height. -/
+noncomputable def axial (x : E³) : ℝ × ℝ := (√(x 0 ^ 2 + x 1 ^ 2), x 2)
+
+/-- The solid of revolution about the z axis with the profile `P`: the points whose distance from
+the axis, with their height, is in `P`. The part of `P` at negative distances plays no role. -/
+noncomputable def revolved (P : Set (ℝ × ℝ)) : Set E³ := axial ⁻¹' P
+
+/-- The Euclidean distance of two points of the kernel's plane: the radius of the circle about `c`
+through `a`. -/
+noncomputable def radius (c a : Solid.P2) : ℝ :=
+  √(((pt2 a).1 - (pt2 c).1) ^ 2 + ((pt2 a).2 - (pt2 c).2) ^ 2)
+</pre></section><section><h2 id="The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--An-O-Ring-from-a-Sketch">2.5.2. An O-Ring from a Sketch<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--An-O-Ring-from-a-Sketch&amp;canonical=1" title="Permalink">🔗</a></span></h2><p>Draw a circle, and a line in the same plane that is outside the circle. Revolve the circle about
+the line. The result is an O-ring, and its surface is a torus.</p><figure class="ideil-shot"><img src="shots/gallery-sketched-dark.png" alt="A sketch of a circle and a line, and the O-ring in the CAD view" class="ideil-shot-dark" loading="lazy"/><img src="shots/gallery-sketched-light.png" alt="A sketch of a circle and a line, and the O-ring in the CAD view" class="ideil-shot-light" loading="lazy"/><figcaption><p>The circle has radius 1. Its center is 3 from the line.</p></figcaption></figure><pre>/-- A circle of radius 1, its center 3 to the right of a line. -/
+def plan : Sketch := sketch do
+  let o ← point "O"
+  let top ← point "top"
+  let c ← point "C"
+  let _ ← line "axis" o top
+  let ring ← circle "ring" c
+  fix o 0 0
+  fix top 0 1
+  fix c 3 0
+  radius ring 1
+
+/-- The O-ring: the circle of the sketch, revolved about the line. -/
+def oring : Res Solid := feature do plan.revolve (.line "axis") (plane := .xz)
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.SketchedRing.oring_torus</code>. The kernel
+accepts the O-ring that the sketch gives. It is a solid torus, and its surface is a torus.</p><p><strong>Limits:</strong> It says nothing about the size or about the roundness. It does not say that the sketch
+looks like the drawing that you want. If you change the sketch, Lean checks the theorem again.
+If the circle reaches the line, the proof fails.</p><pre>∃ (s : LeanKernel.Solid),
+  Gallery.SketchedRing.oring = Except.ok s ∧
+    s.no = Option.none ∧
+      Nonempty (↑s.regular ≃ₜ ↑(Metric.closedBall (0 : ℂ) (1 : ℝ)) × Circle) ∧
+        Nonempty (↑(frontier s.regular) ≃ₜ Circle × Circle)
+</pre></section><section><h2 id="The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--An-O-Ring-from-Numbers">2.5.3. An O-Ring from Numbers<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--An-O-Ring-from-Numbers&amp;canonical=1" title="Permalink">🔗</a></span></h2><p>This O-ring has the same sizes. The circle is written as numbers, without a sketch. leancad's
+proofs also give its volume.</p><figure class="ideil-shot"><img src="shots/gallery-oring-dark.png" alt="A file with an O-ring, and the O-ring in the CAD view" class="ideil-shot-dark" loading="lazy"/><img src="shots/gallery-oring-light.png" alt="A file with an O-ring, and the O-ring in the CAD view" class="ideil-shot-light" loading="lazy"/><figcaption><p>The circle has radius 1. Its center is 3 from the axis.</p></figcaption></figure><pre>/-- The O-ring: a circle of radius 1 with its center 3 from the z axis, revolved about this axis. -/
+def oring : Res Solid := feature do revolvePath (4, 0) [.arc (3, 0) true (4, 0)]
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.ORing.oring_torus</code>. The kernel accepts the
+O-ring. It is a solid torus, and its surface is a torus.</p><p><strong>Limits:</strong> It says nothing about the size or about the roundness.</p><pre>∃ (s : LeanKernel.Solid),
+  Gallery.ORing.oring = Except.ok s ∧
+    s.no = Option.none ∧
+      Nonempty (↑s.regular ≃ₜ ↑(Metric.closedBall (0 : ℂ) (1 : ℝ)) × Circle) ∧
+        Nonempty (↑(frontier s.regular) ≃ₜ Circle × Circle)
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.ORing.oring_volume</code>. The kernel accepts
+the O-ring, and its volume is 6·π².</p><p><strong>Limits:</strong> It says nothing about the number that <code>#cad</code> shows. In the folder <code>space/</code>, the app
+marks that number <strong>approximate</strong>.</p><pre>∃ (s : LeanKernel.Solid),
+  Gallery.ORing.oring = Except.ok s ∧
+    s.no = Option.none ∧
+      MeasureTheory.MeasureSpace.volume s.regular =
+        ENNReal.ofReal ((6 : ℝ) * Real.pi ^ (2 : ℕ))
+</pre></section><section><h2 id="The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--Other-Rings">2.5.4. Other Rings<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--Other-Rings&amp;canonical=1" title="Permalink">🔗</a></span></h2><p>The last theorem of this group compares the O-ring with the crate of the next group.</p><figure class="ideil-shot"><img src="shots/gallery-tilted-dark.png" alt="An O-ring about a slanting axis in the CAD view" class="ideil-shot-dark" loading="lazy"/><img src="shots/gallery-tilted-light.png" alt="An O-ring about a slanting axis in the CAD view" class="ideil-shot-light" loading="lazy"/><figcaption><p>The O-ring about a slanting axis.</p></figcaption></figure><figure class="ideil-shot"><img src="shots/gallery-washer-dark.png" alt="A washer in the CAD view" class="ideil-shot-dark" loading="lazy"/><img src="shots/gallery-washer-light.png" alt="A washer in the CAD view" class="ideil-shot-light" loading="lazy"/><figcaption><p>A washer.</p></figcaption></figure><pre>/-- An O-ring: the circle about `(3, 0)` through `(4, 0)`, revolved about the z axis. -/
+def oring : Res Solid := feature do revolvePath (4, 0) [.arc (3, 0) true (4, 0)]
+
+/-- The O-ring about a slanting axis: the line through `(1, 2, 3)` along `(1, 2, 2)`. -/
+def tilted : Res Solid := feature do
+  (← oring).placed (vec 1 2 3) (vec (2 / 3) (-2 / 3) (1 / 3)) (vec (2 / 3) (1 / 3) (-2 / 3))
+    (vec (1 / 3) (2 / 3) (2 / 3))
+
+/-- The circle of the O-ring, drawn as two half circles. -/
+def drawn : Res Solid := feature do
+  revolvePath (4, 0) [.arc (3, 0) true (2, 0), .arc (3, 0) true (4, 0)]
+
+/-- A washer: the rectangle from 3 to 5 out from the axis and from 0 to 1 up, revolved. -/
+def washer : Res Solid := feature do return revolve [(3, 0), (5, 0), (5, 1), (3, 1)]
+
+/-- The circle about `(1, 0)` through `(2, 0)`, revolved about the z axis, which it touches. -/
+def horn : Res Solid := feature do revolvePath (2, 0) [.arc (1, 0) true (2, 0)]
+
+/-- A crate: a block 4 by 2 by 1. -/
+def crate : Res Solid := feature do return block (vec 0 0 0) (vec 4 2 1)
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.Rings.tilted_torus</code>. The kernel accepts
+the O-ring about the slanting axis. It is a solid torus, and its surface is a torus.</p><pre>∃ (s : LeanKernel.Solid),
+  Gallery.Rings.tilted = Except.ok s ∧
+    s.no = Option.none ∧
+      Nonempty (↑s.regular ≃ₜ ↑(Metric.closedBall (0 : ℂ) (1 : ℝ)) × Circle) ∧
+        Nonempty (↑(frontier s.regular) ≃ₜ Circle × Circle)
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.Rings.drawn_torus</code>. The circle of this
+ring is drawn as two half circles. The kernel accepts the ring. It is a solid torus, and its
+surface is a torus.</p><pre>∃ (s : LeanKernel.Solid),
+  Gallery.Rings.drawn = Except.ok s ∧
+    s.no = Option.none ∧
+      Nonempty (↑s.regular ≃ₜ ↑(Metric.closedBall (0 : ℂ) (1 : ℝ)) × Circle) ∧
+        Nonempty (↑(frontier s.regular) ≃ₜ Circle × Circle)
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.Rings.washer_torus</code>. The kernel accepts
+the washer. It is a solid torus, and its surface is a torus.</p><p><strong>Limits:</strong> The washer has edges and flat faces. A homeomorphism does not keep edges, so the
+theorem does not mention them.</p><pre>∃ (s : LeanKernel.Solid),
+  Gallery.Rings.washer = Except.ok s ∧
+    s.no = Option.none ∧
+      Nonempty (↑s.regular ≃ₜ ↑(Metric.closedBall (0 : ℂ) (1 : ℝ)) × Circle) ∧
+        Nonempty (↑(frontier s.regular) ≃ₜ Circle × Circle)
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.Rings.horn_not_torus</code>. The kernel accepts
+the revolved circle that touches its axis. The solid is not a solid torus, and its surface is
+not a torus.</p><p><strong>Limits:</strong> It does not say what the solid is.</p><pre>∃ (s : LeanKernel.Solid),
+  Gallery.Rings.horn = Except.ok s ∧
+    s.no = Option.none ∧
+      IsEmpty (↑s.regular ≃ₜ ↑(Metric.closedBall (0 : ℂ) (1 : ℝ)) × Circle) ∧
+        IsEmpty (↑(frontier s.regular) ≃ₜ Circle × Circle)
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.Rings.oring_not_crate</code>. The kernel accepts
+the O-ring and the crate. The two solids are not homeomorphic. Their surfaces are not
+homeomorphic.</p><pre>∃ (s : LeanKernel.Solid) (t : LeanKernel.Solid),
+  Gallery.Rings.oring = Except.ok s ∧
+    Gallery.Rings.crate = Except.ok t ∧
+      s.no = Option.none ∧
+        t.no = Option.none ∧
+          IsEmpty (↑s.regular ≃ₜ ↑t.regular) ∧
+            IsEmpty (↑(frontier s.regular) ≃ₜ ↑(frontier t.regular))
+</pre></section><section><h2 id="The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--Parts-Without-a-Hole">2.5.5. Parts Without a Hole<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--Parts-Without-a-Hole&amp;canonical=1" title="Permalink">🔗</a></span></h2><p>These six parts look different. Each is a ball up to homeomorphism.</p><figure class="ideil-shot"><img src="shots/gallery-lens-dark.png" alt="A lens in the CAD view" class="ideil-shot-dark" loading="lazy"/><img src="shots/gallery-lens-light.png" alt="A lens in the CAD view" class="ideil-shot-light" loading="lazy"/><figcaption><p>The lens: the common part of two balls.</p></figcaption></figure><figure class="ideil-shot"><img src="shots/gallery-corner-dark.png" alt="A tetrahedron in the CAD view" class="ideil-shot-dark" loading="lazy"/><img src="shots/gallery-corner-light.png" alt="A tetrahedron in the CAD view" class="ideil-shot-light" loading="lazy"/><figcaption><p>The corner piece.</p></figcaption></figure><pre>/-- A crate: a block 4 by 2 by 1. -/
+def crate : Res Solid := feature do return block (vec 0 0 0) (vec 4 2 1)
+
+/-- A pin: a cylinder of radius 1 and length 3, along a slanting axis. -/
+def pin : Res Solid := feature do return cylinder (vec 0 0 0) (vec 1 2 2) 1
+
+/-- A cone 3 high on a disc of radius 1. -/
+def point : Res Solid := feature do return frustum (vec 0 0 0) (vec 0 0 3) 1 0
+
+/-- A lens: what two balls of radius 5, whose centers are 8 apart, have in common. -/
+def lens : Res Solid := feature do return ball (vec 0 0 0) 5 ∩ ball (vec 0 0 8) 5
+
+/-- A wedge: a right-angled triangle with two sides of length 2, extruded to the height 1. -/
+def wedge : Res Solid := feature do return extrude [(0, 0), (2, 0), (0, 2)] 0 1
+
+/-- A corner piece: the tetrahedron with the origin and the three unit points as its corners. -/
+def corner : Res Solid := feature do return hull [vec 0 0 0, vec 1 0 0, vec 0 1 0, vec 0 0 1]
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.Balls.crate_ball</code>. The kernel accepts the
+crate. It is a ball, and its surface is a sphere.</p><p><strong>Limits:</strong> It says nothing about the size or about the roundness. This is also true for the five
+theorems that follow.</p><pre>∃ (s : LeanKernel.Solid),
+  Gallery.Balls.crate = Except.ok s ∧
+    s.no = Option.none ∧
+      Nonempty (↑s.regular ≃ₜ ↑(Metric.closedBall (0 : LeanKernel.Space) (1 : ℝ))) ∧
+        Nonempty
+          (↑(frontier s.regular) ≃ₜ ↑(Metric.sphere (0 : LeanKernel.Space) (1 : ℝ)))
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.Balls.pin_ball</code>. The kernel accepts the
+pin, a cylinder along a slanting axis. It is a ball, and its surface is a sphere.</p><pre>∃ (s : LeanKernel.Solid),
+  Gallery.Balls.pin = Except.ok s ∧
+    s.no = Option.none ∧
+      Nonempty (↑s.regular ≃ₜ ↑(Metric.closedBall (0 : LeanKernel.Space) (1 : ℝ))) ∧
+        Nonempty
+          (↑(frontier s.regular) ≃ₜ ↑(Metric.sphere (0 : LeanKernel.Space) (1 : ℝ)))
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.Balls.point_ball</code>. The kernel accepts the
+cone. It is a ball, and its surface is a sphere.</p><pre>∃ (s : LeanKernel.Solid),
+  Gallery.Balls.point = Except.ok s ∧
+    s.no = Option.none ∧
+      Nonempty (↑s.regular ≃ₜ ↑(Metric.closedBall (0 : LeanKernel.Space) (1 : ℝ))) ∧
+        Nonempty
+          (↑(frontier s.regular) ≃ₜ ↑(Metric.sphere (0 : LeanKernel.Space) (1 : ℝ)))
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.Balls.lens_ball</code>. The kernel accepts the
+lens. It is a ball, and its surface is a sphere.</p><pre>∃ (s : LeanKernel.Solid),
+  Gallery.Balls.lens = Except.ok s ∧
+    s.no = Option.none ∧
+      Nonempty (↑s.regular ≃ₜ ↑(Metric.closedBall (0 : LeanKernel.Space) (1 : ℝ))) ∧
+        Nonempty
+          (↑(frontier s.regular) ≃ₜ ↑(Metric.sphere (0 : LeanKernel.Space) (1 : ℝ)))
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.Balls.wedge_ball</code>. The kernel accepts the
+wedge. It is a ball, and its surface is a sphere.</p><pre>∃ (s : LeanKernel.Solid),
+  Gallery.Balls.wedge = Except.ok s ∧
+    s.no = Option.none ∧
+      Nonempty (↑s.regular ≃ₜ ↑(Metric.closedBall (0 : LeanKernel.Space) (1 : ℝ))) ∧
+        Nonempty
+          (↑(frontier s.regular) ≃ₜ ↑(Metric.sphere (0 : LeanKernel.Space) (1 : ℝ)))
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.Balls.corner_ball</code>. The kernel accepts the
+corner piece. It is a ball, and its surface is a sphere.</p><pre>∃ (s : LeanKernel.Solid),
+  Gallery.Balls.corner = Except.ok s ∧
+    s.no = Option.none ∧
+      Nonempty (↑s.regular ≃ₜ ↑(Metric.closedBall (0 : LeanKernel.Space) (1 : ℝ))) ∧
+        Nonempty
+          (↑(frontier s.regular) ≃ₜ ↑(Metric.sphere (0 : LeanKernel.Space) (1 : ℝ)))
+</pre></section><section><h2 id="The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--Parts-with-a-Closed-Cavity">2.5.6. Parts with a Closed Cavity<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--Parts-with-a-Closed-Cavity&amp;canonical=1" title="Permalink">🔗</a></span></h2><p>From the outside you cannot see the cavity. The surface has a second piece there.</p><figure class="ideil-shot"><img src="shots/gallery-casket-dark.png" alt="A box with a cavity, cut in half, in the CAD view" class="ideil-shot-dark" loading="lazy"/><img src="shots/gallery-casket-light.png" alt="A box with a cavity, cut in half, in the CAD view" class="ideil-shot-light" loading="lazy"/><figcaption><p>The box, cut in half for the picture. This is the part <code>halved</code>. The theorem is about the closed
+box <code>casket</code>.</p></figcaption></figure><pre>/-- The outside of a float: a ball of radius 5. -/
+def shell : Res Solid := feature do return ball (vec 1 2 3) 5
+
+/-- The float: the ball with a void of radius 4 about the same center. -/
+def float : Res Solid := feature do return (← shell) \ ball (vec 1 2 3) 4
+
+/-- A box with a closed cavity: a block 4 by 4 by 3, with walls 1 thick. -/
+def casket : Res Solid := feature do
+  return block (vec 0 0 0) (vec 4 4 3) \ block (vec 1 1 1) (vec 3 3 2)
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.Hollow.float_spheres</code>. The kernel accepts
+the hollow ball. Its surface is two separate spheres, and it is not connected.</p><p><strong>Limits:</strong> It does not say which of the two is inside. This is also true for the theorem that
+follows.</p><pre>∃ (s : LeanKernel.Solid),
+  Gallery.Hollow.float = Except.ok s ∧
+    s.no = Option.none ∧
+      Nonempty
+          (↑(frontier s.regular) ≃ₜ
+            ↑(Metric.sphere (0 : LeanKernel.Space) (1 : ℝ)) ⊕
+              ↑(Metric.sphere (0 : LeanKernel.Space) (1 : ℝ))) ∧
+        ¬IsPreconnected (frontier s.regular)
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.Hollow.casket_spheres</code>. The kernel accepts
+the box with the cavity. Its surface is two separate spheres, and it is not connected.</p><pre>∃ (s : LeanKernel.Solid),
+  Gallery.Hollow.casket = Except.ok s ∧
+    s.no = Option.none ∧
+      Nonempty
+          (↑(frontier s.regular) ≃ₜ
+            ↑(Metric.sphere (0 : LeanKernel.Space) (1 : ℝ)) ⊕
+              ↑(Metric.sphere (0 : LeanKernel.Space) (1 : ℝ))) ∧
+        ¬IsPreconnected (frontier s.regular)
+</pre></section><section><h2 id="The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--A-Bar-That-Turns-in-a-Window">2.5.7. A Bar That Turns in a Window<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--A-Bar-That-Turns-in-a-Window&amp;canonical=1" title="Permalink">🔗</a></span></h2><p>The bar is in the middle of a square window and turns about its own axis. The theorems are about
+all angles.</p><p>The solids are closed. Thus <strong>touch</strong> has its exact meaning: a point that is in the two solids.</p><figure class="ideil-shot"><img src="shots/gallery-bar-wide-dark.png" alt="A bar in the middle of a wide square window, in the CAD view" class="ideil-shot-dark" loading="lazy"/><img src="shots/gallery-bar-wide-light.png" alt="A bar in the middle of a wide square window, in the CAD view" class="ideil-shot-light" loading="lazy"/><figcaption><p>The bar in the window that is 12 wide. This picture shows the union <code>barInWide</code>. The theorem is
+about <code>bar</code> and <code>wide</code>.</p></figcaption></figure><figure class="ideil-shot"><img src="shots/gallery-bar-narrow-dark.png" alt="A bar in the middle of a narrow square window, in the CAD view" class="ideil-shot-dark" loading="lazy"/><img src="shots/gallery-bar-narrow-light.png" alt="A bar in the middle of a narrow square window, in the CAD view" class="ideil-shot-light" loading="lazy"/><figcaption><p>The bar in the window that is 9 wide, as drawn. This picture shows the union <code>barInNarrow</code>.</p></figcaption></figure><pre>/-- A bar with the sides 6 and 8. -/
+def bar : Res Solid := feature do return block (vec (-3) (-4) 0) (vec 3 4 2)
+
+/-- A plate with a square window that is 12 wide. -/
+def wide : Res Solid := feature do
+  return block (vec (-8) (-8) 0) (vec 8 8 2) \ block (vec (-6) (-6) (-1)) (vec 6 6 3)
+
+/-- A plate with a square window that is 9 wide. -/
+def narrow : Res Solid := feature do
+  return block (vec (-8) (-8) 0) (vec 8 8 2) \
+    block (vec (-9 / 2) (-9 / 2) (-1)) (vec (9 / 2) (9 / 2) 3)
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.TurningBar.bar_turns</code>. The kernel accepts
+the bar and the plate with the wide window. The bar turns about its own axis in the window and
+touches the plate at no angle.</p><p><strong>Limits:</strong> It does not say how large the gap is.</p><pre>∃ (s : LeanKernel.Solid) (t : LeanKernel.Solid),
+  Gallery.TurningBar.bar = Except.ok s ∧
+    Gallery.TurningBar.wide = Except.ok t ∧
+      s.no = Option.none ∧
+        t.no = Option.none ∧
+          ∀ (θ : ℝ),
+            Disjoint
+              (LeanKernel.Assembly.turn (0 : LeanKernel.Space)
+                  (LeanKernel.V3.toSpace
+                    (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                      (1 : LeanKernel.Surd)))
+                  θ ''
+                s.regular)
+              t.regular
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.TurningBar.bar_sticks</code>. The kernel accepts
+the bar and the plate with the narrow window. As drawn, the bar does not touch the plate. At
+some angle it does.</p><p><strong>Limits:</strong> It does not say at which angle.</p><pre>∃ (s : LeanKernel.Solid) (t : LeanKernel.Solid),
+  Gallery.TurningBar.bar = Except.ok s ∧
+    Gallery.TurningBar.narrow = Except.ok t ∧
+      s.no = Option.none ∧
+        t.no = Option.none ∧
+          Disjoint s.regular t.regular ∧
+            ∃ (θ : ℝ),
+              ¬Disjoint
+                  (LeanKernel.Assembly.turn (0 : LeanKernel.Space)
+                      (LeanKernel.V3.toSpace
+                        (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                          (1 : LeanKernel.Surd)))
+                      θ ''
+                    s.regular)
+                  t.regular
+</pre><p>The statements use these definitions of leancad's proofs:</p><pre>/-- The turn by the angle `θ` about the line through `c` along `a`, counterclockwise as seen from
+the tip of `a` (Rodrigues' formula). -/
+noncomputable def turn (c a : Space) (θ : ℝ) (x : Space) : Space :=
+  let u := ‖a‖⁻¹ • a
+  c + Real.cos θ • (x - c) + Real.sin θ • WithLp.toLp 2 (crossProduct u.ofLp (x - c).ofLp) +
+    ((1 - Real.cos θ) * ⟪u, x - c⟫) • u
+</pre></section><section><h2 id="The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--Pegs-and-Holes">2.5.8. Pegs and Holes<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--Pegs-and-Holes&amp;canonical=1" title="Permalink">🔗</a></span></h2><p>There are three different questions about a peg and a hole:</p><ul><li><p><code>StandsThrough</code>: can the peg stand lengthwise through the hole? One end is on each side of the
+plate, and the peg and the plate do not overlap.</p></li><li><p><code>SlidesThrough</code>: is there a position from which the peg slides straight through? The peg moves
+along the axis of the hole, from one side of the plate to the other side. On the way it does not
+overlap the plate, and it does not turn, tilt or move to the side.</p></li><li><p><code>MovesThrough</code>: is there a motion that takes the peg through? The peg can turn, tilt and move
+to the side on the way. At the start, all of the peg is on or above the upper side of the plate.
+At the end, all of it is on or below the lower side. At no time does it overlap the plate, and
+it does not go round the edge of the plate.</p></li></ul><p>Two solids <strong>overlap</strong> if they have a common inner point. They can touch.</p><figure class="ideil-shot"><img src="shots/gallery-bored-dark.png" alt="A plate with a round hole in the CAD view" class="ideil-shot-dark" loading="lazy"/><img src="shots/gallery-bored-light.png" alt="A plate with a round hole in the CAD view" class="ideil-shot-light" loading="lazy"/><figcaption><p>The plate with the round hole of diameter 10.</p></figcaption></figure><figure class="ideil-shot"><img src="shots/gallery-peg-dark.png" alt="A square peg in the CAD view" class="ideil-shot-dark" loading="lazy"/><img src="shots/gallery-peg-light.png" alt="A square peg in the CAD view" class="ideil-shot-light" loading="lazy"/><figcaption><p>The square peg of side 7.</p></figcaption></figure><pre>/-- A plate, 2 thick, with a round hole of diameter 10. -/
+def bored : Res Solid := feature do
+  return block (vec (-8) (-8) 0) (vec 8 8 2) \ cylinder (vec 0 0 (-1)) (vec 0 0 3) 5
+
+/-- What was drilled out of `bored`. -/
+def drill : Solid := cylinder (vec 0 0 (-1)) (vec 0 0 3) 5
+
+/-- A square peg of side 7 and length 20. -/
+def peg : Res Solid := feature do return block (vec 0 0 0) (vec 7 7 20)
+
+/-- A square peg of side 7.1 and length 20. -/
+def bigPeg : Res Solid := feature do return block (vec 0 0 0) (vec (71 / 10) (71 / 10) 20)
+
+/-- A square peg of side 7.1 that is only 6 long. -/
+def shortPeg : Res Solid := feature do return block (vec 0 0 0) (vec (71 / 10) (71 / 10) 6)
+
+/-- A plate, 2 thick, with a square hole that is 12 wide. -/
+def window : Res Solid := feature do
+  return block (vec (-8) (-8) 0) (vec 8 8 2) \ block (vec (-6) (-6) (-1)) (vec 6 6 3)
+
+/-- What was cut out of `window`. -/
+def punch : Solid := block (vec (-6) (-6) (-1)) (vec 6 6 3)
+
+/-- A round peg of diameter 12 and length 20. -/
+def rod : Res Solid := feature do return cylinder (vec 0 0 0) (vec 0 0 20) 6
+
+/-- A round peg of diameter 12.02 and length 20. -/
+def bigRod : Res Solid := feature do return cylinder (vec 0 0 0) (vec 0 0 20) (601 / 100)
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.Pegs.peg_fits</code>. The kernel accepts the
+square peg of side 7 and length 20, and the plate with the round hole of diameter 10. The peg
+can stand lengthwise through the hole. There is a position from which it slides straight
+through.</p><pre>∃ (s : LeanKernel.Solid) (t : LeanKernel.Solid),
+  Gallery.Pegs.peg = Except.ok s ∧
+    Gallery.Pegs.bored = Except.ok t ∧
+      s.no = Option.none ∧
+        t.no = Option.none ∧
+          (∃ (g : LeanKernel.Space ≃ᵃⁱ[ℝ] LeanKernel.Space),
+              LeanKernel.Assembly.StandsThrough g (20 : ℝ) (2 : ℝ) s.regular t.regular
+                Gallery.Pegs.drill.regular) ∧
+            ∃ (g : LeanKernel.Space ≃ᵃⁱ[ℝ] LeanKernel.Space),
+              LeanKernel.Assembly.SlidesThrough g (2 : ℝ) s.regular t.regular
+                Gallery.Pegs.drill.regular
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.Pegs.peg_no_motion</code>. The kernel accepts
+the square peg of side 7.1 and length 20, and the same plate. No motion takes this peg through
+the hole, however it turns, tilts and moves sideways on the way.</p><p><strong>Limits:</strong> The peg is rigid: it does not bend.</p><pre>∃ (s : LeanKernel.Solid) (t : LeanKernel.Solid),
+  Gallery.Pegs.bigPeg = Except.ok s ∧
+    Gallery.Pegs.bored = Except.ok t ∧
+      s.no = Option.none ∧
+        t.no = Option.none ∧
+          ¬LeanKernel.Assembly.MovesThrough (2 : ℝ) s.regular t.regular
+              Gallery.Pegs.drill.regular
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.Pegs.short_peg_passes</code>. The kernel accepts
+the square peg of side 7.1 and length 6, and the same plate. In no position does the peg stand
+lengthwise through the hole. But there is a position from which it slides straight through.</p><p><strong>Limits:</strong> It does not say what the position is.</p><pre>∃ (s : LeanKernel.Solid) (t : LeanKernel.Solid),
+  Gallery.Pegs.shortPeg = Except.ok s ∧
+    Gallery.Pegs.bored = Except.ok t ∧
+      s.no = Option.none ∧
+        t.no = Option.none ∧
+          (¬∃ (g : LeanKernel.Space ≃ᵃⁱ[ℝ] LeanKernel.Space),
+                LeanKernel.Assembly.StandsThrough g (6 : ℝ) (2 : ℝ) s.regular t.regular
+                  Gallery.Pegs.drill.regular) ∧
+            ∃ (g : LeanKernel.Space ≃ᵃⁱ[ℝ] LeanKernel.Space),
+              LeanKernel.Assembly.SlidesThrough g (2 : ℝ) s.regular t.regular
+                Gallery.Pegs.drill.regular
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.Pegs.rod_fits</code>. The kernel accepts the
+round peg of diameter 12 and length 20, and the plate with the square hole that is 12 wide. The
+peg can stand lengthwise through the hole. There is a position from which it slides straight
+through.</p><p><strong>Limits:</strong> The theorem excludes an overlap and not a contact. The peg is as wide as the hole, so
+it touches the plate.</p><pre>∃ (s : LeanKernel.Solid) (t : LeanKernel.Solid),
+  Gallery.Pegs.rod = Except.ok s ∧
+    Gallery.Pegs.window = Except.ok t ∧
+      s.no = Option.none ∧
+        t.no = Option.none ∧
+          (∃ (g : LeanKernel.Space ≃ᵃⁱ[ℝ] LeanKernel.Space),
+              LeanKernel.Assembly.StandsThrough g (20 : ℝ) (2 : ℝ) s.regular t.regular
+                Gallery.Pegs.punch.regular) ∧
+            ∃ (g : LeanKernel.Space ≃ᵃⁱ[ℝ] LeanKernel.Space),
+              LeanKernel.Assembly.SlidesThrough g (2 : ℝ) s.regular t.regular
+                Gallery.Pegs.punch.regular
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.Pegs.rod_no_motion</code>. The kernel accepts
+the round peg of diameter 12.02 and length 20, and the same plate with the square hole. No
+motion takes this peg through the hole, however it turns, tilts and moves sideways on the way.</p><p><strong>Limits:</strong> The peg is rigid: it does not bend.</p><pre>∃ (s : LeanKernel.Solid) (t : LeanKernel.Solid),
+  Gallery.Pegs.bigRod = Except.ok s ∧
+    Gallery.Pegs.window = Except.ok t ∧
+      s.no = Option.none ∧
+        t.no = Option.none ∧
+          ¬LeanKernel.Assembly.MovesThrough (2 : ℝ) s.regular t.regular
+              Gallery.Pegs.punch.regular
+</pre><p>The statements use these definitions of leancad's proofs:</p><pre>/-- The peg `P`, drawn from the height 0 to the height `L`, *stands lengthwise through* a hole of
+the plate `Q`, which lies from the height 0 to the height `T`, when the rigid motion `g` has moved
+it:
+
+* the two do not overlap (they may touch);
+* one end of the peg is on or below the lower side of the plate, and the other on or above its upper
+  side;
+* between these two sides some point of the peg is in `H`, which is what was cut out of the plate,
+  so that the peg does not pass beside the plate.
+
+Nothing is asked of the angle at which the peg stands. This is about one position, with one end of
+the peg on each side: a peg that passes the hole with another side first never comes to stand so. -/
+structure StandsThrough (g : Space ≃ᵃⁱ[ℝ] Space) (L T : ℝ) (P Q H : Set Space) : Prop where
+  /-- The peg and the plate have no inner point in common. -/
+  clear : Disjoint (interior (g '' P)) (interior Q)
+  /-- One end is not above the lower side of the plate. -/
+  below : ∀ x ∈ P, x 2 = 0 → g x 2 ≤ 0
+  /-- The other end is not below the upper side of the plate. -/
+  above : ∀ x ∈ P, x 2 = L → T ≤ g x 2
+  /-- The peg is in the hole. -/
+  within : ∃ x ∈ P, g x 2 ∈ Ioo 0 T ∧ g x ∈ H
+
+/-- The peg `P`, moved by the rigid motion `g` and then held so, *slides straight through* a hole of
+the plate `Q`, which lies from the height 0 to the height `T`. It is pushed along the z axis, the
+axis of the hole, from a place where all of it is on or above the upper side of the plate to one
+where all of it is on or below the lower side. On the way
+
+* the two overlap nowhere (they may touch);
+* at some moment a point of the peg is in `H`, which is what was cut out of the plate, between the
+  two sides, so that the peg does not pass beside the plate.
+
+The peg may be held in any position, also laid on its side, but on the way it does not turn, tilt or
+move sideways. -/
+def SlidesThrough (g : Space ≃ᵃⁱ[ℝ] Space) (T : ℝ) (P Q H : Set Space) : Prop :=
+  ∃ low high : ℝ, (∀ x ∈ P, T ≤ g x 2 + high) ∧ (∀ x ∈ P, g x 2 + low ≤ 0) ∧
+    (∀ z ∈ Icc low high,
+      Disjoint (interior ((fun x =&gt; g x + EuclideanSpace.single 2 z) '' P)) (interior Q)) ∧
+    ∃ z ∈ Icc low high, ∃ x ∈ P, g x 2 + z ∈ Ioo 0 T ∧ g x + EuclideanSpace.single 2 z ∈ H
+
+/-- The peg `P` *goes through* a hole of the plate `Q`, which lies from the height 0 to the height
+`T`, *by a motion*: there is a rigid motion `g t` for each time `t` from 0 to 1, continuous in the
+time and the place together, such that
+
+* at the time 0 all of the peg is on or above the upper side of the plate, and at the time 1 all of
+  it is on or below the lower side;
+* at no time do the peg and the plate overlap (they may touch);
+* whenever some of the peg is between the two sides, some point of it there is in `H`, which is what
+  was cut out of the plate, so that the peg does not pass beside the plate.
+
+The peg may turn, tilt and move sideways on the way, and go back and forth. -/
+def MovesThrough (T : ℝ) (P Q H : Set Space) : Prop :=
+  ∃ g : unitInterval → (Space ≃ᵃⁱ[ℝ] Space),
+    Continuous (fun q : unitInterval × Space =&gt; g q.1 q.2) ∧
+    (∀ x ∈ P, T ≤ g 0 x 2) ∧ (∀ x ∈ P, g 1 x 2 ≤ 0) ∧
+      (∀ t, Disjoint (interior (g t '' P)) (interior Q)) ∧
+    ∀ t, (∃ x ∈ P, g t x 2 ∈ Ioo 0 T) → ∃ x ∈ P, g t x 2 ∈ Ioo 0 T ∧ g t x ∈ H
+</pre></section><section><h2 id="The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--Two-Links-of-a-Chain">2.5.9. Two Links of a Chain<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--Two-Links-of-a-Chain&amp;canonical=1" title="Permalink">🔗</a></span></h2><p><strong>There is a plane between two sets</strong> if one set is on each side of the plane. Each set can touch
+the plane. Two links that are far apart have a plane between them.</p><figure class="ideil-shot"><img src="shots/gallery-chain-dark.png" alt="Two linked rings in the CAD view" class="ideil-shot-dark" loading="lazy"/><img src="shots/gallery-chain-light.png" alt="Two linked rings in the CAD view" class="ideil-shot-light" loading="lazy"/><figcaption><p>The two links, as the two bodies of <code>chain</code>. The app marks the drawing of each body
+<strong>approximate</strong>. The theorem is about <code>link</code> and <code>nextLink</code>.</p></figcaption></figure><pre>/-- A round link: a tube of radius 1 about a circle of radius 4. -/
+def link : Res Solid := feature do return ring (vec 0 0 0) (vec 0 0 1) 4 1
+
+/-- The next link, through the first. -/
+def nextLink : Res Solid := feature do return ring (vec 4 0 0) (vec 0 1 0) 4 1
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.ChainLinks.links_hold</code>. The kernel accepts
+the two links, and they do not overlap. Keep the first link in its place. Move the second link
+as a rigid body, continuously and without overlap. Then at no time is there a plane between the
+two links.</p><p><strong>Limits:</strong> It is about rigid links. It does not say what happens if a link bends or breaks.</p><pre>∃ (s : LeanKernel.Solid) (t : LeanKernel.Solid),
+  Gallery.ChainLinks.link = Except.ok s ∧
+    Gallery.ChainLinks.nextLink = Except.ok t ∧
+      s.no = Option.none ∧
+        t.no = Option.none ∧
+          Disjoint (interior s.regular) (interior t.regular) ∧
+            ∀ (g : ↑unitInterval → LeanKernel.Space ≃ᵃⁱ[ℝ] LeanKernel.Space),
+              (Continuous fun (q : ↑unitInterval × LeanKernel.Space) =&gt; (g q.1) q.2) →
+                (∀ (x : LeanKernel.Space), (g (0 : ↑unitInterval)) x = x) →
+                  (∀ (τ : ↑unitInterval),
+                      Disjoint (interior s.regular) (interior (⇑(g τ) '' t.regular))) →
+                    ∀ (τ : ↑unitInterval),
+                      ¬LeanKernel.Assembly.Separated s.regular (⇑(g τ) '' t.regular)
+</pre><p>The statements use these definitions of leancad's proofs:</p><pre>/-- There is a plane with the set `A` on one side and the set `B` on the other. Both may touch the
+plane. -/
+def Separated (A B : Set Space) : Prop := ∃ (n : Space) (d : ℝ), n ≠ 0 ∧ (∀ x ∈ A, ⟪n, x⟫ ≤ d) ∧
+  ∀ x ∈ B, d ≤ ⟪n, x⟫
+</pre></section><section><h2 id="The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--A-Shaft-in-a-Hole___-for-All-Sizes-in-the-Tolerances">2.5.10. A Shaft in a Hole, for All Sizes in the Tolerances<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--A-Shaft-in-a-Hole___-for-All-Sizes-in-the-Tolerances&amp;canonical=1" title="Permalink">🔗</a></span></h2><p>The shaft and the hole have the nominal diameter 10. The shaft can have each diameter from 9.986
+to 9.995, and the hole each diameter from 10 to 10.015. The shaft is 30 long. The plate is 40 by
+40, and 12 thick.</p><p>The first two theorems are about sets of points and not about a recipe. The diameters are all
+real numbers in the tolerances. The third theorem is about solids of the kernel.</p><figure class="ideil-shot"><img src="shots/gallery-shaft-dark.png" alt="A shaft in the hole of a plate, in the CAD view" class="ideil-shot-dark" loading="lazy"/><img src="shots/gallery-shaft-light.png" alt="A shaft in the hole of a plate, in the CAD view" class="ideil-shot-light" loading="lazy"/><figcaption><p>One shaft in one hole: diameter 9.99 in diameter 10.01. The gap is too small to see.</p></figcaption></figure><pre>/-- The shaft of the diameter `d`, 30 long, whose lower end is at the height `z`. -/
+def shaftOf (d z : Surd) : Solid := cylinder (vec 0 0 z) (vec 0 0 (z + 30)) (d * .ofRat (1 / 2))
+
+/-- The plate, 12 thick, with a hole of the diameter `D`. -/
+def plateOf (D : Surd) : Solid :=
+  block (vec (-20) (-20) 0) (vec 20 20 12) \
+    cylinder (vec 0 0 (-1)) (vec 0 0 (12 + 1)) (D * .ofRat (1 / 2))
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.Shaft.shaft_runs</code>. For each shaft and each
+hole in the tolerances, and for each depth of the shaft: the shaft and the plate do not overlap,
+and each point of the shaft is at least 0.0025 from each point of the plate.</p><p><strong>Limits:</strong> The shaft and the hole are round and straight and have the same axis. The theorem does
+not cover errors of form or of position.</p><pre>∀ d ∈ Set.Icc 9.986 9.995,
+  ∀ D ∈ Set.Icc (10 : ℝ) 10.015,
+    ∀ (z : ℝ),
+      Disjoint (interior (LeanKernel.Assembly.shaft d (30 : ℝ) z))
+          (interior (LeanKernel.Assembly.holed (20 : ℝ) (12 : ℝ) D)) ∧
+        ∀ x ∈ LeanKernel.Assembly.shaft d (30 : ℝ) z,
+          ∀ y ∈ LeanKernel.Assembly.holed (20 : ℝ) (12 : ℝ) D, 25e-4 ≤ Dist.dist x y
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.Shaft.shaft_not_more</code>. It is not true that
+all shafts and all holes in these tolerances keep a gap of 0.003.</p><p><strong>Limits:</strong> It does not say which sizes have a smaller gap.</p><pre>¬∀ d ∈ Set.Icc 9.986 9.995,
+    ∀ D ∈ Set.Icc (10 : ℝ) 10.015,
+      ∀ (z : ℝ),
+        Disjoint (interior (LeanKernel.Assembly.shaft d (30 : ℝ) z))
+            (interior (LeanKernel.Assembly.holed (20 : ℝ) (12 : ℝ) D)) ∧
+          ∀ x ∈ LeanKernel.Assembly.shaft d (30 : ℝ) z,
+            ∀ y ∈ LeanKernel.Assembly.holed (20 : ℝ) (12 : ℝ) D, 3e-3 ≤ Dist.dist x y
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.Shaft.solids_run</code>. The first theorem for
+solids of the kernel, for all sizes in the tolerances and all depths that the kernel can write.</p><p><strong>Limits:</strong> The shaft and the hole are round and straight and have the same axis, as above. The
+theorem does not say that the kernel accepts the solids.</p><pre>∀ (d D z : LeanKernel.Surd),
+  d.Fit →
+    D.Fit →
+      z.Fit →
+        d.val ∈ Set.Icc 9.986 9.995 →
+          D.val ∈ Set.Icc (10 : ℝ) 10.015 →
+            Disjoint (interior (Gallery.Shaft.shaftOf d z).regular)
+                (interior (Gallery.Shaft.plateOf D).regular) ∧
+              ∀ x ∈ (Gallery.Shaft.shaftOf d z).regular,
+                ∀ y ∈ (Gallery.Shaft.plateOf D).regular, 25e-4 ≤ Dist.dist x y
+</pre><p>The statements use these definitions of leancad's proofs:</p><pre>/-- A round shaft of diameter `d` and length `L` about the z axis, whose lower end is at the height
+`z`. The numbers are any real numbers. -/
+def shaft (d L z : ℝ) : Set Space := {x | x 0 ^ 2 + x 1 ^ 2 ≤ (d / 2) ^ 2 ∧ x 2 ∈ Icc z (z + L)}
+
+/-- A square plate, `2 * W` wide and `T` thick, from the height 0 up, with a round hole of diameter
+`d` through its middle. The numbers are any real numbers. -/
+def holed (W T d : ℝ) : Set Space :=
+  {x | |x 0| ≤ W ∧ |x 1| ≤ W ∧ x 2 ∈ Icc 0 T ∧ (d / 2) ^ 2 ≤ x 0 ^ 2 + x 1 ^ 2}
+</pre></section><section><h2 id="The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--Two-Napkin-Rings">2.5.11. Two Napkin Rings<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--Two-Napkin-Rings&amp;canonical=1" title="Permalink">🔗</a></span></h2><p>Drill a hole through the center of a ball. Here are two balls of different size, with holes of
+different size.</p><figure class="ideil-shot"><img src="shots/gallery-napkin-large-dark.png" alt="A ball of radius 5 with a drilled hole, in the CAD view" class="ideil-shot-dark" loading="lazy"/><img src="shots/gallery-napkin-large-light.png" alt="A ball of radius 5 with a drilled hole, in the CAD view" class="ideil-shot-light" loading="lazy"/><figcaption><p>The ball of radius 5, with a hole of radius 3.</p></figcaption></figure><figure class="ideil-shot"><img src="shots/gallery-napkin-small-dark.png" alt="A ball of radius 13/3 with a drilled hole, in the CAD view" class="ideil-shot-dark" loading="lazy"/><img src="shots/gallery-napkin-small-light.png" alt="A ball of radius 13/3 with a drilled hole, in the CAD view" class="ideil-shot-light" loading="lazy"/><figcaption><p>The ball of radius 13/3, with a hole of radius 5/3. The two pictures do not have the same scale.</p></figcaption></figure><pre>/-- A ball of radius 5, drilled through the center with radius 3. -/
+def large : Res Solid := feature do
+  return ball (vec 0 0 0) 5 \ cylinder (vec 0 0 (-5)) (vec 0 0 5) 3
+
+/-- A ball of radius 13/3, drilled through the center with radius 5/3. -/
+def small : Res Solid := feature do
+  return ball (vec 0 0 0) (13 / 3) \ cylinder (vec 0 0 (-13 / 3)) (vec 0 0 (13 / 3)) (5 / 3)
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.NapkinRings.large_volume</code>. The kernel
+accepts the drilled ball of radius 5. Along the hole it is 8 high, and its volume is 256/3·π.</p><pre>∃ (s : LeanKernel.Solid),
+  Gallery.NapkinRings.large = Except.ok s ∧
+    s.no = Option.none ∧
+      LeanKernel.heightAlong
+            (LeanKernel.V3.toSpace
+                (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                  (5 : LeanKernel.Surd)) -
+              LeanKernel.V3.toSpace
+                (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                  (-5 : LeanKernel.Surd)))
+            s.regular =
+          (8 : ℝ) ∧
+        MeasureTheory.MeasureSpace.volume s.regular =
+          ENNReal.ofReal ((256 / 3 : ℝ) * Real.pi)
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.NapkinRings.small_volume</code>. The kernel
+accepts the drilled ball of radius 13/3. Along the hole it is 8 high, and its volume is 256/3·π.</p><pre>∃ (s : LeanKernel.Solid),
+  Gallery.NapkinRings.small = Except.ok s ∧
+    s.no = Option.none ∧
+      LeanKernel.heightAlong
+            (LeanKernel.V3.toSpace
+                (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                  (13 / 3 : LeanKernel.Surd)) -
+              LeanKernel.V3.toSpace
+                (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                  (-13 / 3 : LeanKernel.Surd)))
+            s.regular =
+          (8 : ℝ) ∧
+        MeasureTheory.MeasureSpace.volume s.regular =
+          ENNReal.ofReal ((256 / 3 : ℝ) * Real.pi)
+</pre><p>The statements use these definitions of leancad's proofs:</p><pre>/-- How high a set is in the direction of the vector `a`: the least upper bound of the distances
+between the feet of two of its points on a line in that direction, which for a compact set is the
+greatest of them. (For a set with no bound in that direction, and for `a = 0`, this is zero, as
+`Metric.diam` is.) -/
+noncomputable def heightAlong (a : Space) (A : Set Space) : ℝ :=
+  Metric.diam ((fun x =&gt; inner ℝ (‖a‖⁻¹ • a) x) '' A)
+</pre></section><section><h2 id="The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--A-Cone___-a-Ball-and-a-Cylinder">2.5.12. A Cone, a Ball and a Cylinder<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--A-Cone___-a-Ball-and-a-Cylinder&amp;canonical=1" title="Permalink">🔗</a></span></h2><p>The three parts have the radius 3 and the height 6. Their volumes are as 1 to 2 to 3.</p><figure class="ideil-shot"><img src="shots/gallery-cone-dark.png" alt="A cone in the CAD view" class="ideil-shot-dark" loading="lazy"/><img src="shots/gallery-cone-light.png" alt="A cone in the CAD view" class="ideil-shot-light" loading="lazy"/><figcaption><p>The cone.</p></figcaption></figure><pre>/-- A cone of radius 3 and height 6. -/
+def cone : Res Solid := feature do return frustum (vec 0 0 (-3)) (vec 0 0 3) 3 0
+
+/-- A ball of radius 3. -/
+def sphere : Res Solid := feature do return ball (vec 0 0 0) 3
+
+/-- A cylinder of radius 3 and height 6. -/
+def can : Res Solid := feature do return cylinder (vec 0 0 (-3)) (vec 0 0 3) 3
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.Archimedes.cone_volume</code>. The kernel
+accepts the cone, and its volume is 18·π.</p><pre>∃ (s : LeanKernel.Solid),
+  Gallery.Archimedes.cone = Except.ok s ∧
+    s.no = Option.none ∧
+      MeasureTheory.MeasureSpace.volume s.regular = ENNReal.ofReal ((18 : ℝ) * Real.pi)
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.Archimedes.sphere_volume</code>. The kernel
+accepts the ball, and its volume is 36·π.</p><pre>∃ (s : LeanKernel.Solid),
+  Gallery.Archimedes.sphere = Except.ok s ∧
+    s.no = Option.none ∧
+      MeasureTheory.MeasureSpace.volume s.regular = ENNReal.ofReal ((36 : ℝ) * Real.pi)
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.Archimedes.can_volume</code>. The kernel accepts
+the cylinder, and its volume is 54·π.</p><pre>∃ (s : LeanKernel.Solid),
+  Gallery.Archimedes.can = Except.ok s ∧
+    s.no = Option.none ∧
+      MeasureTheory.MeasureSpace.volume s.regular = ENNReal.ofReal ((54 : ℝ) * Real.pi)
+</pre></section><section><h2 id="The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--The-Common-Part-of-Two-Crossed-Rods">2.5.13. The Common Part of Two Crossed Rods<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--The-Common-Part-of-Two-Crossed-Rods&amp;canonical=1" title="Permalink">🔗</a></span></h2><p>Two round rods of radius 3 and length 10 cross at a right angle in their middles.</p><figure class="ideil-shot"><img src="shots/gallery-crossed-dark.png" alt="The common part of two crossed rods, in the CAD view" class="ideil-shot-dark" loading="lazy"/><img src="shots/gallery-crossed-light.png" alt="The common part of two crossed rods, in the CAD view" class="ideil-shot-light" loading="lazy"/><figcaption><p>The common part of the two rods.</p></figcaption></figure><pre>/-- What two rods of radius 3 and length 10 share, which cross at a right angle in their middles. -/
+def shared : Res Solid := feature do
+  return cylinder (vec (-5) 0 0) (vec 5 0 0) 3 ∩ cylinder (vec 0 (-5) 0) (vec 0 5 0) 3
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.CrossedRods.shared_volume</code>. The kernel
+accepts the common part of the two rods, and its volume is 144.</p><pre>∃ (s : LeanKernel.Solid),
+  Gallery.CrossedRods.shared = Except.ok s ∧
+    s.no = Option.none ∧
+      MeasureTheory.MeasureSpace.volume s.regular = ENNReal.ofReal (144 : ℝ)
+</pre></section><section><h2 id="The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--Revolved-Outlines">2.5.14. Revolved Outlines<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--Revolved-Outlines&amp;canonical=1" title="Permalink">🔗</a></span></h2><p>An outline is drawn beside an axis and revolved about it. Pappus's centroid theorem gives the
+volume: the enclosed area times the length of the path of its centroid.</p><figure class="ideil-shot"><img src="shots/gallery-bushing-dark.png" alt="A washer with a round inner side, in the CAD view" class="ideil-shot-dark" loading="lazy"/><img src="shots/gallery-bushing-light.png" alt="A washer with a round inner side, in the CAD view" class="ideil-shot-light" loading="lazy"/><figcaption><p>The rectangle with a round side, revolved.</p></figcaption></figure><pre>/-- Half a disc of radius 2 with its straight side on the axis, revolved. -/
+def halfDisc : Res Solid := feature do revolvePath (0, -2) [.arc (0, 0) true (0, 2), .to (0, -2)]
+
+/-- A rectangle from 3 to 5 beside the axis, with a round side towards the axis, revolved. -/
+def bushing : Res Solid := feature do
+  revolvePath (3, -1) [.to (5, -1), .to (5, 1), .to (3, 1), .arc (3, 0) true (3, -1)]
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.Revolved.halfDisc_volume</code>. The kernel
+accepts the outline of half a disc of radius 2 with its straight side on the axis. The volume is
+32/3·π. It is the enclosed area times the length of the path of the centroid.</p><p><strong>Limits:</strong> It gives no number for the area and no number for the centroid.</p><pre>∃ (s : LeanKernel.Solid),
+  Gallery.Revolved.halfDisc = Except.ok s ∧
+    s.no = Option.none ∧
+      MeasureTheory.MeasureSpace.volume s.regular =
+          ENNReal.ofReal ((32 / 3 : ℝ) * Real.pi) ∧
+        have P :=
+          LeanKernel.Spec.region ((0 : LeanKernel.Surd), (-2 : LeanKernel.Surd))
+            [LeanKernel.Solid.Leg.arc ((0 : LeanKernel.Surd), (0 : LeanKernel.Surd))
+                Bool.true ((0 : LeanKernel.Surd), (2 : LeanKernel.Surd)),
+              LeanKernel.Solid.Leg.to ((0 : LeanKernel.Surd), (-2 : LeanKernel.Surd)),
+              LeanKernel.Solid.Leg.to ((0 : LeanKernel.Surd), (-2 : LeanKernel.Surd))];
+        (0 : ENNReal) &lt; MeasureTheory.MeasureSpace.volume P ∧
+          MeasureTheory.MeasureSpace.volume P &lt; ⊤ ∧
+            (0 : ℝ) &lt; (LeanKernel.centroid P).1 ∧
+              MeasureTheory.MeasureSpace.volume s.regular =
+                MeasureTheory.MeasureSpace.volume P *
+                  ENNReal.ofReal ((2 : ℝ) * Real.pi * (LeanKernel.centroid P).1)
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.Revolved.bushing_volume</code>. The kernel
+accepts the outline of the rectangle with a round side. The volume is 92/3·π + 3·π². It is the
+enclosed area times the length of the path of the centroid.</p><p><strong>Limits:</strong> It gives no number for the area and no number for the centroid.</p><pre>∃ (s : LeanKernel.Solid),
+  Gallery.Revolved.bushing = Except.ok s ∧
+    s.no = Option.none ∧
+      MeasureTheory.MeasureSpace.volume s.regular =
+          ENNReal.ofReal ((92 / 3 : ℝ) * Real.pi + (3 : ℝ) * Real.pi ^ (2 : ℕ)) ∧
+        have P :=
+          LeanKernel.Spec.region ((3 : LeanKernel.Surd), (-1 : LeanKernel.Surd))
+            [LeanKernel.Solid.Leg.to ((5 : LeanKernel.Surd), (-1 : LeanKernel.Surd)),
+              LeanKernel.Solid.Leg.to ((5 : LeanKernel.Surd), (1 : LeanKernel.Surd)),
+              LeanKernel.Solid.Leg.to ((3 : LeanKernel.Surd), (1 : LeanKernel.Surd)),
+              LeanKernel.Solid.Leg.arc ((3 : LeanKernel.Surd), (0 : LeanKernel.Surd))
+                Bool.true ((3 : LeanKernel.Surd), (-1 : LeanKernel.Surd)),
+              LeanKernel.Solid.Leg.to ((3 : LeanKernel.Surd), (-1 : LeanKernel.Surd))];
+        (0 : ENNReal) &lt; MeasureTheory.MeasureSpace.volume P ∧
+          MeasureTheory.MeasureSpace.volume P &lt; ⊤ ∧
+            (0 : ℝ) &lt; (LeanKernel.centroid P).1 ∧
+              MeasureTheory.MeasureSpace.volume s.regular =
+                MeasureTheory.MeasureSpace.volume P *
+                  ENNReal.ofReal ((2 : ℝ) * Real.pi * (LeanKernel.centroid P).1)
+</pre><p>The statements use these definitions of leancad's proofs:</p><pre>/-- The region an outline encloses: with its edge, the points off the outline that it cuts off from
+far away. -/
+def region (start : Solid.P2) (legs : List Solid.Leg) : Set (ℝ × ℝ) :=
+  let curve := ⋃ P ∈ pieces start legs, P
+  closure {x | x ∉ curve ∧ Bornology.IsBounded (connectedComponentIn curveᶜ x)}
+
+/-- The pieces of a closed outline: each leg from where the one before stops, the first from
+`start`. -/
+noncomputable def pieces (start : Solid.P2) (legs : List Solid.Leg) : List (Set (ℝ × ℝ)) :=
+  ((start :: legs.map Solid.Leg.stop).zip legs).map fun (a, l) =&gt; legPoints (pt2 a) l
+
+/-- The points of a leg from `a`: a segment; an arc about a centre, counter-clockwise or not,
+turning less than a whole turn or a whole turn back to `a`; or a rational quadratic arc through a
+pole with the weight whose square is `w2`. -/
+noncomputable def legPoints (a : ℝ × ℝ) : Solid.Leg → Set (ℝ × ℝ)
+  | .to b =&gt; segment ℝ a (pt2 b)
+  | .arc c ccw b =&gt; let c := pt2 c; let s : ℝ := if ccw then 1 else -1
+    {x | ∃ Θ ∈ Ioc (0 : ℝ) (2 * Real.pi), c + rot (s * Θ) (a - c) = pt2 b ∧
+      ∃ θ ∈ Icc (0 : ℝ) Θ, x = c + rot (s * θ) (a - c)}
+  | .bend pole w2 b =&gt; let w := Real.sqrt w2.val
+    {x | ∃ t ∈ Icc (0 : ℝ) 1, x = (((1 - t) ^ 2 + 2 * t * (1 - t) * w + t ^ 2)⁻¹) •
+      ((1 - t) ^ 2 • a + (2 * t * (1 - t) * w) • pt2 pole + t ^ 2 • pt2 b)}
+
+/-- The turn of the plane by the angle `θ`. -/
+noncomputable def rot (θ : ℝ) (v : ℝ × ℝ) : ℝ × ℝ :=
+  (Real.cos θ * v.1 - Real.sin θ * v.2, Real.sin θ * v.1 + Real.cos θ * v.2)
+
+/-- A point of the kernel's plane. -/
+noncomputable def pt2 (p : Solid.P2) : ℝ × ℝ := (p.1.val, p.2.val)
+
+/-- The centroid of a set of the plane: the mean of its points. (It is `0` where the set has no
+area, infinite area, or no mean.) -/
+noncomputable def centroid (P : Set (ℝ × ℝ)) : ℝ × ℝ := ⨍ p in P, p
+</pre></section><section><h2 id="The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--A-Cube-Cut-into-27-Bodies">2.5.15. A Cube Cut into 27 Bodies<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--A-Cube-Cut-into-27-Bodies&amp;canonical=1" title="Permalink">🔗</a></span></h2><p>One profile, revolved about each axis on the two sides, cuts a cube of side 54 six times. The
+part is in leancad's file <code>Examples/Features/TurningCube.lean</code>, with these numbers. The file
+<code>Gallery/TurningCube.lean</code> does not prove the theorem again. It cites the theorem of leancad's
+proofs, for which Lean needs about 14 GB of memory.</p><figure class="ideil-shot"><img src="shots/gallery-cube-dark.png" alt="A cube cut into 27 bodies, in the CAD view" class="ideil-shot-dark" loading="lazy"/><img src="shots/gallery-cube-light.png" alt="A cube cut into 27 bodies, in the CAD view" class="ideil-shot-light" loading="lazy"/><figcaption><p>The 27 bodies. The app marks the drawing of each body <strong>approximate</strong>.</p></figcaption></figure><pre>/-- The side of the cube. -/
+def side : Surd := 54
+
+/-- How far the cuts are from the middle at their outer end. -/
+def inner : Surd := 8
+
+/-- The profile of the cuts, from the point on the axis at the height `inner + 2`: flat, down a
+slope, and flat again. Its points are the distance from the axis and the height along it. -/
+def profile : List Leg := [.to (8, inner + 2), .to (12, inner), .to (30, inner)]
+
+def cube : Res Solid := feature do
+  return block (vec (-side / 2) (-side / 2) (-side / 2)) (vec (side / 2) (side / 2) (side / 2))
+
+def right : Res Bodies := feature do
+  (← cube).split (.revolved (0, inner + 2) profile (a := vec 1 0 0))
+
+def left : Res Bodies := feature do
+  (← right).split (.revolved (0, inner + 2) profile (a := vec (-1) 0 0))
+
+def back : Res Bodies := feature do
+  (← left).split (.revolved (0, inner + 2) profile (a := vec 0 1 0))
+
+def front : Res Bodies := feature do
+  (← back).split (.revolved (0, inner + 2) profile (a := vec 0 (-1) 0))
+
+def top : Res Bodies := feature do
+  (← front).split (.revolved (0, inner + 2) profile (a := vec 0 0 1))
+
+/-- All 27 pieces. The corner at the right, the back and the top is
+`right.inside.back.inside.top.inside`, or `right.back.top` for short. -/
+def bottom : Res Bodies := feature do
+  (← top).split (.revolved (0, inner + 2) profile (a := vec 0 0 (-1)))
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.TurningCube.bottom_bodies</code>. The kernel
+accepts the part, and it has 27 bodies. The kernel accepts the recipe of each. Each has an inner
+point, and a volume that is not zero and not infinite. Together they are exactly the cube of
+side 54. No two have a common inner point. The sum of their volumes is 54³ = 157464.</p><p><strong>Limits:</strong> It does not say that the layers turn, or that each body is in one piece. The names of
+the bodies are not in it. A cube that you make with other numbers or with a sketch is a
+different part.</p><pre>∃ (b : LeanKernel.Bodies),
+  Examples.Features.TurningCube.bottom = Except.ok b ∧
+    b.list.length = (27 : ℕ) ∧
+      (∀ y ∈ b.list,
+          y.solid.no = Option.none ∧
+            (interior y.solid.regular).Nonempty ∧
+              (0 : ENNReal) &lt; MeasureTheory.MeasureSpace.volume y.solid.regular ∧
+                MeasureTheory.MeasureSpace.volume y.solid.regular &lt; ⊤) ∧
+        ⋃ y ∈ b.list, y.solid.regular =
+            {x : LeanKernel.Space |
+              ∀ (i : Fin (3 : ℕ)), |x.ofLp i| ≤ (27 : (fun (x : Fin (3 : ℕ)) =&gt; ℝ) i)} ∧
+          List.Pairwise
+              (fun (y z : LeanKernel.Body) =&gt;
+                Disjoint (interior y.solid.regular) (interior z.solid.regular))
+              b.list ∧
+            (List.map
+                  (fun (y : LeanKernel.Body) =&gt;
+                    MeasureTheory.MeasureSpace.volume y.solid.regular)
+                  b.list).sum =
+              ENNReal.ofReal ((54 : ℝ) ^ (3 : ℕ))
+</pre></section><section><h2 id="The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--Cuts-of-Your-Own">2.5.16. Cuts of Your Own<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--Cuts-of-Your-Own&amp;canonical=1" title="Permalink">🔗</a></span></h2><p>A block is cut by a plane, and then by a cone. The proof is one line, <code>by split_chain</code>. The same
+line can prove other sequences of cuts, when each cut is a part of its own.</p><figure class="ideil-shot"><img src="shots/gallery-owncut-dark.png" alt="A block cut into bodies by a plane and a cone, in the CAD view" class="ideil-shot-dark" loading="lazy"/><img src="shots/gallery-owncut-light.png" alt="A block cut into bodies by a plane and a cone, in the CAD view" class="ideil-shot-light" loading="lazy"/><figcaption><p>The bodies of <code>core</code>. The app marks the drawing of each body <strong>approximate</strong>.</p></figcaption></figure><pre>/-- A block 8 by 6 by 4, about the origin. -/
+def stock : Res Solid := feature do return block (vec (-4) (-3) (-2)) (vec 4 3 2)
+
+/-- The block, cut by the plane at the height 1. -/
+def lid : Res Bodies := feature do (← stock).split (.plane (vec 0 0 1) (vec 0 0 1))
+
+/-- The two bodies, cut by a cone about the z axis, with the radius 1 at the height -1 and the
+radius 3 at the height 3, which is above the block. -/
+def core : Res Bodies := feature do
+  (← lid).split (.revolved (0, -1) [.to (1, -1), .to (3, 3), .to (9, 3)])
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.OwnCut.core_divides</code>. If the kernel gives
+the bodies of the part, it also gives the block, and the bodies are together exactly the solid
+of the block. No two have a common inner point. The sum of their volumes is the volume of the
+block.</p><p><strong>Limits:</strong> It does not say that the kernel accepts the part, how many bodies there are, or that a
+body is not empty.</p><pre>Gallery.OwnCut.core.Divides Gallery.OwnCut.stock
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.General.splitChain</code>. Start with one solid
+and split it as often as you like, by planes, or by profiles of lines and circular arcs that are
+revolved or extruded. The bodies are together exactly the solid of the start. No two have a
+common inner point. The sum of their volumes is the volume of the solid.</p><p><strong>Limits:</strong> It does not say that the kernel accepts a split. There is no other operation between
+the splits. Some of the bodies can be empty. The statement asks for cutters that meet a
+condition, <code>Cutter.Tame</code>. That planes and these profiles meet it is proved by other theorems of
+leancad.</p><pre>∀ (s : LeanKernel.Solid) (b : LeanKernel.Bodies),
+  LeanKernel.Bodies.From s b →
+    ⋃ x ∈ b.list, x.solid.regular = s.regular ∧
+      List.Pairwise
+          (fun (x y : LeanKernel.Body) =&gt;
+            Disjoint (interior x.solid.regular) (interior y.solid.regular))
+          b.list ∧
+        (List.map
+              (fun (x : LeanKernel.Body) =&gt;
+                MeasureTheory.MeasureSpace.volume x.solid.regular)
+              b.list).sum =
+          MeasureTheory.MeasureSpace.volume s.regular
+</pre><p>The statements use these definitions of leancad's proofs:</p><pre>/-- Where the part `x` is not refused, neither is the solid `base`, and the bodies of `x` divide it:
+they are together the solid, no two have an interior point in common, and their volumes add up to
+its volume. For a part that is refused this says nothing; `Res.Divides.of_isOk` takes the evidence
+that it is not. -/
+def Res.Divides (x : Res Bodies) (base : Res Solid) : Prop :=
+  ∀ b, x = .ok b → ∃ s, base = .ok s ∧ b.Divide s.regular
+
+/-- The bodies `b` divide the set `A` among them: together they are `A`, no two have an interior
+point in common, and their volumes add up to the volume of `A`. A body can be empty. -/
+structure Bodies.Divide (b : Bodies) (A : Set Space) : Prop where
+  whole : ⋃ x ∈ b.list, x.solid.regular = A
+  apart : b.list.Pairwise fun x y =&gt; Disjoint (interior x.solid.regular) (interior y.solid.regular)
+  volume : (b.list.map fun x =&gt; volume x.solid.regular).sum = volume A
+
+/-- `b.From s` says that the part `b` comes from the solid `s` by splits: it is `s` as its one body,
+or a split of such a part by tame tools, with the names of a feature or without. A split is
+`Bodies.split`, which looks for the bodies that the tool goes through, `Bodies.splitAs`, which is
+told, or `Bodies.splitEach`, which splits by several tools in one step. -/
+inductive Bodies.From (s : Solid) : Bodies → Prop
+  | one (name : String) : From s ⟨[.of name s]⟩
+  | split {b c : Bodies} (tool : Cutter) (only : List String) (name : String) :
+    From s b → tool.Tame → b.split tool only name = .ok c → From s c
+  | splitAs {b : Bodies} (tool : Solid) (name : String) (through : List String) :
+    From s b → tool.Tame → From s (b.splitAs tool name through)
+  | splitEach {b c : Bodies} (tools : List (String × Cutter)) (only : List String) (name : String) :
+    From s b → Cutter.AllTame tools → b.splitEach tools only name = .ok c → From s c
+  | feature {b c : Bodies} (name : String) : From s b → feature (.ok b) name = .ok c → From s c
+
+/-- A cutter is tame when each solid that it gives, and that the kernel accepts, is. A split by a
+solid that the kernel does not accept is refused. -/
+def Cutter.Tame (c : Cutter) : Prop := ∀ box t, c.solidFor box = .ok t → t.no = none → t.Tame
+
+/-- A recipe is tame when each of its surfaces is tame. A refused part has no surface, so it is
+tame. -/
+def Solid.Tame (s : Solid) : Prop := ∀ f ∈ s.surfsOf, f.Tame
+
+/-- A surface is tame when the points strictly inside it and the points strictly outside it are
+open sets, and the points on it have volume zero. A plane whose normal is zero and whose offset is
+zero is not tame: every point of space is on it. -/
+structure Surf.Tame (f : Surf) : Prop where
+  /-- The points strictly inside the surface are an open set. -/
+  isOpen_inside : IsOpen {x : Space | f.sideAt (coords x) &lt; 0}
+  /-- The points strictly outside the surface are an open set. -/
+  isOpen_outside : IsOpen {x : Space | 0 &lt; f.sideAt (coords x)}
+  /-- The points on the surface have volume zero. -/
+  volume_on : volume {x : Space | f.sideAt (coords x) = 0} = 0
+</pre></section><section><h2 id="The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--A-Part-as-a-Set-of-Points">2.5.17. A Part as a Set of Points<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--A-Part-as-a-Set-of-Points&amp;canonical=1" title="Permalink">🔗</a></span></h2><p><a href="Workspace-is-R___3/Three-Solids/#workspace-pictures">Three Solids</a> has a picture of this part: a cube without the part of
+a ball about one of its corners.</p><pre>/-- The part of a cube of side 2 that is outside a ball of radius 1 about one of its corners. -/
+def cornerCut : Res Solid := feature do
+  return block (vec 0 0 0) (vec 2 2 2) \ ball (vec 2 0 2) 1
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.CornerCut.cornerCut_set</code>. The kernel
+accepts the part. Take all points of space with each coordinate from 0 to 2, without the points
+at most 1 from the corner <code>(2, 0, 2)</code>. The solid is the closure of the interior of this set.</p><p><strong>Limits:</strong> It says nothing about the volume and the faces that <code>#cad</code> shows.</p><pre>∃ (s : LeanKernel.Solid),
+  Gallery.CornerCut.cornerCut = Except.ok s ∧
+    s.no = Option.none ∧
+      s.regular =
+        closure
+          (interior
+            ({x : EuclideanSpace ℝ (Fin (3 : ℕ)) |
+                ∀ (i : Fin (3 : ℕ)),
+                  (0 : (fun (x : Fin (3 : ℕ)) =&gt; ℝ) i) ≤ x.ofLp i ∧
+                    x.ofLp i ≤ (2 : (fun (x : Fin (3 : ℕ)) =&gt; ℝ) i)} \
+              {x : EuclideanSpace ℝ (Fin (3 : ℕ)) |
+                Dist.dist x (WithLp.toLp (2 : ENNReal) ![(2 : ℝ), (0 : ℝ), (2 : ℝ)]) ≤
+                  (1 : ℝ)}))
+</pre></section><section><h2 id="The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--The-General-Theorems-About-Shapes">2.5.18. The General Theorems About Shapes<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--The-General-Theorems-About-Shapes&amp;canonical=1" title="Permalink">🔗</a></span></h2><p>The theorems of this group and of the two groups that follow are about all parts of a kind. A
+part of your own can use them.</p><p><code>isTorus</code>, <code>isConvex</code> and <code>convexMissesAxis</code> are tests. Lean's proof checker runs such a test on
+the recipe, with <code>by decide +kernel</code>. If a test fails, the theorem says nothing about the part.</p><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.General.torus</code>. If a part passes the test
+<code>isTorus</code>, the kernel accepts it, it is a solid torus, and its surface is a torus.</p><p><strong>Limits:</strong> The test reads recipes with one torus surface.</p><pre>∀ {part : LeanKernel.Res LeanKernel.Solid},
+  Option.any LeanKernel.Solid.isTorus (Except.toOption part) = Bool.true →
+    ∃ (s : LeanKernel.Solid),
+      part = Except.ok s ∧
+        s.no = Option.none ∧
+          Nonempty (↑s.regular ≃ₜ ↑(Metric.closedBall (0 : ℂ) (1 : ℝ)) × Circle) ∧
+            Nonempty (↑(frontier s.regular) ≃ₜ Circle × Circle)
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.General.roundTorus</code>. If a part passes the
+test <code>isTorus</code>, the kernel accepts it, and its solid is a round solid torus: the points at most
+<code>r</code> from a circle of radius <code>R</code>, with <code>r &lt; R</code>.</p><pre>∀ {part : LeanKernel.Res LeanKernel.Solid},
+  Option.any LeanKernel.Solid.isTorus (Except.toOption part) = Bool.true →
+    ∃ (s : LeanKernel.Solid),
+      part = Except.ok s ∧
+        s.no = Option.none ∧
+          ∃ (c : LeanKernel.Space) (a : LeanKernel.Space) (R : ℝ) (r : ℝ),
+            a ≠ (0 : LeanKernel.Space) ∧
+              (0 : ℝ) &lt; r ∧ r &lt; R ∧ s.regular = LeanKernel.solidTorus c a R r
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.General.ball</code>. If a part passes the test
+<code>isConvex</code>, the kernel accepts it, it is a ball, and its surface is a sphere.</p><p><strong>Limits:</strong> The test reads intersections of half-spaces, balls, cylinders and cones. A convex part
+that is a union or a cut does not pass, and a thin part in a slanting position can fail.</p><pre>∀ {part : LeanKernel.Res LeanKernel.Solid},
+  Option.any LeanKernel.Solid.isConvex (Except.toOption part) = Bool.true →
+    ∃ (s : LeanKernel.Solid),
+      part = Except.ok s ∧
+        s.no = Option.none ∧
+          Nonempty (↑s.regular ≃ₜ ↑(Metric.closedBall (0 : LeanKernel.Space) (1 : ℝ))) ∧
+            Nonempty
+              (↑(frontier s.regular) ≃ₜ ↑(Metric.sphere (0 : LeanKernel.Space) (1 : ℝ)))
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.General.convexOutline</code>. If an outline of
+straight lines passes the test <code>convexMissesAxis</code>, the kernel accepts the revolved outline. It
+is a solid torus, and its surface is a torus.</p><p><strong>Limits:</strong> The outline must be one convex polygon, with all corners off the axis. An outline with
+arcs is not covered.</p><pre>∀ {l : List LeanKernel.Solid.P2},
+  LeanKernel.Solid.convexMissesAxis l = Bool.true →
+    ∃ (s : LeanKernel.Solid),
+      Except.ok (LeanKernel.Solid.revolve l) = Except.ok s ∧
+        s.no = Option.none ∧
+          Nonempty (↑s.regular ≃ₜ ↑(Metric.closedBall (0 : ℂ) (1 : ℝ)) × Circle) ∧
+            Nonempty (↑(frontier s.regular) ≃ₜ Circle × Circle)
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.General.ringIsNoBall</code>. The kernel accepts
+a part that passes <code>isTorus</code> and a part that passes <code>isConvex</code>. The two solids are not
+homeomorphic, and their surfaces are not homeomorphic.</p><pre>∀ {ring body : LeanKernel.Res LeanKernel.Solid},
+  Option.any LeanKernel.Solid.isTorus (Except.toOption ring) = Bool.true →
+    Option.any LeanKernel.Solid.isConvex (Except.toOption body) = Bool.true →
+      ∃ (s : LeanKernel.Solid) (t : LeanKernel.Solid),
+        ring = Except.ok s ∧
+          body = Except.ok t ∧
+            s.no = Option.none ∧
+              t.no = Option.none ∧
+                IsEmpty (↑s.regular ≃ₜ ↑t.regular) ∧
+                  IsEmpty (↑(frontier s.regular) ≃ₜ ↑(frontier t.regular))
+</pre><p>The statements use these definitions of leancad's proofs:</p><pre>/-- Whether the recipe `s`, without its notes, is one torus with an axis whose tube has a positive
+radius less than the radius of its centre circle. The marks and the box of the recipe are not looked
+at. -/
+def isTorus (s : Solid) : Bool :=
+  match s.bare with
+  | .prim [(.torus c a R r, false)] _ =&gt;
+    c.fits &amp;&amp; a.fits &amp;&amp; R.fits &amp;&amp; r.fits &amp;&amp; !a.isZero &amp;&amp; Surd.lt 0 r &amp;&amp; Surd.lt r R
+  | _ =&gt; false
+
+/-- Whether the points of the recipe `s` are those inside some planes, spheres, cylinders and cones,
+where these are shown to bound a part and one of the points `quarters` of the box of `s`
+(`sharedBox?`) is strictly inside them all. -/
+def isConvex (s : Solid) : Bool :=
+  match s.meetSides?, s.sharedBox? with
+  | some sides, some b =&gt; boundedBy sides &amp;&amp;
+      (sides.all fun (f, flip) =&gt; !flip &amp;&amp; f.isRound &amp;&amp; f.fits &amp;&amp; f.proper) &amp;&amp;
+      (quarters b).any fun p =&gt; sides.all fun (f, _) =&gt; f.side p == -1
+  | _, _ =&gt; false
+
+/-- Whether the kernel accepts an outline to revolve, and finds it to be one convex part whose
+corners are all off the axis. -/
+def convexMissesAxis (outline : List P2) : Bool :=
+  outline.all (fun p =&gt; p.1.fits &amp;&amp; p.2.fits) &amp;&amp; (revolve outline).no.isNone &amp;&amp;
+    match convexParts (tidied outline).length (ccw (tidied outline)) with
+    | [part] =&gt; part.all fun p =&gt; Surd.lt 0 p.1
+    | _ =&gt; false
+
+/-- The solid torus: the points at most `r` from the circle of radius `R` about `c` in the plane
+square to `a`. Where `r` is at least `R` the tube meets itself and the torus has no hole. -/
+def solidTorus (c a : E) (R r : ℝ) : Set E :=
+  cthickening r (sphere c R ∩ {x | inner ℝ (x - c) a = 0})
+</pre></section><section><h2 id="The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--The-General-Theorems-About-Fit-and-Motion">2.5.19. The General Theorems About Fit and Motion<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--The-General-Theorems-About-Fit-and-Motion&amp;canonical=1" title="Permalink">🔗</a></span></h2><p>The last theorem of this group is about real sizes. In the other theorems, all sizes are numbers
+of the kernel, and lengths and radii are larger than zero. The words that the groups above
+define are not defined again here.</p><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.General.barInWindow</code>. A bar is in the
+middle of a square window. As drawn, it does not touch the plate exactly when its two sides are
+less than the width of the window. It touches the plate at no angle exactly when its diagonal is
+less than this width.</p><p><strong>Limits:</strong> The bar turns about its own axis. The bar and the plate must have at least one height
+in common.</p><pre>∀ (a b l h W T w : LeanKernel.Surd),
+  a.Fit →
+    b.Fit →
+      l.Fit →
+        h.Fit →
+          W.Fit →
+            T.Fit →
+              w.Fit →
+                (0 : ℝ) &lt; a.val →
+                  (0 : ℝ) &lt; b.val →
+                    l.val &lt; h.val →
+                      l.val ≤ T.val →
+                        (0 : ℝ) ≤ h.val →
+                          (0 : ℝ) &lt; T.val →
+                            (0 : ℝ) &lt; w.val →
+                              w.val &lt; W.val →
+                                have bar :=
+                                  (LeanKernel.Solid.block (LeanKernel.vec (-a) (-b) l)
+                                      (LeanKernel.vec a b h)).regular;
+                                have window :=
+                                  (LeanKernel.Assembly.windowPlate W T w).regular;
+                                (Disjoint bar window ↔ a.val &lt; w.val ∧ b.val &lt; w.val) ∧
+                                  ((∀ (θ : ℝ),
+                                      Disjoint
+                                        (LeanKernel.Assembly.turn (0 : LeanKernel.Space)
+                                            (LeanKernel.V3.toSpace
+                                              (LeanKernel.vec (0 : LeanKernel.Surd)
+                                                (0 : LeanKernel.Surd)
+                                                (1 : LeanKernel.Surd)))
+                                            θ ''
+                                          bar)
+                                        window) ↔
+                                    a.val ^ (2 : ℕ) + b.val ^ (2 : ℕ) &lt; w.val ^ (2 : ℕ))
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.General.squarePegStraight</code>. A square peg
+has side <code>a</code> and length <code>L</code>. A flat plate has a round hole of radius <code>r</code>. There is a position
+from which the peg slides straight through exactly when a² ≤ 2r² or a² + L² ≤ (2r)².</p><p><strong>Limits:</strong> The peg does not change its position on the way. For a peg that tilts or turns on the
+way, see the two theorems about motions.</p><pre>∀ (a L W T r : LeanKernel.Surd),
+  a.Fit →
+    L.Fit →
+      W.Fit →
+        T.Fit →
+          r.Fit →
+            (0 : ℝ) &lt; a.val →
+              (0 : ℝ) &lt; L.val →
+                (0 : ℝ) &lt; T.val →
+                  (0 : ℝ) &lt; r.val →
+                    r.val &lt; W.val →
+                      have peg :=
+                        (LeanKernel.Solid.block
+                            (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                              (0 : LeanKernel.Surd))
+                            (LeanKernel.vec a a L)).regular;
+                      have plate := (LeanKernel.Assembly.boredPlate W T r).regular;
+                      have hole :=
+                        (LeanKernel.Solid.cylinder
+                            (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                              (-1 : LeanKernel.Surd))
+                            (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                              (T + (1 : LeanKernel.Surd)))
+                            r).regular;
+                      (∃ (g : LeanKernel.Space ≃ᵃⁱ[ℝ] LeanKernel.Space),
+                          LeanKernel.Assembly.SlidesThrough g T.val peg plate hole) ↔
+                        a.val ^ (2 : ℕ) ≤ (2 : ℝ) * r.val ^ (2 : ℕ) ∨
+                          a.val ^ (2 : ℕ) + L.val ^ (2 : ℕ) ≤
+                            ((2 : ℝ) * r.val) ^ (2 : ℕ)
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.General.roundPegStraight</code>. A round peg has
+radius <code>r</code> and length <code>L</code>. A flat plate has a square hole of width 2b. There is a position from
+which the peg slides straight through exactly when r ≤ b or 2r + L ≤ 2√2·b.</p><p><strong>Limits:</strong> The peg does not change its position on the way. For a peg that tilts or turns on the
+way, see the two theorems that follow.</p><pre>∀ (r L W T b : LeanKernel.Surd),
+  r.Fit →
+    L.Fit →
+      W.Fit →
+        T.Fit →
+          b.Fit →
+            (0 : ℝ) &lt; r.val →
+              (0 : ℝ) &lt; L.val →
+                (0 : ℝ) &lt; T.val →
+                  (0 : ℝ) &lt; b.val →
+                    b.val &lt; W.val →
+                      have peg :=
+                        (LeanKernel.Solid.cylinder
+                            (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                              (0 : LeanKernel.Surd))
+                            (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                              L)
+                            r).regular;
+                      have plate := (LeanKernel.Assembly.windowPlate W T b).regular;
+                      have hole :=
+                        (LeanKernel.Solid.block
+                            (LeanKernel.vec (-b) (-b) (-1 : LeanKernel.Surd))
+                            (LeanKernel.vec b b (T + (1 : LeanKernel.Surd)))).regular;
+                      (∃ (g : LeanKernel.Space ≃ᵃⁱ[ℝ] LeanKernel.Space),
+                          LeanKernel.Assembly.SlidesThrough g T.val peg plate hole) ↔
+                        r.val ≤ b.val ∨
+                          (2 : ℝ) * r.val + L.val ≤ (2 : ℝ) * √(2 : ℝ) * b.val
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.General.squarePegMotion</code>. A square peg has
+side <code>a</code> and length <code>L</code>. A flat plate has a round hole of radius <code>r</code>. Let the peg be at least as
+long as it is wide. Then some motion takes it through the hole exactly when a² ≤ 2r²: the
+diagonal of its end is at most the diameter of the hole. For a peg of each length, some motion
+takes it through if a² ≤ 2r² or a² + L² ≤ (2r)².</p><p><strong>Limits:</strong> The peg does not bend. For a peg that is shorter than it is wide, the theorem gives
+only cases in which it goes through.</p><pre>∀ (a L W T r : LeanKernel.Surd),
+  a.Fit →
+    L.Fit →
+      W.Fit →
+        T.Fit →
+          r.Fit →
+            (0 : ℝ) &lt; a.val →
+              (0 : ℝ) &lt; L.val →
+                (0 : ℝ) &lt; T.val →
+                  (0 : ℝ) &lt; r.val →
+                    r.val &lt; W.val →
+                      have peg :=
+                        (LeanKernel.Solid.block
+                            (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                              (0 : LeanKernel.Surd))
+                            (LeanKernel.vec a a L)).regular;
+                      have plate := (LeanKernel.Assembly.boredPlate W T r).regular;
+                      have hole :=
+                        (LeanKernel.Solid.cylinder
+                            (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                              (-1 : LeanKernel.Surd))
+                            (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                              (T + (1 : LeanKernel.Surd)))
+                            r).regular;
+                      (a.val ^ (2 : ℕ) ≤ (2 : ℝ) * r.val ^ (2 : ℕ) ∨
+                            a.val ^ (2 : ℕ) + L.val ^ (2 : ℕ) ≤
+                              ((2 : ℝ) * r.val) ^ (2 : ℕ) →
+                          LeanKernel.Assembly.MovesThrough T.val peg plate hole) ∧
+                        (a.val ≤ L.val →
+                          (LeanKernel.Assembly.MovesThrough T.val peg plate hole ↔
+                            a.val ^ (2 : ℕ) ≤ (2 : ℝ) * r.val ^ (2 : ℕ)))
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.General.roundPegMotion</code>. A round peg has
+radius <code>r</code> and length <code>L</code>. A flat plate has a square hole of width 2b. Let the peg be at least
+as long as it is wide. Then some motion takes it through the hole exactly when r ≤ b: its
+diameter is at most the width of the hole. For a peg of each length, some motion takes it
+through if r ≤ b or 2r + L ≤ 2√2·b.</p><p><strong>Limits:</strong> The peg does not bend. For a peg that is shorter than it is wide, the theorem gives
+only cases in which it goes through.</p><pre>∀ (r L W T b : LeanKernel.Surd),
+  r.Fit →
+    L.Fit →
+      W.Fit →
+        T.Fit →
+          b.Fit →
+            (0 : ℝ) &lt; r.val →
+              (0 : ℝ) &lt; L.val →
+                (0 : ℝ) &lt; T.val →
+                  (0 : ℝ) &lt; b.val →
+                    b.val &lt; W.val →
+                      have peg :=
+                        (LeanKernel.Solid.cylinder
+                            (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                              (0 : LeanKernel.Surd))
+                            (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                              L)
+                            r).regular;
+                      have plate := (LeanKernel.Assembly.windowPlate W T b).regular;
+                      have hole :=
+                        (LeanKernel.Solid.block
+                            (LeanKernel.vec (-b) (-b) (-1 : LeanKernel.Surd))
+                            (LeanKernel.vec b b (T + (1 : LeanKernel.Surd)))).regular;
+                      (r.val ≤ b.val ∨
+                            (2 : ℝ) * r.val + L.val ≤ (2 : ℝ) * √(2 : ℝ) * b.val →
+                          LeanKernel.Assembly.MovesThrough T.val peg plate hole) ∧
+                        ((2 : ℝ) * r.val ≤ L.val →
+                          (LeanKernel.Assembly.MovesThrough T.val peg plate hole ↔
+                            r.val ≤ b.val))
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.General.chainLink</code>. Two equal round rings
+go each through the hole of the other. They do not overlap. Keep the first in its place and move
+the second as a rigid body, continuously and without overlap. Then at no time is there a plane
+between them.</p><p><strong>Limits:</strong> The radius of the tube is at most half the radius of the ring. At the start, the
+second ring is at a right angle to the first, with its center on the center circle of the first.</p><pre>∀ (R r : LeanKernel.Surd),
+  R.Fit →
+    r.Fit →
+      (0 : ℝ) &lt; r.val →
+        (2 : ℝ) * r.val ≤ R.val →
+          have first :=
+            (LeanKernel.Solid.ring
+                (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                  (0 : LeanKernel.Surd))
+                (LeanKernel.vec (0 : LeanKernel.Surd) (0 : LeanKernel.Surd)
+                  (1 : LeanKernel.Surd))
+                R r).regular;
+          have second :=
+            (LeanKernel.Solid.ring
+                (LeanKernel.vec R (0 : LeanKernel.Surd) (0 : LeanKernel.Surd))
+                (LeanKernel.vec (0 : LeanKernel.Surd) (1 : LeanKernel.Surd)
+                  (0 : LeanKernel.Surd))
+                R r).regular;
+          Disjoint (interior first) (interior second) ∧
+            ∀ (g : ↑unitInterval → LeanKernel.Space ≃ᵃⁱ[ℝ] LeanKernel.Space),
+              (Continuous fun (q : ↑unitInterval × LeanKernel.Space) =&gt; (g q.1) q.2) →
+                (∀ (x : LeanKernel.Space), (g (0 : ↑unitInterval)) x = x) →
+                  (∀ (t : ↑unitInterval),
+                      Disjoint (interior first) (interior (⇑(g t) '' second))) →
+                    ∀ (t : ↑unitInterval),
+                      ¬LeanKernel.Assembly.Separated first (⇑(g t) '' second)
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.General.hookedRings</code>. Two round rings of
+all sizes are linked in some position. Keep the first in its place. The second can move, bend,
+stretch and shrink continuously. If it never touches the first, then at no time is there a plane
+between them.</p><p><strong>Limits:</strong> <strong>Linked</strong> means: the center circle of the second ring crosses the plane of the center
+circle of the first ring at one point inside that circle and at one point outside it. The first
+ring keeps its shape. A motion with contact is not covered.</p><pre>∀ (c a c' a' : LeanKernel.P3) (R r R' r' : LeanKernel.Surd),
+  LeanKernel.V3.Fit c →
+    LeanKernel.V3.Fit a →
+      LeanKernel.V3.Fit c' →
+        LeanKernel.V3.Fit a' →
+          R.Fit →
+            r.Fit →
+              R'.Fit →
+                r'.Fit →
+                  LeanKernel.V3.toSpace a ≠ (0 : LeanKernel.Space) →
+                    LeanKernel.V3.toSpace a' ≠ (0 : LeanKernel.Space) →
+                      (0 : ℝ) &lt; R.val →
+                        (0 : ℝ) &lt; r.val →
+                          (0 : ℝ) &lt; R'.val →
+                            (0 : ℝ) &lt; r'.val →
+                              LeanKernel.Assembly.Hooked (LeanKernel.V3.toSpace c)
+                                  (LeanKernel.V3.toSpace a) R.val
+                                  (LeanKernel.V3.toSpace c') (LeanKernel.V3.toSpace a')
+                                  R'.val →
+                                have first := (LeanKernel.Solid.ring c a R r).regular;
+                                have second :=
+                                  (LeanKernel.Solid.ring c' a' R' r').regular;
+                                ∀
+                                  (f :
+                                    ↑unitInterval →
+                                      LeanKernel.Space → LeanKernel.Space),
+                                  (Continuous
+                                      fun (q : ↑unitInterval × LeanKernel.Space) =&gt;
+                                      f q.1 q.2) →
+                                    (∀ (x : LeanKernel.Space),
+                                        f (0 : ↑unitInterval) x = x) →
+                                      (∀ (t : ↑unitInterval),
+                                          Disjoint first (f t '' second)) →
+                                        ∀ (t : ↑unitInterval),
+                                          ¬LeanKernel.Assembly.Separated first
+                                              (f t '' second)
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.General.fitWithinTolerance</code>. All shafts
+and all holes in their tolerances go together with a gap of at least <code>g</code> exactly when the
+diameter of the largest shaft is less than that of the smallest hole by 2<code>g</code> or more.</p><p><strong>Limits:</strong> This is about sets of points with all real sizes. The shaft and the hole are round and
+straight and have the same axis.</p><pre>∀ (s₀ s₁ b₀ b₁ g L W T : ℝ),
+  (0 : ℝ) &lt; s₀ →
+    s₀ ≤ s₁ →
+      (0 : ℝ) &lt; b₀ →
+        b₀ ≤ b₁ →
+          (0 : ℝ) ≤ g →
+            (0 : ℝ) &lt; L →
+              (0 : ℝ) &lt; T →
+                b₁ / (2 : ℝ) &lt; W →
+                  (s₁ + (2 : ℝ) * g ≤ b₀ ↔
+                    ∀ s ∈ Set.Icc s₀ s₁,
+                      ∀ b ∈ Set.Icc b₀ b₁,
+                        ∀ (z : ℝ),
+                          Disjoint (interior (LeanKernel.Assembly.shaft s L z))
+                              (interior (LeanKernel.Assembly.holed W T b)) ∧
+                            ∀ x ∈ LeanKernel.Assembly.shaft s L z,
+                              ∀ y ∈ LeanKernel.Assembly.holed W T b, g ≤ Dist.dist x y)
+</pre><p>The statements use these definitions of leancad's proofs:</p><pre>/-- A square plate, `2 * W` wide and `T` thick, from the height 0 up, with a round hole of radius
+`r` drilled through its middle. The drill begins below the plate and ends above it. -/
+def boredPlate (W T r : Surd) : Solid :=
+  Solid.block (vec (-W) (-W) 0) (vec W W T) \ Solid.cylinder (vec 0 0 (-1)) (vec 0 0 (T + 1)) r
+
+/-- The same plate with a square hole, `2 * b` wide, cut through its middle. -/
+def windowPlate (W T b : Surd) : Solid :=
+  Solid.block (vec (-W) (-W) 0) (vec W W T) \ Solid.block (vec (-b) (-b) (-1)) (vec b b (T + 1))
+
+/-- The circle of radius `R'` about `c'` square to `a'` crosses the plane of the circle of radius
+`R` about `c` square to `a` in a point inside that circle and in a point outside it. -/
+def Hooked (c a : Space) (R : ℝ) (c' a' : Space) (R' : ℝ) : Prop :=
+  ∃ x ∈ sphere c' R' ∩ {x | ⟪x - c', a'⟫ = 0}, ∃ y ∈ sphere c' R' ∩ {x | ⟪x - c', a'⟫ = 0},
+    ⟪x - c, a⟫ = 0 ∧ ⟪y - c, a⟫ = 0 ∧ dist x c &lt; R ∧ R &lt; dist y c
+</pre></section><section><h2 id="The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--The-General-Theorems-About-Volume">2.5.20. The General Theorems About Volume<span class="permalink-widget inline"><a href="find/?domain=Verso.Genre.Manual.section&amp;name=The-IDEiL-CAD-Manual--Parts-and-Their-Theorems--The-Parts-and-the-Theorems--The-General-Theorems-About-Volume&amp;canonical=1" title="Permalink">🔗</a></span></h2><p>In these theorems, each size is a number of the kernel.</p><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.General.napkinRing</code>. Drill a hole of
+radius <code>r</code> through the center of a ball of radius <code>R</code>, with 0 &lt; r &lt; R. The rest is 2√(R² − r²)
+high. Its volume is π/6 times the cube of this height.</p><p><strong>Limits:</strong> The hole must go fully through the ball.</p><pre>∀ (c p q : LeanKernel.P3) (R r : LeanKernel.Surd),
+  LeanKernel.V3.Fit c →
+    LeanKernel.V3.Fit p →
+      LeanKernel.V3.Fit q →
+        R.Fit →
+          r.Fit →
+            (0 : ℝ) &lt; r.val →
+              r.val &lt; R.val →
+                LeanKernel.V3.toSpace c ∈
+                    segment ℝ (LeanKernel.V3.toSpace p) (LeanKernel.V3.toSpace q) →
+                  R.val ≤
+                      Dist.dist (LeanKernel.V3.toSpace p) (LeanKernel.V3.toSpace c) →
+                    R.val ≤
+                        Dist.dist (LeanKernel.V3.toSpace q) (LeanKernel.V3.toSpace c) →
+                      have s :=
+                        (LeanKernel.Solid.ball c R \
+                            LeanKernel.Solid.cylinder p q r).regular;
+                      have h :=
+                        LeanKernel.heightAlong
+                          (LeanKernel.V3.toSpace q - LeanKernel.V3.toSpace p) s;
+                      h = (2 : ℝ) * √(R.val ^ (2 : ℕ) - r.val ^ (2 : ℕ)) ∧
+                        MeasureTheory.MeasureSpace.volume s =
+                          ENNReal.ofReal (Real.pi / (6 : ℝ) * h ^ (3 : ℕ))
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.General.archimedes</code>. A cylinder is as high
+as it is wide. The ball about its center touches its two ends and its side. The base of the cone
+is one end of the cylinder, and its apex is the center of the other end. The cylinder contains
+the cone and the ball, and the volumes of the cone, the ball and the cylinder are as 1 to 2 to 3.</p><pre>∀ (c p q : LeanKernel.P3) (r : LeanKernel.Surd),
+  LeanKernel.V3.Fit c →
+    LeanKernel.V3.Fit p →
+      LeanKernel.V3.Fit q →
+        r.Fit →
+          (0 : ℝ) &lt; r.val →
+            LeanKernel.V3.toSpace c =
+                midpoint ℝ (LeanKernel.V3.toSpace p) (LeanKernel.V3.toSpace q) →
+              Dist.dist (LeanKernel.V3.toSpace p) (LeanKernel.V3.toSpace q) =
+                  (2 : ℝ) * r.val →
+                have cone :=
+                  (LeanKernel.Solid.frustum p q r (0 : LeanKernel.Surd)).regular;
+                have ball := (LeanKernel.Solid.ball c r).regular;
+                have cylinder := (LeanKernel.Solid.cylinder p q r).regular;
+                have one := ENNReal.ofReal ((2 / 3 : ℝ) * Real.pi * r.val ^ (3 : ℕ));
+                cone ⊆ cylinder ∧
+                  ball ⊆ cylinder ∧
+                    MeasureTheory.MeasureSpace.volume cone = one ∧
+                      MeasureTheory.MeasureSpace.volume ball = (2 : ENNReal) * one ∧
+                        MeasureTheory.MeasureSpace.volume cylinder = (3 : ENNReal) * one
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.General.crossedCylinders</code>. Two round rods
+of the same radius <code>r</code> cross at a right angle. The volume of their common part is 16/3·r³.</p><p><strong>Limits:</strong> The axes of the rods must meet, and each rod must go on for at least <code>r</code> on each side
+of the crossing.</p><pre>∀ (c p q p' q' : LeanKernel.P3) (r : LeanKernel.Surd),
+  LeanKernel.V3.Fit c →
+    LeanKernel.V3.Fit p →
+      LeanKernel.V3.Fit q →
+        LeanKernel.V3.Fit p' →
+          LeanKernel.V3.Fit q' →
+            r.Fit →
+              (0 : ℝ) &lt; r.val →
+                LeanKernel.V3.toSpace c ∈
+                    segment ℝ (LeanKernel.V3.toSpace p) (LeanKernel.V3.toSpace q) →
+                  LeanKernel.V3.toSpace c ∈
+                      segment ℝ (LeanKernel.V3.toSpace p') (LeanKernel.V3.toSpace q') →
+                    Inner.inner ℝ (LeanKernel.V3.toSpace q - LeanKernel.V3.toSpace p)
+                          (LeanKernel.V3.toSpace q' - LeanKernel.V3.toSpace p') =
+                        (0 : ℝ) →
+                      (∀ e ∈ [p, q, p', q'],
+                          r.val ≤
+                            Dist.dist (LeanKernel.V3.toSpace e)
+                              (LeanKernel.V3.toSpace c)) →
+                        MeasureTheory.MeasureSpace.volume
+                            (LeanKernel.Solid.cylinder p q r ∩
+                                LeanKernel.Solid.cylinder p' q' r).regular =
+                          ENNReal.ofReal ((16 / 3 : ℝ) * r.val ^ (3 : ℕ))
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.General.pappus</code>. Revolve an outline of
+straight lines and circular arcs that the kernel accepts. The volume is the enclosed area times
+the length of the path of its centroid.</p><p><strong>Limits:</strong> An outline with an arc of a different conic is not covered. The numbers of the outline
+must be numbers of the kernel.</p><pre>∀ (start : LeanKernel.Solid.P2) (legs : List LeanKernel.Solid.Leg)
+  (s : LeanKernel.Solid),
+  start.1.Fit →
+    start.2.Fit →
+      (∀ l ∈ legs, LeanKernel.Spec.legFit l) →
+        (∀ l ∈ legs, LeanKernel.Spec.IsArc l) →
+          LeanKernel.Solid.revolvePath start legs = Except.ok s →
+            have P :=
+              LeanKernel.Spec.region start (legs ++ [LeanKernel.Solid.Leg.to start]);
+            s.regular = LeanKernel.Solid.axial ⁻¹' P ∧
+              (0 : ENNReal) &lt; MeasureTheory.MeasureSpace.volume P ∧
+                MeasureTheory.MeasureSpace.volume P &lt; ⊤ ∧
+                  (0 : ℝ) &lt; (LeanKernel.centroid P).1 ∧
+                    MeasureTheory.MeasureSpace.volume s.regular =
+                      MeasureTheory.MeasureSpace.volume P *
+                        ENNReal.ofReal ((2 : ℝ) * Real.pi * (LeanKernel.centroid P).1)
+</pre><p><strong>Proved</strong>, accepted by con-leche and con-ron: <code>Gallery.General.revolvedCircleVolume</code>. Revolve a
+full circle of radius <code>r</code> with its center at the distance <code>R</code> from the axis, drawn as one arc
+back to its start. If the kernel accepts it, the volume is πr² · 2πR.</p><p><strong>Limits:</strong> The circle must be drawn with numbers of the kernel.</p><pre>∀ {a c : LeanKernel.Solid.P2} {ccw : Bool} {s : LeanKernel.Solid},
+  a.1.Fit →
+    a.2.Fit →
+      c.1.Fit →
+        c.2.Fit →
+          LeanKernel.Solid.revolvePath a [LeanKernel.Solid.Leg.arc c ccw a] =
+              Except.ok s →
+            MeasureTheory.MeasureSpace.volume s.regular =
+              ENNReal.ofReal
+                (Real.pi * LeanKernel.Spec.radius c a ^ (2 : ℕ) *
+                  ((2 : ℝ) * Real.pi * c.1.val))
+</pre><p>The statements use these definitions of leancad's proofs:</p><pre>/-- The numbers of a leg are fit: its point, and its centre, or its pole and weight. -/
+def legFit : Solid.Leg → Prop
+  | .to b =&gt; b.1.Fit ∧ b.2.Fit
+  | .arc c _ b =&gt; c.1.Fit ∧ c.2.Fit ∧ b.1.Fit ∧ b.2.Fit
+  | .bend p w2 b =&gt; p.1.Fit ∧ p.2.Fit ∧ w2.Fit ∧ b.1.Fit ∧ b.2.Fit
+
+/-- The leg is a segment or a circular arc, and not a conic arc. -/
+def IsArc : Solid.Leg → Prop
+  | .bend .. =&gt; False
+  | _ =&gt; True
+
+/-- The distance of a point from the z axis, with its height. -/
+noncomputable def axial (x : Space) : ℝ × ℝ := (Real.sqrt (x 0 ^ 2 + x 1 ^ 2), x 2)
+</pre></section></section><footer class="ideil-build">IDEiL <span class="ideil-identity"><!--ideil-identity-->0.0.1 (commit c7ee1a3c204b, source 586e89d52341, Lean 4.36.0, 2026-12-26)<!--/ideil-identity--></span> · <a href="This-Build/">This build</a> · <a href="https://github.com/eric-vergo/IDEiL-CAD">Source</a> · <a href="https://github.com/eric-vergo/IDEiL-CAD/issues">Issues</a></footer><nav class="prev-next-buttons"><a class="local-button active" href="Parts-and-Their-Theorems/Try-the-Files/#gallery-try" rel="prev" title="2.4. Try the Files"><span class="arrow">←</span><span class="where">2.4. Try the Files</span></a><a class="local-button active" href="Workspace-is-R___3/#workspace-is-real-space" rel="next" title="3. Workspace is R^3"><span class="where">3. Workspace is R^3</span><span class="arrow">→</span></a></nav></div></main></div></body></html>

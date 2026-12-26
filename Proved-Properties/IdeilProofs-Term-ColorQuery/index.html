@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Proved Properties: IdeilProofs.Term.ColorQuery</title>
 <link rel="stylesheet" href="../chapter.css"></head><body><main>
-<p class="nav"><a href="../../index.html">The IDEiL Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
+<p class="nav"><a href="../../index.html">The IDEiL-CAD Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
 <h1 id="proved-IdeilProofs___Term___ColorQuery">Module <code>IdeilProofs.<wbr>Term.<wbr>ColorQuery</code></h1>
 <p class="src">source <code>proofs/<wbr>IdeilProofs/<wbr>Term/<wbr>ColorQuery.<wbr>lean</code></p>
 <div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><strong>The color answers of the terminal</strong></p><p>These are properties of <code>Ideil.<wbr>Term.<wbr>ColorQuery</code>. This module reads strictly the answers of the terminal to the color queries of IDEiL, because the answers are untrusted input. An accepted answer names one of the 18 store entries, and it comes from a body of at most <code>maxBody</code> bytes. An answer is never typed into the editor. This is a property of the OSC arm of the input decoder (<code>Ideil.<wbr>Term.<wbr>Input</code>), and it is not proved here.</p>
@@ -14,4 +14,4 @@
   (h : Ideil.Term.ColorQuery.reply body = Ideil.Term.ColorQuery.Reply.color i w) :
   i &lt; Ideil.Term.ColorQuery.entries ∧ List.length body ≤ Ideil.Term.ColorQuery.maxBody</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Term/ColorQuery.lean:93</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>An answer that <code>reply</code> accepts names a store entry below <code>entries</code>. There are 18 entries: the foreground, the background and the 16 palette entries. The answer was read from a body of at most <code>maxBody</code> bytes.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Term.<wbr>ColorQuery</code>.</p></section>
 <p class="nav"><a href="../IdeilProofs-Project-Workspace/index.html">← <code>IdeilProofs.<wbr>Project.<wbr>Workspace</code></a> · <a href="../IdeilProofs-Term-Encode/index.html"><code>IdeilProofs.<wbr>Term.<wbr>Encode</code> →</a></p>
-</main><footer>IDEiL 0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25) (site, tree 4fce7bd7f815571a136889cabc8fec7a584499a2)</footer></body></html>
+</main><footer>IDEiL 0.0.1 (commit c7ee1a3c204b, source 586e89d52341, Lean 4.36.0, 2026-12-26) (site, tree 32385b06818258afa4e572bc89cdcd678fe967a0)</footer></body></html>

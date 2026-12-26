@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Proved Properties: IdeilProofs.Core.Text</title>
 <link rel="stylesheet" href="../chapter.css"></head><body><main>
-<p class="nav"><a href="../../index.html">The IDEiL Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
+<p class="nav"><a href="../../index.html">The IDEiL-CAD Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
 <h1 id="proved-IdeilProofs___Core___Text">Module <code>IdeilProofs.<wbr>Core.<wbr>Text</code></h1>
 <p class="src">source <code>proofs/<wbr>IdeilProofs/<wbr>Core/<wbr>Text.<wbr>lean</code></p>
 <div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><strong>The cut of a line at a column</strong></p><p>These are properties of <code>Ideil.<wbr>Core.<wbr>Text.<wbr>splitAtCol</code>, the cut that the edits of the buffer make. They are also properties of its two parts alone, <code>takeCol</code> and <code>dropCol</code>. The function can find the cut in different ways:</p>
@@ -61,4 +61,4 @@
   (h : Ideil.Core.Text.Hint := Ideil.Core.Text.Hint.none) :
   Ideil.Core.Text.dropCol s col h = String.ofList (List.drop col (String.toList s))</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Text.lean:240</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The part from column <code>col</code> on alone is the characters of the line from <code>col</code> on. This is true on the two paths of <code>dropCol</code> and for each hint.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Text</code>.</p></section>
 <p class="nav"><a href="../IdeilProofs-Core-Separators/index.html">← <code>IdeilProofs.<wbr>Core.<wbr>Separators</code></a> · <a href="../IdeilProofs-Core-Undo/index.html"><code>IdeilProofs.<wbr>Core.<wbr>Undo</code> →</a></p>
-</main><footer>IDEiL 0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25) (site, tree 4fce7bd7f815571a136889cabc8fec7a584499a2)</footer></body></html>
+</main><footer>IDEiL 0.0.1 (commit c7ee1a3c204b, source 586e89d52341, Lean 4.36.0, 2026-12-26) (site, tree 32385b06818258afa4e572bc89cdcd678fe967a0)</footer></body></html>

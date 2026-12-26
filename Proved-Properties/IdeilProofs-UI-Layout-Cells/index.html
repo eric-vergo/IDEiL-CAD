@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Proved Properties: IdeilProofs.UI.Layout.Cells</title>
 <link rel="stylesheet" href="../chapter.css"></head><body><main>
-<p class="nav"><a href="../../index.html">The IDEiL Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
+<p class="nav"><a href="../../index.html">The IDEiL-CAD Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
 <h1 id="proved-IdeilProofs___UI___Layout___Cells">Module <code>IdeilProofs.<wbr>UI.<wbr>Layout.<wbr>Cells</code></h1>
 <p class="src">source <code>proofs/<wbr>IdeilProofs/<wbr>UI/<wbr>Layout/<wbr>Cells.<wbr>lean</code></p>
 <div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><strong>The split of the editor in cells</strong></p><p>These are properties of <code>Ideil.<wbr>UI.<wbr>Layout.<wbr>place</code>. This function places each rectangle of the grid of the terminal after the pane sizes are decided. The properties are for the editor split into two groups:</p>
@@ -58,4 +58,4 @@
     Ideil.UI.Rect.contains (Ideil.UI.Layout.text2 l) col row = Bool.false ∧
       Ideil.UI.Rect.contains (Ideil.UI.Layout.splitBorder l) col row = Bool.false</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/Layout/Cells.lean:71</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Take the split editor, with <code>1 ≤ rw</code> and <code>rw</code> at most the width of the editor. Then no cell of the text area of <code>text</code> is in <code>text2</code> or on the border column. Thus a press in that text area is in one group only.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>UI.<wbr>Layout.<wbr>Cells</code>, <code>Ideil.<wbr>UI.<wbr>Layout.<wbr>Rect</code>.</p></section>
 <p class="nav"><a href="../IdeilProofs-UI-EngineBridge-Kernel/index.html">← <code>IdeilProofs.<wbr>UI.<wbr>EngineBridge.<wbr>Kernel</code></a> · <a href="../IdeilProofs-UI-Layout-Rect/index.html"><code>IdeilProofs.<wbr>UI.<wbr>Layout.<wbr>Rect</code> →</a></p>
-</main><footer>IDEiL 0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25) (site, tree 4fce7bd7f815571a136889cabc8fec7a584499a2)</footer></body></html>
+</main><footer>IDEiL 0.0.1 (commit c7ee1a3c204b, source 586e89d52341, Lean 4.36.0, 2026-12-26) (site, tree 32385b06818258afa4e572bc89cdcd678fe967a0)</footer></body></html>

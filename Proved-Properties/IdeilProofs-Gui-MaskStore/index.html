@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Proved Properties: IdeilProofs.Gui.MaskStore</title>
 <link rel="stylesheet" href="../chapter.css"></head><body><main>
-<p class="nav"><a href="../../index.html">The IDEiL Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
+<p class="nav"><a href="../../index.html">The IDEiL-CAD Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
 <h1 id="proved-IdeilProofs___Gui___MaskStore">Module <code>IdeilProofs.<wbr>Gui.<wbr>MaskStore</code></h1>
 <p class="src">source <code>proofs/<wbr>IdeilProofs/<wbr>Gui/<wbr>MaskStore.<wbr>lean</code></p>
 <div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><strong>The texture stores&#x27; caps</strong></p><p>These are properties of <code>IdeilGui.<wbr>MaskStore.<wbr>Store.<wbr>put</code>, the put of the least-recently-used stores that keep the masks of the formulas and the pictures of the window (<code>IdeilGui.<wbr>Caches</code>). A put evicts the least recently used textures until the new one fits, then stores it.</p>
@@ -26,4 +26,4 @@
   Std.TreeMap.size (IdeilGui.MaskStore.Store.ents (IdeilGui.MaskStore.Store.put st key n px tex)) ≤
     IdeilGui.MaskStore.Store.maxEntries st</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Gui/MaskStore.lean:184</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>A put keeps the store within its count cap: when <code>st.<wbr>ents.<wbr>size ≤ st.<wbr>maxEntries</code> and <code>0 &lt; st.<wbr>maxEntries</code>, then <code>(st.<wbr>put key n px tex).ents.<wbr>size ≤ st.<wbr>maxEntries</code>.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>IdeilGui.<wbr>MaskStore</code>.</p></section>
 <p class="nav"><a href="../IdeilProofs-Gui-Lower/index.html">← <code>IdeilProofs.<wbr>Gui.<wbr>Lower</code></a> · <a href="../IdeilProofs-Gui-Mouse/index.html"><code>IdeilProofs.<wbr>Gui.<wbr>Mouse</code> →</a></p>
-</main><footer>IDEiL 0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25) (site, tree 4fce7bd7f815571a136889cabc8fec7a584499a2)</footer></body></html>
+</main><footer>IDEiL 0.0.1 (commit c7ee1a3c204b, source 586e89d52341, Lean 4.36.0, 2026-12-26) (site, tree 32385b06818258afa4e572bc89cdcd678fe967a0)</footer></body></html>

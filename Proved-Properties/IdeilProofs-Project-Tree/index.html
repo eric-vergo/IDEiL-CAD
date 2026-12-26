@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Proved Properties: IdeilProofs.Project.Tree</title>
 <link rel="stylesheet" href="../chapter.css"></head><body><main>
-<p class="nav"><a href="../../index.html">The IDEiL Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
+<p class="nav"><a href="../../index.html">The IDEiL-CAD Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
 <h1 id="proved-IdeilProofs___Project___Tree">Module <code>IdeilProofs.<wbr>Project.<wbr>Tree</code></h1>
 <p class="src">source <code>proofs/<wbr>IdeilProofs/<wbr>Project/<wbr>Tree.<wbr>lean</code></p>
 <div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><strong>Workspace walks and symbolic links</strong></p><p>These are properties of <code>Ideil.<wbr>Project.<wbr>Tree.<wbr>walkEntry</code>. Each workspace walk (Go to File, Find and Replace in Files, the sorry scan) uses this decision for each entry of a listed directory:</p>
@@ -59,4 +59,4 @@
             (String.drop real (String.length (Ideil.Core.Path.withSlash rootReal))))
           &quot;/&quot;</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Project/Tree.lean:176</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><code>underGit</code> is true for a real path exactly when two conditions are true. The path is not the real path of the workspace. One of its components after the real path of the workspace and a slash is <code>.git</code>.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Path</code>, <code>Ideil.<wbr>Project.<wbr>Tree</code>.</p></section>
 <p class="nav"><a href="../IdeilProofs-Project-ThemeFile/index.html">← <code>IdeilProofs.<wbr>Project.<wbr>ThemeFile</code></a> · <a href="../IdeilProofs-Project-Workspace/index.html"><code>IdeilProofs.<wbr>Project.<wbr>Workspace</code> →</a></p>
-</main><footer>IDEiL 0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25) (site, tree 4fce7bd7f815571a136889cabc8fec7a584499a2)</footer></body></html>
+</main><footer>IDEiL 0.0.1 (commit c7ee1a3c204b, source 586e89d52341, Lean 4.36.0, 2026-12-26) (site, tree 32385b06818258afa4e572bc89cdcd678fe967a0)</footer></body></html>

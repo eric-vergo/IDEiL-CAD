@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Proved Properties: IdeilProofs.Project.Ignore</title>
 <link rel="stylesheet" href="../chapter.css"></head><body><main>
-<p class="nav"><a href="../../index.html">The IDEiL Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
+<p class="nav"><a href="../../index.html">The IDEiL-CAD Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
 <h1 id="proved-IdeilProofs___Project___Ignore">Module <code>IdeilProofs.<wbr>Project.<wbr>Ignore</code></h1>
 <p class="src">source <code>proofs/<wbr>IdeilProofs/<wbr>Project/<wbr>Ignore.<wbr>lean</code></p>
 <div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><strong>Glob matching of <code>.gitignore</code> names</strong></p><p>These are properties of <code>Ideil.<wbr>Project.<wbr>Ignore.<wbr>globName</code>, the <code>*</code> / <code>?</code> matcher of one name. The tree scan runs it on each name against the patterns from the <code>.gitignore</code> of the repository. These patterns are input from the author of the repository. The matcher gives the same answer as the plain backtracking definition (<code>globNameRef</code> with sufficient fuel). Each step of the matcher makes one state of <code>p.<wbr>length + 1</code> cells, for each pattern <code>p</code>. Thus the matcher makes one such state for each character of the name.</p>
@@ -19,4 +19,4 @@
   (adv star : Bool) (h : List.length ss = List.length p + 1) :
   List.length (Ideil.Project.Ignore.globStep p ss c adv star) = List.length p + 1</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Project/Ignore.lean:509</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>A step keeps one cell for each pattern position. From a state of <code>p.<wbr>length + 1</code> cells, it makes a state of <code>p.<wbr>length + 1</code> cells. Thus the match of a name of <code>n</code> characters makes <code>n</code> such states.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Project.<wbr>Ignore</code>.</p></section>
 <p class="nav"><a href="../IdeilProofs-Project-Git/index.html">← <code>IdeilProofs.<wbr>Project.<wbr>Git</code></a> · <a href="../IdeilProofs-Project-OwnSource/index.html"><code>IdeilProofs.<wbr>Project.<wbr>OwnSource</code> →</a></p>
-</main><footer>IDEiL 0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25) (site, tree 4fce7bd7f815571a136889cabc8fec7a584499a2)</footer></body></html>
+</main><footer>IDEiL 0.0.1 (commit c7ee1a3c204b, source 586e89d52341, Lean 4.36.0, 2026-12-26) (site, tree 32385b06818258afa4e572bc89cdcd678fe967a0)</footer></body></html>

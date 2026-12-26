@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Proved Properties: IdeilProofs.Gui.Lower</title>
 <link rel="stylesheet" href="../chapter.css"></head><body><main>
-<p class="nav"><a href="../../index.html">The IDEiL Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
+<p class="nav"><a href="../../index.html">The IDEiL-CAD Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
 <h1 id="proved-IdeilProofs___Gui___Lower">Module <code>IdeilProofs.<wbr>Gui.<wbr>Lower</code></h1>
 <p class="src">source <code>proofs/<wbr>IdeilProofs/<wbr>Gui/<wbr>Lower.<wbr>lean</code></p>
 <div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><strong>Device pixels and the clips of a lowered frame</strong></p><p>These are properties of <code>IdeilGui.<wbr>Lower</code>, which lowers the stored layers of a frame (the chrome, the canvas tiles, the cell decorations, the cursor) to the primitives that the C side draws.</p>
@@ -82,4 +82,4 @@
     Prod.fst (IdeilGui.Lower.Store.frame s g v) = IdeilGui.encode ps ∧
       IdeilGui.balanced (Array.toList ps)</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Gui/Lower.lean:547</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>For every store <code>s</code>, geometry <code>g</code> and view <code>v</code> with <code>Valid s v</code>, the bytes of <code>s.<wbr>frame g v</code> are the bytes of a balanced list of primitives: <code>(s.<wbr>frame g v).1 = encode ps</code> with <code>balanced ps.<wbr>toList</code>.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>IdeilGui.<wbr>Lower</code>, <code>IdeilGui.<wbr>Prim</code>.</p></section>
 <p class="nav"><a href="../IdeilProofs-Gui-Keys/index.html">← <code>IdeilProofs.<wbr>Gui.<wbr>Keys</code></a> · <a href="../IdeilProofs-Gui-MaskStore/index.html"><code>IdeilProofs.<wbr>Gui.<wbr>MaskStore</code> →</a></p>
-</main><footer>IDEiL 0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25) (site, tree 4fce7bd7f815571a136889cabc8fec7a584499a2)</footer></body></html>
+</main><footer>IDEiL 0.0.1 (commit c7ee1a3c204b, source 586e89d52341, Lean 4.36.0, 2026-12-26) (site, tree 32385b06818258afa4e572bc89cdcd678fe967a0)</footer></body></html>

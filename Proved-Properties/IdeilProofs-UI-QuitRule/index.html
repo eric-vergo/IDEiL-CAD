@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Proved Properties: IdeilProofs.UI.QuitRule</title>
 <link rel="stylesheet" href="../chapter.css"></head><body><main>
-<p class="nav"><a href="../../index.html">The IDEiL Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
+<p class="nav"><a href="../../index.html">The IDEiL-CAD Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
 <h1 id="proved-IdeilProofs___UI___QuitRule">Module <code>IdeilProofs.<wbr>UI.<wbr>QuitRule</code></h1>
 <p class="src">source <code>proofs/<wbr>IdeilProofs/<wbr>UI/<wbr>QuitRule.<wbr>lean</code></p>
 <div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><strong>The quit rule</strong></p><p>These are properties of the pure decision of a quit (<code>Ideil.<wbr>UI.<wbr>QuitRule</code>) and of the state functions that use it: the record of what a quit dialog named (<code>State.<wbr>quitNamedNow</code>, <code>State.<wbr>uncopiedQuit</code>), the dialog of the quit question (<code>State.<wbr>quitDialog</code>, <code>State.<wbr>quitCommand</code>) and the entries of a quit&#x27;s check (<code>composingEntries</code>). The shell&#x27;s check of every quit but a signal&#x27;s (<code>quitChecked</code>) asks <code>mustName</code> for the entries whose item the record does not name and whose copy is not current; when there is none, it removes the copies of <code>removes</code> and keeps the copies of <code>keeps</code>.</p>
@@ -186,7 +186,12 @@
           smoothScroll := Ideil.UI.State.smoothScroll s,
           pasteWarning := Ideil.UI.State.pasteWarning s, smooth := Ideil.UI.State.smooth s,
           verify := Ideil.UI.State.verify s, jobSeq := Ideil.UI.State.jobSeq s,
-          ring := Ideil.UI.State.ring s } =
+          ring := Ideil.UI.State.ring s, form? := Ideil.UI.State.form? s,
+          formAnswer? := Ideil.UI.State.formAnswer? s, axisPeek? := Ideil.UI.State.axisPeek? s,
+          inputPeek? := Ideil.UI.State.inputPeek? s, trial? := Ideil.UI.State.trial? s,
+          partWait? := Ideil.UI.State.partWait? s, formNext? := Ideil.UI.State.formNext? s,
+          partAfter? := Ideil.UI.State.partAfter? s, partNew? := Ideil.UI.State.partNew? s,
+          rowDrag? := Ideil.UI.State.rowDrag? s, cadLayout := Ideil.UI.State.cadLayout s } =
       Bool.true) :
   have s₁ :=
     { docs := Ideil.UI.State.docs s, active := Ideil.UI.State.active s,
@@ -279,7 +284,13 @@
       statusBarStart := Ideil.UI.State.statusBarStart s,
       smoothScroll := Ideil.UI.State.smoothScroll s, pasteWarning := Ideil.UI.State.pasteWarning s,
       smooth := Ideil.UI.State.smooth s, verify := Ideil.UI.State.verify s,
-      jobSeq := Ideil.UI.State.jobSeq s, ring := Ideil.UI.State.ring s };
+      jobSeq := Ideil.UI.State.jobSeq s, ring := Ideil.UI.State.ring s,
+      form? := Ideil.UI.State.form? s, formAnswer? := Ideil.UI.State.formAnswer? s,
+      axisPeek? := Ideil.UI.State.axisPeek? s, inputPeek? := Ideil.UI.State.inputPeek? s,
+      trial? := Ideil.UI.State.trial? s, partWait? := Ideil.UI.State.partWait? s,
+      formNext? := Ideil.UI.State.formNext? s, partAfter? := Ideil.UI.State.partAfter? s,
+      partNew? := Ideil.UI.State.partNew? s, rowDrag? := Ideil.UI.State.rowDrag? s,
+      cadLayout := Ideil.UI.State.cadLayout s };
   have u :=
     !(Ideil.UI.State.backupsOn s &amp;&amp;
         !Option.getD (Ideil.UI.UIConfig.askToSaveOnQuit (Ideil.UI.State.configSaved s)) Bool.false);
@@ -312,4 +323,4 @@
   (h : Ideil.UI.QuitRule.fitRows wf n ls = Option.some rows) (i j : Nat) (hi : i &lt; Array.size rows)
   (hj : j &lt; Array.size rows) (e : rows[i] = rows[j]) : Array.getD ls i &quot;&quot; = Array.getD ls j &quot;&quot;</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/QuitRule.lean:531</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The rows that <code>fitRows</code> gives a dialog&#x27;s list keep apart what its lines keep apart: two equal rows are rows of equal lines. With labels that differ for different items (<code>labels</code>, tested), no two items of a quit dialog are drawn as the same row.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>UI.<wbr>QuitRule</code>.</p></section>
 <p class="nav"><a href="../IdeilProofs-UI-Library/index.html">← <code>IdeilProofs.<wbr>UI.<wbr>Library</code></a> · <a href="../IdeilProofs-UI-RowScroll/index.html"><code>IdeilProofs.<wbr>UI.<wbr>RowScroll</code> →</a></p>
-</main><footer>IDEiL 0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25) (site, tree 4fce7bd7f815571a136889cabc8fec7a584499a2)</footer></body></html>
+</main><footer>IDEiL 0.0.1 (commit c7ee1a3c204b, source 586e89d52341, Lean 4.36.0, 2026-12-26) (site, tree 32385b06818258afa4e572bc89cdcd678fe967a0)</footer></body></html>

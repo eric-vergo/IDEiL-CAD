@@ -4,17 +4,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Proved Properties: IdeilProofs.UI.State.Layout</title>
 <link rel="stylesheet" href="../chapter.css"></head><body><main>
-<p class="nav"><a href="../../index.html">The IDEiL Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
+<p class="nav"><a href="../../index.html">The IDEiL-CAD Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
 <h1 id="proved-IdeilProofs___UI___State___Layout">Module <code>IdeilProofs.<wbr>UI.<wbr>State.<wbr>Layout</code></h1>
 <p class="src">source <code>proofs/<wbr>IdeilProofs/<wbr>UI/<wbr>State/<wbr>Layout.<wbr>lean</code></p>
 <div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><strong>The scroll position of the editor</strong></p><p>These are properties of <code>Ideil.<wbr>UI.<wbr>State.<wbr>scrollByPt</code>. This function scrolls the active text tab by whole points, as the editor of VS Code scrolls by pixels:</p>
 <ul><li>The position that it keeps is in normal form. That is the first line shown and the part of a row below it, and that part is less than one row high.</li><li>The position is exactly the target, clamped between the top and the top of the last line.</li><li>The first line shown is a line of the buffer.</li></ul>
-<p>The statements are about the GUI with pixel chrome (<code>pixelScroll</code>), when the active tab is one of the open tabs. This module does not cover the scroll of the terminal by whole rows.</p>
+<p>The statements are about the GUI with pixel chrome (<code>pixelScroll</code>), when the active tab is one of the open tabs and hides no lines (<code>State.<wbr>folded</code>). This module does not cover the scroll of the terminal by whole rows, or that of a tab with folded lines.</p>
 <p><strong>Main statements</strong></p>
 <ul><li><code>IdeilProofs.<wbr>UI.<wbr>State.<wbr>Layout.<wbr>scrollByPt_<wbr>normal</code>: after a scroll, the position is in normal form, and it is the clamped target.</li></ul></div>
 <section class="thm" id="IdeilProofs___UI___State___Layout___scrollByPt_normal"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>UI.<wbr>State.<wbr>Layout.<wbr>scrollByPt_<wbr>normal</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.UI.State.Layout.scrollByPt_normal (s : Ideil.UI.State) (d : Int)
   (ha : Ideil.UI.State.active s &lt; Array.size (Ideil.UI.State.docs s))
-  (hp : Ideil.UI.State.pixelScroll s = Bool.true) :
+  (hp : Ideil.UI.State.pixelScroll s = Bool.true)
+  (hf :
+    Ideil.UI.FoldMap.isEmpty
+        (Ideil.UI.Folding.map (Ideil.UI.EditorDoc.fold (Ideil.UI.State.cur s))) =
+      Bool.true) :
   have s&#x27; := Ideil.UI.State.scrollByPt s d;
   Ideil.UI.State.scrollSub s&#x27; &lt; Ideil.UI.State.rowHund s&#x27; ∧
     Ideil.UI.State.scrollLine s&#x27; ≤ Ideil.Core.Buffer.lineCount (Ideil.UI.State.buf s) - 1 ∧
@@ -23,8 +27,8 @@
           ((Ideil.Core.Buffer.lineCount (Ideil.UI.State.buf s) -
               Min.min (Ideil.Core.Buffer.lineCount (Ideil.UI.State.buf s)) 1) *
             Ideil.UI.State.rowHund s)
-          (Int.toNat (Int.ofNat (Ideil.UI.State.scrollPos s) + d * 100))</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/State/Layout.lean:51</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Take an active tab that is one of the open tabs and that scrolls by points (<code>pixelScroll</code>). That is the GUI with pixel chrome, and a text, diff or Markdown preview tab. After a scroll by <code>d</code> points, these are true:</p>
+          (Int.toNat (Int.ofNat (Ideil.UI.State.scrollPos s) + d * 100))</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/State/Layout.lean:55</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Take an active tab that is one of the open tabs, that hides no lines, and that scrolls by points (<code>pixelScroll</code>). That is the GUI with pixel chrome, and a text, diff or Markdown preview tab. After a scroll by <code>d</code> points, these are true:</p>
 <ul><li>the part of a row below the first line shown is less than one row high;</li><li>the first line shown is a line of the buffer;</li><li>the position is the old position moved by <code>d</code> points, clamped to the top and to the top of the last line.</li></ul>
-<p>The position (<code>scrollPos</code>) is the lines times the row height, plus that part, in hundredths of a point.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Buffer</code>, <code>Ideil.<wbr>UI.<wbr>State.<wbr>Access</code>, <code>Ideil.<wbr>UI.<wbr>State.<wbr>Layout</code>.</p></section>
+<p>The position (<code>scrollPos</code>) is the lines times the row height, plus that part, in hundredths of a point.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Buffer</code>, <code>Ideil.<wbr>UI.<wbr>DisplayMap</code>, <code>Ideil.<wbr>UI.<wbr>State.<wbr>Access</code>, <code>Ideil.<wbr>UI.<wbr>State.<wbr>Layout</code>.</p></section>
 <p class="nav"><a href="../IdeilProofs-UI-Layout-SplitView/index.html">← <code>IdeilProofs.<wbr>UI.<wbr>Layout.<wbr>SplitView</code></a> · <a href="../IdeilProofs-UI-State-TabCheck/index.html"><code>IdeilProofs.<wbr>UI.<wbr>State.<wbr>TabCheck</code> →</a></p>
-</main><footer>IDEiL 0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25) (site, tree 4fce7bd7f815571a136889cabc8fec7a584499a2)</footer></body></html>
+</main><footer>IDEiL 0.0.1 (commit c7ee1a3c204b, source 586e89d52341, Lean 4.36.0, 2026-12-26) (site, tree 32385b06818258afa4e572bc89cdcd678fe967a0)</footer></body></html>

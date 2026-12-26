@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Proved Properties: IdeilProofs.Project.Workspace</title>
 <link rel="stylesheet" href="../chapter.css"></head><body><main>
-<p class="nav"><a href="../../index.html">The IDEiL Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
+<p class="nav"><a href="../../index.html">The IDEiL-CAD Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
 <h1 id="proved-IdeilProofs___Project___Workspace">Module <code>IdeilProofs.<wbr>Project.<wbr>Workspace</code></h1>
 <p class="src">source <code>proofs/<wbr>IdeilProofs/<wbr>Project/<wbr>Workspace.<wbr>lean</code></p>
 <div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><strong>Toolchain names</strong></p><p>These are properties of the parser of <code>lean-toolchain</code> in <code>Ideil.<wbr>Project.<wbr>Workspace</code>. IDEiL looks for the toolchain of a project in a directory under <code>toolchains/</code> of elan. This directory is one path component. Thus a file of a project cannot make IDEiL run programs from a different location.</p>
@@ -16,4 +16,4 @@
 <section class="thm" id="IdeilProofs___Project___Workspace___parseToolchain_no_dot"><p><span class="label">theorem</span> <code>IdeilProofs.<wbr>Project.<wbr>Workspace.<wbr>parseToolchain_<wbr>no_<wbr>dot</code></p><div class="stmt"><p class="cap">Statement, as Lean printed it</p><pre>IdeilProofs.Project.Workspace.parseToolchain_no_dot (text t : String)
   (h : Ideil.Project.parseToolchain text = Except.ok t) : ¬String.startsWith t &quot;.&quot; = Bool.true</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Project/Workspace.lean:47</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>A name that <code>parseToolchain</code> accepts does not start with <code>.</code>. Thus the parser refuses <code>.</code>, <code>..</code> and <code>.hidden</code>.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Project.<wbr>Workspace</code>.</p></section>
 <p class="nav"><a href="../IdeilProofs-Project-Tree/index.html">← <code>IdeilProofs.<wbr>Project.<wbr>Tree</code></a> · <a href="../IdeilProofs-Term-ColorQuery/index.html"><code>IdeilProofs.<wbr>Term.<wbr>ColorQuery</code> →</a></p>
-</main><footer>IDEiL 0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25) (site, tree 4fce7bd7f815571a136889cabc8fec7a584499a2)</footer></body></html>
+</main><footer>IDEiL 0.0.1 (commit c7ee1a3c204b, source 586e89d52341, Lean 4.36.0, 2026-12-26) (site, tree 32385b06818258afa4e572bc89cdcd678fe967a0)</footer></body></html>

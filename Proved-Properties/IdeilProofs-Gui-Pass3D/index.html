@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Proved Properties: IdeilProofs.Gui.Pass3D</title>
 <link rel="stylesheet" href="../chapter.css"></head><body><main>
-<p class="nav"><a href="../../index.html">The IDEiL Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
+<p class="nav"><a href="../../index.html">The IDEiL-CAD Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
 <h1 id="proved-IdeilProofs___Gui___Pass3D">Module <code>IdeilProofs.<wbr>Gui.<wbr>Pass3D</code></h1>
 <p class="src">source <code>proofs/<wbr>IdeilProofs/<wbr>Gui/<wbr>Pass3D.<wbr>lean</code></p>
 <div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><strong>The encoding of the commands of the 3D pass</strong></p><p>These are properties of <code>IdeilGui.<wbr>Pass3D.<wbr>encode</code>, the bytes of the commands of the 3D pass that the GUI sends to the C side, and of <code>IdeilGui.<wbr>Pass3D.<wbr>decode</code>, which reads them back in Lean. The statements are about the words: a float travels as the bits of a 32-bit float, so a NaN with a payload and a negative zero come back as the same words.</p>
@@ -64,4 +64,4 @@
                   UInt32.toNat (IdeilGui.Pass3D.Span.count s) ≤
                 IdeilGui.Pass3D.HeldMesh.segs m</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Gui/Pass3D.lean:283</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>When the model <code>st</code> accepts the draw <code>d</code>, it holds a mesh <code>m</code> with the id that <code>d</code> names, and every face span of <code>d</code> ends within the triangles of <code>m</code> and every edge span within its segments: <code>first + count</code>, as natural numbers, is at most their number.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>IdeilGui.<wbr>Pass3D</code>.</p></section>
 <p class="nav"><a href="../IdeilProofs-Gui-Mouse/index.html">← <code>IdeilProofs.<wbr>Gui.<wbr>Mouse</code></a> · <a href="../IdeilProofs-Gui-Prim/index.html"><code>IdeilProofs.<wbr>Gui.<wbr>Prim</code> →</a></p>
-</main><footer>IDEiL 0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25) (site, tree 4fce7bd7f815571a136889cabc8fec7a584499a2)</footer></body></html>
+</main><footer>IDEiL 0.0.1 (commit c7ee1a3c204b, source 586e89d52341, Lean 4.36.0, 2026-12-26) (site, tree 32385b06818258afa4e572bc89cdcd678fe967a0)</footer></body></html>

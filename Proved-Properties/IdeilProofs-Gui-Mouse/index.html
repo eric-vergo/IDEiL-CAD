@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Proved Properties: IdeilProofs.Gui.Mouse</title>
 <link rel="stylesheet" href="../chapter.css"></head><body><main>
-<p class="nav"><a href="../../index.html">The IDEiL Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
+<p class="nav"><a href="../../index.html">The IDEiL-CAD Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
 <h1 id="proved-IdeilProofs___Gui___Mouse">Module <code>IdeilProofs.<wbr>Gui.<wbr>Mouse</code></h1>
 <p class="src">source <code>proofs/<wbr>IdeilProofs/<wbr>Gui/<wbr>Mouse.<wbr>lean</code></p>
 <div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><strong>The packed mouse words</strong></p><p>These are properties of <code>IdeilGui.<wbr>Mouse.<wbr>decode</code>. This function changes the words that the C layer packs for each mouse event (the native view&#x27;s queue, <code>c/<wbr>ideil_<wbr>native_<wbr>pointer.<wbr>c</code>, and <code>c/<wbr>ideil_<wbr>gui_<wbr>words.<wbr>c</code>) into editor events. The packer is in C. Thus <code>header</code> models it here, with the same expression over the same bits as the C code (<code>kind | button &lt;&lt; 3 | mousemods(m) | amount &lt;&lt; 8</code>). The modifiers are as <code>mousemods</code> sets them, and each field is in its range. The results are these:</p>
@@ -43,4 +43,4 @@
         0, 0] =
     (#[], Bool.true)</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Gui/Mouse.lean:174</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>When the window moved under a pointer that did not move, the C side packs a word (kind 5 with <code>leftBit</code>, no modifiers or position). The decoder takes this word out of the batch and reports it.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>IdeilGui.<wbr>Mouse</code>.</p></section>
 <p class="nav"><a href="../IdeilProofs-Gui-MaskStore/index.html">← <code>IdeilProofs.<wbr>Gui.<wbr>MaskStore</code></a> · <a href="../IdeilProofs-Gui-Pass3D/index.html"><code>IdeilProofs.<wbr>Gui.<wbr>Pass3D</code> →</a></p>
-</main><footer>IDEiL 0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25) (site, tree 4fce7bd7f815571a136889cabc8fec7a584499a2)</footer></body></html>
+</main><footer>IDEiL 0.0.1 (commit c7ee1a3c204b, source 586e89d52341, Lean 4.36.0, 2026-12-26) (site, tree 32385b06818258afa4e572bc89cdcd678fe967a0)</footer></body></html>

@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Proved Properties: IdeilProofs.UI.TrustPolicy</title>
 <link rel="stylesheet" href="../chapter.css"></head><body><main>
-<p class="nav"><a href="../../index.html">The IDEiL Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
+<p class="nav"><a href="../../index.html">The IDEiL-CAD Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
 <h1 id="proved-IdeilProofs___UI___TrustPolicy">Module <code>IdeilProofs.<wbr>UI.<wbr>TrustPolicy</code></h1>
 <p class="src">source <code>proofs/<wbr>IdeilProofs/<wbr>UI/<wbr>TrustPolicy.<wbr>lean</code></p>
 <div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><strong>Workspace trust</strong></p><p>These are properties of <code>Ideil.<wbr>UI.<wbr>TrustPolicy</code>. This pure decision is applied before each start by the job interpreter and by the start path of the engine bridge:</p>
@@ -54,4 +54,4 @@
   Ideil.UI.TrustMode.of env? dir? Bool.true ≠ Ideil.UI.TrustMode.off</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/UI/TrustPolicy.lean:152</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>The product build (trust on by default, <code>off</code> not honored) never switches trust off. This is true for all values <code>env?</code> of the trust variable and <code>dir?</code> of the settings folder. Thus its mode is a store (<code>.store</code>), with or without a file. The statement does not say which folders that store trusts. A variable that moves the whole settings folder (<code>IDEIL_<wbr>HOME</code>) also moves its <code>trust</code> file.</p>
 <p>The statement is about <code>TrustMode.<wbr>of</code> with the two values of the product (on by default, <code>off</code> not honored). Two items are outside it. The first is that the product gives those values. The second is the override that <code>Ideil.<wbr>Project.<wbr>Trust.<wbr>mode</code> reads first, which only unit tests set.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>UI.<wbr>TrustPolicy</code>.</p></section>
 <p class="nav"><a href="../IdeilProofs-UI-ThemeSlot/index.html">← <code>IdeilProofs.<wbr>UI.<wbr>ThemeSlot</code></a> · <a href="../IdeilProofs-UI-WebPolicy/index.html"><code>IdeilProofs.<wbr>UI.<wbr>WebPolicy</code> →</a></p>
-</main><footer>IDEiL 0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25) (site, tree 4fce7bd7f815571a136889cabc8fec7a584499a2)</footer></body></html>
+</main><footer>IDEiL 0.0.1 (commit c7ee1a3c204b, source 586e89d52341, Lean 4.36.0, 2026-12-26) (site, tree 32385b06818258afa4e572bc89cdcd678fe967a0)</footer></body></html>

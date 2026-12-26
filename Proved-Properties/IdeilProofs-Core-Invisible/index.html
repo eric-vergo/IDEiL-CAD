@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Proved Properties: IdeilProofs.Core.Invisible</title>
 <link rel="stylesheet" href="../chapter.css"></head><body><main>
-<p class="nav"><a href="../../index.html">The IDEiL Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
+<p class="nav"><a href="../../index.html">The IDEiL-CAD Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
 <h1 id="proved-IdeilProofs___Core___Invisible">Module <code>IdeilProofs.<wbr>Core.<wbr>Invisible</code></h1>
 <p class="src">source <code>proofs/<wbr>IdeilProofs/<wbr>Core/<wbr>Invisible.<wbr>lean</code></p>
 <div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><strong>Bidirectional and invisible characters</strong></p><p>These are properties of <code>Ideil.<wbr>Core.<wbr>Invisible</code>. This module defines the set of characters that both editors show as markers (Trojan Source). The set is exactly the listed code points. A marker is never itself in the set. Thus the marker that is drawn instead of such a character cannot reorder or hide text.</p>
@@ -40,4 +40,4 @@
       ¬(128 ≤ Char.toNat d ∧ Char.toNat d &lt; 160) ∧
         Ideil.Core.Invisible.isFlagged d = Bool.false ∧ (d = &#x27; &#x27; → c = &#x27;\t&#x27;)</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Core/Invisible.lean:87</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>Let <code>c</code> be a C0 control character or DEL. Then the glyph <code>controlShown c</code> is not a control character (below U+0020, DEL, or U+0080 to U+009F), and it is not flagged. If this glyph is a space, then <code>c</code> is a tab.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>Ideil.<wbr>Core.<wbr>Invisible</code>.</p></section>
 <p class="nav"><a href="../IdeilProofs-Core-FileState/index.html">← <code>IdeilProofs.<wbr>Core.<wbr>FileState</code></a> · <a href="../IdeilProofs-Core-LineDiff/index.html"><code>IdeilProofs.<wbr>Core.<wbr>LineDiff</code> →</a></p>
-</main><footer>IDEiL 0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25) (site, tree 4fce7bd7f815571a136889cabc8fec7a584499a2)</footer></body></html>
+</main><footer>IDEiL 0.0.1 (commit c7ee1a3c204b, source 586e89d52341, Lean 4.36.0, 2026-12-26) (site, tree 32385b06818258afa4e572bc89cdcd678fe967a0)</footer></body></html>

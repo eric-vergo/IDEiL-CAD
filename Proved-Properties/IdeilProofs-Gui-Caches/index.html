@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Proved Properties: IdeilProofs.Gui.Caches</title>
 <link rel="stylesheet" href="../chapter.css"></head><body><main>
-<p class="nav"><a href="../../index.html">The IDEiL Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
+<p class="nav"><a href="../../index.html">The IDEiL-CAD Manual</a> ▸ <a href="../index.html">Proved Properties</a></p>
 <h1 id="proved-IdeilProofs___Gui___Caches">Module <code>IdeilProofs.<wbr>Gui.<wbr>Caches</code></h1>
 <p class="src">source <code>proofs/<wbr>IdeilProofs/<wbr>Gui/<wbr>Caches.<wbr>lean</code></p>
 <div class="authors"><p class="cap">Description by the authors. Not checked.</p><p><strong>The generation of the caches&#x27; view</strong></p><p>These are properties of <code>IdeilGui.<wbr>CacheState</code>, the texture caches of the window. The lowering of a frame reads only the view of the caches (<code>IdeilGui.<wbr>CacheState.<wbr>View</code>), and the store of the frame keeps the bytes of the chrome and of the image tabs under the generation of the view that they were lowered from (<code>IdeilGui.<wbr>Lower.<wbr>Store.<wbr>frame</code>).</p>
@@ -125,4 +125,4 @@
   IdeilProofs.Gui.Lower.Valid st
     (IdeilGui.CacheState.State.view (Prod.snd (IdeilGui.CacheState.runGet op s)))</pre><p class="elide">Lean can leave out implicit arguments, arguments that have their default value, and universe levels when it prints a statement. Source: proofs/IdeilProofs/Gui/Caches.lean:236</p></div><div class="authors"><p class="cap">Description by the authors. Not checked.</p><p>For every store of the frame <code>st</code>, state <code>s</code> and operation <code>op : OpGet α</code> with <code>Valid st s.<wbr>view</code>, <code>Valid st (runGet op s).2.<wbr>view</code>.</p></div><p class="meta">Axioms: <code>propext</code>, <code>Classical.<wbr>choice</code>, <code>Quot.<wbr>sound</code>. About: <code>IdeilGui.<wbr>CacheState</code>.</p></section>
 <p class="nav"><a href="../IdeilProofs-Gui-Atlas/index.html">← <code>IdeilProofs.<wbr>Gui.<wbr>Atlas</code></a> · <a href="../IdeilProofs-Gui-Compose/index.html"><code>IdeilProofs.<wbr>Gui.<wbr>Compose</code> →</a></p>
-</main><footer>IDEiL 0.0.1 (commit bb67b19ae948, source 44390fdcb629, Lean 4.36.0, 2026-12-25) (site, tree 4fce7bd7f815571a136889cabc8fec7a584499a2)</footer></body></html>
+</main><footer>IDEiL 0.0.1 (commit c7ee1a3c204b, source 586e89d52341, Lean 4.36.0, 2026-12-26) (site, tree 32385b06818258afa4e572bc89cdcd678fe967a0)</footer></body></html>
