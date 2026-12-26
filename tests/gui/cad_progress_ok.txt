@@ -19,7 +19,7 @@ type 30
 expect 600000 cadtrial ~ of 27 bodies so far
 expect screen ~ of 27 bodies, each in its color
 expect cadsource ~ dirty=false undo=0
-wait 3000
+wait 300
 shot progress_preview.png
 probe cad
 probe cadtrial
