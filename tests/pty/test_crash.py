@@ -426,7 +426,9 @@ class CrashTest(unittest.TestCase):
         self.assertNotIn("worker restarted", a.text())
         # its command goes (lines 6 and 7)
         a.send_keys("<C-Home>" + "<Down>" * 5 + "<S-Down><S-Down><Del>")
-        a.wait_for(r"worker restarted \(previous elaboration did not stop\)", timeout=60)
+        # (the numbers of the other solid, on whose line the cursor is, stand over the message)
+        a.wait_until(lambda _: self.workers(a) and not set(self.workers(a)) & set(old),
+                     "the worker is replaced", timeout=60)
         a.wait_for(r"\| supervised idle \(pid", timeout=60)
         self.assertFalse(set(self.workers(a)) & set(old), "the worker was not replaced")
 
