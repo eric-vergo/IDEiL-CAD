@@ -439,6 +439,8 @@ def run (check : Check) : IO Unit := do
         ".offset (← (← base).faceFrame (.face \"base.top\")) 10"),
       ("mirror", #[("keeps", .chosen "image")], "keep", "false"),
       ("thread", #[("way", .chosen "into")], "plane", ".over .xy"),
+      ("gear", #[("stands", .chosen "mesh"), ("beside", .text "17")], "beside", "17"),
+      ("gear", #[], "beside", ""),
       ("pipe", #[], "bend", "8"),
       ("loft", #[], "l", "[foot, mouth]"),
       ("loft", #[("matching", .chosen "starting")], "matching", ".starting [0, 0]"),

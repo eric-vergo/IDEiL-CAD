@@ -19,10 +19,10 @@ expect_row 1 ^   2  def s := 3$
 expect_row -1 r\.lean\*
 key C-z
 expect_row 0 ^   1  def r := 1$
-# A copy that names no place, and no time of the file either: one tab does not hold texts of two
+# A copy that names no place, and another time of the file: one tab does not hold texts of two
 # places, so there is no undo step, and the message does not promise one
 write $TMP/q.lean def q := 1\n
-write $RECOVER{$TMP/q.lean} IDEiL recovery copy 1\nkind = file\npath = /elsewhere/q.lean\nroot = /elsewhere\nbytes = 11\n\ndef q := 2\n
+write $RECOVER{$TMP/q.lean} IDEiL recovery copy 1\nkind = file\npath = /elsewhere/q.lean\nroot = /elsewhere\nmtime = 1 0\nbytes = 11\n\ndef q := 2\n
 open $TMP/q.lean
 expect Recovery copy from a crash
 key F1
@@ -37,7 +37,7 @@ assert_file $TMP/q.lean def q := 1\n
 # The same with unsaved changes in the tab. No undo step could bring them back, so the command
 # leaves them. After a save, which keeps the refused copy, the command restores it
 write $TMP/p.lean def p := 1\n
-write $RECOVER{$TMP/p.lean} IDEiL recovery copy 1\nkind = file\npath = /elsewhere/p.lean\nroot = /elsewhere\nbytes = 11\n\ndef p := 2\n
+write $RECOVER{$TMP/p.lean} IDEiL recovery copy 1\nkind = file\npath = /elsewhere/p.lean\nroot = /elsewhere\nmtime = 1 0\nbytes = 11\n\ndef p := 2\n
 open $TMP/p.lean
 expect Recovery copy from a crash
 type -- mine<Enter>

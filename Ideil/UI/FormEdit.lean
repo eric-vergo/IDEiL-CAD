@@ -125,6 +125,23 @@ private def refuseLoss (r : Reading) : Except String Unit := do
         !r.op.args.any fun w => w.param == param && w.dflt? == some (Cad.bare text) then
       throw s!"has no form: a form does not show its argument {param}"
 
+/-- True when the function `a`, which makes the call `c`, is written `fun x => x.op args`, with
+nothing round it, before it or behind it, no comment and no `(change := …)` either: the one shape
+that a form writes. -/
+private def isStep (a : Cad.Arg) (c : Call) : Bool := Id.run do
+  let some span := a.span? | return false
+  if a.named || c.span.stop != span.stop then return false
+  -- (what stands before the call)
+  let lines := (a.text.splitOn "\n").toArray
+  let n := c.span.start.line - span.start.line
+  let col := if n == 0 then c.span.start.col - span.start.col else c.span.start.col
+  let last := lines.getD n ""
+  let lead := " ".intercalate ((lines.extract 0 n).push (last.take col).toString).toList
+  let #["fun", x, "=>"] := ((lead.split Char.isWhitespace).toArray.map (·.toString)).filter
+      (!·.isEmpty)
+    | return false
+  return (last.drop col).toString.startsWith s!"{x}."
+
 /-- `read` without the last look at what the form would take away. -/
 private def reading (fs : Features) (f : Feature) : Except String Reading := do
   let nameOf (i : Nat) : String := (fs.features[i]?.map (·.name)).getD ""
@@ -142,6 +159,9 @@ private def reading (fs : Features) (f : Feature) : Except String Reading := do
   | .group => throw "holds several solids"
   | .solid | .bodies | .loft => pure ()
   let some c := f.calls[0]? | throw "is not made by one operation"
+  let on := Cad.Ops.onBodies.contains c.callee
+  if !on && f.calls.any (·.callee == "LeanKernel.suppressed") then
+    throw "has no form: a step inside it is switched off"
   if let some a := f.calls.findSome? (·.args.find? (!·.fits)) then
     throw s!"has no form: it is not clear what {Cad.oneLine a.text} is for in its call"
   let no := "takes more than one operation"
@@ -178,14 +198,13 @@ private def reading (fs : Features) (f : Feature) : Except String Reading := do
     if c.args.any fun a => a.name == "name" && !a.text.isEmpty then
       throw "has no form: its new part has a name that is given by code"
     return ← made a result #[← inputOf c, ("bodies", .names (← bodiesIn c))]
-  let on := Cad.Ops.onBodies.contains c.callee
   let bodies ← if on then bodiesIn c else pure #[]
   let c ← if !on then pure c else do
     if bodies.isEmpty then throw "has no form: it names no body"
-    let some k := c.args.findSome? (·.calls[0]?) | throw no
-    let some inner := f.calls[k]? | throw no
-    -- (the operation is on the body itself, `fun s => s.f a b`)
-    unless (inner.args[0]?).any fun a => a.text.isEmpty && a.calls.isEmpty do throw no
+    let other := "has no form: it is typed by hand in a form that this dialog would not keep"
+    let some (a, k) := c.args.findSome? fun a => a.calls[0]?.map (a, ·) | throw other
+    let some inner := f.calls[k]? | throw other
+    unless isStep a inner do throw other
     pure inner
   let some o := Cad.Ops.ofDecl? c.callee
     | throw (if c.operation == "call" then "calls a function of its own"

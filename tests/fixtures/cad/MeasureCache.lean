@@ -62,7 +62,7 @@ private def limits (s : Session) : CoreM Unit := do
   probe s (key 0) false
   -- These strings share storage. The accounting must charge all the copies in a key.
   let chunk := "".pushn 'x' (1024 * 1024)
-  let large := Array.replicate 12 (Name.anonymous, chunk)
+  let large := Array.replicate 48 (Name.anonymous, chunk)
   let big := fun n => { key n with code := large }
   probe s (big 1) false
   probe s (big 2) false
@@ -290,9 +290,9 @@ private def lifetimes : CoreM Unit := do
       let some (.ok _) ← awaitFor t 60000 | throwError "no mark")
   angles
   let chunk := "".pushn 'x' (1024 * 1024)
-  let huge := { ← new with code := Array.replicate 40 (Name.anonymous, chunk) }
+  let huge := { ← new with code := Array.replicate 160 (Name.anonymous, chunk) }
   left (← new) huge
-  counted (← new) { ← new with code := Array.replicate 40 (Name.anonymous, chunk) }
+  counted (← new) { ← new with code := Array.replicate 160 (Name.anonymous, chunk) }
 
 run_cmd Elab.Command.liftCoreM do
   let s ← beginSession fun _ _ => pure ordinary

@@ -1333,6 +1333,11 @@ tag := "commands-cad"
   * —
   * app only
   * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Gear…]
+  * {menu}[Part ▸ Gear…]
+  * —
+  * app only
+  * {ref "cad-gear"}[Gears]
 * * {cmd}[Part: Sketch…]
   * {menu}[Part ▸ Sketch…]
   * —
@@ -1866,6 +1871,7 @@ menu of the terminal has the same menus and entries, without the app-only entrie
   * {menu}[Cone…]: {cmd}[Part: Cone…]
   * {menu}[Ball…]: {cmd}[Part: Ball…]
   * {menu}[Ring…]: {cmd}[Part: Ring…]
+  * {menu}[Gear…]: {cmd}[Part: Gear…]
   * {menu}[Sketch…]: {cmd}[Part: Sketch…]
   * {menu}[Extrude…]: {cmd}[Part: Extrude…]
   * {menu}[Revolve…]: {cmd}[Part: Revolve…]

@@ -84,12 +84,12 @@ def label (c : Command) : String :=
 
 /-- When the entry of `c` goes into the overflow menu, in a band without room for all: the higher
 the number, the earlier. The features whose shapes are approximate go first, then the views, most of
-which the picture has in its corner, and the ring, which a sketch gives too. The group of the file,
-with the exports and undo, goes last. -/
+which the picture has in its corner, the ring, which a sketch gives too, and the gear. The
+group of the file, with the exports and undo, goes last. -/
 def rank (c : Command) : Nat :=
   if (Group.commands .file).contains c then 0
   else if (Group.commands .view).contains c || c == .cadSketchMode ||
-      c == .cadOperation "ring" then 2
+      c == .cadOperation "ring" || c == .cadOperation "gear" then 2
   else if c == .cadLoftKind || (Group.operations .surface).contains c then 3 else 1
 
 /-- What the overflow menu always has: the views and the tools of the picture that have no place in

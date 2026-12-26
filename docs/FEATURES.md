@@ -197,6 +197,7 @@ and the command row says whether the behaviour is tested.
 | `cadCone` | Part: Cone… | none | `FeatureOps: the part is what a new feature changes, not the row selected` | n.a. (GUI only) | `cad_clicks` | none |
 | `cadBall` | Part: Ball… | none | `FeatureOps: the part is what a new feature changes, not the row selected` | n.a. (GUI only) | `cad_clicks` | none |
 | `cadRing` | Part: Ring… | none | `FeatureOps: the part is what a new feature changes, not the row selected` | n.a. (GUI only) | none | none |
+| `cadGear` | Part: Gear… | none | `CadTree: cad tree: a form for a gear begins in mesh with the gear of the row`; `CadTree: cad tree: the form of a gear tells its diameters and the distance of the axes` | n.a. (GUI only) | `cad_gear` | none |
 | `cadSketch` | Part: Sketch… | none | `FeatureWrite: a sketch on a face stands below the part` | n.a. (GUI only) | `cad_sketch_cube` | none |
 | `cadUnion` | Part: Join… | none | `FeatureOps: feature ops: every operation of the table is in the palette and in the Part menu` | n.a. (GUI only) | none | none |
 | `cadDifference` | Part: Cut… | none | `FeatureOps: feature ops: every operation of the table is in the palette and in the Part menu` | n.a. (GUI only) | none | none |
@@ -479,6 +480,7 @@ and the command row says whether the behaviour is tested.
 | Part > Cone… | `cadCone` | none | `FeatureGaps: menus: every menu-bar entry's id round-trips to its command`; `FeatureOps: the part is what a new feature changes, not the row selected` | n.a. (GUI only) | none | none |
 | Part > Ball… | `cadBall` | none | `FeatureGaps: menus: every menu-bar entry's id round-trips to its command`; `FeatureOps: the part is what a new feature changes, not the row selected` | n.a. (GUI only) | none | none |
 | Part > Ring… | `cadRing` | none | `FeatureGaps: menus: every menu-bar entry's id round-trips to its command`; `FeatureOps: the part is what a new feature changes, not the row selected` | n.a. (GUI only) | none | none |
+| Part > Gear… | `cadGear` | none | `FeatureGaps: menus: every menu-bar entry's id round-trips to its command`; `FeatureOps: the part is what a new feature changes, not the row selected` | n.a. (GUI only) | none | none |
 | Part > Thread… | `cadThread` | none | `FeatureGaps: menus: every menu-bar entry's id round-trips to its command`; `FeatureOps: feature ops: every operation of the table is in the palette and in the Part menu` | n.a. (GUI only) | none | none |
 | Part > Pipe… | `cadPipe` | none | `FeatureGaps: menus: every menu-bar entry's id round-trips to its command`; `FeatureOps: feature ops: every operation of the table is in the palette and in the Part menu` | n.a. (GUI only) | none | none |
 | Part > Smooth Outline… | `cadSmooth` | none | `FeatureGaps: menus: every menu-bar entry's id round-trips to its command`; `FeatureOps: feature ops: every operation of the table is in the palette and in the Part menu` | n.a. (GUI only) | none | none |

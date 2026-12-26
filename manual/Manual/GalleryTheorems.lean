@@ -16,8 +16,64 @@ tag := "gallery-theorems"
 htmlSplit := .never
 %%%
 
-This list has 57 theorems. Each has the word *Proved* and the statement as Lean prints it. The
+This list has 58 theorems. Each has the word *Proved* and the statement as Lean prints it. The
 source of a part is the source in its file. This list breaks its long lines.
+
+# A Revolved Circle Is a Torus
+
+This theorem is about each circle beside the axis. The two groups that follow show parts with
+numbers: open `Gallery/SketchedRing.lean` or `Gallery/ORing.lean` of the folder `space/` in the
+app.
+
+*A number of the kernel* is a number that the kernel can write: a rational number, or an
+expression with square roots.
+
+*Proved*, accepted by con-leche and con-ron: `Gallery.General.revolvedCircle`. Draw a full
+circle as one arc back to its start. If the kernel accepts it as an outline to revolve, the
+solid is the revolved disc. It is a solid torus exactly when the radius is less than the
+distance of the center from the axis. The same is true for the surface and the torus.
+
+*Limits:* The circle must be drawn with numbers of the kernel. The axis is the z axis.
+
+```
+∀ (a c : LeanKernel.Solid.P2) (ccw : Bool) (s : LeanKernel.Solid),
+  a.1.Fit →
+    a.2.Fit →
+      c.1.Fit →
+        c.2.Fit →
+          LeanKernel.Solid.revolvePath a [LeanKernel.Solid.Leg.arc c ccw a] =
+              Except.ok s →
+            (0 : ℝ) < LeanKernel.Spec.radius c a ∧
+              LeanKernel.Spec.radius c a ≤ c.1.val ∧
+                s.regular =
+                    Shapes.revolved
+                      (Shapes.disc (LeanKernel.Spec.pt2 c)
+                        (LeanKernel.Spec.radius c a)) ∧
+                  (Nonempty
+                        (↑s.regular ≃ₜ ↑(Metric.closedBall (0 : ℂ) (1 : ℝ)) × Circle) ↔
+                      LeanKernel.Spec.radius c a < c.1.val) ∧
+                    (Nonempty (↑(frontier s.regular) ≃ₜ Circle × Circle) ↔
+                      LeanKernel.Spec.radius c a < c.1.val)
+```
+
+The statements use these definitions of leancad's proofs:
+
+```
+/-- The closed round disc of radius `r` about `c`. -/
+def disc (c : ℝ × ℝ) (r : ℝ) : Set (ℝ × ℝ) := {p | (p.1 - c.1) ^ 2 + (p.2 - c.2) ^ 2 ≤ r ^ 2}
+
+/-- The distance of a point from the z axis, and its height. -/
+noncomputable def axial (x : E³) : ℝ × ℝ := (√(x 0 ^ 2 + x 1 ^ 2), x 2)
+
+/-- The solid of revolution about the z axis with the profile `P`: the points whose distance from
+the axis, with their height, is in `P`. The part of `P` at negative distances plays no role. -/
+noncomputable def revolved (P : Set (ℝ × ℝ)) : Set E³ := axial ⁻¹' P
+
+/-- The Euclidean distance of two points of the kernel's plane: the radius of the circle about `c`
+through `a`. -/
+noncomputable def radius (c a : Solid.P2) : ℝ :=
+  √(((pt2 a).1 - (pt2 c).1) ^ 2 + ((pt2 a).2 - (pt2 c).2) ^ 2)
+```
 
 # An O-Ring from a Sketch
 
@@ -663,8 +719,8 @@ def MovesThrough (T : ℝ) (P Q H : Set Space) : Prop :=
 the plane. Two links that are far apart have a plane between them.
 
 :::shot "gallery-chain" "Two linked rings in the CAD view"
-The two links. This picture shows the union `chain`, which the app marks *approximate*. The
-theorem is about `link` and `nextLink`.
+The two links, as the two bodies of `chain`. The app marks the drawing of each body
+*approximate*. The theorem is about `link` and `nextLink`.
 :::
 
 ```
@@ -1206,15 +1262,17 @@ structure Bodies.Divide (b : Bodies) (A : Set Space) : Prop where
   volume : (b.list.map fun x => volume x.solid.regular).sum = volume A
 
 /-- `b.From s` says that the part `b` comes from the solid `s` by splits: it is `s` as its one body,
-or a split of such a part by a tame tool, with the names of a feature or without. A split is
-`Bodies.split`, which looks for the bodies that the tool goes through, or `Bodies.splitAs`, which is
-told. -/
+or a split of such a part by tame tools, with the names of a feature or without. A split is
+`Bodies.split`, which looks for the bodies that the tool goes through, `Bodies.splitAs`, which is
+told, or `Bodies.splitEach`, which splits by several tools in one step. -/
 inductive Bodies.From (s : Solid) : Bodies → Prop
   | one (name : String) : From s ⟨[.of name s]⟩
   | split {b c : Bodies} (tool : Cutter) (only : List String) (name : String) :
     From s b → tool.Tame → b.split tool only name = .ok c → From s c
   | splitAs {b : Bodies} (tool : Solid) (name : String) (through : List String) :
     From s b → tool.Tame → From s (b.splitAs tool name through)
+  | splitEach {b c : Bodies} (tools : List (String × Cutter)) (only : List String) (name : String) :
+    From s b → Cutter.AllTame tools → b.splitEach tools only name = .ok c → From s c
   | feature {b c : Bodies} (name : String) : From s b → feature (.ok b) name = .ok c → From s c
 
 /-- A cutter is tame when each solid that it gives, and that the kernel accepts, is. A split by a
@@ -1237,11 +1295,43 @@ structure Surf.Tame (f : Surf) : Prop where
   volume_on : volume {x : Space | f.sideAt (coords x) = 0} = 0
 ```
 
+# A Part as a Set of Points
+
+{ref "workspace-pictures"}[Three Solids] has a picture of this part: a cube without the part of
+a ball about one of its corners.
+
+```
+/-- The part of a cube of side 2 that is outside a ball of radius 1 about one of its corners. -/
+def cornerCut : Res Solid := feature do
+  return block (vec 0 0 0) (vec 2 2 2) \ ball (vec 2 0 2) 1
+```
+
+*Proved*, accepted by con-leche and con-ron: `Gallery.CornerCut.cornerCut_set`. The kernel
+accepts the part. Take all points of space with each coordinate from 0 to 2, without the points
+at most 1 from the corner `(2, 0, 2)`. The solid is the closure of the interior of this set.
+
+*Limits:* It says nothing about the volume and the faces that `#cad` shows.
+
+```
+∃ (s : LeanKernel.Solid),
+  Gallery.CornerCut.cornerCut = Except.ok s ∧
+    s.no = Option.none ∧
+      s.regular =
+        closure
+          (interior
+            ({x : EuclideanSpace ℝ (Fin (3 : ℕ)) |
+                ∀ (i : Fin (3 : ℕ)),
+                  (0 : (fun (x : Fin (3 : ℕ)) => ℝ) i) ≤ x.ofLp i ∧
+                    x.ofLp i ≤ (2 : (fun (x : Fin (3 : ℕ)) => ℝ) i)} \
+              {x : EuclideanSpace ℝ (Fin (3 : ℕ)) |
+                Dist.dist x (WithLp.toLp (2 : ENNReal) ![(2 : ℝ), (0 : ℝ), (2 : ℝ)]) ≤
+                  (1 : ℝ)}))
+```
+
 # The General Theorems About Shapes
 
 The theorems of this group and of the two groups that follow are about all parts of a kind. A
-part of your own can use them. *A number of the kernel* is a number that the kernel can write: a
-rational number, or an expression with square roots.
+part of your own can use them.
 
 `isTorus`, `isConvex` and `convexMissesAxis` are tests. Lean's proof checker runs such a test on
 the recipe, with `by decide +kernel`. If a test fails, the theorem says nothing about the part.
@@ -1274,34 +1364,6 @@ test `isTorus`, the kernel accepts it, and its solid is a round solid torus: the
           ∃ (c : LeanKernel.Space) (a : LeanKernel.Space) (R : ℝ) (r : ℝ),
             a ≠ (0 : LeanKernel.Space) ∧
               (0 : ℝ) < r ∧ r < R ∧ s.regular = LeanKernel.solidTorus c a R r
-```
-
-*Proved*, accepted by con-leche and con-ron: `Gallery.General.revolvedCircle`. Draw a full
-circle as one arc back to its start. If the kernel accepts it as an outline to revolve, the
-solid is the revolved disc. It is a solid torus exactly when the radius is less than the
-distance of the center from the axis. The same is true for the surface and the torus.
-
-*Limits:* The circle must be drawn with numbers of the kernel. The axis is the z axis.
-
-```
-∀ (a c : LeanKernel.Solid.P2) (ccw : Bool) (s : LeanKernel.Solid),
-  a.1.Fit →
-    a.2.Fit →
-      c.1.Fit →
-        c.2.Fit →
-          LeanKernel.Solid.revolvePath a [LeanKernel.Solid.Leg.arc c ccw a] =
-              Except.ok s →
-            (0 : ℝ) < LeanKernel.Spec.radius c a ∧
-              LeanKernel.Spec.radius c a ≤ c.1.val ∧
-                s.regular =
-                    Shapes.revolved
-                      (Shapes.disc (LeanKernel.Spec.pt2 c)
-                        (LeanKernel.Spec.radius c a)) ∧
-                  (Nonempty
-                        (↑s.regular ≃ₜ ↑(Metric.closedBall (0 : ℂ) (1 : ℝ)) × Circle) ↔
-                      LeanKernel.Spec.radius c a < c.1.val) ∧
-                    (Nonempty (↑(frontier s.regular) ≃ₜ Circle × Circle) ↔
-                      LeanKernel.Spec.radius c a < c.1.val)
 ```
 
 *Proved*, accepted by con-leche and con-ron: `Gallery.General.ball`. If a part passes the test
@@ -1389,21 +1451,6 @@ def convexMissesAxis (outline : List P2) : Bool :=
 square to `a`. Where `r` is at least `R` the tube meets itself and the torus has no hole. -/
 def solidTorus (c a : E) (R r : ℝ) : Set E :=
   cthickening r (sphere c R ∩ {x | inner ℝ (x - c) a = 0})
-
-/-- The closed round disc of radius `r` about `c`. -/
-def disc (c : ℝ × ℝ) (r : ℝ) : Set (ℝ × ℝ) := {p | (p.1 - c.1) ^ 2 + (p.2 - c.2) ^ 2 ≤ r ^ 2}
-
-/-- The distance of a point from the z axis, and its height. -/
-noncomputable def axial (x : E³) : ℝ × ℝ := (√(x 0 ^ 2 + x 1 ^ 2), x 2)
-
-/-- The solid of revolution about the z axis with the profile `P`: the points whose distance from
-the axis, with their height, is in `P`. The part of `P` at negative distances plays no role. -/
-noncomputable def revolved (P : Set (ℝ × ℝ)) : Set E³ := axial ⁻¹' P
-
-/-- The Euclidean distance of two points of the kernel's plane: the radius of the circle about `c`
-through `a`. -/
-noncomputable def radius (c a : Solid.P2) : ℝ :=
-  √(((pt2 a).1 - (pt2 c).1) ^ 2 + ((pt2 a).2 - (pt2 c).2) ^ 2)
 ```
 
 # The General Theorems About Fit and Motion

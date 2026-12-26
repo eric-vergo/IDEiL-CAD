@@ -282,8 +282,9 @@ def readersList : Array Weaker := #[
 ]
 
 /-- The functions of `weakerList` that round, that make a solid from a boundary that they are given,
-or that decide or answer by a boundary, or give numbers of it. Nothing in the recipe says so. The
-name of a function that this copy of leancad does not have changes nothing. -/
+or that decide or answer by a boundary, or give numbers of it. Nothing in the recipe says so,
+but for a gear, which has a rounded mark too. The name of a function that this copy of leancad does
+not have changes nothing. -/
 def unmarkedList : Array Weaker := #[
   ⟨``LeanKernel.degrees, roundsWhy "rounds an angle whose cosine and sine are not square roots to \
     a nearby rational rotation"⟩,
@@ -291,6 +292,11 @@ def unmarkedList : Array Weaker := #[
   ⟨``LeanKernel.sinCos, roundsWhy "gives a sine and a cosine from a series cut at forty places"⟩,
   ⟨``LeanKernel.floatRat, roundsWhy "turns a floating-point number into a rational, which keeps \
     the rounding of floating point"⟩,
+  ⟨``LeanKernel.Gear.spur, roundsWhy "makes the flanks of its teeth of arcs that follow the \
+    involute within a tolerance"⟩,
+  ⟨``LeanKernel.Gear.cut, roundsWhy "rounds a number to about twenty places"⟩,
+  ⟨``LeanKernel.Gear.root, roundsWhy "gives a square root to about eighteen places"⟩,
+  ⟨``LeanKernel.Gear.quarterTurn, roundsWhy "gives a quarter of a turn to about thirty places"⟩,
   ⟨``LeanKernel.Brep.make, "builds the boundary of a solid, in floating point where exact \
     arithmetic does not reach, and leancad reports what is made from that boundary as exact even \
     when the boundary is approximate"⟩,
