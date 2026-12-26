@@ -19,6 +19,7 @@ the pointer.
 * `Ideil.UI.Cad.SketchData.polygon`, `Ideil.UI.Cad.spansAt`: the regions of its profile, to fill.
 * `Ideil.UI.Cad.onPlane?`: the place of the sketch's plane under a place of the view.
 * `Ideil.UI.Cad.SketchData.under?`: the entity under the pointer.
+* `Ideil.UI.Cad.SketchData.axisUnder?`: the axis of the sketch under the pointer.
 * `Ideil.UI.Cad.SketchData.numbers`: the numbers of the constraints in the picture.
 * `Ideil.UI.Cad.Pane.sketchText`: the status of a view that shows a sketch.
 
@@ -132,6 +133,22 @@ def SketchData.under? (d : SketchData) (c : Camera) (g : Pane.Geom) (at_ : Float
       if far ≤ curveReach && best.all (far < ·.2) then best := some (i, far)
   return best.map (·.1)
 
+/-- The two axes of the sketch's plane as they are drawn: each with its name and its two ends in the
+window. -/
+def SketchData.axes (d : SketchData) (c : Camera) (g : Pane.Geom) :
+    Array (String × (Float × Float) × (Float × Float)) :=
+  let reach := c.half * 4
+  let at_ := screenOf d.frame c g
+  #[("X", at_ (-reach, 0), at_ (reach, 0)), ("Y", at_ (0, -reach), at_ (0, reach))]
+
+/-- The axis of the sketch within `curveReach` of the window point `at_`. `none` near the origin,
+where both are. -/
+def SketchData.axisUnder? (d : SketchData) (c : Camera) (g : Pane.Geom) (at_ : Float × Float) :
+    Option String :=
+  match (d.axes c g).filter fun (_, a, b) => distanceTo at_ a b ≤ curveReach with
+  | #[(name, _)] => some name
+  | _ => none
+
 /-- The box in space of the finite points and circles of `d`. `none` when it has nothing but a
 point. -/
 def SketchData.box? (d : SketchData) : Option Box := Id.run do
@@ -164,12 +181,15 @@ def Box.with (a b : Box) : Box :=
   { lo := ⟨min a.lo.x b.lo.x, min a.lo.y b.lo.y, min a.lo.z b.lo.z⟩
     hi := ⟨max a.hi.x b.hi.x, max a.hi.y b.hi.y, max a.hi.z b.hi.z⟩ }
 
-/-- The box that a view of the sketch `d` shows, with the part behind it. -/
+/-- The box that a view of the sketch `d` shows, with the part behind it, and with the origin when an
+axis is to be picked. -/
 def Pane.sketchBox (p : Pane) (d : SketchData) : Box :=
-  match p.shownScene?, d.box? with
-  | some sc, some b => sc.scene.box.with b
-  | some sc, none => sc.scene.box
-  | none, _ => d.box
+  let b := match p.shownScene?, d.box? with
+    | some sc, some b => sc.scene.box.with b
+    | some sc, none => sc.scene.box
+    | none, _ => d.box
+  let origin := d.frame.point (0, 0)
+  if p.sketch.axes then b.with { lo := origin, hi := origin } else b
 
 /-- How far the squares of the base planes reach in the view. -/
 def Pane.planeReach (p : Pane) : Float :=

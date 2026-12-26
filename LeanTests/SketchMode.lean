@@ -641,6 +641,17 @@ def failures (env : Environment) : IO (Array String) := do
     check "the sizes that a person types" (sizes.map (fun t => (Cad.sizesOf t).toOption) ==
       [("57", some "40"), ("57", some "40"), ("57", some "40"), ("5.5", none), ("√2 + 1", none),
         ("x1", some "3")].map some ++ [none, none, none])
+  -- by the name of a number of the file
+  within env ("def size : LeanKernel.Surd := 57\n\n" ++ file origin) do
+    let r := (← pane).camera.half * 0.3
+    tap (.cadSketchTool .centreRectangle)
+    click 0 0
+    click r r
+    answered "size"
+    rest
+    check "a square whose size has a name in the file" (count (← text) "s4] (size)" == 1 &&
+      ((← pane).sketch.data?.any fun d => d.freedom == 0 && d.outlines.size == 1 &&
+        d.constraints.any (·.text == "57 across s1, s2, s3, s4 about O")))
   -- about a place that is no point yet, which stays free
   within env (file origin) do
     let r := (← pane).camera.half * 0.3

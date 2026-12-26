@@ -423,10 +423,15 @@ the solid beside the bodies of an earlier feature.
   * Through the full part. This is for a cut and for a common part.
 :::
 
+A distance can also be the name of a number in the file. For a cube with one number for its size,
+write `def size : Surd := 57` above the sketch. Then type `size` for the rectangle about its centre
+and for the distance. When you change the 57, the full cube changes.
+
 *Revolve* turns a sketch about an axis in its plane. The axis is the X or the Y axis of the sketch,
 or a line of it. Click the field {menu}[Axis]: the picture then shows the sketch, and you can click
-the line. A line that you mark as construction can be the axis. Turns of 90°, 180°, 270° and a full
-turn are exact. Other angles are approximate, and `#cad` says so.
+the line or one of the two axes. The axis below the pointer becomes orange. A line that you mark as
+construction can be the axis. Turns of 90°, 180°, 270° and a full turn are exact. Other angles are
+approximate, and `#cad` says so.
 
 *Hole* makes round holes in a feature. The places are the points of a sketch and the centers of its
 circles, or places that you type for a flat face. The hole goes through the part or to a depth. Its
@@ -434,8 +439,9 @@ mouth can be plain, wider with a flat step (a counterbore), or wider with a slop
 
 *Split* cuts a part into bodies. All bodies stay. The tool is one of these:
 
-* A sketch that turns about an axis, or that goes straight through the part. The sketch can be an
-  open line or a closed outline. An open line continues straight on at its two ends.
+* A sketch that turns about an axis, or that goes straight through the part. Click the axis in the
+  picture, as for *Revolve*. The sketch can be an open line or a closed outline. An open line
+  continues straight on at its two ends.
 * A plane or a flat face, at a distance.
 * A plane through a point.
 * A solid.

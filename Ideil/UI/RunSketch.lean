@@ -781,7 +781,8 @@ def State.sketchLayer (run : Command → State → State × Array Cmd) (s : Stat
   | .drag, some (i, _) =>
     -- nothing of the sketch is under the pointer
     return ((bar i).modifyCad a.src fun p =>
-      { p with sketch := { p.sketch with pointed := #[], pointer? := none } }, #[.redraw])
+      { p with sketch := { p.sketch with pointed := #[], axisAt? := none, pointer? := none } },
+      #[.redraw])
   | .drag, none =>
     if p.sketch.barAt.isNone then s.sketchMouse a m else
     return ((bar none).sketchMouse a m).getD (bar none, #[.redraw])
