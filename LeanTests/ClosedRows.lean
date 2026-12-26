@@ -490,12 +490,14 @@ def bar (check : Check) : IO Unit := do
     let keys (s : State) := s.cur.fold.rows.map fun r => (r.key, r.isOpen)
     t.buf.lines == s.buf.lines && keys t == keys s && t.selectedRow? == s.selectedRow? &&
       t.buf.cur == s.buf.cur && t.rowDrag?.isNone && t.message == s.message &&
-      t.form?.map (·.values) == s.form?.map (·.values) &&
+      (t.form?.map (reprStr ·.values)) == (s.form?.map (reprStr ·.values)) &&
       t.overlay.isNone && t.cur.editGen == s.cur.editGen
   let ev := ScrollbarPoints.ev
   let form := match Cad.Ops.table[0]? with
-    | some o => PixelHitPath.settle
-      (closed.openForm (Form.ofOp o) closed.cur.doc.path (target? := some "part1")).1
+    | some o =>
+      let s := (closed.openForm (Form.ofOp o) closed.cur.doc.path (target? := some "part1")).1
+      -- (the event after the opening brings the form into view, as in the window)
+      PixelHitPath.runE s [.resize s.cols s.rows]
     | none => closed
   check "bar: a form in a row" (form.formHost? == some (.row false)) ""
   for (name, s) in [("closed rows", closed), ("one row open", PixelHitPath.settle
