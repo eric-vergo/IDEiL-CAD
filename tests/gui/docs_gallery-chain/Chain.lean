@@ -12,7 +12,7 @@ def link : Res Solid := feature do return ring (vec 0 0 0) (vec 0 0 1) 4 1
 /-- The next link, through the first. -/
 def nextLink : Res Solid := feature do return ring (vec 4 0 0) (vec 0 1 0) 4 1
 
-/-- Both links in one picture. The theorem is about `link` and `nextLink`. -/
-def chain : Res Solid := feature do return (← link) ∪ (← nextLink)
+/-- Both links in one picture, as two bodies. The theorem is about `link` and `nextLink`. -/
+def chain : Res Bodies := feature do (← link).withBody (← nextLink)
 
 #cad chain

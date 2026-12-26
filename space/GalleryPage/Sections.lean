@@ -251,8 +251,8 @@ def sections : Array Section := #[
     shots := #[
       { name := "gallery-chain"
         alt := "Two linked rings in the CAD view"
-        caption := "The two links. This picture shows the union `chain`, which the app marks \
-          *approximate*. The theorem is about `link` and `nextLink`."
+        caption := "The two links, as the two bodies of `chain`. The app marks the drawing of each \
+          body *approximate*. The theorem is about `link` and `nextLink`."
         parts := #[``ChainLinks.link, ``ChainLinks.nextLink, ``ChainLinks.chain] }]
     parts := #[``ChainLinks.link, ``ChainLinks.nextLink]
     definitions := #[``LeanKernel.Assembly.Separated]
