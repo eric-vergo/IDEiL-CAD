@@ -774,7 +774,7 @@ def dressFailures (env : Environment) : IO (Array String) := do
     below "setback" "wall"
     check "a part without a split takes picked faces" ((← field "which") == "picked")
     fill "which" (.choice "made")
-    fill "makers" (picked .feature #["base"])
+    fill "makers" (.picks #[Form.named .feature "base"])
     rest
     let seen := String.join ((← form).spec.fields.map (·.seen)).toList
     check "the form counts the faces that a feature made" (seen.endsWith " faces made by base.")
@@ -865,6 +865,18 @@ def mouth : Sketch := open Sketch.Build in sketch (plane := .offset .xy 30) do
   radius k 10
 
 #cad disc
+"
+
+/-- A ball with six flats and a hole in the one on top. -/
+private def drilledCore : String := "open LeanKernel Solid
+
+def core : Res Solid := feature do
+  return ball (vec 0 0 0) 13 ∩ block (vec (-12) (-12) (-12)) (vec 12 12 12)
+
+def hole : Res Solid := feature do
+  (← core).drilledOn (.face \"core.piece2.top\") [(0, 0)] (.blind 2 8)
+
+#cad hole
 "
 
 /-- The failures of the forms for copies, lofts and approximate shapes, and of moved features. -/
@@ -988,16 +1000,7 @@ def copyFailures (env : Environment) : IO (Array String) := do
     check "another matching" (has (← text) "(matching := .inOrder)")
     undone "a matching" lofted
   -- a hole that is repeated
-  within "open LeanKernel Solid
-
-def core : Res Solid := feature do
-  return ball (vec 0 0 0) 13 ∩ block (vec (-12) (-12) (-12)) (vec 12 12 12)
-
-def hole : Res Solid := feature do
-  (← core).drilledOn (.face \"core.piece2.top\") [(0, 0)] (.blind 2 8)
-
-#cad hole
-" do
+  within drilledCore do
     modify fun w => { w with st := (w.st.switchTab 0).1 }
     command .cadLayout
     rest
