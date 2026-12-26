@@ -75,6 +75,8 @@ tag := "api-Ideil.Core.CadOps-defs"
 
 {apiDecl Ideil.Core.Cad.inBrackets?}
 
+{apiDecl Ideil.Core.Cad.oneLine}
+
 {apiDecl Ideil.Core.Cad.asArgument}
 
 {apiDecl Ideil.Core.Cad.bare}
@@ -126,6 +128,10 @@ tag := "api-Ideil.Core.CadOps-defs"
 {apiDecl Ideil.Core.Cad.Ops.find?}
 
 {apiDecl Ideil.Core.Cad.Ops.ofDecl?}
+
+{apiDecl Ideil.Core.Cad.Ops.onBodies}
+
+{apiDecl Ideil.Core.Cad.Ops.intoBodies}
 
 {apiDecl Ideil.Core.Cad.Op.defaults}
 

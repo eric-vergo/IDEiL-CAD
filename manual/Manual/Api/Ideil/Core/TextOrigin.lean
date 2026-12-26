@@ -19,7 +19,7 @@ tag := "api-Ideil.Core.TextOrigin"
 shortTitle := "Core.TextOrigin"
 %%%
 
-*Layer:* {ref "api-layer-core"}[Core]
+*Layer:* {ref "api-layer-core"}[Core] · *Architecture:* {ref "arch-project"}[Project Services]
 
 {apiModule Ideil.Core.TextOrigin}
 

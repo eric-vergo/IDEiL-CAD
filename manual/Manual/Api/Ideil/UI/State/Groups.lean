@@ -74,6 +74,8 @@ tag := "api-Ideil.UI.State.Groups-defs"
 
 {apiDecl Ideil.UI.State.isCadResult}
 
+{apiDecl Ideil.UI.State.saysWhyApproximate}
+
 {apiDecl Ideil.UI.State.resultLead?}
 
 {apiDecl Ideil.UI.State.shownDiags}
