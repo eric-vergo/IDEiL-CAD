@@ -92,8 +92,8 @@ def madeOffers? (fs : Features) (i? : Option Nat) (id : String) : Option (Array 
   | _ => none
 
 /-- The values of the gear that the feature `i` is, with those of a form for a gear in mesh with it:
-the same module, width, pressure angle and backlash, and 12 teeth. `none` for another feature, for a gear away
-from the Z axis, and for one whose code has no form. -/
+the same module, width, pressure angle and backlash, and 12 teeth. `none` for another feature, for
+a gear away from the Z axis, and for one whose code has no form. -/
 def gearBeside? (fs : Features) (o : Op) (i : Nat) : Option (Array (String × Cad.Value)) := do
   let f ← fs.features[i]?
   let c ← f.calls.find? (·.callee == o.decl)

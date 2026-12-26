@@ -70,9 +70,9 @@ def triple? (c : Call) (name : String) : Option (Array Rat) := do
   | _ => none
 
 /-- The numbers that tell a solid of the table at a glance, the most important ones first: the sides
-of a block, the two radii of a cone, the module and the teeth of a gear, a height along a coordinate axis, how far a sketch is drawn up,
-and where a sketch that splits points to. For another operation, or when a number of a solid is
-computed, it is `none`. -/
+of a block, the two radii of a cone, the module and the teeth of a gear, a height along a coordinate
+axis, how far a sketch is drawn up, and where a sketch that splits points to. For another operation,
+or when a number of a solid is computed, it is `none`. -/
 def size? (o : Cad.Op) (c : Call) : Option String := do
   let text (name : String) : Option String := do
     let a ← c.args.find? (·.name == name)

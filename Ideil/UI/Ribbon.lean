@@ -84,8 +84,8 @@ def label (c : Command) : String :=
 
 /-- When the entry of `c` goes into the overflow menu, in a band without room for all: the higher
 the number, the earlier. The features whose shapes are approximate go first, then the views, most of
-which the picture has in its corner, the ring, which a sketch gives too, and the gear. The group of the file,
-with the exports and undo, goes last. -/
+which the picture has in its corner, the ring, which a sketch gives too, and the gear. The
+group of the file, with the exports and undo, goes last. -/
 def rank (c : Command) : Nat :=
   if (Group.commands .file).contains c then 0
   else if (Group.commands .view).contains c || c == .cadSketchMode ||

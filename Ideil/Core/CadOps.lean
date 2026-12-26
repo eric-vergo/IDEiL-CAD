@@ -1076,7 +1076,8 @@ private def gear : Op :=
         check := .notNegative
         note := "Play of a pair; 0.1 to 0.2 for printing" },
       { id := "stands", label := "Stands", default? := some (.chosen "axis")
-        kind := .choice #[⟨"axis", "On the Z axis", ""⟩, ⟨"mesh", "In mesh with a gear on it", ""⟩] },
+        kind := .choice #[⟨"axis", "On the Z axis", ""⟩,
+          ⟨"mesh", "In mesh with a gear on it", ""⟩] },
       { id := "beside", label := "Teeth of the other gear", kind := .number, default? := num "20"
         check := .whole, when? := some ("stands", #["mesh"]) }] ++ placing
     args := #[plain "module", plain "teeth", plain "width", option "bore" "0",

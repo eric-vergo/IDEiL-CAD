@@ -197,7 +197,7 @@ and the command row says whether the behaviour is tested.
 | `cadCone` | Part: Cone… | none | `FeatureOps: the part is what a new feature changes, not the row selected` | n.a. (GUI only) | `cad_clicks` | none |
 | `cadBall` | Part: Ball… | none | `FeatureOps: the part is what a new feature changes, not the row selected` | n.a. (GUI only) | `cad_clicks` | none |
 | `cadRing` | Part: Ring… | none | `FeatureOps: the part is what a new feature changes, not the row selected` | n.a. (GUI only) | none | none |
-| `cadGear` | Part: Gear… | none | `FeatureOps: a gear by its form`, `a gear in mesh is a body of its own` | n.a. (GUI only) | `cad_gear` | none |
+| `cadGear` | Part: Gear… | none | `CadTree: a form for a gear begins in mesh with the gear of the row`; `CadTree: the form of a gear tells its diameters and the distance of the axes` | n.a. (GUI only) | `cad_gear` | none |
 | `cadSketch` | Part: Sketch… | none | `FeatureWrite: a sketch on a face stands below the part` | n.a. (GUI only) | `cad_sketch_cube` | none |
 | `cadUnion` | Part: Join… | none | `FeatureOps: feature ops: every operation of the table is in the palette and in the Part menu` | n.a. (GUI only) | none | none |
 | `cadDifference` | Part: Cut… | none | `FeatureOps: feature ops: every operation of the table is in the palette and in the Part menu` | n.a. (GUI only) | none | none |
