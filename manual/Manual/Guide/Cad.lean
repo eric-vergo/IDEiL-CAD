@@ -494,7 +494,7 @@ that made the last edge.
 *A part of several bodies.* One operation changes edges or faces of one body. The body of your first
 click goes into {menu}[Bodies], and a click on another body is not taken.
 
-*The list.* Each line says between which faces the edge is: {lit}`top and right of base`. Put the
+*The list.* Each line says between which faces the edge is: *top and right of base*. Put the
 pointer on a line: the picture then marks only that edge. The × of the line removes it, and
 {menu}[Clear] removes all.
 
