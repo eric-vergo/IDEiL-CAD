@@ -579,6 +579,9 @@ structure Form where
   named? : Option (Nat × Nat) := none
   /-- The first faces of a chamfer as the form chose them, by their texts. -/
   firstFaces : Array String := #[]
+  /-- For a form that takes edges: `some true` while each edge picked runs straight out from one and
+  the same tip of a cone, `some false` while only some do. -/
+  fromTip? : Option Bool := none
   /-- Clicks that wait for the picks, each with the number of its scene (`Cad.SceneData.id`) and the
   parts under the pointer, the front one first. A part has its reference beside it, which tells it
   in a later scene. -/

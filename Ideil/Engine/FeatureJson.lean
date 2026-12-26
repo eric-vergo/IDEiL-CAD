@@ -314,15 +314,18 @@ instance : FromJson Heading := ⟨fun j => do
   let level ← j.getObjValAs? _ "level"
   return { numbers, level }⟩
 
-instance : ToJson EdgeWay := ⟨fun ⟨pick, group, chain, heading⟩ =>
+instance : ToJson EdgeWay := ⟨fun ⟨pick, group, chain, heading, tip?⟩ =>
   Json.mkObj <| [("pick", toJson pick), ("group", toJson group), ("chain", toJson chain),
-    ("heading", toJson heading)]⟩
+    ("heading", toJson heading)] ++ (tip?.map fun k => ("tip", toJson k)).toList⟩
 instance : FromJson EdgeWay := ⟨fun j => do
   let pick ← j.getObjValAs? _ "pick"
   let group ← j.getObjValAs? _ "group"
   let chain ← j.getObjValAs? _ "chain"
   let heading ← j.getObjValAs? _ "heading"
-  return { pick, group, chain, heading }⟩
+  let tip? ← match j.getObjVal? "tip" with
+    | .ok k => some <$> fromJson? k
+    | .error _ => pure none
+  return { pick, group, chain, heading, tip? }⟩
 
 instance : ToJson FaceWay := ⟨fun ⟨pick, around, heading⟩ =>
   Json.mkObj <| [("pick", toJson pick), ("around", toJson around), ("heading", toJson heading)]⟩
