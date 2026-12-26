@@ -116,8 +116,9 @@ when the first values come, and it ends with the form and after a trial that was
 time. After OK for a part of several bodies the worker goes on, with the bodies that it has: once the text of the
 document's view begins with the text of the preview, it gets the whole text and takes the place of the
 view's worker, which ends (`App.CadPreview.handOn`). Its answers then are those about the document,
-under the version of the view, with the trust of the folder asked again. Else a document's own worker
-is never ended for a preview.
+under the version of the view, with the trust of the folder asked again. When the view's own worker
+has read that text already, as after OK without a change, the worker of the preview ends instead, and
+nothing is read or drawn again. Else a document's own worker is never ended for a preview.
 
 ## Keys, pointer and picks
 
