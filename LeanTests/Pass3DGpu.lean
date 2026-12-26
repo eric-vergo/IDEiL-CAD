@@ -619,7 +619,8 @@ def measureBodies : IO Unit := do
   let scene (all : Array CadView.Cad.SeveralView.Kept) (n : Nat) (have_ : Array (UInt64 × UInt64)) :
       IO CadView.Scene := do
     let t ← IO.monoNanosNow
-    let s ← IO.ofExcept (← CadView.Cad.SeveralView.sceneOf all #[] n have_ false)
+    let s ← IO.ofExcept (← CadView.Cad.SeveralView.sceneOf all #[] n have_ false
+      (← IO.mkRef none))
     let bytes := s.encode
     let ms ← msSince t
     let count (st : CadView.Scene.BodyState) := (s.bodies.filter (·.state == st)).size
