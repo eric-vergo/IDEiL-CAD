@@ -52,7 +52,7 @@ inductive PickKind
   | faces
   /-- A sketch. -/
   | sketch
-  /-- An axis: a line of a sketch. -/
+  /-- An axis in the plane of a sketch: a line of it, or its X or Y axis. -/
   | axis
   /-- A plane: a flat face, or a base plane. -/
   | plane
@@ -423,7 +423,7 @@ def PickKind.where_ : PickKind → String
   | .edges | .faces => "in the picture"
   | .plane => "in the picture: a base plane or a flat face"
   | .heading => "in the picture: a flat face or a straight edge"
-  | .axis => "in the picture: a line of a sketch"
+  | .axis => "in the picture: a line or an axis of the sketch"
   | .along => "in the picture: an edge, or a round or flat face"
   | .place => "in the picture: a flat face or a round edge"
   | .copy => "in the preview"

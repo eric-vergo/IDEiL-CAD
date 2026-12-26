@@ -101,14 +101,15 @@ def dashed (c : Array (Float × Float)) : Array (Array (Float × Float)) := Id.r
   return if dash.isEmpty then out else out.push dash
 
 /-- The axes of the sketch's plane through its origin, with the names that they have in the source:
-`x` and `y`. -/
+`x` and `y`. The one that a click would give to a form has an orange band under it. -/
 def frameOps (s : State) (g : Cad.Pane.Geom) (c : Cad.Camera) (d : Cad.SketchData) :
     Array ChromeOp := Id.run do
-  let reach := c.half * 4
   let at_ := Cad.screenOf d.frame c g
   let mut out := #[]
-  for (a, b) in #[((-reach, 0), (reach, 0)), ((0, -reach), (0, reach))] do
-    out := out ++ lines g #[at_ a, at_ b] s.theme.editor.fg 1 50
+  for (name, a, b) in d.axes c g do
+    if s.cur.cad.sketch.axisAt? == some name then
+      out := out ++ lines g #[a, b] Cad.Mark.pointed.color 6 160
+    out := out ++ lines g #[a, b] s.theme.editor.fg 1 50
   -- a short arrow of each direction near the origin
   let tip := c.half * 0.16
   for (b, name) in #[((tip, 0.0), "x"), ((0.0, tip), "y")] do
