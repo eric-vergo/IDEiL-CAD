@@ -232,11 +232,19 @@ inductive Failure where
   deriving BEq
 
 /-- The limit in raw heartbeats shared by all equality checks of a command. A raw heartbeat is one
-small allocation of Lean's kernel, so this limits its memory too: with one such check the whole
-program stays near 4 GB; a file with several of them reached 6.6 GB in plain `lean`. A chamfer or a
-round of one edge of a block needs about 100,000,000.
-Lengths from an angle halved a few times need up to 20,000,000. -/
+small allocation of Lean's kernel. A chamfer or a round of one edge of a block needs about
+100,000,000, and the whole program stays near 4 GB with it; a file with several of them reached
+6.6 GB in plain `lean`. A part whose features decide by boundaries takes three times that memory
+for as many (`maxGrowth`). Lengths from an angle halved a few times need up to 20,000,000. -/
 def maxFuel : Nat := 120000000
+
+/-- The longest time that all equality checks of an allowance take together, in milliseconds, also
+where the command has more (`cad.timeout`). -/
+def maxTime : Nat := 30000
+
+/-- How much the memory of the process may grow during a check before the check is cut, in
+kilobytes. The growth is looked at twice a second. -/
+def maxGrowth : Nat := 4 * 1024 * 1024
 
 /-- A command-local allowance. Use it only on the task that created it. -/
 structure Budget where
@@ -245,6 +253,10 @@ structure Budget where
   private last : IO.Ref Nat
   private cap : Nat
   private cut : IO.CancelToken
+  /-- The time that the checks took, in milliseconds, where they have a limit (`maxTime`). -/
+  private spent? : Option (IO.Ref Nat)
+  /-- True when a check was cut at `maxTime` or `maxGrowth`. -/
+  private over : IO.Ref Bool
 
 /-- Cut the checks of the allowance when `deadline` has passed or `cancel?` is set. Lean's kernel
 asks one token, so a task watches both. -/
@@ -269,8 +281,9 @@ def onThread {α : Type} (act : CoreM α) : CoreM α := do
   | .error ex => throw ex
 
 /-- Do `act` with an allowance, started before any of the proposed inputs is decoded or quoted. No
-check goes on after `deadline`, in milliseconds on the monotonic clock. Only on a thread of its own
-(`onThread`): what Lean's kernel did before on the same thread counts too. -/
+check goes on after `deadline`, in milliseconds on the monotonic clock, or when all of them have
+taken `maxTime`. Only on a thread of its own (`onThread`): what Lean's kernel did before on the
+same thread counts too. -/
 def Budget.within {α : Type} (deadline : Nat) (act : Budget → CoreM α) (cap : Nat := maxFuel) :
     CoreM α := do
   let n ← IO.getNumHeartbeats
@@ -278,7 +291,8 @@ def Budget.within {α : Type} (deadline : Nat) (act : Budget → CoreM α) (cap 
   let done ← IO.mkRef false
   discard <| BaseIO.asTask (prio := .dedicated)
     (Budget.watch deadline (← readThe Core.Context).cancelTk? cut done)
-  try act ⟨n, ← IO.mkRef n, min cap maxFuel, cut⟩ finally done.set true
+  try act ⟨n, ← IO.mkRef n, min cap maxFuel, cut, some (← IO.mkRef 0), ← IO.mkRef false⟩
+  finally done.set true
 
 /-- As `Budget.within`, with no limit of time, for a thread of its own too. -/
 def Budget.start (cap : Nat := maxFuel) : CoreM Budget := do
@@ -286,7 +300,7 @@ def Budget.start (cap : Nat := maxFuel) : CoreM Budget := do
   let cut ← match (← readThe Core.Context).cancelTk? with
     | some tk => pure tk
     | none => IO.CancelToken.new
-  return ⟨n, ← IO.mkRef n, min cap maxFuel, cut⟩
+  return ⟨n, ← IO.mkRef n, min cap maxFuel, cut, none, ← IO.mkRef false⟩
 
 private abbrev Check := ExceptT Failure CoreM
 
@@ -352,6 +366,56 @@ private def angleProof? (env : Environment) (ty e : Expr) (roots : Array Name) :
   let #[α, r] := wf.type.getAppArgs | none
   return mkApp5 (mkConst ``unroll_eq) α ty r (mkConst key) f
 
+-- What prints the memory of the process `$0` twice a second, in kilobytes, until that has ended.
+private def growthScript : String :=
+  "while m=$(/bin/ps -o rss= -p \"$0\"); do echo $m; /bin/sleep 0.5; done"
+
+-- Cut the check of `b` when the memory of this process has grown by `maxGrowth` since the first
+-- look. One other process does all looks: starting one copies the tables of all memory that this
+-- process has, which is slow in the middle of a check.
+private partial def Budget.watchGrowth (b : Budget) (done : IO.Ref Bool) : IO Unit := do
+  let child ← IO.Process.spawn {
+    cmd := "/bin/sh", args := #["-c", growthScript, toString (← IO.Process.getPID)]
+    inheritEnv := false, stdin := .null, stdout := .piped, stderr := .null }
+  let rec go (first? : Option Nat) : IO Unit := do
+    let some uses := (← child.stdout.getLine).trimAscii.toString.toNat? | return
+    if ← done.get then return
+    let first := first?.getD uses
+    if uses > first + maxGrowth then
+      b.over.set true
+      b.cut.set
+    else go (some first)
+  try go none
+  finally
+    try child.kill catch _ => pure ()
+    discard child.wait
+
+-- Cut the check of `b` when `stop` has passed. After its first moments its memory is watched too.
+private partial def Budget.guard (b : Budget) (done : IO.Ref Bool) (stop look : Nat)
+    (looks : Bool := false) : BaseIO Unit := do
+  if ← done.get then return
+  let now ← IO.monoMsNow
+  if now ≥ stop then
+    b.over.set true
+    b.cut.set
+  else
+    let start := !looks && now ≥ look
+    if start then discard <| IO.asTask (prio := .dedicated) (b.watchGrowth done)
+    IO.sleep 20
+    Budget.guard b done stop look (looks || start)
+
+-- Let Lean's kernel do `act`, for no longer than the checks of the allowance have left.
+private def timed {α : Type} (b : Budget) (act : Unit → α) : IO α := do
+  let some spent := b.spent? | IO.lazyPure act
+  let began ← IO.monoMsNow
+  let done ← IO.mkRef false
+  discard <| BaseIO.asTask (prio := .dedicated)
+    (b.guard done (began + (maxTime - (← spent.get))) (began + 300))
+  let r ← IO.lazyPure act
+  done.set true
+  spent.modify (· + ((← IO.monoMsNow) - began))
+  return r
+
 private def accepts (b : Budget) (ty e q proof : Expr) (bad : Failure) : Check Bool := do
   let env := (← getEnv).toKernelEnv
   let decl := Declaration.thmDecl {
@@ -359,11 +423,11 @@ private def accepts (b : Budget) (ty e q proof : Expr) (bad : Failure) : Check B
     type := mkApp3 (mkConst ``Eq [1]) ty e q
     value := proof }
   let remaining ← fuel b
-  let verdict := env.addDeclCore remaining 4000 decl (some b.cut)
+  let verdict ← timed b fun _ => env.addDeclCore remaining 4000 decl (some b.cut)
   if let .error .interrupted := verdict then
     -- the command itself was cancelled, or its time is over
     Core.checkInterrupted
-    throwThe Failure .timeout
+    throwThe Failure (if ← b.over.get then .budget else .timeout)
   discard <| fuel b
   match verdict with
   | .error .deterministicTimeout | .error .excessiveMemory | .error .deepRecursion =>
