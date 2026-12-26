@@ -271,7 +271,9 @@ def haltedText? (p : Cad.Pane) : Option String := do
   let why ← p.halted?
   let own := p.scene.filter fun o => o.version == p.version && some o.decl == p.pick
   let lead := if why == Cad.Pane.stoppedDrawing then "Stopped" else "This took too long"
-  let some sc := own | return s!"{lead}: nothing is drawn yet. Refresh View begins again."
+  let some sc := own | return if p.showsBefore then
+      s!"{lead}. {Cad.Pane.beforeText} is shown. Refresh View computes the new one."
+    else s!"{lead}: nothing is drawn yet. Refresh View begins again."
   let names := (sc.scene.bodies.filter (·.state == .coming)).map (·.shown)
   if names.isEmpty then
     return s!"{lead}: the picture stays coarse. Refresh View tries again to make it finer."
@@ -283,8 +285,21 @@ def haltedText? (p : Cad.Pane) : Option String := do
   return s!"{lead}: {n - names.size} of {n} bodies are drawn. Refresh View goes on with the rest; \
     Keep Bodies leaves fewer to draw. Missing: {Cad.listText some_}."
 
-/-- The view's status, in its own words (never the worker's): a closed document tab or out of date
-first when it is, then the solid by its place (`solidPlace`), then what is shown or awaited; or that
+/-- What the view says while it shows the part before the change and computes the new one: how long
+it waits for its first body, or what it waits for before. After Stop it says that. -/
+def beforeText? (p : Cad.Pane) : Option String :=
+  if !p.showsBefore || p.srcGone then none else
+  if p.dueAt.isNone && p.halted?.isSome then haltedText? p else
+  if p.dueAt.isNone && p.next?.isNone then none else
+  let what := match p.next? with
+    | some (.list _) => (p.loading.map (" " ++ ·)).getD ""
+    | some (.scene ..) => if p.waitSecs < Cad.Pane.drawingAfter then "" else s!" {p.waitSecs} s"
+    | _ => ""
+  some s!"{Cad.Pane.beforeText}, computing…{what}"
+
+/-- The view's status, in its own words (never the worker's): the part before the change while the
+new one is computed (`beforeText?`); else a closed document tab or out of date first when it is,
+then the solid by its place (`solidPlace`), then what is shown or awaited; or that
 the command it was opened from gave no solid. -/
 def statusText (p : Cad.Pane) : String :=
   if p.restricted.isSome then restrictedText else
@@ -295,6 +310,7 @@ def statusText (p : Cad.Pane) : String :=
     lead ++ noneText l (!p.inLayout && !p.solids.isEmpty) else
   if p.listed == some p.version && p.solids.isEmpty && p.parts.upTo?.isNone then
     lead ++ "No #cad command of this document gives a solid" else
+  if let some t := beforeText? p then t else
   let who := match p.pick with
     | some d =>
       let sd := (p.solids.find? fun (sd : Cad.Solid) => sd.decl == d).getD { decl := d }
@@ -367,7 +383,8 @@ def plainMesh (t : String) : String :=
 message of the scene shown. They are the folder's text: the view writes them on a row of their own,
 after `CAD worker:`. -/
 def workerText? (p : Cad.Pane) : Option String :=
-  let note := match p.shownScene? with
+  -- (what it said of the part before the change is not said of the new one)
+  let note := match p.shownScene?.filter fun _ => !p.showsBefore with
     | some sc => if sc.scene.message.isEmpty then [] else [sc.scene.message]
     | none => []
   match failedWords p ++ note with
@@ -393,7 +410,7 @@ def plainly (p : Cad.Pane) : Bool :=
 hole where the solid has none. It is empty when every face is drawn, and for a scene of edges alone,
 of which the status speaks. The faces of a hidden body are not counted. -/
 def missingText (p : Cad.Pane) : String :=
-  let shape := (p.meshScene?.map (·.scene)).getD {}
+  let shape := ((p.meshScene?.filter fun _ => !p.showsBefore).map (·.scene)).getD {}
   let missing := shape.faces.filter fun f =>
     f.triCount == 0 && (shape.bodies[f.body]?).all (·.visible)
   let names := missing.map fun f =>
@@ -507,7 +524,7 @@ counter so that a new mesh cannot reuse the key of the discarded one. -/
 def Cad.Pane.withoutWorker (p : Cad.Pane) : Cad.Pane :=
   { p with
     solids := #[], listed := none, pick := none, noneAt := none, failed := #[], asking := none,
-    scene := none, picture := none, overlay := {}, gpu := none, pictureAfter := 0,
+    scene := none, kept := #[], picture := none, overlay := {}, gpu := none, pictureAfter := 0,
     fitted := false, manualFrame := false, sel := {}, links := none, owner := none,
     ownerButton := .none, sketch := {}, parts := {} }
 
@@ -761,8 +778,10 @@ def cadFailedMsg (s : State) (src : System.FilePath) (sid n : Nat) (ask : Cad.As
     | .scene v d _ =>
       -- a coarse scene of this text stays when the finer one fails, and in the CAD layout the one
       -- before it until the last step that is built is known (`State.partStopped`)
-      if p.scene.any fun o => (p.inLayout || o.version == v) && o.decl == d then p else
-      ({ p with scene := none, picture := none } : Cad.Pane).refreshOverlay
+      -- one that only took too long does not say that the part before the change is gone
+      if p.scene.any fun o => (p.inLayout || o.version == v || Cad.Pane.isHalt why) && o.decl == d
+        then p else
+      ({ p.forget d with scene := none, picture := none } : Cad.Pane).refreshOverlay
     -- (its row no longer says that the state is still to come)
     | .state .. => { p with parts := { p.parts with stamp := p.parts.stamp + 1 } }
     | _ => p
@@ -804,9 +823,10 @@ def cadAct (s : State) (a : RunCad.Action) : State × Array Cmd :=
         | none => p
       | .refresh =>
         -- (after a drawing that ended early, what is drawn stays, and the rest is asked for)
-        if p.halted?.isSome && !p.outOfDate then { p with failed := #[] } else
+        -- (so does the part before the change until the new one is there)
+        if (p.halted?.isSome && !p.outOfDate) || p.showsBefore then { p with failed := #[] } else
         -- Refill the worker's scene cache as well after a timeout or restart.
-        { p with failed := #[], restricted := none, scene := none, picture := none }
+        { p with failed := #[], restricted := none, scene := none, kept := #[], picture := none }
       | .stop => p
     { d with cad := p.refreshOverlay }, #[.redraw])
 
@@ -818,11 +838,11 @@ def cadPick (s : State) (i : Nat) : State × Array Cmd :=
   | some sd =>
     (s.modifyDoc fun d =>
       if d.cad.pick == some sd.decl then d else
-      let p := { d.cad with
+      let p := { d.cad.leaving with
         pick := some sd.decl, pickLine := none, noneAt := none, fitted := false, scene := none,
         picture := none, sel := {}, links := none, loft := none, sketch := {}
         parts := { d.cad.parts with upTo? := none } }
-      { d with cad := p.refreshOverlay }, #[.redraw])
+      { d with cad := p.arriving.refreshOverlay }, #[.redraw])
 
 /-- Shows the solid `k` places after the shown one (`k = -1`: before), round the list. When none is
 shown, `k = 1` shows the first and `k = -1` the last. -/

@@ -174,8 +174,10 @@ rest. The operation *Keep Bodies* leaves fewer bodies to draw.
 * Without triangles or without the GPU, the CAD worker calculates a picture. It has `z` up, so the
   top view then shows only the edges.
 
-After an edit, the view keeps the last picture and says that it is out of date. The new picture
-then replaces it. The same occurs after a build of a module that the file imports. If you close the
+After an edit, or when you leave a sketch, the part before the change stays in the picture, dimmed,
+and the row below says so. You can turn it, but you cannot select on it. It goes as a whole when the
+first body of the new part is there. {menu}[Stop] leaves it. If the new text has no part, the reason
+takes its place. The same occurs after a build of a module that the file imports. If you close the
 tab of the file, the view keeps the last text and says so.
 
 The CAD worker is a separate Lean process, and it uses about as much memory as the Lean process of

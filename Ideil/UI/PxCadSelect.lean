@@ -60,7 +60,7 @@ def edges (p : Cad.Pane) (g : Cad.Pane.Geom) : Array ChromeOp :=
 /-- The name of the part under the pointer, beside it and inside the picture. -/
 def tip (s : State) (l : Layout) : Array ChromeOp := Id.run do
   let p := s.cur.cad
-  if p.sel.hold.isSome || s.drawingOther then return #[]
+  if p.sel.hold.isSome || p.showsBefore || s.drawingOther then return #[]
   let some q := p.sel.pointed | return #[]
   let some (x, y) := p.sel.pointer? | return #[]
   let some sc := p.shownScene? | return #[]
