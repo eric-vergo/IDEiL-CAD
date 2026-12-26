@@ -1814,8 +1814,16 @@ LEAN
         'def bored : Res Solid := feature do' '  return (← plate) \ cylinder (vec 10 15 (-1)) (vec 10 15 7) 5' '' \
         '-- stands on the plate' 'def pin : Res Solid := feature do return cylinder (vec 30 15 0) (vec 30 15 20) 4' '' \
         'def rim : Res Solid := feature do return (← bored) ∪ (← pin)' '' '#cad rim' > "$w/Order.lean"
-      if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_reorder "$w/part" \
-          "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/Order.lean"; then rm -rf "$w"; fi ;;
+      # thirty blocks: more rows than the window shows, for the scroll bar beside them
+      { printf '%s\n' 'import CadView' 'open LeanKernel Solid'
+        for i in $(seq 1 30); do printf '\ndef b%s : Res Solid := feature do return block (vec 0 0 0) (vec %s 1 1)\n' "$i" "$i"; done
+        printf '\n#cad b1\n'; } > "$w/Long.lean"; cp "$w/Long.lean" "$w/Long.before"; ok=1
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_reorder "$w/part" \
+        "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/Order.lean" || ok=0
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_row_bar "$w/part" \
+        "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/Long.lean" || ok=0
+      cmp -s "$w/Long.lean" "$w/Long.before" || { echo "cad-reorder: FAIL (the scroll bar changed the file)"; ok=0; fail=1; }
+      [ $ok = 1 ] && rm -rf "$w" ;;
     cad-beside)  # a file beside its CAD view and beside its sketch, with the engine on: its results come without a click
       w="$(mktemp -d /tmp/ideil-app-cad-beside.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part" "$w/sketch" "$w/bodies"
       printf '%s\n' "$w/part" "$w/sketch" "$w/bodies" > "$w/trust"; ok=1

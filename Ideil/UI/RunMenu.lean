@@ -121,6 +121,8 @@ def openContextMenu (s : State) (col row : Nat) (textRow : Option Nat := none) :
             !sc.scene.bodies.isEmpty))
         col row .text
     else
+    -- (the scroll bar beside the rows is part of none)
+    if s.asRows && (s.scrollbarAt col row).isSome then s else
     if let some s := s.rowMenu? col row (textRow.getD row) then s else
     let r := (l.hit col row).getD .text
     let tcol := if r == .gutter then l.text.x else col

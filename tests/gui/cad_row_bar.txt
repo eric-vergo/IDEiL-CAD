@@ -1,0 +1,36 @@
+# The scroll bar beside the closed rows of a long part in the hidden app (tests/gui/app-flows.sh flow cad-reorder), the
+# engine on: pulled, pressed in its track and pressed with a row open, it scrolls and does nothing to a row.
+resize 1440 900 pt
+wait 800
+menu View CAD Layout
+expect 120000 cadrows ~ b2: block
+expect 60000 cad ~ stale=false
+wait 1500
+expect cadrows ~ File setup
+shot cad_row_bar_before.png
+mouse press @scroll:editor
+mouse drag @scroll.track:editor
+mouse release @scroll.track:editor
+wait 500
+expect cadrows !~ File setup
+expect cadrows !~ (open)
+expect message !~ goes
+shot cad_row_bar_pulled.png
+# back to the top, then with one row open
+mouse press @scroll:editor
+mouse drag @crumb:0
+mouse release @crumb:0
+wait 500
+mouse click @row:b2
+wait 800
+expect cadrows ~ (open)
+mouse press @scroll:editor
+mouse drag @scroll.track:editor
+mouse release @scroll.track:editor
+wait 500
+expect cadrows !~ File setup
+expect message !~ goes
+shot cad_row_bar_open.png
+menu File Save
+wait 800
+quit
