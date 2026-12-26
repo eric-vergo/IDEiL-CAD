@@ -48,7 +48,7 @@ inductive Row where
 deriving BEq, Inhabited
 
 /-- The page's first row. -/
-def productLine : String := "IDEiL — an IDE for Lean, in Lean"
+def productLine : String := "IDEiL-CAD — an IDE for Lean, in Lean"
 
 /-- The actions, in order (`Down Down Enter` from the top is `New File`). -/
 def actions : Array Command := #[.openFolder, .openFileDialog, .newFile]

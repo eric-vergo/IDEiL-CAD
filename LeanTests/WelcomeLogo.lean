@@ -28,7 +28,7 @@ open LeanTests.Support (Check)
 private def images (ops : Array ChromeOp) : Array ChromeOp := ops.filter (· matches .image ..)
 
 private def titleAt? (ops : Array ChromeOp) : Option (Nat × Nat) :=
-  ops.findSome? fun | .text x y "IDEiL" 26 _ _ _ => some (x, y) | _ => none
+  ops.findSome? fun | .text x y "IDEiL-CAD" 26 _ _ _ => some (x, y) | _ => none
 
 private def titleX? (ops : Array ChromeOp) : Option Nat := (titleAt? ops).map (·.1)
 
@@ -96,7 +96,7 @@ def run (check : Check) : IO Unit := do
     ((PxWelcome.area? sn).isNone || ((images on).isEmpty && (titleX? on).isSome)) s!"{on.size}"
   -- the TUI page keeps its text (no chrome there, the product line in the cells)
   check "welcome: the TUI's product line is text"
-      (Welcome.productLine == "IDEiL — an IDE for Lean, in Lean") ""
+      (Welcome.productLine == "IDEiL-CAD — an IDE for Lean, in Lean") ""
   -- the op reaches the backend
   let r ← Stub.new 100 30
   IdeilGui.drawChrome (Stub.backend r) (.image logo 10 20 64 64)

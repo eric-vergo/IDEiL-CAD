@@ -3,7 +3,6 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.UI.RunWebTab
-import Ideil.UI.Welcome
 import Ideil.Core.Version
 import Ideil.Core.AppIdentity
 
@@ -81,10 +80,10 @@ def topicPage? : String → Option String
   | "marks" => some marksPage
   | _ => none
 
-/-- The message of Help: About IDEiL: the name of the app, what it is, the product line and the
+/-- The message of Help: About IDEiL: the name of the app, what it is, what IDEiL is, and the
 version. -/
 def aboutMsg : String :=
-  s!"{Ideil.AppIdentity.name}, {Ideil.AppIdentity.about} · {Welcome.productLine} · \
+  s!"{Ideil.AppIdentity.name}, {Ideil.AppIdentity.about} · IDEiL — an IDE for Lean, in Lean · \
     version {Ideil.version} · Help: Documentation opens the manual"
 
 end RunHelp

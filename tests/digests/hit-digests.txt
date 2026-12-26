@@ -21,7 +21,7 @@ web b2e94f3f41c15ed8 37878
 web-side 65f7f80b6895a3aa 38068
 image b47142c3a5faa556 28280
 diff 75a4a015b2525b0d 28118
-welcome 931c2d61b3ca0f69 28092
+welcome dfce549f98b5d74d 28092
 theme-editor b4a33e44e1ac7cdf 30306
 markdown 68e92354a1f24dfc 28172
 search-side 9cbb05604db4895d 38310

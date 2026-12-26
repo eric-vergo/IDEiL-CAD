@@ -21,7 +21,7 @@ web aa33e0d78a208ef3
 web-side 40738737f2cd7ecf
 image af4d85627d61c98f
 diff 07bbbc02ef1514da
-welcome ca4e80fb85fa3e91
+welcome 988d43554a2f906f
 theme-editor f56301ecd170e604
 markdown 303d8e3c834fdb7c
 search-side f58c2a4afb3c62fb

@@ -174,7 +174,7 @@ def ops (s : State) (l : Layout := layout s) : Array ChromeOp := Id.run do
       if logo then
         let y0 := b.y - min b.y (logoShift + logoPad)
         out := out.push (.image m.logo (b.x - min b.x logoPad) y0 logoPt logoPt)
-      out := out.push (.text b.x b.y "IDEiL" 26 fg)
+      out := out.push (.text b.x b.y "IDEiL-CAD" 26 fg)
       out := out.push (.text b.x (b.y + b.h) "an IDE for Lean, in Lean" 15 dim)
     | .blank => pure ()
     | .header t =>

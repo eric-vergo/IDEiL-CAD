@@ -3,7 +3,7 @@
 env IDEIL_ENGINE=off
 write $TMP/proj/A.lean def a := 1\n
 open - 100x30
-expect IDEiL — an IDE for Lean, in Lean
+expect IDEiL-CAD — an IDE for Lean, in Lean
 expect Open Folder…
 expect Recent projects
 key Down Down Enter
