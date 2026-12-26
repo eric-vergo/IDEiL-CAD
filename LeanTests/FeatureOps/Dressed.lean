@@ -16,3 +16,7 @@ open Lean LeanTests.FeatureOps
 run_cmd do
   let bad ← dressFailures (← getEnv)
   unless bad.isEmpty do throwError String.intercalate "\n" bad.toList
+
+run_cmd do
+  let bad ← tipFailures (← getEnv)
+  unless bad.isEmpty do throwError String.intercalate "\n" bad.toList

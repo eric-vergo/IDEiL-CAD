@@ -5,7 +5,7 @@
 # The runner also checks screenshots, including the changed drawing in both CAD renderers.
 # No GUI lock (background instances).
 # Usage: bash tests/gui/app-flows.sh [out-dir [flow…]]   flows: web lean gesture gate menupick policy staticmath ownsrc noper nodeview figures stats sitemarks replay fresh
-#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-preview cad-ring cad-bodies cad-progress cad-before cad-print cad-controller cad-sketch cad-sketch-cube cad-centre cad-sketched cad-loft cad-layout cad-own cad-tree cad-clicks cad-kept cad-mishaps cad-suppress cad-cube cad-six cad-overlap cad-bracket cad-dressed cad-hollow cad-order cad-rims cad-halves cad-setback cad-torus cad-copies cad-repeat cad-loft-form cad-bolt cad-reorder cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
+#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-preview cad-ring cad-bodies cad-progress cad-before cad-print cad-controller cad-sketch cad-sketch-cube cad-centre cad-sketched cad-loft cad-layout cad-own cad-tree cad-clicks cad-kept cad-mishaps cad-suppress cad-cube cad-six cad-overlap cad-bracket cad-dressed cad-hollow cad-order cad-rims cad-halves cad-tip cad-setback cad-torus cad-copies cad-repeat cad-loft-form cad-bolt cad-reorder cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
 #        recover-nohome saveconflict close-asks code-rows saveappears lineendings lonecr hotexit hotexit-quit hotexit-newline
 #        saved-verdict system-quit bidi books library launch-elan scaffold (default: all); docs (not in the default:
 #        the built manual and books, APP_FLOWS_DOCS and APP_FLOWS_BOOKS); trust-fsmonitor (not in the default: its
@@ -1590,9 +1590,10 @@ LEAN
       printf '%s\n' "$w/part" > "$w/trust"
       if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-900} run cad_bracket "$w/part" \
           "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/part"; then rm -rf "$w"; fi ;;
-    cad-dressed|cad-hollow|cad-order|cad-rims|cad-halves)  # edges and faces by clicks, the engine on: a round and a chamfer of a bracket, then a
+    cad-dressed|cad-hollow|cad-order|cad-rims|cad-halves|cad-tip)  # edges and faces by clicks, the engine on: a round and a chamfer of a bracket, then a
       # size of its first block; a shell and a draft; the order of a round and a
-      # shell; the two rims of a hole in a ball, which have the same names; a round in one of two bodies
+      # shell; the two rims of a hole in a ball, which have the same names; a round in one of two bodies;
+      # a round that grows from the tip of two cones
       w="$(mktemp -d /tmp/ideil-app-$f.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
       printf '%s\n' "$w/part" > "$w/trust"
       cat > "$w/Bracket.lean" <<'LEAN'
@@ -1609,6 +1610,33 @@ def wall : Res Solid := feature do
   return (← base) ∪ block (vec 0 0 10) (vec 10 40 40)
 
 #cad wall
+LEAN
+      cat > "$w/Crescent.lean" <<'LEAN'
+import CadView
+
+open LeanKernel Solid
+
+/-- A cone with its tip at the origin. -/
+def up : Res Solid := feature do
+  return frustum (vec 0 0 0) (vec 0 0 6) 0 8
+
+/-- What it has in common with another one with the same tip. -/
+def side : Res Solid := feature do
+  return (← up) ∩ frustum (vec 0 0 0) (vec 6 0 0) 0 8
+
+/-- Ended by a ball about the tip. -/
+def ended : Res Solid := feature do
+  return (← side) ∩ ball (vec 0 0 0) (7 / 2)
+
+/-- Without the tip. -/
+def hollow : Res Solid := feature do
+  return (← ended) \ ball (vec 0 0 0) 1
+
+/-- One half. -/
+def crescent : Res Solid := feature do
+  return (← hollow) ∩ block (vec (-9) (-9) (-9)) (vec 9 0 9)
+
+#cad crescent
 LEAN
       cat > "$w/Rims.lean" <<'LEAN'
 import CadView
@@ -1636,8 +1664,8 @@ def halves : Res Bodies := feature do
 
 #cad halves
 LEAN
-      case "$f" in cad-rims) part=Rims ;; cad-halves) part=Halves ;; *) part=Bracket ;; esac
-      case "$f" in cad-dressed) cflow=cad_dressed ;; cad-hollow) cflow=cad_hollow ;; cad-order) cflow=cad_order ;; cad-rims) cflow=cad_rims ;; cad-halves) cflow=cad_halves ;; esac
+      case "$f" in cad-rims) part=Rims ;; cad-halves) part=Halves ;; cad-tip) part=Crescent ;; *) part=Bracket ;; esac
+      case "$f" in cad-dressed) cflow=cad_dressed ;; cad-hollow) cflow=cad_hollow ;; cad-order) cflow=cad_order ;; cad-rims) cflow=cad_rims ;; cad-halves) cflow=cad_halves ;; cad-tip) cflow=cad_tip ;; esac
       if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-900} run "$cflow" "$w/part" \
           "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/$part.lean"; then
         if [ "$f" = cad-halves ]; then  # the changed feature keeps what its form did not change

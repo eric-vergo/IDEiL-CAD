@@ -2,6 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
+import Ideil.Core.CadOps
 import Ideil.Core.CadPicks
 import Ideil.Core.CadPickTerm
 import Ideil.UI.CadBodies
@@ -313,6 +314,38 @@ def resolved (x : Named) (p : Picked) : Picked := Id.run do
   if mine.isEmpty || mine.size != want then return lost
   return { p with label := t.words, decl := x.decl, ref? := none, more := x.refs mine
                   grouped := true }
+
+/-! ### Edges from the tip of a cone -/
+
+/-- `some true` when each of the edges `ps` runs straight out from one and the same tip of a cone,
+`some false` when only some do, or from several tips. -/
+def fromTip? (x : Named) (ps : Array Picked) : Option Bool :=
+  let tips := (ps.flatMap x.covers).filterMap fun
+    | .edge e => some (x.picks.edges.getD e {}).tip?
+    | .face _ => none
+  if !tips.any (·.isSome) then none else some (tips.all (· == tips[0]!))
+
+/-- The way of a round whose radius grows from the tip, in the field `sets`. -/
+def tipWay : String := "tip"
+
+/-- `spec` of a round with the choice of a radius that grows from the tip when `there` holds, and
+without it when not. -/
+def withTipWay (spec : Form.Spec) (there : Bool) : Form.Spec :=
+  if spec.op != "round" then spec else
+  let words := ((Core.Cad.Ops.find? "round").bind fun o =>
+    (o.fields.find? (·.id == "sets")).bind fun d => match d.kind with
+      | .choice os => (os.find? (·.id == tipWay)).map (·.title)
+      | _ => none).getD ""
+  { spec with fields := spec.fields.map fun d => match d.id, d.kind with
+      | "sets", .choice os =>
+        let rest := os.filter (·.1 != tipWay)
+        { d with kind := .choice (if there then rest.push (tipWay, words) else rest) }
+      | _, _ => d }
+
+/-- `spec` of a round with the values `vs`, before the edges are known in a scene: the radius that
+grows from the tip is among its choices while it is the one chosen. -/
+def beforeScene (spec : Form.Spec) (vs : Form.Values) : Form.Spec :=
+  withTipWay spec (vs.choice "sets" == tipWay)
 
 /-! ### The first faces of a chamfer -/
 
