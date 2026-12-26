@@ -294,6 +294,9 @@ def unmarkedList : Array Weaker := #[
     the rounding of floating point"⟩,
   ⟨``LeanKernel.Gear.spur, roundsWhy "makes the flanks of its teeth of arcs that follow the \
     involute within a tolerance"⟩,
+  ⟨``LeanKernel.Gear.cut, roundsWhy "rounds a number to about twenty places"⟩,
+  ⟨``LeanKernel.Gear.root, roundsWhy "gives a square root to about eighteen places"⟩,
+  ⟨``LeanKernel.Gear.quarterTurn, roundsWhy "gives a quarter of a turn to about thirty places"⟩,
   ⟨``LeanKernel.Brep.make, "builds the boundary of a solid, in floating point where exact \
     arithmetic does not reach, and leancad reports what is made from that boundary as exact even \
     when the boundary is approximate"⟩,
