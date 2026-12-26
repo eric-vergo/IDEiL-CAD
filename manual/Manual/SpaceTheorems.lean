@@ -16,8 +16,49 @@ tag := "space-theorems"
 htmlSplit := .never
 %%%
 
-This list has 31 theorems and 38 open goals. A theorem has the word *Proved*. An open goal has
+This list has 32 theorems and 38 open goals. A theorem has the word *Proved*. An open goal has
 the words *Open goal: not proved*. Each entry shows the statement as Lean prints it.
+
+# The space in one theorem
+
+*Proved*, accepted by con-leche and con-ron: `Holds.workspace`. What a recipe means in Mathlib's
+Euclidean space of three real coordinates. The numbers of a point are its coordinates. The
+points that the kernel can write are dense. Union, intersection and difference of recipes are
+those of sets of points. The solid is the closure of the interior of its set: this is the
+definition. The solid of a ball is all points at most the radius from the center. The solid of a
+block is all points with each coordinate between those of its corners. The theorem says nothing
+about the volume and the faces that the kernel reports.
+
+```
+(∀ (p : LeanKernel.P3),
+    (LeanKernel.V3.toSpace p).ofLp 0 = p.x.val ∧
+      (LeanKernel.V3.toSpace p).ofLp 1 = p.y.val ∧
+        (LeanKernel.V3.toSpace p).ofLp 2 = p.z.val) ∧
+  Dense (LeanKernel.V3.toSpace '' {p : LeanKernel.P3 | LeanKernel.V3.Fit p}) ∧
+    (∀ (a b : LeanKernel.Solid) (x : EuclideanSpace ℝ (Fin 3)),
+        (x ∈ (a ∪ b).points ↔ x ∈ a.points ∨ x ∈ b.points) ∧
+          (x ∈ (a ∩ b).points ↔ x ∈ a.points ∧ x ∈ b.points) ∧
+            (x ∈ (a \ b).points ↔ x ∈ a.points ∧ x ∉ b.points)) ∧
+      (∀ (s : LeanKernel.Solid), s.regular = closure (interior s.points)) ∧
+        (∀ (c : LeanKernel.P3) (r : LeanKernel.Surd),
+            LeanKernel.V3.Fit c →
+              r.Fit →
+                0 < r.val →
+                  (LeanKernel.Solid.ball c r).regular =
+                    {x : EuclideanSpace ℝ (Fin 3) |
+                      Dist.dist x (LeanKernel.V3.toSpace c) ≤ r.val}) ∧
+          ∀ (lo hi : LeanKernel.P3),
+            LeanKernel.V3.Fit lo →
+              LeanKernel.V3.Fit hi →
+                (∀ (i : Fin 3),
+                    (LeanKernel.V3.toSpace lo).ofLp i <
+                      (LeanKernel.V3.toSpace hi).ofLp i) →
+                  (LeanKernel.Solid.block lo hi).regular =
+                    {x : EuclideanSpace ℝ (Fin 3) |
+                      ∀ (i : Fin 3),
+                        (LeanKernel.V3.toSpace lo).ofLp i ≤ x.ofLp i ∧
+                          x.ofLp i ≤ (LeanKernel.V3.toSpace hi).ofLp i}
+```
 
 # The points
 

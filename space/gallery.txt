@@ -88,6 +88,21 @@ Gallery.ChainLinks.links_hold :
                       ∀ (τ : ↑unitInterval),
                         ¬LeanKernel.Assembly.Separated s.regular (⇑(g τ) '' t.regular)
 
+Gallery.CornerCut.cornerCut_set :
+  ∃ (s : LeanKernel.Solid),
+    Gallery.CornerCut.cornerCut = Except.ok s ∧
+      s.no = Option.none ∧
+        s.regular =
+          closure
+            (interior
+              ({x : EuclideanSpace ℝ (Fin (3 : ℕ)) |
+                  ∀ (i : Fin (3 : ℕ)),
+                    (0 : (fun (x : Fin (3 : ℕ)) => ℝ) i) ≤ x.ofLp i ∧
+                      x.ofLp i ≤ (2 : (fun (x : Fin (3 : ℕ)) => ℝ) i)} \
+                {x : EuclideanSpace ℝ (Fin (3 : ℕ)) |
+                  Dist.dist x (WithLp.toLp (2 : ENNReal) ![(2 : ℝ), (0 : ℝ), (2 : ℝ)]) ≤
+                    (1 : ℝ)}))
+
 Gallery.CrossedRods.shared_volume :
   ∃ (s : LeanKernel.Solid),
     Gallery.CrossedRods.shared = Except.ok s ∧
@@ -843,6 +858,7 @@ Gallery.Balls.point 75605446698982996
 Gallery.Balls.wedge 7933692622925749121
 Gallery.ChainLinks.link 4709000360241929343
 Gallery.ChainLinks.nextLink 10785366685582524538
+Gallery.CornerCut.cornerCut 3447285066358700917
 Gallery.CrossedRods.shared 1435245587217860871
 Gallery.Hollow.casket 11321108954115435420
 Gallery.Hollow.float 8350108128538017647
@@ -923,10 +939,12 @@ LeanKernel.Bodies.From.feature 12324239553357344609
 LeanKernel.Bodies.From.one 13050520952508740187
 LeanKernel.Bodies.From.split 9229219385888765566
 LeanKernel.Bodies.From.splitAs 4798479695393013089
+LeanKernel.Bodies.From.splitEach 13887697784884293138
 LeanKernel.Bodies.list (leancad's kernel)
 LeanKernel.Bodies.mk 10188914506055171854
 LeanKernel.Bodies.split (leancad's kernel)
 LeanKernel.Bodies.splitAs (leancad's kernel)
+LeanKernel.Bodies.splitEach (leancad's kernel)
 LeanKernel.Body 12164989713219948811
 LeanKernel.Body.mk 18025773101261918578
 LeanKernel.Body.of (leancad's kernel)
@@ -959,6 +977,7 @@ LeanKernel.Curve.line 16858446204510485234
 LeanKernel.Curve.traced 6784230446770799678
 LeanKernel.Curve.tubed 16540688115231927277
 LeanKernel.Cutter 12164989713219948811
+LeanKernel.Cutter.AllTame 17083400877757941930
 LeanKernel.Cutter.Tame 5852288842017888379
 LeanKernel.Cutter.mk 18376228042222857621
 LeanKernel.Cutter.plane (leancad's kernel)
@@ -996,7 +1015,7 @@ LeanKernel.Loft.Seat.mk 8079908378195439919
 LeanKernel.Mono 12164989713219948811
 LeanKernel.Mono.mk 15495229040688639513
 LeanKernel.Note 12164989713219948811
-LeanKernel.Note.mk 17297590637811669903
+LeanKernel.Note.mk 10398365455505145035
 LeanKernel.P3 (leancad's kernel)
 LeanKernel.Refusal 12164989713219948811
 LeanKernel.Refusal.Kind 12164989713219948811
