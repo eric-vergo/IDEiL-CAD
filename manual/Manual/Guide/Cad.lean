@@ -174,8 +174,10 @@ rest. The operation *Keep Bodies* leaves fewer bodies to draw.
 * Without triangles or without the GPU, the CAD worker calculates a picture. It has `z` up, so the
   top view then shows only the edges.
 
-After an edit, the view keeps the last picture and says that it is out of date. The new picture
-then replaces it. The same occurs after a build of a module that the file imports. If you close the
+After an edit, or when you leave a sketch, the part before the change stays in the picture, dimmed,
+and the row below says so. You can turn it, but you cannot select on it. It goes as a whole when the
+first body of the new part is there. {menu}[Stop] leaves it. If the new text has no part, the reason
+takes its place. The same occurs after a build of a module that the file imports. If you close the
 tab of the file, the view keeps the last text and says so.
 
 The CAD worker is a separate Lean process, and it uses about as much memory as the Lean process of
@@ -492,7 +494,7 @@ that made the last edge.
 *A part of several bodies.* One operation changes edges or faces of one body. The body of your first
 click goes into {menu}[Bodies], and a click on another body is not taken.
 
-*The list.* Each line says between which faces the edge is: {lit}`top and right of base`. Put the
+*The list.* Each line says between which faces the edge is: *top and right of base*. Put the
 pointer on a line: the picture then marks only that edge. The × of the line removes it, and
 {menu}[Clear] removes all.
 
@@ -505,6 +507,15 @@ the form closes, you see the part again.
 
 *Round* has one radius for all edges, or up to four radii, each with its own list. An edge has one
 radius: when you click it for another list, it leaves the first.
+
+*A radius that grows.* Two cones with one tip can meet along a straight edge that runs out from the
+tip. No ball of one size rolls along such an edge, so one radius is refused. The button
+{menu}[Let the radius grow] changes the round: its radius is then 0 at the tip and grows evenly.
+Type the radius that it has at the far end of the edge. If you pick several edges, the number is for
+the end that is farthest from the tip. The choice {menu}[Radius grows from the tip] under
+{menu}[Radii] does the same. The form shows it only when all the edges that you picked start at the
+same tip. For other edges, make a different round. Round the edges before you
+set back the faces, and then pick the face of the round for the set-back too.
 
 *Chamfer* cuts at the same distance on the two faces, at two distances, or at a distance and an
 angle. The first distance is measured on the {menu}[First faces]. The form selects them, and you
@@ -744,6 +755,9 @@ Two bodies cannot overlap. If they would, the form gives the reason and writes n
 
 *Pattern* makes copies. The field {menu}[Copy] says of what:
 
+* A hole of the part. Select its row before you open the form, or click the row with the field
+  {menu}[Hole] active. The pattern repeats all places of the hole. If you change the hole, the
+  copies change with it.
 * A tool, which is cut away at each place. The tool is a solid that stands alone in the file, for
   example a cylinder with the result {menu}[New part].
 * A piece, which is joined at each place.
@@ -763,6 +777,9 @@ The field {menu}[Layout] says where the copies go:
   * An axis and the count. The copies share the full turn.
 * * Round an axis, by an angle
   * An axis, the angle from one copy to the next, and the count.
+* * In all six directions
+  * Nothing more. This is for a hole or a tool that is cut away. The copies go from the origin
+    along X, Y and Z, in both ways.
 :::
 
 For a direction, click a straight edge, a round face, or a flat face. A flat face gives the
@@ -770,6 +787,11 @@ direction in which it looks. For an axis, click a round edge, a round face, or a
 buttons below the field give the axes X, Y and Z. {menu}[Typed numbers] shows fields for other
 values. If the picture shows only the tool, use {cmd}[CAD: Show the Whole Part] before you open the
 form.
+
+In a part of several bodies, the copies of a hole go into the bodies that have the hole. To put
+them into other bodies, pick these in the field {menu}[Bodies]. A pattern can repeat only what is
+still in the part as a shape of its own. If a feature after the hole wrote the shape again, the form
+says so.
 
 The count includes the original. A pattern has at most 200 copies. If you pattern bodies, the copies
 are bodies also.
@@ -1103,7 +1125,8 @@ numbers, each with its own word. A decimal beside a formula is always rounded.
 * * `computed bounds, not proved`, in the first line for a part of several bodies
   * Lean has checked the interval of each body, and the line adds them up. That no two bodies
     overlap is a result of leancad, and no proof covers it.
-  * Use the sum as a calculation. Where a proof is necessary, use the intervals of the single bodies.
+  * Use the sum as a calculation. Where a proof is necessary, use the intervals of the single
+    bodies.
 * * `computed bounds, being confirmed`
   * Lean still compares the recipe with the term, and the message does not wait for that.
   * Wait. The message changes by itself to `guaranteed` or to `computed bounds, not confirmed`.

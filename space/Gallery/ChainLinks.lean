@@ -41,8 +41,8 @@ theorem links_hold : ∃ s t, link = .ok s ∧ nextLink = .ok t ∧ s.no = none 
         (∀ τ, Disjoint (interior A) (interior (g τ '' B))) → ∀ τ, ¬ Separated A (g τ '' B))
     "link" "nextLink" (by decide +kernel) (by decide +kernel) Examples.Assembly.links_hold
 
-/-- Both links in one picture. The theorem is about `link` and `nextLink`. -/
-def chain : Res Solid := feature do return (← link) ∪ (← nextLink)
+/-- Both links in one picture, as two bodies. The theorem is about `link` and `nextLink`. -/
+def chain : Res Bodies := feature do (← link).withBody (← nextLink)
 
 #cad chain
 

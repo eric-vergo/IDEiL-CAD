@@ -222,6 +222,31 @@ def added (known : Command.State) : IO (Array String × Array (String × String)
                       became {new.drop before.length}"
   return (bad, shown)
 
+/-- The failures of the operations on a solid when they are written for one body or for two, inside
+`on` and `onEach`, and the operations tried so. OK has to leave the names of the bodies. -/
+def inBodies (known : Command.State) : IO (Array String × Array String) := do
+  let mut bad := #[]
+  let mut tried := #[]
+  for o in Cad.Ops.table do
+    if o.id == "sketch" || !(o.shape matches .changes) then continue
+    for text in ← bodies known o do
+      let own := (text.drop before.length).toString
+      if (own.splitOn "(← base).").length != 2 then continue
+      for (f, names) in [("on", "\"top.inside\""),
+          ("onEach", "[\"top.inside\", \"top.outside\"]")] do
+        let own := (own.replace "Res Solid" "Res Bodies").replace "(← base)."
+          s!"(← top).{f} {names} fun s => s."
+        let text := before ++ own.trimAsciiEnd.toString ++ "\n"
+        let st ← process known text
+        if !accepted st then continue
+        if !tried.contains s!"{o.id} {f}" then tried := tried.push s!"{o.id} {f}"
+        let .ok results ← byForm st text "" | continue
+        for (what, new) in results do
+          let .ok new := new | continue
+          if !has new names || what == "no change" && new != text then
+            bad := bad.push s!"{o.id}, {what}: {own} became {new.drop before.length}"
+  return (bad, tried)
+
 /-- Features written by hand. Each has what its form shows for a field, or a part of the sentence
 that says why it has no form. -/
 def cases : List (String × Except String (String × String)) :=
@@ -255,6 +280,9 @@ def cases : List (String × Except String (String × String)) :=
     ("(← base).setbackOn [.face \"base.top\"] 1", .ok ("which", "picked")),
     ("(← base).setbackOn [.face \"base.top\"] 1 (madeBy := [\"base\"])",
       .ok ("makers", s!"{["base"]}")),
+    ("(← top).on \"top.inside\" fun s => s.setback [\"top\"] 1", .error "only about top.inside"),
+    ("(← top).onEach [\"top.inside\", \"top.outside\"] fun s => s.setback [\"top\"] 1",
+      .error "only about top.inside, top.outside"),
     ("(← top).on \"top.inside\" fun s => s.setbackOn [.face \"base.top\"] 1 [\"top\"]",
       on ["top.inside"]),
     ("(← top).onEach some_ fun s => s.filletedOn picks 1", .error "bodies are given by code"),
@@ -310,12 +338,16 @@ def byHand (known : Command.State) : IO (Array String) := do
 run_cmd do
   let known ← known (← getEnv)
   let (bad, shown) ← added known
-  let bad := bad ++ (← byHand known)
+  let (lost, tried) ← inBodies known
+  let bad := bad ++ lost ++ (← byHand known)
   -- (that the search has met what it is for)
   let missed := [("LeanKernel.Bodies.split", "only"), ("LeanKernel.Bodies.splitEach", "only"),
     ("LeanKernel.Bodies.mirrored", "only"), ("LeanKernel.Bodies.mirrored", "keep")].filter
       (!shown.contains ·)
   let bad := bad ++ (missed.map fun (c, p) => s!"no form was tried with {p} of {c}").toArray
+  let missed := (["round", "chamfer", "shell", "draft", "setback"].flatMap fun o =>
+    [s!"{o} on", s!"{o} onEach"]).filter (!tried.contains ·)
+  let bad := bad ++ (missed.map (s!"not tried: {·}")).toArray
   let bad := if shown.size < 40 then bad.push s!"only {shown.size} calls have a form" else bad
   unless bad.isEmpty do throwError String.intercalate "\n" bad.toList
 

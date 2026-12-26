@@ -18,6 +18,11 @@ assert_file $TMP/new.lean external text\n
 key C-s
 expect File Changed on Disk
 key C-s
+sleep 300
+expect File Changed on Disk
+assert_file $TMP/new.lean external text\n
+key Tab
+key Enter
 sleep 500
 assert_file $TMP/new.lean editor text\n
 expect_not new\.lean\*

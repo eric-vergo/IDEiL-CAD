@@ -27,6 +27,15 @@ open LeanKernel
 
 /-- The headings of the page, with their entries. -/
 def sections : Array Section := #[
+  { title := "The space in one theorem"
+    theorems := #[
+      ⟨``Holds.workspace, "What a recipe means in Mathlib's Euclidean space of three real \
+        coordinates. The numbers of a point are its coordinates. The points that the kernel can \
+        write are dense. Union, intersection and difference of recipes are those of sets of \
+        points. The solid is the closure of the interior of its set: this is the definition. The \
+        solid of a ball is all points at most the radius from the center. The solid of a block \
+        is all points with each coordinate between those of its corners. The theorem says \
+        nothing about the volume and the faces that the kernel reports."⟩] },
   { title := "The points"
     theorems := #[
       ⟨``Holds.exactPoints, "Two points that the kernel can name are the same point of space \

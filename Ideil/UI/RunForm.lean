@@ -421,6 +421,7 @@ private def formClick (s : State) (a : Cad.At) (what : Form.PickKind) : State :=
       | some x, _ => s.modifyForm (taken x · hits)
       | none, some why => s.formNote (RunCad.shownWords why)
       | none, none => s.modifyForm fun f =>
+          let hits := hits.map fun q => (q, sc.refOf q)
           { f with held := f.held.push (sc.id, hits), note := readingNames }
     else
     let part? := match what with
@@ -449,8 +450,8 @@ def formSelect (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cmd
       some (s.formClick a what, #[])
   | _, _, _ => s.cadSelectMouse a m
 
-/-- The axis of the sketch at the pointer `a`, `X` or `Y`, where no line of the sketch is. A line can
-lie on an axis, and it is then the line that is meant. -/
+/-- The axis of the sketch at the pointer `a`, `X` or `Y`, where no line of the sketch is. A line
+can lie on an axis, and it is then the line that is meant. -/
 private def sketchAxis? (s : State) (a : Cad.At) : Option String := do
   let p := s.cur.cad
   if !p.picksSketch || p.sketch.barAt.isSome then none
@@ -475,8 +476,8 @@ private def formAxis (s : State) (src : System.FilePath) (name : String) : State
     s.formNote "This is an axis of another sketch than the one of the form." else
   s.formTurnsAbout src { Form.named .axis name with decl := "" }
 
-/-- A click in a sketch for a field that takes the kind `what`: a line or an axis of the sketch as an
-axis, or the sketch. An axis under the pointer lights up. -/
+/-- A click in a sketch for a field that takes the kind `what`: a line or an axis of the sketch as
+an axis, or the sketch. An axis under the pointer lights up. -/
 private def formSketchPick (run : Command → State → State × Array Cmd) (s : State) (a : Cad.At)
     (m : Mouse) (what : Form.PickKind) : Option (State × Array Cmd) :=
   match m.kind, m.button with
@@ -905,19 +906,18 @@ private def nameInto (x : Named) (f : Form) : Form := Id.run do
     if texts ps != texts (f.picksAt i) then f := f.setPicks i ps
     else f := { f with entries := f.entries.setIfInBounds i (.picks ps) }
   if let some why := lost then f := { f with note := why }
-  let held := f.held
-  f := { f with held := #[], note := if f.note == readingNames then "" else f.note }
-  for (id, hits) in held do
-    if id == x.sc.id then
-      f := taken { x with bodies := (f.values.picks "bodies").map (·.label) } f hits
   return f
 
-/-- The form `f` with what follows from its picks: the edges that its buttons offer, and the first
-faces of a chamfer with two sizes while the user has picked none. -/
+/-- The form `f` with what follows from its picks: the edges that its buttons offer, for a round the
+radius that grows from the tip of a cone where the edges allow it, and the first faces of a chamfer
+with two sizes while the user has picked none. -/
 private def suggested (x : Named) (f : Form) : Form := Id.run do
   let mut f := f
   for i in edgeFields f do
     f := f.setOffers i (between? x (f.picksAt i)).toArray
+  let fromTip? := fromTip? x (f.values.picks "edges")
+  let there := fromTip? == some true || f.values.choice "sets" == tipWay
+  f := { f with fromTip?, spec := withTipWay f.spec there }
   if f.spec.op != "chamfer" || f.values.choice "how" == "even" then return f
   let some i := f.spec.fields.findIdx? (·.id == "first") | return f
   let edges := f.values.picks "edges"
@@ -943,7 +943,18 @@ private def formPicks (s : State) : State := Id.run do
   let some x := named? f p | return s
   let key := (f.gen, x.sc.id)
   if f.named? == some key && f.held.isEmpty then return s
-  let g := suggested x (nameInto x f)
+  let mut g := suggested x (nameInto x
+    { f with held := #[], note := if f.note == readingNames then "" else f.note })
+  for (id, hits) in f.held do
+    -- (the finer scene of the same part can come between the click and the names)
+    let parts := if id == x.sc.id then hits.map (·.1) else hits.filterMap fun (_, ref?) =>
+      match ref?.map (x.sc.find none) with
+      | some (.one q) => some q
+      | _ => none
+    let h := if parts.isEmpty then { g with note := "The picture has changed. Click there again." }
+      else taken { x with bodies := (g.values.picks "bodies").map (·.label) } g parts
+    -- (a click that is refused leaves the offer that it made)
+    g := if h.gen != g.gen then suggested x h else h
   return { s with form? := some { g with named? := some (g.gen, x.sc.id), marked := none } }
 
 /-- `s` after an event, `old` being the state before it: the things picked are marked in the

@@ -181,8 +181,8 @@ def Box.with (a b : Box) : Box :=
   { lo := ⟨min a.lo.x b.lo.x, min a.lo.y b.lo.y, min a.lo.z b.lo.z⟩
     hi := ⟨max a.hi.x b.hi.x, max a.hi.y b.hi.y, max a.hi.z b.hi.z⟩ }
 
-/-- The box that a view of the sketch `d` shows, with the part behind it, and with the origin when an
-axis is to be picked. -/
+/-- The box that a view of the sketch `d` shows, with the part behind it, and with the origin when
+an axis is to be picked. -/
 def Pane.sketchBox (p : Pane) (d : SketchData) : Box :=
   let b := match p.shownScene?, d.box? with
     | some sc, some b => sc.scene.box.with b

@@ -109,6 +109,8 @@ tag := "api-Ideil.UI.RunCad-defs"
 
 {apiDecl Ideil.UI.RunCad.haltedText?}
 
+{apiDecl Ideil.UI.RunCad.beforeText?}
+
 {apiDecl Ideil.UI.RunCad.statusText}
 
 {apiDecl Ideil.UI.RunCad.failedWords}

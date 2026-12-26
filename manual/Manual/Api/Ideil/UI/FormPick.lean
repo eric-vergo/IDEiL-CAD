@@ -67,4 +67,12 @@ tag := "api-Ideil.UI.FormPick-defs"
 
 {apiDecl Ideil.UI.FormPick.resolved}
 
+{apiDecl Ideil.UI.FormPick.fromTip?}
+
+{apiDecl Ideil.UI.FormPick.tipWay}
+
+{apiDecl Ideil.UI.FormPick.withTipWay}
+
+{apiDecl Ideil.UI.FormPick.beforeScene}
+
 {apiDecl Ideil.UI.FormPick.firstFaces}

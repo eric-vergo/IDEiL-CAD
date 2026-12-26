@@ -38,7 +38,7 @@ def maxReply : Nat := 1024 * 1024
 def maxAngles : Nat := 256
 
 /-- The exact kernel revision whose constructors and results this format represents. -/
-def kernelRevision : String := "19d7c376c5d1537f8f39d642f44738e478b6e315"
+def kernelRevision : String := "8a8aede0e0875dc0f39b86b89356b0fe0c13215e"
 
 /-- Data shared by equal measurements in the same build. The host supplies a 32-byte identity
 of the verified build. The identity is a key and cannot authenticate a program. -/

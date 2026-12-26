@@ -853,6 +853,27 @@ def dressFailures (env : Environment) : IO (Array String) := do
     -- a face set back
     below "setback" "wall"
     check "a part without a split takes picked faces" ((← field "which") == "picked")
+    fill "which" (.choice "made")
+    fill "makers" (.picks #[Form.named .feature "base"])
+    rest
+    let seen := String.join ((← form).spec.fields.map (·.seen)).toList
+    check "the form counts the faces that a feature made" (seen.endsWith " faces made by base.")
+    fill "which" (.choice "picked")
+    -- a click that waited while the finer scene came
+    let hits := match (← pane).facts? with
+      | none => #[]
+      | some sc => (Array.range sc.shape.faces.size).filterMap fun i =>
+        if (sc.shape.faces.getD i {}).names.contains "base.right" then
+          some (Cad.Part.face 1000, sc.refOf (.face i)) else none
+    let waits (hits : Array (Cad.Part × Option Cad.PartRef)) : T Unit := do
+      modify fun w => { w with st := w.st.modifyForm ({ · with held := #[(0, hits)] }) }
+      rest
+    waits hits
+    check "a click that waited is taken in the scene that came" ((← picks "faces").size == 1)
+    press "form.drop:faces.0"
+    waits #[(.face 1000, none)]
+    check "one that fits nothing any more says so" ((← picks "faces").isEmpty &&
+      has (← form).note "Click there again")
     liveAt "faces"
     clickSolid 60 20 5
     check "a click takes the face" ((← picks "faces").size == 1 && (← shot) == 1)
@@ -918,6 +939,158 @@ def dressFailures (env : Environment) : IO (Array String) := do
       (offers.qsort (· < ·) == #["halves.inside", "halves.outside"])
   out.get
 
+/-- A wedge inside two cones with one tip, between two balls about it: the cones meet along an edge
+that runs straight out from the tip. -/
+def crescent : String := "open LeanKernel Solid
+
+def up : Res Solid := feature do
+  return frustum (vec 0 0 0) (vec 0 0 6) 0 8
+
+def side : Res Solid := feature do
+  return (← up) ∩ frustum (vec 0 0 0) (vec 6 0 0) 0 8
+
+def ended : Res Solid := feature do
+  return (← side) ∩ ball (vec 0 0 0) (7 / 2)
+
+def hollow : Res Solid := feature do
+  return (← ended) \\ ball (vec 0 0 0) 1
+
+def crescent : Res Solid := feature do
+  return (← hollow) ∩ block (vec (-9) (-9) (-9)) (vec 9 0 9)
+
+#cad crescent
+"
+
+/-- A ball with a hole through it: its two rims lie between the same two faces. -/
+def bored : String := "open LeanKernel Solid
+
+def globe : Res Solid := feature do
+  return ball (vec 0 0 0) 20
+
+def bored : Res Solid := feature do
+  return (← globe) \\ cylinder (vec 0 0 (-30)) (vec 0 0 30) 8
+
+#cad bored
+"
+
+/-- The failures of the form of a round along the edge of two cones, whose radius grows from their
+tip. -/
+def tipFailures (env : Environment) : IO (Array String) := do
+  let out ← IO.mkRef #[]
+  let check (name : String) (ok : Bool) : T Unit := do
+    unless ok do out.modify (·.push s!"{name}: {(← get).st.message}; row {← selected}; form \
+      {repr ((← get).st.form?.map fun f => (f.spec.title, f.note, f.status.say, f.values))}\n\
+      {(← pane).failed.map (·.2.take 200)} {(← pane).facts?.isSome}\n{← text}")
+  let offered : T Bool := return (← form).spec.fields.any fun d => d.id == "sets" &&
+    match d.kind with | .choice os => os.any (·.1 == "tip") | _ => false
+  -- the view begins again and has its first picture; the finer one and the names are to come
+  let firstPicture : T Unit := do
+    command .cadRefresh
+    for _ in [0:40] do
+      let p ← pane
+      if p.shownScene?.any (·.version == p.version) then break
+      send (.tick ((← get).st.nowMs + 400))
+      discard LeanTests.LoftMode.serveOne
+  let begin : T Unit := do
+    clickRow "crescent"
+    rest
+    command (.cadOperation "round")
+    rest
+  try within (draws := true) (links := true) (tries := true) env crescent do
+    modify fun w => { w with st := (w.st.switchTab 0).1 }
+    command .cadLayout
+    rest
+    -- (from the front: the isometric view looks along the edge)
+    command .cadFront
+    rest
+    begin
+    check "without an edge the radius that grows is not offered" (!(← offered))
+    -- the edge of the two cones, at the middle of its length
+    clickSolid 1.35 (-1.1906) 1.35
+    rest
+    check "the edge of two cones is taken" (((← form).values.picks "edges").size == 1)
+    check "and the radius that grows is offered" (← offered)
+    check "one radius is refused, and the button puts in the other way"
+      ((← form).fixNow?.any (·.label == "Let the radius grow") &&
+        has (← form).status.say "Radius grows from the tip" && !(← form).status.ok)
+    fill "r" (.text "0.4")
+    rest
+    press "form.fix"
+    rest
+    check "the button keeps the number" ((← form).values.choice "sets" == "tip" &&
+      (← field "far") == "0.4" && (← form).status.ok)
+    fill "far" (.text "9")
+    rest
+    check "a radius that is too large is refused in words, and no function is named"
+      (!(← form).status.ok && has (← form).status.say "smaller radius" &&
+        !has (← form).status.say "eased")
+    fill "far" (.text "0.4")
+    rest
+    ok
+    let one ← text
+    check "what is written has the names and one number" (has one ".easedOn [.edge \"" &&
+      has one "#cad round1")
+    press "row:round1" 2
+    rest
+    check "it opens again with the same number and the same way" ((← field "far") == "0.4" &&
+      (← form).values.choice "sets" == "tip" && (← offered) &&
+      ((← form).values.picks "edges").size == 1 && (← pane).sel.shown.size == 1)
+    fill "far" (.text "0.3")
+    rest
+    ok
+    check "another number changes nothing else" ((← text) != one && has (← text) ".easedOn [.edge")
+    onText
+    command .undo
+    check "one undo" ((← text) == one)
+    command .undo
+    rest
+    -- beside an edge of another kind it is not offered: the rim of the cone on the ball
+    begin
+    clickSolid 1.35 (-1.1906) 1.35
+    clickSolid 2.5 (-1.261) 2.1
+    rest
+    check "with an edge of another kind it is not offered, and the form says what to do"
+      (((← form).values.picks "edges").size == 2 && !(← offered) &&
+        has (← form).status.say "round of its own")
+  catch e => out.modify (·.push (toString e))
+  -- a click on the first picture, before the names are there and before the finer picture
+  try within (draws := true) (links := true) (tries := true) env crescent do
+    modify fun w => { w with st := (w.st.switchTab 0).1 }
+    command .cadLayout
+    rest
+    command .cadFront
+    rest
+    firstPicture
+    let coarse := (← pane).shownScene?.map (·.id)
+    clickRow "crescent"
+    command (.cadOperation "round")
+    clickSolid 1.35 (-1.1906) 1.35
+    check "the click waits for the names" ((← form).held.size == 1)
+    rest
+    check "a finer picture came in between" ((← pane).shownScene?.map (·.id) != coarse)
+    check "and the click is not lost" (((← form).values.picks "edges").size == 1 &&
+      (← form).held.isEmpty)
+  catch e => out.modify (·.push (toString e))
+  -- the same on an edge that cannot be picked alone: the offer for both is there
+  try within (draws := true) (links := true) (tries := true) env bored do
+    modify fun w => { w with st := (w.st.switchTab 0).1 }
+    command .cadLayout
+    rest
+    command .cadIso
+    rest
+    firstPicture
+    clickRow "bored"
+    command (.cadOperation "round")
+    clickSolid 8 0 (Float.sqrt 336)
+    check "the click on a rim waits" ((← form).held.size == 1)
+    rest
+    check "it is refused with the reason, and a button takes both rims"
+      (((← form).values.picks "edges").isEmpty && !(← form).note.isEmpty)
+    press "form.offer:edges.0"
+    check "both rims" (((← form).values.picks "edges").size == 1 && (← pane).sel.shown.size == 2)
+  catch e => out.modify (·.push (toString e))
+  out.get
+
 /-- A flange with a drill beside it, and two outlines at two heights. -/
 def flange : String := "import SketchView
 open LeanKernel Solid
@@ -939,6 +1112,18 @@ def mouth : Sketch := open Sketch.Build in sketch (plane := .offset .xy 30) do
   radius k 10
 
 #cad disc
+"
+
+/-- A ball with six flats and a hole in the one on top. -/
+private def drilledCore : String := "open LeanKernel Solid
+
+def core : Res Solid := feature do
+  return ball (vec 0 0 0) 13 ∩ block (vec (-12) (-12) (-12)) (vec 12 12 12)
+
+def hole : Res Solid := feature do
+  (← core).drilledOn (.face \"core.piece2.top\") [(0, 0)] (.blind 2 8)
+
+#cad hole
 "
 
 /-- The failures of the forms for copies, lofts and approximate shapes, and of moved features. -/
@@ -1061,6 +1246,37 @@ def copyFailures (env : Environment) : IO (Array String) := do
     ok
     check "another matching" (has (← text) "(matching := .inOrder)")
     undone "a matching" lofted
+  -- a hole that is repeated
+  within drilledCore do
+    modify fun w => { w with st := (w.st.switchTab 0).1 }
+    command .cadLayout
+    rest
+    clickRow "hole"
+    command (.cadOperation "pattern")
+    let holes := return ((← form).values.picks "holes").map (·.label)
+    check "a pattern begins with the hole of the row" ((← field "what") == "hole" &&
+      (← holes) == #["hole"] && (← field "input") == "hole")
+    fill "what" (.choice "part")
+    fill "layout" (.choice "six")
+    refused "a whole part in six directions" "six directions"
+    fill "what" (.choice "hole")
+    ok
+    let six ← text
+    check "a hole in all six directions" (has six "(← hole).repeatedSixWays [\"hole\"]\n")
+    press "row:pattern1" 2
+    check "a double click reads it back" ((← field "what") == "hole" && (← holes) == #["hole"] &&
+      (← field "layout") == "six")
+    fill "layout" (.choice "round")
+    fill "count" (.text "3")
+    ok
+    check "and it goes round an axis" (has (← text) "(← hole).repeatedAround [\"hole\"] .z 3")
+    undone "a layout of holes" six
+    clickRow "hole"
+    modify fun w => { w with st := { w.st with pickAccepted? := some "bore" } }
+    command .cadFeatureRename
+    rest
+    check "another name of the hole is written in the pattern"
+      (has (← text) "(← bore).repeatedSixWays [\"bore\"]")
   -- approximate shapes say so before OK
   within flange do
     modify fun w => { w with st := (w.st.switchTab 0).1 }

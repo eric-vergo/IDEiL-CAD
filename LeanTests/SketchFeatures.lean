@@ -267,7 +267,7 @@ def chains : List Chain :=
     on.flatMap fun a => on.flatMap fun b => if a.1 == b.1 && a.2 == b.2 then [] else arcs (0, 0) a b
 
 /-- The grid points that `Chain.encloses` and the polygon tell apart. -/
-def wrong : Nat × Nat := Id.run do
+def wrong : IO (Nat × Nat) := do
   let mut bad := 0
   let mut asked := 0
   for o in chains do
@@ -529,7 +529,7 @@ def run (check : Check) : IO Unit := do
       | .ok sol => sol.values.point? 1 == some (-20, -6) && sol.values.point? 4 == some (20, -6)
       | .error _ => false)
     (match turning.solve with | .ok _ => "" | .error r => r.message)
-  let (bad, asked) := wrong
+  let (bad, asked) ← wrong
   check "sketch feature: inside or outside, without roots, as in polygons"
     (bad == 0 && asked > 9000) s!"{bad} wrong of {asked}"
   extrusions check

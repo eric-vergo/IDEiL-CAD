@@ -17,6 +17,9 @@ them are drawn by now.
   missing and what helps; Refresh View goes on with the missing bodies;
 * the limit counts from the last body: a worker that delivers goes on, one that does not is ended;
 * an edit is not held up, and no body of the older text is shown as current;
+* after a change of the text the part before it stays, says so, can be turned and not picked, and
+  goes as a whole when the first new body is there; Stop leaves it, a refusal ends it; it is there
+  too when a sketch or a step was shown in between;
 * the preview shows the bodies as they come, OK works at any time, and the worker of the preview
   goes on as that of the view.
 -/
@@ -140,6 +143,99 @@ private def limit (check : Check) : IO Unit := do
       (RunCad.workerText? (pane w.sh.st)).all (!has · " ms")) s
   App.Cad.closeAll w.sh
 
+/-- `s` after `f` on the group with the CAD view (`cad`), or on the one with the text. -/
+private def onTab (cad : Bool) (f : State → State) (s : State) : State :=
+  if s.cur.kind.isCad == cad then f s else (f s.swapped).swapped
+
+/-- `s` with the radius `a` of the document's hole changed to `b`. -/
+private def resize (a b : String) : State → State :=
+  onTab false fun s => s.modifyDoc fun d =>
+    d.withText (Buffer.ofString (("\n".intercalate d.buf.lines.toList).replace
+      (holeLead ++ a) (holeLead ++ b)))
+
+private def before (check : Check) : IO Unit := do
+  let (b, c) ← bench
+  let w ← b.open cellsText
+  let w ← w.pass 3000
+  check "cad progress: a file that was just opened has no part before the change"
+    ((pane w.sh.st).shownScene?.isNone && !has (status w.sh.st) Cad.Pane.beforeText)
+    (status w.sh.st)
+  c.unknown.set false
+  c.ready.set 27
+  let w ← w.until fun s => drawn? s == some (27, 0) && (pane s).next?.isNone
+  let old := (pane w.sh.st).scene.map (·.scene.sceneHash)
+  -- another size, whose bodies take their time
+  c.unknown.set true
+  c.ready.set 0
+  let w := w.act (resize "1/4" "1/8")
+  let w ← w.until fun s => (pane s).waitSecs ≥ 3
+  let p := pane w.sh.st
+  check "cad progress: after a change the part before it stays, out of date, and says so"
+    (p.showsBefore && p.shownScene?.map (·.scene.sceneHash) == old && drawn? w.sh.st == none &&
+      status w.sh.st == s!"{Cad.Pane.beforeText}, computing… 3 s" &&
+      p.drawingText? == some (status w.sh.st) && p.canStop) (status w.sh.st)
+  let rows := w.sh.st.cadBodyRows samplePath
+  check "cad progress: nothing that is known of it is said: its bodies, faces, words of the worker"
+    (rows.size == 27 && rows.all (fun r => r.state == .coming && r.message.isEmpty) &&
+      (RunCad.missingText p).isEmpty && (RunCad.workerText? p).isNone && p.shownLinks?.isNone)
+    s!"{rows.size} {RunCad.workerText? p}"
+  -- the pointer: it is turned, not picked
+  let at_ : Cad.At := { src := samplePath, x := 100, y := 100, u := 0, v := 0, pt := 1 }
+  let mouse (k : MouseKind) (s : State) : State :=
+    ((s.cadSelectMouse at_ { kind := k, button := .left, col := 0, row := 0 }).map (·.1)).getD s
+  let clicked := onTab true (mouse .release ∘ mouse .press) w.sh.st
+  check "cad progress: a click on it picks nothing and says why"
+    ((pane clicked).sel.shown.isEmpty && has clicked.message "can be turned, not picked")
+    clicked.message
+  let turned := onTab true (fun s => (cmd s .cadTop).1) w.sh.st
+  check "cad progress: it is seen from another side, and stays"
+    ((pane turned).showsBefore && (pane turned).camera.dir.z != p.camera.dir.z) ""
+  -- Stop and Refresh View
+  let w := press w .cadStop
+  let w ← w.pass 500
+  check "cad progress: Stop leaves it, and the status says so"
+    ((pane w.sh.st).showsBefore && !(pane w.sh.st).canStop &&
+      status w.sh.st == s!"Stopped. {Cad.Pane.beforeText} is shown. Refresh View computes the \
+        new one.") (status w.sh.st)
+  let w := press w .cadRefresh
+  let w ← w.until fun s => (pane s).waitSecs ≥ 2
+  check "cad progress: it is there after Refresh View too"
+    ((pane w.sh.st).showsBefore && has (status w.sh.st) "computing…") (status w.sh.st)
+  -- the first new bodies
+  c.unknown.set false
+  c.ready.set 5
+  let w ← w.until fun s => (drawn? s).isSome
+  let p := pane w.sh.st
+  check "cad progress: it goes as a whole when the first new bodies are there"
+    (drawn? w.sh.st == some (5, 22) && !p.outOfDate &&
+      p.scene.any (·.scene.bodies.all fun b => b.state == .coming || b.triCount > 0) &&
+      has (status w.sh.st) "drawing the bodies… 5 of 27") (status w.sh.st)
+  c.ready.set 27
+  let w ← w.until fun s => drawn? s == some (27, 0) && (pane s).next?.isNone
+  -- another part in between, as a sketch or an earlier step in a form
+  let show_ (d? : Option Lean.Name) (s : State) : State := s.cadShowPart samplePath d?
+  let same := show_ none (show_ (some `step) w.sh.st)
+  check "cad progress: back from another step, the picture of the same text is there, current"
+    (drawn? same == some (27, 0) && !(pane same).outOfDate) (status same)
+  c.unknown.set true
+  let w := w.act (show_ (some `step))
+  let w := w.act (resize "1/8" "1/4")
+  check "cad progress: another step does not show the part before the change"
+    (pane w.sh.st).shownScene?.isNone (status w.sh.st)
+  let w := w.act (show_ none)
+  let w ← w.until fun s => (pane s).waitSecs ≥ 2
+  check "cad progress: back in the part after a change of the text, the part before it is there"
+    ((pane w.sh.st).showsBefore && has (status w.sh.st) Cad.Pane.beforeText) (status w.sh.st)
+  -- a refusal of the new text
+  let refused := w.sh.st.modifyCad samplePath ({ · with asking := some 900 })
+  let p := pane refused
+  let some ask := p.next? | check "cad progress: a request" false ""
+  let refused := (refused.cadFailedMsg samplePath p.sid 900 ask "no such radius" false).1
+  check "cad progress: a refusal of the new text ends it, with the reason"
+    ((pane refused).shownScene?.isNone && (pane refused).kept.isEmpty &&
+      (RunCad.workerText? (pane refused)).any (has · "no such radius")) (status refused)
+  App.Cad.closeAll w.sh
+
 private def preview (check : Check) : IO Unit := do
   let (b, c) ← bench
   let w ← (← b.open text).until fun s =>
@@ -199,6 +295,24 @@ private def preview (check : Check) : IO Unit := do
     (radiusOf (source w.sh.st) == some "3/8" && drawn? w.sh.st == some (27, 0) &&
       live.size == 1 && live.all (·.id == trial.id) && (← trial.starts.get) == 1)
     s!"{live.size} workers, {status w.sh.st}"
+  -- OK without a change: the view goes on with what it has, and the next form opens at once
+  let w ← w.until fun s => (s.cadFeaturesNow? samplePath).isSome
+  let old := (pane w.sh.st).version
+  let before := source w.sh.st
+  let w := w.act (openHole "3/8")
+  let w ← w.until isSettled
+  let w := w.act fun s => (evs s [.key .enter {}]).1
+  let w ← w.until fun s => s.form?.isNone
+  let mut known := (w.sh.st.cadFeaturesNow? samplePath).isSome
+  let mut w := w
+  for _ in [0:20] do
+    w ← w.pass 50
+    known := known && (w.sh.st.cadFeaturesNow? samplePath).isSome
+  let live ← b.live
+  check "cad progress: after OK without a change nothing is read again"
+    (known && source w.sh.st == before && (pane w.sh.st).version == old &&
+      drawn? w.sh.st == some (27, 0) && live.size == 1 && live.all (·.id == trial.id))
+    s!"features known {known}, version {old} to {(pane w.sh.st).version}, {live.size} workers"
   App.Cad.closeAll w.sh
   check "cad progress: no worker stays" ((← b.live).isEmpty) ""
 
@@ -207,6 +321,7 @@ def run (check : Check) : IO Unit := LeanTests.CadView.withSceneFolder check do
   viewing check
   editing check
   limit check
+  before check
   preview check
 
 end LeanTests.CadProgress

@@ -68,11 +68,28 @@ def firstSketch? (fs : Features) (sel? : Option Nat) (stop : Nat := fs.features.
     | some i => some (i, true)
     | none => all.back?.map ((·, false))
 
-/-- The splits among the features that the feature `i` rests on, itself included, in their order. -/
-def splitsOf (fs : Features) (i : Nat) : Array String :=
+/-- Those of the features that the feature `i` rests on, itself included, that call one of the
+functions `calls`, in their order. -/
+def restsCalling (fs : Features) (i : Nat) (calls : Array String) : Array String :=
   ((restsOn fs i).qsort (· < ·)).filterMap fun j => do
     let f ← fs.features[j]?
-    if ["split", "splitEach"].contains f.operation then some f.name else none
+    if calls.contains f.operation then some f.name else none
+
+/-- The splits among the features that the feature `i` rests on, itself included, in their order. -/
+def splitsOf (fs : Features) (i : Nat) : Array String := restsCalling fs i #["split", "splitEach"]
+
+/-- The holes among the features that the feature `i` rests on, itself included, in their order. -/
+def holesOf (fs : Features) (i : Nat) : Array String :=
+  restsCalling fs i #["drilledBy", "drilledOn", "drilled"]
+
+/-- What the field `id` of a form offers of the features that the feature `i` rests on: the splits
+that made faces, or the holes that can be repeated. None for another field. -/
+def madeOffers? (fs : Features) (i? : Option Nat) (id : String) : Option (Array String) :=
+  let of (f : Features → Nat → Array String) := some ((i?.map (f fs)).getD #[])
+  match id with
+  | "makers" => of splitsOf
+  | "holes" => of holesOf
+  | _ => none
 
 /-- The values that a new form of `o` begins with, beside those of the table. A solid is joined to
 the part shown, whatever row is selected. With two features the other one is `sel?`, the feature of
@@ -116,6 +133,11 @@ def firstValues (fs : Features) (o : Op) (sel? : Option Nat) (after? : Option Na
       (sel?.filter alone).orElse fun _ =>
         if sel?.isSome && sel? != shown? then none else above.findRev? alone
     let input? := shown?
+    -- the hole of the selected row, or the part shown when that is a hole and there is no tool
+    let holes := (shown?.map (holesOf fs)).getD #[]
+    let hole? := if o.id == "mirror" then none else
+      ((sel?.map nameOf).filter holes.contains).orElse fun _ =>
+        if tool?.isSome || sel?.isSome then none else (shown?.map nameOf).filter holes.contains
     let what := if input?.any bodies then #[("what", .chosen "bodies")] ++
         (if o.id == "mirror" then #[("keeps", .chosen "apart")] else #[])
       else if o.id == "mirror" then #[] else
@@ -123,7 +145,10 @@ def firstValues (fs : Features) (o : Op) (sel? : Option Nat) (after? : Option Na
     let tool := match tool? with
       | some i => if input?.any bodies then #[] else #[("tool", name i), ("piece", name i)]
       | none => #[]
-    what ++ tool ++ (input?.map fun i => ("input", name i)).toArray
+    let copied := match hole? with
+      | some h => #[("what", .chosen "hole"), ("holes", .names #[h])]
+      | none => what ++ tool
+    copied ++ (input?.map fun i => ("input", name i)).toArray
   else if o.id == "setback" then
     let made := (shown?.map (splitsOf fs)).getD #[]
     (if made.isEmpty then #[("which", Cad.Value.chosen "picked")] else #[("makers", .names made)])
@@ -212,7 +237,8 @@ def newForm (fs : Features) (o : Op) (sel? : Option Nat) (bodies : Array String 
       init := .text (FormEdit.freeName taken o.stem) },
     { id := FormEdit.afterId, label := "", kind := .name, optional := true
       init := .text (after.getD ""), shown := fun _ => false }] }
-  (spec, formValues o (firstValues fs o sel? after?), taken)
+  let values := formValues o (firstValues fs o sel? after?)
+  (FormPick.beforeScene spec values, values, taken)
 
 /-- The form of the feature `f` of `fs` with the values of its text, or why it has none. `bodies`
 are those of the feature that it changes. -/
@@ -224,7 +250,7 @@ def editForm (fs : Features) (f : Feature) (bodies : Array String := #[]) :
   let lost := r.values.filterMap fun (id, v) =>
     if v matches .text _ && !values.any (·.1 == id) then some id else none
   let op := r.op.withTerms lost
-  return (fitted fs bodies op (Form.ofOp op previews f.name),
+  return (FormPick.beforeScene (fitted fs bodies op (Form.ofOp op previews f.name)) values,
     -- (the plane of a sketch comes with the things picked that its term names)
     if r.op.id == "sketch" then
       ((r.values.findSome? fun | ("plane", .text t) => Form.ofSketchPlane? t | _ => none).getD #[])
@@ -357,6 +383,36 @@ private def bodyNames (s : State) (src : System.FilePath) (decl? : Option Lean.N
     if !bodies.isEmpty then return bodies
   if showsFeature p decl then return (s.cadBodyRows src).map (·.name)
   return #[]
+
+/-- True when one of `features` stands in front of the last part of the name `t` of a face: it made
+the face, or a copy of it. -/
+def madeBy (features : Array String) (t : String) : Bool :=
+  (t.splitOn ".").dropLast.any features.contains
+
+/-- What the picture of the feature `decl?` says of a set-back of the faces that features made: how
+many faces move, on how many bodies. Empty for another form, and while the picture shows another
+shape. -/
+private def facesTold (s : State) (f : Form) (decl? : Option Lean.Name) : String := Id.run do
+  let makers := (f.values.picks "makers").map (·.label)
+  if makers.isEmpty || !["made", "both"].contains (f.values.choice "which") then return ""
+  let some p := s.cadPane? f.src | return ""
+  let (some decl, some sc) := (decl?, p.shownScene?) | return ""
+  if !showsFeature p decl then return ""
+  let field := if f.values.choice "which" == "made" then "only" else "bodies"
+  let only := (f.values.picks field).map (·.label)
+  let mut bodies : Array String := #[]
+  let mut n := 0
+  for i in [0:sc.scene.faces.size] do
+    let body := (((sc.scene.bodyOf? (.face i)).bind (sc.scene.bodies[·]?)).map (·.name)).getD ""
+    if (only.isEmpty || only.contains body) &&
+        (sc.scene.faces.getD i {}).tags.any (madeBy makers) then
+      n := n + 1
+      if !bodies.contains body then bodies := bodies.push body
+  if n == 0 then return ""
+  let faces := if n == 1 then "1 face" else s!"{n} faces"
+  let on := if sc.scene.bodies.size < 2 then "" else
+    if bodies.size == 1 then " on 1 body" else s!" on {bodies.size} bodies"
+  return s!"{faces}{on} made by {" and ".intercalate makers.toList}."
 
 /-- The first feature that `f` uses: the one that it changes. -/
 private def inputDecl? (fs : Features) (f : Feature) : Option Lean.Name :=
@@ -696,7 +752,7 @@ def partStopped (s : State) : State := Id.run do
   -- no step is built: the picture of the text before says nothing of this one
   if p.scene.isNone then return s
   return s.modifyCad src fun p =>
-    ({ p with scene := none, picture := none } : Cad.Pane).refreshOverlay
+    ({ p.forget pick with scene := none, picture := none } : Cad.Pane).refreshOverlay
 
 /-- The form `f` of a new feature after a change of the text to the features `fs`: when its name is
 in use now (as after Apply), it gets a free one, and the features that it has not picked are those
@@ -717,7 +773,7 @@ private def formRenewed (s : State) (f : Form) (fs : Features) (gen? : Option (N
     if own.contains id then (id, init.getD v) else match v with
     | .picks #[] => (id, (first.get? id).getD v)
     | _ => (id, v)
-  let g := Form.start spec f.src values gen? none taken
+  let g := Form.start (FormPick.beforeScene spec values) f.src values gen? none taken
   return { g with focused := f.focused, focus := f.focus, live := f.live, scroll := f.scroll,
                   gen := f.gen + 1, reveal := false, base := if f.touched then f.base else g.base }
 
@@ -744,35 +800,42 @@ private def formRefresh (s : State) : State × Array Cmd := Id.run do
       (f.values.get? id).map (Form.opValue ·) == (f.base.get? id).map (Form.opValue ·)
     let values := new.map fun (id, v) => if same id then (id, v) else
       (id, (f.values.get? id).getD v)
-    let g := Form.start spec f.src values gen? f.target? f.taken
+    let g := Form.start (FormPick.beforeScene spec values) f.src values gen? f.target? f.taken
     let fresh := Form.start spec f.src new gen? f.target? f.taken
     return ({ s with form? := some <|
       { g with base := fresh.values, focused := f.focused, focus := f.focus, live := f.live,
                scroll := f.scroll, gen := f.gen + 1, reveal := false } }, #[.redraw])
 
-/-- `s` with the bodies and the splits offered in the open form that are those of the feature chosen
-in it: of the part that a split parts, not of what the split makes of it. No bodies are offered
-while they are not known. -/
+/-- `s` with the bodies, the splits and the holes offered in the open form that are those of the
+feature chosen in it: of the part that a split parts, not of what the split makes of it. No bodies
+are offered while they are not known. -/
 private def formOffers (s : State) : State := Id.run do
   let some f := s.form? | return s
-  let asks (d : Form.Field) : Bool := d.id == "makers" || d.kind matches .pick .body _ _ _
+  let made? (d : Form.Field) : Option (Array String) := RunFeatureOps.madeOffers? {} none d.id
+  let asks (d : Form.Field) : Bool := (made? d).isSome || d.kind matches .pick .body _ _ _
   if !f.spec.fields.any asks then return s
   let some fs := s.cadFeaturesNow? f.src | return s
   let some input := (f.values.picks "input")[0]? | return s
   let i? := (FormEdit.feature? fs input.label).toOption
   let decl? := i?.bind fun i => (fs.features[i]?).map (·.decl)
   let bodies := RunFeatureOps.bodyOffers (s.bodyNames f.src decl?)
-  let splits := ((i?.map (RunFeatureOps.splitsOf fs)).getD #[]).map (Form.named .feature)
+  let made? (d : Form.Field) : Option (Array Form.Picked) :=
+    (RunFeatureOps.madeOffers? fs i? d.id).map (·.map (Form.named .feature))
   let fits (d : Form.Field) : Bool := match d.kind with
     | .pick .body _ _ now => now.map (·.label) == bodies.map (·.label)
-    | .pick _ _ _ now => d.id != "makers" || now.map (·.label) == splits.map (·.label)
+    | .pick _ _ _ now => (made? d).all (·.map (·.label) == now.map (·.label))
     | _ => true
-  if f.spec.fields.all fits then return s
+  let told := s.facesTold f decl?
+  let says (d : Form.Field) : String := if d.id == "makers" then told else d.seen
+  if f.spec.fields.all fun d => fits d && says d == d.seen then return s
   return s.modifyForm fun f => { f with spec := { f.spec with fields := f.spec.fields.map fun d =>
+    let d := { d with seen := says d }
     match d.kind with
     | .pick .body least most _ => { d with kind := .pick .body least most bodies }
     | .pick what least most _ =>
-      if d.id == "makers" then { d with kind := .pick what least most splits } else d
+      match made? d with
+      | some os => { d with kind := .pick what least most os }
+      | none => d
     | _ => d } }
 
 /-- `s` after the event `e`, `old` being the state before it: a command that waited for the features

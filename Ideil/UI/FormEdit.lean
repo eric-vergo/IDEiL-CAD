@@ -105,10 +105,19 @@ private def bodiesIn (c : Call) (params : List String := ["only", "t", "l"]) :
   return names
 
 /-- Refuses the reading `r` when the call has an argument that the form does not show and would take
-away: OK without a change has to leave the call as it is. -/
+away, or when the feature is only about some bodies and the form would not say so: OK without a
+change has to leave the feature as it is. -/
 private def refuseLoss (r : Reading) : Except String Unit := do
-  -- (a form whose values are not complete writes nothing)
-  let .ok m := (termed r.op r.values).make r.values | return
+  let bodies := match r.values.find? (·.1 == "bodies") with
+    | some (_, .names ns) => ns
+    | _ => #[]
+  let m ← match (termed r.op r.values).make r.values with
+    | .ok m => pure m
+    -- (a form whose values are not complete writes nothing)
+    | .error why => if bodies.isEmpty then return else throw s!"has no form: {why}"
+  if m.bodies != bodies then
+    let named := ", ".intercalate bodies.toList
+    throw s!"has no form: a form does not show that it is only about {named}"
   for (param, text) in r.texts do
     if text.isEmpty then continue
     let some a := m.args.find? (·.param == param) | continue

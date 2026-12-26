@@ -69,6 +69,8 @@ structure EdgeWay where
   chain : Array Nat := #[]
   /-- Its direction. -/
   heading : Heading := {}
+  /-- For an edge that `Solid.easedOn` can round: the first edge that runs from the same tip. -/
+  tip? : Option Nat := none
   deriving ToJson, Inhabited
 
 /-- A face. -/
@@ -161,12 +163,25 @@ def chains (b : Brep) : Array (Array Nat) := Id.run do
       out := out.setIfInBounds k (mine.filter (· != k))
   return out
 
+/-- For each edge of `b` that runs straight out from the tip of a cone (`Brep.spurOf`) the place of
+the first edge from the same tip. -/
+def tips (b : Brep) : Array (Option Nat) := Id.run do
+  let mut seen : Array (P3 × Nat) := #[]
+  let mut out := #[]
+  for (e, k) in b.edges.zipIdx do
+    let .ok (some c) := b.spurOf e | out := out.push none; continue
+    match seen.find? (·.1 == c.tip) with
+    | some (_, i) => out := out.push (some i)
+    | none => seen := seen.push (c.tip, k); out := out.push (some k)
+  return out
+
 /-- The picks of the boundary `b` of `s`. -/
 def ofBrep (s : Solid) (b : Brep) : PartPicks := Id.run do
   let edges := b.edges.toArray
   let sides := b.faceSides.toArray
   let names := b.edgeNaming s
   let runs := chains b
+  let tips := tips b
   let group (p : EdgePick) (k? : Option Nat) : GroupPick :=
     match b.pickNamed s names [p] with
     | .ok l => if k?.all l.contains then { text := edgeText p, edges := l.toArray } else {}
@@ -188,7 +203,8 @@ def ofBrep (s : Solid) (b : Brep) : PartPicks := Id.run do
       | some (.line _ v) => headingOf v
       | _ => {}
     let way : EdgeWay :=
-      { pick := told edgeText r, group := alike, chain := runs[k]?.getD #[], heading }
+      { pick := told edgeText r, group := alike, chain := runs[k]?.getD #[], heading
+        tip? := tips[k]?.join }
     out := { out with edges := out.edges.push way }
   for (r, k) in (b.facePicks s (List.range sides.size)).zipIdx do
     let around : List GroupPick := match r with
@@ -207,7 +223,8 @@ def ofBrep (s : Solid) (b : Brep) : PartPicks := Id.run do
 def shifted (x : PartPicks) (n : Nat) : PartPicks :=
   let far (l : Array Nat) : Array Nat := l.map (· + n)
   { edges := x.edges.map fun e =>
-      { e with chain := far e.chain, group := { e.group with edges := far e.group.edges } }
+      { e with chain := far e.chain, group := { e.group with edges := far e.group.edges }
+               tip? := e.tip?.map (· + n) }
     faces := x.faces.map fun f =>
       { f with around := f.around.map fun g => { g with edges := far g.edges } } }
 

@@ -52,7 +52,9 @@ Brep Crossing Measure Checked Tags Ops Fit Step Skin Edit Knit Net Sweep Roll To
 Lofted Closed Loft Mould Thread Offset Ellipsoid Follow Round Plainer Bodies Pipe Cast Carried Spin Slide
 Draw Held LoftBody LoftBuilt LoftCells LoftDraw LoftOutline LoftPair LoftShown NetMesh Patch PatchCell Tight
 TightGraph TightPoly TightWords Account Bezier Extent LoftStated Own Region Reread TightOpen TightRound
-TightSeek Quick Upon LoftUpon"""
+TightSeek Quick Upon LoftUpon
+Apart Approx ApproxFeature ApproxPath ApproxRoom ApproxShape Copies Cutting Feature Fewer Holes Joining LoftFeature
+Outlined Overlap Owners Parting Planes Repeats Room Select Setback Several"""
 KERNEL_NAMES = ["LeanKernel"] + ["LeanKernel/" + n for n in KERNEL_MODULES.split()]
 # CadView imports the umbrella module. Its camera also imports LeanKernel.Draw directly, the printer of
 # closed forms LeanKernel.Val, and the check of a recipe's numbers LeanKernel.Brep.
@@ -61,14 +63,17 @@ DATA_NAMES = ["CadView/" + n for n in ("Scene/Basic", "Scene/Format", "Cad/Exact
                                         "Cad/ClosedForm", "Cad/NumberForm", "Cad/Report",
                                         "Cad/MeasureData")]
 CAD_NAMES = DATA_NAMES + ["CadView", "CadView/Cad", "CadView/Scene", "CadView/Scene/Encode",
-                          "CadView/Scene/Decode"] + ["CadView/Cad/" + n for n in """
+                          "CadView/Scene/Decode", "CadView/Scene/Color", "CadView/Scene/Merge"] + ["CadView/Cad/" + n for n in """
 Link Weaker Recheck Record MeasureBind MeasurePolicy MeasureParent MeasureMemo Source Start Shown Dispatch Command Cast
 View
-Mesh/Chart Mesh/Curve Mesh/Crossing Mesh/Polygon Mesh/Surface Mesh/Face Mesh MeasurePin LoftKind Write""".split()]
+Mesh/Chart Mesh/Curve Mesh/Crossing Mesh/Polygon Mesh/Surface Mesh/Face Mesh MeasurePin LoftKind Write
+Allowed Feature Picks Print Print/Body Print/Closed Print/Stl Print/ThreeMf Print/Tree SeveralReport SeveralStep
+SeveralView Step""".split()]
 # The sketcher with the command `#sketch`. It has no plugin.
 SKETCH_NAMES = """SketchView SketchView/Source SketchView/Record SketchView/Text SketchView/Command SketchView/View
 Sketch Sketch/Model Sketch/Build Sketch/Exact Sketch/Check Sketch/Plan Sketch/Solve Sketch/Place Sketch/Status
-Sketch/Profile SketchNumeric SketchNumeric/Geometry SketchNumeric/Iteration""".split()
+Sketch/Profile SketchNumeric SketchNumeric/Geometry SketchNumeric/Iteration
+Sketch/Feature Sketch/Plane Sketch/Reference Sketch/Smooth SketchView/Keep""".split()
 MODULES = {f"{pkg}/{n}.olean": root / "lib/lean" / (n + ".olean")
            for pkg, root, names in [("leancad", KERNEL, KERNEL_NAMES), ("cadview", CAD, CAD_NAMES),
                                  ("sketch", SKETCH, SKETCH_NAMES)]

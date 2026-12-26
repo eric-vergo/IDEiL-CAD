@@ -11,6 +11,7 @@ expect line ~ unsaved by the recovery flow
 expect restored ~ the file changed on disk since
 key s-s
 expect overlay ~ File Changed on Disk
-key s-s
+mouse press @dialog.button:Overwrite
+mouse release @dialog.button:Overwrite
 expect dirty = false
 quit
