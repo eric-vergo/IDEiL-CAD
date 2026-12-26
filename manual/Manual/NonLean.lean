@@ -3779,7 +3779,7 @@ file := "Test-suites-and-harness"
 : `tests/gui/print_files.py` (code)
 
   Reads the STL and 3MF files that the flow `cad-print` writes: each surface closed and outwards,
-  its volume right.
+  its volume right; and the named solids of each STEP file.
 
   Why not Lean: Python because its standard library reads the zip and the XML of a 3MF file, as a
   second reader that shares no code with the writer.
