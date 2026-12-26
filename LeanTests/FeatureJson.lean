@@ -90,7 +90,7 @@ def strict : Bool :=
       fun j => (fromJson? (α := Built) j).toOption.isNone
 
 deriving instance ToJson, FromJson for Ideil.Core.Pos
-deriving instance ToJson, FromJson for Span
+deriving instance ToJson, FromJson for Ideil.Core.Cad.Span
 deriving instance ToJson, FromJson for Grade
 deriving instance ToJson, FromJson for FeatureKind
 deriving instance ToJson, FromJson for ArgKind

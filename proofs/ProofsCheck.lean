@@ -1245,6 +1245,11 @@ def allowedReplacements : Array Replacement :=
       why := "evaluate the generated solid or result declaration in the compiler",
       declDigest := Pins.digestOf "CadView.Cad.evalWith",
       implDigest := Pins.digestOf "CadView.Cad.evalWithUnsafe" },
+    { decl := "CadView.Cad.evalBodies", impl := "CadView.Cad.evalBodiesUnsafe",
+      why := "evaluate the generated declaration of a part of several bodies in the compiler, \
+        after its declared type was compared with the one that is read",
+      declDigest := Pins.digestOf "CadView.Cad.evalBodies",
+      implDigest := Pins.digestOf "CadView.Cad.evalBodiesUnsafe" },
     { decl := "CadView.Cad.evalLoft", impl := "CadView.Cad.evalLoftUnsafe",
       why := "evaluate the generated declaration of a loft in the compiler",
       declDigest := Pins.digestOf "CadView.Cad.evalLoft",
@@ -1276,6 +1281,18 @@ def allowedReplacements : Array Replacement :=
         boundary that it kept is that of the present one. On `false` both do the work again",
       declDigest := Pins.digestOf "CadView.Cad.sameEnv",
       implDigest := Pins.digestOf "CadView.Cad.sameEnvUnsafe" },
+    { decl := "CadView.Cad.sameImport", impl := "CadView.Cad.sameImportUnsafe",
+      why := "an `opaque` to the kernel; run, a pointer comparison of the imported regions of two \
+        environments that are both alive. The CAD view asks it before it compares the two terms \
+        and all that they reach in the file; on `false` it evaluates the part again",
+      declDigest := Pins.digestOf "CadView.Cad.sameImport",
+      implDigest := Pins.digestOf "CadView.Cad.sameImportUnsafe" },
+    { decl := "CadView.Cad.Feature.sameValue", impl := "CadView.Cad.Feature.sameValueUnsafe",
+      why := "an `opaque` to the kernel; run, a pointer comparison of the values of two \
+        definitions that are both alive. The state of a feature asks it whether a boundary that \
+        it kept is that of the present definition; on `false` it builds the boundary again",
+      declDigest := Pins.digestOf "CadView.Cad.Feature.sameValue",
+      implDigest := Pins.digestOf "CadView.Cad.Feature.sameValueUnsafe" },
     { decl := "CadView.Cad.Source.noteOne", impl := "CadView.Cad.Source.noteOneUnsafe",
       why := "an `opaque` to the kernel; run, the solid with a note that names a new entry of the \
         list of the evaluation under way (the links from faces to the source)",

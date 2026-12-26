@@ -585,8 +585,9 @@ def envWriterUsers : Array String := #[
 /-- Regular initializers of the separate compiler plugin. Each row binds the module,
 the name being initialized and the digest of the initialization code. These install the
 command, its options and attribute, import state, host lease and reservation guards, the
-counter that keeps the names of temporary definitions apart, and the list of the parts of a solid
-whose source text is being looked for. -/
+counter that keeps the names of temporary definitions apart, the list of the parts of a solid
+whose source text is being looked for, the states and boundaries of features and the definitions
+and bodies that the CAD view opened last, and the count of bodies that are being measured. -/
 def cadInitializers : Array (String × String × String) := #[
   ("CadView.Cad.Link", "CadView.Cad.linkExt",
     "4a84893a5de8966fb707505cf5a0eade40972459c82ae797c9db4dff9140de43"),
@@ -632,6 +633,8 @@ def cadInitializers : Array (String × String × String) := #[
     "2bcc2ada93a8c3a2e0203c2eaf56cb30ebb1eae01fb070dae91f8728cd56fb3f"),
   ("CadView.Cad.MeasureMemo", "CadView.Cad.Measure.angleTurn",
     "236c659c4dd296ff0de84d564cae68377895df0709dbd78fbaa838c9aac8f025"),
+  ("CadView.Cad.MeasureMemo", "CadView.Cad.Measure.bodiesBusy",
+    "2bcc2ada93a8c3a2e0203c2eaf56cb30ebb1eae01fb070dae91f8728cd56fb3f"),
   ("CadView.Cad.Start", "CadView.Cad.installer",
     "851f820f25ddd0d59cbea1bc0e72c4c96412daef09ff1cd5aad0dda38a61f0d9"),
   ("CadView.Cad.Dispatch", "cad.scanBudget",
@@ -664,13 +667,22 @@ def cadInitializers : Array (String × String × String) := #[
     "5c9650939851e4c04b0a00c8acd0d3facfce457f2e5c2005e1adfe886f838c1f"),
   ("CadView.Cad.View", "CadView.Cad.View.kept",
     "531e2c5c6ce07cc84dd5b0b3da55b2e06cd19007082235c03f019f9fefc2771d"),
+  ("CadView.Cad.View", "CadView.Cad.View.openedLast",
+    "189bbd66b7c5b79241f8ccf56fd3c4379831c27656d13971054046765ec021b6"),
+  ("CadView.Cad.Feature", "CadView.Cad.Feature.boundaries",
+    "0b8e6d52421fb6d7a5760092cd654947261d68f0766800039d073c553fa4bbec"),
+  ("CadView.Cad.Feature", "CadView.Cad.Feature.known",
+    "fa7c783ae897403bda89b8c220e109d21e7361d22b832a4b3eb796fb30cea87a"),
+  ("CadView.Cad.SeveralView", "CadView.Cad.SeveralView.last",
+    "56b8d33ba17d9684534dfef4acc7be0439d3d66e3f37c05b3bb51199a3d95e8c"),
   ("CadStartup", "initFn",
     "1765ab9747fde8b4419e2cb543daf0dddd2206ecb8bd8f501acc92834e70ad9b")]
 
 /-- Declarations that use the environment in the compiler plugin. These register the
 attribute and import state, check declarations, read compiler data, compile candidate
-expressions, record the elaborated command and copy a file's definitions of solids to find the
-source text of their parts. Each body has its own digest. -/
+expressions, record the elaborated command, copy a file's definitions of solids to find the
+source text of their parts, and try the text of a changed feature in a copy of the environment.
+Each body has its own digest. -/
 def cadWriters : Array (String × String × String) := #[
   ("CadView.Cad.Link", "CadView.Cad.initFn",
     "09ff2a622720a51aa93172498c458da2b43d56208042a185af386a3373ef8a4e"),
@@ -687,17 +699,27 @@ def cadWriters : Array (String × String × String) := #[
   ("CadView.Cad.Shown", "CadView.Cad.shownBy?",
     "747bba050264c04f3d1675ae32bc08b4eba53019c2b1168694ba480e956005c8"),
   ("CadView.Cad.MeasureBind", "CadView.Cad.Measure.accepts",
-    "d30b9a76cfc7d3bad83bfb4025bfb437d9b43d8205612b4ec70345afd3652cef"),
+    "1545c859f47d1ca29a22ae0ff19f9c08704d7e9049959a0233f4fc38b89edf87"),
   ("CadView.Cad.MeasureMemo", "CadView.Cad.moduleCode",
     "4f2299cdb660fffbbf32c7adeb02501b9bf7ed645f3f56c1346fb1f357e81258"),
   ("CadView.Cad.Dispatch", "CadView.Cad.addSolidDecl",
     "db335d7dfb3e8dd5335a8fc25b186adb3dbf178019a15ac9b7561e0c79f1798c"),
   ("CadView.Cad.Dispatch", "CadView.Cad.runCad._unsafe_rec",
-    "5e9a2f336c8767fbd06820cd3ac7c1efd34d59c3e13ffdd5d11540621520dc11"),
+    "7ac5ff1a15e9d08274b3f38747160e70f6486c1a5354c5a38a0fcf58903f9ffa"),
   ("CadView.Cad.Source", "CadView.Cad.Source.Copy.copyOf?",
     "a9c50c4d64a79d94ff25563ea73f183d483b65c403c144450d59986ba6bea690"),
   ("CadView.Cad.Source", "CadView.Cad.Source.copyAll",
-    "84ae51730d65d4f0017e6221eaf3da44a8ed88860f585f59b992daeb1ae08cd0")]
+    "84ae51730d65d4f0017e6221eaf3da44a8ed88860f585f59b992daeb1ae08cd0"),
+  ("CadView.Cad.Write", "CadView.Cad.Write.carried._unsafe_rec",
+    "0f9d3574f1c27e2024895c4cc304fea1d71ab796257a1bfa272720ed8ecd9784"),
+  ("CadView.Cad.Write", "CadView.Cad.Write.insert",
+    "f4f26c21b61a55bb6f91ae3bd8b0307cdb645339ee32dac778bf5e8f1e0dacf8"),
+  ("CadView.Cad.Write", "CadView.Cad.Write.scopeAt",
+    "10b6afebd15b0eaeb1cb5e94f88e67600d8f52cdaba294cace592ee9ca296c7f"),
+  ("CadView.Cad.Write", "CadView.Cad.Write.step",
+    "c56b49b3c8e4870ba5fe784fa3401166ff0dbeebdf94712a750e5ab48a25e3fd"),
+  ("CadView.Cad.Write", "CadView.Cad.Write.trial",
+    "7fae475524c916588ecf89874d8557580e5a82733bc9224fd340e572ed8cec3b")]
 
 /-- The digests (`ProofsCheck.Digest.declDigest`) of the pinned declarations: the C bindings, the
 `unsafe` declarations, both sides of each allowed replacement, and the lemma and both sides of
@@ -716,17 +738,29 @@ def digests : Array (String × String) := #[
   ("CadView.Cad.evalLoftUnsafe",
     "d3ed67ed6b1f0d28d03b013d025d1737e61be71a1a99e6522c9e630a7d1e3618"),
   ("CadView.Cad.evalBuilt",
-    "ea91e9efebad68e6a09ab26a146aa31629eeb52cb3a5e730f06473395d0becfb"),
+    "c56ed74e9e9eaa229ab1a06ebd3850cd14df04d36c24db8af390c4021fd291b1"),
   ("CadView.Cad.evalBuiltUnsafe",
-    "c0e01a0b28fb7f46cf4a23a6840367986dd59a765d87b8a108b8f12aa7d8a455"),
+    "cb52e1dc3a8f02898a99373ffc3882d9d2954c3b138ec2a133ab20d0a8281ccb"),
   ("CadView.Cad.sameEnvUnsafe",
     "96e6d6b73e6240adf53054ca07eaca9de8933f960d4ae634f09a5ea484ffe2d3"),
   ("CadView.Cad.sameEnv",
     "98b815290273d4ad089e19d47d56e7a8dcd122a6a1a4ed4e26f2eda4534669b3"),
+  ("CadView.Cad.evalBodies",
+    "bff20b2a80ab1f5ab789a48890fa3f1b89d1fca379edf88f6d27da5ae39633ee"),
+  ("CadView.Cad.evalBodiesUnsafe",
+    "6ff37fb5b868b2c1a48dadec4451e18d655cef626301798e1df8f27662830fcd"),
+  ("CadView.Cad.sameImport",
+    "98b815290273d4ad089e19d47d56e7a8dcd122a6a1a4ed4e26f2eda4534669b3"),
+  ("CadView.Cad.sameImportUnsafe",
+    "98b6539bb9b64642ca8d681ac51e16c54ceeda62cc0133383eda500a1846566b"),
+  ("CadView.Cad.Feature.sameValue",
+    "3c3464c0be02489e24fe66c832fed36a10b9d9882c6c66fcfc52891505aebdac"),
+  ("CadView.Cad.Feature.sameValueUnsafe",
+    "7a6fe338b80a968919856733b3e9f427e922106633c6e155da57778f053ebeac"),
   ("CadView.Cad.Source.noteOne",
     "cc9e72d1f675ba0156e23e5bd527640a49f094746f0a93532200ea589b219649"),
   ("CadView.Cad.Source.noteOneUnsafe",
-    "20ed2a35d9925db0ba993653e3083d3bc49a6ccf08ccc2433796cdc5161c73f7"),
+    "39a80b6d195344036a87cec20a4e4704d2ba131bebf4f5b4484a21f431c66af8"),
   ("CadView.Cad.shower",
     "05aac0cb59b377ce5615ca468fef599cd557f75284fc0a20d766719659246606"),
   ("CadView.Cad.showerUnsafe",

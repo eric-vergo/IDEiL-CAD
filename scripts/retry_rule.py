@@ -373,7 +373,8 @@ OPENERS = re.compile(r"\b(?:casesOn|recOn|brecOn|binductionOn|noConfusion|unsafe
 # The four opaque types of the support module (a measured time and what is made from it). Their values are an opaque
 # constant's carrier, so no derive handler and no instance can see one (LeanTests/OpaqueTimes.lean); as a second
 # line, no file outside the support module derives or writes an instance that names one of them.
-MEASURED = re.compile(r"\b(?:Span|Stamp|SpanText|Note)\b")
+# (`Cad.Span` is a place in the source of a part, not a time)
+MEASURED = re.compile(r"(?<!Core\.Cad\.)\b(?:Span|Stamp|SpanText|Note)\b")
 # what a test can use to make one without naming its type: the support module's measuring functions and `note!`
 # (`Pass3D.Span` is a run of a mesh, not a time)
 MEASURING = re.compile(r"(?<!Pass3D\.)\b(?:Span|Stamp|SpanText|Note|timeOf|timeOfPure|timed|timedPure|cpuNow)\b|\bnote!")

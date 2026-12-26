@@ -109,14 +109,14 @@
 181:6-181:49 info: volume about 6.000000, approximate⏎area about 22.000000, approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
 183:6-183:48 warning: Not exact here, so the values of this solid are approximate: LeanKernel.Bodies.repeated decides which bodies the repeated holes go through from the boundary that leancad found for the solid it is given, so the command keeps the weaker label even if the recipe is marked exact.
 183:6-183:48 info: volume about 6.000000, approximate⏎area about 22.000000, approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
-187:6-187:41 warning: Not exact here, so the values of this solid are approximate: LeanKernel.Gear.spur makes the flanks of its teeth of arcs that follow the involute within a tolerance, so the command keeps the weaker label even if the recipe is marked exact.
-187:6-187:41 info: volume about 6.000000, approximate⏎area about 22.000000, approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
-189:6-189:40 warning: Not exact here, so the values of this solid are approximate: LeanKernel.Gear.cut rounds a number to about twenty places, so the command keeps the weaker label even if the recipe is marked exact.
-189:6-189:40 info: volume about 6.000000, approximate⏎area about 22.000000, approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
-191:6-191:41 warning: Not exact here, so the values of this solid are approximate: LeanKernel.Gear.root gives a square root to about eighteen places, so the command keeps the weaker label even if the recipe is marked exact.
-191:6-191:41 info: volume about 6.000000, approximate⏎area about 22.000000, approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
-193:6-193:48 warning: Not exact here, so the values of this solid are approximate: LeanKernel.Gear.quarterTurn gives a quarter of a turn to about thirty places, so the command keeps the weaker label even if the recipe is marked exact.
-193:6-193:48 info: volume about 6.000000, approximate⏎area about 22.000000, approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
+187:6-187:42 warning: Not exact here, so the values of this solid are approximate: LeanKernel.Gear.spur makes the flanks of its teeth of arcs that follow the involute within a tolerance, so the command keeps the weaker label even if the recipe is marked exact.
+187:6-187:42 info: volume about 6.000000, approximate⏎area about 22.000000, approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
+189:6-189:41 warning: Not exact here, so the values of this solid are approximate: LeanKernel.Gear.cut rounds a number to about twenty places, so the command keeps the weaker label even if the recipe is marked exact.
+189:6-189:41 info: volume about 6.000000, approximate⏎area about 22.000000, approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
+191:6-191:42 warning: Not exact here, so the values of this solid are approximate: LeanKernel.Gear.root gives a square root to about eighteen places, so the command keeps the weaker label even if the recipe is marked exact.
+191:6-191:42 info: volume about 6.000000, approximate⏎area about 22.000000, approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
+193:6-193:49 warning: Not exact here, so the values of this solid are approximate: LeanKernel.Gear.quarterTurn gives a quarter of a turn to about thirty places, so the command keeps the weaker label even if the recipe is marked exact.
+193:6-193:49 info: volume about 6.000000, approximate⏎area about 22.000000, approximate⏎boundary 6 plane faces, 12 edges, 8 vertices: approximate⏎Approximate: the warnings say why.
 202:18-202:26 warning: declaration uses `sorry`
 205:6-205:52 error: #cad does not evaluate this solid: third uses the lemma third_eq (it puts thirdF in the place of third in compiled code), which rests on sorry. Compiled code relies on proofs without checking them: with a false proof it can read outside an array or take a case that cannot happen, compute what is not the value of the term, or crash.
 214:18-214:29 warning: declaration uses `sorry`
