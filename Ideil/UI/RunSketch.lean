@@ -314,6 +314,58 @@ private def drawClick (s : State) (src : System.FilePath) (kind : Cad.EntityKind
   let needs := if kind == .circle then 2 else kind.points
   return if draft.size ≥ needs then s.finishDraft src kind draft false else s.holdDraft src draft
 
+/-- Asks for a number with the prompt `prompt`, `now` written in it. The command `c` runs again with
+the answer (`State.pickAccepted?`). -/
+private def askNumber (s : State) (prompt now row : String) (c : Command) : State × Array Cmd :=
+  ((s.openQuickPick (.input prompt fun _ => some c) (query := now)).withInputRow row, #[])
+
+/-- Writes the rectangle of the tool that begins at the centre, as large as `sizes?` says or as it
+is drawn. -/
+private def finishCentred (s : State) (src : System.FilePath)
+    (sizes? : Option (String × Option String)) : State × Array Cmd :=
+  let digits := s.digitsOf src
+  let draft := ((s.paneOf? src).map (·.sketch.draft)).getD #[]
+  s.gesture src (fun d lines => do
+      let (some c, some p) := ((spots d draft)[0]?, draft[1]?) | throw "Click the centre and a corner"
+      return (← d.centreRectangle lines c p digits sizes?, ""))
+    ({ · with draft := #[] })
+
+/-- The tool that draws a rectangle from its centre, once a corner is placed: asks for the size, and
+writes the rectangle with the answer. An answer that is no size is asked again. -/
+def sketchCentred (s : State) (src : System.FilePath) : State × Array Cmd :=
+  let accepted := s.pickAccepted?
+  let s := { s with pickAccepted? := none }
+  let ask (prompt now : String) : State × Array Cmd :=
+    s.askNumber prompt now "[Draw]" (.cadSketchTool .centreRectangle)
+  match accepted with
+  | some text =>
+    match Cad.sizesOf text with
+    | .error why => ask why text.trimAscii.toString
+    | .ok sizes => s.finishCentred src (some sizes)
+  | none =>
+    let draft := ((s.paneOf? src).map (·.sketch.draft)).getD #[]
+    match draft[0]?, draft[1]? with
+    | some c, some p =>
+      match Cad.sizesDrawn c p (s.digitsOf src) with
+      | .error why => s.noteCad src why
+      | .ok (w, h) => ask "Width x height, or one number for equal sides (57)" s!"{w} x {h}"
+    | _, _ => s.noteCad src "Click the centre and a corner"
+
+/-- A click of the tool that draws a rectangle from its centre, at `place`, on the point `on?` when
+there is one: the centre, then the corner, which can be clicked again until the size is given. -/
+private def centreClick (s : State) (src : System.FilePath) (place : Float × Float)
+    (on? : Option Nat) : State × Array Cmd :=
+  match s.sketchFresh? src with
+  | .error why => s.noteCad src why
+  | .ok (d, _) =>
+    let place := (on?.bind d.at?).getD place
+    match (((s.paneOf? src).map (·.sketch.draft)).getD #[])[0]? with
+    | none => s.holdDraft src #[place]
+    | some c =>
+      match Cad.sizesDrawn c place (s.digitsOf src) with
+      | .error why => s.noteCad src why
+      | .ok _ => (s.holdDraft src #[c, place]).1.sketchCentred src
+
 /-- A click of the tool for a rectangle or for an arc through three points, at `place`, on the point
 `on?` when there is one. -/
 private def placeClick (s : State) (src : System.FilePath) (place : Float × Float)
@@ -403,11 +455,6 @@ private def sketchLetGo (s : State) (src : System.FilePath) : State × Array Cmd
     let s := s.modifyCad src fun p =>
       { p with sketch := { p.sketch with hold? := some { h with released := true } } }
     if q.drag?.any (·.2 ≤ q.dragged) then s.sketchFollow src else (s, #[.redraw])
-
-/-- Asks for a number with the prompt `prompt`, `now` written in it. The command `c` runs again with
-the answer (`State.pickAccepted?`). -/
-private def askNumber (s : State) (prompt now row : String) (c : Command) : State × Array Cmd :=
-  ((s.openQuickPick (.input prompt fun _ => some c) (query := now)).withInputRow row, #[])
 
 /-- Adds the constraint `k` to the entities selected in the view of `src`. -/
 def sketchConstrain (s : State) (src : System.FilePath) (k : Cad.ConstraintKind) :
@@ -525,6 +572,11 @@ def sketchMouse (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cm
       | none => return s.noteCad a.src "Turn the view to see the sketch's plane"
       | some place =>
         return s.placeClick a.src place (d.under? p.camera g at_ (pointsOnly := true))
+    | .centreRectangle =>
+      match place? with
+      | none => return s.noteCad a.src "Turn the view to see the sketch's plane"
+      | some place =>
+        return s.centreClick a.src place (d.under? p.camera g at_ (pointsOnly := true))
     | .take => return s.sketchTake a
     | .select =>
       let some i := d.under? p.camera g at_
@@ -594,12 +646,14 @@ def sketchKey (s : State) (k : Key) : Option (State × Array Cmd) := do
     -- what is drawn of a run stays: it is written, as Enter does
     if q.tool == .run && q.draft.size ≥ 2 then
       return s.finishDraft src .segment q.draft false
+    if q.tool == .centreRectangle && q.draft.size == 2 then return s.finishCentred src none
     if !q.draft.isEmpty || q.chain?.isSome then
       return set fun k => { k with draft := #[], chain? := none, note := "" }
     if q.tool != .select then return set fun k => { k with tool := .select, note := "" }
     -- with nothing left to give up, the view stays open
     return set fun k => { k with picked := #[], rule? := none, note := "" }
   | .enter =>
+    if q.tool == .centreRectangle && q.draft.size == 2 then return s.finishCentred src none
     if q.tool != .run || q.draft.size < 2 then none
     return s.finishDraft src .segment q.draft false
   | .delete | .backspace =>
@@ -635,13 +689,18 @@ def sketchMode (s : State) (src : System.FilePath) : State × Array Cmd :=
     | some d => { p with camera := p.cameraAt d, fitted := true, manualFrame := false }
     | none => { p with fitted := false }, #[.redraw])
 
-/-- Takes the tool `tool` in the view of `src`. A run of segments that is not written yet is
-written, and a tool that draws chains goes on from its end. -/
+/-- Takes the tool `tool` in the view of `src`. A run of segments and a rectangle from its centre
+that are not written yet are written, and a tool that draws chains goes on from the end of the run.
+The tool of a rectangle whose size is still open asks for the size. -/
 def sketchTool (s : State) (src : System.FilePath) (tool : Cad.SketchTool) :
     State × Array Cmd :=
   let q := ((s.paneOf? src).getD {}).sketch
+  let sized := q.tool == .centreRectangle && q.draft.size == 2
+  if sized && tool == .centreRectangle then s.sketchCentred src else
+  let s := { s with pickAccepted? := none }
   let (s, c) := if q.tool == .run && q.draft.size ≥ 2 && tool != .run then
       s.finishDraft src .segment q.draft false (goesOn := tool.chains)
+    else if sized then s.finishCentred src none
     else (s, #[])
   (s.modifyCad src fun p =>
     let q := p.sketch
@@ -661,6 +720,7 @@ def sketchFinish (s : State) (src : System.FilePath) : State × Array Cmd :=
   let q := ((s.paneOf? src).getD {}).sketch
   let (s, c) := if q.tool == .run && q.draft.size ≥ 2 then
       s.finishDraft src .segment q.draft false
+    else if q.tool == .centreRectangle && q.draft.size == 2 then s.finishCentred src none
     else (s, #[])
   let s := (s.cadShowPart src none).modifyCad src fun p =>
     -- the sketch of a `#sketch` command gives its place to a solid

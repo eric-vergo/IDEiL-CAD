@@ -1,0 +1,70 @@
+# A cube of 57 about the origin by clicks in the hidden app (tests/gui/app-flows.sh flow cad-centre), the engine on: a
+# square from its centre with one typed number, made into a solid, and its side changed by that number alone.
+resize 1440 900 pt
+wait 800
+menu File New Part…
+expect overlay ~ New part
+key Enter
+expect tab = Part1.lean
+expect 60000 targets ~ begin.cadBlock
+wait 800
+mouse click @ribbon.cadSketch
+expect 60000 targets ~ plane.XY
+wait 300
+mouse click @plane.XY
+wait 300
+mouse click @form.ok
+expect 150000 targets !~ form.ok
+expect 120000 cadrows ~ *sketch1
+expect 120000 targets ~ sketch.origin
+expect 60000 cad ~ stale=false
+wait 500
+mouse click @sketch.cadDrawCentreRectangle
+expect cadtext ~ click the centre
+mouse click @sketch.origin
+expect cadtext ~ Click a corner
+mouse click @sketch.origin by 150 -110
+expect overlay ~ pick input
+wait 300
+shot cad_centre_size.png
+key C-a
+type 57
+key Enter
+expect 60000 cad ~ stale=false
+expect 60000 cadtext ~ the sketch is solved
+expect 60000 cadrows ~ sketch1: sketch, fully defined
+wait 500
+shot cad_centre_square.png
+mouse click @sketch.cadSketchFinish
+mouse click @ribbon.cadExtrude
+expect 60000 targets ~ form.ok
+wait 300
+mouse click @form.choice:extent
+expect targets ~ form.option:extent.even
+mouse click @form.option:extent.even
+expect targets ~ form.field:d
+mouse click @form.field:d
+key C-a
+type 57
+mouse click @form.ok
+expect 150000 targets !~ form.ok
+expect 60000 cadrows ~ volume 185193
+expect 60000 cad ~ stale=false
+wait 1000
+shot cad_centre_cube.png
+# the side, by its one number
+mouse click @row:sketch1 2
+expect 60000 targets ~ sketch.number:4
+wait 500
+mouse click @sketch.number:4 2
+expect overlay ~ pick input
+key C-a
+type 56
+key Enter
+expect 60000 cad ~ stale=false
+expect 60000 cadtext ~ the sketch is solved
+mouse click @sketch.cadSketchFinish
+expect 60000 cadrows ~ volume 178752
+wait 1000
+shot cad_centre_smaller.png
+quit

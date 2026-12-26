@@ -631,7 +631,8 @@ def all : Array Command := #[
   cadRing 0, cadRing 1, cadRing 2,
   cadSketchMode, cadSketchTool .select, cadSketchTool (.draw .point), cadSketchTool (.draw .line),
   cadSketchTool (.draw .segment), cadSketchTool .run, cadSketchTool (.draw .circle),
-  cadSketchTool (.draw .arc), cadSketchTool .arc3, cadSketchTool .rectangle, cadSketchTool .take,
+  cadSketchTool (.draw .arc), cadSketchTool .arc3, cadSketchTool .rectangle,
+  cadSketchTool .centreRectangle, cadSketchTool .take,
   cadConstrain .fix, cadConstrain .coincident, cadConstrain .distance, cadConstrain .distanceTo,
   cadConstrain .radius, cadConstrain .angle, cadConstrain .parallel, cadConstrain .perpendicular,
   cadConstrain .horizontal, cadConstrain .vertical, cadConstrain .equalLength,
@@ -891,6 +892,7 @@ def title : Command → String
   | cadSketchTool .run => "Sketch: Draw Run of Segments"
   | cadSketchTool .arc3 => "Sketch: Draw Arc through Three Points"
   | cadSketchTool .rectangle => "Sketch: Draw Rectangle"
+  | cadSketchTool .centreRectangle => "Sketch: Draw Centre Rectangle"
   | cadSketchTool .take => "Sketch: Take Edge of the Part"
   | cadConstrain k => s!"Sketch: Constrain {k.word}"
   | cadSketchDelete => "Sketch: Delete Selection"
@@ -996,6 +998,7 @@ def key (c : Command) : String :=
   | cadSketchTool .run => "cadDrawRun"
   | cadSketchTool .arc3 => "cadDrawArc3"
   | cadSketchTool .rectangle => "cadDrawRectangle"
+  | cadSketchTool .centreRectangle => "cadDrawCentreRectangle"
   | cadSketchTool .take => "cadSketchTake"
   | cadSketchTool (.draw k) => "cadDraw" ++ (last (repr k).pretty).capitalize
   | cadLoft k => "cadLoft" ++ (last (repr k).pretty).capitalize

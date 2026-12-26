@@ -258,6 +258,7 @@ and the command row says whether the behaviour is tested.
 | `cadSketchDimension` | Sketch: Change Number | none | `SketchMode: two numbers about one segment: the view asks which` | n.a. (GUI only) | none | none |
 | `cadDrawArc3` | Sketch: Draw Arc through Three Points | none | `SketchMode: an arc from the end of the run through three points: two clicks more` | n.a. (GUI only) | `cad_sketch_cube` | none |
 | `cadDrawRectangle` | Sketch: Draw Rectangle | none | `SketchMode: a rectangle: four sides with their directions` | n.a. (GUI only) | `cad_sketch_cube` | none |
+| `cadDrawCentreRectangle` | Sketch: Draw Centre Rectangle | none | `SketchMode: a square is one number`; `SketchMode: the number of a side changes the square about its centre` | n.a. (GUI only) | `cad_centre` | none |
 | `cadSketchTake` | Sketch: Take Edge of the Part | none | none | n.a. (GUI only) | `cad_sketch_cube` | none |
 | `cadSketchMark` | Sketch: Mark or Unmark as Construction | none | `SketchMode: the button marks a segment as construction`; `SketchMode: and clears the mark` | n.a. (GUI only) | none | none |
 | `cadSketchPlane` | Sketch: Change Plane… | none | none | n.a. (GUI only) | `cad_sketch_cube` | none |

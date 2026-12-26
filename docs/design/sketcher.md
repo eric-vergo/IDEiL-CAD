@@ -74,6 +74,12 @@ points, an arc its centre, start and end, a circle its centre. The unknowns are 
 coordinates of each point and the radius of each circle and arc; an arc's start and end lie on its
 circle by construction (`Sketch.implied`), so a sketch does not state that.
 
+`across c [s1, s3] 57` is no constraint of its own: it writes, for each of its lines, the distance of
+the point `c` from it, half of the number. So two parallel sides are 57 apart with `c` in the middle,
+and `across c [s1, s2, s3, s4] 57` is a square about `c` with one number for its size. The choices
+`west`, `east`, `south` and `north` say on which side of `c` each line lies. A view shows the
+constraints of one such statement as one (`SketchView.View.together`).
+
 Choices are signs: `left p a b` (`p` left of the directed line from `a` to `b`), `right`,
 `ahead p a b` and `behind` (along it), `east p a`, `west`, `north`, `south`. A point that a step
 can put in two places needs a choice about it whose other points are already placed. A choice

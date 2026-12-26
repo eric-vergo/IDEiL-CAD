@@ -486,7 +486,7 @@ def failures (env : Environment) : IO (Array String) := do
       | _ => none
     let able (c : UI.Command) := return (← bar).any fun (_, b) => b.command == c && b.able
     check "the row has the tools, and no constraint before a selection"
-      ((← bar).size == 14 && (← constraints).isEmpty && !(← able .cadSketchDelete))
+      ((← bar).size == 15 && (← constraints).isEmpty && !(← able .cadSketchDelete))
     let t := (← get).st
     check "the icons of the row are drawn, and their masks are asked for"
       (let ops := PxSketch.ops t (layout t)
@@ -615,6 +615,86 @@ def failures (env : Environment) : IO (Array String) := do
       rest
     check "a rectangle and two circles are three outlines"
       ((← pane).sketch.data?.any fun d => d.outlines.size == 3 && d.opens.isEmpty)
+  -- a rectangle from its centre, with its size typed
+  let answered (typed : String) : T Unit := do
+    modify fun w =>
+      { w with st := { w.st with overlay := none, pickAccepted? := some typed } }
+    command (.cadSketchTool .centreRectangle)
+  within env (file origin) do
+    let r := (← pane).camera.half * 0.5
+    let before ← text
+    tap (.cadSketchTool .centreRectangle)
+    click 0 0
+    click (-r) (r * 0.7)
+    check "the corner asks for the size, and nothing is written yet"
+      ((← get).st.overlay.isSome && (← text) == before)
+    key .esc
+    key .enter
+    let drawn ← text
+    check "Enter takes the rectangle as it is drawn, about the origin" (count drawn "across o [" == 2
+      && count drawn "← point" == 5 && count drawn "← segment" == 4)
+    rest
+    check "it is fully defined" ((← pane).sketch.data?.any fun d =>
+      d.freedom == 0 && d.refusal.isEmpty && d.outlines.size == 1)
+  let sizes := ["57x40", "57 × 40", "57, 40", "5.5", "√2 + 1", "x1 x 3", "0", "-4 x 3", "3 x 4 x 5"]
+  within env (file origin) do
+    check "the sizes that a person types" (sizes.map (fun t => (Cad.sizesOf t).toOption) ==
+      [("57", some "40"), ("57", some "40"), ("57", some "40"), ("5.5", none), ("√2 + 1", none),
+        ("x1", some "3")].map some ++ [none, none, none])
+  -- about a place that is no point yet, which stays free
+  within env (file origin) do
+    let r := (← pane).camera.half * 0.3
+    tap (.cadSketchTool .centreRectangle)
+    click r r
+    click (2 * r) (1.5 * r)
+    answered "√2 + 1"
+    rest
+    check "a square about a free centre: the centre is free and the size is not"
+      ((← pane).sketch.data?.any fun d => d.freedom == 2 && d.outlines.size == 1 &&
+        d.constraints.all (·.state != .conflict))
+  within env (file origin) do
+    let r := (← pane).camera.half * 0.5
+    tap (.cadSketchTool .centreRectangle)
+    click 0 0
+    click r r
+    answered "57 x"
+    check "what is no size is asked again" ((← get).st.overlay.isSome)
+    answered "57 x 40"
+    let t ← text
+    check "a width and a height are one number each" (count t "57" == 1 && count t " 40" == 1)
+    rest
+    let some d := (← pane).sketch.data? | return
+    check "the rectangle has the size, with the origin in its middle"
+      (d.freedom == 0 && d.refusal.isEmpty && (d.box?.any fun b =>
+        b.lo.x == -28.5 && b.hi.x == 28.5 && b.lo.y == -20 && b.hi.y == 20))
+    check "each number is one constraint of the list" ((d.constraints.filter fun c =>
+      c.dimension?.isSome).map (·.text) == #["57 across s4, s2 about O", "40 across s1, s3 about O"])
+    check "a side's number is its length" ((d.entities.findIdx? (·.name == "s1")).any fun i =>
+      (d.numbersOf #[i]).map (d.constraints[·]!.text) == #["57 across s4, s2 about O"])
+  within env (file origin) do
+    let r := (← pane).camera.half * 0.5
+    let before ← text
+    tap (.cadSketchTool .centreRectangle)
+    click 0 0
+    click r (-r)
+    answered "57"
+    let t ← text
+    check "a square is one number" (count t "57" == 1 && count t "across" == 1)
+    rest
+    tap (.cadSketchTool .select)
+    click 0 (-28.5)
+    modify fun w => { w with st := { w.st with pickAccepted? := some "56" } }
+    command .cadSketchDimension
+    rest
+    check "the number of a side changes the square about its centre" (count (← text) "56" == 1 &&
+      count (← text) "57" == 0 && (← pane).sketch.data?.any fun d => d.box?.any fun b =>
+        b.lo.x == -28 && b.hi.x == 28 && b.lo.y == -28 && b.hi.y == 28)
+    let active := (← get).st.active
+    modify fun w => { w with st := (w.st.switchTab 0).1 }
+    command .undo
+    command .undo
+    modify fun w => { w with st := (w.st.switchTab active).1 }
+    check "two steps of undo, one for each change" ((← text) == before)
   -- construction by a button
   within env (file triangle) do
     let before ← text
