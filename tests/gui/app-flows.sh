@@ -1638,10 +1638,13 @@ LEAN
         if [ "$f" = cad-halves ]; then  # the changed feature keeps what its form did not change
           mkdir -p "$w/again"; echo "$w/again" >> "$w/trust"
           { sed '/^#cad/d' "$w/Halves.lean"
-            printf '%s\n' 'def again : Res Bodies := feature do' \
+            printf '%s\n' 'def gap : Res Bodies := feature do (← halves).on "halves.inside" fun s => s.setback ["halves"] 1' '' \
+              'def again : Res Bodies := feature do' \
               '  (← halves).split (Cutter.plane (vec 30 0 0) (vec 1 0 0)) (only := ["halves.inside"])' '' \
               '#cad again'; } > "$w/Again.lean"
           run cad_again "$w/again" "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/Again.lean" || continue
+          grep -q '(← halves).on "halves.inside" fun s => s.setback \["halves"\] 1$' "$w/again/Again.lean" \
+            || { echo "cad-halves: FAIL (the set-back of one half became: $(grep 'def gap' "$w/again/Again.lean"))"; fail=1; continue; }
           grep -q '(vec 25 0 0) (vec 1 0 0)) (only := \["halves.inside"\])$' "$w/again/Again.lean" \
             || { echo "cad-halves: FAIL (the split of one half became: $(grep -A1 'def again' "$w/again/Again.lean"))"; fail=1; continue; }
         fi

@@ -199,6 +199,24 @@ private def preview (check : Check) : IO Unit := do
     (radiusOf (source w.sh.st) == some "3/8" && drawn? w.sh.st == some (27, 0) &&
       live.size == 1 && live.all (·.id == trial.id) && (← trial.starts.get) == 1)
     s!"{live.size} workers, {status w.sh.st}"
+  -- OK without a change: the view goes on with what it has, and the next form opens at once
+  let w ← w.until fun s => (s.cadFeaturesNow? samplePath).isSome
+  let old := (pane w.sh.st).version
+  let before := source w.sh.st
+  let w := w.act (openHole "3/8")
+  let w ← w.until isSettled
+  let w := w.act fun s => (evs s [.key .enter {}]).1
+  let w ← w.until fun s => s.form?.isNone
+  let mut known := (w.sh.st.cadFeaturesNow? samplePath).isSome
+  let mut w := w
+  for _ in [0:20] do
+    w ← w.pass 50
+    known := known && (w.sh.st.cadFeaturesNow? samplePath).isSome
+  let live ← b.live
+  check "cad progress: after OK without a change nothing is read again"
+    (known && source w.sh.st == before && (pane w.sh.st).version == old &&
+      drawn? w.sh.st == some (27, 0) && live.size == 1 && live.all (·.id == trial.id))
+    s!"features known {known}, version {old} to {(pane w.sh.st).version}, {live.size} workers"
   App.Cad.closeAll w.sh
   check "cad progress: no worker stays" ((← b.live).isEmpty) ""
 

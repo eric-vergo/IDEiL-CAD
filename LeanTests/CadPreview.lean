@@ -153,6 +153,9 @@ def write (v : Nat) (text : String) (e : Ideil.Core.Cad.FeatureEdit) :
   let .insert m .. := e | throw "the stand-in only inserts"
   let r := ((m.args.find? (·.param == "r")).map (·.text)).getD ""
   if r == "77" then throw "leancad does not know this radius"
+  -- (the text has it already)
+  if radiusOf text == some r then
+    return { version := v, title := "hole is as it was", select := "", note := "", edits := #[] }
   let ls := (text.splitOn "\n").toArray
   let line := (ls.findIdx? (·.startsWith "#cad")).getD 0
   let at_ : Ideil.Engine.Pos := ⟨line, 0⟩
