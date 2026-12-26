@@ -281,37 +281,84 @@ def placedEdits (check : Check) (c : State) : IO Unit := do
     let r := (evs c [e]).1
     check s!"closed rows: {name} at a closed row changes nothing" (r.buf.lines == lines) ""
 
-/-- A recovery copy is removed by a save only when the tab has taken its text. -/
+/-- A tab on the new file `file` with the text `src`, shown as rows, with the third row selected. -/
+def onFile (file : System.FilePath) : IO Shell := do
+  IO.FS.writeFile file src
+  let (doc, buf) ← Document.load file
+  let st : State := { docs := #[(({ buf, doc } : EditorDoc)).withLang], cols := 160, rows := 40 }
+  return { st := (cmd st .toggleRows).1.selectRow 2 }
+
+/-- Restore from Recovery Copy, with and without an edit that comes before the answer, for a copy of
+the same file and for a copy of a text that was read elsewhere. No text is lost: the edit is in the
+tab or one Undo away, and the text of the copy is in the tab, in the file, or still in the copy. A
+copy that is only named when its file is opened stays at a save. -/
 def recoveryCopies (check : Check) : IO Unit := withTempDir fun tmp => do
   let saved ← Ideil.Project.Recovery.dirOverride.get
+  let mine := "def mine := 1"
+  let has (sh : Shell) (t : String) : Bool := sh.st.buf.lines.any fun l => (l.splitOn t).length > 1
   try
-    for late in [false, true] do
-      let rdir := tmp / s!"recover{late}"
+    let root ← Ideil.Project.ConfigDir.canonical tmp.toString
+    for (late, elsewhere) in [(false, false), (true, false), (false, true), (true, true)] do
+      let how := s!"(late edit {late}, read elsewhere {elsewhere})"
+      let rdir := tmp / s!"recover{late}{elsewhere}"
       Ideil.Project.Recovery.dirOverride.set (some rdir)
       SharedSettingsFolder.startOn SharedSettingsFolder.hostA
-      let root ← Ideil.Project.ConfigDir.canonical tmp.toString
-      let file := tmp / s!"r{late}.lean"
-      IO.FS.writeFile file src
-      let (doc, buf) ← Document.load file
-      let st : State := { docs := #[(({ buf, doc } : EditorDoc)).withLang],
-                          cols := 160, rows := 40 }
-      let sh : Shell := { st := (cmd st .toggleRows).1.selectRow 2 }
-      let copy ← SharedSettingsFolder.plant (rdir / "old")
-        (← Ideil.Project.Recovery.canonicalOf file) root "def mine := 1\n" 9
+      let file := tmp / s!"r{late}{elsewhere}.lean"
+      let sh ← onFile file
+      let canon ← Ideil.Project.Recovery.canonicalOf file
+      let copy ← SharedSettingsFolder.plant (rdir / "old") canon root (mine ++ "\n") 9
+      if elsewhere then
+        let b : Backup := { kind := .file, path := canon, root, time := 9, text := mine ++ "\n",
+                            place := some (tmp / "other.lean").toString }
+        IO.FS.writeFile copy b.encode
       let sh ← runJob {} sh (.readRecovery file)
-      -- an edit that comes before the answer: the tab then keeps its text
+      -- an edit that comes before the answer
       let sh ← if late then
-          applyEvents {} {} sh #[.key .enter {}, .key (.char 'x') {}]
+          applyEvents {} {} sh #[.key .enter {}, .key (.char 'Q') {}]
         else pure sh
+      check s!"closed rows: the late edit is in the tab {how}" (has sh "Q" == late) ""
       let sh ← shellDrive sh #[]
-      let took := sh.st.buf.lines.contains "def mine := 1"
-      check s!"closed rows: the copy is taken unless the tab has a change (late edit {late})"
-        (took == !late) s!"{sh.st.message}"
+      let took := has sh mine
+      check s!"closed rows: the copy is taken unless Undo could not bring the late edit back {how}"
+        (took == !(late && elsewhere)) sh.st.message
+      let back ← shellDrive sh #[.key (.ctrl 'z') {}]
+      check s!"closed rows: the late edit is in the tab or one Undo away {how}"
+        (!late || has sh "Q" || has back "Q") s!"{sh.st.buf.lines} {back.st.buf.lines}"
+      let sh ← if took && late then shellDrive back #[.key (.ctrl 'y') {}] else pure sh
       let sh ← shellDrive sh #[.key (.ctrl 's') {}]
-      check s!"closed rows: a save removes the copy only when its text is in the file \
-        (late edit {late})"
-        ((← copy.pathExists) == late &&
-          ((← IO.FS.readFile file).contains "def mine := 1") == !late) sh.st.message
+      let inFile := ((← IO.FS.readFile file).splitOn mine).length > 1
+      check s!"closed rows: a save removes the copy only when its text is in the file {how}"
+        (inFile == took && (← copy.pathExists) == !took) sh.st.message
+      let after ← shellDrive sh #[.key (.ctrl 'z') {}]
+      check s!"closed rows: after the save the late edit is still there {how}"
+        (!late || has sh "Q" || has after "Q") s!"{after.st.buf.lines}"
+    -- a copy that the message of the opened file names, and that nobody loads
+    let rdir := tmp / "recoverNamed"
+    Ideil.Project.Recovery.dirOverride.set (some rdir)
+    SharedSettingsFolder.startOn SharedSettingsFolder.hostA
+    let file := tmp / "named.lean"
+    let sh ← onFile file
+    let canon ← Ideil.Project.Recovery.canonicalOf file
+    let copy ← SharedSettingsFolder.plant (rdir / "old") canon root (mine ++ "\n") 9
+    let said ← openMessage sh.st.doc ""
+    let typed := #[Event.key .enter {}, .key (.char 'Q') {}, .key (.ctrl 's') {}]
+    let sh ← shellDrive sh typed
+    check "closed rows: a save keeps a copy that a message named and nobody loaded"
+      ((said.splitOn "Recovery copy from a crash").length > 1 && has sh "Q" && !sh.st.doc.dirty &&
+        (← copy.pathExists)) s!"{said} | {sh.st.message}"
+    let sh ← shellDrive (← runJob {} sh (.readRecovery file)) #[]
+    let sh ← shellDrive sh #[.key (.ctrl 's') {}]
+    check "closed rows: … and removes it once the tab took it"
+      (has sh mine && !(← copy.pathExists)) sh.st.message
+    let copy ← SharedSettingsFolder.plant (rdir / "old") canon root (mine ++ "Q\n") 9
+    discard <| openMessage sh.st.doc ""
+    let sh ← shellDrive (← onFile file) #[]
+    let text := mine ++ "Q\n"
+    let sh := { sh with st := (cmd sh.st .toggleRows).1 }
+    let sh := { sh with st := (sh.st.restoreRecovery file (some text)).1 }
+    let sh ← shellDrive sh #[.key (.ctrl 's') {}]
+    check "closed rows: … or once the file has the text of the copy"
+      ((← IO.FS.readFile file) == text && !(← copy.pathExists)) sh.st.message
   finally
     Ideil.Project.Recovery.dirOverride.set saved
 

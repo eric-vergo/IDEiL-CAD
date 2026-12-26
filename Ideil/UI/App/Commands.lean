@@ -40,7 +40,7 @@ private def afterSaved (hooks : Hooks) (pf : Platform) (sh : Shell) (doc : Docum
   let mut sh := { sh with st := sh.st.markSaved doc, crashText := none, crashTextStale := false }
   pf.setRecovery "" ""
   sh ← clearRecovery sh
-  dropRecoveryOf doc.path
+  dropRecoveryOf doc.path (docDiskText sh.st.cur)
   for u in ← hooks.onSaved sh.st do
     sh := { sh with st := sh.st.applyEngineUpdate u }
   -- the Close Tab dialog's `[Save]` closes the tab once saved
@@ -173,7 +173,7 @@ private def runCmdHere (hooks : Hooks) (pf : Platform) (sh : Shell) (cmd : Cmd) 
           | .saved done =>
             group := group.set! i done
             saved := saved + 1
-            dropRecoveryOf done.doc.path
+            dropRecoveryOf done.doc.path (docDiskText done)
           | .conflict live _ =>
             group := group.set! i live
             failed := failed.push (d.tabName, "changed on disk")

@@ -771,9 +771,10 @@ diagnostics push always reaches the editor.
   says once that they stay until IDEiL on that computer removes them). The cost: such a copy is
   offered at every start until that computer starts again.
 - **A save of a file whose copy another, ended instance left.** Removing every copy of that file:
-  it would remove text that a hot-exited instance kept and nobody had been shown. A save removes this
-  instance's copy, and a leftover only after the user was told about it or loaded it
-  (`toldCopies`).
+  it would remove text that a hot-exited instance kept and nobody had been shown. Removing a copy that the
+  message of the opened file named: nobody answers a message, so the text would go without a question.
+  A save removes this instance's copy, a leftover whose text a tab took (`toldCopies`), and a named
+  leftover that has the text of the saved file (`namedCopies`).
 - **The quit's check of a copy.** Trusting the record of the last write (`copyOutcomes`): a copy
   another program changed after it was written counted as current. Reading every kept copy at the
   quit costs one read per unsaved buffer, once.

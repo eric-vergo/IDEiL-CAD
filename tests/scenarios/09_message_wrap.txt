@@ -6,8 +6,8 @@ write $TMP/w.lean def b := 2\n
 sleep 1500
 type x
 key C-s
-expect_row -3 ^File changed on disk since it was opened\. Ctrl-S again$
-expect_row -2 ^    overwrites it\. Revert drops local edits\.$
+expect_row -3 ^File changed on disk since it was opened\. Tab chooses$
+expect_row -2 ^    Overwrite or Revert, Esc cancels$
 expect_row -1 ^IDEiL  .*w\.lean\*
 # the cursor row (row 0) is never covered
 expect_row 0 ^   1  xdef a := 1$

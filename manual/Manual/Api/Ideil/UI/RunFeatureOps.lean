@@ -34,7 +34,13 @@ tag := "api-Ideil.UI.RunFeatureOps-defs"
 
 {apiDecl Ideil.UI.RunFeatureOps.firstSketch?}
 
+{apiDecl Ideil.UI.RunFeatureOps.restsCalling}
+
 {apiDecl Ideil.UI.RunFeatureOps.splitsOf}
+
+{apiDecl Ideil.UI.RunFeatureOps.holesOf}
+
+{apiDecl Ideil.UI.RunFeatureOps.madeOffers?}
 
 {apiDecl Ideil.UI.RunFeatureOps.firstValues}
 
@@ -49,6 +55,8 @@ tag := "api-Ideil.UI.RunFeatureOps-defs"
 {apiDecl Ideil.UI.RunFeatureOps.newForm}
 
 {apiDecl Ideil.UI.RunFeatureOps.editForm}
+
+{apiDecl Ideil.UI.State.madeBy}
 
 {apiDecl Ideil.UI.State.openOperation}
 

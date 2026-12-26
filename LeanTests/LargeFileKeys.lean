@@ -231,7 +231,7 @@ def recoveryChecks (check : Check) (small0 big0 : State) : IO Unit :=
     (text == docDiskText big.cur) s!"copy {text.utf8ByteSize} bytes"
   -- a removal waits for a write in flight
   discard <| syncRecovery { editedShell big with recoverDue := some 0 } 1
-  dropRecoveryOf big.doc.path
+  dropRecoveryOf big.doc.path (docDiskText big.cur)
   let left ← Ideil.Rt.IO.fileExists rp
   check "large file: a removal of the copy waits for its write" (!left) ""
   -- the terminal: a large tab's crash-handler text from a task, a small one's at once

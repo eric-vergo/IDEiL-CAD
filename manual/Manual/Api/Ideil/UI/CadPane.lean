@@ -123,6 +123,14 @@ tag := "api-Ideil.UI.CadPane-defs"
 
 {apiDecl Ideil.UI.Cad.Pane.outOfDate}
 
+{apiDecl Ideil.UI.Cad.Pane.showsBefore}
+
+{apiDecl Ideil.UI.Cad.Pane.maxKept}
+
+{apiDecl Ideil.UI.Cad.Pane.leaving}
+
+{apiDecl Ideil.UI.Cad.Pane.forget}
+
 {apiDecl Ideil.UI.Cad.Pane.basis}
 
 {apiDecl Ideil.UI.Cad.Pane.refreshOverlay}
@@ -159,6 +167,8 @@ tag := "api-Ideil.UI.CadPane-defs"
 
 {apiDecl Ideil.UI.Cad.Pane.next?}
 
+{apiDecl Ideil.UI.Cad.Pane.arriving}
+
 {apiDecl Ideil.UI.Cad.Pane.halt}
 
 {apiDecl Ideil.UI.Cad.Pane.again}
@@ -168,6 +178,8 @@ tag := "api-Ideil.UI.CadPane-defs"
 {apiDecl Ideil.UI.Cad.Pane.loadingText?}
 
 {apiDecl Ideil.UI.Cad.Pane.drawingAfter}
+
+{apiDecl Ideil.UI.Cad.Pane.beforeText}
 
 {apiDecl Ideil.UI.Cad.Pane.drawingText?}
 

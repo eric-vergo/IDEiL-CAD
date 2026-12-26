@@ -221,13 +221,18 @@ def writeRecoveryLater (p : System.FilePath) (d : EditorDoc) (head : Backup := {
   writeCopyLater { path := p, src := .layout d.layout, sig := .direct, item := .tab p.toString,
                    head := { head with view := some (d.doc.finalNewline, d.doc.crlf) } }
 
-/-- The copies of earlier sessions that the user was told about or loaded (`openMessage`, File ▸
-Restore from Recovery Copy): a save of their file removes them (`dropRecoveryOf`). A copy that the
-command read and the tab did not take, for example because it would lose unsaved changes
-(`State.restoreLoses`), is not one of them (`noteTakenCopy`). No other copy of another instance is
-removed by a save, so a copy that an instance which ended left of a file that this one saves stays
-for the next start, which offers it. -/
+/-- The copies of earlier sessions whose text a tab took (File ▸ Restore from Recovery Copy,
+`noteTakenCopy`): a save of their file removes them (`dropRecoveryOf`). A copy that the command read
+and the tab did not take, for example because it would lose unsaved changes (`State.restoreLoses`),
+is not one of them. No other copy of another instance is removed by a save, so a copy that an
+instance which ended left of a file that this one saves stays for the next start, which offers
+it. -/
 initialize toldCopies : IO.Ref (Array System.FilePath) ← IO.mkRef #[]
+
+/-- The copies of earlier sessions that the message of an opened file named (`openMessage`). Nobody
+answered that message, so a save removes such a copy only when the file then has its text
+(`dropRecoveryOf`). -/
+initialize namedCopies : IO.Ref (Array System.FilePath) ← IO.mkRef #[]
 
 /-- The copy that Restore from Recovery Copy read last, with the file it is of. It becomes one of
 `toldCopies` when the tab has its text (`noteTakenCopy`). -/
@@ -244,20 +249,28 @@ def noteTakenCopy (st : State) (e : Event) : IO Unit := do
   if st.holdsCopy p b then
     toldCopies.modify fun cs => if cs.contains copy then cs else cs.push copy
 
-/-- After `p` was saved, its recovery copy is removed: this instance's copy of it, and each copy
-of an earlier session of that file that the user was told about or loaded (`toldCopies`). The
-saved file is newer, and else IDEiL offers a stale copy over it the next time. A copy of a live
-instance, or one the user was never shown, is never removed. A removal that fails is recorded
-(`removeCopy`), and the quit tells about it. -/
-def dropRecoveryOf (p : System.FilePath) : IO Unit := do
+/-- After `p` was saved with the text `text`, its recovery copy is removed: this instance's copy of
+it, and each copy of an earlier session of that file whose text a tab took (`toldCopies`), or that
+was named when the file was opened and has the text `text` (`namedCopies`). The saved file is newer
+than these, and else IDEiL offers a stale copy over it the next time. A copy with another text that
+nobody loaded stays: a save is no answer about it. A copy of a live instance is never removed. A
+removal that fails is recorded (`removeCopy`), and the quit tells about it. -/
+def dropRecoveryOf (p : System.FilePath) (text : String) : IO Unit := do
   let some r ← Ideil.Project.Recovery.path? p | return
   waitRecoveryWrites
-  let told := (← toldCopies.get).filter (·.fileName == r.fileName)
+  let taken := (← toldCopies.get).filter (·.fileName == r.fileName)
+  let same ← (← namedCopies.get).filterM fun c => do
+    if c.fileName != r.fileName || taken.contains c then return false
+    let .ok (some b) ← Ideil.Project.Recovery.readCopy c | return false
+    return b.text == text
+  let told := taken ++ same
   for c in #[r] ++ told do
     if ← Ideil.Rt.IO.fileExists c then
       copyNames.modify fun m => if m.contains c.toString then m
         else m.insert c.toString (Ideil.Core.Invisible.visibleName (p.fileName.getD p.toString))
-      if ← removeCopy c then toldCopies.modify (·.filter (· != c))
+      if ← removeCopy c then
+        toldCopies.modify (·.filter (· != c))
+        namedCopies.modify (·.filter (· != c))
 
 /-- The bytes that a save writes. -/
 def diskText (s : State) : String :=
@@ -539,7 +552,7 @@ def openUrl (url : String) : IO Unit := do
   `restoring`, the copies that a start restores without help. A copy that a quit discarded and
   could not remove (`Recovery.isMarked`) is named as such, never as one to restore; a copy of
   another computer (`Recovery.foreignCopy`) is named with how to load it and that it stays; any
-  other is named with how to load it, and a save of the file then removes it (`toldCopies`);
+  other is named with how to load it, and stays until then (`namedCopies`);
 * `extra`. -/
 def openMessage (doc : Document) (extra : String) (restoring : Array String := #[])
     (readOnly : Bool := false) : IO String := do
@@ -567,10 +580,10 @@ def openMessage (doc : Document) (extra : String) (restoring : Array String := #
         ("Recovery copy from another computer: File: Restore from Recovery Copy loads it; it " ++
           s!"stays until IDEiL on that computer removes it (the copy: {place})")
     else
-      toldCopies.modify fun cs => if cs.contains rp then cs else cs.push rp
+      namedCopies.modify fun cs => if cs.contains rp then cs else cs.push rp
       parts := parts.push
-        ("Recovery copy from a crash: File: Restore from Recovery Copy loads it, a save drops it" ++
-          s!" (the copy: {place})")
+        ("Recovery copy from a crash: File: Restore from Recovery Copy loads it; it stays " ++
+          s!"until then (the copy: {place})")
   unless extra.isEmpty do parts := parts.push extra
   return "; ".intercalate parts.toList
 
