@@ -58,4 +58,6 @@ tag := "api-Ideil.UI.FormOp-defs"
 
 {apiDecl Ideil.UI.Form.ofOpField}
 
+{apiDecl Ideil.UI.Form.gearText}
+
 {apiDecl Ideil.UI.Form.ofOp}

@@ -42,6 +42,8 @@ tag := "api-Ideil.UI.RunFeatureOps-defs"
 
 {apiDecl Ideil.UI.RunFeatureOps.madeOffers?}
 
+{apiDecl Ideil.UI.RunFeatureOps.gearBeside?}
+
 {apiDecl Ideil.UI.RunFeatureOps.firstValues}
 
 {apiDecl Ideil.UI.RunFeatureOps.formValues}
