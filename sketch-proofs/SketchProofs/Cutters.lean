@@ -205,9 +205,10 @@ private theorem Chain.Round.reversed {o : Chain} (h : o.Round) : o.reversed.Roun
 private theorem tested_withMark {c : Cutter} (h : c.Tested) (m : Exactness) :
     (c.withMark m).Tested := by
   intro box s e
-  obtain ⟨u, hu, e⟩ := of_bind e
-  obtain rfl := Except.ok.inj e
-  exact (tested_of_bare (bare_withMark u m)).2 (h box u hu)
+  rcases hu : c.solidFor box with _ | u
+  · simp [Cutter.withMark, hu, Except.map] at e
+  · obtain rfl : u.withMark m = s := by simpa [Cutter.withMark, hu, Except.map] using e
+    exact (tested_of_bare (bare_withMark u m)).2 (h box u hu)
 
 private theorem tested_cutter {sol : Solution} {l : List Chain} {remarks : List String}
     {swap : Bool} {make : Chain → Cutter} {t : Cutter}
