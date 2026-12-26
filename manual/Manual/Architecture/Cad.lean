@@ -502,7 +502,7 @@ until the release. A part of the view that is not complete has the value `false`
 
 ## A New Operation on Features
 %%%
-tag := "arch-cad-change-operation"
+tag := "arch-cad-change-feature-operation"
 %%%
 
 An operation is one entry in the table of {api}`Ideil.Core.CadOps`
