@@ -773,7 +773,9 @@ def cadFailedMsg (s : State) (src : System.FilePath) (sid n : Nat) (ask : Cad.As
     if let .drag _ _ serial .. := ask then
       let dragged := max p.sketch.dragged serial
       { p with sketch := { p.sketch with dragged, note := RunCad.shownWords why } } else
-    let p := { p with failed := p.failed.push (ask, why), pictureAfter := 0 }
+    -- (the rows of the features say whether a state is still to come)
+    let parts := { p.parts with stamp := p.parts.stamp + 1 }
+    let p := { p with failed := p.failed.push (ask, why), pictureAfter := 0, parts }
     match ask with
     | .scene v d _ =>
       -- a coarse scene of this text stays when the finer one fails, and in the CAD layout the one
@@ -782,8 +784,6 @@ def cadFailedMsg (s : State) (src : System.FilePath) (sid n : Nat) (ask : Cad.As
       if p.scene.any fun o => (p.inLayout || o.version == v || Cad.Pane.isHalt why) && o.decl == d
         then p else
       ({ p.forget d with scene := none, picture := none } : Cad.Pane).refreshOverlay
-    -- (its row no longer says that the state is still to come)
-    | .state .. => { p with parts := { p.parts with stamp := p.parts.stamp + 1 } }
     | _ => p
 
 /-- The 3D pass's report `note` of the CAD view of `src` (from the GUI shell, before the frame that
@@ -814,7 +814,8 @@ def cadAct (s : State) (a : RunCad.Action) : State × Array Cmd :=
       | some b => c.fit b
       | none => c
     let manualFrame := p.manualFrame && a == RunCad.Action.refresh
-    let p := { p with pictureAfter := 0, manualFrame }
+    let stamp := if a == RunCad.Action.refresh then p.parts.stamp + 1 else p.parts.stamp
+    let p := { p with pictureAfter := 0, manualFrame, parts := { p.parts with stamp } }
     let p : Cad.Pane := match a with
       | .view v => { p with camera := fit (p.camera.standard v) }
       | .fit => { p with camera := fit p.camera }

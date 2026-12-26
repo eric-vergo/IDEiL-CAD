@@ -54,6 +54,8 @@ computes the solid, so it costs what `#cad` costs.
 | error | Lean reports an error in the definition |
 | not evaluated | `#cad` would not evaluate it, with the words of `#cad`'s error |
 | out of date | the answer is about an earlier text |
+| not measured in time | leancad was at it for longer than the limit, so the request was given up |
+| not measured | the request was lost twice, or the drawing ended early |
 
 "Built" is what a computation gave. It is not a proof, and no state has a word for one. A theorem
 linked to a feature has the mark that the app's own re-check gives it (`proved-and-marks.md`).
@@ -106,7 +108,10 @@ says that a thing is proved: the tick in the row of a theorem is the one of the 
 same rules. The label of a `#cad` volume is the state word of its row, which is never cut. The
 number gives way first: a closed form without room becomes its decimal with the word "about"
 (`RowView.shortValue`), and the tooltip of the header and the open row have it whole. While the view
-has an older text, every state is "out of date". The states are asked for only for the rows on the
+has an older text, every state is "out of date". When it has read the text, each row is asked about
+until it has a word: a request that was lost is sent once more, and one that took too long is not
+(`Cad.Pane.stateFailure?`). "Not measured" is grey, and its tooltip has the reason and names Refresh
+View, which asks again. The states are asked for only for the rows on the
 screen.
 
 The words after the name say what the step does (`RunCadTree.does?`, `size?`): "hole 3.4 through, on
