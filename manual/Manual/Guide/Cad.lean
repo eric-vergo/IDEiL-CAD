@@ -1116,7 +1116,8 @@ numbers, each with its own word. A decimal beside a formula is always rounded.
 * * `computed bounds, not proved`, in the first line for a part of several bodies
   * Lean has checked the interval of each body, and the line adds them up. That no two bodies
     overlap is a result of leancad, and no proof covers it.
-  * Use the sum as a calculation. Where a proof is necessary, use the intervals of the single bodies.
+  * Use the sum as a calculation. Where a proof is necessary, use the intervals of the single
+    bodies.
 * * `computed bounds, being confirmed`
   * Lean still compares the recipe with the term, and the message does not wait for that.
   * Wait. The message changes by itself to `guaranteed` or to `computed bounds, not confirmed`.

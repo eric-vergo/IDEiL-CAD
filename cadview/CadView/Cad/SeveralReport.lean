@@ -12,9 +12,9 @@ and a line for each of them with its name, its volume and the label of that volu
 the words. The label of a body is decided where that of a single solid is, by the same functions
 (`valueText`, `boundsWords`, `Enclosed.beside`), so no body has a stronger one than it would have
 alone. The label of the sum is the weakest among those of the bodies: `total` calls it exact only
-when every body is, and its bounds confirmed only when all of theirs are. Its bounds are never called
-guaranteed (`BodyRow.added`): Lean checks the interval of each body, and that the bodies are apart
-is leancad's word. A part with a body that has no number has no sum.
+when every body is, and its bounds confirmed only when all of theirs are. Its bounds are never
+called guaranteed (`BodyRow.added`): Lean checks the interval of each body, and that the bodies are
+apart is leancad's word. A part with a body that has no number has no sum.
 
 The bodies are added up only where all of them are shown to be apart (`Meets`): of two that overlap,
 some volume would count twice. This is told of the finished recipes, so it does not matter which
@@ -52,8 +52,8 @@ structure BodyRow where
   /-- True for a body in floating point. It has no value that may be added to others; `why` holds
   its approximate volume, with that word. -/
   inFloats : Bool := false
-  /-- True for the volumes of several bodies added up (`total`). That holds only where the bodies are
-  apart, which no proof shows, so its bounds are never called guaranteed. -/
+  /-- True for the volumes of several bodies added up (`total`). That holds only where the bodies
+  are apart, which no proof shows, so its bounds are never called guaranteed. -/
   added : Bool := false
   deriving Inhabited
 

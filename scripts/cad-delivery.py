@@ -54,7 +54,7 @@ Draw Held LoftBody LoftBuilt LoftCells LoftDraw LoftOutline LoftPair LoftShown N
 TightGraph TightPoly TightWords Account Bezier Extent LoftStated Own Region Reread TightOpen TightRound
 TightSeek Quick Upon LoftUpon
 Apart Approx ApproxFeature ApproxPath ApproxRoom ApproxShape Copies Cutting Feature Fewer Holes Joining LoftFeature
-Outlined Overlap Owners Parting Planes Room Select Setback Several"""
+Outlined Overlap Owners Parting Planes Repeats Room Select Setback Several"""
 KERNEL_NAMES = ["LeanKernel"] + ["LeanKernel/" + n for n in KERNEL_MODULES.split()]
 # CadView imports the umbrella module. Its camera also imports LeanKernel.Draw directly, the printer of
 # closed forms LeanKernel.Val, and the check of a recipe's numbers LeanKernel.Brep.

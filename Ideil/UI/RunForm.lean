@@ -450,8 +450,8 @@ def formSelect (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cmd
       some (s.formClick a what, #[])
   | _, _, _ => s.cadSelectMouse a m
 
-/-- The axis of the sketch at the pointer `a`, `X` or `Y`, where no line of the sketch is. A line can
-lie on an axis, and it is then the line that is meant. -/
+/-- The axis of the sketch at the pointer `a`, `X` or `Y`, where no line of the sketch is. A line
+can lie on an axis, and it is then the line that is meant. -/
 private def sketchAxis? (s : State) (a : Cad.At) : Option String := do
   let p := s.cur.cad
   if !p.picksSketch || p.sketch.barAt.isSome then none
@@ -476,8 +476,8 @@ private def formAxis (s : State) (src : System.FilePath) (name : String) : State
     s.formNote "This is an axis of another sketch than the one of the form." else
   s.formTurnsAbout src { Form.named .axis name with decl := "" }
 
-/-- A click in a sketch for a field that takes the kind `what`: a line or an axis of the sketch as an
-axis, or the sketch. An axis under the pointer lights up. -/
+/-- A click in a sketch for a field that takes the kind `what`: a line or an axis of the sketch as
+an axis, or the sketch. An axis under the pointer lights up. -/
 private def formSketchPick (run : Command → State → State × Array Cmd) (s : State) (a : Cad.At)
     (m : Mouse) (what : Form.PickKind) : Option (State × Array Cmd) :=
   match m.kind, m.button with
