@@ -1,6 +1,6 @@
 # Two gears in mesh by clicks and typed values in the hidden app (tests/gui/app-flows.sh flow cad-gear), the engine on:
-# the first from the overflow menu of the ribbon, the second beside it with the values that the form takes from the row,
-# then another width of the first, a round on it, and a 3MF file of the two for a printer.
+# the first from the overflow menu of the ribbon, with a refusal of too few teeth, another number of teeth and an undo;
+# the second beside it with the values that the form takes from the row; and a 3MF file of the two for a printer.
 resize 1440 900 pt
 wait 800
 menu File New Part…
@@ -17,6 +17,15 @@ wait 400
 shot cad_gear_more.png
 mouse click @menu.item:Gear
 expect 60000 targets ~ form.ok
+# too few teeth: the form says how many it takes
+mouse click @form.field:teeth
+key C-a
+type 8
+expect 400000 cadtrial ~ 12
+wait 500
+shot cad_gear_refused.png
+key C-a
+type 20
 mouse click @form.field:bore
 key C-a
 type 8
@@ -30,6 +39,20 @@ expect 400000 cad ~ stale=false
 expect 400000 cadrows ~ module 2, 20 teeth | built
 wait 1500
 shot cad_gear_one.png
+# the form again, with another number of teeth, and one undo
+mouse click @row:gear1 2
+expect 60000 targets ~ form.field:teeth
+mouse click @form.field:teeth
+key C-a
+type 16
+expect 400000 cadtrial ~ Preview. Nothing is written yet.
+mouse wheel @form.field:teeth 4
+expect targets ~ form.ok
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 400000 cadrows ~ module 2, 16 teeth | built
+menu Edit Undo
+expect 400000 cadrows ~ module 2, 20 teeth | built
 # the second one, beside the first
 menu Part Gear…
 expect 60000 targets ~ form.field:beside
@@ -49,20 +72,7 @@ shot cad_gear_pair.png
 mouse click @corner.cadTop
 wait 1000
 shot cad_gear_top.png
-# another width of the first
-mouse click @row:gear1 2
-expect 60000 targets ~ form.field:width
-mouse click @form.field:width
-key C-a
-type 12
-wait 2500
-mouse wheel @form.field:teeth 4
-expect targets ~ form.ok
-mouse click @form.ok
-expect 60000 targets !~ form.ok
-expect 400000 cad ~ stale=false
-wait 1500
-shot cad_gear_wider.png
+# a file for a printer
 menu File Save
 menu File Export for Printing…
 expect targets ~ form.ok
