@@ -1539,7 +1539,7 @@ LEAN
     cad-overlap)  # a new body that overlaps another one until a later feature makes room, the engine on
       w="$(mktemp -d /tmp/ideil-app-cad-overlap.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
       printf '%s\n' "$w/part" > "$w/trust"
-      cat > "$w/part/Core.lean" <<'LEAN'
+      cat > "$w/Core.lean" <<'LEAN'
 import CadView
 
 open LeanKernel Solid
@@ -1555,7 +1555,7 @@ def bodies1 : Res Bodies := feature do (← split1).keep ["split1.inside"]
 #cad bodies1
 LEAN
       if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-900} run cad_overlap "$w/part" \
-          "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/part/Core.lean"; then rm -rf "$w"; fi ;;
+          "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/Core.lean"; then rm -rf "$w"; fi ;;
     cad-six)  # a cube cut from six sides in one split, four of its bodies kept, the engine on
       w="$(mktemp -d /tmp/ideil-app-cad-six.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
       printf '%s\n' "$w/part" > "$w/trust"
