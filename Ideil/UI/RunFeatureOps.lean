@@ -696,7 +696,7 @@ def partStopped (s : State) : State := Id.run do
   -- no step is built: the picture of the text before says nothing of this one
   if p.scene.isNone then return s
   return s.modifyCad src fun p =>
-    ({ p with scene := none, picture := none } : Cad.Pane).refreshOverlay
+    ({ p.forget pick with scene := none, picture := none } : Cad.Pane).refreshOverlay
 
 /-- The form `f` of a new feature after a change of the text to the features `fs`: when its name is
 in use now (as after Apply), it gets a free one, and the features that it has not picked are those
