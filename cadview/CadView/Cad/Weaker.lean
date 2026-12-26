@@ -275,14 +275,14 @@ def readersList : Array Weaker := #[
   ⟨``LeanKernel.Solid.Sheet.thickened, readsWhy "thickens a sheet"⟩,
   ⟨``LeanKernel.Solid.boxed, readsWhy "bounds a solid by a box"⟩,
   ⟨``LeanKernel.Solid.unite, readsWhy "decides which solids become one"⟩,
-  ⟨``LeanKernel.Bodies.setback, readsWhy "sets faces back"⟩,
   ⟨``LeanKernel.Bodies.cutByEach, readsWhy "decides which bodies the tools go through"⟩,
   ⟨``LeanKernel.Bodies.drilled, readsWhy "decides which bodies the holes go through"⟩,
   ⟨``LeanKernel.Bodies.drilledOn, readsWhy "places holes on a face"⟩
 ]
 
 /-- The functions of `weakerList` that round, that make a solid from a boundary that they are given,
-or that give an answer or numbers read from a boundary. Nothing in the recipe says so. -/
+or that decide or answer by a boundary, or give numbers of it. Nothing in the recipe says so. The
+name of a function that this copy of leancad does not have changes nothing. -/
 def unmarkedList : Array Weaker := #[
   ⟨``LeanKernel.degrees, roundsWhy "rounds an angle whose cosine and sine are not square roots to \
     a nearby rational rotation"⟩,
@@ -298,6 +298,9 @@ def unmarkedList : Array Weaker := #[
   ⟨``LeanKernel.Bodies.meetings, readsWhy "tells which bodies overlap"⟩,
   ⟨``LeanKernel.Bodies.overlaps, readsWhy "tells which bodies overlap"⟩,
   ⟨``LeanKernel.Bodies.faceFrameTold, readsWhy "takes the frame of a face"⟩,
+  ⟨``LeanKernel.Bodies.setback, readsWhy "sets faces back"⟩,
+  ⟨`LeanKernel.Gear.spur, roundsWhy "makes teeth whose flanks follow the involute within a \
+    tolerance"⟩,
   ⟨``LeanKernel.Solid.filletedOnce, givenWhy "rounds edges"⟩,
   ⟨``LeanKernel.Solid.near, givenWhy "makes the region near the faces of a solid"⟩,
   ⟨``LeanKernel.Solid.slab, givenWhy "sweeps a face along its normals"⟩,
