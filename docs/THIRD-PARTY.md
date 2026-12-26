@@ -443,7 +443,7 @@ blueprint site generator. The `leantex` entries in `lake-manifest.json` and
 - `cadview/CadView/Cad/Cast.lean` adapts the pixel sampling, shading and palette
   of `LeanKernel/Draw.lean` under the same Apache 2.0 license. It uses explicit camera
   axes, exposes the depth and surface and omits volume accumulation.
-- Modifications: the pinned revision, `8a8aede`, is upstream's `3c0eb98` with these changes:
+- Modifications: the pinned revision, `de18e7f`, is upstream's `3c0eb98` with these changes:
   - five compiler warnings removed (two unused bindings named with a leading underscore, an unused
     binding and an unused pattern variable removed, and one reducibility warning turned off for a
     definition that instance search never uses), with no change of behaviour;
