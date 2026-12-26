@@ -539,9 +539,9 @@ partial def written? (stx : Syntax) : ReadM (Option Written) := do
     | none => return none
   | _ => return none
 
-/-- `stx` without what only wraps it. `suppressed` changes what a term gives, so it is passed over
-only around the value of a feature (`whole`), where it is said by `State.suppressed`; a step inside
-that is switched off stays a call of `suppressed`. -/
+/-- `stx` without what only wraps it. Two wrappers change what a term gives, and are passed over
+only around the value of a feature (`whole`): `suppressed`, which `State.suppressed` says there, and
+`feature`, which names the faces that a step makes. Around a step inside they stay calls. -/
 partial def peel (stx : Syntax) (whole : Bool := false) : ReadM Syntax := do
   match stx.getKind with
   | ``Parser.Term.paren | ``Parser.Term.typeAscription | ``Parser.Term.nestedAction
@@ -561,7 +561,9 @@ partial def peel (stx : Syntax) (whole : Bool := false) : ReadM Syntax := do
     let some w ← written? stx | return stx
     let args := placed w.args
     if w.receiver?.isNone then
-      if wrappers.contains w.callee && args.size == 1 then return ← peel args[0]! whole
+      if wrappers.contains w.callee && args.size == 1 &&
+          (whole || w.callee != `LeanKernel.feature) then
+        return ← peel args[0]! whole
       if whole && w.callee == suppressor && args.size == 2 then
         modify ({ · with suppressed := true })
         return ← peel args[1]! whole
