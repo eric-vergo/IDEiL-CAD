@@ -80,8 +80,7 @@ structure File where
 /-- The sentence in the file on its accuracy. -/
 private def noteOf (l : Array (Item × Printed)) (δ : Float) : String :=
   if l.all fun (_, x) => x.exact && x.accuracy matches .within _ then
-    s!"Triangles within {upText δ} mm of the solid, a bound computed in floating point, with one \
-      assumed step."
+    s!"Triangles within {upText δ} mm of the solid. That bound is computed, not proved."
   else s!"Triangles made for an accuracy of {upText δ} mm. How far they are from the solid is not \
     stated."
 
