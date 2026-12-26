@@ -489,11 +489,17 @@ def bar (check : Check) : IO Unit := do
   let same (s t : State) : Bool :=
     let keys (s : State) := s.cur.fold.rows.map fun r => (r.key, r.isOpen)
     t.buf.lines == s.buf.lines && keys t == keys s && t.selectedRow? == s.selectedRow? &&
-      t.buf.cur == s.buf.cur && t.rowDrag?.isNone && t.form?.isNone && t.message == s.message &&
+      t.buf.cur == s.buf.cur && t.rowDrag?.isNone && t.message == s.message &&
+      t.form?.map (·.values) == s.form?.map (·.values) &&
       t.overlay.isNone && t.cur.editGen == s.cur.editGen
   let ev := ScrollbarPoints.ev
+  let form := match Cad.Ops.table[0]? with
+    | some o => PixelHitPath.settle
+      (closed.openForm (Form.ofOp o) closed.cur.doc.path (target? := some "part1")).1
+    | none => closed
+  check "bar: a form in a row" (form.formHost? == some (.row false)) ""
   for (name, s) in [("closed rows", closed), ("one row open", PixelHitPath.settle
-      (closed.openRow 2))] do
+      (closed.openRow 2)), ("a form in a row", form)] do
     let some sl := ScrollbarPoints.slider? s .editor | check s!"bar: {name}: a bar" false ""
     let x := sl.thumb.x + sl.thumb.w / 2
     let y := sl.thumb.y + sl.thumb.h / 2
@@ -541,9 +547,9 @@ def bar (check : Check) : IO Unit := do
     | check "bar: its header" false ""
   let some sl := ScrollbarPoints.slider? closed .editor | check "bar: a bar" false ""
   let (x, y) := (r.x + r.w / 2, r.y + r.h / 2)
-  let held := ev (ev closed .press x y) .drag x (y + 80)
+  let held := ev (ev closed .press x y) .drag x (y - 72)
   check "bar: a row is taken by its header" (held.rowDrag?.any (·.over?.isSome)) held.message
-  let over := ev held .drag (sl.band.x + sl.band.w / 2) (y + 80)
+  let over := ev held .drag (sl.band.x + sl.band.w / 2) (y - 72)
   check "bar: over the bar the drag of a row goes on"
     (over.rowDrag?.any (·.over?.isSome) && over.cur.topRow == held.cur.topRow) over.message
   let pressed := ev held .press (sl.thumb.x + sl.thumb.w / 2) (sl.thumb.y + 5)

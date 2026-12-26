@@ -1820,7 +1820,7 @@ LEAN
         printf '\n#cad b1\n'; } > "$w/Long.lean"; cp "$w/Long.lean" "$w/Long.before"; ok=1
       GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_reorder "$w/part" \
         "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/Order.lean" || ok=0
-      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_row_bar "$w/part" \
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run scrollbar_rows_mouse "$w/part" \
         "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/Long.lean" || ok=0
       cmp -s "$w/Long.lean" "$w/Long.before" || { echo "cad-reorder: FAIL (the scroll bar changed the file)"; ok=0; fail=1; }
       [ $ok = 1 ] && rm -rf "$w" ;;
