@@ -143,7 +143,7 @@ def approximate (check : Check) (c : State) : IO Unit := do
     { decl := `a, name := "a", kind := .solid, span := ⟨⟨0, 0⟩, ⟨0, 9⟩⟩ }
   let h := RunCadTree.header toString f (.built .approximate #[])
   check "row words: the word of a step is grey and has its reason"
-    (h.state == "approximate" && h.tone == .plain && h.why.any (has · "rounded numbers"))
+    (h.state == "approximate" && h.tone == .plain && h.why.any (has · "can be rounded"))
     s!"{repr h}"
 
 /-! ## The list at the start, names, and the words of the program -/
@@ -189,7 +189,8 @@ def plain (check : Check) (c : State) : IO Unit := do
   check "row words: the pointer has them on that item"
     ((PxTargets.engineTip on).any (has · "supervised idle")) ""
   check "row words: a press on the item is found by its new words"
-    ((RunChrome.statusRanges on bar).any fun (h, _, _) => h == .engine) bar
+    ((RunChrome.statusRanges on bar).any fun (h, a, b) =>
+      h == .engine && ((bar.drop a).take (b - a)).toString == "| computing") bar
   let no := { on with checkLabel := "check: rejected: f", checkRun := .rejected "f" }
   check "row words: a refused check is always said" (has (statusText no) "check: rejected")
     (statusText no)

@@ -255,7 +255,9 @@ def statusRanges (s : State) (t : String) : Array (StatusHit × Nat × Nat) := I
   -- the engine / check / fixes / help / file items
   let eng := engineShown s
   let engShort := match eng.splitOn " (pid " with | a :: _ :: _ => a | _ => eng
-  out := out ++ found .engine ("| " ++ eng ++ " |") ++
+  -- (without a check item the engine is the last one of the bar's text, with no `|` after it)
+  let alone := if s.plainWords && (checkShown s).isEmpty then found .engine ("| " ++ eng) else #[]
+  out := out ++ alone ++ found .engine ("| " ++ eng ++ " |") ++
     found .engine ("| " ++ engShort ++ " |") ++
     found .check (checkShown s) ++
       found .check (compactCheck (checkShown s)) ++
