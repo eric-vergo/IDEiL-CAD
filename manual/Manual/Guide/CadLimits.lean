@@ -82,8 +82,8 @@ tag := "cad-limits-shapes"
 tag := "cad-limits-view"
 %%%
 
-* The view opens from the front, so a flat plate is a rectangle until you press {menu}[Iso] or turn
-  it.
+* In the CAD layout a part opens from a corner. A view beside the text in the ordinary window opens
+  from the front, so a flat plate is a rectangle until you press {menu}[Iso] or turn it.
 * leancad finds some edges only approximately, for example where two rings cross or where a tilted
   hole goes through a ring. The picture of such a part has no stated tolerance, and the message
   below it says so. The volume does not depend on this.
@@ -119,7 +119,6 @@ tag := "cad-limits-sketch"
 tag := "cad-limits-step"
 %%%
 
-* The app has no command for the export. {ref "cad-step"}[A STEP File] has the lines to write.
 * `not checked` can be the result for a correct file. In the tests of leancad this is so for 47 of
   431 files, for example for some plates with rounds and for a plate with 256 holes.
 * leancad does not compare the surfaces of a loft that is joined to a solid. Compare the volume in

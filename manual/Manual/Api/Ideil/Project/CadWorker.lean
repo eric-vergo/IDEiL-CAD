@@ -173,7 +173,11 @@ tag := "api-Ideil.Project.CadWorker-defs"
 
 {apiDecl Ideil.Project.CadWorker.stoppedText}
 
+{apiDecl Ideil.Project.CadWorker.Session.produce}
+
 {apiDecl Ideil.Project.CadWorker.Session.prints}
+
+{apiDecl Ideil.Project.CadWorker.Session.steps}
 
 {apiDecl Ideil.Project.CadWorker.Session.interrupt}
 

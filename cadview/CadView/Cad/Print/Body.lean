@@ -255,18 +255,26 @@ def grouped (n : Nat) : String :=
     if i > 0 && (ds.length - i) % 3 == 0 then [',', c] else [c]
   String.ofList marked
 
-/-- The lines that tell a user what was found, for a body in triangles with the wanted accuracy
-`δ`. -/
-def Printed.words (x : Printed) (δ : Float) : Array String := Id.run do
+/-- What a user needs to know first of a body in triangles: that it is closed, its size and its
+thinnest wall. -/
+def Printed.brief (x : Printed) : String :=
   let f := x.facts
-  let pieces := if f.pieces == 1 then "One closed body" else
-    s!"{f.pieces} separate closed pieces in one body"
+  let pieces := if f.pieces == 1 then "closed" else s!"{f.pieces} separate closed pieces"
   let hollows := if f.hollows == 0 then "" else if f.hollows == 1 then
     " with a hollow inside that has no way out" else
     s!" with {f.hollows} hollows inside that have no way out"
   let size := f.high - f.low
-  let mut out := #[s!"{pieces}{hollows}, {grouped x.shell.tris.size} triangles, \
-    {shortDecimal size.x} × {shortDecimal size.y} × {shortDecimal size.z} mm."]
+  let wall := match x.wall with
+    | some w => s!", thinnest wall about {shortDecimal w.thickness 2} mm"
+    | none => ""
+  s!"{pieces}{hollows}, {shortDecimal size.x} × {shortDecimal size.y} × {shortDecimal size.z} \
+    mm{wall}"
+
+/-- What else was found, in lines for a user, for a body in triangles with the wanted accuracy
+`δ`. -/
+def Printed.words (x : Printed) (δ : Float) : Array String := Id.run do
+  let f := x.facts
+  let mut out := #[s!"{grouped x.shell.tris.size} triangles."]
   if let some why := x.first then
     out := out.push s!"Accuracy used: {shortDecimal x.made 6} mm, finer than the \
       {shortDecimal δ 6} mm chosen. For {shortDecimal δ 6} mm the body cannot be written: {why}."
@@ -286,10 +294,11 @@ def Printed.words (x : Printed) (δ : Float) : Array String := Id.run do
     | .error why => s!"Volume: {shortDecimal f.volume} mm³ in triangles. It was not compared with \
         the body: {why}."
   out := out.push <| match x.wall with
-    | some w => s!"Thinnest wall: about {shortDecimal w.thickness 2} mm, near {placeText w.place}. \
-        This is an estimate, measured from many places on the surface. The tip of an edge \
-        sharper than 45° counts as a wall."
+    | some w => s!"Thinnest wall: about {shortDecimal w.thickness 2} mm, near {placeText w.place}."
     | none => "Thinnest wall: none was found to measure."
+  if x.wall.isSome then
+    out := out.push "The thinnest wall is an estimate, measured from many places on the surface. \
+      The tip of an edge sharper than 45° counts as a wall."
   return out
 
 end CadView.Cad.Print

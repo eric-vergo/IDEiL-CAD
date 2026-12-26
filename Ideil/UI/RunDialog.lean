@@ -3,7 +3,6 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.UI.CadPrint
-import Ideil.UI.RunCadExport
 import Ideil.UI.RunSearch
 import Ideil.UI.PxDialog  -- `scrollMax`: how far a tall dialog's body scrolls
 import Ideil.UI.PxDialog
@@ -106,7 +105,6 @@ def dialogRun (run : Command → State → State × Array Cmd) (s : State) (a : 
   | .deletePath p toTrash =>
     (s0.withMessage s!"Deleting {p.fileName.getD p.toString}…", #[.io (.deletePath p toTrash)])
   | .exportTheme p => (s0.withMessage "Exporting theme…", #[.io (.exportTheme s0.themeSpec p true)])
-  | .exportStep src p found => s0.startStep src p (.ofFound found)
   | .printSave src serial found => s0.savePrint src serial (found.map .ofFound)
   | .createBlueprint r f =>
     (s0.withMessage "Creating a blueprint from the project's code…", #[.io (.scaffold r (some f))])

@@ -85,11 +85,8 @@ inductive DialogAction where
   /-- Exports the theme in use for VS Code to `p`, and replaces the color theme there
   (`AppJob.exportTheme` with `replace`). -/
   | exportTheme (p : System.FilePath)
-  /-- Export STEP onto a file that exists: writes the STEP file of the CAD view of `src` to `p`, and
-  replaces the file `found` there, which the question named. -/
-  | exportStep (src p : System.FilePath) (found : Ideil.Core.Found)
-  /-- Export for Printing: writes the files that the CAD view of `src` made as its change `serial`,
-  and replaces those of `found`, which the question named. -/
+  /-- Export STEP and Export for Printing: writes the files that the CAD view of `src`
+  made as its change `serial`, and replaces those of `found`, which the question named. -/
   | printSave (src : System.FilePath) (serial : Nat) (found : Array Ideil.Core.Found)
   /-- Writes the blueprint of the project at `root` into the new folder `folder`
   (`AppJob.scaffold`, Blueprint: Create from Code when its usual folder is in use). -/

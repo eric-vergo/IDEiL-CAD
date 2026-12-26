@@ -78,8 +78,9 @@ editor stays usable, and Cancel ends the worker (`Session.interrupt`): leancad's
 be stopped in another way. An edit of the document ends it too, as its answer would be about an older
 text. While files are made the view gets no new picture.
 
-Nothing is written before a dialog has told the size, the number of triangles and the words of each
-file. Its button is **Replace**, and Cancel has the selection, when a file is there. Each file is
+Nothing is written before a dialog has told of each file. First stands a line with its size, whether
+it is closed, its measures and the thinnest wall (`Printed.brief`), then the other words
+(`Printed.words`). Its button is **Replace**, and Cancel has the selection, when a file is there. Each file is
 written with the checked write of a user file, and only onto what the dialog named. The names come
 from the user and from the bodies; a character of a body's name that is no letter, digit, `_`, `-` or
 full stop becomes `_`.

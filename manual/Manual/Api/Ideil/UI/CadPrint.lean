@@ -30,9 +30,13 @@ tag := "api-Ideil.UI.CadPrint-defs"
 
 {apiDecl Ideil.UI.CadPrint.formOp}
 
+{apiDecl Ideil.UI.CadPrint.stepOp}
+
 {apiDecl Ideil.UI.CadPrint.formTitle}
 
 {apiDecl Ideil.UI.CadPrint.workText}
+
+{apiDecl Ideil.UI.CadPrint.stepWorkText}
 
 {apiDecl Ideil.UI.CadPrint.goneText}
 
@@ -59,6 +63,10 @@ tag := "api-Ideil.UI.CadPrint-defs"
 {apiDecl Ideil.UI.CadPrint.sizeText}
 
 {apiDecl Ideil.UI.CadPrint.filesText}
+
+{apiDecl Ideil.UI.CadPrint.countText?}
+
+{apiDecl Ideil.UI.CadPrint.stepWords}
 
 {apiDecl Ideil.UI.CadPrint.madeDialog}
 

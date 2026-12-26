@@ -12,7 +12,7 @@ of that file gave. leancad reads the text of the file back and compares it with 
 (`LeanKernel.Step.checked`). A file that contradicts its solid is refused. What the check could not
 decide is in the answer, and in the description that the file itself holds.
 
-`CadView.Cad.SeveralStep.file`, the entry point of IDEiL's CAD worker, gives it for one solid.
+`CadView.Cad.SeveralStep.files`, the entry point of IDEiL's CAD worker, gives it for one solid.
 -/
 
 namespace CadView.Cad.Step

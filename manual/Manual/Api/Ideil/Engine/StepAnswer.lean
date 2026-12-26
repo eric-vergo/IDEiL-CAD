@@ -28,9 +28,11 @@ shortTitle := "Engine.StepAnswer"
 tag := "api-Ideil.Engine.StepAnswer-defs"
 %%%
 
-{apiDecl Ideil.Engine.StepAnswer.Written}
+{apiDecl Ideil.Engine.StepAnswer.Made}
 
-{apiDecl Ideil.Engine.StepAnswer.stepType}
+{apiDecl Ideil.Engine.StepAnswer.Files}
+
+{apiDecl Ideil.Engine.StepAnswer.filesType}
 
 {apiDecl Ideil.Engine.StepAnswer.stepExt}
 

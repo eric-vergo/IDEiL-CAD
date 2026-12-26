@@ -1,5 +1,6 @@
 # Export for Printing, for a part of two bodies in a trusted folder: one body as an STL file by clicks in the form, both
-# as one 3MF file, and the same again, which asks before it replaces the file. tests/gui/print_files.py reads the files.
+# as one 3MF file, and the same again, which asks before it replaces the file. Then Export STEP: a file for each body.
+# tests/gui/print_files.py reads the files.
 resize 1500 900 pt
 wait 800
 expect tab = TwoBodies.lean
@@ -59,4 +60,18 @@ key Enter
 expect overlay = none
 wait 1000
 expect message !~ 3mf: written
+menu File Export STEP…
+expect targets ~ form.ok
+expect targets !~ form.choice:format
+wait 300
+shot cad_step_form.png
+mouse click @form.field:name
+key C-a
+type steps
+mouse click @form.ok
+expect 240000 message ~ Export STEP: nothing is written yet
+wait 500
+shot cad_step_report.png
+key Enter
+expect 60000 message ~ 2 files written to
 quit

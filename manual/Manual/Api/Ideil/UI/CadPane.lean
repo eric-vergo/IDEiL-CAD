@@ -30,6 +30,8 @@ tag := "api-Ideil.UI.CadPane-types"
 
 {apiDecl Ideil.UI.Cad.Solid}
 
+{apiDecl Ideil.UI.Cad.FileFormat}
+
 {apiDecl Ideil.UI.Cad.PrintJob}
 
 {apiDecl Ideil.UI.Cad.PrintFile}
@@ -38,11 +40,7 @@ tag := "api-Ideil.UI.CadPane-types"
 
 {apiDecl Ideil.UI.Cad.Ask}
 
-{apiDecl Ideil.UI.Cad.StepEnd}
-
 {apiDecl Ideil.UI.Cad.PartNames}
-
-{apiDecl Ideil.UI.Cad.Export}
 
 {apiDecl Ideil.UI.Cad.EditUse}
 
@@ -82,6 +80,8 @@ tag := "api-Ideil.UI.CadPane-defs"
 {apiDecl Ideil.UI.Cad.pictureSize}
 
 {apiDecl Ideil.UI.Cad.maxSegments}
+
+{apiDecl Ideil.UI.Cad.FileFormat.extension}
 
 {apiDecl Ideil.UI.Cad.Ask.version}
 

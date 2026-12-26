@@ -169,22 +169,19 @@ def failures (env : Environment) : IO (Array String) := do
     check "after an edit that changes no body nothing is drawn again"
       ((← text) == edited && (← drawnNow).sum == 0 && (← rows).map (·.name) == names)
     check "and the hidden body stays hidden" ((← rows).all fun r => r.visible == (r.name != a))
-    -- the STEP file holds what the view shows
-    let exported : B (Option (Array String) × String) := do
-      let (s, _) := (← getThe World).st.startStep src "/w/part.step" .absent
-      return ((s.allDocs.find? (·.kind == .cad src)).bind (·.cad.exporting) |>.map (·.only),
-        s.message)
-    let (only?, said) ← exported
-    check s!"the STEP file holds the three bodies shown: {only?}, {said}"
-      (only? == some (names.filter (· != a)) && has said "3 of 4 bodies")
+    -- the export begins with what the view shows
+    let exported : B (Option (Array String)) := do
+      let s := (RunCadPrint.openExport true (← getThe World).st).1
+      let hidden := ((← rows).filter (!·.visible)).map (·.name)
+      return s.form?.bind fun f =>
+        ((CadPrint.jobOf s true `quarters names hidden f.values).toOption).map (·.only)
+    let only? ← exported
+    check s!"Export STEP offers the three bodies shown: {only?}"
+      (only? == some (names.filter (· != a)))
     command .cadAllBodies
     check "all bodies are shown again" ((← rows).all (·.visible))
-    let (only?, said) ← exported
-    check s!"the STEP file holds all bodies: {only?}, {said}"
-      (only? == some #[] && has said "all 4 bodies")
-    let (s, _) := ((← getThe World).st.modifyCad src (·.withHidden names)).startStep src
-      "/w/part.step" .absent
-    check "nothing is exported when all bodies are hidden" (has s.message "Not exported")
+    let only? ← exported
+    check s!"Export STEP offers all bodies: {only?}" (only? == some #[])
     -- only one
     let some a ← front? | check "the pointer finds a body again" false
     command .cadOnlyBody

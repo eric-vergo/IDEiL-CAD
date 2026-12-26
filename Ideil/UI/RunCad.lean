@@ -339,7 +339,7 @@ def failedWords (p : Cad.Pane) : List String :=
     | .scene _ d _ => p.pick == some d && !Cad.Pane.isHalt why  -- (`haltedText?` says it)
     | .sketch _ d => p.pick == some d
     | .links .. | .loft .. | .drag .. | .features _ | .state .. | .picks .. | .edit ..
-    | .step .. | .print .. | .printSave .. => false
+    | .print .. | .printSave .. => false
     | .picture _ d w .. => p.pick == some d && w == p.way
   let refusal := if p.picksSketch then ((p.sketch.data?.map (·.refusal)).getD "") else ""
   (mine.back?.map (·.2)).toList ++ (if refusal.isEmpty then [] else [refusal])

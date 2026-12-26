@@ -46,7 +46,8 @@ def writingText : String := "Writing it into the part…"
 
 /-- What the form of `op` says while it waits for what OK asked for. -/
 def waitText (op : String) : String :=
-  if op == CadPrint.formOp then CadPrint.workText else writingText
+  if op == CadPrint.formOp then CadPrint.workText
+  else if op == CadPrint.stepOp then CadPrint.stepWorkText else writingText
 
 /-- What the form says when its change of the document was given up. -/
 def lostText : String := "Nothing was written. Press OK once more."

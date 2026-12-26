@@ -1148,7 +1148,7 @@ the part does not have, or for a single solid, is an error at that name. The rec
 holds the colors (`Record.colors`) and says that the term is a part of several bodies
 (`Record.bodies`).
 
-`CadView.Cad.SeveralStep.file` writes the bodies, or chosen ones, as one STEP file, each as a solid
+`CadView.Cad.SeveralStep.files` writes the bodies, or chosen ones, as one STEP file, each as a solid
 with the name of its body. leancad's comparison of the file with the solids does not read the names.
 
 ## Terms that are no solid
