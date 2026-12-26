@@ -139,7 +139,7 @@ def eight : Res Solid := feature do (← cube).cutAround (← peg) .z 8
 def six : Res Solid := feature do (← cube).cutSixWays (cylinder (vec 1 1 2) (vec 1 1 9) (1 / 4))
 def bore : Res Solid := feature do return (← cube) \ cylinder (vec 1 1 2) (vec 1 1 9) (1 / 4)
 def bores : Res Solid := feature do (← bore).repeatedSixWays ["bore"]
-def turned : Res Solid := feature do (← bore).repeatedAround ["bore"] .z 4
+def boreRing : Res Solid := feature do (← bore).repeatedAround ["bore"] .z 4
 def four : Res Bodies := feature do (← x1).copiedAround ⟨vec 9 9 0, vec 0 0 1⟩ 4
 
 /-- The six ways into a cube, each by a profile turned round its axis. -/
@@ -228,7 +228,7 @@ run_meta do
     if judged.contains n || (excepted.any (·.1 == n)) then logError m!"{n}: has no mark to trust"
   let hits (n : Name) : MetaM (Array Name) := return (← scan env (mkConst n)).hits.map (·.1.name)
   for n in [``cube, ``x1, ``x2, ``beside, ``few, ``leftBodies, ``row, ``rows, ``twin, ``eight, ``four,
-      ``six, ``bores, ``turned, ``parted, ``kept] do
+      ``six, ``bores, ``boreRing, ``parted, ``kept] do
     unless (← hits n).isEmpty do logError m!"{n}: loses the trust by {← hits n}"
   for n in [``seven, ``sevenAgain, ``boresOfBodies, ``aslant, ``fourTimes, ``passed, ``bared, ``stripped, ``stock, ``again, ``loose,
       ``raised, ``chosen, ``caught, ``asTool, ``byName,

@@ -1131,8 +1131,11 @@ splits and copies before them are worked out once. It works out a split where bo
 side of the tool each body is. Where a boundary has to tell, the bodies are not confirmed, and their
 values are approximate. The same holds where the check needs more than `Measure.maxFuel`: one body
 asked about one plane takes about a tenth of that, so a cube cut by three planes in turn, which asks
-seven times, is just past the limit. The warning then says that Lean could not confirm the numbers
-within its limit and that nothing in the file has to be changed.
+seven times, is just past the limit. The checks of a command also end after 30 seconds
+of the kernel's time (`Measure.maxTime`), whatever `cad.timeout` is, and when the process has grown by
+4 GB (`Measure.maxGrowth`): a part whose features decide by boundaries, such as `Bodies.keptIn`, takes
+more memory for each step than others. The warning then says that Lean could not confirm the numbers
+within its limits of time and memory and that nothing in the file has to be changed.
 
 leancad looks at boxes, and where they do not tell at the boundary, to see which bodies a tool goes
 through. `Bodies.split` marks what it makes of a body as no more exact than the boundaries that it
