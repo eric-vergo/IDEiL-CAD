@@ -220,7 +220,8 @@ def run (check : Check) : IO Unit := do
     of "LeanKernel.Solid.ring"
       [("c", "(vec 0 0 0)"), ("a", "(vec 0 0 1)"), ("R", "10"), ("r", "2")],
     of "LeanKernel.Solid.ball" [("c", "(vec 0 0 0)"), ("r", "5")],
-    of "LeanKernel.Gear.spur" [("module", "2"), ("teeth", "20"), ("width", "10")]].map (RunCadTree.looks · |>.2)
+    of "LeanKernel.Gear.spur" [("module", "2"), ("teeth", "20"), ("width", "10")]].map
+        (RunCadTree.looks · |>.2)
   check "cad tree: a solid says the numbers that matter first"
     (says == #["cone 5 → 0, height 10", "cylinder, radius 1/4, height 5/2", "cylinder, radius w",
       "ring, radius 10, tube 2", "ball, radius 5", "gear, module 2, 20 teeth"]) s!"{says}"
@@ -252,6 +253,27 @@ def run (check : Check) : IO Unit := do
     (r.values.find? (·.1 == "sketch")).map (·.2 == .text "plan")
   check "cad tree: an extrusion comes back with its sketch" (sketch == some true)
     s!"{repr (read raised)}"
+  -- a second gear begins in mesh with the first
+  let gear := { of "LeanKernel.Gear.spur" [("module", "2"), ("teeth", "20"), ("width", "10"),
+    ("bore", "5"), ("backlash", "0.1")] with name := "wheel" }
+  let beside := { of "LeanKernel.Gear.spur" [("module", "2"), ("teeth", "40"), ("width", "10"),
+    ("beside", "20")] with name := "second" }
+  let formOf (g : Feature) : Array String := Id.run do
+    let some o := Cad.Ops.find? "gear" | return #[]
+    let (_, vs, _) := RunFeatureOps.newForm { features := #[g] } o (some 0)
+    return #["result", "stands"].map vs.choice ++ (vs.picks "input").map (·.label) ++
+      #["module", "teeth", "bore", "backlash", "beside"].map vs.text
+  check "cad tree: a form for a gear begins in mesh with the gear of the row"
+    (formOf gear == #["body", "mesh", "wheel", "2", "20", "0", "0.1", "20"]) s!"{formOf gear}"
+  check "cad tree: a gear away from the axis has none beside it"
+    ((formOf beside).take 3 == #["body", "axis", "second"]) s!"{formOf beside}"
+  let sizes (l : List (String × String)) : List String :=
+    ["teeth", "beside"].map (Form.gearText · (l.toArray.map fun (id, t) => (id, .text t)))
+  let told := sizes [("module", "2"), ("teeth", "20"), ("beside", "40")] ++
+    sizes [("module", "2.5"), ("teeth", "17"), ("beside", "w")] ++ sizes [("module", "w")]
+  check "cad tree: the form of a gear tells its diameters and the distance of the axes"
+    (told == ["Pitch diameter 40, tip 44, root 35.", "Distance of the axes: 60.",
+      "Pitch diameter 42.5, tip 47.5, root 36.25.", "", "", ""]) s!"{told}"
   let r := RowView.resultParts? "volume 8 - 1/16·π ≈ 7.8, exact, not proved\narea 3"
   check "cad tree: the label of a volume is the state of its row, whole"
     (r == some ("volume 8 - 1/16·π ≈ 7.8", "exact, not proved")) s!"{repr r}"

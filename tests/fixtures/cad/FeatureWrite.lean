@@ -497,6 +497,26 @@ def eased2 : Res Bodies := feature do
     let some (t, _) := made.toOption | throwError "joined to one body"
     unless (t.splitOn "(← halves).joinTo \"halves.inside\" (cylinder (vec 0 0 0) (vec 1 0 0) 1)").length
         == 2 do throwError t
+  -- a gear, and one in mesh with it as a second body
+  let gear (teeth beside sign input : String) : Make :=
+    { op := "gear", stem := "gear", decl := "LeanKernel.Gear.spur", sign, input, other := ""
+      method := false
+      args := #[arg "module" "2", arg "teeth" teeth, arg "width" "10",
+        arg "bore" "5" false true, arg "pressure" "20" true true, arg "backlash" "0" true true,
+        arg "beside" beside (beside == "0") true] }
+  let bare := "open LeanKernel Solid\n\ndef lid : Res Solid := feature do return ball (vec 0 0 0) 1\n\n#cad lid\n"
+  let made ← act env bare (.insert (gear "20" "0" "" "") "" "" .none)
+  let some (one, _) := made.toOption | throwError "a gear: {(match made with
+    | .error e => e | _ => "")}"
+  unless (one.splitOn "def gear1 : Res Solid := feature do Gear.spur 2 20 10 (bore := 5)\n").length
+      == 2 do throwError one
+  let made ← act env one (.insert (gear "40" "20" "+" "gear1") "" "" .none)
+  let some (pair, _) := made.toOption | throwError "a gear in mesh: {(match made with
+    | .error e => e | _ => "")}"
+  unless (pair.splitOn "Gear.spur 2 40 10 (bore := 5) (beside := 20)").length == 2 &&
+      (pair.splitOn "withBody").length == 2 do throwError pair
+  gives env "another number of teeth" pair (.change "gear2" (gear "30" "20" "+" "gear1"))
+    (put pair "2 40 10" "2 30 10")
   gives env "a tool that is changed" two (.insert (cylinder "vec 0 0 0" "vec 1 0 0" "1" "∪" "lid") "bolt"
       "lid" .one)
     (put (put two "ball (vec 0 0 0) 1\n\ndef core2" "ball (vec 0 0 0) 1\n\ndef bolt : Res Solid := \
