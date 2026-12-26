@@ -37,7 +37,7 @@ def iconSize : Nat := 18
 def pad : Nat := 6
 
 /-- The least width of an entry. -/
-def minW : Nat := 46
+def minW : Nat := 44
 
 /-- The height of an entry. -/
 def entryH : Nat := 46

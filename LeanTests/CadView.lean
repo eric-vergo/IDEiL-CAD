@@ -507,7 +507,7 @@ def versions (check : Check) : IO Unit := do
   let scr := frame s
   check "cad view: right after an edit, the old picture is marked out of date, its version kept"
     ((pane? s).any (fun p => p.version == 1 && p.outOfDate) && scr.images.any (·.key == key1) &&
-      (edgeLines scr PxCad.staleAlpha).size == 12 && shows scr "Out of date")
+      (edgeLines scr PxCad.staleAlpha).size == 12 && shows scr Cad.Pane.beforeText)
     s!"{(pane? s).map fun p => (p.version, p.outOfDate)}"
   let s := settle (evs (edit s text2) [.tick 1200, .tick 1400]).1
   check "cad view: an edit while the view waits moves its time on (300 ms after the last edit)"
@@ -518,9 +518,9 @@ def versions (check : Check) : IO Unit := do
   check "cad view: an edit gives the view its next version, the picture stays, marked out of date"
     (p2.version == 2 && p2.text == text2 && p2.outOfDate &&
       scr.images.any (·.key == key1) && (edgeLines scr PxCad.staleAlpha).size == 12 &&
-      shows scr "Out of date")
+      shows scr Cad.Pane.beforeText)
     s!"v{p2.version} stale={p2.outOfDate} quad={scr.images.any (·.key == key1)} \
-      dim={(edgeLines scr PxCad.staleAlpha).size} words={shows scr "Out of date"}"
+      dim={(edgeLines scr PxCad.staleAlpha).size} words={shows scr Cad.Pane.beforeText}"
   -- an answer for the older version is not taken as current
   let old : Cad.Picture :=
     { version := 1, decl := `plate, way := Cad.pictureWay {}, size := 512,
@@ -592,8 +592,8 @@ def projects (check : Check) : IO Unit := do
     let scr := frame old.st
     check s!"cad view: a module was built again, seen {how}: the drawing is marked out of date"
       ((pane? old.st).any (fun p => p.version == v && p.outOfDate &&
-          (RunCad.statusText p).startsWith RunCad.staleLead) &&
-        (edgeLines scr PxCad.staleAlpha).size == 12 && shows scr "Out of date") (← state old)
+          (RunCad.statusText p).startsWith Cad.Pane.beforeText) &&
+        (edgeLines scr PxCad.staleAlpha).size == 12 && shows scr Cad.Pane.beforeText) (← state old)
     sh ← pump old
     check s!"cad view: the view asks again about the same text, {how}, and shows the new answer"
       (current sh v && (← w.given.get) == (v, ← sampleText) && (← w.starts.get) == 1)

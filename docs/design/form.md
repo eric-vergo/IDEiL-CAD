@@ -151,7 +151,8 @@ Extrude, revolve, hole and split are entries of the table like the others. What 
   (`(← outline).extrude 10`). `Op.only` refuses values that do not go together before anything is
   written.
 - While the field for an axis has the keys, the picture shows the sketch instead of the solid, so that
-  one of its lines can be clicked (`State.axisWanted?`, `Form.AxisPeek`). Then the part comes back.
+  one of its lines or its X or Y axis can be clicked (`State.axisWanted?`, `Form.AxisPeek`). The axis
+  under the pointer lights up; a line on it is taken before it. Then the part comes back.
 - A click on a face in a field for bodies gives the name of its body (`cube.inside`), and all faces of
   that body are marked. The bodies of the feature that the form changes are also offered as buttons,
   at most six; the form of a split so offers those of the part that is split.

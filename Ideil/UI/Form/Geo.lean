@@ -309,7 +309,7 @@ def sheet (s : State) (f : Form) (w : Nat) : Sheet := Id.run do
       if under then y := y + 24
     | _, _ => pure ()
     -- what follows from the value, the limit, and what is wrong
-    let told := d.tells f.values
+    let told := " ".intercalate ([d.tells f.values, d.seen].filter (!·.isEmpty))
     if !told.isEmpty then
       let (ls, y1) := stack m (wrap m 11 valueW told) valueX (y + 3) 11 .plain
       lines := lines ++ ls

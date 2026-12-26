@@ -1,0 +1,64 @@
+# The part before a change stays in the picture until the first new body is there (tests/gui/app-flows.sh flow
+# cad-before), the engine on: twelve steps with four bodies. The size of the cube changes in the form of its row, then
+# a radius of the profile in the sketch.
+resize 1500 900 pt
+wait 800
+menu View CAD Layout
+expect 900000 cad ~ bodies=4 coming=0
+expect cadtext !~ The part before the change
+expect 900000 cadtext ~ drawn by the GPU's 3D pass
+shot before_57.png
+# the size, in the form of the row
+expect targets ~ row:cube
+mouse click @row:cube 2
+expect 60000 targets ~ form.ok
+expect targets ~ form.field:d
+mouse click @form.field:d
+key C-a
+type 56
+mouse click @form.ok
+expect 240000 targets !~ form.ok
+expect 60000 cad ~ stale=true
+expect cad ~ bodies=4 coming=0
+expect cadtext ~ The part before the change, computing…
+probe cad
+wait 300
+shot before_size.png
+# it is not picked, and it can be turned
+mouse click @tile:editor2 by 0 60
+expect message ~ can be turned, not picked
+expect cadlit ~ faces=0
+expect 900000 cad ~ stale=false
+expect cadtext !~ The part before the change
+probe cad
+expect 900000 cad ~ bodies=4 coming=0
+expect 900000 cadtext ~ drawn by the GPU's 3D pass
+wait 500
+shot before_size_new.png
+# a radius of the sketch
+expect targets ~ row:profile
+mouse click @row:profile 2
+expect 120000 targets ~ sketch.origin
+expect 60000 cad ~ stale=false
+mouse click @sketch.on:a2
+expect targets ~ sketch.cadSketchDimension
+mouse click @sketch.cadSketchDimension
+expect overlay ~ pick input
+key C-a
+type 19.5
+key Enter
+expect 120000 cad ~ stale=false
+mouse click @sketch.cadSketchFinish
+expect 20000 cad ~ stale=true
+expect cad ~ bodies=4 coming=0
+expect cadtext ~ The part before the change, computing…
+probe cad
+wait 300
+shot before_sketch.png
+expect 900000 cad ~ stale=false
+expect 900000 cad ~ bodies=4 coming=0
+expect cadtext !~ The part before the change
+expect 900000 cadtext ~ drawn by the GPU's 3D pass
+wait 500
+shot before_sketch_new.png
+quit

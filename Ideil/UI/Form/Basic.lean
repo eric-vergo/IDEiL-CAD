@@ -52,7 +52,7 @@ inductive PickKind
   | faces
   /-- A sketch. -/
   | sketch
-  /-- An axis: a line of a sketch. -/
+  /-- An axis in the plane of a sketch: a line of it, or its X or Y axis. -/
   | axis
   /-- A plane: a flat face, or a base plane. -/
   | plane
@@ -200,6 +200,8 @@ structure Field where
   note : String := ""
   /-- What follows from the values, in a sentence under the field; empty for nothing. -/
   tells : Values → String := fun _ => ""
+  /-- What the picture says of the value, in a sentence under the field; empty for nothing. -/
+  seen : String := ""
   /-- What is wrong with the value, in a sentence. It is asked only while the value is well formed
   in itself, and it may read the other fields. -/
   check : Values → Option String := fun _ => none
@@ -423,7 +425,7 @@ def PickKind.where_ : PickKind → String
   | .edges | .faces => "in the picture"
   | .plane => "in the picture: a base plane or a flat face"
   | .heading => "in the picture: a flat face or a straight edge"
-  | .axis => "in the picture: a line of a sketch"
+  | .axis => "in the picture: a line or an axis of the sketch"
   | .along => "in the picture: an edge, or a round or flat face"
   | .place => "in the picture: a flat face or a round edge"
   | .copy => "in the preview"
@@ -577,9 +579,13 @@ structure Form where
   named? : Option (Nat × Nat) := none
   /-- The first faces of a chamfer as the form chose them, by their texts. -/
   firstFaces : Array String := #[]
-  /-- Clicks that wait for the picks of the scene with this number (`Cad.SceneData.id`): for each
-  the parts under the pointer, the front one first. -/
-  held : Array (Nat × Array Cad.Part) := #[]
+  /-- For a form that takes edges: `some true` while each edge picked runs straight out from one and
+  the same tip of a cone, `some false` while only some do. -/
+  fromTip? : Option Bool := none
+  /-- Clicks that wait for the picks, each with the number of its scene (`Cad.SceneData.id`) and the
+  parts under the pointer, the front one first. A part has its reference beside it, which tells it
+  in a later scene. -/
+  held : Array (Nat × Array (Cad.Part × Option Cad.PartRef)) := #[]
   /-- OK was pressed while the preview was being made; `true` for Apply. -/
   waiting? : Option Bool := none
   /-- What the form says of the last click, such as a part that the field does not take. -/

@@ -48,6 +48,7 @@ shot cad_clearance_kept.png
 mouse click @ribbon.cadSetback
 expect 60000 targets ~ form.ok
 expect 5000 cadtrial ~ Working on the preview.
+expect cadtrial ~ on 4 bodies made by split1.
 shot cad_clearance_working.png
 mouse click @form.cancel
 expect 3000 targets !~ form.ok

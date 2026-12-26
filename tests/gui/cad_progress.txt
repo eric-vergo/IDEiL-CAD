@@ -9,11 +9,8 @@ expect 240000 targets ~ corner.cadStop
 expect cadtext ~ computing the edges…
 wait 300
 shot progress_first.png
-# some of the bodies are drawn, and the others come
+# some of the bodies are drawn, and the others come: Stop is pressed at once, before the last one is there
 expect 600000 cadtext ~ of 27
-expect targets ~ corner.cadStop
-wait 300
-shot progress_some.png
 mouse press @corner.cadStop
 mouse release @corner.cadStop
 expect cadtext ~ Stopped:

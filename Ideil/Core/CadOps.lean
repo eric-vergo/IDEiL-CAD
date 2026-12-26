@@ -754,6 +754,7 @@ def maxCopies : Nat := 200
 /-- The layouts of a pattern along directions, and those round an axis. -/
 private def alongLayouts : Array String := #["row", "grid"]
 private def aroundLayouts : Array String := #["round", "angle"]
+private def sixLayout : Array String := #["six"]
 
 /-- A pattern: the function for each thing that is copied and each layout. -/
 private def patternWays : Array OpWay :=
@@ -765,6 +766,11 @@ private def patternWays : Array OpWay :=
   ways.flatMap fun (what, along, around) =>
     #[⟨"LeanKernel." ++ along, #[("what", #[what]), ("layout", alongLayouts)], ""⟩,
       ⟨"LeanKernel." ++ around, #[("what", #[what]), ("layout", aroundLayouts)], ""⟩]
+  ++ (#[("repeatedAlong", alongLayouts), ("repeatedAround", aroundLayouts),
+      ("repeatedSixWays", sixLayout)].map fun (f, layouts) =>
+    { decl := "LeanKernel.Solid." ++ f, several := "LeanKernel.Bodies." ++ f
+      when_ := #[("what", #["hole"]), ("layout", layouts)] }).push
+    ⟨"LeanKernel.Solid.cutSixWays", #[("what", #["cut"]), ("layout", sixLayout)], ""⟩
 
 /-- The fields of a pattern. -/
 private def patternFields : Array Field :=
@@ -775,19 +781,28 @@ private def patternFields : Array Field :=
   let typed := some ("by", #["typed"])
   #[inputField,
     { id := "what", label := "Copy", default? := some (.chosen "cut")
-      kind := .choice #[⟨"cut", "A tool, cut away", ""⟩, ⟨"join", "A piece, joined", ""⟩,
+      kind := .choice #[⟨"hole", "A hole of the part", ""⟩,
+        ⟨"cut", "A tool, cut away", ""⟩, ⟨"join", "A piece, joined", ""⟩,
         ⟨"part", "The whole part, joined", ""⟩, ⟨"apart", "The whole part, as bodies", ""⟩,
         ⟨"bodies", "Bodies of the part", ""⟩] },
+    { id := "holes", label := "Hole", kind := .makers, when? := some ("what", #["hole"])
+      note := "All places of the hole are repeated, and a change of it changes its copies" },
     { id := "tool", label := "Tool to cut with", kind := .feature, check := .differs "input"
       when? := some ("what", #["cut"]) },
     { id := "piece", label := "Piece to add", kind := .feature, check := .differs "input"
       when? := some ("what", #["join"]) },
     { id := "only", label := "Bodies", kind := .body true, check := .optional
-      note := "None picked: all", when? := some ("what", #["bodies"]) },
+      note := "None picked: all, or for a hole those that have it"
+      when? := some ("what", #["bodies", "hole"]) },
     { id := "layout", label := "Layout", default? := some (.chosen "row")
+      check := .only "six" "what" #["hole", "cut"]
+        "only a hole or a tool that is cut away goes in all six directions"
       kind := .choice #[⟨"row", "In a row", ""⟩, ⟨"grid", "In rows, two directions", ""⟩,
-        ⟨"round", "Evenly round an axis", ""⟩, ⟨"angle", "Round an axis, by an angle", ""⟩] },
+        ⟨"round", "Evenly round an axis", ""⟩, ⟨"angle", "Round an axis, by an angle", ""⟩,
+        ⟨"six", "In all six directions", ""⟩]
+      note := "The six directions are those of X, Y and Z, from the origin" },
     { id := "by", label := "Direction or axis", default? := some (.chosen "pick")
+      when? := some ("layout", alongLayouts ++ aroundLayouts)
       kind := .choice #[⟨"pick", "Picked", ""⟩, ⟨"typed", "Typed numbers", ""⟩] },
     { id := "dir", label := "Direction", kind := .direction, default? := num "vec 1 0 0"
       note := "X, Y, Z, an edge, a round face, or a flat face for the way it looks"
@@ -809,7 +824,8 @@ private def patternFields : Array Field :=
       note := "In degrees. Multiples of 3 and halves of them are exact, others are rounded" },
     { id := "count", label := "Count", kind := .number, default? := num "4"
       check := .count maxCopies "count2" "layout" "grid"
-      note := "The first copy is the original" },
+      note := "The first copy is the original"
+      when? := some ("layout", alongLayouts ++ aroundLayouts) },
     { id := "dir2", label := "Second direction", kind := .direction, default? := num "vec 0 1 0"
       when? := grid, also? := picked },
     { id := "dir2At", label := "Second direction", kind := .vector, default? := at_ "0" "1" "0"
@@ -825,7 +841,8 @@ private def patternFields : Array Field :=
 private def patternArgs : Array OpArg :=
   let picked := some ("by", #["pick"])
   let typed := some ("by", #["typed"])
-  #[plain "tool", plain "piece", { plain "dir" with when? := picked },
+  #[{ param := "features", field := "holes" }, plain "tool", plain "piece",
+    { plain "dir" with when? := picked },
     { param := "dir", field := "dirAt", when? := typed }, plain "distance",
     { plain "axis" with when? := picked },
     { param := "axis", field := "axisAt", when? := typed, also? := some ("layout", aroundLayouts)
@@ -1198,15 +1215,22 @@ def table : Array Op := #[
   { id := "round", title := "Round", icon := "feature-round", group := .detail
     help := "Rounds the edges picked"
     decl := "LeanKernel.Solid.filletedOn", shape := .changes, stem := "round"
-    others := #[⟨"LeanKernel.Solid.filletedOnEach", #[("sets", #["two", "three", "four"])], ""⟩]
+    others := #[⟨"LeanKernel.Solid.filletedOnEach", #[("sets", #["two", "three", "four"])], ""⟩,
+      ⟨"LeanKernel.Solid.easedOn", #[("sets", #["tip"])], ""⟩]
     fields := #[inputField, { id := "edges", label := "Edges", kind := .edges },
-      { id := "r", label := "Radius", kind := .number, default? := num "1", check := .positive },
+      { id := "r", label := "Radius", kind := .number, default? := num "1", check := .positive
+        when? := some ("sets", #["one", "two", "three", "four"]) },
+      { id := "far", label := "Radius at the far end", kind := .number, default? := num "1"
+        check := .positive, when? := some ("sets", #["tip"])
+        note := "At the end that is farthest from the tip of the cone. At the tip it is 0" },
       { id := "sets", label := "Radii", default? := some (.chosen "one")
         kind := .choice #[⟨"one", "One for all", ""⟩, ⟨"two", "Two", ""⟩, ⟨"three", "Three", ""⟩,
-          ⟨"four", "Four", ""⟩] }] ++ roundSet "2" #["two", "three", "four"] ++
+          ⟨"four", "Four", ""⟩, ⟨"tip", "Radius grows from the tip", ""⟩] }] ++
+      roundSet "2" #["two", "three", "four"] ++
       roundSet "3" #["three", "four"] ++ roundSet "4" #["four"] ++ #[bodiesField]
-    args := #[{ plain "edges" with when? := some ("sets", #["one"]) },
+    args := #[{ plain "edges" with when? := some ("sets", #["one", "tip"]) },
       { plain "r" with when? := some ("sets", #["one"]) },
+      { param := "r", field := "far", when? := some ("sets", #["tip"]) },
       roundSets "two" #["", "2"], roundSets "three" #["", "2", "3"],
       roundSets "four" #["", "2", "3", "4"]] },
   { id := "chamfer", title := "Chamfer", icon := "feature-chamfer", group := .detail
@@ -1334,7 +1358,8 @@ def table : Array Op := #[
       option "only" "[]"] },
   mirror,
   { id := "pattern", title := "Pattern", icon := "pattern-copies", group := .copies
-    help := "Copies in rows or round an axis: of a tool cut away, of a piece joined, of a part"
+    help := "Copies in rows, round an axis or in six directions: of a hole, of a tool cut away, \
+      of a piece joined, of a part"
     decl := "LeanKernel.Solid.cutAlong", others := patternWays, shape := .changes
     stem := "pattern", fields := patternFields, args := patternArgs },
   { id := "union", title := "Join", icon := "solid-union", group := .combine

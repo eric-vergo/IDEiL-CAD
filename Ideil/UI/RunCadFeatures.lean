@@ -101,7 +101,8 @@ def cadFeaturedMsg (s : State) (src : System.FilePath) (sid n : Nat) (f : Featur
     let p := { p with parts := p.parts.withList f }
     -- the feature shown is gone: the solid of a command is shown again
     if before.isSome && p.parts.upTo?.isNone then
-      RunCad.picked { p with pick := none, scene := none, picture := none, links := none }
+      (RunCad.picked { p with
+        pick := none, scene := none, picture := none, links := none }).arriving
     else p
 
 /-- What leancad gives for one feature (`AppMsg.cadStated`). -/
@@ -118,10 +119,12 @@ def cadPickedMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl
     if version != p.version then p else { p with picks := some { version, decl, picks } }
 
 /-- Shows `decl?` in the view `src`: the part up to that feature, or with `none` the solid of a
-`#cad` command. The camera stays, but for a sketch: it is seen square, and after it the part is seen
-as before it, or from a corner. -/
+`#cad` command. When the view showed that part before, its picture is there at once, dimmed when
+the text changed since (`Cad.Pane.arriving`). The camera stays, but for a sketch: it is seen square,
+and after it the part is seen as before it, or from a corner. -/
 def cadShowPart (s : State) (src : System.FilePath) (decl? : Option Lean.Name) : State :=
   s.modifyCad src fun p =>
+    let p := p.leaving
     let parts := { p.parts with upTo? := decl?, stopped? := none, stamp := p.parts.stamp + 1 }
     if decl?.isSome && decl? == p.pick then { p with parts } else
     let fitted := p.fitted
@@ -129,10 +132,10 @@ def cadShowPart (s : State) (src : System.FilePath) (decl? : Option Lean.Name) :
       parts, pick := none, pickLine := none, noneAt := none, scene := none, picture := none
       links := none, loft := none, sketch := {}, sel := {} }
     if !q.picksSketch then
-      if !p.picksSketch then { q with fitted } else
+      if !p.picksSketch then ({ q with fitted } : Cad.Pane).arriving else
       match p.sketch.before? with
-      | some camera => { q with camera, fitted := true }
-      | none => { q with camera := q.camera.standard .iso, fitted := false }
+      | some camera => ({ q with camera, fitted := true } : Cad.Pane).arriving
+      | none => ({ q with camera := q.camera.standard .iso, fitted := false } : Cad.Pane).arriving
     else
     let before? := if p.picksSketch then p.sketch.before? else if p.fitted then some p.camera
       else none

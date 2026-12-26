@@ -18,6 +18,37 @@ The CAD view shows solids. This chapter tells you which points of space a solid 
 proof, and what does not have a proof. `#cad` can also show a set of Mathlib
 ({ref "workspace-sets"}[Sets of Mathlib]).
 
+# One Theorem to Start With
+%%%
+tag := "workspace-theorem"
+%%%
+
+The theorem `Holds.workspace` in the file `space/Holds.lean` puts the main facts together. All the
+sets in it are sets of points of `EuclideanSpace ℝ (Fin 3)`, Mathlib's space of three real
+coordinates with the usual distance. It says:
+
+* The three numbers of a point of the kernel are its three coordinates.
+* The points that the kernel can write are dense: one of them is in each ball.
+* A point is in a union, an intersection or a difference of recipes exactly when it is in one of
+  the two, in the two, or in the first and not in the second.
+* The solid of a recipe is the closure of the interior of its set of points. This is the
+  definition, and the theorem only repeats it.
+* The solid of a ball is all points whose distance from the center is not more than the radius.
+* The solid of a block is all points with each coordinate between those of its corners.
+
+The name of this chapter means these six facts and no more. The theorem does not say that each set
+is the solid of a recipe. It does not say that the volume, the area and the faces that the kernel
+reports are correct for each part. No theorem says that.
+
+In the statement, `Fit` is a condition on numbers and points. It says that the kernel's expression
+is in normal form: the number under each square root is positive, and the roots are in a fixed
+order. A rational number has this form.
+
+The file `space/Gallery/CornerCut.lean` shows these facts for one part, a cube without the part
+that is in a ball. Open it in the app and select *View > CAD Layout*. The theorem `cornerCut_set` is
+a row below the part. It gives the solid of the part as a set of points of space, with
+inequalities. When the check of the app is complete, the row shows a double tick.
+
 # From a Recipe to a Set of Points
 %%%
 tag := "workspace-recipe"
@@ -54,7 +85,8 @@ The unit ball. The theorem `Holds.ball` tells you that a ball is a closed ball o
 
 :::shot "space-difference" "A cube without the part that is in a ball, in the CAD view"
 A cube without the part that is in a ball. The theorem `Holds.combined` is about a difference. The
-part of the ball's surface that you see is in the solid, because a solid contains its boundary.
+part of the ball's surface that you see is in the solid, because a solid contains its boundary. The
+theorem in the file `space/Gallery/CornerCut.lean` is about this part.
 :::
 
 :::shot "space-torus" "A file with a torus, and the torus in the CAD view"

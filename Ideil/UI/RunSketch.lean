@@ -727,12 +727,13 @@ def sketchFinish (s : State) (src : System.FilePath) : State × Array Cmd :=
     -- the sketch of a `#sketch` command gives its place to a solid
     let p := if !p.picksSketch then p else
       { p with pick := (p.solids.find? (!·.sketch)).map (·.decl) }
-    match q.before? with
-    | some camera => { p with camera, fitted := true }
-    | none =>
-      -- (nothing was seen before the sketch: what comes next is seen from a corner)
-      if p.picksSketch then { p with fitted := false } else
-      { p with camera := p.camera.standard .iso, fitted := false }
+    let p : Cad.Pane := match q.before? with
+      | some camera => { p with camera, fitted := true }
+      | none =>
+        -- (nothing was seen before the sketch: what comes next is seen from a corner)
+        if p.picksSketch then { p with fitted := false } else
+        { p with camera := p.camera.standard .iso, fitted := false }
+    p.arriving
   (s, c.push .redraw)
 
 end State
@@ -782,7 +783,8 @@ def State.sketchLayer (run : Command → State → State × Array Cmd) (s : Stat
   | .drag, some (i, _) =>
     -- nothing of the sketch is under the pointer
     return ((bar i).modifyCad a.src fun p =>
-      { p with sketch := { p.sketch with pointed := #[], pointer? := none } }, #[.redraw])
+      { p with sketch := { p.sketch with pointed := #[], axisAt? := none, pointer? := none } },
+      #[.redraw])
   | .drag, none =>
     if p.sketch.barAt.isNone then s.sketchMouse a m else
     return ((bar none).sketchMouse a m).getD (bar none, #[.redraw])
