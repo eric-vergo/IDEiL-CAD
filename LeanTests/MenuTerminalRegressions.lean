@@ -59,13 +59,13 @@ def run (check : Check) : IO Unit := do
   check "TUI: Ctrl-Q prompts, Ctrl-Q again leaves the question open"
     (t0.mode == .confirmQuit && !tc1.contains .quit && t1.mode == .confirmQuit &&
       t1.dialog?.isSome) t0.message
-  -- the close prompt: Close Tab again from the menu (mouse) closes
+  -- the close prompt: Close Tab again from the menu (mouse) asks and closes nothing
   let two : State := { docs := #[mk "a.lean" true, mk "b.lean" false], cols := 120, rows := 30,
                        isGui := true }
   let mw := Menu.eventOf (menuId .closeTab)
   let (w2, _) := evs two [mw.get!, mw.get!]
-  check "GUI: File > Close Tab twice on a dirty tab closes it" (w2.docs.size == 1)
-    s!"{w2.docs.size}"
+  check "GUI: File > Close Tab twice on a dirty tab asks and does not close"
+    (w2.docs.size == 2 && w2.dialog?.isSome) s!"{w2.docs.size}"
   -- Cmd-K then Cmd-P (Go to File's key equivalent) is a chord, not Go to File; in the macOS
   -- app it is not bound (VS Code's is another command), elsewhere it pins the infoview
   let pKey := Menu.eventOf (menuId .quickOpen ||| Menu.keyFlag)

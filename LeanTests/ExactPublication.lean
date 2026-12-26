@@ -42,7 +42,10 @@ private def conflict (p : System.FilePath) : IO Bool := do
   let some t := sh.st.cur.savedTab | return false
   if !t.failed || t.pending.isSome || t.file.saved.baseline.text != "a\r\nb\n" ||
       !sh.st.dirty || (← IO.FS.readFile p) != "external" then return false
-  let done ← runCmds {} {} sh #[.save]
+  -- a second save asks again; only the answer Overwrite writes the file
+  let sh ← runCmds {} {} sh #[.save]
+  if !sh.st.dirty || (← IO.FS.readFile p) != "external" then return false
+  let done ← runCmds {} {} { sh with st := sh.st.setOverwriteArmed true } #[.save]
   return done.st.cur.checkSource?.isSome && (← matchesFile done.st.cur "Xa\r\nb\n")
 
 private def first (root : System.FilePath) : IO Bool := do
