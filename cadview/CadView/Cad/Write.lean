@@ -844,7 +844,8 @@ def File.splits (f : File) : List String :=
 of its feature. -/
 def takesNames (c : Name) : Bool :=
   (`LeanKernel.Bodies).isPrefixOf c ||
-    [`LeanKernel.Solid.setback, `LeanKernel.Solid.setbackOn].contains c
+    [`LeanKernel.Solid.setback, `LeanKernel.Solid.setbackOn, `LeanKernel.Solid.repeatedAlong,
+      `LeanKernel.Solid.repeatedAround, `LeanKernel.Solid.repeatedSixWays].contains c
 
 /-- The places in the texts of the file where the feature `short` stands in the name of a face, an
 edge or a body, or as the whole name (`takesNames`): in literals that are arguments of a function of

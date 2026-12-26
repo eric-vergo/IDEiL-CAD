@@ -421,6 +421,7 @@ private def formClick (s : State) (a : Cad.At) (what : Form.PickKind) : State :=
       | some x, _ => s.modifyForm (taken x · hits)
       | none, some why => s.formNote (RunCad.shownWords why)
       | none, none => s.modifyForm fun f =>
+          let hits := hits.map fun q => (q, sc.refOf q)
           { f with held := f.held.push (sc.id, hits), note := readingNames }
     else
     let part? := match what with
@@ -908,8 +909,13 @@ private def nameInto (x : Named) (f : Form) : Form := Id.run do
   let held := f.held
   f := { f with held := #[], note := if f.note == readingNames then "" else f.note }
   for (id, hits) in held do
-    if id == x.sc.id then
-      f := taken { x with bodies := (f.values.picks "bodies").map (·.label) } f hits
+    -- (the finer scene of the same part can come between the click and the names)
+    let parts := if id == x.sc.id then hits.map (·.1) else hits.filterMap fun (_, ref?) =>
+      match ref?.map (x.sc.find none) with
+      | some (.one q) => some q
+      | _ => none
+    f := if parts.isEmpty then { f with note := "The picture has changed. Click there again." }
+      else taken { x with bodies := (f.values.picks "bodies").map (·.label) } f parts
   return f
 
 /-- The form `f` with what follows from its picks: the edges that its buttons offer, and the first

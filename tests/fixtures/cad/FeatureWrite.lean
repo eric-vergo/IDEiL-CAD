@@ -512,7 +512,14 @@ def eased2 : Res Bodies := feature do
       [\"halves\", \"core2\"] (1 / 10)\n\n#cad halves"
     gives env "a name in the features whose faces are set back" gap (.rename "core2" "middle")
       (put gap "core2" "middle")
-    refuses env "the split whose faces are set back" gap (.delete "core2" true) "names of faces of core2"
+    refuses env "a split whose body a step names" gap (.delete "core2" true)
+      "names the body core2.outside"
+    let bare := put (put gap "def eased2 : Res Bodies := feature do
+  (← core2).on \"halves.inside.core2.outside\" fun s => s.filletedOn [.around \"lid.wall\" 1] 1
+
+" "") "(← eased2)" "(← core2)"
+    refuses env "the split whose faces are set back" bare (.delete "core2" true)
+      "names of faces of core2"
     let nut := put two "\n#cad halves" "\ndef nut : Res Bodies := feature do \
       (← halves).withBody (ball (vec 9 9 9) 1)\n\ndef alone : Res Bodies := feature do \
       (← nut).keep [\"nut\"]\n\n#cad halves"

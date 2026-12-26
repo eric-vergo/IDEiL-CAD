@@ -746,6 +746,9 @@ Two bodies cannot overlap. If they would, the form gives the reason and writes n
 
 *Pattern* makes copies. The field {menu}[Copy] says of what:
 
+* A hole of the part. Select its row before you open the form, or click the row with the field
+  {menu}[Hole] active. The pattern repeats all places of the hole. If you change the hole, the
+  copies change with it.
 * A tool, which is cut away at each place. The tool is a solid that stands alone in the file, for
   example a cylinder with the result {menu}[New part].
 * A piece, which is joined at each place.
@@ -765,6 +768,9 @@ The field {menu}[Layout] says where the copies go:
   * An axis and the count. The copies share the full turn.
 * * Round an axis, by an angle
   * An axis, the angle from one copy to the next, and the count.
+* * In all six directions
+  * Nothing more. This is for a hole or a tool that is cut away. The copies go from the origin
+    along X, Y and Z, in both ways.
 :::
 
 For a direction, click a straight edge, a round face, or a flat face. A flat face gives the
@@ -772,6 +778,11 @@ direction in which it looks. For an axis, click a round edge, a round face, or a
 buttons below the field give the axes X, Y and Z. {menu}[Typed numbers] shows fields for other
 values. If the picture shows only the tool, use {cmd}[CAD: Show the Whole Part] before you open the
 form.
+
+In a part of several bodies, the copies of a hole go into the bodies that have the hole. To put
+them into other bodies, pick these in the field {menu}[Bodies]. A pattern can repeat only what is
+still in the part as a shape of its own. If a feature after the hole wrote the shape again, the form
+says so.
 
 The count includes the original. A pattern has at most 200 copies. If you pattern bodies, the copies
 are bodies also.
