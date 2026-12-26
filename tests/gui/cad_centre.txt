@@ -32,7 +32,7 @@ type 57
 key Enter
 expect 60000 cad ~ stale=false
 expect 60000 cadtext ~ the sketch is solved
-expect 60000 cadrows ~ sketch1: sketch, fully defined
+expect 60000 cadrows ~ sketch1: sketch | fully defined
 wait 500
 shot cad_centre_square.png
 mouse click @sketch.cadSketchFinish
@@ -54,9 +54,9 @@ wait 1000
 shot cad_centre_cube.png
 # the side, by its one number
 mouse click @row:sketch1 2
-expect 60000 targets ~ sketch.number:4
+expect 60000 targets ~ sketch.number:6
 wait 500
-mouse click @sketch.number:4 2
+mouse click @sketch.number:6 2
 expect overlay ~ pick input
 key C-a
 type 56

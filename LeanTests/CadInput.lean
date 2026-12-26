@@ -245,7 +245,7 @@ def commands (check : Check) (s : State) : IO Unit := do
       (of (·.isCadRing)).all (·.hidden != Ready.ring) &&
       (of (·.isCadSketch)).all (·.hidden != Ready.sketch) &&
       (of (·.isCadSelect)).size == 5 && (of (·.isCadRing)).size == 3 &&
-      (of (·.isCadSketch)).size == 16 + ConstraintKind.all.size) ""
+      (of (·.isCadSketch)).size == 17 + ConstraintKind.all.size) ""
   let parts := of fun c => (c.isCadSelect || c.isCadRing || c.isCadSketch) && c.hidden
   check "cad input: a command that is not complete changes nothing in the view"
     (parts.all fun c =>
