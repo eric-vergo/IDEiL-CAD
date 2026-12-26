@@ -217,14 +217,17 @@ def headerOps (s : State) (v : RowView) (w h : Nat) : Array ChromeOp := Id.run d
   if hd.struck then out := out.push (.line x (h / 2) (x + nw) (h / 2) dim)
   x := x + nw + 10
   if x + 20 < right && !hd.detail.isEmpty then
-    out := out.push (.text x (textY 12) (m.ellipsize 12 400 hd.detail (right - x)) 12 dim)
+    let fits (t : String) : Bool := m.widthPt 12 400 t ≤ right - x
+    let detail := if hd.short.isEmpty || fits hd.detail then hd.detail else hd.short
+    out := out.push (.text x (textY 12) (m.ellipsize 12 400 detail (right - x)) 12 dim)
   return out
 
 /-- The left edge of the lines under a header. -/
 private def noteX (s : State) : Nat := if s.uiMetrics.icons then 48 else 8
 
-/-- The words of the row `v` of a card `w` points wide that its header or the lines under it have no
-room for, whole: the name with what the row is, its state, and those lines. -/
+/-- What the pointer says of the row `v` of a card `w` points wide: the words that its header or the
+lines under it have no room for, whole (the name with what the row is, its state, and those lines),
+then why its state word is what it is (`RowView.why`). -/
 def cutWords? (s : State) (v : RowView) (w : Nat) : Option String :=
   let shown (t : String) : Bool := (headerOps s v w 30).any fun
     | .text _ _ u .. => u == t
@@ -235,7 +238,7 @@ def cutWords? (s : State) (v : RowView) (w : Nat) : Option String :=
   let notes := v.notes.filter fun n => s.uiMetrics.widthPt 12 400 n > w - min w 60
   let stateCut := !hd.state.isEmpty && !shown hd.state
   let lines := (if headCut then #[head] else #[]) ++ (if stateCut then #[hd.state] else #[]) ++
-    notes
+    notes ++ v.why
   if lines.isEmpty then none else some ("\n".intercalate lines.toList)
 
 /-- True if a key goes to the editor of `s`: no form, find bar, list or dialog has the keys. -/
@@ -366,7 +369,7 @@ row. -/
 def targets (s : State) (l : Layout := layout s) : Array (String × PxRect) :=
   (headers s l).2.map fun (v, r) => (targetName v, r)
 
-/-- The tooltip of the target `n` of a header: the words that the row has no room for. -/
+/-- The tooltip of the target `n` of a header (`cutWords?`). -/
 def tip? (s : State) (n : String) : Option String := do
   let (st, hs) := headers s (layout s)
   let (v, r) ← hs.find? fun (v, _) => targetName v == n

@@ -62,6 +62,8 @@ structure RowView where
   ticked : Bool := false
   /-- What the check of the file does not say yet of the row (`State.rowCheck`). -/
   check : String := ""
+  /-- Lines for the pointer: why the state word is what it is. -/
+  why : Array String := #[]
 deriving Inhabited
 
 namespace RowView
@@ -89,7 +91,7 @@ def headerOf (r : FoldRow) (x? : Option RowFact) (gen : Nat) : RowHeader :=
                       name := if h.name.isEmpty then p.name else h.name,
                       detail := if h.detail.isEmpty then p.detail else h.detail }
     if !h.state.isEmpty && x.gen?.any (· != gen) then
-      { h with state := "out of date", tone := .warn } else h
+      { h with state := "out of date", tone := .warn, why := #[] } else h
 
 /-- What starts the label of the volume in the first line of a `#cad` result, the words of
 `State.quotesCadResult`. -/
@@ -116,10 +118,48 @@ def resultParts? (t : String) : Option (String × String) :=
         (s!"{value} ({bounds}", l) else (value, label)
     | _ => (value, label)
 
+/-- The digits `t` of a decimal with at most `places` digits after the point, rounded to the nearest
+one, and without zeros at the end. `none` when `t` is no decimal. -/
+def rounded? (t : String) (places : Nat) : Option String := do
+  let sign := if t.startsWith "-" then "-" else ""
+  let [whole, part] := (t.drop sign.length).toString.splitOn "." | none
+  guard (!whole.isEmpty && !part.isEmpty && (whole ++ part).all Char.isDigit)
+  let trimmed (w p : String) : String :=
+    let p := (p.dropEndWhile (· == '0')).toString
+    sign ++ if p.isEmpty then w else s!"{w}.{p}"
+  if part.length ≤ places then return trimmed whole part
+  let n := ((whole ++ (part.take places).toString).toNat?).getD 0
+  let up := (part.toList[places]?).any (· ≥ '5')
+  let digits := toString (if up then n + 1 else n)
+  let digits := "".pushn '0' (places + 1 - digits.length) ++ digits
+  return trimmed (digits.dropEnd places).toString (digits.drop (digits.length - places)).toString
+
+/-- The volume `value` of a result in fewer words, for a header without room for all of them: the
+closed form gives way to its decimal, rounded to two places and with the word "about", and bounds in
+brackets go. It is empty when there is nothing shorter, or when two places would say 0. -/
+def shortValue (value : String) : String := Id.run do
+  let line := match value.splitOn " (" with
+    | a :: _ :: _ => if value.endsWith ")" && (value.splitOn "±").length > 1 then a else value
+    | _ => value
+  let some (lead, rest) := match line.splitOn "volume " with
+      | a :: b :: more => some (s!"{a}volume ", "volume ".intercalate (b :: more))
+      | _ => none
+    | return ""
+  let decimal? := match rest.splitOn " ≈ " with
+    | [_, x] => some x
+    | [x] => if x.startsWith "about " then some (x.drop "about ".length).toString else none
+    | _ => none
+  let some x := decimal? | return if line == value then "" else line
+  let number := match rounded? x 2 with
+    | some n => if n == "0" || n == "-0" then x else n
+    | none => x
+  let out := s!"{lead}about {number}"
+  return if out.length < value.length then out else ""
+
 /-- The header `h` of a row with the result `t?` of its `#cad` command. -/
 def withResult (h : RowHeader) (t? : Option String) : RowHeader :=
   match t?.bind resultParts? with
-  | some (value, label) => { h with detail := value, state := label }
+  | some (value, label) => { h with detail := value, short := shortValue value, state := label }
   | none => h
 
 end RowView
@@ -173,14 +213,18 @@ def rowsShown (s : State) (h : Nat) : Array RowView := Id.run do
   let f := s.cur.fold
   let v := s.viewRows h
   let facts := f.rowFacts
-  -- the diagnostics by row
+  -- the diagnostics by row, but for the reasons of an "approximate", which ask for nothing
   let mut marks : Array (Nat × Nat × Bool) := Array.replicate f.rows.size (0, 0, false)
   -- the results of the `#cad` commands, with the words that `shownDiags` puts before them
   let mut results : Array (Nat × String) := #[]
+  let mut reasons : Array (Nat × String) := #[]
   for (d, own) in (s.shownDiags s.cur s.diagnostics).zip s.diagnostics do
     if d.severity == .info then
       if isCadResult own then
         if let some i := f.rowIdx? d.start.line then results := results.push (i, d.message)
+      continue
+    if saysWhyApproximate own then
+      if let some i := f.rowIdx? d.start.line then reasons := reasons.push (i, d.message)
       continue
     let sorry_ := d.severity == .warning && (d.message.splitOn "declaration uses").length > 1
     if let some i := f.rowIdx? d.start.line then
@@ -203,17 +247,23 @@ def rowsShown (s : State) (h : Nat) : Array RowView := Id.run do
       let row := f.rows[i]!
       let x? := facts[i]?.getD none
       let (errors, warnings, bySorry) := marks[i]!
+      let own := (reasons.filter (·.1 == i)).map (·.2)
       let cut := match part with
         | .header k => k
         | _ => 1
       let inSelection := from_ ≤ i && i < to
-      let header := RowView.withResult (RowView.headerOf row x? s.cur.editGen)
-        ((results.find? (·.1 == i)).map (·.2))
+      let result? := (results.find? (·.1 == i)).map (·.2)
+      let header := RowView.withResult (RowView.headerOf row x? s.cur.editGen) result?
+      -- (beside another label than "approximate" such a warning says something of its own)
+      let quiet := header.state.startsWith "approximate"
+      let warnings := if quiet then warnings else warnings + own.size
       out := out.push
         { idx := i, row, from_ := r, to := r + 1, cut, goesOn := false, inSelection
           selected := inSelection || sel? == some i, check := check row.last, ticked := s.ticked row
           focused := sel? == some i && s.focus == .editor && s.atHeader
-          header := if (f.tailOf? i).isSome then { header with detail := "" } else header
+          why := header.why ++ if quiet then own else #[]
+          header := if (f.tailOf? i).isSome then { header with detail := "", short := "" }
+            else header
           notes := f.notesOf i row x?, errors, warnings, hasSorry := bySorry || row.found.hasSorry }
   -- the last one goes on when the row below the screen is its own
   if let some b := out.back? then

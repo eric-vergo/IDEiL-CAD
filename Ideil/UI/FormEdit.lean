@@ -44,10 +44,6 @@ def afterId : String := "after"
 /-- The field of a new feature with its name. -/
 def nameId : String := "name"
 
-/-- `t` as one line: a line break and the blanks round it become one blank. -/
-def oneLine (t : String) : String :=
-  " ".intercalate (((t.splitOn "\n").map (·.trimAscii.toString)).filter (!·.isEmpty))
-
 /-- The feature of `fs` that a form calls `name`: by its name in the document, by its whole name, or
 by the end of that. -/
 def feature? (fs : Features) (name : String) : Except String Nat := do
@@ -82,32 +78,23 @@ structure Reading where
   /-- The arguments of the call that they are read from, each a parameter and its text. -/
   texts : Array (String × String) := #[]
 
-/-- The functions that apply an operation on one solid to bodies. -/
-def onBodies : List String := ["LeanKernel.Bodies.on", "LeanKernel.Bodies.onEach"]
-
-/-- The functions that put a new part into a part, with the results that stand for them. -/
-def intoBodies : List (String × String) :=
-  [("LeanKernel.Bodies.cutBy", "cut"), ("LeanKernel.Bodies.keptIn", "common"),
-    ("LeanKernel.Bodies.joinTo", "join"), ("LeanKernel.Bodies.withBody", "body"),
-    ("LeanKernel.Solid.withBody", "body")]
-
 /-- The operation and the values of the call `c`, but for the features that it is about. -/
 private def ofCall (o : Op) (c : Call) : Except String Reading := do
   for a in c.args do
-    if !a.text.isEmpty && (Cad.textRefusal? (oneLine a.text)).isSome then
+    if !a.text.isEmpty && (Cad.textRefusal? (Cad.oneLine a.text)).isSome then
       throw s!"has no form: the argument {a.name} has a comment in it, or is too long for a form"
-  let texts := c.args.map fun a => (a.name, oneLine a.text)
+  let texts := c.args.map fun a => (a.name, Cad.oneLine a.text)
   let (values, terms) ← o.read texts (fun t => (Form.numberProblem? t).isNone) c.callee
   -- the sketch that the function is applied to
   let taken := o.args.map (·.param)
   let on := if o.on.isEmpty then #[] else
     ((c.args.find? fun a => a.kind == .sketch && !taken.contains a.name).map fun a =>
-      (o.on, Cad.Value.text (Cad.bare (oneLine a.text)))).toArray
+      (o.on, Cad.Value.text (Cad.bare (Cad.oneLine a.text)))).toArray
   return { op := o.withTerms terms, values := values ++ on, texts }
 
-/-- The names of bodies in the arguments of `c`, a call of one of `onBodies` or `intoBodies`; these
-arguments are among `params`. The code can give them in another way than one by one; then there is
-no form. -/
+/-- The names of bodies in the arguments of `c`, a call of one of `Cad.Ops.onBodies` or
+`Cad.Ops.intoBodies`; these arguments are among `params`. The code can give them in another way than
+one by one; then there is no form. -/
 private def bodiesIn (c : Call) (params : List String := ["only", "t", "l"]) :
     Except String (Array String) := do
   let some a := c.args.find? fun a => params.contains a.name && !a.text.isEmpty
@@ -139,7 +126,7 @@ private def reading (fs : Features) (f : Feature) : Except String Reading := do
     let some c := f.calls.find? (·.callee == o.decl)
       | throw "is a sketch that the word sketch does not begin"
     let text := ((c.args.find? (·.name == "plane")).map (·.text)).getD ".xy"
-    let text := oneLine (if text.isEmpty then ".xy" else text)
+    let text := Cad.oneLine (if text.isEmpty then ".xy" else text)
     if (Form.ofSketchPlane? text).isNone then throw "has a plane that is code of its own"
     -- (the plane whole, which `Form.ofSketchPlane?` takes apart)
     return { op := o, values := #[("plane", .text text)] }
@@ -147,7 +134,7 @@ private def reading (fs : Features) (f : Feature) : Except String Reading := do
   | .solid | .bodies | .loft => pure ()
   let some c := f.calls[0]? | throw "is not made by one operation"
   if let some a := f.calls.findSome? (·.args.find? (!·.fits)) then
-    throw s!"has no form: it is not clear what {oneLine a.text} is for in its call"
+    throw s!"has no form: it is not clear what {Cad.oneLine a.text} is for in its call"
   let no := "takes more than one operation"
   let inputOf (c : Call) : Except String (String × Cad.Value) := do
     let some i := (c.args[0]?).bind (·.feature?) | throw "does not start with an earlier feature"
@@ -177,12 +164,12 @@ private def reading (fs : Features) (f : Feature) : Except String Reading := do
           throw s!"has no form: it goes as far as {n}, which is not the feature that it changes"
     let own := r.values.filter (·.1 != "input")
     return { r with values := #[("result", .chosen result)] ++ more ++ own }
-  if let some (_, result) := intoBodies.find? (·.1 == c.callee) then
+  if let some (_, result) := Cad.Ops.intoBodies.find? (·.1 == c.callee) then
     let some a := (c.args.extract 1 c.args.size).find? (·.kind == .solid) | throw no
     if c.args.any fun a => a.name == "name" && !a.text.isEmpty then
       throw "has no form: its new part has a name that is given by code"
     return ← made a result #[← inputOf c, ("bodies", .names (← bodiesIn c))]
-  let on := onBodies.contains c.callee
+  let on := Cad.Ops.onBodies.contains c.callee
   let bodies ← if on then bodiesIn c else pure #[]
   let c ← if !on then pure c else do
     if bodies.isEmpty then throw "has no form: it names no body"

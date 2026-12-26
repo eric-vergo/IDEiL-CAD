@@ -103,9 +103,26 @@ the CAD layout `State.treeFollow` (`Ideil/UI/RunCadTree.lean`) runs after each e
 feature's row what the worker said of it: an icon and the operation with its numbers, and the state
 as a word. The word "built" is for an exact solid; a rounded or approximate one says so. No state
 says that a thing is proved: the tick in the row of a theorem is the one of the gutter, under the
-same rules. The label of a `#cad` volume is the state word of its row, which is never cut; the
-number, with its bounds in brackets, gives way first. While the view has an older text, every state is "out of date". The states
-are asked for only for the rows on the screen.
+same rules. The label of a `#cad` volume is the state word of its row, which is never cut. The
+number gives way first: a closed form without room becomes its decimal with the word "about"
+(`RowView.shortValue`), and the tooltip of the header and the open row have it whole. While the view
+has an older text, every state is "out of date". The states are asked for only for the rows on the
+screen.
+
+The words after the name say what the step does (`RunCadTree.does?`, `size?`): "hole 3.4 through, on
+split1.up", "round 1, 4 edges", "set back 0.1, 4 bodies". For a call on some of the bodies of a part
+they are those of the call inside it. Edges are counted only where the text tells their number: two
+faces can share an edge, so the edges of several faces are "edges of 3 faces".
+
+Yellow is for what asks for something to do. The word "approximate" is grey like "built". Its
+reason is in the tooltip: a sentence for a step, and for a `#cad` command the warnings that say why
+its values are approximate or were not compared (`saysWhyApproximate`). Beside another label these
+warnings count as warnings.
+
+In the CAD layout the status bar and the messages of the engine speak plain words
+(`State.plainWords`): "reading the part", "computing", "ready". The kind of the engine, its process
+and the check label are in the tooltip of that item, in the bar while *Lean Text* is on, and in the
+ordinary window. A check that refused the file is always said.
 
 ## Row, picture and text
 
@@ -125,4 +142,6 @@ picture moves the text cursor except such a click.
 - `LeanTests/CadFeatures.lean`, lane `cadfeatures`: the list, the states, the checks and the shapes
   from a real worker. `ideil-engine-test --cad-features-times FOLDER 5 50 200` prints the times.
 - `LeanTests/PartRows.lean`: the states, and the commands in a window.
+- `LeanTests/RowWords.lean`: the words of the rows, of the status bar and of the messages, and the
+  names that a form takes.
 - `LeanTests/CadTree.lean`: the CAD layout as a user works in it: rows, states, one selection.

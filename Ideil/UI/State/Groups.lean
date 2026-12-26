@@ -196,6 +196,20 @@ def isCadResult (x : Diag) : Bool :=
   (x.severity == .error && x.message.startsWith "❌️ Docstring on `#guard_msgs`" &&
     quotesCadResult x.message)
 
+/-- True if the warning `x` of a `#cad` command says why a value is called "approximate", or why it
+was not confirmed or compared: there is nothing in the file to repair for it. The words are those of
+`CadView.Cad.boundsWarning?`, of `CadView.Cad.Measure.Failure.words` and of the command's reasons,
+which can begin with the bodies that they are about ("In foot: …"). -/
+def saysWhyApproximate (x : Diag) : Bool :=
+  let line := (x.message.takeWhile (· != '\n')).toString
+  let own (t : String) : Bool :=
+    #["Not exact here, so the ", "Not exact in ", "The volume of this solid was not compared with \
+      bounds", "The numbers are computed, and Lean could not confirm within ", "Lean still checks \
+      that the recipe is the value of the term.", "Lean's kernel did not work out which bodies a \
+      split goes through"].any (t.startsWith ·)
+  x.severity == .warning && (own line || (line.startsWith "In " &&
+    own (": ".intercalate ((line.splitOn ": ").drop 1))))
+
 /-- The words that IDEiL puts before a CAD result of tab `d`, when that result is not confirmed now.
 They are these:
 

@@ -140,10 +140,28 @@ def checkForm (s : State) : CheckForm :=
   else if tick && s.diagnostics.any (·.severity == .error) then .partialTick
   else .asIs
 
+/-- The engine item of the bar: `State.engineLabel`, or while the CAD layout speaks plain words
+(`State.plainWords`) what the engine does for the part. The kind of the engine, its process and its
+memory are then in the item's tooltip alone. -/
+def engineShown (s : State) : String :=
+  if !s.plainWords then s.engineLabel else
+  match s.engineRun with
+  | .none => "not computing"
+  | .restricted => "folder not trusted"
+  | .busy | .awaitingLake => "reading the part"
+  | .ready => if s.engineLabel.contains computingTag then "computing" else "ready"
+  | .stopped => "stopped"
+  | .noProject _ => "ready, without the project's settings"
+  | .unconfirmed _ | .unread | .seen | .uncovered _ => "not confirmed"
+
 /-- The check label as shown, in the form that `checkForm` decides. Only the form `asIs` shows the
 label's `✓`. The other forms are fixed texts without one, and `partialTick` puts `partial` in the
-place of each tick (`tickGlyphs`). -/
+place of each tick (`tickGlyphs`). While the CAD layout speaks plain words (`State.plainWords`) the
+item is there only for a file that the check refused or did not judge, and it is empty else: the
+ticks of the theorems are at their rows. -/
 def checkShown (s : State) : String :=
+  let told := s.checkRun matches .rejected _ | .declined _ | .failed _ | .noAnswer _
+  if s.plainWords && !told then "" else
   match checkForm s with
   | .asIs => s.checkLabel
   | .noProject => checkNoProject
@@ -193,12 +211,14 @@ where
     -- the supervised engine's ` (pid N) rss=NM` is shown only when the whole bar fits
     -- with it (full file name included); otherwise the label is cut before it and the rules
     -- below apply as for any other label
-    let engFull := s.engineLabel
+    let engFull := engineShown s
     let engShort := match engFull.splitOn " (pid " with
       | a :: _ :: _ => a
       | _ => engFull
     let shown := checkShown s
-    let fullRight := s!"| {engFull} | {shown}"
+    let items (eng check : String) : String :=
+      if check.isEmpty then s!"| {eng}" else s!"| {eng} | {check}"
+    let fullRight := items engFull shown
     let fixedWidth := "IDEiL  ".length + dirty.length + mid.length
     let base := (System.FilePath.mk s.doc.displayName).fileName.getD s.doc.displayName
     let minName := min (base.length + 1) 16
@@ -206,12 +226,12 @@ where
     let fixPart := if fixes.isEmpty then "" else s!" | {fixes}"
     -- Reserve the shortcut when the file name and the qualified verdict can still fit.
     -- In a narrower bar the check takes precedence, even over the shortcut.
-    let compact := s!"| {engShort} | {compactCheck shown}"
+    let compact := items engShort (compactCheck shown)
     let reserve := if fixedWidth + nameW?.getD minName + compact.length + fixPart.length ≤ s.cols
       then fixPart.length else 0
     let eng := if fixedWidth + s.doc.displayName.length + fullRight.length + reserve ≤ s.cols
       then engFull else engShort
-    let right := s!"| {eng} | {shown}"
+    let right := items eng shown
     -- Keep details such as elapsed time when there is room beside the path's tail.
     let right := if fixedWidth + right.length + 16 + reserve ≤ s.cols then right else compact
     let fixed := fixedWidth + right.length + reserve
@@ -226,7 +246,7 @@ where
     -- ` | ⑂ main` only when the whole status fits with it (it is dropped first)
     let gitPart := if s.git.branch.isEmpty then "" else s!" | ⑂ {s.git.branch}"
     let base := if !gitPart.isEmpty && name == s.doc.displayName && eng == engFull &&
-        right == s!"| {eng} | {checkShown s}" &&
+        right == items eng shown &&
           base.length + gitPart.length ≤ s.cols
       then base ++ gitPart else base
     -- ` | ? N sorries` after the git part when it fits (dropped before git)
@@ -339,7 +359,7 @@ def statusText (s : State) : String :=
   let bar := fitStatus raw s.cols
   -- A separate acceptance needs its qualification even when the last full item dropped.
   -- Keep only preceding items that fit beside the verdict and its cause.
-  if !s.checkLabel.startsWith "check: partial · " || checkForm s != .asIs ||
+  if !s.checkLabel.startsWith "check: partial · " || checkForm s != .asIs || s.plainWords ||
       bar.contains "| check: partial " then bar
   else
     let verdict := compactCheck s.checkLabel
@@ -506,7 +526,8 @@ tells which item it is. The slot comes from what the engine reports as data (`St
 * a re-check that declined, gave no answer or ended without a verdict: warning. -/
 def statusItemSlot? (s : State) (t : String) : Option ThemeSlot :=
   let word := (s.engineLabel.takeWhile (· != ' ')).toString
-  if t.startsWith "engine:" || (!word.isEmpty && (t == word || t.startsWith s!"{word} ")) then
+  if t.startsWith "engine:" || (s.plainWords && t == engineShown s) ||
+      (!word.isEmpty && (t == word || t.startsWith s!"{word} ")) then
     match s.engineRun with
     | .restricted => some .statusItemProminent
     | .stopped => some .statusItemError

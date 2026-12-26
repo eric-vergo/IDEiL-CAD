@@ -58,6 +58,25 @@ def withSides (s : State) (left : EditorGroup) (right : Option EditorGroup) (onR
 /-- The identity of the active tab of `g`. -/
 private def activeUid (g : EditorGroup) : Nat := (g.docs[g.active]?.map (·.uid)).getD 0
 
+/-- True while the window talks to a user of the CAD layout who sees no Lean text: its messages and
+its status bar are in plain words. The words of the program are in the ordinary window, and in the
+layout while *Lean Text* is on. -/
+def plainWords (s : State) : Bool := s.cadLayout.on && !s.cadLayout.leanText
+
+/-- The message `t` of the engine as the window shows it: in the CAD layout in words that speak of
+the part (`plainWords`). It never says that something is right. -/
+def engineMessage (s : State) (t : String) : String :=
+  if !s.plainWords then t else
+  if t.startsWith "worker restarted (previous elaboration" then
+    "The part is computed again from the start: the work for the text before did not end"
+  else if t.startsWith "worker restarted at " then
+    "The part is computed again from the start: that needed too much memory"
+  else if t.startsWith "worker restarted" then "The part is computed again from the start"
+  else if t.startsWith "Engine worker stopped and was restarted" then
+    "The program that computes the part stopped and starts again: what is shown is from before, \
+      until the part is computed again"
+  else t
+
 /-- `docs` as a group with the tab `uid` active, else the first. -/
 private def groupOn (docs : Array EditorDoc) (uid : Nat) (scroll? : Option (Nat × Nat)) :
     EditorGroup :=

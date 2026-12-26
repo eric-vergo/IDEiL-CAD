@@ -56,7 +56,7 @@ them. -/
 private def isWritten (t : String) : Bool :=
   (t.splitOn ".").all fun part => match part.toList with
     | [] => false
-    | c :: rest => c.isAlpha && rest.all fun c => c.isAlphanum || c == '_' || c == '\''
+    | c :: rest => Lang.Lex.isIdFirst c && rest.all Lang.Lex.isIdRest
 
 /-- The name by which the document of `p` can speak of the solid or sketch `decl`, or why it has
 none. The definition that a `#cad` or `#sketch` command makes has a name of the command's own,
