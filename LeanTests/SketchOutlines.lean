@@ -14,7 +14,7 @@ The solid over a sketch with several regions has the name of the outline in the 
 sketch is changed, and the pick has to find an edge over the same outline or to be refused; it is
 refused, too, when the outline has become a hole, a hole an outline, or when the hole lies in
 another outline. The same holds for faces (`LeanKernel.Brep.facePicks`). Which outline an edge lies
-over is told from its middle and the numbers of the outlines, not from names.
+over is told from its middle and ends and the numbers of the outlines, not from names.
 
 * the names: one region has no outline in them, several have, and holes say that they are holes;
   names that tell no outline apart are picked by nothing;
@@ -106,12 +106,13 @@ def Drawn.called (o : Drawn) (l : List Drawn) : String :=
   let near := (around (l.filter (·.letter != o.letter)) on).head?
   s!"{o.letter}, hole in {(near.map (·.letter)).getD ""}"
 
-/-- The outline that the point is on, or else the innermost one that it is in, with a word that says
-so. -/
-def outlineOf (l : List Drawn) (p : Float × Float) : Option String :=
-  match l.find? fun o => (o.holds p).1 with
+/-- The outline that the points of an edge are on, or else the innermost one that the first of them
+is in, with a word that says so. One point would not do: a straight edge can touch a circle in its
+middle. -/
+def outlineOf (l : List Drawn) (ps : List (Float × Float)) : Option String :=
+  match l.find? fun o => ps.all fun p => (o.holds p).1 with
   | some o => o.called l
-  | none => (around l p).head?.map ("inside " ++ ·.called l)
+  | none => ps.head?.bind fun p => (around l p).head?.map ("inside " ++ ·.called l)
 
 /-- Whether a pick may go from `a` in the sketch `old` to `b` in `new`: to the same outline. Where
 both sketches have one region, an edge that runs across it belongs to the part, whichever outline
@@ -129,6 +130,13 @@ structure Way where
   part : Sketch → Surd → Res Solid
   /-- The place in the sketch. -/
   back : F3 → Float × Float := fun p => (p.x, p.y)
+
+/-- The places in the sketch of the middle and the ends of an edge. -/
+def Way.places (w : Way) (e : LeanKernel.Edge) : List (Float × Float) :=
+  let ends := match e.ends with
+    | some (a, b) => [e.curve.point a, e.curve.point b]
+    | none => []
+  (e.mark :: ends).map fun p => w.back (P3.float p)
 
 /-- A sketch carried up, with a slit in the top across all of it. -/
 def slit (s : Sketch) (h : Surd) : Res Solid := do
@@ -173,7 +181,7 @@ def clicks (w : Way) (l : List Drawn) (h : Surd) : Res (Nat × List (EdgePick ×
   let b ← Brep.make s
   let picks := (b.edgePicks s (List.range b.edges.length)).zip b.edges
   return (b.edges.length, picks.filterMap fun (p, e) =>
-    p.toOption.map (·, outlineOf l (w.back (P3.float e.mark))))
+    p.toOption.map (·, outlineOf l (w.places e)))
 
 /-- What became of picks: on the same outline, refused, on another one. -/
 structure Tally where
@@ -203,13 +211,13 @@ def tried (w : Way) (old l : List Drawn) (h : Surd) (picks : List (EdgePick × O
   let b ← Brep.make s
   return picks.foldl (init := {}) fun t (p, own) => t.with s!"{repr p}" do
     return (← b.pickEdges s [p]).all fun i => sameOutline old l own <|
-      (b.edges[i]?).bind fun e => outlineOf l (w.back (P3.float e.mark))
+      (b.edges[i]?).bind fun e => outlineOf l (w.places e)
 
 /-- The outlines over which the edges of each face lie, in the order of `Brep.faceSides`. -/
 def outlinesOf (w : Way) (l : List Drawn) (b : Brep) : List (List String) :=
   b.faceSides.map fun (i, out) =>
     let on := b.edges.filter fun e => e.uses.any fun u => u.surf == i && u.out == out
-    (on.filterMap fun e => (l.find? fun o => (o.holds (w.back (P3.float e.mark))).1).map
+    (on.filterMap fun e => (l.find? fun o => (w.places e).all fun p => (o.holds p).1).map
       (·.called l)).eraseDups.mergeSort (· ≤ ·)
 
 /-- The picks that clicks write for the faces of the part of `l` that the sketch made, each with the
