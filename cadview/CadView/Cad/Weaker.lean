@@ -274,11 +274,15 @@ def readersList : Array Weaker := #[
   ⟨``LeanKernel.Solid.shrunk, readsWhy "shrinks a solid by an offset"⟩,
   ⟨``LeanKernel.Solid.Sheet.thickened, readsWhy "thickens a sheet"⟩,
   ⟨``LeanKernel.Solid.boxed, readsWhy "bounds a solid by a box"⟩,
-  ⟨``LeanKernel.Solid.unite, readsWhy "decides which solids become one"⟩
+  ⟨``LeanKernel.Solid.unite, readsWhy "decides which solids become one"⟩,
+  ⟨``LeanKernel.Bodies.setback, readsWhy "sets faces back"⟩,
+  ⟨``LeanKernel.Bodies.cutByEach, readsWhy "decides which bodies the tools go through"⟩,
+  ⟨``LeanKernel.Bodies.drilled, readsWhy "decides which bodies the holes go through"⟩,
+  ⟨``LeanKernel.Bodies.drilledOn, readsWhy "places holes on a face"⟩
 ]
 
-/-- The functions of `weakerList` that round, or that make a solid from a boundary that they are
-given. Nothing in the recipe says so. -/
+/-- The functions of `weakerList` that round, that make a solid from a boundary that they are given,
+or that give an answer or numbers read from a boundary. Nothing in the recipe says so. -/
 def unmarkedList : Array Weaker := #[
   ⟨``LeanKernel.degrees, roundsWhy "rounds an angle whose cosine and sine are not square roots to \
     a nearby rational rotation"⟩,
@@ -289,6 +293,11 @@ def unmarkedList : Array Weaker := #[
   ⟨``LeanKernel.Brep.make, "builds the boundary of a solid, in floating point where exact \
     arithmetic does not reach, and leancad reports what is made from that boundary as exact even \
     when the boundary is approximate"⟩,
+  ⟨``LeanKernel.meetings, readsWhy "tells which solids overlap"⟩,
+  ⟨``LeanKernel.overlapsOf, readsWhy "tells which solids overlap"⟩,
+  ⟨``LeanKernel.Bodies.meetings, readsWhy "tells which bodies overlap"⟩,
+  ⟨``LeanKernel.Bodies.overlaps, readsWhy "tells which bodies overlap"⟩,
+  ⟨``LeanKernel.Bodies.faceFrameTold, readsWhy "takes the frame of a face"⟩,
   ⟨``LeanKernel.Solid.filletedOnce, givenWhy "rounds edges"⟩,
   ⟨``LeanKernel.Solid.near, givenWhy "makes the region near the faces of a solid"⟩,
   ⟨``LeanKernel.Solid.slab, givenWhy "sweeps a face along its normals"⟩,

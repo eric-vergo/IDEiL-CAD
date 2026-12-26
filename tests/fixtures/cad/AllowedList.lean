@@ -63,6 +63,8 @@ def keeps : List (Name × Bool) := [
   (``Solid.splitEach, weakBodies (marked.splitEach [("a", low)] "f") 2),
   (``Bodies.keep, weakBodies (held.keep ["held"]) 1),
   (``Bodies.without, weakBodies ((Bodies.mk [.of "far" far, .of "held" marked]).without ["far"]) 1),
+  (``Bodies.withBody, weakBodies (held.withBody marked "f") 2),
+  (``Solid.withBody, weakBodies (marked.withBody marked "f") 2),
   (``Solid.cutCopies, weakSolid (marked.cutCopies far (.along (vec 1 0 0) 9 2) [] "f") &&
     weakSolid (far.cutCopies marked (.along (vec 1 0 0) 9 2) [] "f")),
   (``Solid.joinCopies, weakSolid (marked.joinCopies far (.along (vec 1 0 0) 9 2) [] "f") &&
@@ -108,6 +110,7 @@ def x1 : Res Bodies := feature do (← cube).split (halfSpace (vec 1 0 0) (-1))
 def x2 : Res Bodies := feature do
   (← x1).splitEach [("up", .plane (vec 0 0 1) (vec 0 0 1)), ("in", halfSpace (vec 0 1 0) (1 / 2))]
     (only := ["x1.inside"])
+def beside : Res Bodies := feature do (← x2).withBody (ball (vec 0 0 0) 1)
 def few : Res Bodies := feature do (← x2).keep ["x1.outside"]
 def leftBodies : Res Bodies := suppressed x2 <| feature do (← x2).without ["x1.outside"]
 def row : Res Solid := feature do return (← (← cube).cutAlong (← peg) (vec 0 1 0) 2 3) ∪ ball (vec 0 0 0) 1
@@ -195,10 +198,10 @@ run_meta do
   -- what reads numbers off a boundary, or decides by one, and has no mark for it
   for n in [``Solid.faceFrame, ``Solid.faceFrameTold, ``Solid.faceAxis, ``Solid.edgeAxis,
       ``Solid.edgeFrame, ``Solid.drilledOn, ``Solid.drilled, ``Bodies.cutBy, ``Bodies.keptIn,
-      ``Bodies.joinTo, ``Bodies.withBody, ``Solid.withBody, ``Bodies.body] do
+      ``Bodies.joinTo, ``Bodies.body] do
     if judged.contains n || (excepted.any (·.1 == n)) then logError m!"{n}: has no mark to trust"
   let hits (n : Name) : MetaM (Array Name) := return (← scan env (mkConst n)).hits.map (·.1.name)
-  for n in [``cube, ``x1, ``x2, ``few, ``leftBodies, ``row, ``rows, ``twin, ``eight, ``four,
+  for n in [``cube, ``x1, ``x2, ``beside, ``few, ``leftBodies, ``row, ``rows, ``twin, ``eight, ``four,
       ``parted, ``kept] do
     unless (← hits n).isEmpty do logError m!"{n}: loses the trust by {← hits n}"
   for n in [``seven, ``aslant, ``fourTimes, ``passed, ``bared, ``stripped, ``stock, ``again, ``loose,
