@@ -608,6 +608,13 @@ absolute, with no control character and no blank at an edge, and `/` is recorded
 record never names a folder to which the user did not agree. With no settings folder, IDEiL keeps a
 trusted folder in memory for the run.
 
+IDEiL does not ask about a Lean file that the user made in IDEiL and nobody else changed.
+{api}`Ideil.UI.OwnFiles` is the record of these files: on each line the sha256 of a text that IDEiL
+wrote, and the real path of the file. {api}`Ideil.Core.TextOrigin` is what each editor tab knows of
+its text: the file that it came from, and the sha256 of that file then. Only a reading of the file,
+a save or the restore of a recovery copy changes it. {name}`Ideil.Project.Trust.forText` compares
+the two before Lean gets the text.
+
 The subjects of a check are the directories whose code can run. All of them must be trusted:
 
 * for the engine and builds ({name}`Ideil.Project.Trust.codeSubjects`), the root of the Lake

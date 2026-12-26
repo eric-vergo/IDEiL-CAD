@@ -342,7 +342,7 @@ most; then it writes, and the row says what is wrong. The bodies of a split appe
 other. {menu}[OK] does not wait for them, and the drawing goes on in the picture of the part.
 
 *What a row says.* After its name a row says what the step does: `hole 3.4 through, on split1.up`,
-`round 1, 4 edges`, `set back 0.1, 4 bodies`. At its right end stands the state. The word
+`chamfer 1 × 2, on 2 bodies`, `set back 0.1, 4 bodies`. At its right end stands the state. The word
 `approximate` is about the numbers of the shape and asks for nothing: hold the pointer over the row
 to read why. Yellow and red ask for something. A long volume is shown rounded, as
 `volume about 63671.5`; the pointer and the open row give it whole.

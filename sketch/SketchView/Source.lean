@@ -112,8 +112,8 @@ def references : List (String × List (String × String) × List String) :=
    ("circleOf", [("point", "centre"), ("circle", "round")], ["fix", "radius"])]
 
 /-- `s` itself, or for a statement that adds several parts the statements that would add the same,
-each with the range of `s`. For an edge of a part, a variable of `s` becomes the field of it that the
-entity is. -/
+each with the range of `s`. For an edge of a part, a variable of `s` becomes the field of it that
+the entity is. -/
 def Statement.parts (s : Statement) : Array Statement :=
   match s.adds with
   | .constraints head n => .replicate n { s with adds := .constraint head, shares := true }

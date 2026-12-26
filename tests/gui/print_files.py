@@ -1,3 +1,5 @@
+# Released under Apache 2.0 license as described in the file LICENSE.
+# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 """Reads the files of the flow `cad-print` with the standard library: each surface closed and outwards, its volume right."""
 import struct, sys, zipfile
 import xml.etree.ElementTree as ET
@@ -18,6 +20,7 @@ def volume(points, tris):
 
 
 def near(what, got, want):
+    """Ends the check unless the volumes `got` are those of `want`, to a thousandth."""
     if len(got) != len(want) or any(abs(a - b) > 1e-3 for a, b in zip(got, want)):
         sys.exit(f"cad-print: FAIL ({what}: volumes {got}, not {want})")
 

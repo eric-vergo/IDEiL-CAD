@@ -40,8 +40,8 @@ namespace State
 def dialogClose (s : State) : State :=
   { s with overlay := none, mode := .normal, message := "" }
 
-/-- Closes the open dialog without an answer, for its Cancel and for a command or a quit request that
-comes while it is open. Without a dialog, nothing changes.
+/-- Closes the open dialog without an answer, for its Cancel and for a command or a quit request
+that comes while it is open. Without a dialog, nothing changes.
 
 * A save that found another file forgets that file, and the tab that a save would close stays.
 * A Replace in Files goes idle.

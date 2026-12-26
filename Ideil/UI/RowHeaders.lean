@@ -158,8 +158,9 @@ def shortValue (value : String) : String := Id.run do
   let out := s!"{lead}about {number}"
   return if out.length < value.length then out else ""
 
-/-- The header `h` of a row with the result `t?` of its `#cad` command. A first line without a label,
-as that of a part whose bodies have no volume for all of them together, stands there as it is. -/
+/-- The header `h` of a row with the result `t?` of its `#cad` command. A first line without a
+label, as that of a part whose bodies have no volume for all of them together, stands there as it
+is. -/
 def withResult (h : RowHeader) (t? : Option String) : RowHeader :=
   match t? with
   | none => h

@@ -1759,7 +1759,8 @@ private def reportBodies (session : Measure.Session) (env : Environment) (whole 
     unless links.isEmpty do logInfoAt t (← linksText links)
   let comes ← Measure.leaveSome session pending (soon := rows.all (·.waiting))
   let rows' := if comes then rows else rows.map ({ · with waiting := false })
-  let meets := (meets?.map fun (l, mark) => Meets.of l mark).getD (if comes then .running else .late)
+  let meets := (meets?.map fun (l, mark) => Meets.of l mark).getD
+    (if comes then .running else .late)
   sayBodies whole rows' meets notes
   sayLinks
   if ← publish session prior verified then

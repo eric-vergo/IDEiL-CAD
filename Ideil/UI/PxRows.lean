@@ -19,8 +19,9 @@ the place of the blank cells above its code. The header has, from the left:
   circle for a theorem. The mark says no more than the word.
 
 The notes of a row are under its header. A row that the last undo or redo changed is lit: its header
-has the color of a match of Find (`RowView.lit`). The card of the selected row has the color of the selection
-in the CAD view. The code of an open row is drawn by the editor, in cells, as in any other tab.
+has the color of a match of Find (`RowView.lit`). The card of the selected row has the color of the
+selection in the CAD view. The code of an open row is drawn by the editor, in cells, as in any other
+tab.
 
 `blockPlace?` is the place of the block below a row, for the form that is drawn there. `targets`
 names the headers for scripted presses.

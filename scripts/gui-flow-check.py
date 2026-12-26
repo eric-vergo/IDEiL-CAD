@@ -76,6 +76,11 @@ ALLOW_POSITIONS = {
     "tests/gui/goal_hover.txt":
         "a manual repro (goal spans hovered inside the infoview at fixed cells); run by no "
         "runner",
+    "tests/gui/cad_layout.txt":
+        "the pointer is put aside on the empty title band before each picture, so that no entry of "
+        "the ribbon is drawn as hovered; no target stands there",
+    "tests/gui/cad_tree.txt":
+        "the pointer is put aside on the empty title band, as in cad_layout.txt",
 }
 
 # Flows that act without an `expect`, with the reason (their runner checks the result otherwise).

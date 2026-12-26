@@ -721,7 +721,8 @@ private def showRestored (s before : State) (d : LineDiff) : State :=
   match f.rowIdx? first, f.rowIdx? last, f.rowIdx? s.buf.cur.line with
   | some i, some j, some k =>
     -- (a row that is gone lights nothing up)
-    let lit? := if stop > d.pre || f.rows.size == before.cur.fold.rows.size then some (i, j) else none
+    let lit? := if stop > d.pre || f.rows.size == before.cur.fold.rows.size then some (i, j)
+      else none
     let s := s.modifyFold ({ · with lit? })
     if !before.onHeader && i ≤ k && k ≤ j + 1 then s else
     let s := s.selectRow i

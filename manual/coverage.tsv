@@ -157,6 +157,7 @@ command	cadLoftUpperFree	cad-lofts
 command	cadLoftUpperSquare	cad-lofts
 command	cadFit	cad-view
 command	cadRefresh	cad-view
+command	cadStop	cad-view
 command	cadRevealSource	cad-select
 command	cadShowUpTo	cad-steps
 command	cadShowWhole	cad-steps
@@ -877,6 +878,7 @@ behaviour	The layers of the CAD view	cad-view
 behaviour	A Lean file on the screen beside a focused tab	cad-view
 behaviour	After the line of a `#cad` that has a warning	diagnostics
 behaviour	`@[cad_proves s]` links a theorem to a solid	cad-linked
+behaviour	Parts with their theorems in one file	cad-linked
 behaviour	`#cad` waits for leancad	cad-late
 behaviour	`#cad` gives bounds on the volume from the recipe alone	cad-numbers
 behaviour	`#cad` takes a loft	cad-lofts

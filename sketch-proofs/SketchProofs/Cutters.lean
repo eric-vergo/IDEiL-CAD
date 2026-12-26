@@ -154,7 +154,8 @@ private theorem of_mapM {ε α β : Type} {f : α → Except ε β} : ∀ {l : L
     · obtain ⟨z, hz, e⟩ := of_mapM hm y hy
       exact ⟨z, by simp [hz], e⟩
 
-private theorem tested_solidOf {sk : Sketch} {l : List Region} {make : Chain → Res Solid} {s : Solid}
+private theorem tested_solidOf {sk : Sketch} {l : List Region} {make : Chain → Res Solid}
+    {s : Solid}
     (hm : ∀ r ∈ l, ∀ o, o = r.outer ∨ o ∈ r.holes → ∀ t, make o = .ok t → t.Tested)
     (h : solidOf sk l make = .ok s) : s.Tested := by
   unfold solidOf at h

@@ -429,7 +429,7 @@ def forgetOwn (c : String) : IO Bool := do
   if let some file ← ownFile? then
     if (← readOwn file) matches .refused _ | .notText _ then
       ownSeen.set #[]
-      try IO.FS.rename file (file.toString ++ ".bad") catch _ => pure ()
+      try Ideil.Rt.IO.rename file (file.toString ++ ".bad") catch _ => pure ()
       return false
   if !(← ownEntries).any (TrustStore.coversOne c ·.path) then return true
   editOwn (OwnFiles.forget · c)

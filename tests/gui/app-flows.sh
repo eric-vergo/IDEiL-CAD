@@ -1632,7 +1632,8 @@ def halves : Res Bodies := feature do
 #cad halves
 LEAN
       case "$f" in cad-rims) part=Rims ;; cad-halves) part=Halves ;; *) part=Bracket ;; esac
-      if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-900} run "${f/-/_}" "$w/part" \
+      case "$f" in cad-dressed) cflow=cad_dressed ;; cad-hollow) cflow=cad_hollow ;; cad-order) cflow=cad_order ;; cad-rims) cflow=cad_rims ;; cad-halves) cflow=cad_halves ;; esac
+      if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-900} run "$cflow" "$w/part" \
           "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/$part.lean"; then
         if [ "$f" = cad-halves ]; then  # the changed feature keeps what its form did not change
           mkdir -p "$w/again"; echo "$w/again" >> "$w/trust"

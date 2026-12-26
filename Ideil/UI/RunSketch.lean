@@ -326,7 +326,8 @@ private def finishCentred (s : State) (src : System.FilePath)
   let digits := s.digitsOf src
   let draft := ((s.paneOf? src).map (·.sketch.draft)).getD #[]
   s.gesture src (fun d lines => do
-      let (some c, some p) := ((spots d draft)[0]?, draft[1]?) | throw "Click the centre and a corner"
+      let (some c, some p) := ((spots d draft)[0]?, draft[1]?)
+        | throw "Click the centre and a corner"
       return (← d.centreRectangle lines c p digits sizes?, ""))
     ({ · with draft := #[] })
 

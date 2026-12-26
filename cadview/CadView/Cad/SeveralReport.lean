@@ -180,7 +180,8 @@ def Meets.why : Meets → String
   | .apart _ => ""
   | .told l =>
     let sure := l.filter (·.sure)
-    if sure.isEmpty then s!": {pairsText l} may overlap" else s!": {pairsText sure} {overlapWord sure}"
+    if sure.isEmpty then s!": {pairsText l} may overlap"
+    else s!": {pairsText sure} {overlapWord sure}"
   | .running => ": whether bodies overlap is being looked at"
   | .late => ": whether bodies overlap was not told in time"
 
@@ -216,8 +217,8 @@ def bodiesMeaning (rows : Array BodyRow) (meets : Meets) : String := Id.run do
       out := out ++ " The first line adds up the intervals of the bodies."
   if let .apart mark := meets then
     if mark != .exact && (total rows meets).hasNumber then
-      out := out ++ s!"\nNo overlap of the bodies was found, with numbers marked {mark}. That is no \
-        proof that there is none."
+      out := out ++ s!"\nNo overlap of the bodies was found, with numbers marked {mark}. That is \
+        no proof that there is none."
   let mut marks : Array String := #[]
   for r in rows do
     if let .found a _ := r.bounds then

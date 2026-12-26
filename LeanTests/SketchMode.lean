@@ -631,8 +631,8 @@ def failures (env : Environment) : IO (Array String) := do
     key .esc
     key .enter
     let drawn ← text
-    check "Enter takes the rectangle as it is drawn, about the origin" (count drawn "across o [" == 2
-      && count drawn "← point" == 5 && count drawn "← segment" == 4)
+    check "Enter takes the rectangle as it is drawn, about the origin"
+      (count drawn "across o [" == 2 && count drawn "← point" == 5 && count drawn "← segment" == 4)
     rest
     check "it is fully defined" ((← pane).sketch.data?.any fun d =>
       d.freedom == 0 && d.refusal.isEmpty && d.outlines.size == 1)
@@ -668,7 +668,8 @@ def failures (env : Environment) : IO (Array String) := do
       (d.freedom == 0 && d.refusal.isEmpty && (d.box?.any fun b =>
         b.lo.x == -28.5 && b.hi.x == 28.5 && b.lo.y == -20 && b.hi.y == 20))
     check "each number is one constraint of the list" ((d.constraints.filter fun c =>
-      c.dimension?.isSome).map (·.text) == #["57 across s4, s2 about O", "40 across s1, s3 about O"])
+      c.dimension?.isSome).map (·.text) ==
+        #["57 across s4, s2 about O", "40 across s1, s3 about O"])
     check "a side's number is its length" ((d.entities.findIdx? (·.name == "s1")).any fun i =>
       (d.numbersOf #[i]).map (d.constraints[·]!.text) == #["57 across s4, s2 about O"])
   within env (file origin) do

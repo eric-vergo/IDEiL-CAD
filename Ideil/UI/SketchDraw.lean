@@ -136,10 +136,10 @@ def sizesDrawn (c p : Float × Float) (digits : Nat) : Except String (String × 
     throw "The corner of a rectangle does not lie on an axis through its centre"
   return (w, h)
 
-/-- A rectangle about `c` with its sides along the axes and a corner at `corner` as it is drawn: four
-points, four segments with their directions, and one statement for its width and one for its height
-(`Sketch.Build.across`), or one for both where `sizes` has one number. Without `sizes` it is as large
-as it is drawn. Four choices say on which side of `c` each corner lies. -/
+/-- A rectangle about `c` with its sides along the axes and a corner at `corner` as it is drawn:
+four points, four segments with their directions, and one statement for its width and one for its
+height (`Sketch.Build.across`), or one for both where `sizes` has one number. Without `sizes` it is
+as large as it is drawn. Four choices say on which side of `c` each corner lies. -/
 def SketchData.centreRectangle (d : SketchData) (lines : Array String) (c : Spot)
     (corner : Float × Float) (digits : Nat) (sizes? : Option (String × Option String) := none) :
     Except String Gesture := do

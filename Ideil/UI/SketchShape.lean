@@ -322,8 +322,8 @@ def SketchData.numberUnder? (d : SketchData) (c : Camera) (g : Pane.Geom) (lines
   ((d.numbers c g lines).findRev? fun (_, t, x, y) => on t x y).map (·.1)
 
 /-- The constraints with a number that are about exactly the entities `picked`, where a segment
-stands for its two ends, and those of `Sketch.Build.across` whose number is the length of the segment
-picked, or the distance of the two lines picked. -/
+stands for its two ends, and those of `Sketch.Build.across` whose number is the length of the
+segment picked, or the distance of the two lines picked. -/
 def SketchData.numbersOf (d : SketchData) (picked : Array Nat) : Array Nat :=
   let same (es ps : Array Nat) : Bool := es.size == ps.size && es.all ps.contains
   let ends? : Option (Array Nat) := do

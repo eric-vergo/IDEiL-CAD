@@ -3776,6 +3776,16 @@ file := "Test-suites-and-harness"
 
   License: Apache-2.0. The file defines `classify`, `trace_done`, `selftest`, `load`.
 
+: `tests/gui/print_files.py` (code)
+
+  Reads the STL and 3MF files that the flow `cad-print` writes: each surface closed and outwards,
+  its volume right.
+
+  Why not Lean: Python because its standard library reads the zip and the XML of a 3MF file, as a
+  second reader that shares no code with the writer.
+
+  License: Apache-2.0. The file defines `volume`, `near`.
+
 : `tests/gui/native_view.sh` (code)
 
   The native view's suite: runs ideil-native-test under a scratch home with crash dumps off, then
