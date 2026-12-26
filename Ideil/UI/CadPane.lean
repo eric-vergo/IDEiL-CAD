@@ -720,21 +720,37 @@ def asksLoft (p : Pane) : Bool := (p.text.splitOn "Loft").length > 1
 view read. -/
 def shownLoft? (p : Pane) : Option LoftData := p.loft.filter (some ·.decl == p.pick)
 
+/-- Why the request for the state of a feature failed that took too long. -/
+def lateState : String := "the state took too long"
+
+/-- Why the state of the feature `decl` for the text that the view has read is not asked for any
+more: its request took too long, or failed twice. One that failed once is sent again, since the
+worker can end for another reason than that request, as when it runs out of memory. -/
+def stateFailure? (p : Pane) (decl : Lean.Name) : Option String := do
+  let whys := (p.failed.filter (·.1 == .state p.version decl)).map (·.2)
+  if whys.contains lateState then lateState else if whys.size < 2 then none else whys.back?
+
+/-- Why there is no state of the feature `decl` for the text that the view has read and none is
+asked for: `stateFailure?`, or the drawing ended early (`halted?`). -/
+def unmeasured? (p : Pane) (decl : Lean.Name) : Option String :=
+  if p.parts.lacksState p.version decl then p.stateFailure? decl <|> p.halted? else none
+
 /-- The next request about the features of the document at the view's version: the list, which costs
-no geometry, or with `state` the state of a feature (`Parts.nextState?`). -/
+no geometry, or with `state` the state of a feature (`Parts.nextState?`). A request for a state that
+was lost is sent once more (`stateFailure?`). -/
 def nextFeature? (p : Pane) (state : Bool) : Option Ask := do
   if !p.wantFeatures || p.listed != some p.version then none
-  let a ← if state then
-      (p.parts.nextState? p.version fun d => (p.failure? (.state p.version d)).isSome).map
-        (Ask.state p.version)
-    else if (p.parts.of? p.version).isNone then some (.features p.version) else none
-  if (p.failure? a).isSome then none else some a
+  if state then
+    (p.parts.nextState? p.version fun d => (p.stateFailure? d).isSome).map (Ask.state p.version)
+  else
+    let a := Ask.features p.version
+    if (p.parts.of? p.version).isSome || (p.failure? a).isSome then none else some a
 
 /-- True while the worker is still to say the state of the feature `decl` for the text that the view
 has read. -/
 def awaitsState (p : Pane) (decl : Lean.Name) : Bool :=
   p.restricted.isNone && p.halted?.isNone && p.wantFeatures && p.listed == some p.version &&
-    p.parts.lacksState p.version decl && (p.failure? (.state p.version decl)).isNone
+    p.parts.lacksState p.version decl && (p.stateFailure? decl).isNone
 
 /-- What is known of the feature `decl` now: `outOfDate` also while the text was edited since. -/
 def featureState (p : Pane) (decl : Lean.Name) : Ideil.Core.Cad.Built :=
@@ -841,7 +857,8 @@ part before the change while none is there. -/
 def halt (p : Pane) (why : String) : Pane :=
   match p.next? with
   | some a@(.scene ..) =>
-    { p with failed := p.failed.push (a, why), waitFrom? := none, waitSecs := 0 }
+    { p with failed := p.failed.push (a, why), waitFrom? := none, waitSecs := 0
+             parts := { p.parts with stamp := p.parts.stamp + 1 } }
   | _ => p
 
 /-- `p` asking for everything again about its text, under its next version. What it shows until the

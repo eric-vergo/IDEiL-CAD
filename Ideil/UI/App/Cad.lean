@@ -385,7 +385,10 @@ def answer (live : CadLive) (a : Cad.Ask) (n : Nat) (serial : Nat := 0) : IO Eve
       return .app (.cadFeatured src sid n (featuresOf f))
   | .state v d =>
     match ← s.state d with
-    | .error e => fail e
+    | .error e =>
+      let late := [s.cfg.lateMs, s.cfg.sceneMs].any fun ms =>
+        e == Ideil.Project.CadWorker.lateText "state of the feature" ms
+      fail (if late then Cad.Pane.lateState else e)
     | .ok (v', b) => if v' != v then fail staleText else
       return .app (.cadStated src sid n v d (builtOf b))
   | .picks v d =>

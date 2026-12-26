@@ -75,6 +75,31 @@ def clickRow (name : String) : T Unit := do
 /-- The feature of the faces selected in the picture. -/
 def lit : T (Option Nat) := return (← get).st.cadFeatureOfSelection? src
 
+/-- Lets the worker answer until the view asks for nothing more. The first `times` requests for the
+state of `decl` fail with `why`. The result says how often that state was asked for. -/
+def restLosing (decl : Lean.Name) (why : String) (times : Nat) : T Nat := do
+  let mut asked := 0
+  for i in [0:80] do
+    LoftMode.send (.tick ((← get).st.nowMs + 400))
+    match (← pane).next? with
+    | some a@(.state _ d) =>
+      if d == decl then asked := asked + 1
+      if d == decl && asked ≤ times then
+        modify fun w => { w with
+          asks := w.asks + 1
+          st := w.st.modifyCad src fun p => { p with asking := some (w.asks + 1) } }
+        LoftMode.send (.app (.cadFailed src 1 (← get).asks a why false))
+      else discard LoftMode.serveOne
+    | some _ => discard LoftMode.serveOne
+    | none => if i > 5 then break
+  return asked
+
+/-- The digit of the text that gives the width of the plate, changed to `t`. -/
+def widen (t : String) : T Unit := do
+  modify fun w =>
+    let s := if w.st.cur.kind == .text then w.st else w.st.swapped
+    { w with st := (s.editRanges #[⟨⟨3, 52⟩, ⟨3, 53⟩, t⟩] none).1 }
+
 /-- The failures of the gestures. -/
 def failures (env : Environment) : IO (Array String) := do
   let out ← IO.mkRef #[]
@@ -143,6 +168,26 @@ def failures (env : Environment) : IO (Array String) := do
     check "the states come back"
       ((← says "base").2 != "out of date" && (← says "big").2 == "refused")
     check "the feature of the row stays selected in the new solid" ((← lit) == some 0)
+    -- a state whose answer does not come
+    widen "7"
+    let asked ← restLosing `drilled "the CAD worker ended without an answer" 1
+    check s!"a state that was lost is asked for again ({asked})" (asked == 2 &&
+      ((← says "drilled").2 == "built" || (← says "drilled").2 == "approximate"))
+    widen "8"
+    let asked ← restLosing `drilled "the CAD worker ended without an answer" 99
+    check s!"one that is lost twice is not asked for without an end, and its row says so ({asked})"
+      (asked == 2 && (← says "drilled").2 == "not measured" &&
+        (← says "base").2 != "out of date" && (← says "big").2 == "refused")
+    widen "9"
+    let asked ← restLosing `drilled Cad.Pane.lateState 99
+    check s!"one that took too long is not asked for again, and its row says so ({asked})"
+      (asked == 1 && (← says "drilled").2 == "not measured in time" &&
+        (← rows).any fun v => v.header.name == "drilled" && v.header.tone == .muted &&
+          v.header.why.any (has · "Refresh View"))
+    modify fun w => { w with st := (w.st.modifyCad src fun p => { p with failed := #[] }) }
+    rest
+    check "a state that is asked for again after that is shown"
+      ((← says "drilled").2 == "built" || (← says "drilled").2 == "approximate")
     -- a header without room for all its words
     let s := (← get).st
     if let some v := (← rows)[0]? then

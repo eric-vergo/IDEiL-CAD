@@ -400,19 +400,34 @@ def markOfPart (f : Feature) (b : Built) : String × RowTone :=
   | .notChecked | .outOfDate => ("", .muted)
   | _ => (s!"{f.name}: no solid", .warn)
 
+/-- The header `h` of a feature whose state for this text did not come and is not asked for any
+more, because of `why` (`Cad.Pane.unmeasured?`). It is grey, as nothing is wrong with the text. -/
+def unmeasured (h : RowHeader) (why : String) : RowHeader :=
+  if h.struck then h else
+  let (state, line) :=
+    if why == Cad.Pane.lateState then ("not measured in time",
+      "The state of this step took too long to find.")
+    else if Cad.Pane.isHalt why then ("not measured",
+      "The drawing ended before the state of this step was asked for.")
+    else ("not measured", s!"The state of this step did not come: {RunCad.shownWords why}.")
+  { h with state, tone := .muted, notes := #[], why := #[line, "Refresh View asks for it again."] }
+
 /-- The facts of the rows for the features `fs`, whose states `built` gives, of the text of
 generation `gen`. A theorem linked to a feature is one step to the right and has the mark of the
 feature beside it; of several features the last one leads, since it is made from the others. `said`
-gives the lines that the row of a feature shows also while it is closed, and `awaited` says of which
-features the state for this text is still to come. -/
+gives the lines that the row of a feature shows also while it is closed, `awaited` says of which
+features the state for this text is still to come, and `unmeasured?` of which it does not come. -/
 def facts (fs : Features) (built : Lean.Name → Built) (gen : Nat)
-    (said : String → Array String := fun _ => #[]) (awaited : Lean.Name → Bool := fun _ => false) :
-    Array RowFact := Id.run do
+    (said : String → Array String := fun _ => #[]) (awaited : Lean.Name → Bool := fun _ => false)
+    (unmeasured? : Lean.Name → Option String := fun _ => none) : Array RowFact := Id.run do
   let nameOf (d : Lean.Name) : String :=
     ((fs.features.find? (·.decl == d)).map (·.name)).getD d.toString
   let mut out := fs.features.mapIdx fun i f =>
     let b := built f.decl
     let h := header nameOf f b (idle? fs f b) (awaited f.decl) (overlaps? fs i b)
+    let h := match unmeasured? f.decl with
+      | some why => unmeasured h why
+      | none => h
     { key := f.name, gen? := some gen, header := { h with said := said f.decl.toString ++ h.said } }
   let mut seen : Array String := #[]
   for f in fs.features.reverse do
@@ -483,7 +498,8 @@ private def treeFacts (s : State) : State := Id.run do
       | some x => #[s!"The picture shows the part up to here: {x.step} is refused."]
       | none => if inPart d' then #["The picture shows the part up to here."] else
           #["The picture shows only this: it is a part of its own."])
-  let s := s.setRowFacts d.doc.path (facts fs (p.parts.stateOf p.version) gen said p.awaitsState)
+  let s := s.setRowFacts d.doc.path
+    (facts fs (p.parts.stateOf p.version) gen said p.awaitsState p.unmeasured?)
   let tree := { s.cadLayout.tree with facts? := now }
   return { s with cadLayout := { s.cadLayout with tree } }
 
