@@ -324,8 +324,8 @@ def recoveryCopies (check : Check) : IO Unit := withTempDir fun tmp => do
       let back ← shellDrive sh #[.key (.ctrl 'z') {}]
       check s!"closed rows: the late edit is in the tab or one Undo away {how}"
         (!late || has sh "Q" || has back "Q") s!"{sh.st.buf.lines} {back.st.buf.lines}"
-      let sh ← shellDrive (if took && late then ← shellDrive back #[.key (.ctrl 'y') {}] else sh)
-        #[.key (.ctrl 's') {}]
+      let sh ← if took && late then shellDrive back #[.key (.ctrl 'y') {}] else pure sh
+      let sh ← shellDrive sh #[.key (.ctrl 's') {}]
       let inFile := ((← IO.FS.readFile file).splitOn mine).length > 1
       check s!"closed rows: a save removes the copy only when its text is in the file {how}"
         (inFile == took && (← copy.pathExists) == !took) sh.st.message

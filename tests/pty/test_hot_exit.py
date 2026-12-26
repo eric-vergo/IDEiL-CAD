@@ -25,7 +25,7 @@ import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from harness_py import App, copy_text, instance_folders, make_copy, read_copy, recovery_path  # noqa: E402
+from harness_py import App, copy_name, copy_text, instance_folders, make_copy, read_copy, recovery_path  # noqa: E402
 
 
 class HotExitTest(unittest.TestCase):
@@ -237,6 +237,80 @@ class HotExitTest(unittest.TestCase):
         with open(self.path) as f:
             self.assertEqual(f.read(), "-- orphan def a := 1\n")
         b.wait_until(lambda x: not os.path.exists(copy), "the copy removed on save", 10)
+
+    def plant_crash_copy(self):
+        """A crash copy of the saved file that belongs to another folder, so a start does not restore
+        it and the file's open offers it; its path."""
+        other = os.path.join(self.tmp, "other")
+        os.makedirs(other)
+        copy = os.path.join(self.rdir, copy_name(self.path))
+        os.makedirs(self.rdir, mode=0o700)
+        with open(copy, "wb") as f:
+            f.write(make_copy("file", self.path, other, "def crash := 7\n"))
+        return copy
+
+    def test_a_save_keeps_a_crash_copy_that_nobody_loaded(self):
+        """The file is opened, one letter typed, saved, closed and opened again, in the same IDEiL and
+        in a new one: the crash copy is still offered. Loaded and saved, it is gone."""
+        copy = self.plant_crash_copy()
+        offer = r"Recovery copy from a crash"
+        a = self.start(paths=self.proj)
+
+        def open_file():
+            """Go to File opens a.lean, whose message offers the copy."""
+            a.send_keys("<C-p>")
+            a.wait_for(r"Go to file")
+            a.send_keys("a.lean")
+            a.wait_for(r"a\.lean")
+            time.sleep(0.5)
+            a.send_keys("<Enter>")
+            a.wait_for(offer)
+
+        open_file()
+        a.send_keys("x<C-s>")
+        a.wait_for(r"Saved")
+        App.assert_file(self.path, b"xdef a := 1\n")
+        a.send_keys("<C-w>")
+        a.wait_until(lambda x: "a.lean" not in x.row(0), "the tab closed", 10)
+        self.assertEqual(copy_text(copy), "def crash := 7\n", "the crash copy after a save")
+        open_file()
+        a.wait_for(r"xdef a := 1")
+        a.send_keys("<C-q>")
+        a.wait_exit(10)
+        b = self.start()
+        b.wait_for(offer)
+        b.send_keys("<F1>Restore from Recovery Copy<Enter>")
+        b.wait_for(r"def crash := 7")
+        b.send_keys("<C-s>")
+        b.wait_for(r"Saved")
+        b.wait_until(lambda x: not os.path.exists(copy), "the loaded copy removed on save", 10)
+        App.assert_file(self.path, b"def crash := 7\n")
+
+    def test_edits_beside_a_waiting_crash_copy_have_their_own_copy(self):
+        """While a crash copy waits, the edits of the tab get a copy of their own. Before and after a
+        save, neither copy changes the other. After a kill the edits come back, and the crash copy
+        can still be loaded."""
+        copy = self.plant_crash_copy()
+        a = self.start()
+        a.wait_for(r"Recovery copy from a crash")
+        for typed, text in (("one ", "one def a := 1\n"), ("two ", "one two def a := 1\n")):
+            a.send_keys(typed)
+            a.wait_until(lambda x: copy_text(self.copy()) == text, "the copy of the edits", 10)
+            self.assertNotEqual(self.copy(), copy, "two copies")
+            self.assertEqual(copy_text(copy), "def crash := 7\n", "the crash copy beside edits")
+            if typed == "one ":
+                a.send_keys("<C-s>")
+                a.wait_for(r"Saved")
+        self.kill(a)
+        b = self.start(paths=self.proj)
+        b.wait_for(r"one two def a := 1")
+        b.wait_for(r"a\.lean\*")
+        self.assertEqual(copy_text(copy), "def crash := 7\n", "the crash copy after a kill")
+        b.send_keys("<C-s>")
+        b.wait_for(r"Saved")
+        self.assertEqual(copy_text(copy), "def crash := 7\n", "the crash copy after the next save")
+        b.send_keys("<F1>Restore from Recovery Copy<Enter>")
+        b.wait_for(r"def crash := 7")
 
     def test_damaged_copy_refused(self):
         """A damaged copy (its length wrong, then garbage) is refused with one message, set aside as

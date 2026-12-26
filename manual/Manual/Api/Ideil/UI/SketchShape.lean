@@ -46,6 +46,10 @@ tag := "api-Ideil.UI.SketchShape-defs"
 
 {apiDecl Ideil.UI.Cad.SketchData.under?}
 
+{apiDecl Ideil.UI.Cad.SketchData.axes}
+
+{apiDecl Ideil.UI.Cad.SketchData.axisUnder?}
+
 {apiDecl Ideil.UI.Cad.SketchData.box?}
 
 {apiDecl Ideil.UI.Cad.emptyReach}
