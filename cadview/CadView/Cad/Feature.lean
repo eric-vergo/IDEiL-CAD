@@ -539,29 +539,32 @@ partial def written? (stx : Syntax) : ReadM (Option Written) := do
     | none => return none
   | _ => return none
 
-/-- `stx` without what only wraps it. -/
-partial def peel (stx : Syntax) : ReadM Syntax := do
+/-- `stx` without what only wraps it. `suppressed` changes what a term gives, so it is passed over
+only around the value of a feature (`whole`), where it is said by `State.suppressed`; a step inside
+that is switched off stays a call of `suppressed`. -/
+partial def peel (stx : Syntax) (whole : Bool := false) : ReadM Syntax := do
   match stx.getKind with
   | ``Parser.Term.paren | ``Parser.Term.typeAscription | ``Parser.Term.nestedAction
-  | ``Parser.Term.doExpr => peel stx[if stx.getKind == ``Parser.Term.doExpr then 0 else 1]
+  | ``Parser.Term.doExpr =>
+    peel stx[if stx.getKind == ``Parser.Term.doExpr then 0 else 1] whole
   | ``Parser.Term.do =>
     let items := match stx[1].getKind with
       | ``Parser.Term.doSeqBracketed => stx[1][1].getArgs
       | _ => stx[1][0].getArgs
     match items with
-    | #[item] => peel item[0]
+    | #[item] => peel item[0] whole
     | _ => return stx
-  | ``Parser.Term.doReturn => if stx[1].getNumArgs == 1 then peel stx[1][0] else return stx
+  | ``Parser.Term.doReturn => if stx[1].getNumArgs == 1 then peel stx[1][0] whole else return stx
   -- `open Sketch.Build in …`
-  | ``Parser.Term.open => peel stx[3]
+  | ``Parser.Term.open => peel stx[3] whole
   | ``Parser.Term.app | `«term_<|_» | `«term_$__» | `«term_|>_» =>
     let some w ← written? stx | return stx
     let args := placed w.args
     if w.receiver?.isNone then
-      if wrappers.contains w.callee && args.size == 1 then return ← peel args[0]!
-      if w.callee == suppressor && args.size == 2 then
+      if wrappers.contains w.callee && args.size == 1 then return ← peel args[0]! whole
+      if whole && w.callee == suppressor && args.size == 2 then
         modify ({ · with suppressed := true })
-        return ← peel args[1]!
+        return ← peel args[1]! whole
     return stx
   | _ => return stx
 
@@ -717,7 +720,7 @@ end
 /-- Reads the body `stx` of a feature: its calls, and how much is understood. -/
 def bodyOf (stx : Syntax) (kind : Kind) : ReadM (Array Call × Grade × Bool) := do
   modify ({ · with calls := #[], suppressed := false })
-  let inner ← peel stx
+  let inner ← peel stx (whole := true)
   if let some f ← featureAt? inner then
     let some r := rangeOf? inner | return (#[], .code, false)
     let span := spanOf (← read).map r

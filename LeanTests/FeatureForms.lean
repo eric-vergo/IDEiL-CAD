@@ -239,6 +239,14 @@ def inBodies (known : Command.State) : IO (Array String × Array String) := do
         let text := before ++ own.trimAsciiEnd.toString ++ "\n"
         let st ← process known text
         if !accepted st then continue
+        -- a step that is switched off inside: OK would switch it on
+        let off := text.replace "fun s => s." "fun s => suppressed (.ok s) <| s."
+        let st' ← process known off
+        if !accepted st' then bad := bad.push s!"Lean does not accept {off.drop before.length}"
+        else if let .ok fs ← featuresOf st' then
+          if let some t := fs.features.find? (·.name == "t") then
+            if (RunFeatureOps.editForm fs t).toOption.isSome then
+              bad := bad.push s!"a form for {off.drop before.length}"
         if !tried.contains s!"{o.id} {f}" then tried := tried.push s!"{o.id} {f}"
         let .ok results ← byForm st text "" | continue
         for (what, new) in results do
@@ -281,6 +289,10 @@ def cases : List (String × Except String (String × String)) :=
     ("(← base).setbackOn [.face \"base.top\"] 1 (madeBy := [\"base\"])",
       .ok ("makers", s!"{["base"]}")),
     ("(← top).on \"top.inside\" fun s => s.setback [\"top\"] 1", .error "only about top.inside"),
+    ("(← top).on \"top.inside\" fun s => suppressed (.ok s) <| s.filletedOn picks 1",
+      .error "switched off"),
+    ("return (← base) \\ (← suppressed drilled <| .ok (ball (vec 0 0 0) 1))",
+      .error "switched off"),
     ("(← top).onEach [\"top.inside\", \"top.outside\"] fun s => s.setback [\"top\"] 1",
       .error "only about top.inside, top.outside"),
     ("(← top).on \"top.inside\" fun s => s.setbackOn [.face \"base.top\"] 1 [\"top\"]",

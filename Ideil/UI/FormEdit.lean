@@ -142,6 +142,8 @@ private def reading (fs : Features) (f : Feature) : Except String Reading := do
   | .group => throw "holds several solids"
   | .solid | .bodies | .loft => pure ()
   let some c := f.calls[0]? | throw "is not made by one operation"
+  if f.calls.any (·.callee == "LeanKernel.suppressed") then
+    throw "has no form: a step inside it is switched off"
   if let some a := f.calls.findSome? (·.args.find? (!·.fits)) then
     throw s!"has no form: it is not clear what {Cad.oneLine a.text} is for in its call"
   let no := "takes more than one operation"
