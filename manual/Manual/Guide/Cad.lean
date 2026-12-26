@@ -494,7 +494,7 @@ that made the last edge.
 *A part of several bodies.* One operation changes edges or faces of one body. The body of your first
 click goes into {menu}[Bodies], and a click on another body is not taken.
 
-*The list.* Each line says between which faces the edge is: {lit}`top and right of base`. Put the
+*The list.* Each line says between which faces the edge is: *top and right of base*. Put the
 pointer on a line: the picture then marks only that edge. The × of the line removes it, and
 {menu}[Clear] removes all.
 
@@ -514,7 +514,7 @@ tip. No ball of one size rolls along such an edge, so one radius is refused. The
 Type the radius that it has at the far end of the edge. If you pick several edges, the number is for
 the end that is farthest from the tip. The choice {menu}[Radius grows from the tip] under
 {menu}[Radii] does the same. The form shows it only when all the edges that you picked start at the
-same tip. For other edges, make a different round. Make this round before you
+same tip. For other edges, make a different round. Round the edges before you
 set back the faces, and then pick the face of the round for the set-back too.
 
 *Chamfer* cuts at the same distance on the two faces, at two distances, or at a distance and an
@@ -802,6 +802,40 @@ number stays when you change the count.
 
 If a feature after the pattern uses an edge of one copy, it continues to use that copy when the
 count changes.
+
+# Gears
+%%%
+tag := "cad-gear"
+%%%
+
+{cmd}[Part: Gear…] makes a spur gear: a round gear with straight teeth on its outer side. In the
+ribbon of a narrow window it is in the menu {menu}[More].
+
+* *Module.* The pitch diameter divided by the number of teeth. Two gears can mesh only if they have
+  the same module and the same pressure angle.
+* *Teeth* and *Width.* Below the number of teeth, the form shows the pitch, tip and root diameters.
+  A gear needs 12 teeth or more at 20 degrees. With fewer teeth, the form gives the smallest number.
+* *Bore diameter.* The size of the hole for the shaft. 0 gives no hole.
+* *Pressure angle.* 20 degrees is the usual value.
+* *Backlash.* The play between the teeth of two gears. Each gear gives half of it. For gears that
+  you print in plastic, use 0.1 to 0.2.
+
+*Two gears in mesh.* Make the first gear. It stands on the Z axis. Then open the form again. Now it
+has the module, the width, the pressure angle and the backlash of the first gear, and
+{menu}[Stands] is {menu}[In mesh with a gear on it]. Write the number of teeth of the second
+gear and press {menu}[OK]. The second gear is a new body beside the first, along X. The form shows
+the distance between the two axes. The second gear has its own values. If you change the teeth or
+the module of the first gear later, change the second gear also.
+
+The kernel has no involute, which is the curve of a gear flank. The flank is a chain of arcs within
+0.005 mm of that curve. Thus the form and the row say "approximate". You can cut, round and export a
+gear like any other solid. A gear with 20 teeth takes from 10 to 20
+seconds, and a gear with 40 teeth about a minute. Keep two gears as two bodies: if you join them,
+it takes much longer.
+
+The form makes no gear with inner teeth, slanted teeth or a conical shape.
+
+The sample `samples/GearPair.lean` has two gears in mesh.
 
 # Lofts
 %%%

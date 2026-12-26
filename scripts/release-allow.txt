@@ -77,6 +77,9 @@ round LeanTests/RowWords.lean "round 1(, |")
 round docs/design/cad-features.md "round 1, 4 edges"
 # leancad's type of the frame in which a loft stands, in the same record.
 workflow space/gallery.txt ^LeanKernel\.Loft\.Seat
+# A feature of a sample part that is called `seat`, and the feature that names it.
+workflow tests/fixtures/cadview/FourBodies.lean ^def seat : Res Bodies :=
+workflow tests/fixtures/cadview/FourBodies.lean \(← seat\)\.on "split1\.up\.right\.front"
 # In-bundle and build-output paths, and examples of paths in the checker's own text.
 dangling docs/THIRD-PARTY.md ^docs/html-multi
 dangling docs/design/mac-bundle.md ^docs/html-multi

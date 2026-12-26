@@ -485,7 +485,9 @@ the way back from a call in the text to the values of the form (`Op.read`). A fo
 for an axis or a plane of the coordinates; a definition of the document with such a name is read as
 `(X)`, in brackets, and written back as it stands. A call has
 no form when it has an argument that the form does not show or that fits no parameter of its
-function (`FormEdit.read` says which): OK changes what was changed in the form and nothing else.
+function, when the function of `on` or `onEach` is written in any other way than `fun x => x.op args`,
+or when it is only about some bodies (`on`, `onEach`) and the form would not say so
+(`FormEdit.read` says which): OK changes what was changed in the form and nothing else.
 The function of `x.f` is the one of the type of `x`, a solid or bodies
 (`CadView.Cad.Feature.typeAt`).
 

@@ -300,8 +300,9 @@ def checkRange (text : String) (c : CadSolid) : CadSolid :=
 
 /-- The bounds of a session. -/
 structure Config where
-  /-- How long a scene, a picture or a STEP file may take, in milliseconds, before the supervisor
-  ends the worker. A cube that one feature cuts from six sides into 27 bodies, each with arcs, takes
+  /-- How long an answer that needs the boundary of a solid may take, in milliseconds, before the
+  supervisor ends the worker: a scene, a picture, a STEP file, the state of a feature, the names of
+  its faces. A cube that one feature cuts from six sides into 27 bodies, each with arcs, takes
   the largest part of it on a busy computer: the bodies are worked out before the first one is
   drawn. -/
   sceneMs : Nat := 120000
@@ -309,8 +310,8 @@ structure Config where
   drawing is given up (`Session.drew`). Its scene comes in many answers, each in about a second. The
   user sees how many bodies are there and can stop it, so the bound is long. -/
   bodyWaitMs : Nat := 600000
-  /-- How long another answer about the document may take, in milliseconds: a state, links, the
-  change of a feature. -/
+  /-- How long another answer about the document may take, in milliseconds: links, a sketch,
+  the change of a feature. -/
   lateMs : Nat := 30000
   /-- How long the list of solids may take, in milliseconds. -/
   listMs : Nat := 20000

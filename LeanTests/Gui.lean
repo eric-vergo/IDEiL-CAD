@@ -795,7 +795,7 @@ set_option maxRecDepth 1024 in
 `IDEIL_TEST_SHARD=k/n` runs one shard of them, `IDEIL_TEST_SHARD=timing` the timing units under the
 timing lock, `IDEIL_TEST_UNITS` the units it names, `--all` every unit; the variables of `program`
 run a part alone, and a start without a selection is refused (`LeanTests/Support/Args.lean`). -/
-def main (args : List String) : IO UInt32 := LeanTests.Support.withScratch do
+private def checks (args : List String) : IO UInt32 := LeanTests.Support.withScratch do
   -- this executable started as a settings writer by the settings files' checks: first, before the
   -- scratch folder (`disableHomeFiles`), which a writer that kills itself would leave behind
   if let some code ← LeanTests.SettingsFiles.writerChild then return code
@@ -940,3 +940,11 @@ def main (args : List String) : IO UInt32 := LeanTests.Support.withScratch do
   let failed := res.failed + (← LeanTests.Support.unitErrors.get)  -- the units that threw
   IO.println s!"gui stub: {res.passed} passed, {failed} failed{← notComparableNote}"
   return if failed == 0 then 0 else 1
+
+/-- The checks (`checks`), then the end of the process with their exit code. It does not wait for
+the tasks that still run: a computation that a check has left waits for tasks of its own, which no
+longer start once `main` has returned, so a `main` that returns could wait for it for ever. -/
+def main (args : List String) : IO UInt32 := do
+  let code ← checks args
+  (← IO.getStdout).flush
+  IO.Process.exit code.toUInt8

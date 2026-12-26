@@ -5,7 +5,7 @@
 # The runner also checks screenshots, including the changed drawing in both CAD renderers.
 # No GUI lock (background instances).
 # Usage: bash tests/gui/app-flows.sh [out-dir [flow…]]   flows: web lean gesture gate menupick policy staticmath ownsrc noper nodeview figures stats sitemarks replay fresh
-#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-preview cad-ring cad-bodies cad-progress cad-before cad-print cad-controller cad-sketch cad-sketch-cube cad-centre cad-sketched cad-loft cad-layout cad-own cad-tree cad-clicks cad-kept cad-mishaps cad-suppress cad-cube cad-six cad-overlap cad-bracket cad-dressed cad-hollow cad-order cad-rims cad-halves cad-tip cad-setback cad-torus cad-copies cad-repeat cad-loft-form cad-bolt cad-reorder cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
+#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-preview cad-ring cad-bodies cad-progress cad-before cad-print cad-controller cad-sketch cad-sketch-cube cad-centre cad-sketched cad-loft cad-layout cad-own cad-tree cad-clicks cad-kept cad-mishaps cad-suppress cad-cube cad-six cad-overlap cad-bracket cad-dressed cad-hollow cad-order cad-rims cad-halves cad-tip cad-setback cad-torus cad-copies cad-repeat cad-gear cad-loft-form cad-bolt cad-reorder cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
 #        recover-nohome saveconflict close-asks code-rows saveappears lineendings lonecr hotexit hotexit-quit hotexit-newline
 #        saved-verdict system-quit bidi books library launch-elan scaffold (default: all); docs (not in the default:
 #        the built manual and books, APP_FLOWS_DOCS and APP_FLOWS_BOOKS); trust-fsmonitor (not in the default: its
@@ -1671,10 +1671,13 @@ LEAN
         if [ "$f" = cad-halves ]; then  # the changed feature keeps what its form did not change
           mkdir -p "$w/again"; echo "$w/again" >> "$w/trust"
           { sed '/^#cad/d' "$w/Halves.lean"
-            printf '%s\n' 'def again : Res Bodies := feature do' \
+            printf '%s\n' 'def gap : Res Bodies := feature do (← halves).on "halves.inside" fun s => s.setback ["halves"] 1' '' \
+              'def again : Res Bodies := feature do' \
               '  (← halves).split (Cutter.plane (vec 30 0 0) (vec 1 0 0)) (only := ["halves.inside"])' '' \
               '#cad again'; } > "$w/Again.lean"
           run cad_again "$w/again" "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/Again.lean" || continue
+          grep -q '(← halves).on "halves.inside" fun s => s.setback \["halves"\] 1$' "$w/again/Again.lean" \
+            || { echo "cad-halves: FAIL (the set-back of one half became: $(grep 'def gap' "$w/again/Again.lean"))"; fail=1; continue; }
           grep -q '(vec 25 0 0) (vec 1 0 0)) (only := \["halves.inside"\])$' "$w/again/Again.lean" \
             || { echo "cad-halves: FAIL (the split of one half became: $(grep -A1 'def again' "$w/again/Again.lean"))"; fail=1; continue; }
         fi
@@ -1775,6 +1778,12 @@ LEAN
       printf '%s\n' 'import CadView' 'open LeanKernel Solid' '' 'def core : Res Solid := feature do' \
         '  return ball (vec 0 0 0) 13 ∩ block (vec (-12) (-12) (-12)) (vec 12 12 12)' '' '#cad core' > "$w/Core.lean"
       GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-900} run cad_repeat "$w/part" "$e" "$w/Core.lean" || ok=0
+      [ $ok = 1 ] && rm -rf "$w" ;;
+    cad-gear)  # two gears in mesh by the form, the engine on: one changed, and a file for a printer
+      w="$(mktemp -d /tmp/ideil-app-cad-gear.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
+      printf '%s\n' "$w/part" > "$w/trust"; ok=1
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-2400} run cad_gear "$w/part" "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" "$w/part" || ok=0
+      [ -s "$w/part/gears.3mf" ] || { echo "cad-gear: FAIL (no file for the printer)"; ok=0; fail=1; }
       [ $ok = 1 ] && rm -rf "$w" ;;
     cad-loft-form)  # a loft through two sketches, a pipe along a sketch and a smooth outline by the forms, the engine on
       w="$(mktemp -d /tmp/ideil-app-cad-loft-form.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part" "$w/pipe"

@@ -62,6 +62,7 @@ cad-setback
 cad-torus
 cad-copies
 cad-repeat
+cad-gear
 cad-loft-form
 cad-bolt
 cad-reorder
