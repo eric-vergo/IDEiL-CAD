@@ -41,9 +41,9 @@ tag := "user-guide"
 
 This part tells you how to use IDEiL. It has chapters about these topics:
 
+* solids, sketches and lofts in the CAD view
 * the window and its parts, files and tabs, and the editor functions
 * Lean and the infoview, the math preview and blueprints
-* solids, sketches and lofts in the CAD view
 * themes and settings, the terminal editor and the Mac app
 * complete references of the keys, the commands and the environment variables.
 
@@ -57,6 +57,12 @@ engines that run Lean for you.
 *{ref "getting-started"}[Getting Started]* Install the app or build it from source, open your
 first project, and learn the most important keys for the first day.
 
+*{ref "cad"}[Computer-Aided Design]* A first part from an empty file, the CAD view, sketches, lofts,
+STEP files, and what the words beside a number mean.
+
+*{ref "cad-limits"}[Known Limits of the CAD Workspace]* What leancad, the CAD view and the sketches
+cannot do yet, and what to do in such a case.
+
 *{ref "lean"}[Working with Lean]* Diagnostics, hovers, go to definition, completion, code
 actions, building with Lake, the sorry tracker and the scratchpad.
 
@@ -68,12 +74,6 @@ while you edit.
 
 *{ref "blueprint"}[Blueprints and Web Tabs]* Build, open and navigate a Verso blueprint next to
 your code. IDEiL keeps it fresh when you save.
-
-*{ref "cad"}[Computer-Aided Design]* A first part from an empty file, the CAD view, sketches, lofts,
-STEP files, and what the words beside a number mean.
-
-*{ref "cad-limits"}[Known Limits of the CAD Workspace]* What leancad, the CAD view and the sketches
-cannot do yet, and what to do in such a case.
 
 *{ref "marks"}[What the Marks Mean]* What a check mark, a green node and the word *proved*
 report, and the one thing no tool checks.
@@ -88,6 +88,10 @@ terminal does not work correctly.
 {include 1 Manual.Guide.Overview}
 
 {include 1 Manual.Guide.GettingStarted}
+
+{include 1 Manual.Guide.Cad}
+
+{include 1 Manual.Guide.CadLimits}
 
 {include 1 Manual.Guide.Window}
 
@@ -106,10 +110,6 @@ terminal does not work correctly.
 {include 1 Manual.Guide.Math}
 
 {include 1 Manual.Guide.Blueprint}
-
-{include 1 Manual.Guide.Cad}
-
-{include 1 Manual.Guide.CadLimits}
 
 {include 1 Manual.Guide.Marks}
 

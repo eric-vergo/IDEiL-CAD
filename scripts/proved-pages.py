@@ -415,7 +415,7 @@ def page(title, body, depth, footer):
     """One page: the head with the content policy and the chapter's style sheet, a navigation line (the
     manual's root, and the chapter's first page from a group page), then body."""
     up = "../" * depth
-    nav = f'<a href="{up}../index.html">The IDEiL Manual</a>'
+    nav = f'<a href="{up}../index.html">The IDEiL-CAD Manual</a>'
     if depth:
         nav += f' ▸ <a href="{up}index.html">Proved Properties</a>'
     return "\n".join([

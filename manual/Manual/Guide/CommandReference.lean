@@ -28,6 +28,599 @@ The menus are the macOS menu bar in the app and the {kbd}[≡] menu at the top l
 The two have the same entries, but the terminal has no app-only commands. It also adds
 {menu}[File ▸ Quit] and {menu}[View ▸ Redraw Screen].
 
+# Computer-Aided Design
+%%%
+tag := "commands-cad"
+%%%
+
+:::table +header
+* * Command
+  * Menu
+  * App
+  * Terminal
+  * See
+* * {cmd}[CAD: Open CAD View to the Side]
+  * {menu}[View ▸ CAD: Open CAD View to the Side]
+  * —
+  * app only
+  * {ref "cad-view"}[The CAD View]
+* * {cmd}[CAD: Front View]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[The CAD View]
+* * {cmd}[CAD: Top View]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[The CAD View]
+* * {cmd}[CAD: Right View]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[The CAD View]
+* * {cmd}[CAD: Isometric View]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[The CAD View]
+* * {cmd}[CAD: Back View]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[The CAD View]
+* * {cmd}[CAD: Left View]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[The CAD View]
+* * {cmd}[CAD: Bottom View]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[The CAD View]
+* * {cmd}[CAD: Change the Loft's Kind…]
+  * —
+  * —
+  * —
+  * {ref "cad-lofts"}[Lofts]
+* * {cmd}[Loft: Smooth Skin]
+  * —
+  * —
+  * app only
+  * {ref "cad-lofts"}[Lofts]
+* * {cmd}[Loft: Straight Skin]
+  * —
+  * —
+  * app only
+  * {ref "cad-lofts"}[Lofts]
+* * {cmd}[Loft: Match: Least Twist]
+  * —
+  * —
+  * app only
+  * {ref "cad-lofts"}[Lofts]
+* * {cmd}[Loft: Match: By Direction]
+  * —
+  * —
+  * app only
+  * {ref "cad-lofts"}[Lofts]
+* * {cmd}[Loft: Match: By Hand]
+  * —
+  * —
+  * app only
+  * {ref "cad-lofts"}[Lofts]
+* * {cmd}[Loft: Match: In Order]
+  * —
+  * —
+  * app only
+  * {ref "cad-lofts"}[Lofts]
+* * {cmd}[Loft: Match: Numbered Corners]
+  * —
+  * —
+  * app only
+  * {ref "cad-lofts"}[Lofts]
+* * {cmd}[Loft: Lower End: Free]
+  * —
+  * —
+  * app only
+  * {ref "cad-lofts"}[Lofts]
+* * {cmd}[Loft: Lower End: Square]
+  * —
+  * —
+  * app only
+  * {ref "cad-lofts"}[Lofts]
+* * {cmd}[Loft: Upper End: Free]
+  * —
+  * —
+  * app only
+  * {ref "cad-lofts"}[Lofts]
+* * {cmd}[Loft: Upper End: Square]
+  * —
+  * —
+  * app only
+  * {ref "cad-lofts"}[Lofts]
+* * {cmd}[CAD: Fit View]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[The CAD View]
+* * {cmd}[CAD: Refresh View]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[The CAD View]
+* * {cmd}[CAD: Stop Drawing]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[The CAD View]
+* * {cmd}[CAD: Show the Part up to This Feature]
+  * {menu}[Part ▸ Show the Part up to This Feature]
+  * {kbd}[Cmd-Enter]
+  * app only
+  * {ref "cad-steps"}[One Step of a Part]
+* * {cmd}[CAD: Show the Whole Part]
+  * {menu}[Part ▸ Show the Whole Part]
+  * —
+  * app only
+  * {ref "cad-steps"}[One Step of a Part]
+* * {cmd}[CAD: Select This Feature in the View]
+  * —
+  * —
+  * app only
+  * {ref "cad-steps"}[One Step of a Part]
+* * {cmd}[CAD: Reveal Source of Selection]
+  * —
+  * —
+  * app only
+  * {ref "cad-select"}[From a Face to the Text, and Back]
+* * {cmd}[CAD: Select What the Source Here Makes]
+  * —
+  * —
+  * app only
+  * {ref "cad-select"}[From a Face to the Text, and Back]
+* * {cmd}[CAD: Clear Selection]
+  * —
+  * —
+  * app only
+  * {ref "cad-select"}[From a Face to the Text, and Back]
+* * {cmd}[CAD: Select Next Part under the Pointer]
+  * —
+  * —
+  * app only
+  * {ref "cad-select"}[From a Face to the Text, and Back]
+* * {cmd}[CAD: Fit Selection]
+  * —
+  * —
+  * app only
+  * {ref "cad-view"}[The CAD View]
+* * {cmd}[CAD: Turn View Left]
+  * —
+  * —
+  * —
+  * {ref "cad-layout"}[The CAD Layout]
+* * {cmd}[CAD: Turn View Right]
+  * —
+  * —
+  * —
+  * {ref "cad-layout"}[The CAD Layout]
+* * {cmd}[CAD: Zoom In]
+  * —
+  * —
+  * —
+  * {ref "cad-layout"}[The CAD Layout]
+* * {cmd}[CAD: Zoom Out]
+  * —
+  * —
+  * —
+  * {ref "cad-layout"}[The CAD Layout]
+* * {cmd}[CAD: Hide Body]
+  * —
+  * —
+  * app only
+  * {ref "cad-bodies"}[Several Bodies]
+* * {cmd}[CAD: Show Only This Body]
+  * —
+  * —
+  * app only
+  * {ref "cad-bodies"}[Several Bodies]
+* * {cmd}[CAD: Show All Bodies]
+  * —
+  * —
+  * app only
+  * {ref "cad-bodies"}[Several Bodies]
+* * {cmd}[CAD: Show or Hide a Body…]
+  * —
+  * —
+  * app only
+  * {ref "cad-bodies"}[Several Bodies]
+* * {cmd}[CAD: Change Body Color…]
+  * —
+  * —
+  * app only
+  * {ref "cad-bodies"}[Several Bodies]
+* * {cmd}[CAD: Open Ring 1]
+  * —
+  * —
+  * app only
+  * {ref "cad-rings"}[Rings]
+* * {cmd}[CAD: Open Ring 2]
+  * —
+  * —
+  * app only
+  * {ref "cad-rings"}[Rings]
+* * {cmd}[CAD: Open Ring 3]
+  * —
+  * —
+  * app only
+  * {ref "cad-rings"}[Rings]
+* * {cmd}[CAD: Sketch Mode]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Select]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Draw Point]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Draw Line]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Draw Segment]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Draw Run of Segments]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Draw Circle]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Draw Arc]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Draw Arc through Three Points]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Draw Rectangle]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Draw Centre Rectangle]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Take Edge of the Part]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Constrain Fix]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Constrain Coincident]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Constrain Distance]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Constrain Distance to Line]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Constrain Radius]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Constrain Angle]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Constrain Parallel]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Constrain Perpendicular]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Constrain Horizontal]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Constrain Vertical]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Constrain Equal Length]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Constrain Equal Radius]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Constrain Point on Line]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Constrain Point on Circle]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Constrain Tangent]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Constrain Circles Touch]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Delete Selection]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Change Number]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Mark or Unmark as Construction]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Change Plane…]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Finish Sketch]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[View: CAD Layout]
+  * {menu}[View ▸ CAD Layout]
+  * —
+  * app only
+  * {ref "cad-layout"}[The CAD Layout]
+* * {cmd}[CAD: Lean Text]
+  * {menu}[View ▸ CAD: Lean Text]
+  * —
+  * app only
+  * {ref "cad-layout"}[The CAD Layout]
+* * {cmd}[File: New Part…]
+  * {menu}[File ▸ New Part…]
+  * —
+  * app only
+  * {ref "cad-layout"}[The CAD Layout]
+* * {cmd}[File: Export STEP…]
+  * {menu}[File ▸ Export STEP…]
+  * —
+  * app only
+  * {ref "cad-view"}[The CAD View]
+* * {cmd}[File: Export for Printing…]
+  * {menu}[File ▸ Export for Printing…]
+  * —
+  * app only
+  * {ref "cad-print"}[Files for a 3D Printer]
+* * {cmd}[Part: Edit Feature…]
+  * {menu}[Part ▸ Edit Feature…]
+  * {kbd}[Shift-Enter]
+  * app only
+  * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Rename Feature…]
+  * {menu}[Part ▸ Rename Feature…]
+  * {kbd}[F2]
+  * app only
+  * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Suppress or Unsuppress Feature]
+  * {menu}[Part ▸ Suppress or Unsuppress Feature]
+  * {kbd}[Cmd-/]
+  * app only
+  * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Insert After This Step…]
+  * {menu}[Part ▸ Insert After This Step…]
+  * —
+  * app only
+  * {ref "cad-order"}[The Order of a Part]
+* * {cmd}[Part: Move Feature Up]
+  * {menu}[Part ▸ Move Feature Up]
+  * {kbd}[Option-Up]
+  * app only
+  * {ref "cad-order"}[The Order of a Part]
+* * {cmd}[Part: Move Feature Down]
+  * {menu}[Part ▸ Move Feature Down]
+  * {kbd}[Option-Down]
+  * app only
+  * {ref "cad-order"}[The Order of a Part]
+* * {cmd}[Part: Delete Feature]
+  * {menu}[Part ▸ Delete Feature]
+  * {kbd}[Backspace], {kbd}[Delete]
+  * app only
+  * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Delete Feature and Reconnect]
+  * —
+  * —
+  * app only
+  * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Drop the Values of the Open Form]
+  * —
+  * —
+  * app only
+  * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Block…]
+  * {menu}[Part ▸ Block…]
+  * —
+  * app only
+  * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Cylinder…]
+  * {menu}[Part ▸ Cylinder…]
+  * —
+  * app only
+  * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Cone…]
+  * {menu}[Part ▸ Cone…]
+  * —
+  * app only
+  * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Ball…]
+  * {menu}[Part ▸ Ball…]
+  * —
+  * app only
+  * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Ring…]
+  * {menu}[Part ▸ Ring…]
+  * —
+  * app only
+  * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Gear…]
+  * {menu}[Part ▸ Gear…]
+  * —
+  * app only
+  * {ref "cad-gear"}[Gears]
+* * {cmd}[Part: Sketch…]
+  * {menu}[Part ▸ Sketch…]
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Part: Extrude…]
+  * {menu}[Part ▸ Extrude…]
+  * —
+  * app only
+  * {ref "cad-dialogs"}[Solids and Cuts from a Sketch]
+* * {cmd}[Part: Revolve…]
+  * {menu}[Part ▸ Revolve…]
+  * —
+  * app only
+  * {ref "cad-dialogs"}[Solids and Cuts from a Sketch]
+* * {cmd}[Part: Hole…]
+  * {menu}[Part ▸ Hole…]
+  * —
+  * app only
+  * {ref "cad-dialogs"}[Solids and Cuts from a Sketch]
+* * {cmd}[Part: Round…]
+  * {menu}[Part ▸ Round…]
+  * —
+  * app only
+  * {ref "cad-edges"}[Edges and Faces by a Click]
+* * {cmd}[Part: Chamfer…]
+  * {menu}[Part ▸ Chamfer…]
+  * —
+  * app only
+  * {ref "cad-edges"}[Edges and Faces by a Click]
+* * {cmd}[Part: Shell…]
+  * {menu}[Part ▸ Shell…]
+  * —
+  * app only
+  * {ref "cad-edges"}[Edges and Faces by a Click]
+* * {cmd}[Part: Draft…]
+  * {menu}[Part ▸ Draft…]
+  * —
+  * app only
+  * {ref "cad-edges"}[Edges and Faces by a Click]
+* * {cmd}[Part: Split…]
+  * {menu}[Part ▸ Split…]
+  * —
+  * app only
+  * {ref "cad-dialogs"}[Solids and Cuts from a Sketch]
+* * {cmd}[Part: Set Back Faces…]
+  * {menu}[Part ▸ Set Back Faces…]
+  * —
+  * app only
+  * {ref "cad-setback"}[Set-Back Faces and Clearance]
+* * {cmd}[Part: Mirror…]
+  * {menu}[Part ▸ Mirror…]
+  * —
+  * app only
+  * {ref "cad-copies"}[Mirrors and Patterns]
+* * {cmd}[Part: Pattern…]
+  * {menu}[Part ▸ Pattern…]
+  * —
+  * app only
+  * {ref "cad-copies"}[Mirrors and Patterns]
+* * {cmd}[Part: Join…]
+  * {menu}[Part ▸ Join…]
+  * —
+  * app only
+  * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Cut…]
+  * {menu}[Part ▸ Cut…]
+  * —
+  * app only
+  * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Common…]
+  * {menu}[Part ▸ Common…]
+  * —
+  * app only
+  * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Keep Bodies…]
+  * {menu}[Part ▸ Keep Bodies…]
+  * —
+  * app only
+  * {ref "cad-dialogs"}[Solids and Cuts from a Sketch]
+* * {cmd}[Part: Loft…]
+  * {menu}[Part ▸ Loft…]
+  * —
+  * app only
+  * {ref "cad-loft-form"}[A Loft by Clicks]
+* * {cmd}[Part: Thread…]
+  * {menu}[Part ▸ Thread…]
+  * —
+  * app only
+  * {ref "cad-approximate-forms"}[Their Forms]
+* * {cmd}[Part: Pipe…]
+  * {menu}[Part ▸ Pipe…]
+  * —
+  * app only
+  * {ref "cad-approximate-forms"}[Their Forms]
+* * {cmd}[Part: Smooth Outline…]
+  * {menu}[Part ▸ Smooth Outline…]
+  * —
+  * app only
+  * {ref "cad-approximate-forms"}[Their Forms]
+:::
+
 # The Window
 %%%
 tag := "commands-window"
@@ -845,599 +1438,6 @@ tag := "commands-blueprint"
   * —
   * app only
   * {ref "web-tabs"}[Web Tabs]
-:::
-
-# Computer-Aided Design
-%%%
-tag := "commands-cad"
-%%%
-
-:::table +header
-* * Command
-  * Menu
-  * App
-  * Terminal
-  * See
-* * {cmd}[CAD: Open CAD View to the Side]
-  * {menu}[View ▸ CAD: Open CAD View to the Side]
-  * —
-  * app only
-  * {ref "cad-view"}[The CAD View]
-* * {cmd}[CAD: Front View]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[The CAD View]
-* * {cmd}[CAD: Top View]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[The CAD View]
-* * {cmd}[CAD: Right View]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[The CAD View]
-* * {cmd}[CAD: Isometric View]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[The CAD View]
-* * {cmd}[CAD: Back View]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[The CAD View]
-* * {cmd}[CAD: Left View]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[The CAD View]
-* * {cmd}[CAD: Bottom View]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[The CAD View]
-* * {cmd}[CAD: Change the Loft's Kind…]
-  * —
-  * —
-  * —
-  * {ref "cad-lofts"}[Lofts]
-* * {cmd}[Loft: Smooth Skin]
-  * —
-  * —
-  * app only
-  * {ref "cad-lofts"}[Lofts]
-* * {cmd}[Loft: Straight Skin]
-  * —
-  * —
-  * app only
-  * {ref "cad-lofts"}[Lofts]
-* * {cmd}[Loft: Match: Least Twist]
-  * —
-  * —
-  * app only
-  * {ref "cad-lofts"}[Lofts]
-* * {cmd}[Loft: Match: By Direction]
-  * —
-  * —
-  * app only
-  * {ref "cad-lofts"}[Lofts]
-* * {cmd}[Loft: Match: By Hand]
-  * —
-  * —
-  * app only
-  * {ref "cad-lofts"}[Lofts]
-* * {cmd}[Loft: Match: In Order]
-  * —
-  * —
-  * app only
-  * {ref "cad-lofts"}[Lofts]
-* * {cmd}[Loft: Match: Numbered Corners]
-  * —
-  * —
-  * app only
-  * {ref "cad-lofts"}[Lofts]
-* * {cmd}[Loft: Lower End: Free]
-  * —
-  * —
-  * app only
-  * {ref "cad-lofts"}[Lofts]
-* * {cmd}[Loft: Lower End: Square]
-  * —
-  * —
-  * app only
-  * {ref "cad-lofts"}[Lofts]
-* * {cmd}[Loft: Upper End: Free]
-  * —
-  * —
-  * app only
-  * {ref "cad-lofts"}[Lofts]
-* * {cmd}[Loft: Upper End: Square]
-  * —
-  * —
-  * app only
-  * {ref "cad-lofts"}[Lofts]
-* * {cmd}[CAD: Fit View]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[The CAD View]
-* * {cmd}[CAD: Refresh View]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[The CAD View]
-* * {cmd}[CAD: Stop Drawing]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[The CAD View]
-* * {cmd}[CAD: Show the Part up to This Feature]
-  * {menu}[Part ▸ Show the Part up to This Feature]
-  * {kbd}[Cmd-Enter]
-  * app only
-  * {ref "cad-steps"}[One Step of a Part]
-* * {cmd}[CAD: Show the Whole Part]
-  * {menu}[Part ▸ Show the Whole Part]
-  * —
-  * app only
-  * {ref "cad-steps"}[One Step of a Part]
-* * {cmd}[CAD: Select This Feature in the View]
-  * —
-  * —
-  * app only
-  * {ref "cad-steps"}[One Step of a Part]
-* * {cmd}[CAD: Reveal Source of Selection]
-  * —
-  * —
-  * app only
-  * {ref "cad-select"}[From a Face to the Text, and Back]
-* * {cmd}[CAD: Select What the Source Here Makes]
-  * —
-  * —
-  * app only
-  * {ref "cad-select"}[From a Face to the Text, and Back]
-* * {cmd}[CAD: Clear Selection]
-  * —
-  * —
-  * app only
-  * {ref "cad-select"}[From a Face to the Text, and Back]
-* * {cmd}[CAD: Select Next Part under the Pointer]
-  * —
-  * —
-  * app only
-  * {ref "cad-select"}[From a Face to the Text, and Back]
-* * {cmd}[CAD: Fit Selection]
-  * —
-  * —
-  * app only
-  * {ref "cad-view"}[The CAD View]
-* * {cmd}[CAD: Turn View Left]
-  * —
-  * —
-  * —
-  * {ref "cad-layout"}[The CAD Layout]
-* * {cmd}[CAD: Turn View Right]
-  * —
-  * —
-  * —
-  * {ref "cad-layout"}[The CAD Layout]
-* * {cmd}[CAD: Zoom In]
-  * —
-  * —
-  * —
-  * {ref "cad-layout"}[The CAD Layout]
-* * {cmd}[CAD: Zoom Out]
-  * —
-  * —
-  * —
-  * {ref "cad-layout"}[The CAD Layout]
-* * {cmd}[CAD: Hide Body]
-  * —
-  * —
-  * app only
-  * {ref "cad-bodies"}[Several Bodies]
-* * {cmd}[CAD: Show Only This Body]
-  * —
-  * —
-  * app only
-  * {ref "cad-bodies"}[Several Bodies]
-* * {cmd}[CAD: Show All Bodies]
-  * —
-  * —
-  * app only
-  * {ref "cad-bodies"}[Several Bodies]
-* * {cmd}[CAD: Show or Hide a Body…]
-  * —
-  * —
-  * app only
-  * {ref "cad-bodies"}[Several Bodies]
-* * {cmd}[CAD: Change Body Color…]
-  * —
-  * —
-  * app only
-  * {ref "cad-bodies"}[Several Bodies]
-* * {cmd}[CAD: Open Ring 1]
-  * —
-  * —
-  * app only
-  * {ref "cad-rings"}[Rings]
-* * {cmd}[CAD: Open Ring 2]
-  * —
-  * —
-  * app only
-  * {ref "cad-rings"}[Rings]
-* * {cmd}[CAD: Open Ring 3]
-  * —
-  * —
-  * app only
-  * {ref "cad-rings"}[Rings]
-* * {cmd}[CAD: Sketch Mode]
-  * —
-  * —
-  * app only
-  * {ref "cad-sketch"}[Sketches]
-* * {cmd}[Sketch: Select]
-  * —
-  * —
-  * app only
-  * {ref "cad-sketch"}[Sketches]
-* * {cmd}[Sketch: Draw Point]
-  * —
-  * —
-  * app only
-  * {ref "cad-sketch"}[Sketches]
-* * {cmd}[Sketch: Draw Line]
-  * —
-  * —
-  * app only
-  * {ref "cad-sketch"}[Sketches]
-* * {cmd}[Sketch: Draw Segment]
-  * —
-  * —
-  * app only
-  * {ref "cad-sketch"}[Sketches]
-* * {cmd}[Sketch: Draw Run of Segments]
-  * —
-  * —
-  * app only
-  * {ref "cad-sketch"}[Sketches]
-* * {cmd}[Sketch: Draw Circle]
-  * —
-  * —
-  * app only
-  * {ref "cad-sketch"}[Sketches]
-* * {cmd}[Sketch: Draw Arc]
-  * —
-  * —
-  * app only
-  * {ref "cad-sketch"}[Sketches]
-* * {cmd}[Sketch: Draw Arc through Three Points]
-  * —
-  * —
-  * app only
-  * {ref "cad-sketch"}[Sketches]
-* * {cmd}[Sketch: Draw Rectangle]
-  * —
-  * —
-  * app only
-  * {ref "cad-sketch"}[Sketches]
-* * {cmd}[Sketch: Draw Centre Rectangle]
-  * —
-  * —
-  * app only
-  * {ref "cad-sketch"}[Sketches]
-* * {cmd}[Sketch: Take Edge of the Part]
-  * —
-  * —
-  * app only
-  * {ref "cad-sketch"}[Sketches]
-* * {cmd}[Sketch: Constrain Fix]
-  * —
-  * —
-  * app only
-  * {ref "cad-sketch"}[Sketches]
-* * {cmd}[Sketch: Constrain Coincident]
-  * —
-  * —
-  * app only
-  * {ref "cad-sketch"}[Sketches]
-* * {cmd}[Sketch: Constrain Distance]
-  * —
-  * —
-  * app only
-  * {ref "cad-sketch"}[Sketches]
-* * {cmd}[Sketch: Constrain Distance to Line]
-  * —
-  * —
-  * app only
-  * {ref "cad-sketch"}[Sketches]
-* * {cmd}[Sketch: Constrain Radius]
-  * —
-  * —
-  * app only
-  * {ref "cad-sketch"}[Sketches]
-* * {cmd}[Sketch: Constrain Angle]
-  * —
-  * —
-  * app only
-  * {ref "cad-sketch"}[Sketches]
-* * {cmd}[Sketch: Constrain Parallel]
-  * —
-  * —
-  * app only
-  * {ref "cad-sketch"}[Sketches]
-* * {cmd}[Sketch: Constrain Perpendicular]
-  * —
-  * —
-  * app only
-  * {ref "cad-sketch"}[Sketches]
-* * {cmd}[Sketch: Constrain Horizontal]
-  * —
-  * —
-  * app only
-  * {ref "cad-sketch"}[Sketches]
-* * {cmd}[Sketch: Constrain Vertical]
-  * —
-  * —
-  * app only
-  * {ref "cad-sketch"}[Sketches]
-* * {cmd}[Sketch: Constrain Equal Length]
-  * —
-  * —
-  * app only
-  * {ref "cad-sketch"}[Sketches]
-* * {cmd}[Sketch: Constrain Equal Radius]
-  * —
-  * —
-  * app only
-  * {ref "cad-sketch"}[Sketches]
-* * {cmd}[Sketch: Constrain Point on Line]
-  * —
-  * —
-  * app only
-  * {ref "cad-sketch"}[Sketches]
-* * {cmd}[Sketch: Constrain Point on Circle]
-  * —
-  * —
-  * app only
-  * {ref "cad-sketch"}[Sketches]
-* * {cmd}[Sketch: Constrain Tangent]
-  * —
-  * —
-  * app only
-  * {ref "cad-sketch"}[Sketches]
-* * {cmd}[Sketch: Constrain Circles Touch]
-  * —
-  * —
-  * app only
-  * {ref "cad-sketch"}[Sketches]
-* * {cmd}[Sketch: Delete Selection]
-  * —
-  * —
-  * app only
-  * {ref "cad-sketch"}[Sketches]
-* * {cmd}[Sketch: Change Number]
-  * —
-  * —
-  * app only
-  * {ref "cad-sketch"}[Sketches]
-* * {cmd}[Sketch: Mark or Unmark as Construction]
-  * —
-  * —
-  * app only
-  * {ref "cad-sketch"}[Sketches]
-* * {cmd}[Sketch: Change Plane…]
-  * —
-  * —
-  * app only
-  * {ref "cad-sketch"}[Sketches]
-* * {cmd}[Sketch: Finish Sketch]
-  * —
-  * —
-  * app only
-  * {ref "cad-sketch"}[Sketches]
-* * {cmd}[View: CAD Layout]
-  * {menu}[View ▸ CAD Layout]
-  * —
-  * app only
-  * {ref "cad-layout"}[The CAD Layout]
-* * {cmd}[CAD: Lean Text]
-  * {menu}[View ▸ CAD: Lean Text]
-  * —
-  * app only
-  * {ref "cad-layout"}[The CAD Layout]
-* * {cmd}[File: New Part…]
-  * {menu}[File ▸ New Part…]
-  * —
-  * app only
-  * {ref "cad-layout"}[The CAD Layout]
-* * {cmd}[File: Export STEP…]
-  * {menu}[File ▸ Export STEP…]
-  * —
-  * app only
-  * {ref "cad-view"}[The CAD View]
-* * {cmd}[File: Export for Printing…]
-  * {menu}[File ▸ Export for Printing…]
-  * —
-  * app only
-  * {ref "cad-print"}[Files for a 3D Printer]
-* * {cmd}[Part: Edit Feature…]
-  * {menu}[Part ▸ Edit Feature…]
-  * {kbd}[Shift-Enter]
-  * app only
-  * {ref "cad-features"}[Solids by Clicks]
-* * {cmd}[Part: Rename Feature…]
-  * {menu}[Part ▸ Rename Feature…]
-  * {kbd}[F2]
-  * app only
-  * {ref "cad-features"}[Solids by Clicks]
-* * {cmd}[Part: Suppress or Unsuppress Feature]
-  * {menu}[Part ▸ Suppress or Unsuppress Feature]
-  * {kbd}[Cmd-/]
-  * app only
-  * {ref "cad-features"}[Solids by Clicks]
-* * {cmd}[Part: Insert After This Step…]
-  * {menu}[Part ▸ Insert After This Step…]
-  * —
-  * app only
-  * {ref "cad-order"}[The Order of a Part]
-* * {cmd}[Part: Move Feature Up]
-  * {menu}[Part ▸ Move Feature Up]
-  * {kbd}[Option-Up]
-  * app only
-  * {ref "cad-order"}[The Order of a Part]
-* * {cmd}[Part: Move Feature Down]
-  * {menu}[Part ▸ Move Feature Down]
-  * {kbd}[Option-Down]
-  * app only
-  * {ref "cad-order"}[The Order of a Part]
-* * {cmd}[Part: Delete Feature]
-  * {menu}[Part ▸ Delete Feature]
-  * {kbd}[Backspace], {kbd}[Delete]
-  * app only
-  * {ref "cad-features"}[Solids by Clicks]
-* * {cmd}[Part: Delete Feature and Reconnect]
-  * —
-  * —
-  * app only
-  * {ref "cad-features"}[Solids by Clicks]
-* * {cmd}[Part: Drop the Values of the Open Form]
-  * —
-  * —
-  * app only
-  * {ref "cad-features"}[Solids by Clicks]
-* * {cmd}[Part: Block…]
-  * {menu}[Part ▸ Block…]
-  * —
-  * app only
-  * {ref "cad-features"}[Solids by Clicks]
-* * {cmd}[Part: Cylinder…]
-  * {menu}[Part ▸ Cylinder…]
-  * —
-  * app only
-  * {ref "cad-features"}[Solids by Clicks]
-* * {cmd}[Part: Cone…]
-  * {menu}[Part ▸ Cone…]
-  * —
-  * app only
-  * {ref "cad-features"}[Solids by Clicks]
-* * {cmd}[Part: Ball…]
-  * {menu}[Part ▸ Ball…]
-  * —
-  * app only
-  * {ref "cad-features"}[Solids by Clicks]
-* * {cmd}[Part: Ring…]
-  * {menu}[Part ▸ Ring…]
-  * —
-  * app only
-  * {ref "cad-features"}[Solids by Clicks]
-* * {cmd}[Part: Gear…]
-  * {menu}[Part ▸ Gear…]
-  * —
-  * app only
-  * {ref "cad-gear"}[Gears]
-* * {cmd}[Part: Sketch…]
-  * {menu}[Part ▸ Sketch…]
-  * —
-  * app only
-  * {ref "cad-sketch"}[Sketches]
-* * {cmd}[Part: Extrude…]
-  * {menu}[Part ▸ Extrude…]
-  * —
-  * app only
-  * {ref "cad-dialogs"}[Solids and Cuts from a Sketch]
-* * {cmd}[Part: Revolve…]
-  * {menu}[Part ▸ Revolve…]
-  * —
-  * app only
-  * {ref "cad-dialogs"}[Solids and Cuts from a Sketch]
-* * {cmd}[Part: Hole…]
-  * {menu}[Part ▸ Hole…]
-  * —
-  * app only
-  * {ref "cad-dialogs"}[Solids and Cuts from a Sketch]
-* * {cmd}[Part: Round…]
-  * {menu}[Part ▸ Round…]
-  * —
-  * app only
-  * {ref "cad-edges"}[Edges and Faces by a Click]
-* * {cmd}[Part: Chamfer…]
-  * {menu}[Part ▸ Chamfer…]
-  * —
-  * app only
-  * {ref "cad-edges"}[Edges and Faces by a Click]
-* * {cmd}[Part: Shell…]
-  * {menu}[Part ▸ Shell…]
-  * —
-  * app only
-  * {ref "cad-edges"}[Edges and Faces by a Click]
-* * {cmd}[Part: Draft…]
-  * {menu}[Part ▸ Draft…]
-  * —
-  * app only
-  * {ref "cad-edges"}[Edges and Faces by a Click]
-* * {cmd}[Part: Split…]
-  * {menu}[Part ▸ Split…]
-  * —
-  * app only
-  * {ref "cad-dialogs"}[Solids and Cuts from a Sketch]
-* * {cmd}[Part: Set Back Faces…]
-  * {menu}[Part ▸ Set Back Faces…]
-  * —
-  * app only
-  * {ref "cad-setback"}[Set-Back Faces and Clearance]
-* * {cmd}[Part: Mirror…]
-  * {menu}[Part ▸ Mirror…]
-  * —
-  * app only
-  * {ref "cad-copies"}[Mirrors and Patterns]
-* * {cmd}[Part: Pattern…]
-  * {menu}[Part ▸ Pattern…]
-  * —
-  * app only
-  * {ref "cad-copies"}[Mirrors and Patterns]
-* * {cmd}[Part: Join…]
-  * {menu}[Part ▸ Join…]
-  * —
-  * app only
-  * {ref "cad-features"}[Solids by Clicks]
-* * {cmd}[Part: Cut…]
-  * {menu}[Part ▸ Cut…]
-  * —
-  * app only
-  * {ref "cad-features"}[Solids by Clicks]
-* * {cmd}[Part: Common…]
-  * {menu}[Part ▸ Common…]
-  * —
-  * app only
-  * {ref "cad-features"}[Solids by Clicks]
-* * {cmd}[Part: Keep Bodies…]
-  * {menu}[Part ▸ Keep Bodies…]
-  * —
-  * app only
-  * {ref "cad-dialogs"}[Solids and Cuts from a Sketch]
-* * {cmd}[Part: Loft…]
-  * {menu}[Part ▸ Loft…]
-  * —
-  * app only
-  * {ref "cad-loft-form"}[A Loft by Clicks]
-* * {cmd}[Part: Thread…]
-  * {menu}[Part ▸ Thread…]
-  * —
-  * app only
-  * {ref "cad-approximate-forms"}[Their Forms]
-* * {cmd}[Part: Pipe…]
-  * {menu}[Part ▸ Pipe…]
-  * —
-  * app only
-  * {ref "cad-approximate-forms"}[Their Forms]
-* * {cmd}[Part: Smooth Outline…]
-  * {menu}[Part ▸ Smooth Outline…]
-  * —
-  * app only
-  * {ref "cad-approximate-forms"}[Their Forms]
 :::
 
 # Markdown

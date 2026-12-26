@@ -40,6 +40,46 @@ These keys are not in the tables:
 
 {menu}[Help ▸ Key Reference] shows this list in IDEiL.
 
+# Computer-Aided Design
+%%%
+tag := "keys-cad"
+%%%
+
+:::table +header
+* * Command
+  * App
+  * Terminal
+  * See
+* * {cmd}[CAD: Show the Part up to This Feature]
+  * {kbd}[Cmd-Enter]
+  * —
+  * {ref "cad-steps"}[One Step of a Part]
+* * {cmd}[Part: Edit Feature…]
+  * {kbd}[Shift-Enter]
+  * —
+  * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Rename Feature…]
+  * {kbd}[F2]
+  * —
+  * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Suppress or Unsuppress Feature]
+  * {kbd}[Cmd-/]
+  * —
+  * {ref "cad-features"}[Solids by Clicks]
+* * {cmd}[Part: Move Feature Up]
+  * {kbd}[Option-Up]
+  * —
+  * {ref "cad-order"}[The Order of a Part]
+* * {cmd}[Part: Move Feature Down]
+  * {kbd}[Option-Down]
+  * —
+  * {ref "cad-order"}[The Order of a Part]
+* * {cmd}[Part: Delete Feature]
+  * {kbd}[Backspace], {kbd}[Delete]
+  * —
+  * {ref "cad-features"}[Solids by Clicks]
+:::
+
 # The Window
 %%%
 tag := "keys-window"
@@ -442,46 +482,6 @@ tag := "keys-infoview"
   * —
   * {kbd}[Ctrl-Alt-Right]
   * {ref "infoview-layout"}[Showing, Hiding and Sizing]
-:::
-
-# Computer-Aided Design
-%%%
-tag := "keys-cad"
-%%%
-
-:::table +header
-* * Command
-  * App
-  * Terminal
-  * See
-* * {cmd}[CAD: Show the Part up to This Feature]
-  * {kbd}[Cmd-Enter]
-  * —
-  * {ref "cad-steps"}[One Step of a Part]
-* * {cmd}[Part: Edit Feature…]
-  * {kbd}[Shift-Enter]
-  * —
-  * {ref "cad-features"}[Solids by Clicks]
-* * {cmd}[Part: Rename Feature…]
-  * {kbd}[F2]
-  * —
-  * {ref "cad-features"}[Solids by Clicks]
-* * {cmd}[Part: Suppress or Unsuppress Feature]
-  * {kbd}[Cmd-/]
-  * —
-  * {ref "cad-features"}[Solids by Clicks]
-* * {cmd}[Part: Move Feature Up]
-  * {kbd}[Option-Up]
-  * —
-  * {ref "cad-order"}[The Order of a Part]
-* * {cmd}[Part: Move Feature Down]
-  * {kbd}[Option-Down]
-  * —
-  * {ref "cad-order"}[The Order of a Part]
-* * {cmd}[Part: Delete Feature]
-  * {kbd}[Backspace], {kbd}[Delete]
-  * —
-  * {ref "cad-features"}[Solids by Clicks]
 :::
 
 # Markdown
