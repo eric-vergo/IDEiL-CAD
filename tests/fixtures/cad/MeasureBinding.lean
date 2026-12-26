@@ -25,14 +25,14 @@ private def otherBox : Solid :=
   match sample with
   | .prim sides _ => .prim sides (some ⟨(0, 0, 0), (2, 3, 5)⟩)
   | s => s
-private def namedBlock : Solid := .note ⟨.rounded, ["width", "高さ", "width"], [], false, []⟩ sample
-private def otherNames : Solid := .note ⟨.rounded, ["width", "width", "高さ"], [], false, []⟩ sample
-private def otherMark : Solid := .note ⟨.exact, ["width", "高さ", "width"], [], false, []⟩ sample
+private def namedBlock : Solid := .note ⟨.rounded, ["width", "高さ", "width"], [], false, [], false⟩ sample
+private def otherNames : Solid := .note ⟨.rounded, ["width", "width", "高さ"], [], false, [], false⟩ sample
+private def otherMark : Solid := .note ⟨.exact, ["width", "高さ", "width"], [], false, [], false⟩ sample
 private def otherRemark : Solid :=
-  .note ⟨.rounded, ["width", "高さ", "width"], [], false, ["loose"]⟩ sample
-private def otherNamed : Solid := .note ⟨.rounded, ["width", "高さ", "width"], [], true, []⟩ sample
+  .note ⟨.rounded, ["width", "高さ", "width"], [], false, ["loose"], false⟩ sample
+private def otherNamed : Solid := .note ⟨.rounded, ["width", "高さ", "width"], [], true, [], false⟩ sample
 private def nestedMarks : Solid :=
-  .note ⟨.approximate, [], [], true, ["loose"]⟩ (namedBlock ∪ otherMark)
+  .note ⟨.approximate, [], [], true, ["loose"], false⟩ (namedBlock ∪ otherMark)
 
 -- `spawnWith` reads a result only from a definition declared with the type `solidType true`.
 private def success : Except Refusal Solid := .ok sample
@@ -167,7 +167,7 @@ private def nestedAngle : CoreM Unit := do
 run_cmd Elab.Command.liftTermElabM do
   let env ← getEnv
   let ms := env.header.moduleNames.filter (·.getRoot == `LeanKernel)
-  unless ms.size == 98 && kernelModules.size == ms.size && ms.all isKernel &&
+  unless ms.size == 100 && kernelModules.size == ms.size && ms.all isKernel &&
       isKernel `LeanKernel.Tags && isKernel `LeanKernel.Tubed do
     throwError "unexpected kernel modules {ms}"
   let missing ← uncoveredReaders env
