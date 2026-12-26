@@ -132,6 +132,12 @@ def approximate (check : Check) (c : State) : IO Unit := do
     s!"{a.warnings} {repr a.header}"
   let tip := (PxRows.cutWords? c a 1000).getD ""
   check "row words: the pointer says why it is approximate" (has tip "sin 40° is rounded") tip
+  let long := "Not exact in split1.up, so the values there are approximate: " ++
+    "leancad writes no exact curve for the crossing of a cone and a cone; ".pushn 'x' 200
+  let some l := row "approximate" #[long] | check "row words: the row of the result" false ""
+  check "row words: a long reason stands without its details under the pointer"
+    (l.why.contains "Not exact in split1.up, so the values there are approximate. (The details are \
+      in the Problems list.)" && !l.why.any (has · "no exact curve")) s!"{l.why}"
   let some b := row "approximate" #["ball and split1.up overlap."]
     | check "row words: the row of the result" false ""
   check "row words: a warning that asks for something stays yellow" (b.warnings == 1)
@@ -139,6 +145,15 @@ def approximate (check : Check) (c : State) : IO Unit := do
   let some e := row "exact, not proved" #[] | check "row words: the row of the result" false ""
   check "row words: beside an exact value the doubts count as before" (e.warnings == 4)
     s!"{e.warnings}"
+  -- a part whose bodies have no volume together
+  let whole := "4 bodies, 1 in floating point, so the volumes are not added up"
+  let ds := #[diag .info s!"{whole}\n  a: volume 1, exact, not proved", diag .warning reason]
+  let g := c.modifyDoc fun d => { d with diagnostics := ds }
+  let some p := (g.rowsShown 60).find? (·.row.key == "#cad three")
+    | check "row words: the row of a part" false ""
+  check "row words: a part without one volume says so, without a label and without yellow"
+    (p.header.detail.endsWith whole && p.header.short.endsWith "4 bodies" &&
+      p.header.state.isEmpty && p.warnings == 0 && p.why.size == 1) s!"{p.warnings} {repr p.header}"
   let f : Ideil.Core.Cad.Feature :=
     { decl := `a, name := "a", kind := .solid, span := ⟨⟨0, 0⟩, ⟨0, 9⟩⟩ }
   let h := RunCadTree.header toString f (.built .approximate #[])

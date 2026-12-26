@@ -75,10 +75,14 @@ namespace State
 open RunCadBodies
 
 /-- The bodies of the part that the CAD view of `src` shows, in their order; none for a single solid
-and without a view. -/
+and without a view. Those of the part before the change are all being drawn, and none is
+selected. -/
 def cadBodyRows (s : State) (src : System.FilePath) : Array Cad.BodyRow :=
   match (s.paneOf? src).bind fun p => p.shownScene?.map (p, ·) with
-  | some (p, sc) => sc.scene.bodyRows (if p.sel.waits sc.id then #[] else p.sel.shown)
+  | some (p, sc) =>
+    if p.showsBefore && sc.version != p.version then
+      sc.scene.bodyRows.map ({ · with state := .coming, message := "" }) else
+    sc.scene.bodyRows (if p.sel.waits sc.id then #[] else p.sel.shown)
   | none => #[]
 
 /-- Hides the bodies named in `names` in the view of `src`, beside those that are hidden. -/

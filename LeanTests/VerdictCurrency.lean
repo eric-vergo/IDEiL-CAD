@@ -513,8 +513,8 @@ def cadResults : Array String :=
     "volume about 0.181985, approximate\narea about 3.1, approximate",
     "volume 12.5664 ± 0.0005, guaranteed, for a recipe marked rounded",
     "volume 12.5664 ± 0.0005, guaranteed",
-    "2 bodies, volume 64, exact, not proved (64.0000 ± 0.0001, guaranteed)\n  a: 32, exact, not \
-      proved\n  b: 32, exact, not proved",
+    "2 bodies, volume 64, exact, not proved (64.0000 ± 0.0001, computed bounds, not \
+      proved)\n  a: 32, exact, not proved\n  b: 32, exact, not proved",
     "1 body, volume about 3.1, approximate\n  a: about 3.1, approximate",
     "2 bodies, 1 without a volume\n  a: 32.0000 ± 0.0001, guaranteed\n  b: no volume",
     "12 bodies, 3 still being measured, 1 without a volume\n  a: 32, exact, not proved",

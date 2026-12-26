@@ -108,6 +108,10 @@ def cadSelect (s : State) (src : System.FilePath) (part : Cad.Part) (more : Bool
     | some sc => { p with sel := p.sel.pick sc part more }
     | none => p).cadShowSource src
 
+/-- What a click on the part before the change says (`Cad.Pane.showsBefore`). -/
+def cadBeforeNote : String :=
+  Cad.Pane.beforeText ++ " can be turned, not picked. Pick again when the new one is there."
+
 /-- Nothing selected in the view `src`. -/
 def cadUnselect (s : State) (src : System.FilePath) : State :=
   s.modifyCad src fun p => { p with sel := p.sel.cleared }
@@ -126,6 +130,17 @@ def cadSelectMouse (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array
   let sel (f : Cad.Selection → Cad.Selection) : State :=
     s.modifyCad a.src fun p => { p with sel := f p.sel }
   let at_ := (a.x.toUInt64.toNat, a.y.toUInt64.toNat)
+  if p.showsBefore then
+    match m.kind, m.button with
+    | .drag, .none => some (sel ({ · with pointed := none, pointer? := some at_ }), #[])
+    | .press, .left => some (sel ({ · with hold := some { x := a.x, y := a.y } }), #[])
+    | .release, .left =>
+      let s' := sel ({ · with hold := none })
+      some (if p.sel.hold.any fun h => (a.x - h.x).abs + (a.y - h.y).abs ≤ clickReach then
+        s'.say cadBeforeNote else (s', #[]))
+    | .drag, .left => if p.owner == some .select then some (s, #[]) else none
+    | _, _ => none
+  else
   match m.kind, m.button with
   | .drag, .none =>
     let pointed := (s.cadHits a)[0]?.map fun (h : Cad.Hit) => h.part
@@ -154,6 +169,7 @@ def cadSelectMouse (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array
 -/
 def cadSelectNext (s : State) : State × Array Cmd :=
   let p := s.cur.cad
+  if p.showsBefore then s.say cadBeforeNote else
   let hits? : Option (System.FilePath × Array Cad.Part) := do
     let (x, y) ← p.sel.pointer?
     let a ← s.cadAt? (layout s) x y

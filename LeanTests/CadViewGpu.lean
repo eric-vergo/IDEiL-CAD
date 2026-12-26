@@ -232,7 +232,8 @@ def drawn (check : Check) (bytes : ByteArray) : IO Unit := do
     (c6.size == 1 && (draws c6).all (·.style.face == CadGpu.dim CadGpu.faceColor (clear ||| 0xFF)))
     s!"{c6.size} {(draws c6).map (·.style.face)}"
   check "cad view gpu: after an edit the view says it is out of date, never current"
-    ((pane? s).any (·.outOfDate) && shows (frame s) "Out of date" && (targetQuads s).size == 1)
+    ((pane? s).any (·.outOfDate) && shows (frame s) Cad.Pane.beforeText &&
+      (targetQuads s).size == 1)
     s!"{words s}"
   let old := uploads c1
   let sh ← pump { sh with st := s }
@@ -240,7 +241,7 @@ def drawn (check : Check) (bytes : ByteArray) : IO Unit := do
   check "cad view gpu: the new scene frees the old mesh, uploads the new one and draws it current"
     (frees c7 == old && (uploads c7).size == 1 && uploads c7 != old && (draws c7).size == 1 &&
       (draws c7).all (·.style.face == CadGpu.faceColor) && (pane? s).any (!·.outOfDate) &&
-      !shows (frame s) "Out of date")
+      !shows (frame s) Cad.Pane.beforeText)
     s!"frees {frees c7} uploads {uploads c7} old {old}"
   let model ← r.gpuRef.get
   check "cad view gpu: the GPU holds one mesh" (model.meshes.size == 1) s!"{model.meshes.size}"

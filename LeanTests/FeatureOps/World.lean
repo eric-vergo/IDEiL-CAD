@@ -430,6 +430,16 @@ def edge : Sketch := open Sketch.Build in sketch do
 #cad base
 "
 
+/-- The place in the window of the point `(x, y, z)` of space in the picture. -/
+def seen (x y z : Float) : T (Nat × Nat) := do
+  let s := (← get).st
+  let s := if s.cur.kind.isCad then s else s.swapped
+  unless s.cur.kind.isCad do throw (IO.userError "the CAD view is behind another tab")
+  let some g := RunCad.geom? (layout s) s.cur.cad | throw (IO.userError "no picture")
+  let (u, v) := s.cur.cad.camera.project ⟨x, y, z⟩
+  let (a, b) := g.ofView u v
+  return (LeanTests.CadView.rnd a, LeanTests.CadView.rnd b)
+
 /-- The failures of the forms that take a sketch. -/
 def sketchFailures (env : Environment) : IO (Array String) := do
   let out ← IO.mkRef #[]
@@ -442,7 +452,49 @@ def sketchFailures (env : Environment) : IO (Array String) := do
     ok
   let picked (k : Form.PickKind) (names : Array String) : Form.Value :=
     .picks (names.map (Form.named k))
-  within (links := true) env sketched do
+  -- the axes of the sketch by clicks in the picture, for `op`, whose field begins with the Y axis
+  let axes (op : String) : T Unit := do
+    let lit : T (Option String) := return (← pane).sketch.axisAt?
+    let point (x y : Float) : T Unit := do
+      let (a, b) ← seen x y 0
+      send (.mouse (PaneScroll.at_ (← get).st .drag a b))
+    let click (x y : Float) : T Unit := do
+      let (a, b) ← seen x y 0
+      clickAt a b
+    press "form.pick:axis"
+    rest
+    check s!"{op}: the field for the axis shows the sketch" (← pane).picksSketch
+    check s!"{op}: the origin is in view, also when the sketch lies beside it"
+      ((← pane).viewBox?.any (·.lo.x ≤ 0))
+    point 1.5 0
+    check s!"{op}: the X axis lights up under the pointer" ((← lit) == some "X")
+    point 1.5 1.5
+    check s!"{op}: and goes out beside it" ((← lit) == none)
+    point 0 0
+    check s!"{op}: the origin is on both, so on none" ((← lit) == none)
+    click 1.5 1.5
+    check s!"{op}: a click beside the axes picks nothing" ((← field "axis") == "Y" &&
+      has (← form).note "Nothing is there")
+    click 1.5 0
+    rest
+    check s!"{op}: a click picks the X axis, and the part comes back"
+      ((← field "axis") == "X" && !(← pane).picksSketch && (← lit) == none)
+    -- (the sketch comes again when the keys come back to the field)
+    press "form.field:name"
+    press "form.pick:axis"
+    rest
+    click 0 (-3)
+    rest
+    check s!"{op}: and the Y axis" ((← field "axis") == "Y" && !(← pane).picksSketch)
+    -- (the sketch comes again when the keys come back to the field)
+    press "form.field:name"
+    press "form.pick:axis"
+    rest
+    click 0 (-3)
+    rest
+    check s!"{op}: the axis that the field has stays, and the part comes back"
+      ((← field "axis") == "Y" && !(← pane).picksSketch)
+  let steps : T Unit := do
     modify fun w => { w with st := (w.st.switchTab 0).1 }
     command .cadLayout
     rest
@@ -488,6 +540,7 @@ def sketchFailures (env : Environment) : IO (Array String) := do
     clickRow "round"
     command (.cadOperation "revolve")
     check "revolve begins with the Y axis" ((← field "axis") == "Y" || (← field "axis") == "y")
+    axes "revolve"
     fill "result" (.choice "new")
     ok
     check "a whole turn writes no angle" (has (← text) "round.revolve .y\n")
@@ -499,6 +552,17 @@ def sketchFailures (env : Environment) : IO (Array String) := do
     command (.cadOperation "split")
     check "a split begins with the sketch that nothing uses" ((← field "sketch") == "edge" &&
       (← field "by") == "turned" && (← field "input") == "extrude1")
+    axes "split"
+    for _ in [0:2] do
+      press "form.field:name"
+      press "form.pick:axis"
+      rest
+      let (a, b) ← seen 12 5 0
+      clickAt a b
+      rest
+      check "a line of the sketch, which stays when it is clicked again"
+        ((← field "axis") == "edge.s1" && !(← pane).picksSketch)
+    fill "axis" (.picks #[{ Form.named .axis "Y" with decl := "" }])
     fill "name" (.text "top")
     ok
     check "a split gives bodies" (has (← text) "def top : Res Bodies := " &&
@@ -602,6 +666,23 @@ def sketchFailures (env : Environment) : IO (Array String) := do
       (has (← text) "(← bottom).on \"top.inside\" fun s => s.drilledBy round (.through 3)")
     change "bore" #[("bodies", picked .body #[])]
     check "and all of them again" (has (← text) "(← bottom).drilledBy round (.through 3)")
+  -- (a step that cannot go on does not hide the failures before it)
+  within (links := true) env sketched do
+    try steps catch e => out.modify (·.push s!"stopped: {e}")
+  -- a number with a name in the file
+  within env (sketched.replace "def round" "def size : Surd := 8\n\ndef round") do
+    modify fun w => { w with st := (w.st.switchTab 0).1 }
+    command .cadLayout
+    rest
+    onText
+    clickRow "round"
+    clickRow "round"
+    command (.cadOperation "extrude")
+    for (id, v) in #[("result", .choice "new"), ("extent", .choice "one"), ("d", .text "size")] do
+      fill id v
+    ok
+    check "an extrusion by a number with a name"
+      ((← get).st.form?.isNone && has (← text) "round.extrude 0 size")
   out.get
 
 /-- A plate with an upright. -/
@@ -622,10 +703,9 @@ def wall : Res Solid := feature do
 def clickSolid (x y z : Float) : T Unit := do
   let s := (← get).st
   let s := if s.cur.kind.isCad then s else s.swapped
-  let some g := RunCad.geom? (layout s) s.cur.cad | throw (IO.userError "no picture")
-  let (u, v) := s.cur.cad.camera.project ⟨x, y, z⟩
-  let (a, b) := g.ofView u v
-  clickAt (LeanTests.CadView.rnd a) (LeanTests.CadView.rnd b)
+  modify fun w => { w with st := s }
+  let (a, b) ← seen x y z
+  clickAt a b
 
 /-- The failures of the forms that take edges and faces, with leancad's own scenes, picks and
 refusals. -/
@@ -773,6 +853,27 @@ def dressFailures (env : Environment) : IO (Array String) := do
     -- a face set back
     below "setback" "wall"
     check "a part without a split takes picked faces" ((← field "which") == "picked")
+    fill "which" (.choice "made")
+    fill "makers" (.picks #[Form.named .feature "base"])
+    rest
+    let seen := String.join ((← form).spec.fields.map (·.seen)).toList
+    check "the form counts the faces that a feature made" (seen.endsWith " faces made by base.")
+    fill "which" (.choice "picked")
+    -- a click that waited while the finer scene came
+    let hits := match (← pane).facts? with
+      | none => #[]
+      | some sc => (Array.range sc.shape.faces.size).filterMap fun i =>
+        if (sc.shape.faces.getD i {}).names.contains "base.right" then
+          some (Cad.Part.face 1000, sc.refOf (.face i)) else none
+    let waits (hits : Array (Cad.Part × Option Cad.PartRef)) : T Unit := do
+      modify fun w => { w with st := w.st.modifyForm ({ · with held := #[(0, hits)] }) }
+      rest
+    waits hits
+    check "a click that waited is taken in the scene that came" ((← picks "faces").size == 1)
+    press "form.drop:faces.0"
+    waits #[(.face 1000, none)]
+    check "one that fits nothing any more says so" ((← picks "faces").isEmpty &&
+      has (← form).note "Click there again")
     liveAt "faces"
     clickSolid 60 20 5
     check "a click takes the face" ((← picks "faces").size == 1 && (← shot) == 1)
@@ -859,6 +960,18 @@ def mouth : Sketch := open Sketch.Build in sketch (plane := .offset .xy 30) do
   radius k 10
 
 #cad disc
+"
+
+/-- A ball with six flats and a hole in the one on top. -/
+private def drilledCore : String := "open LeanKernel Solid
+
+def core : Res Solid := feature do
+  return ball (vec 0 0 0) 13 ∩ block (vec (-12) (-12) (-12)) (vec 12 12 12)
+
+def hole : Res Solid := feature do
+  (← core).drilledOn (.face \"core.piece2.top\") [(0, 0)] (.blind 2 8)
+
+#cad hole
 "
 
 /-- The failures of the forms for copies, lofts and approximate shapes, and of moved features. -/
@@ -981,6 +1094,37 @@ def copyFailures (env : Environment) : IO (Array String) := do
     ok
     check "another matching" (has (← text) "(matching := .inOrder)")
     undone "a matching" lofted
+  -- a hole that is repeated
+  within drilledCore do
+    modify fun w => { w with st := (w.st.switchTab 0).1 }
+    command .cadLayout
+    rest
+    clickRow "hole"
+    command (.cadOperation "pattern")
+    let holes := return ((← form).values.picks "holes").map (·.label)
+    check "a pattern begins with the hole of the row" ((← field "what") == "hole" &&
+      (← holes) == #["hole"] && (← field "input") == "hole")
+    fill "what" (.choice "part")
+    fill "layout" (.choice "six")
+    refused "a whole part in six directions" "six directions"
+    fill "what" (.choice "hole")
+    ok
+    let six ← text
+    check "a hole in all six directions" (has six "(← hole).repeatedSixWays [\"hole\"]\n")
+    press "row:pattern1" 2
+    check "a double click reads it back" ((← field "what") == "hole" && (← holes) == #["hole"] &&
+      (← field "layout") == "six")
+    fill "layout" (.choice "round")
+    fill "count" (.text "3")
+    ok
+    check "and it goes round an axis" (has (← text) "(← hole).repeatedAround [\"hole\"] .z 3")
+    undone "a layout of holes" six
+    clickRow "hole"
+    modify fun w => { w with st := { w.st with pickAccepted? := some "bore" } }
+    command .cadFeatureRename
+    rest
+    check "another name of the hole is written in the pattern"
+      (has (← text) "(← bore).repeatedSixWays [\"bore\"]")
   -- approximate shapes say so before OK
   within flange do
     modify fun w => { w with st := (w.st.switchTab 0).1 }

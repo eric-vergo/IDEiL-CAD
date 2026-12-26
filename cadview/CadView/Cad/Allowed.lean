@@ -97,19 +97,21 @@ def allowedOperations : List Name := [
   ``feature, ``suppressed, ``instNamedSolid, ``instNamedBodies,
   ``Body.of, ``Bodies.mk, ``Solid.bodies, ``Res.whole, ``instCoeResSolidBodies,
   ``Bodies.splitAs, ``Bodies.split, ``Solid.split, ``Bodies.splitEach, ``Solid.splitEach,
-  ``Bodies.keep, ``Bodies.without, ``instCoeSolidCutter, ``Cutter.mk, ``Cutter.plane,
-  ``Cutter.revolved, ``Cutter.extruded, ``Solid.Leg.to, ``Solid.Leg.arc,
-  ``Pattern.along, ``Pattern.mirror,
+  ``Bodies.keep, ``Bodies.without, ``Bodies.withBody, ``Solid.withBody,
+  ``instCoeSolidCutter, ``Cutter.mk, ``Cutter.plane, ``Cutter.revolved, ``Cutter.extruded,
+  ``Solid.Leg.to, ``Solid.Leg.arc,
+  ``Pattern.along, ``Pattern.mirror, ``Pattern.sixWays,
   ``Solid.cutCopies, ``Solid.joinCopies, ``Solid.copied, ``Solid.mirrored, ``Solid.copiedApart,
   ``Solid.mirroredApart, ``Bodies.copied, ``Bodies.mirrored,
   ``Solid.cutAlong, ``Solid.joinAlong, ``Solid.copiedAlong, ``Solid.apartAlong,
-  ``Bodies.copiedAlong]
+  ``Bodies.copiedAlong,
+  ``Solid.cutSixWays, ``Solid.repeated, ``Solid.repeatedAlong, ``Solid.repeatedSixWays]
 
 open LeanKernel in
 /-- leancad's functions with copies round an axis, allowed where `turnsExact` holds. -/
 def allowedTurns : List Name := [
   ``Solid.cutAround, ``Solid.joinAround, ``Solid.copiedAround, ``Solid.apartAround,
-  ``Bodies.copiedAround]
+  ``Bodies.copiedAround, ``Solid.repeatedAround]
 
 /-- The functions of leancad and of Lean's own library that a term may name beside a split or a
 copy without losing the trust in their marks (see the module docstring). -/

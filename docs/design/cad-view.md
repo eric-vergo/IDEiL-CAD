@@ -117,8 +117,14 @@ needs a version greater than any it was given (`Session.update`).
 An answer counts only for the version it names: the reducer drops an answer for another version
 (`RunCad` `cadListedMsg`, `cadSceneMsg`, `cadPicturedMsg`), and the shell's task drops one that
 `Session.isCurrent` no longer holds, before its picture enters the picture store. From an edit on,
-the last picture and edges stay on screen, the lines dimmed, and the status row starts with "Out of
-date"; the new answer replaces them. When no tab holds the document (its tab was closed, or its
+the last picture and edges stay on screen, dimmed, and the status row says "The part before the
+change, computing…" (`Pane.showsBefore`), or "Out of date" when there is no new answer. The first
+scene of the new text, also one that still lacks bodies, replaces them as a whole. Until then the
+picture can be turned and nothing on it is picked; its bodies stand in the list as being drawn, and
+what the worker said of it is not shown. Stop leaves it (`Pane.halt`), a refusal takes it away. A
+view that shows a sketch or an earlier step keeps the last whole scenes of the parts before
+(`Pane.kept`, four at most), and has them again at once when it goes back: current for the same
+text, else as the part before the change. When no tab holds the document (its tab was closed, or its
 file renamed), the view keeps the last text it took and its status row starts with "The document's
 tab is closed"; a tab of the document opened again is a new text.
 

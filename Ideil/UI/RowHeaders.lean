@@ -158,16 +158,30 @@ def shortValue (value : String) : String := Id.run do
   let out := s!"{lead}about {number}"
   return if out.length < value.length then out else ""
 
-/-- The header `h` of a row with the result `t?` of its `#cad` command. A first line without a
-label, as that of a part whose bodies have no volume for all of them together, stands there as it
-is. -/
+/-- The header `h` of a row with the result `t?` of its `#cad` command. A part whose bodies have no
+volume together has a result without a label: its first line says why, and the header has no state
+then. -/
 def withResult (h : RowHeader) (t? : Option String) : RowHeader :=
-  match t? with
-  | none => h
-  | some t => match resultParts? t with
-    | some (value, label) =>
-      { h with detail := value, short := shortValue value, state := label }
-    | none => { h with detail := (t.takeWhile (· != '\n')).toString }
+  match t?.bind resultParts?, t? with
+  | some (value, label), _ =>
+    { h with detail := value, short := shortValue value, state := label }
+  | none, some t =>
+    let line := (t.takeWhile (· != '\n')).toString
+    { h with detail := line, short := (line.takeWhile (· != ',')).toString }
+  | none, none => h
+
+/-- The reason `t` for the word "approximate" as the pointer says it. Of a long one only the part
+before its details stands there, with the place of the rest: the message has the curves and the
+functions that it is about. -/
+def briefReason (t : String) : String :=
+  if t.length ≤ 160 then t else
+  let (names, rest) := match t.splitOn ": " with
+    | a :: b :: more => if a.startsWith "In " then (a ++ ": ", ": ".intercalate (b :: more))
+      else ("", t)
+    | _ => ("", t)
+  match rest.splitOn ": " with
+  | a :: _ :: _ => s!"{names}{a}. (The details are in the Problems list.)"
+  | _ => t
 
 end RowView
 
@@ -262,14 +276,15 @@ def rowsShown (s : State) (h : Nat) : Array RowView := Id.run do
       let result? := (results.find? (·.1 == i)).map (·.2)
       let header := RowView.withResult (RowView.headerOf row x? s.cur.editGen) result?
       -- (beside another label than "approximate" such a warning says something of its own)
-      let quiet := header.state.startsWith "approximate"
+      let quiet := header.state.startsWith "approximate" ||
+        (header.state.isEmpty && result?.isSome)
       let warnings := if quiet then warnings else warnings + own.size
       out := out.push
         { idx := i, row, from_ := r, to := r + 1, cut, goesOn := false, inSelection
           selected := inSelection || sel? == some i, check := check row.last, ticked := s.ticked row
           focused := sel? == some i && s.focus == .editor && s.atHeader
           lit := f.lit?.any fun (a, b) => a ≤ i && i ≤ b
-          why := header.why ++ if quiet then own else #[]
+          why := header.why ++ if quiet then own.map RowView.briefReason else #[]
           header := if (f.tailOf? i).isSome then { header with detail := "", short := "" }
             else header
           notes := f.notesOf i row x?, errors, warnings, hasSorry := bySorry || row.found.hasSorry }

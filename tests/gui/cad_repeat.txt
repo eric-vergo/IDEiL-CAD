@@ -1,0 +1,75 @@
+# A hole of a ball with six flats repeated in all six directions, by clicks and typed values in the hidden app
+# (tests/gui/app-flows.sh flow cad-repeat), the engine on: another diameter of the hole then changes all six, and the
+# pattern opens again with what was chosen. `@cad:x,y,z` is a point of the solid.
+resize 1440 900 pt
+wait 800
+expect tab = Core.lean
+menu View CAD Layout
+expect 120000 cadrows ~ core:
+expect 120000 cad ~ stale=false
+expect targets ~ ribbon.cadMirror
+expect targets ~ ribbon.cadPattern
+wait 2500
+mouse click @ribbon.cadHole
+expect 60000 targets ~ form.ok
+mouse click @form.choice:at
+expect targets ~ form.option:at.typed
+mouse click @form.option:at.typed
+expect targets ~ form.pick:face
+# (the names of the edges and faces may still be on their way: the click waits for them)
+mouse click @cad:0,0,12
+expect 60000 targets ~ form.drop:face.0
+mouse click @form.field:d
+key C-a
+type 2.5
+mouse click @form.choice:goes
+expect targets ~ form.option:goes.blind
+mouse click @form.option:goes.blind
+wait 300
+mouse click @form.field:depth
+key C-a
+type 8
+wait 3000
+shot cad_repeat_hole_form.png
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 60000 cadrows ~ *hole1
+expect 60000 cad ~ stale=false
+expect 240000 cadrows ~ 8924
+mouse click @ribbon.cadPattern
+expect 60000 targets ~ form.ok
+expect targets ~ form.drop:holes.0
+mouse click @form.choice:layout
+expect targets ~ form.option:layout.six
+mouse click @form.option:layout.six
+expect 120000 cadtrial ~ Preview. Nothing is written yet.
+wait 1500
+shot cad_repeat_form.png
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 60000 cadrows ~ *pattern1
+expect 60000 cad ~ stale=false
+expect 240000 cadrows ~ 8728
+wait 1500
+shot cad_repeat_six.png
+# another diameter of the one hole
+mouse click @row:hole1 2
+expect 60000 targets ~ form.ok
+mouse click @form.field:d
+key C-a
+type 3
+wait 2500
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 60000 cad ~ stale=false
+expect 240000 cadrows ~ 8624
+wait 1500
+shot cad_repeat_wider.png
+# the pattern opens again as it was made
+mouse click @row:pattern1 2
+expect 60000 targets ~ form.ok
+expect targets ~ form.drop:holes.0
+expect targets !~ form.field:count
+wait 2000
+shot cad_repeat_again.png
+quit

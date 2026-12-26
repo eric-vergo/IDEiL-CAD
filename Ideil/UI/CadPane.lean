@@ -500,6 +500,9 @@ structure Pane where
   gpu : Option GpuNote := none
   /-- The clock (`State.nowMs`) when the shell sent the request of `asking`. -/
   askedAt : Nat := 0
+  /-- The last whole scenes of the parts that the view showed before the one it shows, the newest
+  last, one for each part (`leaving`). -/
+  kept : Array SceneData := #[]
   /-- The parts selected and pointed at. -/
   sel : Selection := {}
   /-- Which source text made the parts of a scene (`shownLinks?`). -/
@@ -603,6 +606,30 @@ def outOfDate (p : Pane) : Bool :=
   if p.picksSketch then p.dueAt.isSome || p.sketch.data?.any (·.version != p.version) else
   p.dueAt.isSome || (p.shownPicture?.any (·.version != p.version)) ||
     (p.shownScene?.any (·.version != p.version))
+
+/-- True while the view shows the part as it was before a change of the text. That picture can be
+turned; no part of it is picked, and nothing that is known of it is said. -/
+def showsBefore (p : Pane) : Bool :=
+  !p.picksSketch && p.outOfDate && p.shownScene?.isSome
+
+/-- The most parts whose scenes are kept. -/
+def maxKept : Nat := 4
+
+/-- `p` with its scene kept for when the view shows that part again. A scene that lacks bodies does
+not take the place of a whole one. -/
+def leaving (p : Pane) : Pane :=
+  match p.shownScene? with
+  | none => p
+  | some sc =>
+    -- (the picture up to a refused step can still be that of the text before, under another name)
+    let borrowed := p.parts.stopped?.isSome && sc.version != p.version
+    if p.picksSketch || sc.scene.coming > 0 || borrowed then p else
+    let kept := (p.kept.filter (·.decl != sc.decl)).push sc
+    { p with kept := kept.extract (kept.size - min kept.size maxKept) }
+
+/-- `p` with nothing kept of the part `decl`: the new text gives none. -/
+def forget (p : Pane) (decl : Lean.Name) : Pane :=
+  { p with kept := p.kept.filter (·.decl != decl) }
 
 /-- The basis the edges are projected on: the shown picture's, else the camera's. -/
 def basis (p : Pane) : Basis :=
@@ -798,13 +825,23 @@ def next? (p : Pane) : Option Ask :=
     if p.restricted.isSome || p.version == 0 then none
     p.nextFeature? false <|> if p.halted?.isSome then none else p.nextFeature? true
 
-/-- `p` with the drawing under way ended for `why`. The bodies that are drawn stay. -/
+/-- `p` with the scene that it has of the part it shows now, when it has none in the view
+(`leaving`): of the text as it is, or of the one before it, which is out of date. The bodies that
+are hidden now are hidden in it. -/
+def arriving (p : Pane) : Pane :=
+  if p.picksSketch || p.scene.isSome then p else
+  match p.kept.find? (some ·.decl == p.pick) with
+  | none => p
+  | some sc =>
+    let camera := if p.fitted then p.camera else p.camera.fit sc.scene.box
+    { p with scene := some sc, camera }.withHidden p.hidden
+
+/-- `p` with the drawing under way ended for `why`. The bodies that are drawn stay, and so does the
+part before the change while none is there. -/
 def halt (p : Pane) (why : String) : Pane :=
   match p.next? with
-  | some a@(.scene v d _) =>
-    let own := p.scene.any fun o => o.version == v && o.decl == d
-    { p with failed := p.failed.push (a, why), scene := if own then p.scene else none
-             picture := if own then p.picture else none, waitFrom? := none, waitSecs := 0 }
+  | some a@(.scene ..) =>
+    { p with failed := p.failed.push (a, why), waitFrom? := none, waitSecs := 0 }
   | _ => p
 
 /-- `p` asking for everything again about its text, under its next version. What it shows until the
@@ -830,6 +867,9 @@ def loadingText? (ms : Nat) (count? : Option Nat) (mathlib : Bool) : Option Stri
 /-- The seconds after which the view says how long it waits for a scene, and offers to stop. -/
 def drawingAfter : Nat := 2
 
+/-- What the view says of the part before the change (`showsBefore`). -/
+def beforeText : String := "The part before the change"
+
 /-- What the sign in the picture says while a scene is being made that the user can stop: how many
 of its bodies are drawn, or that none is yet. It is `none` for the first seconds of a wait
 (`drawingAfter`) and for a scene that is there and only gets finer. -/
@@ -838,7 +878,8 @@ def drawingText? (p : Pane) : Option String := do
   match p.scene.filter fun o => o.version == v && o.decl == d with
   | none =>
     if p.waitSecs < drawingAfter then none
-    return s!"Working out the part: {p.waitSecs} s"
+    return if p.showsBefore then s!"{beforeText}, computing… {p.waitSecs} s"
+      else s!"Working out the part: {p.waitSecs} s"
   | some o =>
     let (n, left) := (o.scene.bodies.size, o.scene.coming)
     if left == 0 then none

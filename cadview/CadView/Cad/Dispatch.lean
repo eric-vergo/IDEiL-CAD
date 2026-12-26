@@ -1759,7 +1759,10 @@ private def reportBodies (session : Measure.Session) (env : Environment) (whole 
     unless links.isEmpty do logInfoAt t (← linksText links)
   let comes ← Measure.leaveSome session pending (soon := rows.all (·.waiting))
   let rows' := if comes then rows else rows.map ({ · with waiting := false })
-  let meets := (meets?.map fun (l, mark) => Meets.of l mark).getD
+  -- where the scan calls the recipes approximate, bodies only seem to overlap
+  let said (l : List Overlap) :=
+    if s.complete && s.hits.isEmpty then l else l.map ({ · with mark := .approximate })
+  let meets := (meets?.map fun (l, mark) => Meets.of (said l) mark).getD
     (if comes then .running else .late)
   sayBodies whole rows' meets notes
   sayLinks

@@ -5,7 +5,7 @@
 # The runner also checks screenshots, including the changed drawing in both CAD renderers.
 # No GUI lock (background instances).
 # Usage: bash tests/gui/app-flows.sh [out-dir [flow…]]   flows: web lean gesture gate menupick policy staticmath ownsrc noper nodeview figures stats sitemarks replay fresh
-#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-preview cad-ring cad-bodies cad-progress cad-print cad-controller cad-sketch cad-sketch-cube cad-centre cad-sketched cad-loft cad-layout cad-own cad-tree cad-clicks cad-kept cad-mishaps cad-suppress cad-cube cad-six cad-overlap cad-bracket cad-dressed cad-hollow cad-order cad-rims cad-halves cad-setback cad-torus cad-copies cad-loft-form cad-bolt cad-reorder cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
+#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-preview cad-ring cad-bodies cad-progress cad-before cad-print cad-controller cad-sketch cad-sketch-cube cad-centre cad-sketched cad-loft cad-layout cad-own cad-tree cad-clicks cad-kept cad-mishaps cad-suppress cad-cube cad-six cad-overlap cad-bracket cad-dressed cad-hollow cad-order cad-rims cad-halves cad-setback cad-torus cad-copies cad-repeat cad-loft-form cad-bolt cad-reorder cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
 #        recover-nohome saveconflict close-asks code-rows saveappears lineendings lonecr hotexit hotexit-quit hotexit-newline
 #        saved-verdict system-quit bidi books library launch-elan scaffold (default: all); docs (not in the default:
 #        the built manual and books, APP_FLOWS_DOCS and APP_FLOWS_BOOKS); trust-fsmonitor (not in the default: its
@@ -1272,7 +1272,7 @@ PY
     cad-progress)  # 27 bodies that take their time: how many are drawn, Stop, and Refresh View for the rest
       w="$(mktemp -d /tmp/ideil-app-cad-progress.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
       printf '%s\n' "$w/part" > "$w/trust"
-      rm -f "$out/progress_"{first,some,stopped,all,preview,after_ok,ok}.png
+      rm -f "$out/progress_"{first,stopped,all,preview,after_ok,ok}.png
       e="IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home"; ok=1
       GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-3000} run cad_progress "$w/part" "$e" tests/fixtures/cadview/SlowCube.lean || ok=0
       if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-3000} run cad_progress_ok "$w/part" "$e" tests/fixtures/cadview/SlowCube.lean; then
@@ -1291,6 +1291,11 @@ if len(version) != 2 or version[0] >= version[1] or old < 1 or new < old:
 PY
       else ok=0; fi
       [ $ok = 1 ] && rm -rf "$w" ;;
+    cad-before)  # after a change of a size and of a sketch the part before it stays in the picture, the engine on
+      w="$(mktemp -d /tmp/ideil-app-cad-before.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
+      printf '%s\n' "$w/part" > "$w/trust"
+      if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-3000} run cad_before "$w/part" \
+          "IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" tests/fixtures/cadview/FourBodies.lean; then rm -rf "$w"; fi ;;
     cad-controller)  # the same cap and button reports, with Metal and with a CPU picture
       for path in gpu cpu; do
         w="$(mktemp -d /tmp/ideil-app-controller.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
@@ -1735,6 +1740,13 @@ LEAN
       GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_grid "$w/grid" "$e" "$w/Grid.lean" || ok=0
       sed 's/^#cad softened$/#cad nothing/' "$w/Grid.lean" > "$w/Error.lean"; mkdir -p "$w/error"; echo "$w/error" >> "$w/trust"
       GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-600} run cad_grid_error "$w/error" "$e" "$w/Error.lean" || ok=0
+      [ $ok = 1 ] && rm -rf "$w" ;;
+    cad-repeat)  # one hole of a core repeated in all six directions by the form, the engine on
+      w="$(mktemp -d /tmp/ideil-app-cad-repeat.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
+      printf '%s\n' "$w/part" > "$w/trust"; ok=1; e="IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home"
+      printf '%s\n' 'import CadView' 'open LeanKernel Solid' '' 'def core : Res Solid := feature do' \
+        '  return ball (vec 0 0 0) 13 ∩ block (vec (-12) (-12) (-12)) (vec 12 12 12)' '' '#cad core' > "$w/Core.lean"
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-900} run cad_repeat "$w/part" "$e" "$w/Core.lean" || ok=0
       [ $ok = 1 ] && rm -rf "$w" ;;
     cad-loft-form)  # a loft through two sketches, a pipe along a sketch and a smooth outline by the forms, the engine on
       w="$(mktemp -d /tmp/ideil-app-cad-loft-form.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part" "$w/pipe"

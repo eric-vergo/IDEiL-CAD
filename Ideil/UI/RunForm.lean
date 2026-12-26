@@ -421,6 +421,7 @@ private def formClick (s : State) (a : Cad.At) (what : Form.PickKind) : State :=
       | some x, _ => s.modifyForm (taken x · hits)
       | none, some why => s.formNote (RunCad.shownWords why)
       | none, none => s.modifyForm fun f =>
+          let hits := hits.map fun q => (q, sc.refOf q)
           { f with held := f.held.push (sc.id, hits), note := readingNames }
     else
     let part? := match what with
@@ -449,11 +450,48 @@ def formSelect (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cmd
       some (s.formClick a what, #[])
   | _, _, _ => s.cadSelectMouse a m
 
-/-- A click in a sketch for a field that takes the kind `what`: a line as an axis, or the sketch. -/
+/-- The axis of the sketch at the pointer `a`, `X` or `Y`, where no line of the sketch is. A line
+can lie on an axis, and it is then the line that is meant. -/
+private def sketchAxis? (s : State) (a : Cad.At) : Option String := do
+  let p := s.cur.cad
+  if !p.picksSketch || p.sketch.barAt.isSome then none
+  let d ← p.sketch.data?
+  let g ← RunCad.geom? (layout s) p
+  if let some e := (d.under? p.camera g (a.x, a.y)).bind (d.entities[·]?) then
+    if e.kind == .line || e.kind == .segment then none
+  d.axisUnder? p.camera g (a.x, a.y)
+
+/-- `p`, an axis or a line, picked as the axis for the form about `src`. The one that the field has
+stays, and the part comes back as after another pick. -/
+private def formTurnsAbout (s : State) (src : System.FilePath) (p : Form.Picked) : State :=
+  let had := s.form?.any fun f => f.live.any fun i => (f.picksAt i).any (·.same p)
+  if !had then s.formPicked src p else
+  { s with axisPeek? := s.axisPeek?.map ({ · with was := #[] }) }
+
+/-- The axis `name` of the sketch shown, picked for the form about `src`. -/
+private def formAxis (s : State) (src : System.FilePath) (name : String) : State :=
+  let shown? := s.cur.cad.sketch.data?.bind fun d => (writtenName s.cur.cad d.decl).toOption
+  let ours? := s.form?.bind fun f => ((f.values.picks "sketch")[0]?).map (·.label)
+  if ours?.isSome && shown? != ours? then
+    s.formNote "This is an axis of another sketch than the one of the form." else
+  s.formTurnsAbout src { Form.named .axis name with decl := "" }
+
+/-- A click in a sketch for a field that takes the kind `what`: a line or an axis of the sketch as
+an axis, or the sketch. An axis under the pointer lights up. -/
 private def formSketchPick (run : Command → State → State × Array Cmd) (s : State) (a : Cad.At)
     (m : Mouse) (what : Form.PickKind) : Option (State × Array Cmd) :=
   match m.kind, m.button with
+  | .drag, .none =>
+    let axisAt? := if what == .axis then s.sketchAxis? a else none
+    let lit := s.cur.cad.sketch.axisAt? != axisAt?
+    let s := if !lit then s else
+      s.modifyCad a.src fun p => { p with sketch := { p.sketch with axisAt? } }
+    match s.sketchLayer run a m with
+    | some (s, c) => some (s, if lit then c.push .redraw else c)
+    | none => if lit then some (s, #[.redraw]) else none
   | .press, .left =>
+    if let some name := (if what == .axis then s.sketchAxis? a else none) then
+      some (s.formAxis a.src name, #[.redraw]) else
     let p := s.cur.cad
     let line? := do
       if !p.picksSketch then none
@@ -471,15 +509,15 @@ private def formSketchPick (run : Command → State → State × Array Cmd) (s :
       | some _, .error why => some (s.formNote why, #[])
       | some e, .ok n =>
         if e.kind != .line && e.kind != .segment then
-          some (s.formNote "This is no line. Pick a line of the sketch.", #[]) else
-        some (s.formPicked a.src { Form.named .axis s!"{n}.{e.name}" with
+          some (s.formNote "This is no line. Pick a line or an axis of the sketch.", #[]) else
+        some (s.formTurnsAbout a.src { Form.named .axis s!"{n}.{e.name}" with
           names := #[#[n, e.name]], decl := n }, #[])
-      | none, _ => some (s.formNote "Nothing is there. Pick a line of the sketch.", #[])
+      | none, _ => some (s.formNote "Nothing is there. Pick a line or an axis of the sketch.", #[])
     | _, _ => s.sketchLayer run a m
   | _, _ => s.sketchLayer run a m
 
-/-- The mouse of a sketch under a form: a click takes a line as an axis, or the sketch itself. The
-row of tools runs its commands with `run`. -/
+/-- The mouse of a sketch under a form: a click takes a line or an axis of the sketch as an axis, or
+the sketch itself. The row of tools runs its commands with `run`. -/
 def formSketch (run : Command → State → State × Array Cmd) (s : State) (a : Cad.At) (m : Mouse) :
     Option (State × Array Cmd) :=
   match s.formWants? a.src, m.kind, m.button with
@@ -753,6 +791,14 @@ private def formReveal (s : State) (F : PxForm.Frame) : Form := Id.run do
   let at_ := if low > at_ + view then low - view else at_
   return { f with scroll := min at_ (r.y - min r.y 8) }
 
+/-- An axis of the sketch is lit only while a form takes one. -/
+private def axisUnlit (s : State) : State :=
+  if s.cur.cad.sketch.axisAt?.isNone then s else
+  match s.cur.kind.cadSrc? with
+  | some src => if s.formWants? src == some .axis then s else
+    s.modifyCad src fun p => { p with sketch := { p.sketch with axisAt? := none } }
+  | none => s
+
 /-- The sketch of the form `f` while its field for an axis has the keys: the field, the sketch, and
 the axis there. -/
 private def axisWanted? (s : State) (f : Form) : Option (Lean.Name × Array Form.Picked) := do
@@ -775,7 +821,8 @@ private def axisPeek (s : State) : State :=
   | none, some (src, decl, was) =>
     let back := (s.formPane? src).bind (·.parts.upTo?)
     if (s.formPane? src).any (·.pick == some decl) then s else
-    { s.cadShowPart src (some decl) with
+    let s := s.cadShowPart src (some decl)
+    { s.modifyCad src fun p => { p with sketch := { p.sketch with axes := true } } with
       axisPeek? := some { src, back, was := was.map (·.label) } }
   | some k, none =>
     let s := { s with axisPeek? := none }
@@ -862,8 +909,13 @@ private def nameInto (x : Named) (f : Form) : Form := Id.run do
   let held := f.held
   f := { f with held := #[], note := if f.note == readingNames then "" else f.note }
   for (id, hits) in held do
-    if id == x.sc.id then
-      f := taken { x with bodies := (f.values.picks "bodies").map (·.label) } f hits
+    -- (the finer scene of the same part can come between the click and the names)
+    let parts := if id == x.sc.id then hits.map (·.1) else hits.filterMap fun (_, ref?) =>
+      match ref?.map (x.sc.find none) with
+      | some (.one q) => some q
+      | _ => none
+    f := if parts.isEmpty then { f with note := "The picture has changed. Click there again." }
+      else taken { x with bodies := (f.values.picks "bodies").map (·.label) } f parts
   return f
 
 /-- The form `f` with what follows from its picks: the edges that its buttons offer, and the first
@@ -904,7 +956,7 @@ private def formPicks (s : State) : State := Id.run do
 picture, the place with the keys is in view, and the form gives up the keys when the event went to
 another pane or tab. A form whose document and view are both closed is cancelled. -/
 def formFollow (s old : State) : State × Array Cmd := Id.run do
-  let s := s.axisPeek.inputPeek.formPicks
+  let s := s.axisPeek.axisUnlit.inputPeek.formPicks
   let some f := s.form? | return (if old.form?.isSome then s.formBlock else s, #[])
   if !s.allDocs.any (fun d => d.kind == .cad f.src || (d.kind == .text && d.doc.path == f.src)) then
     return { s with form? := none }.formBlock.formCancel f
