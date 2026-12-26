@@ -264,7 +264,7 @@ def run (check : Check) : IO Unit := do
     return #["result", "stands"].map vs.choice ++ (vs.picks "input").map (·.label) ++
       #["module", "teeth", "bore", "backlash", "beside"].map vs.text
   check "cad tree: a form for a gear begins in mesh with the gear of the row"
-    (formOf gear == #["body", "mesh", "wheel", "2", "20", "0", "0.1", "20"]) s!"{formOf gear}"
+    (formOf gear == #["body", "mesh", "wheel", "2", "12", "0", "0.1", "20"]) s!"{formOf gear}"
   check "cad tree: a gear away from the axis has none beside it"
     ((formOf beside).take 3 == #["body", "axis", "second"]) s!"{formOf beside}"
   let sizes (l : List (String × String)) : List String :=

@@ -19,10 +19,7 @@ mouse click @menu.item:Gear
 expect 60000 targets ~ form.ok
 mouse click @form.field:bore
 key C-a
-type 5
-mouse click @form.field:backlash
-key C-a
-type 0.1
+type 8
 expect 240000 cadtrial ~ Preview. Nothing is written yet.
 wait 1500
 shot cad_gear_form.png
@@ -36,9 +33,6 @@ shot cad_gear_one.png
 # the second one, beside the first
 menu Part Gear…
 expect 60000 targets ~ form.field:beside
-mouse click @form.field:teeth
-key C-a
-type 40
 expect 240000 cadtrial ~ Preview. Nothing is written yet.
 wait 1500
 shot cad_gear_mesh_form.png
@@ -49,7 +43,7 @@ mouse click @form.ok
 expect 60000 targets !~ form.ok
 expect 60000 cadrows ~ *gear2
 expect 240000 cad ~ stale=false
-expect 240000 cadrows ~ module 2, 40 teeth | built
+expect 240000 cadrows ~ module 2, 12 teeth | built
 wait 1500
 shot cad_gear_pair.png
 mouse click @corner.cadTop

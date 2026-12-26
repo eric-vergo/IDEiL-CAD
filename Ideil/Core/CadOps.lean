@@ -1065,14 +1065,15 @@ private def gear : Op :=
       { id := "module", label := "Module", kind := .number, default? := num "2"
         check := .positive
         note := "Pitch diameter by teeth; the same for both" },
-      { id := "teeth", label := "Teeth", kind := .number, default? := num "20", check := .whole },
+      { id := "teeth", label := "Teeth", kind := .number, default? := num "20", check := .whole
+        note := "A gear with 40 teeth takes about a minute" },
       { id := "width", label := "Width", kind := .number, default? := num "10"
         check := .positive },
       { id := "bore", label := "Bore diameter", kind := .number, default? := num "0"
         check := .notNegative },
       { id := "pressure", label := "Pressure angle", kind := .number, default? := num "20"
         check := .positive },
-      { id := "backlash", label := "Backlash", kind := .number, default? := num "0"
+      { id := "backlash", label := "Backlash", kind := .number, default? := num "0.1"
         check := .notNegative
         note := "Play of a pair; 0.1 to 0.2 for printing" },
       { id := "stands", label := "Stands", default? := some (.chosen "axis")

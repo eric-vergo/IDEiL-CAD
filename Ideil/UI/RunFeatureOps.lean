@@ -92,7 +92,7 @@ def madeOffers? (fs : Features) (i? : Option Nat) (id : String) : Option (Array 
   | _ => none
 
 /-- The values of the gear that the feature `i` is, with those of a form for a gear in mesh with it:
-the same module, width, pressure angle and backlash. `none` for another feature, for a gear away
+the same module, width, pressure angle and backlash, and 12 teeth. `none` for another feature, for a gear away
 from the Z axis, and for one whose code has no form. -/
 def gearBeside? (fs : Features) (o : Op) (i : Nat) : Option (Array (String × Cad.Value)) := do
   let f ← fs.features[i]?
@@ -102,7 +102,8 @@ def gearBeside? (fs : Features) (o : Op) (i : Nat) : Option (Array (String × Ca
   let value? (id : String) : Option Cad.Value := (vs.find? (·.1 == id)).map (·.2)
   guard (value? "stands" == some (.chosen "axis"))
   let teeth ← value? "teeth"
-  return #[("result", .chosen "body"), ("stands", .chosen "mesh"), ("beside", teeth)] ++
+  return #[("result", .chosen "body"), ("stands", .chosen "mesh"), ("beside", teeth),
+      ("teeth", .text "12")] ++
     vs.filter fun (id, _) => ["module", "width", "pressure", "backlash"].contains id
 
 /-- The values that a new form of `o` begins with, beside those of the table. A solid is joined to

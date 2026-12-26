@@ -829,7 +829,9 @@ the module of the first gear later, change the second gear also.
 
 The kernel has no involute, which is the curve of a gear flank. The flank is a chain of arcs within
 0.005 mm of that curve. Thus the form and the row say "approximate". You can cut, round and export a
-gear like any other solid. The picture of a gear with many teeth takes some time.
+gear like any other solid. A gear with 20 teeth takes from 10 to 20
+seconds, and a gear with 40 teeth about a minute. Keep two gears as two bodies: if you join them,
+it takes much longer.
 
 The form makes no gear with inner teeth, slanted teeth or a conical shape.
 
