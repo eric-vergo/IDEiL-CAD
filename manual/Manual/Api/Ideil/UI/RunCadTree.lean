@@ -52,6 +52,8 @@ tag := "api-Ideil.UI.RunCadTree-defs"
 
 {apiDecl Ideil.UI.RunCadTree.idle?}
 
+{apiDecl Ideil.UI.RunCadTree.overlaps?}
+
 {apiDecl Ideil.UI.RunCadTree.stateOf}
 
 {apiDecl Ideil.UI.RunCadTree.header}

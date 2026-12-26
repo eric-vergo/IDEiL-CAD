@@ -8,13 +8,15 @@ import Ideil.UI.RunCore
 import Ideil.UI.RunDisk
 
 /-!
-# What Export for Printing asks and says
+# What the exports of a part ask and say
 
-`File: Export for Printing…` (`Ideil.UI.RunCadPrint`) opens a form (`CadPrint.spec`): which bodies,
-one file or one for each body, STL or 3MF, how fine the triangles are, and where the files go. OK
-has the view's CAD worker make the files (`State.startPrint`), while the form stays open and Cancel
-stops them. Nothing is written before the user has seen what was found (`CadPrint.madeDialog`), and
-a file that is there is replaced only when that question names it.
+`File: Export STEP…` and `File: Export for Printing…` (`Ideil.UI.RunCadPrint`) open a form
+(`CadPrint.spec`): which bodies, one file or one for each body, and where the files go; for printing
+also STL or 3MF, and how fine the triangles are. OK has the view's CAD worker make the files
+(`State.startPrint`), while the form stays open and Cancel stops them. leancad reads each STEP file
+back and compares it with the solid. The words say "checked" only when that comparison left nothing
+open (`CadPrint.stepWords`). Nothing is written before the user has seen what was found
+(`CadPrint.madeDialog`), and a file that is there is replaced only when that question names it.
 
 ## Main definitions
 
@@ -27,6 +29,7 @@ a file that is there is replaced only when that question names it.
 ## References
 
 * `docs/design/cad-print.md`: the files for 3D printing.
+* `docs/design/cad-view.md`: the CAD view.
 -/
 
 namespace Ideil.UI
@@ -35,15 +38,22 @@ open Ideil.Core
 
 namespace CadPrint
 
-/-- The operation of the form (`Form.Spec.op`). -/
+/-- The operation of the form for a 3D printer (`Form.Spec.op`). -/
 def formOp : String := "export-print"
 
-/-- The title of the form and of its dialogs. -/
-def formTitle : String := "Export for Printing"
+/-- The operation of the form for STEP files. -/
+def stepOp : String := "export-step"
+
+/-- The title of the form and of its dialogs, for STEP files when `step` holds. -/
+def formTitle (step : Bool) : String := if step then "Export STEP" else "Export for Printing"
 
 /-- What the form says while the files are made. -/
 def workText : String :=
   "Making the triangles and checking them. Cancel stops it. Nothing is written yet."
+
+/-- What the form says while the STEP files are made. -/
+def stepWorkText : String :=
+  "Making the files and checking them. Cancel stops it. Nothing is written yet."
 
 /-- What is said when the files that were made are there no more. -/
 def goneText : String := "The files are no longer there. Export them again."
@@ -79,8 +89,9 @@ def ticked (names : Array String) (vs : Form.Values) : Array String :=
   names.filter fun n => vs.flag (bodyId n)
 
 /-- The form for a part with the bodies `names` (empty for a single solid), of which the view hides
-`hidden`. `folder` and `name` are where the files go unless the user says another place. -/
-def spec (names hidden : Array String) (folder name : String) : Form.Spec :=
+`hidden`: for STEP files when `step` holds, else for a 3D printer. `folder` and `name` are where the
+files go unless the user says another place. -/
+def spec (step : Bool) (names hidden : Array String) (folder name : String) : Form.Spec :=
   let several := names.size > 1
   let which : Array Form.Field := if !several then #[] else
     let some_ := #[("all", s!"All {names.size}")] ++
@@ -97,7 +108,7 @@ def spec (names hidden : Array String) (folder name : String) : Form.Spec :=
     #[{ id := "files", label := "Files"
         kind := .choice #[("each", "One for each body"), ("joined", "One for all")]
         init := .choice "each" }]
-  let rest : Array Form.Field :=
+  let printer : Array Form.Field := if step then #[] else
     #[{ id := "format", label := "Format", kind := .choice #[("3mf", "3MF"), ("stl", "STL")]
         init := .choice "3mf"
         note := "3MF keeps the names and colours of the bodies, and the unit. STL has triangles \
@@ -107,12 +118,14 @@ def spec (names hidden : Array String) (folder name : String) : Form.Spec :=
         init := .choice "normal"
         note := "How far the triangles may be from the solid." },
       { id := "own", label := "Millimetres", kind := .number (1 / 100), init := .text "0.02"
-        check := ownProblem?, shown := fun vs => vs.choice "accuracy" == "own" },
-      { id := "folder", label := "Folder", kind := .line, init := .text folder },
+        check := ownProblem?, shown := fun vs => vs.choice "accuracy" == "own" }]
+  let place : Array Form.Field :=
+    #[{ id := "folder", label := "Folder", kind := .line, init := .text folder },
       { id := "name", label := "Name", kind := .line, init := .text name, check := nameProblem?
         note := if several then "One file for each body has the name of the body after it."
           else "" }]
-  { op := formOp, title := formTitle, icon := "part-print", fields := which ++ rest }
+  { op := if step then stepOp else formOp, title := formTitle step
+    icon := if step then "part-export" else "part-print", fields := which ++ printer ++ place }
 
 /-- The folder that `t` names: `~` is the home folder, and relative ones are under the workspace
 root. -/
@@ -127,10 +140,10 @@ def folderOf (s : State) (t : String) : System.FilePath :=
 /-- `x` as a binary64 number. -/
 private def ratFloat (x : Rat) : Float := Float.ofInt x.num / Float.ofNat x.den
 
-/-- What the values `vs` of the form ask for the definition `decl` with the bodies `names`, of which
-the view hides `hidden`. -/
-def jobOf (s : State) (decl : Lean.Name) (names hidden : Array String) (vs : Form.Values) :
-    Except String Cad.PrintJob := do
+/-- What the values `vs` of the form, for STEP files when `step` holds, ask for the definition
+`decl` with the bodies `names`, of which the view hides `hidden`. -/
+def jobOf (s : State) (step : Bool) (decl : Lean.Name) (names hidden : Array String)
+    (vs : Form.Values) : Except String Cad.PrintJob := do
   let only ← match vs.choice "bodies" with
     | "shown" =>
       let l := names.filter (!hidden.contains ·)
@@ -141,7 +154,7 @@ def jobOf (s : State) (decl : Lean.Name) (names hidden : Array String) (vs : For
       if l.isEmpty then throw "Tick one body or more."
       pure (if l.size == names.size then #[] else l)
     | _ => pure #[]
-  let deviation ← match vs.choice "accuracy" with
+  let deviation ← if step then pure 0 else match vs.choice "accuracy" with
     | "own" => match ownProblem? vs, Form.number? (vs.text "own") with
       | none, some x => pure x
       | some why, _ => throw why
@@ -150,13 +163,17 @@ def jobOf (s : State) (decl : Lean.Name) (names hidden : Array String) (vs : For
       | some (_, _, x) => pure x
       | none => throw "Choose an accuracy."
   if let some why := nameProblem? vs then throw why
-  let threeMf := vs.choice "format" == "3mf"
+  let format : Cad.FileFormat :=
+    if step then .step else if vs.choice "format" == "3mf" then .threeMf else .stl
   let name := (vs.text "name").trimAscii.toString
-  let ending := if threeMf then ".3mf" else ".stl"
-  let name := if name.toLower.endsWith ending then (name.dropEnd 4).toString else name
+  let endings := #[s!".{format.extension}"] ++ if step then #[".stp"] else #[]
+  let name := match endings.find? (name.toLower.endsWith ·) with
+    | some e => (name.dropEnd e.length).toString
+    | none => name
   if name.isEmpty then throw "Write a name for the file."
-  return { decl, name, folder := folderOf s (vs.text "folder"), threeMf, only
-           deviation := (ratFloat deviation).toBits, joined := vs.choice "files" == "joined" }
+  return { decl, name, folder := folderOf s (vs.text "folder"), format, only
+           bodies := names.size, deviation := (ratFloat deviation).toBits
+           joined := vs.choice "files" == "joined" }
 
 /-! ### The files -/
 
@@ -169,7 +186,6 @@ def fileWord (t : String) : String :=
 /-- Where the files of `job` go, one for each of `bodies`: the name of the body that a file holds,
 or empty for a file with the whole. No two are the same, also where case does not count. -/
 def pathsOf (job : Cad.PrintJob) (bodies : Array String) : Array System.FilePath := Id.run do
-  let ending := if job.threeMf then "3mf" else "stl"
   let mut taken : Array String := #[]
   let mut out := #[]
   for b in bodies do
@@ -180,7 +196,7 @@ def pathsOf (job : Cad.PrintJob) (bodies : Array String) : Array System.FilePath
       n := s!"{stem}-{k}"
       k := k + 1
     taken := taken.push n.toLower
-    out := out.push (job.folder / s!"{n}.{ending}")
+    out := out.push (job.folder / s!"{n}.{job.format.extension}")
   return out
 
 /-! ### What the user is told -/
@@ -193,23 +209,66 @@ def sizeText (n : Nat) : String :=
 /-- `n` files, in words. -/
 def filesText (n : Nat) : String := if n == 1 then "one file" else s!"{n} files"
 
+/-- How many of the bodies of its part a file of `job` holds, in a sentence; `none` for a single
+solid, and for a file of one body, whose name says it. -/
+def countText? (job : Cad.PrintJob) : Option String :=
+  if job.bodies ≤ 1 || !job.joined then none
+  else if job.only.isEmpty then s!"The file holds all {job.bodies} bodies."
+  else s!"The file holds {job.only.size} of {job.bodies} bodies."
+
+/-- What is said of a STEP file of `job`: first in a word, then in lines. leancad's check of it went
+to `10 ^ -places` of a millimetre and left `left` open; `fitted`: it showed at least that the edges
+fit. "Checked" is said only of a file whose comparison with its solids left nothing open. -/
+def stepWords (job : Cad.PrintJob) (places : Int) (left : Array String) (fitted : Bool) :
+    Array String × Array String :=
+  let solids := if (countText? job).isSome then "these solids" else "this solid"
+  let names := if job.bodies == 0 then #[] else
+    #["The names of the bodies are not a part of the check."]
+  (#[if left.isEmpty then "checked" else "not checked"],
+    (countText? job).toArray ++
+    (if left.isEmpty then
+      #[s!"Checked: leancad read the file back and compared it with the numbers that it holds for \
+        {solids}. They agree within 1.E{-places} mm."]
+    else
+      #["Not checked." ++ (if fitted then s!" The edges fit within 1.E{-places} mm, but the \
+          surfaces were not compared with the solid. Left open:" else
+          " leancad read the file back and found nothing that contradicts the solid, but it could \
+          not decide:")] ++ left.map ("- " ++ ·)) ++ names)
+
 /-- The question before the files `files` of the view of `src`, made as its change `serial`, are
-written: where they go, what each holds, and which files they replace. -/
-def madeDialog (src : System.FilePath) (serial : Nat) (files : Array Cad.PrintFile) : Dialog :=
+written, for STEP files when `step` holds. First stands what a user looks for: where they go, what
+each holds in a line, and which files they replace. The other words follow, those that are true of
+each file once. -/
+def madeDialog (step : Bool) (src : System.FilePath) (serial : Nat) (files : Array Cad.PrintFile) :
+    Dialog :=
   let old := files.filter (·.found != .absent)
   let folder := ((files[0]?.bind (·.path.parent)).map (·.toString)).getD "."
-  let lines := files.flatMap fun f =>
-    #["", s!"{f.path.fileName.getD f.path.toString} ({sizeText f.bytes})" ++
-      (if f.found == .absent then "" else ", replaces the file that is there")] ++ f.words
+  let name (f : Cad.PrintFile) : String := f.path.fileName.getD f.path.toString
+  let first := files.flatMap fun f =>
+    let head := s!"{name f} ({sizeText f.bytes}" ++
+      (if f.found == .absent then ")" else ", replaces the file that is there)")
+    match f.brief with
+    | #[] => #[head]
+    | #[b] => #[s!"{head}: {b}"]
+    | l => #[head ++ ":"] ++ l.map ("- " ++ ·)
   let ask := if old.isEmpty then #[] else
     #["", if old.size == 1 then
         s!"“{(old[0]!.path.fileName).getD ""}” already exists. Replacing it will overwrite its \
           current contents."
       else s!"{old.size} of these files already exist. Replacing them will overwrite their current \
         contents."]
-  { title := formTitle
-    body := #[s!"Ready to write {filesText files.size} to {folder}. Nothing is written yet."] ++
-      lines ++ ask
+  -- (the items of a list stay with the line that leads them)
+  let lists := files.any (·.words.any (·.startsWith "- "))
+  let same := if files.size < 2 || lists then #[] else
+    ((files[0]?.map (·.words)).getD #[]).filter fun w => files.all (·.words.contains w)
+  let common := if same.isEmpty then #[] else #["", "Each file:"] ++ same
+  let own := files.flatMap fun f =>
+    let l := f.words.filter (!same.contains ·)
+    if l.isEmpty then #[] else
+      #["", if files.size < 2 then "Details:" else s!"{name f}:"] ++ l
+  { title := formTitle step
+    body := #[s!"Ready to write {filesText files.size} to {folder}. Nothing is written yet.", ""] ++
+      first ++ ask ++ common ++ own
     buttons := #[(if old.isEmpty then "Write" else "Replace",
       .printSave src serial (files.map (·.found))), ("Cancel", .cancel)]
     sel := if old.isEmpty then 0 else 1 }
@@ -224,7 +283,7 @@ def savedText (paths : Array System.FilePath) : String :=
 
 /-- The dialog for files of which only `saved` were written, for the reason `why`. -/
 def refusedDialog (why : String) (saved : Array System.FilePath) : Dialog :=
-  { title := formTitle ++ ": not finished"
+  { title := "Export: not finished"
     body := #[why] ++ (if saved.isEmpty then #["No file was written."] else
       #["", "These files were written:"] ++ saved.map (·.toString))
     buttons := #[("OK", .cancel)] }
@@ -244,11 +303,12 @@ def startPrint (s : State) (a : Form.Answer) : Except String (State × Nat) := d
   let some p := s.printPane? a.src | throw "The CAD view is closed."
   let some decl := p.pick | throw "The picture shows no solid."
   if a.target? != some decl.toString then
-    throw "The picture shows another part now. Open Export for Printing again."
+    throw "The picture shows another part now. Open the export again."
   if p.outOfDate then
     throw "The picture is not yet of the text as it is now. Try again when it is."
   let names := (((p.scene.filter (·.decl == decl)).map (·.scene.bodies)).getD #[]).map (·.name)
-  let job ← CadPrint.jobOf s decl names (names.filter (p.hidden.contains ·)) vs
+  let job ← CadPrint.jobOf s (a.op == CadPrint.stepOp) decl names
+    (names.filter (p.hidden.contains ·)) vs
   let serial := p.writings + 1
   return (s.modifyCad a.src fun p =>
     { p with writings := serial, printing := some (serial, .print p.version job) }, serial)

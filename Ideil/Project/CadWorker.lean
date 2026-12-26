@@ -336,7 +336,7 @@ structure Config where
   pictureMaxBytes : Nat := 16 * 1024 * 1024
   /-- The largest STEP file read, in bytes. -/
   stepMaxBytes : Nat := 64 * 1024 * 1024
-  /-- How long the files for a 3D printer may take, in milliseconds: long, as the user can stop them
+  /-- How long the files of an export may take, in milliseconds: long, as the user can stop them
   (`Session.interrupt`). -/
   printMs : Nat := 1800000
   /-- The largest file for a 3D printer read, in bytes. -/
@@ -369,9 +369,6 @@ inductive Kind where
   `hidden`. -/
   | picture (decl : Lean.Name) (way : Array UInt64) (size : Nat) (hash : String)
       (points : Nat) (hidden : Array String := #[])
-  /-- The STEP file of the solid `decl`, with `name` as the name of the product: of the bodies
-  `only` of a part of several, or of all of them when that is empty. -/
-  | step (decl : Lean.Name) (name : String) (only : Array String := #[])
   deriving BEq, Repr, Inhabited
 
 /-- An answer: the bytes of a scene or a picture of one version of the document. -/
@@ -388,8 +385,6 @@ structure Answer where
   frame : Array Float
   /-- The visibility of the edge points. Empty for a scene. -/
   marks : String := ""
-  /-- The check of a STEP file (`checkStep`), `none` for a scene or a picture. -/
-  step? : Option Protocol.CadStepCheck := none
   /-- An answer cannot cross a change of worker and hence of project setup. -/
   worker : Nat := 0
   deriving Inhabited
@@ -399,7 +394,6 @@ def Answer.fileName (a : Answer) : String :=
   match a.kind with
   | .scene .. => s!"{a.sha256}.{CadAnswer.sceneExt}"
   | .picture .. => s!"{a.sha256}.{CadAnswer.pictureExt}"
-  | .step .. => s!"{a.sha256}.{StepAnswer.stepExt}"
 
 /-- The most bytes of one entry of `Protocol.CadStepCheck.left`. -/
 def maxStepText : Nat := 400
@@ -934,8 +928,6 @@ def Session.fetch (s : Session) (k : Kind) : IO (Except String Answer) := s.newe
     | .picture decl way size hash _ hidden =>
       (Req.cadPicture v decl f.path way size hash hidden, CadAnswer.pictureExt,
         s.cfg.pictureMaxBytes, "picture")
-    | .step decl name only =>
-      (Req.cadStep v decl f.path name only, StepAnswer.stepExt, s.cfg.stepMaxBytes, "STEP file")
   let mut asked := 0
   repeat
     asked := asked + 1
@@ -960,10 +952,6 @@ def Session.fetch (s : Session) (k : Kind) : IO (Except String Answer) := s.newe
           unless marksOk hash points cf do
             dropFile name
             return .error "the CAD worker's edge marks do not match the scene"
-        if k matches .step .. then
-          if let some why := stepRefusal? bytes cf.step? then
-            dropFile name
-            return .error why
         if let some why ← s.refusal then
           dropFile name
           return .error why
@@ -975,7 +963,7 @@ def Session.fetch (s : Session) (k : Kind) : IO (Except String Answer) := s.newe
           return .error staleText
         let a : Answer :=
           { kind := k, version := v, sha256 := cf.sha256, bytes, frame, marks := cf.marks,
-            step? := cf.step?, worker := ← s.starts.get }
+            worker := ← s.starts.get }
         use a.fileName
         s.held.modify (·.push a.fileName)
         -- a close since the check above released the files that it found, but not this one
@@ -994,13 +982,13 @@ def Session.drew (s : Session) (version : Nat) (what : String) (left? : Option N
   s.drawing.set (some d)
   return now - d.since
 
-/-- The most files for a 3D printer in one answer. -/
+/-- The most files of an export in one answer. -/
 def maxPrintFiles : Nat := 1024
 
 /-- The most lines of the words on the files of one answer. -/
 def maxPrintWords : Nat := 8192
 
-/-- The most bytes of one line of the words on a file for a 3D printer. -/
+/-- The most bytes of one line of the words on a file. -/
 def maxPrintText : Nat := 1000
 
 /-- Why the bytes `b` are not the file `f` for a 3D printer that the session gives, or `none`: an
@@ -1011,37 +999,38 @@ def printRefusal? (threeMf : Bool) (f : Protocol.CadPrintFile) (b : ByteArray) :
   if ok then none else
     some "the CAD worker's file is not one for a 3D printer, so it is not used"
 
-/-- What the session says when the user stopped the files for a 3D printer. -/
+/-- What the session says when the user stopped an export. -/
 def stoppedText : String := "the export was stopped"
 
-/-- The files for a 3D printer of the solid `decl` at the document's newest version, each with its
-bytes, which are checked against the hash (`Protocol.Req.cadPrint` has the arguments). Nothing is
-asked once `stopped` says that the user stopped it; `interrupt` ends one that is being made. -/
-def Session.prints (s : Session) (decl : Lean.Name) (name : String) (threeMf : Bool)
-    (deviation : UInt64) (only : Array String) (joined : Bool) (stopped : IO Bool) :
+/-- The files that `req` asks for, given the document's newest version and the session's folder.
+Each comes with its bytes, which are checked against the hash and by `refusal?`; they have the
+extension `ext` and at most `max` bytes. `what` names one of them. Nothing is asked once `stopped`
+says that the user stopped it; `interrupt` ends one that is being made. -/
+def Session.produce (s : Session) (req : Nat → System.FilePath → Req) (ext : String) (max : Nat)
+    (what : String) (refusal? : Protocol.CadPrintFile → ByteArray → Option String)
+    (stopped : IO Bool) :
     IO (Except String (Nat × Array (Protocol.CadPrintFile × ByteArray))) := s.newest do
   let f ← match ← folder with | .ok f => pure f | .error e => return .error e
   let (r, v) ← match ← s.ready with | .ok x => pure x | .error e => return .error e
   if ← stopped then return .error stoppedText
-  let req := Req.cadPrint v decl f.path name threeMf deviation only joined
-  let ext := PrintAnswer.extension threeMf
-  match ← s.ask r v req s.cfg.printMs "file for a 3D printer" true with
+  match ← s.ask r v (req v f.path) s.cfg.printMs what true with
   | .error e => return .error (if ← stopped then stoppedText else e)
   | .ok (.cadPrints v' files) =>
     let names := (files.filter fun x => isHash x.sha256).map fun x => s!"{x.sha256}.{ext}"
     names.forM use
     try
       if v' != v then return .error staleText
-      if files.size > maxPrintFiles || files.any (·.words.any (·.utf8ByteSize > maxPrintText)) ||
-          files.foldl (fun n x => n + x.words.size) 0 > maxPrintWords then
+      let lines := files.flatMap fun x => x.brief ++ x.words
+      if files.size > maxPrintFiles || lines.size > maxPrintWords ||
+          lines.any (·.utf8ByteSize > maxPrintText) then
         return .error "the CAD worker's answer is too long, so it is not used"
       let mut out := #[]
       for x in files do
-        match ← readFile f x.sha256 ext s.cfg.printMaxBytes with
+        match ← readFile f x.sha256 ext max with
         | .refused why => return .error why
         | .missing => return .error (missingText 1)
         | .ok bytes =>
-          if let some why := printRefusal? threeMf x bytes then return .error why
+          if let some why := refusal? x bytes then return .error why
           out := out.push (x, bytes)
       if let some why ← s.refusal then return .error why
       if let some why ← s.settingsWarning? then return .error why
@@ -1050,6 +1039,23 @@ def Session.prints (s : Session) (decl : Lean.Name) (name : String) (threeMf : B
       return .ok (v, out)
     finally names.forM unuse
   | .ok _ => return .error "the CAD worker gave another answer"
+
+/-- The files for a 3D printer of the solid `decl` (`Session.produce`). `Protocol.Req.cadPrint` has
+the arguments. -/
+def Session.prints (s : Session) (decl : Lean.Name) (name : String) (threeMf : Bool)
+    (deviation : UInt64) (only : Array String) (joined : Bool) (stopped : IO Bool) :
+    IO (Except String (Nat × Array (Protocol.CadPrintFile × ByteArray))) :=
+  s.produce (Req.cadPrint · decl · name threeMf deviation only joined)
+    (PrintAnswer.extension threeMf) s.cfg.printMaxBytes "file for a 3D printer"
+    (printRefusal? threeMf) stopped
+
+/-- The STEP files of the solid `decl` (`Session.produce`), each with leancad's check of it.
+`Protocol.Req.cadStep` has the arguments. -/
+def Session.steps (s : Session) (decl : Lean.Name) (name : String) (only : Array String)
+    (joined : Bool) (stopped : IO Bool) :
+    IO (Except String (Nat × Array (Protocol.CadPrintFile × ByteArray))) :=
+  s.produce (Req.cadStep · decl · name only joined) StepAnswer.stepExt s.cfg.stepMaxBytes
+    "STEP file" (fun f b => stepRefusal? b f.step?) stopped
 
 /-- Ends the worker when it computes something: nobody waits for that any more. The next request
 starts a new one. -/

@@ -68,6 +68,8 @@ tag := "api-Ideil.UI.BackupText-defs"
 
 {apiDecl Ideil.UI.Backup.placeName}
 
+{apiDecl Ideil.UI.Backup.digestOf}
+
 {apiDecl Ideil.UI.Backup.pathTrouble}
 
 {apiDecl Ideil.UI.Backup.maxWriterBytes}

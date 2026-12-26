@@ -834,9 +834,10 @@ private def drawRowHeader (scr : Screen) (s : State) (l : Layout) (r line k : Na
   let w := l.text.x + l.text.w - x
   let th := s.theme
   -- a row of the selection and the header with the keyboard have its background, and the row of
-  -- the caret a weaker one
+  -- the caret a weaker one; a row that an undo changed is lit as a match of Find
   let base := if v.inSelection then { th.editor with bg := th.selection.bg, reverse :=
       th.selection.reverse }
+    else if v.lit then { th.editor with bg := th.findMatchBg, bold := v.focused }
     else if v.focused then { th.editor with bg := th.selection.bg, reverse := th.selection.reverse,
                                              bold := true }
     else if v.selected then { th.editor with bg := th.bgOr .inactiveSelectionBg th.selection.bg }
@@ -874,7 +875,10 @@ private def drawRowHeader (scr : Screen) (s : State) (l : Layout) (r line k : Na
   let name := ellipsize hd.name room
   scr := scr.putStr y (at_ + 2) name { (if hd.struck then dim else base) with bold := true } room
   let nx := at_ + 3 + Ideil.Term.listWidth name.toList
-  if nx < right then scr := scr.putStr y nx (ellipsize hd.detail (right - nx)) dim (right - nx)
+  if nx < right then
+    let long := Ideil.Term.listWidth hd.detail.toList > right - nx
+    let detail := if long && !hd.short.isEmpty then hd.short else hd.detail
+    scr := scr.putStr y nx (ellipsize detail (right - nx)) dim (right - nx)
   return scr
 
 /-- Screen row `r` of a text tab, which shows `part` of the group of buffer line `line`. -/

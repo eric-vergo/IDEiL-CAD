@@ -30,6 +30,8 @@ tag := "api-Ideil.UI.CadPane-types"
 
 {apiDecl Ideil.UI.Cad.Solid}
 
+{apiDecl Ideil.UI.Cad.FileFormat}
+
 {apiDecl Ideil.UI.Cad.PrintJob}
 
 {apiDecl Ideil.UI.Cad.PrintFile}
@@ -38,11 +40,7 @@ tag := "api-Ideil.UI.CadPane-types"
 
 {apiDecl Ideil.UI.Cad.Ask}
 
-{apiDecl Ideil.UI.Cad.StepEnd}
-
 {apiDecl Ideil.UI.Cad.PartNames}
-
-{apiDecl Ideil.UI.Cad.Export}
 
 {apiDecl Ideil.UI.Cad.EditUse}
 
@@ -82,6 +80,8 @@ tag := "api-Ideil.UI.CadPane-defs"
 {apiDecl Ideil.UI.Cad.pictureSize}
 
 {apiDecl Ideil.UI.Cad.maxSegments}
+
+{apiDecl Ideil.UI.Cad.FileFormat.extension}
 
 {apiDecl Ideil.UI.Cad.Ask.version}
 
@@ -133,6 +133,14 @@ tag := "api-Ideil.UI.CadPane-defs"
 
 {apiDecl Ideil.UI.Cad.Pane.shownPicks?}
 
+{apiDecl Ideil.UI.Cad.Pane.stoppedDrawing}
+
+{apiDecl Ideil.UI.Cad.Pane.lateDrawing}
+
+{apiDecl Ideil.UI.Cad.Pane.isHalt}
+
+{apiDecl Ideil.UI.Cad.Pane.halted?}
+
 {apiDecl Ideil.UI.Cad.Pane.aboveSketch}
 
 {apiDecl Ideil.UI.Cad.Pane.ofAbove}
@@ -143,17 +151,27 @@ tag := "api-Ideil.UI.CadPane-defs"
 
 {apiDecl Ideil.UI.Cad.Pane.nextFeature?}
 
+{apiDecl Ideil.UI.Cad.Pane.awaitsState}
+
 {apiDecl Ideil.UI.Cad.Pane.featureState}
 
 {apiDecl Ideil.UI.Cad.Pane.nextShown?}
 
 {apiDecl Ideil.UI.Cad.Pane.next?}
 
+{apiDecl Ideil.UI.Cad.Pane.halt}
+
 {apiDecl Ideil.UI.Cad.Pane.again}
 
 {apiDecl Ideil.UI.Cad.Pane.loadingAfterMs}
 
 {apiDecl Ideil.UI.Cad.Pane.loadingText?}
+
+{apiDecl Ideil.UI.Cad.Pane.drawingAfter}
+
+{apiDecl Ideil.UI.Cad.Pane.drawingText?}
+
+{apiDecl Ideil.UI.Cad.Pane.canStop}
 
 {apiDecl Ideil.UI.Cad.Pane.waitingText?}
 

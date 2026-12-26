@@ -23,7 +23,8 @@ forbidden: a function that nobody has judged makes the label weaker.
 ## Main definitions
 
 * `CadView.Cad.allowed`: the functions.
-* `CadView.Cad.turnsExact`: whether every pattern round an axis in a term turns by exact angles only.
+* `CadView.Cad.turnsExact`: whether every pattern round an axis in a term turns by exact angles
+  only.
 
 ## Implementation notes
 
@@ -40,13 +41,13 @@ a body has no place here, nor has one that takes a value of these types apart: a
 `casesOn` of the type, and that is not on the list.
 
 `Bodies.body`, which gives one body as a solid, keeps every note and is left out all the same. By it
-a body that was decided approximately could be the tool of another split. That tool can miss an exact
-body, which then stays whole and exact, though the tool may have a wrong shape. Without it no solid
-with a mark comes from allowed functions.
+a body that was decided approximately could be the tool of another split. That tool can miss an
+exact body, which then stays whole and exact, though the tool may have a wrong shape. Without it no
+solid with a mark comes from allowed functions.
 
 The angles of copies round an axis are judged from the call. The number of copies has to be written
-as a numeral and the angle left out, so that the copies share a whole turn, and leancad itself has to
-say that each of these turns is exact. Such calls are the only place where `Pattern.around` is
+as a numeral and the angle left out, so that the copies share a whole turn, and leancad itself has
+to say that each of these turns is exact. Such calls are the only place where `Pattern.around` is
 trusted.
 
 ## Tags
@@ -101,7 +102,8 @@ def allowedOperations : List Name := [
   ``Pattern.along, ``Pattern.mirror,
   ``Solid.cutCopies, ``Solid.joinCopies, ``Solid.copied, ``Solid.mirrored, ``Solid.copiedApart,
   ``Solid.mirroredApart, ``Bodies.copied, ``Bodies.mirrored,
-  ``Solid.cutAlong, ``Solid.joinAlong, ``Solid.copiedAlong, ``Solid.apartAlong, ``Bodies.copiedAlong]
+  ``Solid.cutAlong, ``Solid.joinAlong, ``Solid.copiedAlong, ``Solid.apartAlong,
+  ``Bodies.copiedAlong]
 
 open LeanKernel in
 /-- leancad's functions with copies round an axis, allowed where `turnsExact` holds. -/
@@ -135,8 +137,8 @@ def turnCall (type : Expr) (args : Array Expr) : Bool := Id.run do
     t := b.instantiate1 a
   return false
 
-/-- True if each use of a function of `allowedTurns` in `e` is a call as `turnCall` wants it, and `e`
-takes no field out of a structure by its place, which would name no function. -/
+/-- True if each use of a function of `allowedTurns` in `e` is a call as `turnCall` wants it, and
+`e` takes no field out of a structure by its place, which would name no function. -/
 partial def turnsExact (env : Environment) (e : Expr) : Bool :=
   (go e).run' {}
 where

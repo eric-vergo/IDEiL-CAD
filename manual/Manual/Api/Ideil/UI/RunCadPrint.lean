@@ -30,4 +30,4 @@ tag := "api-Ideil.UI.RunCadPrint-defs"
 
 {apiDecl Ideil.UI.State.cadPrintedMsg}
 
-{apiDecl Ideil.UI.RunCadPrint.exportPrint}
+{apiDecl Ideil.UI.RunCadPrint.openExport}

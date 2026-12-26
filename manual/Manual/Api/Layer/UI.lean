@@ -170,7 +170,6 @@ import Manual.Api.Ideil.UI.RunBounds
 import Manual.Api.Ideil.UI.RunCad
 import Manual.Api.Ideil.UI.RunCadBodies
 import Manual.Api.Ideil.UI.RunCadCamera
-import Manual.Api.Ideil.UI.RunCadExport
 import Manual.Api.Ideil.UI.RunCadFeatures
 import Manual.Api.Ideil.UI.RunCadLayout
 import Manual.Api.Ideil.UI.RunCadPreview
@@ -361,7 +360,7 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.CadPart"}[`Ideil.UI.CadPart`] — The parts of a scene as a CAD view keeps them
 * {ref "api-Ideil.UI.CadPick"}[`Ideil.UI.CadPick`] — The part under the pointer
 * {ref "api-Ideil.UI.CadPreview"}[`Ideil.UI.CadPreview`] — The preview of an operation, in the state
-* {ref "api-Ideil.UI.CadPrint"}[`Ideil.UI.CadPrint`] — What Export for Printing asks and says
+* {ref "api-Ideil.UI.CadPrint"}[`Ideil.UI.CadPrint`] — What the exports of a part ask and say
 * {ref "api-Ideil.UI.CadReady"}[`Ideil.UI.CadReady`] — Which parts of the CAD view are complete
 * {ref "api-Ideil.UI.CadSelect"}[`Ideil.UI.CadSelect`] — The selection of a CAD view
 * {ref "api-Ideil.UI.CadSketch"}[`Ideil.UI.CadSketch`] — A sketch in a CAD view
@@ -533,12 +532,11 @@ modules, with the title of each module's docstring:
 * {ref "api-Ideil.UI.RunCadBodies"}[`Ideil.UI.RunCadBodies`] — The bodies of a part in its CAD view
 * {ref "api-Ideil.UI.RunCadCamera"}[`Ideil.UI.RunCadCamera`] — The camera of a CAD view: the pointer
   and the keys
-* {ref "api-Ideil.UI.RunCadExport"}[`Ideil.UI.RunCadExport`] — Export STEP
 * {ref "api-Ideil.UI.RunCadFeatures"}[`Ideil.UI.RunCadFeatures`] — The features of a CAD view: its
   answers, the part up to a feature, and the three-way selection
 * {ref "api-Ideil.UI.RunCadLayout"}[`Ideil.UI.RunCadLayout`] — The CAD layout, the reducer side
 * {ref "api-Ideil.UI.RunCadPreview"}[`Ideil.UI.RunCadPreview`] — The preview of an operation
-* {ref "api-Ideil.UI.RunCadPrint"}[`Ideil.UI.RunCadPrint`] — Export for Printing
+* {ref "api-Ideil.UI.RunCadPrint"}[`Ideil.UI.RunCadPrint`] — Export STEP and Export for Printing
 * {ref "api-Ideil.UI.RunCadSelect"}[`Ideil.UI.RunCadSelect`] — The selection of a CAD view: the
   pointer, the keys and the commands
 * {ref "api-Ideil.UI.RunCadTree"}[`Ideil.UI.RunCadTree`] — The rows of the CAD layout and its
@@ -1063,8 +1061,6 @@ modules, with the title of each module's docstring:
 {include 1 Manual.Api.Ideil.UI.RunCadBodies}
 
 {include 1 Manual.Api.Ideil.UI.RunCadCamera}
-
-{include 1 Manual.Api.Ideil.UI.RunCadExport}
 
 {include 1 Manual.Api.Ideil.UI.RunCadFeatures}
 

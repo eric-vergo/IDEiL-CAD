@@ -296,6 +296,7 @@ def unmarkedList : Array Weaker := #[
   ⟨``LeanKernel.Solid.slab.limit, givenWhy "cuts a swept face to between two of its sections"⟩,
   ⟨``LeanKernel.Solid.flatLoop, givenWhy "makes the solid over a loop of edges"⟩,
   ⟨``LeanKernel.Solid.Corner.piece, givenWhy "makes what is cut or filled along an edge"⟩,
+  ⟨``LeanKernel.Solid.Corner.lens, givenWhy "makes what is cut or filled along an edge"⟩,
   ⟨``LeanKernel.Solid.Corner.put, givenWhy "cuts or fills along an edge"⟩,
   ⟨``LeanKernel.Solid.Corner.run, givenWhy "cuts or fills around the end of an edge"⟩,
   ⟨``LeanKernel.Solid.Corner.between, givenWhy "carries a cross-section along an edge"⟩
@@ -347,8 +348,8 @@ solid that it gives by the exactness of that boundary, and one that rounds only 
 solid that it gives so. The table is right for the copy of leancad
 that this package was built with; with any other one the label is approximate (`kernelDiffers?`).
 
-A mark is a note in the recipe, and a file can lose it. So every entry but the first counts only in a
-term whose own code names nothing but the functions of `allowed` (`CadView.Cad.Allowed`); in any
+A mark is a note in the recipe, and a file can lose it. So every entry but the first counts only in
+a term whose own code names nothing but the functions of `allowed` (`CadView.Cad.Allowed`); in any
 other term the scan follows what the entry leaves out, and finds a reason there. -/
 def ownMark : List (Name × List Name) :=
   [(``LeanKernel.Body.of, [``LeanKernel.Brep.make, ``LeanKernel.Brep.measure]),
@@ -363,9 +364,9 @@ def ownMark : List (Name × List Name) :=
       ``LeanKernel.Body.cutMark, ``LeanKernel.Body.boundMark]),
     (``LeanKernel.Bodies.splitEach, [``LeanKernel.Body.boundary, ``LeanKernel.Body.measures])]
 
-/-- True if a term can lose the mark for which the function `f` stands in `ownMark`, so that the scan
-trusts it only beside functions of `allowed`. `LeanKernel.Body.of` gives none: its solid does not
-depend on what is left out. -/
+/-- True if a term can lose the mark for which the function `f` stands in `ownMark`, so that the
+scan trusts it only beside functions of `allowed`. `LeanKernel.Body.of` gives none: its solid does
+not depend on what is left out. -/
 def losesMark (f : Name) : Bool := f != ``LeanKernel.Body.of
 
 /-- True if the scan does not follow the constant `c` that the value of `f` names (`ownMark`). -/

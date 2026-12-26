@@ -3,7 +3,6 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import LeanTests.PixelHitPath
-import Ideil.UI.RunCadExport
 
 /-!
 # The CAD layout as a user meets it
@@ -15,8 +14,7 @@ read the state, the layout of the frame, the frame's hit map and its named targe
 * off: the panes, the groups, the tabs and the focus of before, whatever was done meanwhile;
 * the ribbon: a press on an entry is its command, an entry that needs something says it, the entries
   that do not fit are in the overflow menu, and no two names of a command disagree;
-* the session of a folder remembers the layout and keeps the ordinary window;
-* the export of a STEP file says "checked" only when nothing was left open.
+* the session of a folder remembers the layout and keeps the ordinary window.
 -/
 
 namespace LeanTests.CadLayoutUI
@@ -258,7 +256,7 @@ def session (check : Check) : IO Unit := do
   check "cad layout: the terminal keeps the wish and shows the ordinary window"
     (!tui.cadLayout.on && (Session.ofState tui).any (·.cadLayout)) ""
 
-/-- A new part and the export. -/
+/-- A new part. -/
 def files (check : Check) : IO Unit := do
   let s := window 1440 900
   let ask := run1 s .cadNewPart
@@ -276,31 +274,6 @@ def files (check : Check) : IO Unit := do
     (made.cadLayout.on && made.buf.lines[0]! == "import CadView" &&
       made.buf.lines.contains "open LeanKernel Solid" &&
       cmds.any fun c => c matches .saveAs "/w/bracket.lean" .absent) ""
-  -- the export's words
-  let r (left : Array String) (fitted : Bool) : String :=
-    "\n".intercalate (RunCadExport.resultLines "/w/a.step" (.written 1200 9 left fitted)).toList
-  let has (t w : String) : Bool := (t.splitOn w).length > 1
-  check "export: checked only when nothing was left open"
-    (has (r #[] false) "Checked: " && !has (r #["whether an edge is on its torus"] false) "Checked"
-      && has (r #["whether an edge is on its torus"] false) "Not checked"
-      && has (r #["the surfaces"] true) "Not checked"
-      && has (r #["the surfaces"] true) "- the" && !has (r #["the surfaces"] true) "Checked:")
-    (r #["the surfaces"] true)
-  check "export: only a STEP file's name"
-    ((RunCadExport.stepPath s "a.lean").toOption.isNone &&
-      (RunCadExport.stepPath s "a").toOption == some "/w/a.step" &&
-      (RunCadExport.stepPath s "b.STP").toOption == some "/w/b.STP") ""
-  let on := withSolid (run1 s .cadLayout) "/w/a.lean"
-  let (going, _) := on.startStep "/w/a.lean" "/w/a.step" .absent
-  let asked? := (Ribbon.picture? going).bind (·.next?)
-  check "export: the view asks its worker for the file of the solid shown"
-    (asked?.any fun a => a matches .step _ `base "/w/a.step" .absent #[]) s!"{repr asked?}"
-  let (done, _) := going.cadSteppedMsg "/w/a.lean" 0 0 "/w/a.step"
-    (.refused "nothing is left of it")
-  let body := match done.overlay with | some (.prompt d) => d.body | _ => #[]
-  check "export: a refusal says that no file was written, and why"
-    (body == #["No STEP file was written.", "nothing is left of it"] &&
-      (Ribbon.picture? done).any (·.exporting.isNone)) s!"{body}"
 
 /-- Runs the checks of this module, reporting each through `check`. -/
 def run (check : Check) : IO Unit := do

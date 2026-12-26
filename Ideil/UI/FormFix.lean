@@ -142,7 +142,8 @@ def behind? (fs : Features) (why : String) : Option (Nat × Feature) := do
 
 /-- What has changed in a sketch, when `why` says that there is no face of a name that a feature of
 `fs` made from that sketch gave: the faces over a sketch with several outlines have the name of
-their outline, `plate.b1.top` (`Sketch.Chain.tag`). -/
+their outline, `plate.b1.top`, and those of a hole say so, `plate.b1.hole.k1.k2` or, over one
+outline, `plate.hole.k2` (`Sketch.solidOf`). -/
 def redrawn? (fs : Features) (why : String) : Option String := do
   let gone ← (why.splitOn "; there is no face ")[1]?
   (gone.splitOn " or ").findSome? fun name => do
@@ -154,11 +155,13 @@ def redrawn? (fs : Features) (why : String) : Option String := do
       guard (maker.startsWith (f.name ++ "."))
       let outline := (maker.drop (f.name.length + 1)).toString
       guard (!(outline.splitOn ".").any fun part => part.all Char.isDigit)
-      let (what, now) := if outline.endsWith ".hole"
-        then (s!"hole {outline.dropEnd 5}", "no hole any more")
-        else (s!"outline {outline}", "a hole now")
-      return s!"The {what} of {sketch.name} is gone, is {now}, or begins with another line. \
-        Pick again"
+      if outline == "hole" then
+        return s!"The holes of {sketch.name} have changed. Pick again"
+      if let [around, hole] := outline.splitOn ".hole." then
+        return s!"The hole {hole} in the outline {around} of {sketch.name} is gone, is not in \
+          that outline any more, or one of the two begins with another line. Pick again"
+      return s!"The outline {outline} of {sketch.name} is gone, is a hole now, or begins with \
+        another line. Pick again"
     fs.features.findSome? made
 
 /-- `why` without the feature that it names at its end, `(in round1)`, and that name. -/

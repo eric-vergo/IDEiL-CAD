@@ -52,3 +52,9 @@ tag := "api-Ideil.UI.CadSketch-defs"
 {apiDecl Ideil.UI.Cad.Frame.point}
 
 {apiDecl Ideil.UI.Cad.Frame.under}
+
+{apiDecl Ideil.UI.Cad.SketchData.sameRule}
+
+{apiDecl Ideil.UI.Cad.SketchData.sameEntity}
+
+{apiDecl Ideil.UI.Cad.SketchPane.reading}

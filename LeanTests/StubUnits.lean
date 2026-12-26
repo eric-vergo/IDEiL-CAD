@@ -169,6 +169,7 @@ import LeanTests.ResizeMonotonic
 import LeanTests.ResizeScroll
 import LeanTests.Rings
 import LeanTests.RingsMouse
+import LeanTests.RowWords
 import LeanTests.SafeSave
 import LeanTests.SameFileRegressions
 import LeanTests.Scaffold
@@ -252,6 +253,7 @@ import LeanTests.TrustPrompt
 import LeanTests.TrustRecords
 import LeanTests.TypedBreaks
 import LeanTests.UndoSteps
+import LeanTests.UnsavedQuestions
 import LeanTests.UnsavedWork
 import LeanTests.UserFileOpen
 import LeanTests.VerdictCurrency
@@ -433,6 +435,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.OwnFiles.run ck  -- the Lean files that the user made here need no question
   LeanTests.TrustFixes.run ck  -- the banner's colours, the close request, Stop Trusting, names
   QuitFromDialog.run ck  -- the quit key while a dialog is open quits
+  LeanTests.UnsavedQuestions.run ck  -- asking again never answers a question about unsaved work
   GuiFlowHarness.run ck  -- the flows' harness: target offsets, a quit step with a dialog open
   SharedHelpers.run ck  -- the shared production helpers
   ConfigDirectory.run ck  -- one settings directory for every per-user file
@@ -633,10 +636,11 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.PartRows.run ck  -- the part up to a feature, the states, the linked selection
   LeanTests.FeatureJson.run ck  -- the features of a part as JSON, as the CAD worker derives it
   LeanTests.CadTree.run ck  -- the rows of the CAD layout and its picture: one selection, the states
+  LeanTests.RowWords.run ck  -- the words of the rows, a long volume, names, plain words
   LeanTests.FeatureOps.run ck  -- a part made by clicks: forms, rows, keys, the undo
   LeanTests.CadSave.run ck  -- a part is saved while its picture, a row or a form has the keyboard
-  LeanTests.CadLayoutUI.run ck  -- the CAD layout: on and off, its ribbon, New Part, Export STEP
-  LeanTests.CadPrint.run ck  -- files for 3D printing: closed surfaces, STL and 3MF, the form
+  LeanTests.CadLayoutUI.run ck  -- the CAD layout: on and off, its ribbon, New Part
+  LeanTests.CadPrint.run ck  -- the exports: closed surfaces, STL, 3MF and STEP, the form
   LeanTests.SketchFeatures.run ck  -- sketches as features: planes, turns, holes, cuts
   LeanTests.SketchOutlines.run ck  -- picks on a sketch with several outlines after a change
   LeanTests.SketchSolids.run ck  -- sketches to solids to exact volumes

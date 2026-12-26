@@ -262,7 +262,11 @@ deeper lines below it, a block comment, a namespace or section, or a heading in 
   of each selected row is marked. If some of them are not on screen, the message line says how
   many. From the header of a closed row, {kbd}[Shift-Up] and {kbd}[Shift-Down] select rows: Delete
   removes them, and typing, Cut and Paste do nothing. A selection that begins in the code is one
-  of text, and typing replaces it with the marked rows. An undo opens the row that it changes.
+  of text, and typing replaces it with the marked rows.
+
+  An undo or a redo lights up the rows that it changes, until the next key or click. It also opens
+  the first of them. With the next change, that row closes again, unless you click in its code or
+  press {kbd}[Enter].
 
 # Unicode Input
 %%%

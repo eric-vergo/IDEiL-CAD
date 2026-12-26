@@ -344,8 +344,8 @@ def isLeanWords (why : String) : Bool :=
 
 /-- The words of `t` that start with a letter: `w` and `depth` of `w / 2 + depth`. -/
 def wordsOf (t : String) : Array String :=
-  ((t.split fun c => !(c.isAlphanum || c == '_' || c == '.' || c == '\'')).toArray.map
-    (·.toString)).filter fun w => w.toList.head?.any fun c => c.isAlpha || c == '_'
+  ((t.split fun c => !(Lang.Lex.isIdRest c || c == '.')).toArray.map (·.toString)).filter fun w =>
+    w.toList.head?.any Lang.Lex.isIdFirst
 
 /-- A check for a field `id` of the kind number: a number that is written out must be above 0. -/
 def above0 (id : String) (vs : Values) : Option String :=
@@ -367,13 +367,23 @@ def sketchWords : Array String :=
     "perpendicular", "horizontal", "vertical", "equalLength", "equalRadius", "onLine", "onCircle",
     "tangent", "touches", "left", "right", "ahead", "behind", "east", "west", "north", "south"]
 
-/-- What is wrong with `t` as the name of a new definition, `taken` being the names in use. -/
+/-- The most characters of a name of a feature, the bound of `CadView.Cad.Write.checkName`. -/
+def maxName : Nat := 64
+
+/-- What is wrong with `t` as the name of a new definition, `taken` being the names in use. The
+letters are those that Lean takes in a name (`Ideil.Lang.Lex.isIdRest`), so `Gehäuse` is a name. -/
 def nameProblem? (taken : Array String) (t : String) : Option String :=
   match t.toList with
   | [] => none
   | c :: rest =>
-    if !(c.isAlpha && (c :: rest).all fun c => c.isAlphanum || c == '_') then
+    let letter (c : Char) : Bool := c.isAlpha || Lang.Lex.isLetterLike c
+    let plain (c : Char) : Bool := Lang.Lex.isIdRest c && !['\'', '!', '?'].contains c
+    let joined := t.replace " " "_"
+    if t.contains ' ' && letter c && joined.toList.all plain then
+      some s!"A name has no blanks: {joined}"
+    else if !(letter c && rest.all plain) then
       some "A name starts with a letter and holds only letters, digits and _."
+    else if t.length > maxName then some s!"A name has at most {maxName} letters."
     else if Ideil.Lang.Lex.isKeyword t then some s!"{t} is a word of Lean."
     else if sketchWords.contains t then some s!"{t} is a word of the sketches: take another name."
     else if taken.contains t then some s!"The name {t} is taken."

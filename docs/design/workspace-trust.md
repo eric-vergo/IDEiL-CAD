@@ -201,9 +201,14 @@ path. The rules:
   (`Ideil.Core.TextOrigin`): the place where it was read or saved, and the SHA-256 of the file's text
   then. The own-file rule wants that digest among the records as well. Otherwise a tab with a text of
   another program (one that stayed open, or that took a recovery copy) would run as soon as the disk
-  had the recorded text again. An edit does not change the origin. A recovery copy keeps it in its
-  header. An origin without a digest does not count as own: a copy of an earlier IDEiL, or a tab whose
+  had the recorded text again. An edit does not change the origin, and neither do Undo and Redo.
+  A recovery copy keeps it in its header. An origin without a digest does not count as own: a copy of an earlier IDEiL, or a tab whose
   undo history holds texts of two origins (`TextOrigin.taken`).
+- A tab has the digest of an own text only when each text of its undo history comes from own texts. A
+  save gives the digest of the new text only when the text before it was own or fresh (`Trust.writingOwn`). A tab
+  that had a text of somebody else stays without one after a save, whatever the user typed. IDEiL asks
+  about it until the user trusts the file, or until the file has a recorded text and is read again
+  with a new history (opened anew, or Revert File).
 - A save removes the record of the text before, while an engine, a view or a second window can still
   hold a text of that origin. Each process keeps the records that it saw (`Trust.ownSeen`), and they
   count as long as the file has any record. Stop Trusting forgets them.

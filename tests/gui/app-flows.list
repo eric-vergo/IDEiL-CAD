@@ -46,6 +46,7 @@ cad-kept
 cad-mishaps
 cad-suppress
 cad-sketch-cube
+cad-centre
 cad-cube
 cad-six
 cad-overlap
@@ -78,6 +79,8 @@ hostile
 recover-off
 recover-nohome
 saveconflict
+close-asks
+code-rows
 lineendings
 lonecr
 saveappears

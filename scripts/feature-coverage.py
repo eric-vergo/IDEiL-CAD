@@ -457,9 +457,9 @@ def shell_commands(path, text, root=ROOT):
             if re.fullmatch(r"(?:exit|return)(?: +[0-9]+)?(?: +#.*)?", line):
                 return
             if path == "tests/gui/app-flows.sh":
-                # Each hostile fixture selects an input by gate. Hot exit selects by flow.
-                for name in re.findall(r"\) hflow=(\w+) ;;", line):
-                    choices.setdefault("hflow", []).append(name)
+                # Each hostile fixture selects an input by gate. Hot exit and the forms of a part select by flow.
+                for key, name in re.findall(r"\) (hflow|cflow)=(\w+) ;;", line):
+                    choices.setdefault(key, []).append(name)
                 if line.startswith("      edit="):
                     choices["edit"] = re.findall(r"\bedit=(\w+)", line)
             if path == "scripts/gui-smoke.sh":
@@ -487,9 +487,9 @@ def shell_commands(path, text, root=ROOT):
                     continue
                 argv = [re.sub(r"\$(\w+)", lambda m: env.get(m[1], m[0]), w) for w in words]
                 cmd = argv[0]
-                slot = 3 if cmd == "hostile_run" else 2
+                slot = {"hostile_run": 3, "run": 1}.get(cmd, 2)
                 var = re.fullmatch(r"(?:tests/gui/)?\$(\w+)(?:\.txt)?", words[slot]) if len(words) > slot else None
-                if var and var[1] in choices and cmd in ("hostile_run", "bash"):
+                if var and var[1] in choices and cmd in ("hostile_run", "bash", "run"):
                     for val in choices[var[1]]:
                         branch = list(argv)
                         branch[slot] = words[slot].replace("$" + var[1], val)
@@ -742,6 +742,16 @@ class Tests:
         for fn in os.listdir(d):
             if fn.endswith(".lean"):
                 self.lean[fn[:-5]] = join_string_gaps(read(os.path.join(d, fn)))
+        # the parts of a test module, in the folder of its name, belong to it when it or a part imports them
+        for name in list(self.lean):
+            seen = set()
+            while True:
+                new = set(re.findall(rf"^import LeanTests\.{name}\.(\w+)$", self.lean[name], re.M)) - seen
+                if not new:
+                    break
+                for part in sorted(new):
+                    self.lean[name] += "\n" + join_string_gaps(read(os.path.join(d, name, part + ".lean")))
+                seen |= new
         self.engine = read(os.path.join(ROOT, "tests", "engine", "run.sh"))
         # what runs the gui scripts, and their text (for the stricter checks)
         self.runners = ""

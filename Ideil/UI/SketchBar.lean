@@ -44,8 +44,8 @@ structure Button where
 
 /-- The tools of the row, in their order. -/
 def tools : Array Cad.SketchTool :=
-  #[.select, .run, .rectangle, .draw .circle, .arc3, .draw .arc, .draw .segment, .draw .point,
-    .take]
+  #[.select, .run, .rectangle, .centreRectangle, .draw .circle, .arc3, .draw .arc,
+    .draw .segment, .draw .point, .take]
 
 /-- The buttons for the sketch `d` shown in the pane `p`. -/
 def buttons (d : Cad.SketchData) (p : Cad.SketchPane) : Array Button :=

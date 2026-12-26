@@ -1118,6 +1118,11 @@ tag := "commands-cad"
   * —
   * app only
   * {ref "cad-sketch"}[Sketches]
+* * {cmd}[Sketch: Draw Centre Rectangle]
+  * —
+  * —
+  * app only
+  * {ref "cad-sketch"}[Sketches]
 * * {cmd}[Sketch: Take Edge of the Part]
   * —
   * —
@@ -1687,6 +1692,11 @@ tag := "commands-other"
   * App
   * Terminal
   * See
+* * {cmd}[CAD: Stop Drawing]
+  * —
+  * —
+  * app only
+  * —
 * * {cmd}[Help: Verify This Build]
   * {menu}[Help ▸ Verify This Build]
   * —

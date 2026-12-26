@@ -5,22 +5,21 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 import CadView.Cad.Step
 
 /-!
-# Several bodies as one STEP file
+# The bodies of a part as STEP files
 
-`CadView.Cad.SeveralStep.file` is an entry point of IDEiL's CAD worker: the STEP file of a solid or
-a loft (`CadView.Cad.Step.file`), or of the bodies of a part, or of the ones chosen, each as a solid
-with the name of its body. leancad writes the
-solids, reads the text back and compares it with them (`LeanKernel.Step.checked`), as for a single
-solid. The names are in the text before it is read back. That each solid has the name of its own
-body is not a part of leancad's comparison: `named` writes the name into the entities that the body
-made.
+`CadView.Cad.SeveralStep.files` is an entry point of IDEiL's CAD worker: the STEP file of a solid or
+a loft (`CadView.Cad.Step.file`), or those of the bodies of a part, or of the ones chosen: one file
+with all of them or one for each. Each body is a solid with its name. leancad writes the solids,
+reads the text back and compares it with them (`LeanKernel.Step.checked`), as for a single solid.
+The names are in the text before it is read back. That each solid has the name of its own body is
+not a part of leancad's comparison: `named` writes the name into the entities that the body made.
 
 The arguments and results are of types of Lean's core library.
 
 ## Main definitions
 
 * `CadView.Cad.SeveralStep.ofBodies`: the file of bodies.
-* `CadView.Cad.SeveralStep.file`: the entry point.
+* `CadView.Cad.SeveralStep.files`: the entry point.
 -/
 
 namespace CadView.Cad.SeveralStep
@@ -74,28 +73,39 @@ def ofShown (x : Body) (b : Loft.Built) : Res (String × Reread.Verdict) :=
   b.making fun s => do
     (LeanKernel.Step.checked x.name (named x.name (← s.net).body)).mapError toString
 
-/-- The STEP file of the solid or the part `decl` (`CadView.Cad.View.shapeOf`). Of a part it holds
-the bodies named in `only`, or all of them when it is empty. `name` is the name of the product in
-the file. The result is the text; the accuracy of the check, as the power of ten that it is the
-reciprocal of; what the check did not show, empty when it showed that the file is one of the bodies;
-and whether it showed at least that the edges fit. -/
-def file (env : Environment) (opts : Options) (decl : Name) (name : String) (only : Array String) :
-    BaseIO (Except String (String × Int × List String × Bool)) := do
+/-- The STEP file of the bodies `l`, of which one can be in floating point only when it is alone. -/
+def ofChosen (name : String) (l : List Body) : Res (String × Reread.Verdict) := do
+  if let some x := l.find? (·.shown.isSome) then
+    let [y] := l | refuse .unsupported s!"the body {x.name} is in floating point, and is written \
+      in a file of its own: choose one file for each body"
+    if let some b := y.shown then return ← ofShown y b
+  ofBodies name (← l.mapM fun x => return (x.name, ← x.boundary.get))
+
+/-- The STEP files of the solid or the part `decl` (`CadView.Cad.View.shapeOf`). Of a part they hold
+the bodies named in `only`, or all of them when it is empty: together in one file when `joined`,
+else in one for each. `name` is the name of the product in a file with the whole; a file of one body
+has that of the body. For each file the result has the name of its body, empty for a file with the
+whole, the text, the accuracy of the check, what it did not show and whether the edges fit
+(`Step.Written`, in full because IDEiL compares the type as it is written). When one body cannot be
+written there is no file, and the reason names it. -/
+def files (env : Environment) (opts : Options) (decl : Name) (name : String) (only : Array String)
+    (joined : Bool) :
+    BaseIO (Except String (Array (String × String × Int × List String × Bool))) := do
   let (env, r) ← match ← View.shapeOf env opts decl with
     | .error e => return .error e
     | .ok x => pure x
-  if !r.bodies then return Step.file env opts r name
-  return (evalBodies env opts r.decl r.result fun part => Id.run do
-    match (do
+  if !r.bodies then return (Step.file env opts r name).map fun f => #[("", f)]
+  return (evalBodies env opts r.decl r.result fun part => do
+    let l ← ((do
       let bodies ← part
       bodies.refuseUnknown only.toList
       let l := bodies.list.filter fun x => only.isEmpty || only.contains x.name
-      if let some x := l.find? (·.shown.isSome) then
-        let [y] := l | refuse .unsupported s!"the body {x.name} is in floating point, and is \
-          written in a file of its own: show it alone, or hide it, and export again"
-        if let some b := y.shown then return ← ofShown y b
-      ofBodies name (← l.mapM fun x => return (x.name, ← x.boundary.get)) : Res _) with
-    | .error e => return Except.error (toString e)
-    | .ok (t, v) => return .ok (t, v.places, v.left, v.fitted)).bind id
+      if l.isEmpty then refuse .invalid "no body is chosen"
+      return l : Res (List Body))).mapError toString
+    if joined then return #[("", ← Step.ofChecked (ofChosen name l))]
+    -- The bodies are independent of each other, so they are written side by side.
+    let tasks := l.toArray.map fun x =>
+      (x.name, Task.spawn fun _ => Step.ofChecked (ofChosen x.name [x]))
+    tasks.mapM fun (n, t) => return (n, ← t.get.mapError (s!"the body “{n}”: {·}"))).bind id
 
 end CadView.Cad.SeveralStep

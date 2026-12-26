@@ -30,8 +30,8 @@ The keys are in `State.dialogKey` (`Ideil/UI/RunDialog.lean`):
 * Left, Right and Tab move `sel` over the buttons and then the check box;
 * Enter runs the selected button, and Esc runs the cancel button; Enter and Space on the check box
   tick or clear it;
-* each key in `keys` runs its button (the one-key answers of the confirmations: Ctrl-Q discards,
-  Ctrl-S saves all, Ctrl-W closes, …).
+* each key in `keys` runs its button (Ctrl-S saves all in a quit question). A key that opens a
+  question is never one of them, so a double press or a key that repeats does not answer it.
 
 A left press of the mouse on a button runs it, and one on the check box ticks or clears it. A press
 elsewhere does nothing, because the dialog is modal. The GUI pointer is a hand over the buttons.
@@ -52,7 +52,8 @@ inductive DialogAction where
   /-- Quit: `Cmd.saveAll`, then `Cmd.quitIfSaved`. The app quits when each save succeeded. Else it
   stays open, and the message names the files that it did not save. -/
   | saveAll
-  /-- Quits without a save, or closes the tab without a save. -/
+  /-- Quits without a save (in `confirmQuit`), or closes the tab without a save (in
+  `confirmClose`). It does nothing in another mode. -/
   | discard
   /-- Close prompt: switches to the tab and does `Cmd.save` on it. The tab closes when the save is
   complete (`EditorDoc.closeAfterSave`), as Ctrl-S and then Ctrl-W do. -/
@@ -84,11 +85,8 @@ inductive DialogAction where
   /-- Exports the theme in use for VS Code to `p`, and replaces the color theme there
   (`AppJob.exportTheme` with `replace`). -/
   | exportTheme (p : System.FilePath)
-  /-- Export STEP onto a file that exists: writes the STEP file of the CAD view of `src` to `p`, and
-  replaces the file `found` there, which the question named. -/
-  | exportStep (src p : System.FilePath) (found : Ideil.Core.Found)
-  /-- Export for Printing: writes the files that the CAD view of `src` made as its change `serial`,
-  and replaces those of `found`, which the question named. -/
+  /-- Export STEP and Export for Printing: writes the files that the CAD view of `src`
+  made as its change `serial`, and replaces those of `found`, which the question named. -/
   | printSave (src : System.FilePath) (serial : Nat) (found : Array Ideil.Core.Found)
   /-- Writes the blueprint of the project at `root` into the new folder `folder`
   (`AppJob.scaffold`, Blueprint: Create from Code when its usual folder is in use). -/

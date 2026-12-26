@@ -238,6 +238,11 @@ def SketchPane.toolText (p : SketchPane) : String :=
     | _ => "Click a place on the arc. "
   | .rectangle =>
     if p.draft.isEmpty then "Draw a rectangle: click a corner. " else "Click the opposite corner. "
+  | .centreRectangle =>
+    match p.draft.size with
+    | 0 => "Draw a rectangle about its centre: click the centre. "
+    | 1 => "Click a corner. "
+    | _ => "Enter takes the rectangle as it is drawn; the tool again asks for its size. "
   | .take => "Click an edge of the part behind: the sketch takes it as a line to hold on to. "
 
 /-- The status of the view `p` while it shows a sketch: the last gesture's words, the tool, what is
@@ -280,10 +285,11 @@ def SketchData.shownNumber? (d : SketchData) (c : SketchConstraint) (lines : Arr
   let t := bare t
   return s!"{if t.startsWith "-" then (t.drop 1).copy else t}°"
 
-/-- Where the number of the constraint `c` stands, in the sketch's plane: between its points, or at
-the end of the curves it is about. -/
+/-- Where the number of the constraint `c` stands, in the sketch's plane: between the first two
+things it is about. -/
 def SketchData.numberAt? (d : SketchData) (c : SketchConstraint) : Option (Float × Float) := do
-  let ps := c.entities.filterMap fun i =>
+  -- (the number of several lines about a point stands between the point and the first of them)
+  let ps := (c.entities.take 2).filterMap fun i =>
     let curve := d.curve i
     if curve.isEmpty then none else
     if (d.entities[i]?).any fun e => e.kind == .circle || e.kind == .arc then curve[curve.size / 3]?
@@ -316,7 +322,8 @@ def SketchData.numberUnder? (d : SketchData) (c : Camera) (g : Pane.Geom) (lines
   ((d.numbers c g lines).findRev? fun (_, t, x, y) => on t x y).map (·.1)
 
 /-- The constraints with a number that are about exactly the entities `picked`, where a segment
-stands for its two ends. -/
+stands for its two ends, and those of `Sketch.Build.across` whose number is the length of the
+segment picked, or the distance of the two lines picked. -/
 def SketchData.numbersOf (d : SketchData) (picked : Array Nat) : Array Nat :=
   let same (es ps : Array Nat) : Bool := es.size == ps.size && es.all ps.contains
   let ends? : Option (Array Nat) := do
@@ -324,9 +331,17 @@ def SketchData.numbersOf (d : SketchData) (picked : Array Nat) : Array Nat :=
     let e ← d.entities[i]?
     guard (e.kind == .segment)
     return e.points
+  -- the lines of a number about a point that stand on both ends of the segment picked: the number
+  -- is the length of the segment
+  let spans (c : SketchConstraint) : Bool :=
+    let lines := c.entities.extract 1 c.entities.size
+    let onto (p : Nat) : Bool := lines.any fun l =>
+      !picked.contains l && (d.entities[l]?).any (·.points.contains p)
+    lines.size > 1 && (ends?.any (·.all onto) ||
+      (picked.size == 2 && picked.all lines.contains))
   (Array.range d.constraints.size).filter fun k =>
     let c := d.constraints[k]!
-    c.dimension?.isSome && (same c.entities picked || ends?.any (same c.entities))
+    c.dimension?.isSome && (same c.entities picked || ends?.any (same c.entities) || spans c)
 
 /-- The constraint whose number the selection means: the one selected, else the one about exactly
 the entities selected. Where the selection has no dimension of its own to make, it is the only one

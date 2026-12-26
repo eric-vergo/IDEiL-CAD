@@ -18,8 +18,10 @@ the place of the blank cells above its code. The header has, from the left:
   word in its color. A small mark stands before the word (`stateMark?`): a square for a solid, a
   circle for a theorem. The mark says no more than the word.
 
-The notes of a row are under its header. The card of the selected row has the color of the selection
-in the CAD view. The code of an open row is drawn by the editor, in cells, as in any other tab.
+The notes of a row are under its header. A row that the last undo or redo changed is lit: its header
+has the color of a match of Find (`RowView.lit`). The card of the selected row has the color of the
+selection in the CAD view. The code of an open row is drawn by the editor, in cells, as in any other
+tab.
 
 `blockPlace?` is the place of the block below a row, for the form that is drawn there. `targets`
 names the headers for scripted presses.
@@ -217,14 +219,17 @@ def headerOps (s : State) (v : RowView) (w h : Nat) : Array ChromeOp := Id.run d
   if hd.struck then out := out.push (.line x (h / 2) (x + nw) (h / 2) dim)
   x := x + nw + 10
   if x + 20 < right && !hd.detail.isEmpty then
-    out := out.push (.text x (textY 12) (m.ellipsize 12 400 hd.detail (right - x)) 12 dim)
+    let fits (t : String) : Bool := m.widthPt 12 400 t ≤ right - x
+    let detail := if hd.short.isEmpty || fits hd.detail then hd.detail else hd.short
+    out := out.push (.text x (textY 12) (m.ellipsize 12 400 detail (right - x)) 12 dim)
   return out
 
 /-- The left edge of the lines under a header. -/
 private def noteX (s : State) : Nat := if s.uiMetrics.icons then 48 else 8
 
-/-- The words of the row `v` of a card `w` points wide that its header or the lines under it have no
-room for, whole: the name with what the row is, its state, and those lines. -/
+/-- What the pointer says of the row `v` of a card `w` points wide: the words that its header or the
+lines under it have no room for, whole (the name with what the row is, its state, and those lines),
+then why its state word is what it is (`RowView.why`). -/
 def cutWords? (s : State) (v : RowView) (w : Nat) : Option String :=
   let shown (t : String) : Bool := (headerOps s v w 30).any fun
     | .text _ _ u .. => u == t
@@ -235,7 +240,7 @@ def cutWords? (s : State) (v : RowView) (w : Nat) : Option String :=
   let notes := v.notes.filter fun n => s.uiMetrics.widthPt 12 400 n > w - min w 60
   let stateCut := !hd.state.isEmpty && !shown hd.state
   let lines := (if headCut then #[head] else #[]) ++ (if stateCut then #[hd.state] else #[]) ++
-    notes
+    notes ++ v.why
   if lines.isEmpty then none else some ("\n".intercalate lines.toList)
 
 /-- True if a key goes to the editor of `s`: no form, find bar, list or dialog has the keys. -/
@@ -260,6 +265,10 @@ def groupOps (st : State) (l : Layout) (p : PxLayout) : Array ChromeOp := Id.run
       let filled := if v.row.isOpen then min h (c.pts (st.cur.fold.headerRows - min
         st.cur.fold.headerRows v.cut) - gap) else h
       out := out.push (at_ (.rect c.x 0 c.w filled (pickColor st) radius 96))
+    else if v.lit then
+      let strip := if v.row.isOpen then min h (c.pts (st.cur.fold.headerRows - min
+        st.cur.fold.headerRows v.cut) - gap) else h
+      out := out.push (at_ (.rect c.x 0 c.w strip th.findMatchBg radius 200))
     else if v.selected && !v.row.isOpen then
       out := out.push (at_ (.rect c.x 0 c.w h (pickColor st) radius 28))
     out := out.push (at_ (.stroke c.x 0 c.w h (if v.selected then pickColor st else line) 1 radius))
@@ -269,7 +278,8 @@ def groupOps (st : State) (l : Layout) (p : PxLayout) : Array ChromeOp := Id.run
     if v.focused && keysHere st then
       let below := if v.notes.isEmpty then gap else 3 * gap
       let strip := if v.row.isOpen then min h (c.pts st.cur.fold.headerRows - below) else h
-      if v.row.isOpen then out := out.push (at_ (.rect c.x 0 c.w strip (pickColor st) radius 28))
+      if v.row.isOpen && !v.lit then
+        out := out.push (at_ (.rect c.x 0 c.w strip (pickColor st) radius 28))
       out := out.push (at_ (.stroke c.x 0 c.w strip (pickColor st) 2 radius))
     for op in headerOps st v c.w head do
       out := out.push (.shift ((c.x : Int) * 100) (y0 * 100) op)
@@ -366,7 +376,7 @@ row. -/
 def targets (s : State) (l : Layout := layout s) : Array (String × PxRect) :=
   (headers s l).2.map fun (v, r) => (targetName v, r)
 
-/-- The tooltip of the target `n` of a header: the words that the row has no room for. -/
+/-- The tooltip of the target `n` of a header (`cutWords?`). -/
 def tip? (s : State) (n : String) : Option String := do
   let (st, hs) := headers s (layout s)
   let (v, r) ← hs.find? fun (v, _) => targetName v == n

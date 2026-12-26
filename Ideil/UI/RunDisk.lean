@@ -100,8 +100,9 @@ def decide (d : EditorDoc) (now : Found) (force : Bool := false) : DiskAction :=
 the place `readAt?`:
 
 * the same bytes as the saved image of the tab: the tab with that image acknowledged. Its text, its
-  unsaved changes and its undo history stay. An unmodified tab records the place. A modified tab
-  keeps the place that it recorded, because its text is not that of the file;
+  unsaved changes and its undo history stay. An unmodified tab records the place
+  (`TextOrigin.taken`). A modified tab keeps the place that it recorded, because its text is not
+  that of the file;
 * other bytes: an external change. An unmodified tab reloads (`none`). A modified tab keeps its text
   and records no file, so its next save asks, and it shows the notice of `noticeText`. -/
 def reread (d : EditorDoc) (now : Found) (raw : String) (readAt? : Option Ideil.Core.TextOrigin) :
@@ -109,7 +110,8 @@ def reread (d : EditorDoc) (now : Found) (raw : String) (readAt? : Option Ideil.
   match d.savedTab.bind (·.reread raw) with
   | some t =>
     let d := { d.installTab t with unreadPath := false }
-    let readAt := if d.doc.dirty then d.doc.readAt else readAt?
+    let readAt := if d.doc.dirty then d.doc.readAt else
+      Ideil.Core.TextOrigin.taken d.doc.readAt readAt?
     some ({ d with doc := { d.doc with readAt } }, false)
   | none =>
     if !d.doc.dirty then none else

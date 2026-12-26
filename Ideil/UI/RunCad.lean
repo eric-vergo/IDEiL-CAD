@@ -339,10 +339,29 @@ def failedWords (p : Cad.Pane) : List String :=
     | .scene _ d _ => p.pick == some d && !Cad.Pane.isHalt why  -- (`haltedText?` says it)
     | .sketch _ d => p.pick == some d
     | .links .. | .loft .. | .drag .. | .features _ | .state .. | .picks .. | .edit ..
-    | .step .. | .print .. | .printSave .. => false
+    | .print .. | .printSave .. => false
     | .picture _ d w .. => p.pick == some d && w == p.way
   let refusal := if p.picksSketch then ((p.sketch.data?.map (·.refusal)).getD "") else ""
   (mine.back?.map (·.2)).toList ++ (if refusal.isEmpty then [] else [refusal])
+
+/-- The words `t` of the worker about its mesh in plain words, for the CAD layout: how far the
+drawing can be from the shape. What the bound rests on is told in the CAD view of the ordinary
+window. The bound stays one that is computed and not proved. -/
+def plainMesh (t : String) : String :=
+  match t.splitOn "Mesh bound derived with one assumed step (within " with
+  | [a, b] =>
+    match b.splitOn ")." with
+    | d :: rest =>
+      let rest := ").".intercalate rest
+      let rest := ["This bounds the triangles and polylines against the boundary in both \
+          directions.", "The step is at the edges of faces.",
+        "The calculation uses floating point.",
+        "Every part is labeled approximate."].foldl (fun r x => r.replace x "") rest
+      let rest := " ".intercalate ((rest.splitOn " ").filter (!·.isEmpty))
+      s!"{a}The drawing is within {d} of the shape; that is computed, not proved.\
+        {if rest.isEmpty then "" else " " ++ rest}"
+    | [] => t
+  | _ => t
 
 /-- The CAD worker's words for the solid shown: why the newest request that failed failed, then the
 message of the scene shown. They are the folder's text: the view writes them on a row of their own,
@@ -353,7 +372,9 @@ def workerText? (p : Cad.Pane) : Option String :=
     | none => []
   match failedWords p ++ note with
   | [] => none
-  | ws => some s!"CAD worker: {shownWords ("; ".intercalate ws)}"
+  | ws =>
+    let ws := if p.inLayout then ws.map plainMesh else ws
+    some s!"CAD worker: {shownWords ("; ".intercalate ws)}"
 
 /-- The label of the picture of the CAD layout. The whole text is its tooltip (`noteTip`). -/
 def shortLabel (p : Cad.Pane) : String :=

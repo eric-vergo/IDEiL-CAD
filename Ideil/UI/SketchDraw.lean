@@ -14,6 +14,7 @@ the changes of the source, as those of `Ideil.UI.SketchEdit` do.
 ## Main definitions
 
 * `Ideil.UI.Cad.SketchData.rectangle`, `Ideil.UI.Cad.SketchData.arcThrough`.
+* `Ideil.UI.Cad.SketchData.centreRectangle`: a rectangle about a point, by its width and its height.
 * `Ideil.UI.Cad.SketchData.marking`: sets and clears the mark of construction.
 * `Ideil.UI.Cad.SketchData.taking`: an edge of the part as a line of the sketch.
 
@@ -105,6 +106,71 @@ def SketchData.rectangle (d : SketchData) (lines : Array String) (a c : Spot) (d
       entities := w'.entities.push
         s!"let {v} ← segment {v.quote} {ps[k]!} {ps[(k + 1) % 4]!}"
       rest := w'.rest.push s!"{if k % 2 == 0 then "horizontal" else "vertical"} {v}" }
+  w.gesture d lines
+
+/-- What a person types for the size of a rectangle: the width and the height with `x`, `×` or a
+comma between them, or one number for equal sides. A letter beside an `x` makes it a part of a
+name. -/
+def sizesOf (text : String) : Except String (String × Option String) := do
+  let cs := text.toList.toArray
+  let alone (i : Nat) : Bool :=
+    let letter (k : Nat) : Bool := (cs[k]?).any (·.isAlpha)
+    (cs.extract 0 i).any (!·.isWhitespace) && !letter (i - 1) && !letter (i + 1)
+  let at_ := (Array.range cs.size).filter fun i =>
+    cs[i]! == '×' || cs[i]! == ',' || (cs[i]! == 'x' && alone i)
+  let part (a b : Nat) : String := (String.ofList (cs.extract a b).toList).trimAscii.toString
+  let (w, h?) ← match at_ with
+    | #[] => pure (part 0 cs.size, none)
+    | #[i] => pure (part 0 i, some (part (i + 1) cs.size))
+    | _ => throw "Two numbers at most: width x height"
+  for t in #[w] ++ h?.toArray do
+    unless dimensionOk t do throw "Type width x height, or one number for equal sides"
+    if (plain? t).any (·.1 == 0) || (bare t).startsWith "-" then throw "A size is above 0"
+  return (w, h?)
+
+/-- The width and the height of the rectangle about `c` with a corner at `p`, as text. -/
+def sizesDrawn (c p : Float × Float) (digits : Nat) : Except String (String × String) := do
+  let some w := written (2 * (p.1 - c.1).abs) digits | throw "The corner is too far away"
+  let some h := written (2 * (p.2 - c.2).abs) digits | throw "The corner is too far away"
+  if w == "0" || h == "0" then
+    throw "The corner of a rectangle does not lie on an axis through its centre"
+  return (w, h)
+
+/-- A rectangle about `c` with its sides along the axes and a corner at `corner` as it is drawn:
+four points, four segments with their directions, and one statement for its width and one for its
+height (`Sketch.Build.across`), or one for both where `sizes` has one number. Without `sizes` it is
+as large as it is drawn. Four choices say on which side of `c` each corner lies. -/
+def SketchData.centreRectangle (d : SketchData) (lines : Array String) (c : Spot)
+    (corner : Float × Float) (digits : Nat) (sizes? : Option (String × Option String) := none) :
+    Except String Gesture := do
+  let some o := d.spotAt? c | throw "The sketch has no place for this point"
+  let (w, h) ← sizesDrawn o corner digits
+  let sizes := sizes?.getD (w, some h)
+  -- the corners are drawn where the numbers put them, as far as these are plain
+  let half (text : String) (drawn : Float) : Float :=
+    match plain? text with
+    | some (n, m) => n.toFloat / m.toFloat / 2
+    | none => drawn.abs
+  let x := half sizes.1 (corner.1 - o.1)
+  let y := half (sizes.2.getD sizes.1) (corner.2 - o.2)
+  let (ps, w) ← spotted d lines #[c, .new (o.1 - x) (o.2 - y), .new (o.1 + x) (o.2 - y),
+    .new (o.1 + x) (o.2 + y), .new (o.1 - x) (o.2 + y)] (max digits 2)
+  let mut w := w
+  let mut sides := #[]
+  for k in [0:4] do
+    let (v, w') := w.name "s"
+    sides := sides.push v
+    w := { w' with
+      entities := w'.entities.push
+        s!"let {v} ← segment {v.quote} {ps[k + 1]!} {ps[(k + 1) % 4 + 1]!}"
+      rest := w'.rest.push s!"{if k % 2 == 0 then "horizontal" else "vertical"} {v}" }
+  let across (is : List Nat) (n : String) : String :=
+    s!"across {ps[0]!} [{", ".intercalate (is.map (sides[·]!))}] {argument n}"
+  let numbers := match sizes.2 with
+    | none => #[across [0, 1, 2, 3] sizes.1]
+    | some h => #[across [3, 1] sizes.1, across [0, 2] h]
+  w := { w with rest := w.rest ++ numbers ++ #[s!"west {ps[1]!} {ps[0]!}",
+    s!"south {ps[1]!} {ps[0]!}", s!"east {ps[2]!} {ps[0]!}", s!"north {ps[3]!} {ps[0]!}"] }
   w.gesture d lines
 
 /-- The centre of the circle through `a`, `b` and `m`, and true when it runs from `a` over `m` to

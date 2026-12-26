@@ -21,6 +21,7 @@ mouse click @form.ok
 expect 60000 targets !~ form.close
 expect 120000 cad ~ stale=false
 expect 60000 cadrows ~ split1.inside and ball1 overlap
+expect 120000 cadrows ~ 2 bodies, no volume for all of them together: split1.inside and ball1 overlap
 wait 1500
 shot cad_overlap_told.png
 mouse click @ribbon.cadBlock

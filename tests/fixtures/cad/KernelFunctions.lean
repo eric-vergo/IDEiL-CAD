@@ -70,7 +70,7 @@ def reasons : List (String × List Name) := [
   ("By its contract the number is a bound, or one direction or place among those that serve.",
     [``Brep.between', ``Extent.Sweep.aside, ``Extent.Sweep.exact, ``Loft.Outline.hit,
       ``Loft.mostOf, ``Patch.wide, ``Surf.pinch, ``Surf.pinched, ``Surf.turnedPinch,
-      ``Swing.least, ``eighthTan]),
+      ``Swing.least, ``eighthTan, ``Solid.Spur.behind]),
   ("The enclosures order numbers and choose a place between two of them, and the recipe is made of
     the surfaces that were there. Where two enclosures meet there is no new recipe.",
     [mkPrivateNameCore `LeanKernel.Fewer `LeanKernel.Solid.amid,

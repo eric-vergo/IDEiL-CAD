@@ -72,6 +72,9 @@ role vendor/codicons/codicon.css agent
 round LeanTests/PixelChromeBase.lean ui round
 # The data type of the circles and arcs of a sketch, beside its digest.
 round space/gallery.txt ^Sketch\.Round 
+# The words of a row of the CAD layout for a rounding of edges, with its radius.
+round LeanTests/RowWords.lean "round 1(, |")
+round docs/design/cad-features.md "round 1, 4 edges"
 # leancad's type of the frame in which a loft stands, in the same record.
 workflow space/gallery.txt ^LeanKernel\.Loft\.Seat
 # In-bundle and build-output paths, and examples of paths in the checker's own text.

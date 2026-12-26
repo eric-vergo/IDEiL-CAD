@@ -12,13 +12,16 @@ Run from `LeanTests/StubUnits.lean` (alone: `IDEIL_TEST_UNITS=LeanTests.SketchOu
 The solid over a sketch with several regions has the name of the outline in the name of each face
 (`Sketch.Chain.tag`). An edge is picked as a click picks it (`LeanKernel.Brep.edgePicks`), the
 sketch is changed, and the pick has to find an edge over the same outline or to be refused; it is
-refused, too, when the outline has become a hole or a hole an outline. Which outline an edge lies
-over is told from its middle and the numbers of the outlines, not from names.
+refused, too, when the outline has become a hole, a hole an outline, or when the hole lies in
+another outline. The same holds for faces (`LeanKernel.Brep.facePicks`). Which outline an edge lies
+over is told from its middle and ends and the numbers of the outlines, not from names.
 
-* the names: one region, with holes and without, has no outline in them; several have; names that
-  tell no outline apart are picked by nothing;
+* the names: one region has no outline in them, several have, and holes say that they are holes;
+  names that tell no outline apart are picked by nothing;
 * one change each: an outline drawn into another, another order, one deleted, its first edge
   renamed, another corner first; also turned about an axis, copied, mirrored and split;
+* one change of a hole each: moved in its plate and to another plate, typed wider than its plate,
+  its plate deleted;
 * random sketches of two to four rectangles and circles with random changes.
 -/
 
@@ -89,13 +92,34 @@ def Drawn.isHole (o : Drawn) (l : List Drawn) : Bool :=
     if o.round then Float.ofInt o.w / 2 else 1e-9)
   (l.filter fun q => q.letter != o.letter && (q.holds at_).2).length % 2 == 1
 
-/-- The outline that the point is on, or else the innermost one that it is in, by its letter, with
-the word `hole` when it is the outline of a hole. -/
-def outlineOf (l : List Drawn) (p : Float × Float) : Option String := do
-  let on := l.find? fun o => (o.holds p).1
-  let around := (l.filter fun o => (o.holds p).2).mergeSort fun a b => a.w ≤ b.w
-  let o ← on <|> around.head?
-  return if o.isHole l then o.letter ++ " hole" else o.letter
+/-- Whether the sketch has one region. -/
+def oneRegion (l : List Drawn) : Bool := (l.filter fun o => !o.isHole l).length == 1
+
+/-- The outlines around the point, the innermost one first. -/
+def around (l : List Drawn) (p : Float × Float) : List Drawn :=
+  (l.filter fun o => (o.holds p).2).mergeSort fun a b => a.w ≤ b.w
+
+/-- What the outline is called: its letter, and for a hole that of the outline that it is in. -/
+def Drawn.called (o : Drawn) (l : List Drawn) : String :=
+  if !o.isHole l then o.letter else
+  let on := (Float.ofInt o.x, Float.ofInt o.y + if o.round then Float.ofInt o.w / 2 else 0)
+  let near := (around (l.filter (·.letter != o.letter)) on).head?
+  s!"{o.letter}, hole in {(near.map (·.letter)).getD ""}"
+
+/-- The outline that the points of an edge are on, or else the innermost one that the first of them
+is in, with a word that says so. One point would not do: a straight edge can touch a circle in its
+middle. -/
+def outlineOf (l : List Drawn) (ps : List (Float × Float)) : Option String :=
+  match l.find? fun o => ps.all fun p => (o.holds p).1 with
+  | some o => o.called l
+  | none => ps.head?.bind fun p => (around l p).head?.map ("inside " ++ ·.called l)
+
+/-- Whether a pick may go from `a` in the sketch `old` to `b` in `new`: to the same outline. Where
+both sketches have one region, an edge that runs across it belongs to the part, whichever outline
+that has. -/
+def sameOutline (old new : List Drawn) (a b : Option String) : Bool :=
+  let across := fun (o : Option String) => (o.getD "").startsWith "inside "
+  a == b || (oneRegion old && oneRegion new && across a && across b)
 
 /-- A way to make a part of a sketch: the part, and the place in the sketch over which a point of
 the part lies. -/
@@ -106,6 +130,13 @@ structure Way where
   part : Sketch → Surd → Res Solid
   /-- The place in the sketch. -/
   back : F3 → Float × Float := fun p => (p.x, p.y)
+
+/-- The places in the sketch of the middle and the ends of an edge. -/
+def Way.places (w : Way) (e : LeanKernel.Edge) : List (Float × Float) :=
+  let ends := match e.ends with
+    | some (a, b) => [e.curve.point a, e.curve.point b]
+    | none => []
+  (e.mark :: ends).map fun p => w.back (P3.float p)
 
 /-- A sketch carried up, with a slit in the top across all of it. -/
 def slit (s : Sketch) (h : Surd) : Res Solid := do
@@ -150,7 +181,7 @@ def clicks (w : Way) (l : List Drawn) (h : Surd) : Res (Nat × List (EdgePick ×
   let b ← Brep.make s
   let picks := (b.edgePicks s (List.range b.edges.length)).zip b.edges
   return (b.edges.length, picks.filterMap fun (p, e) =>
-    p.toOption.map (·, outlineOf l (w.back (P3.float e.mark))))
+    p.toOption.map (·, outlineOf l (w.places e)))
 
 /-- What became of picks: on the same outline, refused, on another one. -/
 structure Tally where
@@ -158,29 +189,62 @@ structure Tally where
   kept : Nat := 0
   /-- Picks that were refused. -/
   refused : Nat := 0
-  /-- Picks that found an edge where a hole became an outline, or an outline a hole, and the part
-  has one region before the change or after it. The names of a sketch with one region do not say
-  which walls are those of a hole, so such a pick stays with the wall and not with its side. -/
-  sides : Nat := 0
-  /-- Picks that found an edge over another outline. -/
+  /-- Picks that found an edge over another outline, or over the same one with the part on its
+  other side. -/
   wrong : List String := []
 deriving Repr, Inhabited
 
-/-- `picks` of a part of the outlines `old` tried on the part of `l`. -/
+/-- The tally `t` with one more pick, which found something over the right outline or not. -/
+def Tally.with (t : Tally) (pick : String) : Res Bool → Tally
+  | .error _ => { t with refused := t.refused + 1 }
+  | .ok true => { t with kept := t.kept + 1 }
+  | .ok false => { t with wrong := pick :: t.wrong }
+
+/-- Both tallies together. -/
+def Tally.and (a b : Tally) : Tally :=
+  { kept := a.kept + b.kept, refused := a.refused + b.refused, wrong := a.wrong ++ b.wrong }
+
+/-- `picks` of edges of a part of the outlines `old` tried on the part of `l`. -/
 def tried (w : Way) (old l : List Drawn) (h : Surd) (picks : List (EdgePick × Option String)) :
     Res Tally := do
   let s ← w.part (sketched l) h
   let b ← Brep.make s
-  let single := fun (l : List Drawn) => (l.filter fun o => !o.isHole l).length == 1
-  let turned := old.any fun o => l.any fun q => q.letter == o.letter && q.isHole l != o.isHole old
-  return picks.foldl (init := {}) fun t (p, own) =>
-    match b.pickEdges s [p] with
-    | .error _ => { t with refused := t.refused + 1 }
-    | .ok is =>
-      let now := is.map fun i => (b.edges[i]?).bind fun e => outlineOf l (w.back (P3.float e.mark))
-      if now.all (· == own) then { t with kept := t.kept + 1 }
-      else if turned && (single old || single l) then { t with sides := t.sides + 1 }
-      else { t with wrong := s!"{repr p}" :: t.wrong }
+  return picks.foldl (init := {}) fun t (p, own) => t.with s!"{repr p}" do
+    return (← b.pickEdges s [p]).all fun i => sameOutline old l own <|
+      (b.edges[i]?).bind fun e => outlineOf l (w.places e)
+
+/-- The outlines over which the edges of each face lie, in the order of `Brep.faceSides`. -/
+def outlinesOf (w : Way) (l : List Drawn) (b : Brep) : List (List String) :=
+  b.faceSides.map fun (i, out) =>
+    let on := b.edges.filter fun e => e.uses.any fun u => u.surf == i && u.out == out
+    (on.filterMap fun e => (l.find? fun o => (w.places e).all fun p => (o.holds p).1).map
+      (·.called l)).eraseDups.mergeSort (· ≤ ·)
+
+/-- The picks that clicks write for the faces of the part of `l` that the sketch made, each with the
+outlines around the face and whether it is a wall, so none of the two ends. -/
+def faceClicks (w : Way) (l : List Drawn) (h : Surd) :
+    Res (List (FacePick × List String × Bool)) := do
+  let s ← w.part (sketched l) h
+  let b ← Brep.make s
+  let ends := ["top", "bottom", "start", "end"]
+  return ((b.facePicks s (List.range b.faceSides.length)).zip
+      ((b.faceNames s).zip (outlinesOf w l b))).filterMap fun (p, names, on) => do
+    let mine := names.filter fun n => (n.splitOn ".").contains "f"
+    guard !mine.isEmpty
+    return (← p.toOption, on, !mine.any fun n => ends.contains ((n.splitOn ".").getLastD ""))
+
+/-- `picks` of faces of a part of the outlines `old` tried on the part of `l`. A wall has to be over
+the same outline. An end has to have the same outline around it; its holes may change, and in
+sketches with one region it is the end of the part. -/
+def triedFaces (w : Way) (old l : List Drawn) (h : Surd)
+    (picks : List (FacePick × List String × Bool)) : Res Tally := do
+  let s ← w.part (sketched l) h
+  let b ← Brep.make s
+  let now := outlinesOf w l b
+  let outer := fun (l : List String) => l.filter fun a => (a.splitOn ", hole in ").length == 1
+  return picks.foldl (init := {}) fun t (p, own, wall) => t.with s!"{repr p}" do
+    let on := ((← b.pickFaces s [p]).flatMap fun i => now[i]?.getD []).eraseDups.mergeSort (· ≤ ·)
+    return if wall then on == own else outer on == outer own || (oneRegion old && oneRegion l)
 
 /-! ## One change each -/
 
@@ -213,7 +277,7 @@ def single (check : Check) : IO Unit := do
     | .ok (n, picks) =>
       check s!"outlines, {w.name}: a click on an edge gives a pick"
         (picks.length == n && picks.all (·.2.isSome)) s!"{picks.length} of {n}"
-      let last := picks.filter (·.2 == some "c")
+      let last := picks.filter fun p => p.2 == some "c" || p.2 == some "inside c"
       for (what, stays, l) in changes do
         match tried w three l 3 picks, tried w three l 3 last with
         | .ok t, .ok c =>
@@ -224,6 +288,56 @@ def single (check : Check) : IO Unit := do
             (if stays then c.kept == last.length else c.refused == last.length)
             s!"{c.kept} kept, {c.refused} refused of {last.length}"
         | .error e, _ | _, .error e => check s!"outlines, {w.name}, {what}" false e.why
+
+/-! ## Changes of a hole -/
+
+/-- The rectangle from `(x, y)`, `w` wide and `h` high. -/
+def rectangle (letter : String) (x y w h : Int) : Drawn := { letter, x, y, w, h }
+
+/-- A plate with a hole. -/
+def pierced : List Drawn := [rectangle "a" 0 0 12 12, rectangle "b" 4 2 4 4]
+
+/-- Changes of a hole: the outlines before and after, and the outlines whose edges are found after
+it. -/
+def holeChanges : List (String × List Drawn × List Drawn × List String) :=
+  let c := rectangle "c" 20 0 12 12
+  let plate := pierced.take 1
+  let ring := plate ++ [rectangle "b" 2 1 8 8, rectangle "d" 4 2 2 2, c]
+  [("nothing", pierced ++ [c], pierced ++ [c], ["a", "c", "b, hole in a", "inside a", "inside c"]),
+    ("a hole moved in its plate", pierced, plate ++ [rectangle "b" 5 1 4 5],
+      ["a", "b, hole in a", "inside a"]),
+    ("a hole moved from one plate to the other", pierced ++ [c],
+      plate ++ [rectangle "b" 24 2 4 4, c], ["a", "c"]),
+    ("a hole typed wider than its plate", pierced, plate ++ [rectangle "b" (-2) (-1) 20 20], []),
+    ("the plate deleted around its hole", pierced, pierced.drop 1, []),
+    ("an outline drawn into a plate", plate ++ [rectangle "b" 40 2 4 4, c], pierced ++ [c],
+      ["a", "c"]),
+    ("the ring around an island deleted", ring, ring.eraseIdx 1, ["a", "c"])]
+
+/-- The checks of the changes of a hole, for picks of edges and of faces. -/
+def pierce (check : Check) : IO Unit := do
+  let some w := ways.head? | return
+  for (what, old, l, stays) in holeChanges do
+    let r : Res (Tally × Tally × Nat × Tally) := do
+      let (_, picks) ← clicks w old 3
+      let last := picks.filter fun p => stays.contains (p.2.getD "")
+      return (← tried w old l 3 picks, ← tried w old l 3 last, last.length,
+        ← triedFaces w old l 3 (← faceClicks w old 3))
+    match r with
+    | .error e => check s!"outlines, {what}" false e.why
+    | .ok (t, kept, n, faces) =>
+      check s!"outlines, {what}: no pick on another outline or side"
+        (t.wrong.isEmpty && faces.wrong.isEmpty) s!"{t.wrong} {faces.wrong}"
+      check s!"outlines, {what}: the picks of what has not changed stay" (kept.kept == n)
+        s!"{kept.kept} of {n}"
+  -- a round at the rim of the hole is not made at the outer rim instead
+  let rim (l : List Drawn) : Res Solid := do
+    feature ((← feature ((sketched l).extrude 0 3) "f").filletedOn [.edge "f.hole.b1" "f.top"]
+      (1 / 4)) "r"
+  check "outlines: a round at the rim of a hole" (rim pierced).isOk ""
+  for (what, l) in [("wider than its plate", pierced.take 1 ++ [rectangle "b" (-2) (-2) 16 16]),
+      ("without its plate", pierced.drop 1)] do
+    check s!"outlines: a round at the rim of a hole {what} is refused" (!(rim l).isOk) ""
 
 /-! ## The names -/
 
@@ -254,13 +368,15 @@ def naming (check : Check) : IO Unit := do
   let hole : Drawn := { letter := "k", round := true, x := 2, y := 2, w := 2, h := 2 }
   let sides := ["f.a1", "f.a2", "f.a3", "f.a4", "f.top", "f.bottom"]
   named check "one outline" (sketched [one]) sides
-  named check "one outline with a hole" (sketched [one, hole]) ("f.k1" :: sides)
+  named check "one outline with a hole" (sketched [one, hole]) ("f.hole.k1" :: sides)
   named check "an outline with a hole and a disc beside it"
     (sketched [one, hole, { hole with letter := "p", x := 20 }])
     (["a1", "a2", "a3", "a4", "top", "bottom"].map ("f.a1." ++ ·) ++
-      ["f.k1.hole.k1", "f.p1.p1", "f.p1.top", "f.p1.bottom"])
+      ["f.a1.hole.k1.k1", "f.p1.p1", "f.p1.top", "f.p1.bottom"])
   named check "two circles, one with a name of digits alone" (circles [("7", 0), ("k.r", 5)])
     ["f.line7.7", "f.line7.top", "f.line7.bottom", "f.k_r.k_r", "f.k_r.top", "f.k_r.bottom"]
+  named check "two circles, one called as the word for holes" (circles [("hole", 0), ("k", 5)])
+    ["f.linehole.hole", "f.linehole.top", "f.linehole.bottom", "f.k.k", "f.k.top", "f.k.bottom"]
   -- two edges of one name, and one without a name, tell no outline apart
   for (what, l) in [("of one name", [("k", 0), ("k", 5)]),
       ("without a name", [("", 0), ("", 5)])] do
@@ -313,7 +429,7 @@ def kinds : List String := ["moved or of another size", "another order", "one de
 
 /-- `wanted` sketches from the seed `seed`, each made in one of the ways `ws` and changed four
 times; outlines that meet are drawn again, up to ten times as often. How many were parts, and what
-became of their picks for each kind of change. -/
+became of their picks of edges and faces for each kind of change. -/
 def campaign (ws : List Way) (circles : Bool) (seed wanted : Nat) : Nat × List Tally := Id.run do
   let mut state := seed
   let mut parts := 0
@@ -324,14 +440,14 @@ def campaign (ws : List Way) (circles : Bool) (seed wanted : Nat) : Nat × List 
     state := s
     let some w := ws[parts % ws.length]? | continue
     let .ok (_, picks) := clicks w l 3 | continue
+    let .ok faces := faceClicks w l 3 | continue
     parts := parts + 1
     for _ in [0:4] do
       let ((kind, l'), s) := (change l).run state
       state := s
       let .ok r := tried w l l' 3 picks | continue
-      tallies := tallies.modify kind fun a =>
-        { kept := a.kept + r.kept, refused := a.refused + r.refused, sides := a.sides + r.sides
-          wrong := r.wrong ++ a.wrong }
+      let .ok r' := triedFaces w l l' 3 faces | continue
+      tallies := tallies.modify kind fun a => (a.and r).and r'
   return (parts, tallies)
 
 /-- The checks of random sketches. -/
@@ -350,6 +466,7 @@ def randoms (check : Check) (wanted : Nat := 15) : IO Unit := do
 def run (check : Check) : IO Unit := do
   naming check
   single check
+  pierce check
   randoms check
 
 end LeanTests.SketchOutlines

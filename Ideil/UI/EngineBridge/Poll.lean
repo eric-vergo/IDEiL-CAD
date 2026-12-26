@@ -266,11 +266,6 @@ file or for a different one of the project (`Project.startSetup`). The file coun
 check until Lake confirms them. -/
 def awaitingLakeTag : String := " [awaiting Lake]"
 
-/-- The tag after the mark of the engine item when the file is checked and leancad still computes in
-the process of the engine (`Engine.EngineStatus.computing`). That process uses a core, and in the
-embedded engine it is the editor. -/
-def computingTag : String := " [leancad computing]"
-
 /-- The status detail `supervised ○ (not answering)`. It shows when the engine of the followed
 document states a finished check, but gave no answer about its inputs. Its worker is stopped or
 hangs. -/
@@ -1738,7 +1733,7 @@ def poll (br : Bridge) (s : State) : IO (Array EngineUpdate) := do
   if loc.staleUntilIdle && !busy && err.isNone then
     loc := { loc with staleUntilIdle := false }
     -- the restart message has done its job: the message line shows the cursor's diagnostic again
-    if s.message == workerRestartedMessage && out.message.isNone then
+    if s.message == s.engineMessage workerRestartedMessage && out.message.isNone then
       out := { out with message := some "" }
   let staleTag := if loc.staleUntilIdle then " stale" else if stopped then " stopped" else ""
   -- Lake gave no answer for this file (its lookup took too long, was stopped, failed, or named

@@ -80,6 +80,8 @@ tag := "api-Ideil.UI.State.Fold-defs"
 
 {apiDecl Ideil.UI.State.settleHeader}
 
+{apiDecl Ideil.UI.State.settleRestored}
+
 {apiDecl Ideil.UI.State.setRowMode}
 
 {apiDecl Ideil.UI.State.headerPress?}

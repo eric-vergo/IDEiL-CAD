@@ -17,7 +17,7 @@ htmlSplit := .never
 %%%
 
 This list has 57 theorems. Each has the word *Proved* and the statement as Lean prints it. The
-source of a part is the source in its file.
+source of a part is the source in its file. This list breaks its long lines.
 
 # An O-Ring from a Sketch
 
@@ -440,11 +440,12 @@ some angle it does.
 The statements use these definitions of leancad's proofs:
 
 ```
-/-- The turn by the angle `θ` about the line through `c` along `a`, counterclockwise as seen from the tip of `a` (Rodrigues'
-formula). -/
+/-- The turn by the angle `θ` about the line through `c` along `a`, counterclockwise as seen from
+the tip of `a` (Rodrigues' formula). -/
 noncomputable def turn (c a : Space) (θ : ℝ) (x : Space) : Space :=
   let u := ‖a‖⁻¹ • a
-  c + Real.cos θ • (x - c) + Real.sin θ • WithLp.toLp 2 (crossProduct u.ofLp (x - c).ofLp) + ((1 - Real.cos θ) * ⟪u, x - c⟫) • u
+  c + Real.cos θ • (x - c) + Real.sin θ • WithLp.toLp 2 (crossProduct u.ofLp (x - c).ofLp) +
+    ((1 - Real.cos θ) * ⟪u, x - c⟫) • u
 ```
 
 # Pegs and Holes
@@ -598,16 +599,18 @@ motion takes this peg through the hole, however it turns, tilts and moves sidewa
 The statements use these definitions of leancad's proofs:
 
 ```
-/-- The peg `P`, drawn from the height 0 to the height `L`, *stands lengthwise through* a hole of the plate `Q`, which lies from the
-height 0 to the height `T`, when the rigid motion `g` has moved it:
+/-- The peg `P`, drawn from the height 0 to the height `L`, *stands lengthwise through* a hole of
+the plate `Q`, which lies from the height 0 to the height `T`, when the rigid motion `g` has moved
+it:
 
 * the two do not overlap (they may touch);
-* one end of the peg is on or below the lower side of the plate, and the other on or above its upper side;
-* between these two sides some point of the peg is in `H`, which is what was cut out of the plate, so that the peg does not
-  pass beside the plate.
+* one end of the peg is on or below the lower side of the plate, and the other on or above its upper
+  side;
+* between these two sides some point of the peg is in `H`, which is what was cut out of the plate,
+  so that the peg does not pass beside the plate.
 
-Nothing is asked of the angle at which the peg stands. This is about one position, with one end of the peg on each side: a peg that passes
-the hole with another side first never comes to stand so. -/
+Nothing is asked of the angle at which the peg stands. This is about one position, with one end of
+the peg on each side: a peg that passes the hole with another side first never comes to stand so. -/
 structure StandsThrough (g : Space ≃ᵃⁱ[ℝ] Space) (L T : ℝ) (P Q H : Set Space) : Prop where
   /-- The peg and the plate have no inner point in common. -/
   clear : Disjoint (interior (g '' P)) (interior Q)
@@ -618,32 +621,39 @@ structure StandsThrough (g : Space ≃ᵃⁱ[ℝ] Space) (L T : ℝ) (P Q H : Se
   /-- The peg is in the hole. -/
   within : ∃ x ∈ P, g x 2 ∈ Ioo 0 T ∧ g x ∈ H
 
-/-- The peg `P`, moved by the rigid motion `g` and then held so, *slides straight through* a hole of the plate `Q`, which lies from the height 0
-to the height `T`. It is pushed along the z axis, the axis of the hole, from a place where all of it is on or above the upper side of the
-plate to one where all of it is on or below the lower side. On the way
+/-- The peg `P`, moved by the rigid motion `g` and then held so, *slides straight through* a hole of
+the plate `Q`, which lies from the height 0 to the height `T`. It is pushed along the z axis, the
+axis of the hole, from a place where all of it is on or above the upper side of the plate to one
+where all of it is on or below the lower side. On the way
 
 * the two overlap nowhere (they may touch);
-* at some moment a point of the peg is in `H`, which is what was cut out of the plate, between the two sides, so that the peg does not
-  pass beside the plate.
+* at some moment a point of the peg is in `H`, which is what was cut out of the plate, between the
+  two sides, so that the peg does not pass beside the plate.
 
-The peg may be held in any position, also laid on its side, but on the way it does not turn, tilt or move sideways. -/
+The peg may be held in any position, also laid on its side, but on the way it does not turn, tilt or
+move sideways. -/
 def SlidesThrough (g : Space ≃ᵃⁱ[ℝ] Space) (T : ℝ) (P Q H : Set Space) : Prop :=
   ∃ low high : ℝ, (∀ x ∈ P, T ≤ g x 2 + high) ∧ (∀ x ∈ P, g x 2 + low ≤ 0) ∧
-    (∀ z ∈ Icc low high, Disjoint (interior ((fun x => g x + EuclideanSpace.single 2 z) '' P)) (interior Q)) ∧
+    (∀ z ∈ Icc low high,
+      Disjoint (interior ((fun x => g x + EuclideanSpace.single 2 z) '' P)) (interior Q)) ∧
     ∃ z ∈ Icc low high, ∃ x ∈ P, g x 2 + z ∈ Ioo 0 T ∧ g x + EuclideanSpace.single 2 z ∈ H
 
-/-- The peg `P` *goes through* a hole of the plate `Q`, which lies from the height 0 to the height `T`, *by a motion*: there is a rigid motion
-`g t` for each time `t` from 0 to 1, continuous in the time and the place together, such that
+/-- The peg `P` *goes through* a hole of the plate `Q`, which lies from the height 0 to the height
+`T`, *by a motion*: there is a rigid motion `g t` for each time `t` from 0 to 1, continuous in the
+time and the place together, such that
 
-* at the time 0 all of the peg is on or above the upper side of the plate, and at the time 1 all of it is on or below the lower side;
+* at the time 0 all of the peg is on or above the upper side of the plate, and at the time 1 all of
+  it is on or below the lower side;
 * at no time do the peg and the plate overlap (they may touch);
-* whenever some of the peg is between the two sides, some point of it there is in `H`, which is what was cut out of the plate, so that the
-  peg does not pass beside the plate.
+* whenever some of the peg is between the two sides, some point of it there is in `H`, which is what
+  was cut out of the plate, so that the peg does not pass beside the plate.
 
 The peg may turn, tilt and move sideways on the way, and go back and forth. -/
 def MovesThrough (T : ℝ) (P Q H : Set Space) : Prop :=
-  ∃ g : unitInterval → (Space ≃ᵃⁱ[ℝ] Space), Continuous (fun q : unitInterval × Space => g q.1 q.2) ∧
-    (∀ x ∈ P, T ≤ g 0 x 2) ∧ (∀ x ∈ P, g 1 x 2 ≤ 0) ∧ (∀ t, Disjoint (interior (g t '' P)) (interior Q)) ∧
+  ∃ g : unitInterval → (Space ≃ᵃⁱ[ℝ] Space),
+    Continuous (fun q : unitInterval × Space => g q.1 q.2) ∧
+    (∀ x ∈ P, T ≤ g 0 x 2) ∧ (∀ x ∈ P, g 1 x 2 ≤ 0) ∧
+      (∀ t, Disjoint (interior (g t '' P)) (interior Q)) ∧
     ∀ t, (∃ x ∈ P, g t x 2 ∈ Ioo 0 T) → ∃ x ∈ P, g t x 2 ∈ Ioo 0 T ∧ g t x ∈ H
 ```
 
@@ -691,8 +701,10 @@ two links.
 The statements use these definitions of leancad's proofs:
 
 ```
-/-- There is a plane with the set `A` on one side and the set `B` on the other. Both may touch the plane. -/
-def Separated (A B : Set Space) : Prop := ∃ (n : Space) (d : ℝ), n ≠ 0 ∧ (∀ x ∈ A, ⟪n, x⟫ ≤ d) ∧ ∀ x ∈ B, d ≤ ⟪n, x⟫
+/-- There is a plane with the set `A` on one side and the set `B` on the other. Both may touch the
+plane. -/
+def Separated (A B : Set Space) : Prop := ∃ (n : Space) (d : ℝ), n ≠ 0 ∧ (∀ x ∈ A, ⟪n, x⟫ ≤ d) ∧
+  ∀ x ∈ B, d ≤ ⟪n, x⟫
 ```
 
 # A Shaft in a Hole, for All Sizes in the Tolerances
@@ -772,12 +784,12 @@ theorem does not say that the kernel accepts the solids.
 The statements use these definitions of leancad's proofs:
 
 ```
-/-- A round shaft of diameter `d` and length `L` about the z axis, whose lower end is at the height `z`. The numbers are any real
-numbers. -/
+/-- A round shaft of diameter `d` and length `L` about the z axis, whose lower end is at the height
+`z`. The numbers are any real numbers. -/
 def shaft (d L z : ℝ) : Set Space := {x | x 0 ^ 2 + x 1 ^ 2 ≤ (d / 2) ^ 2 ∧ x 2 ∈ Icc z (z + L)}
 
-/-- A square plate, `2 * W` wide and `T` thick, from the height 0 up, with a round hole of diameter `d` through its middle. The
-numbers are any real numbers. -/
+/-- A square plate, `2 * W` wide and `T` thick, from the height 0 up, with a round hole of diameter
+`d` through its middle. The numbers are any real numbers. -/
 def holed (W T d : ℝ) : Set Space :=
   {x | |x 0| ≤ W ∧ |x 1| ≤ W ∧ x 2 ∈ Icc 0 T ∧ (d / 2) ^ 2 ≤ x 0 ^ 2 + x 1 ^ 2}
 ```
@@ -848,10 +860,12 @@ accepts the drilled ball of radius 13/3. Along the hole it is 8 high, and its vo
 The statements use these definitions of leancad's proofs:
 
 ```
-/-- How high a set is in the direction of the vector `a`: the least upper bound of the distances between the feet of two of its
-points on a line in that direction, which for a compact set is the greatest of them. (For a set with no bound in that direction, and for
-`a = 0`, this is zero, as `Metric.diam` is.) -/
-noncomputable def heightAlong (a : Space) (A : Set Space) : ℝ := Metric.diam ((fun x => inner ℝ (‖a‖⁻¹ • a) x) '' A)
+/-- How high a set is in the direction of the vector `a`: the least upper bound of the distances
+between the feet of two of its points on a line in that direction, which for a compact set is the
+greatest of them. (For a set with no bound in that direction, and for `a = 0`, this is zero, as
+`Metric.diam` is.) -/
+noncomputable def heightAlong (a : Space) (A : Set Space) : ℝ :=
+  Metric.diam ((fun x => inner ℝ (‖a‖⁻¹ • a) x) '' A)
 ```
 
 # A Cone, a Ball and a Cylinder
@@ -1002,17 +1016,20 @@ enclosed area times the length of the path of the centroid.
 The statements use these definitions of leancad's proofs:
 
 ```
-/-- The region an outline encloses: with its edge, the points off the outline that it cuts off from far away. -/
+/-- The region an outline encloses: with its edge, the points off the outline that it cuts off from
+far away. -/
 def region (start : Solid.P2) (legs : List Solid.Leg) : Set (ℝ × ℝ) :=
   let curve := ⋃ P ∈ pieces start legs, P
   closure {x | x ∉ curve ∧ Bornology.IsBounded (connectedComponentIn curveᶜ x)}
 
-/-- The pieces of a closed outline: each leg from where the one before stops, the first from `start`. -/
+/-- The pieces of a closed outline: each leg from where the one before stops, the first from
+`start`. -/
 noncomputable def pieces (start : Solid.P2) (legs : List Solid.Leg) : List (Set (ℝ × ℝ)) :=
   ((start :: legs.map Solid.Leg.stop).zip legs).map fun (a, l) => legPoints (pt2 a) l
 
-/-- The points of a leg from `a`: a segment; an arc about a centre, counter-clockwise or not, turning less than a whole
-turn or a whole turn back to `a`; or a rational quadratic arc through a pole with the weight whose square is `w2`. -/
+/-- The points of a leg from `a`: a segment; an arc about a centre, counter-clockwise or not,
+turning less than a whole turn or a whole turn back to `a`; or a rational quadratic arc through a
+pole with the weight whose square is `w2`. -/
 noncomputable def legPoints (a : ℝ × ℝ) : Solid.Leg → Set (ℝ × ℝ)
   | .to b => segment ℝ a (pt2 b)
   | .arc c ccw b => let c := pt2 c; let s : ℝ := if ccw then 1 else -1
@@ -1023,12 +1040,14 @@ noncomputable def legPoints (a : ℝ × ℝ) : Solid.Leg → Set (ℝ × ℝ)
       ((1 - t) ^ 2 • a + (2 * t * (1 - t) * w) • pt2 pole + t ^ 2 • pt2 b)}
 
 /-- The turn of the plane by the angle `θ`. -/
-noncomputable def rot (θ : ℝ) (v : ℝ × ℝ) : ℝ × ℝ := (Real.cos θ * v.1 - Real.sin θ * v.2, Real.sin θ * v.1 + Real.cos θ * v.2)
+noncomputable def rot (θ : ℝ) (v : ℝ × ℝ) : ℝ × ℝ :=
+  (Real.cos θ * v.1 - Real.sin θ * v.2, Real.sin θ * v.1 + Real.cos θ * v.2)
 
 /-- A point of the kernel's plane. -/
 noncomputable def pt2 (p : Solid.P2) : ℝ × ℝ := (p.1.val, p.2.val)
 
-/-- The centroid of a set of the plane: the mean of its points. (It is `0` where the set has no area, infinite area, or no mean.) -/
+/-- The centroid of a set of the plane: the mean of its points. (It is `0` where the set has no
+area, infinite area, or no mean.) -/
 noncomputable def centroid (P : Set (ℝ × ℝ)) : ℝ × ℝ := ⨍ p in P, p
 ```
 
@@ -1050,24 +1069,32 @@ def side : Surd := 54
 /-- How far the cuts are from the middle at their outer end. -/
 def inner : Surd := 8
 
-/-- The profile of the cuts, from the point on the axis at the height `inner + 2`: flat, down a slope, and flat again. Its points are the distance from the
-axis and the height along it. -/
+/-- The profile of the cuts, from the point on the axis at the height `inner + 2`: flat, down a
+slope, and flat again. Its points are the distance from the axis and the height along it. -/
 def profile : List Leg := [.to (8, inner + 2), .to (12, inner), .to (30, inner)]
 
-def cube : Res Solid := feature do return block (vec (-side / 2) (-side / 2) (-side / 2)) (vec (side / 2) (side / 2) (side / 2))
+def cube : Res Solid := feature do
+  return block (vec (-side / 2) (-side / 2) (-side / 2)) (vec (side / 2) (side / 2) (side / 2))
 
-def right : Res Bodies := feature do (← cube).split (.revolved (0, inner + 2) profile (a := vec 1 0 0))
+def right : Res Bodies := feature do
+  (← cube).split (.revolved (0, inner + 2) profile (a := vec 1 0 0))
 
-def left : Res Bodies := feature do (← right).split (.revolved (0, inner + 2) profile (a := vec (-1) 0 0))
+def left : Res Bodies := feature do
+  (← right).split (.revolved (0, inner + 2) profile (a := vec (-1) 0 0))
 
-def back : Res Bodies := feature do (← left).split (.revolved (0, inner + 2) profile (a := vec 0 1 0))
+def back : Res Bodies := feature do
+  (← left).split (.revolved (0, inner + 2) profile (a := vec 0 1 0))
 
-def front : Res Bodies := feature do (← back).split (.revolved (0, inner + 2) profile (a := vec 0 (-1) 0))
+def front : Res Bodies := feature do
+  (← back).split (.revolved (0, inner + 2) profile (a := vec 0 (-1) 0))
 
-def top : Res Bodies := feature do (← front).split (.revolved (0, inner + 2) profile (a := vec 0 0 1))
+def top : Res Bodies := feature do
+  (← front).split (.revolved (0, inner + 2) profile (a := vec 0 0 1))
 
-/-- All 27 pieces. The corner at the right, the back and the top is `right.inside.back.inside.top.inside`, or `right.back.top` for short. -/
-def bottom : Res Bodies := feature do (← top).split (.revolved (0, inner + 2) profile (a := vec 0 0 (-1)))
+/-- All 27 pieces. The corner at the right, the back and the top is
+`right.inside.back.inside.top.inside`, or `right.back.top` for short. -/
+def bottom : Res Bodies := feature do
+  (← top).split (.revolved (0, inner + 2) profile (a := vec 0 0 (-1)))
 ```
 
 *Proved*, accepted by con-leche and con-ron: `Gallery.TurningCube.bottom_bodies`. The kernel
@@ -1164,22 +1191,24 @@ leancad.
 The statements use these definitions of leancad's proofs:
 
 ```
-/-- Where the part `x` is not refused, neither is the solid `base`, and the bodies of `x` divide it: they are together the solid,
-no two have an interior point in common, and their volumes add up to its volume. For a part that is refused this says
-nothing; `Res.Divides.of_isOk` takes the evidence that it is not. -/
+/-- Where the part `x` is not refused, neither is the solid `base`, and the bodies of `x` divide it:
+they are together the solid, no two have an interior point in common, and their volumes add up to
+its volume. For a part that is refused this says nothing; `Res.Divides.of_isOk` takes the evidence
+that it is not. -/
 def Res.Divides (x : Res Bodies) (base : Res Solid) : Prop :=
   ∀ b, x = .ok b → ∃ s, base = .ok s ∧ b.Divide s.regular
 
-/-- The bodies `b` divide the set `A` among them: together they are `A`, no two have an interior point in common, and
-their volumes add up to the volume of `A`. A body can be empty. -/
+/-- The bodies `b` divide the set `A` among them: together they are `A`, no two have an interior
+point in common, and their volumes add up to the volume of `A`. A body can be empty. -/
 structure Bodies.Divide (b : Bodies) (A : Set Space) : Prop where
   whole : ⋃ x ∈ b.list, x.solid.regular = A
   apart : b.list.Pairwise fun x y => Disjoint (interior x.solid.regular) (interior y.solid.regular)
   volume : (b.list.map fun x => volume x.solid.regular).sum = volume A
 
-/-- `b.From s` says that the part `b` comes from the solid `s` by splits: it is `s` as its one body, or a split of such a
-part by a tame tool, with the names of a feature or without. A split is `Bodies.split`, which looks for the bodies that the
-tool goes through, or `Bodies.splitAs`, which is told. -/
+/-- `b.From s` says that the part `b` comes from the solid `s` by splits: it is `s` as its one body,
+or a split of such a part by a tame tool, with the names of a feature or without. A split is
+`Bodies.split`, which looks for the bodies that the tool goes through, or `Bodies.splitAs`, which is
+told. -/
 inductive Bodies.From (s : Solid) : Bodies → Prop
   | one (name : String) : From s ⟨[.of name s]⟩
   | split {b c : Bodies} (tool : Cutter) (only : List String) (name : String) :
@@ -1188,8 +1217,8 @@ inductive Bodies.From (s : Solid) : Bodies → Prop
     From s b → tool.Tame → From s (b.splitAs tool name through)
   | feature {b c : Bodies} (name : String) : From s b → feature (.ok b) name = .ok c → From s c
 
-/-- A cutter is tame when each solid that it gives, and that the kernel accepts, is. A split by a solid that the kernel
-does not accept is refused. -/
+/-- A cutter is tame when each solid that it gives, and that the kernel accepts, is. A split by a
+solid that the kernel does not accept is refused. -/
 def Cutter.Tame (c : Cutter) : Prop := ∀ box t, c.solidFor box = .ok t → t.no = none → t.Tame
 
 /-- A recipe is tame when each of its surfaces is tame. A refused part has no surface, so it is
@@ -1702,8 +1731,8 @@ straight and have the same axis.
 The statements use these definitions of leancad's proofs:
 
 ```
-/-- A square plate, `2 * W` wide and `T` thick, from the height 0 up, with a round hole of radius `r` drilled through its middle.
-The drill begins below the plate and ends above it. -/
+/-- A square plate, `2 * W` wide and `T` thick, from the height 0 up, with a round hole of radius
+`r` drilled through its middle. The drill begins below the plate and ends above it. -/
 def boredPlate (W T r : Surd) : Solid :=
   Solid.block (vec (-W) (-W) 0) (vec W W T) \ Solid.cylinder (vec 0 0 (-1)) (vec 0 0 (T + 1)) r
 
@@ -1711,8 +1740,8 @@ def boredPlate (W T r : Surd) : Solid :=
 def windowPlate (W T b : Surd) : Solid :=
   Solid.block (vec (-W) (-W) 0) (vec W W T) \ Solid.block (vec (-b) (-b) (-1)) (vec b b (T + 1))
 
-/-- The circle of radius `R'` about `c'` square to `a'` crosses the plane of the circle of radius `R` about `c` square to `a` in a
-point inside that circle and in a point outside it. -/
+/-- The circle of radius `R'` about `c'` square to `a'` crosses the plane of the circle of radius
+`R` about `c` square to `a` in a point inside that circle and in a point outside it. -/
 def Hooked (c a : Space) (R : ℝ) (c' a' : Space) (R' : ℝ) : Prop :=
   ∃ x ∈ sphere c' R' ∩ {x | ⟪x - c', a'⟫ = 0}, ∃ y ∈ sphere c' R' ∩ {x | ⟪x - c', a'⟫ = 0},
     ⟪x - c, a⟫ = 0 ∧ ⟪y - c, a⟫ = 0 ∧ dist x c < R ∧ R < dist y c

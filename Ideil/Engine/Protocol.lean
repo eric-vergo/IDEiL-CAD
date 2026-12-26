@@ -173,13 +173,14 @@ inductive Req where
   /-- Not an `Engine` field: the edits of the CAD worker's document at `version` that do `edit`. The
   answer is `Resp.cadEdits`, or `Resp.error` as for `cadSolids`, or with why it is not done. -/
   | cadEdit (version : Nat) (edit : Core.Cad.FeatureEdit)
-  /-- Not an `Engine` field: the STEP file of the solid `decl` of the CAD worker's document at
+  /-- Not an `Engine` field: the STEP files of the solid `decl` of the CAD worker's document at
   `version`, written into `dir`, with `name` as the name of the product. Of a part of several bodies
-  it holds those named in `only`, or all of them when that is empty. The answer is
-  `Resp.cadFile` (a file `<sha256>.step`, with `CadFile.step?`), or `Resp.error` as for `cadSolids`,
-  or with why the solid has no such file. -/
+  they hold those named in `only`, or all of them when that is empty; `joined` asks for one file
+  with all of them, else there is one for each. The answer is `Resp.cadPrints` (files
+  `<sha256>.step`, each with `CadPrintFile.step?`), or `Resp.error` as for `cadSolids`, or with why
+  there are no such files. -/
   | cadStep (version : Nat) (decl : Lean.Name) (dir : System.FilePath) (name : String)
-      (only : Array String := #[])
+      (only : Array String) (joined : Bool)
   /-- Not an `Engine` field: the files for a 3D printer of the solid `decl` of the CAD worker's
   document at `version`, written into `dir`, with `name` as the title. They are 3MF files when
   `threeMf` holds, else STL files. `deviation` is the binary64 word of the wanted accuracy in
@@ -189,18 +190,6 @@ inductive Req where
   are no such files. -/
   | cadPrint (version : Nat) (decl : Lean.Name) (dir : System.FilePath) (name : String)
       (threeMf : Bool) (deviation : UInt64) (only : Array String) (joined : Bool)
-  deriving BEq, Repr, Inhabited, ToJson, FromJson
-
-/-- A file for a 3D printer (`Req.cadPrint`). -/
-structure CadPrintFile where
-  /-- The name of the body that it holds, empty for a file with the whole part. -/
-  body : String
-  /-- The SHA-256 of the bytes that the worker wrote, as in `CadFile`. -/
-  sha256 : String
-  /-- The number of its triangles. -/
-  triangles : Nat
-  /-- What a user is told of it, a sentence or two in each entry. -/
-  words : Array String
   deriving BEq, Repr, Inhabited, ToJson, FromJson
 
 /-- The most entries of `CadStepCheck.left`. -/
@@ -215,6 +204,22 @@ structure CadStepCheck where
   left : Array String := #[]
   /-- True when the check showed that the edges fit, and did not compare the surfaces. -/
   fitted : Bool := false
+  deriving BEq, Repr, Inhabited, ToJson, FromJson
+
+/-- A file for a 3D printer (`Req.cadPrint`) or a STEP file (`Req.cadStep`). -/
+structure CadPrintFile where
+  /-- The name of the body that it holds, empty for a file with the whole part. -/
+  body : String
+  /-- The SHA-256 of the bytes that the worker wrote, as in `CadFile`. -/
+  sha256 : String
+  /-- The number of its triangles, `0` for a STEP file. -/
+  triangles : Nat := 0
+  /-- What a user needs to know first of a file for a printer, one line for each body. -/
+  brief : Array String := #[]
+  /-- What else a user is told of it, a sentence or two in each entry. -/
+  words : Array String := #[]
+  /-- The check of a STEP file, `none` for a file for a printer. -/
+  step? : Option CadStepCheck := none
   deriving BEq, Repr, Inhabited, ToJson, FromJson
 
 /-- One solid of the CAD worker's document: one `#cad` command (`Req.cadSolids`). -/
@@ -471,8 +476,6 @@ structure CadFile where
   sceneHash : String := ""
   /-- One ASCII digit per edge point in scene order. A one means visible. -/
   marks : String := ""
-  /-- The check of a STEP file, `none` for a scene or a picture. -/
-  step? : Option CadStepCheck := none
   deriving BEq, Repr, Inhabited, ToJson, FromJson
 
 /-- Semantic tokens flattened to `[line, col, len, kindIdx]*` (a `Token` object per entry is
@@ -565,7 +568,8 @@ inductive Resp where
   | cadSolids (version : Nat) (solids : Array CadSolid)
   /-- The answer to `Req.cadScene` and `Req.cadPicture`: the file that the worker wrote. -/
   | cadFile (f : CadFile)
-  /-- The files for a 3D printer that the CAD worker wrote for the document at `version`. -/
+  /-- The answer to `Req.cadPrint` and `Req.cadStep`: the files that the CAD worker wrote for the
+  document at `version`. -/
   | cadPrints (version : Nat) (files : Array CadPrintFile)
   /-- The answer to `Req.cadLinks`. -/
   | cadLinks (l : CadLinks)

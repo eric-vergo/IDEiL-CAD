@@ -116,6 +116,8 @@ inductive SketchTool where
   | arc3
   /-- Place four segments by two opposite corners. -/
   | rectangle
+  /-- Place four segments by the centre of their rectangle and a corner. -/
+  | centreRectangle
   /-- Take an edge of the part that the sketch lies on. -/
   | take
   deriving Repr, BEq, Inhabited

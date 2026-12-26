@@ -413,11 +413,14 @@ def multiDocTests (r : IO.Ref Result) : IO Unit := do
   let (tc1, cc1) := feed td [.ctrl 'w']
   check r "tabs: closing an unsaved tab asks before closing"
       (tc1.docs.size == 2 && tc1.mode == .confirmClose 1 && cc1.isEmpty &&
-    tc1.message == "Unsaved changes in b.lean. Ctrl-W again closes, Esc cancels")
+    tc1.message ==
+      "Unsaved changes in b.lean. Enter saves, Tab and Enter discard, Esc cancels")
   check r "tabs: Esc cancels the close of an unsaved tab" ((feed tc1 [.esc]).1.mode == .normal &&
     (feed tc1 [.esc]).1.docs.size == 2)
-  let (tc2, cc2) := feed tc1 [.ctrl 'w']
-  check r "tabs: a second Ctrl-W closes the unsaved tab"
+  check r "tabs: a second Ctrl-W does not close the unsaved tab"
+    ((feed tc1 [.ctrl 'w', .ctrl 'w']).1.docs.size == 2)
+  let (tc2, cc2) := feed tc1 [.tab, .enter]
+  check r "tabs: Discard closes the unsaved tab"
       (tc2.docs.size == 1 && tc2.active == 0 && tc2.buf.lines ==
     #["aaa"] &&
     cc2 == #[.docSwitched] && tc2.mode == .normal)

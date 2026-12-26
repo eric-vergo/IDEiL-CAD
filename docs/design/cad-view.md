@@ -90,17 +90,21 @@ the word: a square for a solid, a circle for a theorem.
 **File: New Part…** asks for a name and makes a Lean file with the import and the names that a part
 needs, open in the CAD layout. Its picture says how to begin.
 
-**File: Export STEP…** asks for a path and writes the solid shown (`Ideil/UI/RunCadExport.lean`).
-The worker makes the file and leancad reads it back (`CadView.Cad.SeveralStep.file`). Of a part of
-several bodies the file holds the bodies that the view shows, each as a solid with its name, and the
-message and the dialog say how many of them those are. The answer says "checked"
-only when that comparison left nothing open. Otherwise it says "not checked", with what was left. A
-file that contradicts its solid is not written, and neither is one for a text that has changed
-since. An existing file is replaced only after a question, and only if it is still the one that the
-question was about.
+**File: Export STEP…** and **File: Export for Printing…** share one form, one question and one way
+to write (`Ideil/UI/CadPrint.lean`, `Ideil/UI/RunCadPrint.lean`): which bodies, one file for each or
+one for all, the folder and the name. The files for a printer are in [the files for 3D
+printing](cad-print.md).
 
-**File: Export for Printing…** writes STL or 3MF files (see [the files for 3D
-printing](cad-print.md)).
+For STEP the worker makes the files in one request, so the part is evaluated once, and leancad reads
+each back (`CadView.Cad.SeveralStep.files`). Each body is a solid with its name. The words say
+"checked" only when that comparison left nothing open. Otherwise they say "not checked", with what
+was left. A file that contradicts its solid is not made, and neither is one for a text that has
+changed since. When one body has no file, nothing is written, and the reason names the body.
+
+Nothing is written before a dialog has said where the files go and what each holds
+(`CadPrint.madeDialog`). First stands a line for each file, then the files that would be replaced,
+then the other words, those that are true of each file once. An existing file is replaced only after
+that question, and only if it is still the one that the question was about.
 
 ## Versions
 

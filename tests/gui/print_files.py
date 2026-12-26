@@ -1,4 +1,7 @@
-"""Reads the files of the flow `cad-print` with the standard library: each surface closed and outwards, its volume right."""
+# Released under Apache 2.0 license as described in the file LICENSE.
+# Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+"""Reads the files of the flow `cad-print` with the standard library: each surface closed and outwards, its volume right,
+and one named solid in each STEP file."""
 import struct, sys, zipfile
 import xml.etree.ElementTree as ET
 
@@ -18,6 +21,7 @@ def volume(points, tris):
 
 
 def near(what, got, want):
+    """Ends the check unless the volumes `got` are those of `want`, to a thousandth."""
     if len(got) != len(want) or any(abs(a - b) > 1e-3 for a, b in zip(got, want)):
         sys.exit(f"cad-print: FAIL ({what}: volumes {got}, not {want})")
 
@@ -43,3 +47,10 @@ for mesh in model.findall(".//m:mesh", ns):
     volumes.append(volume(points, [tuple(int(t.get(k)) for k in ("v1", "v2", "v3"))
                                    for t in mesh.findall(".//m:triangle", ns)]))
 near("both bodies as 3MF", volumes, [32, 32])
+
+for body in ("cube.told.inside", "cube.told.outside"):
+    step = open(f"{folder}/steps-{body}.step", encoding="ascii").read()
+    if step.count("MANIFOLD_SOLID_BREP('") != 1 or f"MANIFOLD_SOLID_BREP('{body}'" not in step:
+        sys.exit(f"cad-print: FAIL (the STEP file of {body} does not hold this one body)")
+    if "checked against its solid" not in step:
+        sys.exit(f"cad-print: FAIL (the STEP file of {body} does not say that it was checked)")

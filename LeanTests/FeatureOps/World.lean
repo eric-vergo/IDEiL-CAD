@@ -1128,7 +1128,7 @@ def copyFailures (env : Environment) : IO (Array String) := do
       send (.mouse n)
       if letGo then send (.mouse { n with kind := .release })
       rest
-    if (← selected).2 then clickRow "ball1"
+    if (← get).st.cur.fold.rows.any (fun r => r.key == "ball1" && r.isOpen) then clickRow "ball1"
     drag "ball1" "drill" (letGo := false)
     check "the place where the row lands is marked and said" ((← get).st.rowDrag?.any
       (·.over? == some ("drill", true)) && has (← get).st.message "ball1 goes below drill")

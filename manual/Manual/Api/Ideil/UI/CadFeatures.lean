@@ -45,6 +45,8 @@ tag := "api-Ideil.UI.CadFeatures-defs"
 
 {apiDecl Ideil.UI.Cad.Parts.stateOf}
 
+{apiDecl Ideil.UI.Cad.Parts.lacksState}
+
 {apiDecl Ideil.UI.Cad.Parts.nextState?}
 
 {apiDecl Ideil.UI.Cad.Parts.withState}
