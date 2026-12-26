@@ -1064,23 +1064,19 @@ private def gear : Op :=
     fields := #[
       { id := "module", label := "Module", kind := .number, default? := num "2"
         check := .positive
-        note := "The pitch diameter divided by the number of teeth. Two gears that mesh have the \
-          same module" },
-      { id := "teeth", label := "Teeth", kind := .number, default? := num "20", check := .whole
-        note := "12 or more at a pressure angle of 20 degrees" },
+        note := "Pitch diameter by teeth; the same for both" },
+      { id := "teeth", label := "Teeth", kind := .number, default? := num "20", check := .whole },
       { id := "width", label := "Width", kind := .number, default? := num "10"
         check := .positive },
-      { id := "bore", label := "Bore", kind := .number, default? := num "0"
-        check := .notNegative, note := "Its diameter. 0 for none" },
+      { id := "bore", label := "Bore diameter", kind := .number, default? := num "0"
+        check := .notNegative },
       { id := "pressure", label := "Pressure angle", kind := .number, default? := num "20"
-        check := .positive, note := "In degrees; the same for two gears that mesh" },
+        check := .positive },
       { id := "backlash", label := "Backlash", kind := .number, default? := num "0"
         check := .notNegative
-        note := "The play between the teeth of two gears; each gives half. 0.1 to 0.2 for \
-          printing in plastic" },
+        note := "Play of a pair; 0.1 to 0.2 for printing" },
       { id := "stands", label := "Stands", default? := some (.chosen "axis")
-        kind := .choice #[⟨"axis", "On the Z axis", ""⟩, ⟨"mesh", "In mesh with a gear", ""⟩]
-        note := "The other gear stands on the Z axis; this one goes beside it along X" },
+        kind := .choice #[⟨"axis", "On the Z axis", ""⟩, ⟨"mesh", "In mesh with a gear on it", ""⟩] },
       { id := "beside", label := "Teeth of the other gear", kind := .number, default? := num "20"
         check := .whole, when? := some ("stands", #["mesh"]) }] ++ placing
     args := #[plain "module", plain "teeth", plain "width", option "bore" "0",

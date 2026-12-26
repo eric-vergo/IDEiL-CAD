@@ -35,14 +35,16 @@ wait 1500
 shot cad_gear_one.png
 # the second one, beside the first
 menu Part Gear…
-expect 60000 targets ~ form.ok
-expect targets ~ form.field:beside
+expect 60000 targets ~ form.field:beside
 mouse click @form.field:teeth
 key C-a
 type 40
 expect 240000 cadtrial ~ Preview. Nothing is written yet.
 wait 1500
 shot cad_gear_mesh_form.png
+# (a small window may have the last lines of the form below its edge)
+mouse wheel @form.field:teeth 4
+expect targets ~ form.ok
 mouse click @form.ok
 expect 60000 targets !~ form.ok
 expect 60000 cadrows ~ *gear2
@@ -55,11 +57,13 @@ wait 1000
 shot cad_gear_top.png
 # another width of the first
 mouse click @row:gear1 2
-expect 60000 targets ~ form.ok
+expect 60000 targets ~ form.field:width
 mouse click @form.field:width
 key C-a
 type 12
 wait 2500
+mouse wheel @form.field:teeth 4
+expect targets ~ form.ok
 mouse click @form.ok
 expect 60000 targets !~ form.ok
 expect 240000 cad ~ stale=false
