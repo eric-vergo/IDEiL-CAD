@@ -23,12 +23,12 @@ relaxedAutoImplicit = false
 [[require]]
 name = "leancad"
 git = "https://github.com/eric-vergo/leancad.git"
-rev = "0feb6c346c61800550816032c8292f977062a21b"
+rev = "0d2ef2076e0b2284da409c581e18a7be8fbc2181"
 
 [[require]]
 name = "leancad_proofs"
 git = "https://github.com/eric-vergo/leancad.git"
-rev = "0feb6c346c61800550816032c8292f977062a21b"
+rev = "0d2ef2076e0b2284da409c581e18a7be8fbc2181"
 subDir = "proofs"
 
 [[require]]
@@ -67,7 +67,7 @@ globs = [
   "Gallery.Balls",
   "Gallery.Hollow", "Gallery.TurningBar", "Gallery.Pegs", "Gallery.ChainLinks", "Gallery.Shaft",
   "Gallery.NapkinRings", "Gallery.Archimedes", "Gallery.CrossedRods", "Gallery.Revolved",
-  "Gallery.General"]
+  "Gallery.CornerCut", "Gallery.General"]
 leanOptions = { linter.missingDocs = true }
 
 # The cube of 27 bodies. Its theorem is in leancad's proofs, and to build it there takes 14 GB of

@@ -105,7 +105,7 @@ def size? (op : String) (vs : Values) (why : String) : Option (String × Fix) :=
   match op with
   | "round" =>
     if let some t := (after? why "; a radius of " " fits") then
-      return one "r" t (← fitting? t)
+      return one (if vs.choice "sets" == "tip" then "far" else "r") t (← fitting? t)
     let t ← after? why "the radius has to be smaller than " ";"
     return one "r" t (← under? t)
   | "chamfer" =>
@@ -170,12 +170,33 @@ private def origin (why : String) : String × String :=
   | [a, b] => if b.endsWith ")" then (a, (b.dropEnd 1).toString) else (why, "")
   | _ => (why, "")
 
+/-- The words of the form `f` for an edge that runs straight out from the tip of a cone, which `why`
+refuses a round or a chamfer, and the change to a radius that grows from the tip where the form has
+that choice. -/
+private def alongCone? (f : Form) (why : String) : Option (String × Option Fix) := do
+  guard ((why.splitOn "runs straight down a cone is not done").length > 1)
+  let lead := "an edge runs straight out from the tip of a cone, and no ball of one size \
+    rolls along it"
+  let grows := "Radius grows from the tip"
+  match f.spec.op, f.fromTip? with
+  | "round", some true =>
+    some (s!"{lead}. Its radius can grow from the tip: choose {grows} under Radii",
+      some { label := "Let the radius grow", values :=
+        #[("sets", .choice "tip"), ("far", .text (f.values.text "r"))] })
+  | "round", some false =>
+    some (s!"{lead}. Make a round of its own for the edges from one tip: with them alone, the form \
+      has the choice {grows}", none)
+  | "round", none => some (lead, none)
+  | _, some _ =>
+    some (s!"{lead}. A chamfer cannot be made there; Round has the choice {grows}", none)
+  | _, none => some (lead, none)
+
 /-- The words for the refusal `why` of the form `f` in a document with the features `fs`, and what
 answers it. `why` begins with the name of leancad's function, which the title of the form stands
 for. -/
 def about (fs : Features) (f : Form) (why : String) : String × Option Fix := Id.run do
-  let own := ["filletedOn: ", "filletedOnEach: ", "chamferedOn: ", "shelledOn: ", "draftedOn: ",
-    "setbackOn: ", "setback: "]
+  let own := ["filletedOn: ", "filletedOnEach: ", "easedOn: ", "chamferedOn: ", "shelledOn: ",
+    "draftedOn: ", "setbackOn: ", "setback: "]
   let why := match own.find? fun (s : String) => why.startsWith s with
     | some s => (why.drop s.length).toString
     | none => why
@@ -184,6 +205,7 @@ def about (fs : Features) (f : Form) (why : String) : String × Option Fix := Id
   if !at_.isEmpty && f.target? != some at_ && fs.features.any (·.name == at_) then
     return (Core.Cad.plainNames why, none)
   let why := own
+  if let some told := alongCone? f why then return told
   if let some (words, x) := size? f.spec.op f.values why then
     return (Core.Cad.plainNames words, some x)
   let some (i, row) := behind? fs why
