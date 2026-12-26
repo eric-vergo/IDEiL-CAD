@@ -761,8 +761,9 @@ def featureState (p : Pane) (decl : Lean.Name) : Ideil.Core.Cad.Built :=
 /-- The next request for what the view draws, or `none` when it has what it needs or a request
 failed. The order is: a change of the features of the text that the view has, the newest move of a
 dragged sketch point, the STEP file to write, the list for the view's version, the sketch picked,
-the scenes of the solid picked from coarse to settled (`Load.next?`), after the first one the states
-of the features that are wanted, the links of the scene,
+the scenes of the solid picked from coarse to settled (`Load.next?`), after the first one the names
+of its edges and faces while a form takes them (in the CAD layout always for several bodies), for
+which the user waits, and the states of the features that are wanted, the links of the scene,
 the kinds that it can have when it is a loft, and then its picture along the camera's direction,
 unless the 3D pass is to draw the scene shown (`gpuWanted`). Nothing is asked in a folder that is
 not trusted. -/
@@ -802,8 +803,15 @@ def nextShown? (p : Pane) : Option Ask := do
   -- the rows say what the features are before the picture gets finer; the finer picture of several
   -- bodies comes first, because a state that takes too long ends the worker with their boundaries
   let several := own.any (·.scene.bodies.size > 1)
+  -- a state can take long and cannot be ended, and a form that grows brings more rows on screen:
+  -- the names come before the states, and those of several bodies do not wait for a form
+  let names? : Option Ask := do
+    if !(p.wantPicks || (several && p.wantFeatures)) || have_.isNone then none
+    if p.picks.any fun x => x.version == p.version && x.decl == d then none
+    let a := Ask.picks p.version d
+    if open_ a then some a else none
   if have_.isSome && !(several && have_.any (· < settledDivisions)) then
-    if let some a := p.nextFeature? false <|> p.nextFeature? true then return a
+    if let some a := p.nextFeature? false <|> names? <|> p.nextFeature? true then return a
   -- after a coarse scene that failed, a finer one is not asked for
   let steps := p.load.steps.takeWhile fun n => open_ (.scene p.version d n)
   if let some n := { p.load with steps }.next? have_ then return .scene p.version d n
@@ -813,9 +821,7 @@ def nextShown? (p : Pane) : Option Ask := do
   if p.wantLinks && !hash.isEmpty && !(p.links.any (·.sceneHash == hash)) then
     let a := Ask.links p.version d hash
     if open_ a then return a
-  if p.wantPicks && sc.isSome && !(p.picks.any fun x => x.version == p.version && x.decl == d) then
-    let a := Ask.picks p.version d
-    if open_ a then return a
+  if let some a := names? then return a
   if p.asksLoft && !(p.loft.any fun l => l.version == p.version && l.decl == d) then
     let a := Ask.loft p.version d
     if open_ a then return a

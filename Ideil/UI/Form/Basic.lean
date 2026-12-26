@@ -541,6 +541,19 @@ inductive Act
   | pass
 deriving Inhabited
 
+/-- A click that came before the picks of its scene. -/
+structure HeldClick where
+  /-- The scene (`Cad.SceneData.id`). -/
+  scene : Nat
+  /-- The field that took clicks when it came. -/
+  field : Nat
+  /-- The parts under the pointer, the front one first. Each has its reference beside it, which
+  tells it in a later scene. -/
+  hits : Array (Cad.Part × Option Cad.PartRef)
+  /-- How many bodies the scene had. -/
+  bodies : Nat := 0
+deriving Inhabited
+
 end Form
 
 /-- An open form. -/
@@ -582,10 +595,13 @@ structure Form where
   /-- For a form that takes edges: `some true` while each edge picked runs straight out from one and
   the same tip of a cone, `some false` while only some do. -/
   fromTip? : Option Bool := none
-  /-- Clicks that wait for the picks, each with the number of its scene (`Cad.SceneData.id`) and the
-  parts under the pointer, the front one first. A part has its reference beside it, which tells it
-  in a later scene. -/
-  held : Array (Nat × Array (Cad.Part × Option Cad.PartRef)) := #[]
+  /-- Clicks that wait for the picks, in their order. -/
+  held : Array Form.HeldClick := #[]
+  /-- Why clicks that waited gave nothing. It stays while values are typed, until the next click. -/
+  missed : String := ""
+  /-- The last click that waited and is taken now: when (`State.nowMs`), its scene and the front
+  part. -/
+  late? : Option (Nat × Nat × Cad.Part) := none
   /-- OK was pressed while the preview was being made; `true` for Apply. -/
   waiting? : Option Bool := none
   /-- What the form says of the last click, such as a part that the field does not take. -/
@@ -601,8 +617,9 @@ structure Form where
   /-- The last key or click may have moved the caret or the focus: they are brought into view. -/
   reveal : Bool := true
   /-- The generation of the values whose picks are marked in the picture, with the line under the
-  pointer then (`over?`) and the scene (`Cad.SceneData.id`). -/
-  marked : Option (Nat × Option (Nat × Nat) × Nat) := none
+  pointer then (`over?`), the scene (`Cad.SceneData.id`), and whether its links to the source were
+  there. -/
+  marked : Option (Nat × Option (Nat × Nat) × Nat × Bool) := none
   /-- After Apply: the next change of the document is the form's own, so `srcGen` follows it. -/
   renew : Bool := false
   /-- The values that the form opened with. When the text changes, a value that is still the same
@@ -716,6 +733,12 @@ deriving Repr, BEq, Inhabited
 /-- The word of the title and the state line for a shape that is only near the one meant. -/
 def approximateWord : String := "approximate"
 
+/-- What the form says while clicks wait for the names of the edges and faces of a part of `bodies`
+bodies. -/
+def readingNames (bodies : Nat) : String :=
+  let part := if bodies > 1 then s!" of {bodies} bodies" else ""
+  s!"Reading the names of the edges and faces{part}. What you clicked follows."
+
 /-- The state line, and whether OK works. While it does not, the line has the reason. -/
 def status (f : Form) : Status :=
   let ts := f.troubles
@@ -744,7 +767,12 @@ def status (f : Form) : Status :=
           { say := s!"No preview: {stopped why} OK writes it all the same.{shape}", ok := true }
         | some (.idle why) =>
           { say := s!"{stopped why} OK writes it all the same.{shape}", bad := true, ok := true }
-  if f.note.isEmpty then base else { base with say := f.note, bad := false }
+  -- (an OK before the clicks that wait are taken would write without them)
+  if let some c := f.held.back? then
+    let reading := readingNames c.bodies
+    { say := if f.note.isEmpty then reading else s!"{f.note} {reading}" }
+  else if !f.note.isEmpty then { base with say := f.note, bad := false }
+  else if f.missed.isEmpty then base else { base with say := s!"{f.missed} {base.say}" }
 
 /-- The answer with the present values. -/
 def answer (f : Form) (again : Bool := false) : Answer :=
@@ -949,11 +977,13 @@ def drop (f : Form) (i : Nat) (k : Option Nat := none) : Form :=
   let ps := match k with
     | some k => (f.picksAt i).eraseIdxIfInBounds k
     | none => #[]
-  { f.setPicks i ps with live := some i, over? := none }
+  { f.setPicks i ps with live := some i, over? := none, missed := "" }
 
 /-- What OK does (`again`: Apply). A form with a wrong or missing value stays, with the keys at that
-value. While the preview is being made, the first press waits for it and the second does not. -/
+value, and so does one with clicks that wait. While the preview is being made, the first press waits
+for it and the second does not. -/
 def accept (f : Form) (again : Bool := false) : Form × Act :=
+  if !f.held.isEmpty then (f, .none) else
   match f.troubles[0]? with
   | some t =>
     let i := ((f.troubles.find? (!·.missing)).getD t)

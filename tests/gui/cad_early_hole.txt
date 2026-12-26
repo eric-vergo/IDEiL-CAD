@@ -1,0 +1,33 @@
+# A click right after the form of a hole opened, before the names of the edges and faces are there, in the hidden app
+# (tests/gui/app-flows.sh flow cad-early), the engine on: a second click on the same face and typing do not take it back, and
+# neither does a counterbore chosen afterwards. The places are told from the divider beside the picture.
+resize 1440 900 pt
+wait 800
+expect tab = Early.lean
+menu View CAD Layout
+expect 180000 cadrows ~ foot:
+expect 300000 cad ~ bodies=4 coming=0
+mouse click @ribbon.cadHole
+expect 60000 targets ~ form.ok
+mouse click @split.sash by 499 -222
+wait 200
+mouse click @split.sash by 499 -222
+type 3.4
+shot cad_early_hole_waits.png
+expect 90000 targets ~ form.drop:face.0
+expect targets ~ form.drop:bodies.0
+mouse click @form.choice:head
+expect targets ~ form.option:head.bore
+mouse click @form.option:head.bore
+expect targets ~ form.field:wide
+mouse click @form.field:wide
+key C-a
+type 6.2
+mouse click @form.field:deep
+key C-a
+type 12
+wait 1500
+expect targets ~ form.drop:face.0
+expect targets ~ form.drop:bodies.0
+shot cad_early_hole.png
+quit

@@ -1,0 +1,33 @@
+# Clicks right after the form of a round opened, before the names of the edges and faces are there, in the hidden app
+# (tests/gui/app-flows.sh flow cad-early), the engine on: three faces of one body are taken in their order, and the face of
+# another body is refused. A choice that adds fields keeps them. The places are told from the divider beside the picture.
+resize 1440 900 pt
+wait 800
+expect tab = Early.lean
+menu View CAD Layout
+expect 180000 cadrows ~ clearance:
+expect 300000 cad ~ bodies=4 coming=0
+mouse click @ribbon.cadRound
+expect 60000 targets ~ form.ok
+mouse click @split.sash by 498 -72
+wait 200
+mouse click @split.sash by 431 29
+wait 200
+mouse click @split.sash by 559 29
+wait 200
+mouse click @split.sash by 624 -159
+type 2
+shot cad_early_round_waits.png
+expect 90000 targets ~ form.drop:edges.2
+expect targets !~ form.drop:edges.3
+expect targets ~ form.drop:bodies.0
+expect targets !~ form.drop:bodies.1
+mouse click @form.choice:sets
+expect targets ~ form.option:sets.two
+mouse click @form.option:sets.two
+expect targets ~ form.pick:edges2
+expect targets ~ form.drop:edges.2
+expect targets !~ form.drop:edges2.0
+wait 1500
+shot cad_early_round.png
+quit

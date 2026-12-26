@@ -3,6 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.UI.PxTargets
+import Ideil.UI.VM.Hit
 import LeanTests.CadPointer
 
 /-!
@@ -23,6 +24,8 @@ the state, the answer and the composed frame.
 * a wrong or missing value: the sentence, and an OK that does not answer;
 * the preview: OK waits for it, a refusal stops it, an old answer is dropped;
 * a click of the middle button is OK, a drag of it turns the solid;
+* the buttons in the corner of the picture, and a release that began elsewhere, leave what the form
+  says and what it has;
 * a press in the text takes the keys, a press in the form gives them back;
 * a window too low for the form: the fields scroll and the buttons stay;
 * a document shown as rows has the form as a block below a row; as text, the picture has it;
@@ -107,6 +110,15 @@ private def everything : Form.Spec where
 /-- The form `spec` opened over the view of `s`. -/
 private def opened (s : State) (spec : Form.Spec) : State :=
   settle (s.openForm spec samplePath (taken := #["plate"])).1
+
+/-- Two fields for one face each, and one for edges. -/
+private def pairOfFaces : Form.Spec where
+  op := "two faces"
+  title := "Two faces"
+  fields := #[
+    { id := "one", label := "First", kind := .pick .faces (most := some 1), init := .picks #[] },
+    { id := "two", label := "Second", kind := .pick .faces (most := some 1), init := .picks #[] },
+    { id := "r", label := "Size", kind := .number, init := .text "1" }]
 
 /-! ## The checks -/
 
@@ -197,6 +209,80 @@ private def wrong (check : Check) (s0 : State) : IO Unit := do
       says (named "a b") "A name has no blanks: a_b" &&
       says (named "1a") "A name starts") ""
 
+/-- Clicks made before the names of the edges and faces are there. -/
+private def waiting (check : Check) (s0 : State) : IO Unit := do
+  let has (t part : String) : Bool := (t.splitOn part).length > 1
+  let edge (s : State) (p : Cad.Vec3) : State := click s (seenAt s p)
+  let bare := s0.modifyCad samplePath ({ · with picks := none })
+  let start := opened bare round
+  -- the names come, each edge changed by `f`
+  let named (s : State) (f : Ideil.Core.Cad.EdgeWay → Ideil.Core.Cad.EdgeWay := id) : State :=
+    settle (evs (s.modifyCad samplePath fun p => { p with picks := (pane s0).picks.map fun x =>
+      { x with picks := { x.picks with edges := x.picks.edges.map f } } })
+      [.tick (s.nowMs + 20)]).1
+  let (a, b, face) : Cad.Vec3 × Cad.Vec3 × Cad.Vec3 := (⟨2, 0, 0.5⟩, ⟨2, 2, 0.5⟩, ⟨2, 1, 0.5⟩)
+  let texts (s : State) (id : String) : Array String := (picked s id).map (·.text)
+  let sure := edge (edge (opened s0 round) a) b
+  let two := typed (on (edge (edge start a) b) "form.field:r" |> (key · [.ctrl 'a'])) "1/8"
+  check "cad form: clicks that wait outlast typing, and OK waits for them"
+    (says two "Reading the names" && !(two.form?.any (·.status.ok)) &&
+      (key two [.enter]).formAnswer?.isNone && (key two [.enter]).form?.isSome) (line two)
+  check "cad form: clicks that waited are taken in their order"
+    (texts (named two) "edges" == texts sure "edges" && (picked sure "edges").size == 2 &&
+      value (named two) "r" == "1/8") s!"{texts (named two) "edges"} {texts sure "edges"}"
+  check "cad form: a second click on the same edge while waiting does not take it out"
+    (texts (named (edge (edge start a) a)) "edges" == texts (edge (opened s0 round) a) "edges") ""
+  check "cad form: nor does one on an edge of a face clicked before it"
+    (texts (named (edge (edge start face) a)) "edges" ==
+      texts (edge (opened s0 round) face) "edges") ""
+  check "cad form: nor does one just after the names came; a later one does"
+    ((picked (edge (named (edge start a)) a) "edges").size == 1 &&
+      (picked (edge (settle (evs (named (edge start a)) [.tick (start.nowMs + 5000)]).1) a)
+        "edges").isEmpty) ""
+  let lost := typed (named (edge start a) fun e =>
+    { e with pick := { why := "2 edges have these names" }, group := {} }) "9"
+  check "cad form: a click that waited and is refused says why, also after more typing"
+    ((picked lost "edges").isEmpty && says lost "cannot be picked" && says lost "2 edges have")
+    (line lost)
+  let next := edge lost ⟨2, 1, 0.5⟩
+  check "cad form: until the next click" (!says next "2 edges have") (line next)
+  let failed := settle (evs ((edge start a).modifyCad samplePath fun p =>
+    { p with
+      failed := p.failed.push (.picks p.version (p.pick.getD .anonymous), "it took too long") })
+    [.tick (start.nowMs + 20)]).1
+  check "cad form: when the names do not come, the click is given up with the reason"
+    (has (line failed) "is not taken: it took too long. Click there again, or wait until" &&
+      failed.form?.any (·.held.isEmpty)) (line failed)
+  let again := edge failed a
+  check "cad form: a click after names that did not come asks for them once more and waits"
+    (says again "Reading the names" && !says again "is not taken" &&
+      !(pane again).failed.any (·.1 matches .picks ..) && (pane again).wantPicks &&
+      texts (named again) "edges" == texts (edge (opened s0 round) a) "edges")
+    s!"{line again}; {texts (named again) "edges"}"
+  -- the sentence tells how many bodies there are to read, when there are several
+  let parted (n : Nat) : State := (edge start a).modifyForm fun f =>
+    { f with held := f.held.map ({ · with bodies := n }) }
+  check "cad form: the form says of how many bodies it reads the names"
+    (has (line (parted 4)) "the edges and faces of 4 bodies. What you clicked follows." &&
+      has (line (parted 1)) "the edges and faces. What you clicked follows.")
+    s!"{line (parted 4)} {line (parted 1)}"
+  let at_ := seenAt start a
+  let gone := start.modifyCad samplePath ({ · with scene := none })
+  check "cad form: a click before the picture is there says so"
+    (says (click gone at_) "The picture is not there yet") (line (click gone at_))
+  -- where a click goes is settled when it is made
+  let both := edge (edge (opened bare pairOfFaces) face) ⟨2, 0, 0.25⟩
+  let there_ := named both
+  let quick := edge (edge (opened s0 pairOfFaces) face) ⟨2, 0, 0.25⟩
+  check "cad form: the second click that waited goes to the next field, as without a wait"
+    ((picked there_ "one").size == 1 && (picked there_ "two").size == 1 &&
+      texts there_ "one" == texts quick "one" && texts there_ "two" == texts quick "two")
+    s!"{texts there_ "one"} {texts there_ "two"}; {texts quick "one"} {texts quick "two"}"
+  let moved := named (on (edge (opened bare pairOfFaces) face) "form.pick:two")
+  check "cad form: a click that waited stays with the field that it was made for"
+    ((picked moved "one").size == 1 && (picked moved "two").isEmpty &&
+      moved.form?.any (·.live == some 1)) s!"{moved.form?.map (·.live)}"
+
 private def picks (check : Check) (s0 : State) : IO Unit := do
   let s := typed (opened s0 round) "1/8"
   let edge (s : State) (p : Cad.Vec3) : State := click s (seenAt s p)
@@ -266,6 +352,7 @@ private def picks (check : Check) (s0 : State) : IO Unit := do
     ((picked early "edges").isEmpty && says early "Reading the names" &&
       (picked late "edges").size == 1 && !says late "Reading the names" && (pane early).wantPicks)
     s!"{early.form?.map (·.note)} {late.form?.map (·.note)} {(picked late "edges").size}"
+  waiting check s0
   let turned := mice two [(ev .press .left, seenAt two ⟨2, 1, 0.5⟩),
     (ev .drag .left, (900, 700)), (ev .release .left, (900, 700))]
   check "cad form: a drag picks nothing" ((picked turned "edges").size == 2) ""
@@ -373,6 +460,65 @@ private def preview (check : Check) (s0 : State) : IO Unit := do
   let gave := (s.formPreview gen (.unfinished "it took too long")).1
   check "cad form: a preview that was given up does not stop OK"
     ((key gave [.enter]).formAnswer?.any (·.values?.isSome)) ""
+
+/-- What did not begin as a press on the part changes nothing in the form: the buttons in the corner
+of the picture, whose press is a command and whose release comes to the picture, and presses in
+other places. -/
+private def elsewhere (check : Check) (s0 : State) : IO Unit := do
+  let s0 := settle (cmd s0 .cadLayout).1
+  let edge (s : State) (p : Cad.Vec3) : State := click s (seenAt s p)
+  -- (an edge that cannot be picked, for a click that is refused)
+  let vague := s0.modifyCad samplePath fun p => { p with picks := p.picks.map fun x =>
+    { x with picks := { x.picks with edges := x.picks.edges.map fun e =>
+      { e with pick := { why := "2 edges have these names" }, group := {} } } } }
+  let bare := s0.modifyCad samplePath ({ · with picks := none })
+  let (a, face) : Cad.Vec3 × Cad.Vec3 := (⟨2, 0, 0.5⟩, ⟨2, 1, 0.5⟩)
+  let one := edge (opened s0 round) a
+  let refused :=
+    let s := edge (opened s0 { round with previews := true }) a
+    settle (s.formPreview ((s.form?.map (·.gen)).getD 0) (.refused "the radius is too large")).1
+  let waits := edge (opened bare round) a
+  let about (s : State) : String := match s.form? with
+    | some f => s!"{f.status.say} {f.status.ok} {f.held.size} {f.gen} {repr f.live} \
+        {(picked s "edges").map (·.text)}"
+    | none => "no form"
+  let cases := #[("a form just opened", opened s0 round, ""), ("an edge picked", one, ""),
+    ("a value refused", typed (opened s0 round) "0", "Radius"),
+    ("a click refused", edge (opened vague round) a, "cannot be picked"),
+    ("a preview refused", refused, "Refused: the radius is too"),
+    ("a click that waits", waits, "Reading the names")]
+  for (what, s, say) in cases do
+    check s!"cad form: with {what} the form says so"
+      (((line s).splitOn say).length > 1 || say.isEmpty) (line s)
+    for (c, _) in PxCorner.entries false do
+      let name := s!"corner.{c.key}"
+      let p := spot s name
+      let pressed? := match (VM.Hit.Map.of s).actionAt? p.1 p.2 with
+        | some (.cmd c) => some (settle (cmd s c).1)
+        | _ => none
+      let after? := pressed?.map (mice · [(ev .release .left, p)])
+      check s!"cad form: with {what}, the button {name} moves the camera and not the form"
+        (after?.any fun t => about t == about s &&
+          (c == .cadIso || (pane t).camera != (pane s).camera))
+        s!"{about s} → {after?.map about}"
+    let q := seenAt s face
+    let after := mice s [(ev .release .left, q)]
+    check s!"cad form: with {what}, a release after a press in another place changes nothing"
+      (about after == about s) s!"{about s} → {about after}"
+  let there_ := mice one [(ev .release .left, seenAt one face)]
+  check "cad form: the next click is taken" ((picked (edge there_ ⟨2, 2, 0.5⟩) "edges").size == 2)
+    (line there_)
+  -- a middle press that let go far away, then a release alone where it was
+  let q := seenAt one face
+  let lost := mice one [(ev .press .middle, q), (ev .release .middle, (q.1, q.2 + 60)),
+    (ev .release .middle, q)]
+  check "cad form: a middle button that came up over the picture alone is no OK"
+    (lost.form?.isSome && lost.formAnswer?.isNone) ""
+  -- the view of a click that waits is closed
+  let closed := settle (cmd (edge (opened (settle (cmd bare .cadLayout).1) round) a) .closeTab).1
+  check "cad form: a click that waits ends with its view, and the form says so"
+    (closed.form?.any (·.held.isEmpty) && ((line closed).splitOn "its view was closed").length > 1)
+    (about closed)
 
 private def focus (check : Check) (s0 : State) : IO Unit := do
   let s := opened s0 round
@@ -519,6 +665,7 @@ def run (check : Check) : IO Unit := LeanTests.CadView.withSceneFolder check do
   picks check s
   others check s
   preview check s
+  elsewhere check s
   focus check s
   written check s
   rows check s

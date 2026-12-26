@@ -58,6 +58,8 @@ tag := "api-Ideil.UI.Form.Basic-types"
 
 {apiDecl Ideil.UI.Form.Act}
 
+{apiDecl Ideil.UI.Form.HeldClick}
+
 {apiDecl Ideil.UI.Form}
 
 {apiDecl Ideil.UI.Form.Status}
@@ -138,6 +140,8 @@ tag := "api-Ideil.UI.Form.Basic-defs"
 {apiDecl Ideil.UI.Form.previewNow?}
 
 {apiDecl Ideil.UI.Form.approximateWord}
+
+{apiDecl Ideil.UI.Form.readingNames}
 
 {apiDecl Ideil.UI.Form.status}
 

@@ -58,7 +58,9 @@ tag := "api-Ideil.UI.RunForm-defs"
 
 {apiDecl Ideil.UI.State.formNote}
 
-{apiDecl Ideil.UI.State.readingNames}
+{apiDecl Ideil.UI.State.noPicture}
+
+{apiDecl Ideil.UI.State.lateClickMs}
 
 {apiDecl Ideil.UI.State.formSelect}
 

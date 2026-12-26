@@ -343,6 +343,12 @@ long, the form says so and {menu}[OK] works. {menu}[OK] waits for the preview fo
 most; then it writes, and the row says what is wrong. The bodies of a split appear one after the
 other. {menu}[OK] does not wait for them, and the drawing goes on in the picture of the part.
 
+*Clicks right after the form opens.* On a large part, reading the names of the edges and faces takes
+a moment. You can click meanwhile: the form says that it is reading the names, and takes your clicks
+in their order when it has them. {menu}[OK] is off until then. If a click gives nothing, the form
+says why until you click again. If the names do not come, click once more: the form asks for them
+again.
+
 *What a row says.* After its name a row says what the step does: `hole 3.4 through, on split1.up`,
 `chamfer 1 × 2, on 2 bodies`, `set back 0.1, 4 bodies`. At its right end stands the state. The word
 `approximate` is about the numbers of the shape and asks for nothing: hold the pointer over the row

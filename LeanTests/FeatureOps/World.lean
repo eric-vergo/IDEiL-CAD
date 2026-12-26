@@ -866,14 +866,17 @@ def dressFailures (env : Environment) : IO (Array String) := do
         if (sc.shape.faces.getD i {}).names.contains "base.right" then
           some (Cad.Part.face 1000, sc.refOf (.face i)) else none
     let waits (hits : Array (Cad.Part × Option Cad.PartRef)) : T Unit := do
-      modify fun w => { w with st := w.st.modifyForm ({ · with held := #[(0, hits)] }) }
+      let some field := (← form).spec.fields.findIdx? (·.id == "faces")
+        | throw (IO.userError "no field for faces")
+      let held : Array Form.HeldClick := #[{ scene := 0, field, hits }]
+      modify fun w => { w with st := w.st.modifyForm ({ · with held }) }
       rest
     waits hits
     check "a click that waited is taken in the scene that came" ((← picks "faces").size == 1)
     press "form.drop:faces.0"
     waits #[(.face 1000, none)]
     check "one that fits nothing any more says so" ((← picks "faces").isEmpty &&
-      has (← form).note "Click there again")
+      has (← form).missed "Click there again")
     liveAt "faces"
     clickSolid 60 20 5
     check "a click takes the face" ((← picks "faces").size == 1 && (← shot) == 1)
@@ -894,6 +897,62 @@ def dressFailures (env : Environment) : IO (Array String) := do
     fill "t" (.text "5")
     ok
     check "with another amount" (has (← text) ".setbackOn [.face \"base.right\"] 5\n")
+  -- the text changes while a click waits for the names: the form is built anew and keeps the click
+  -- (a hole is offered where the file knows sketches)
+  within ("import SketchView\n" ++ bracket) do
+    modify fun w => { w with st := (w.st.switchTab 0).1 }
+    command .cadLayout
+    rest
+    command .cadIso
+    rest
+    let early (x y z : Float) : T Unit := do
+      modify fun w => { w with st := w.st.modifyCad src ({ · with picks := none }) }
+      clickSolid x y z
+    -- (what a form gets more of moves the rows: features come on screen whose states are not known)
+    begin "hole" "wall"
+    fill "at" (.choice "typed")
+    modify fun w => { w with st := w.st.modifyCad src fun p =>
+      { p with parts := { p.parts with states := #[] } } }
+    early 5 20 40
+    fill "d" (.text "3.4")
+    fill "head" (.choice "bore")
+    fill "wide" (.text "6.2")
+    fill "deep" (.text "12")
+    modify fun w => { w with st := w.st.cadWantStates src #[`base, `wall] }
+    check "the names come before the states of the rows while a click waits for them"
+      ((← form).held.size == 1 && (← pane).next? matches some (.picks ..))
+    rest
+    check "a click outlasts sizes and a counterbore chosen before the names came"
+      ((← picks "face").size == 1 && (← form).held.isEmpty && (← field "head") == "bore" &&
+        (← field "d") == "3.4" && (← field "wide") == "6.2" && (← field "deep") == "12")
+    press "form.cancel"
+    rest
+    begin "round" "wall"
+    early 60 0 5
+    check "a click before the names waits" ((← picks "edges").isEmpty &&
+      (← form).held.size == 1 && has (← told) "Reading the names")
+    -- (the name that the form has is given to another feature, so the form takes a new one)
+    let name ← field "name"
+    swap "/-- The upright. -/" ("/-- Another block. -/\ndef " ++ name ++ " : Res Solid := " ++
+      "feature do\n  return block (vec 80 0 0) (vec 90 9 9)\n\n/-- The upright. -/")
+    check "a new form keeps the click that waited when the text changes"
+      ((← field "name") != name && (← picks "edges").size == 1 && (← form).held.isEmpty)
+    fill "r" (.text "4")
+    fill "name" (.text "soft")
+    ok
+    press "row:soft" 2
+    rest
+    early 60 40 5
+    check "a click waits in the form of a feature that is there" ((← picks "edges").size == 1 &&
+      (← form).held.size == 1)
+    swap "The plate." "The plate below."
+    check "and is taken after the text changed" ((← picks "edges").size == 2 &&
+      (← form).held.isEmpty)
+    -- what the form says of a click that gave nothing stays too
+    modify fun w => { w with st := w.st.modifyForm ({ · with missed := "Not taken." }) }
+    swap "The plate below." "The plate."
+    check "the reason of a click that gave nothing outlasts a change of the text"
+      ((← form).missed == "Not taken." && has (← told) "Not taken.")
   -- a part of two bodies: the body of the edge clicked is the one that changes
   let halves := bracket.replace "#cad wall" "def halves : Res Bodies := feature do
   (← base).split (halfSpace (vec 0 1 0) 20)
@@ -1085,7 +1144,7 @@ def tipFailures (env : Environment) : IO (Array String) := do
     check "the click on a rim waits" ((← form).held.size == 1)
     rest
     check "it is refused with the reason, and a button takes both rims"
-      (((← form).values.picks "edges").isEmpty && !(← form).note.isEmpty)
+      (((← form).values.picks "edges").isEmpty && has (← told) "This edge cannot be picked")
     press "form.offer:edges.0"
     check "both rims" (((← form).values.picks "edges").size == 1 && (← pane).sel.shown.size == 2)
   catch e => out.modify (·.push (toString e))

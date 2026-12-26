@@ -260,10 +260,11 @@ def formWants? (s : State) (src : System.FilePath) : Option Form.PickKind := do
 /-- `p` picked for the form about `src`: added to the field that takes clicks, or taken out of it
 when it is there. -/
 def formPicked (s : State) (src : System.FilePath) (p : Form.Picked) : State :=
-  if s.form?.any (·.src == src) then s.modifyForm (·.pick p) else s
+  if s.form?.any (·.src == src) then s.modifyForm ({ · with missed := "" }.pick p) else s
 
 /-- The sentence `t` in the form, such as why a click gave nothing. -/
-def formNote (s : State) (t : String) : State := s.modifyForm fun f => { f with note := t }
+def formNote (s : State) (t : String) : State :=
+  s.modifyForm fun f => { f with note := t, missed := "" }
 
 /-- The scene of the view `p` with its picks, for the form `f`. `none` while they are not there. -/
 private def named? (f : Form) (p : Cad.Pane) : Option Named := do
@@ -355,8 +356,12 @@ private def taken (x : Named) (f : Form) (hits : Array Cad.Part) : Form := Id.ru
         | .error why => return say why
       | _, .edge _ => return say s!"This is an edge. The field takes {what.word 2} {what.where_}."
 
-/-- What a click says while the names of the edges and faces are not known yet. -/
-def readingNames : String := "Reading the names of the edges and faces. What you clicked follows."
+/-- What a click says while the view has no picture of the part. -/
+def noPicture : String := "The picture is not there yet. Click again when it is."
+
+/-- The time in ms after a click that waited is taken in which another one on the same part is not
+taken for a new one: who sees nothing clicks twice. -/
+def lateClickMs : Nat := 700
 
 /-- True for the kinds of picks that the CAD worker has to name. -/
 private def isNamed (what : Form.PickKind) : Bool :=
@@ -409,7 +414,8 @@ private def formClick (s : State) (a : Cad.At) (what : Form.PickKind) : State :=
   match p.facts? with
   | none => match base? with
     | some b => onBase b
-    | none => if planes then s.formNote "Click a plane, or a flat face of the part." else s
+    | none => s.formNote <|
+      if planes then "Click a plane, or a flat face of the part." else noPicture
   | some sc =>
     if let (some b, true) := (base?, (s.cadHits a).isEmpty) then onBase b else
     if p.outOfDate then
@@ -417,12 +423,21 @@ private def formClick (s : State) (a : Cad.At) (what : Form.PickKind) : State :=
     let hits := (s.cadHits a).map (·.part)
     if hits.isEmpty then s.formNote "Nothing is there. What was picked stays." else
     if isNamed what then
-      match s.form?.bind (named? · p), p.failure? (.picks sc.version (p.pick.getD .anonymous)) with
-      | some x, _ => s.modifyForm (taken x · hits)
-      | none, some why => s.formNote (RunCad.shownWords why)
-      | none, none => s.modifyForm fun f =>
+      match s.form?.bind (named? · p) with
+      | some x => s.modifyForm fun f =>
+          let twice := f.late?.any fun (t, id, q) =>
+            id == sc.id && hits[0]? == some q && s.nowMs < t + lateClickMs
+          if twice then { f with late? := none } else
+            taken x { f with missed := "", late? := none } hits
+      | none =>
+        -- (names that did not come are asked for once more, and the click waits for them)
+        let s := s.modifyCad a.src fun p =>
+          { p with failed := p.failed.filter fun (b, _) => !(b matches .picks ..) }
+        s.modifyForm fun f =>
           let hits := hits.map fun q => (q, sc.refOf q)
-          { f with held := f.held.push (sc.id, hits), note := readingNames }
+          let click : Form.HeldClick :=
+            { scene := sc.id, field := f.live.getD 0, hits, bodies := sc.shape.bodies.size }
+          { f with held := f.held.push click, note := "", missed := "" }
     else
     let part? := match what with
       | .along | .place => hits[0]?
@@ -438,12 +453,20 @@ private def formClick (s : State) (a : Cad.At) (what : Form.PickKind) : State :=
         s.formPicked a.src (named.elim q (Form.named what ·))
       | .error why => s.formNote why
 
-/-- The mouse of the selection under a form: a left click goes to the field that takes clicks. -/
+/-- The mouse of the selection under a form: a left click goes to the field that takes clicks. Only
+the release of a press that this layer took is a click (`Cad.Pane.owner`): one that began on a
+button of the view, in a list or in a menu leaves the form as it is. -/
 def formSelect (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cmd) :=
+  let p := s.cur.cad
   match s.formWants? a.src, m.kind, m.button with
+  | some _, .press, .left =>
+    if p.shownScene?.isNone && !p.picksSketch && p.restricted.isNone then
+      some (s.formNote noPicture, #[]) else s.cadSelectMouse a m
   | some what, .release, .left =>
-    match s.cur.cad.sel.hold with
-    | none => s.cadSelectMouse a m
+    if p.owner != some .select then some (s, #[]) else
+    match p.sel.hold with
+    -- (there was no picture at the press, and the form said so)
+    | none => some (s, #[])
     | some h =>
       let s := s.modifyCad a.src fun p => { p with sel := { p.sel with hold := none } }
       if h.moved || (a.x - h.x).abs + (a.y - h.y).abs > clickReach then some (s, #[]) else
@@ -539,8 +562,10 @@ def formCamera (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cmd
   if m.button != .middle || !(s.form?.any (·.src == a.src) && s.formShown) then
     s.cadCameraMouse a m else
   let at_ := (a.x.toUInt64.toNat, a.y.toUInt64.toNat)
-  let near : Bool := (s.form?.bind (·.middle?)).any fun (x, y) =>
-    (a.x - .ofNat x).abs + (a.y - .ofNat y).abs ≤ clickReach
+  -- (a release whose press the camera did not take is no click)
+  let near : Bool := (m.kind != .release || s.cur.cad.owner == some .camera) &&
+    (s.form?.bind (·.middle?)).any fun (x, y) =>
+      (a.x - .ofNat x).abs + (a.y - .ofNat y).abs ≤ clickReach
   match m.kind with
   | .press => (s.modifyForm ({ · with middle? := some at_ })).cadCameraMouse a m
   | .drag =>
@@ -905,16 +930,18 @@ private def nameInto (x : Named) (f : Form) : Form := Id.run do
     let texts (l : Array Form.Picked) : Array String := l.map (·.text)
     if texts ps != texts (f.picksAt i) then f := f.setPicks i ps
     else f := { f with entries := f.entries.setIfInBounds i (.picks ps) }
-  if let some why := lost then f := { f with note := why }
+  if let some why := lost then f := { f with missed := why }
   return f
 
 /-- The form `f` with what follows from its picks: the edges that its buttons offer, for a round the
 radius that grows from the tip of a cone where the edges allow it, and the first faces of a chamfer
-with two sizes while the user has picked none. -/
+with two sizes while the user has picked none. In a finer scene of the same values the buttons stay
+(`Form.named?`): a click that was refused can have left one. -/
 private def suggested (x : Named) (f : Form) : Form := Id.run do
   let mut f := f
-  for i in edgeFields f do
-    f := f.setOffers i (between? x (f.picksAt i)).toArray
+  unless f.named?.any (·.1 == f.gen) do
+    for i in edgeFields f do
+      f := f.setOffers i (between? x (f.picksAt i)).toArray
   let fromTip? := fromTip? x (f.values.picks "edges")
   let there := fromTip? == some true || f.values.choice "sets" == tipWay
   f := { f with fromTip?, spec := withTipWay f.spec there }
@@ -930,31 +957,96 @@ private def suggested (x : Named) (f : Form) : Form := Id.run do
   let live := f.live
   return { f.setPicks i new with live, firstFaces := new.map (·.text) }
 
+/-- Why the names of the edges and faces of the part in the view `p` do not come, when they do not:
+the worker refused them, or there is no picture to name. Beside it stands what the user can do. -/
+private def namesFailed? (p : Cad.Pane) : Option (String × String) :=
+  let refresh := "Refresh the view, then click again."
+  let failed? := p.failed.findSome? fun (a, why) => match a with
+    | .picks v d =>
+      if v == p.version && p.pick == some d then
+        some (why, "Click there again, or wait until no row is being checked and click then.")
+      else none
+    | .scene v d _ =>
+      -- (without the finer scene the names of the coarse one come)
+      if v == p.version && p.pick == some d && (p.outOfDate || p.shownScene?.isNone) then
+        some (why, refresh)
+      else none
+    | _ => none
+  let unfit := !p.outOfDate && p.asking.isNone && p.shownPicks?.isNone &&
+    (p.shownScene?.any fun sc => sc.scene.coming == 0 &&
+      p.picks.any fun x => x.version == sc.version && x.decl == sc.decl)
+  p.restricted.map (·, "") <|> failed? <|> p.halted?.map (·, refresh) <|>
+    if unfit then some ("the names do not fit the picture", refresh) else none
+
+/-- The form `f` with the clicks that waited, now that `x` has the names: each is taken in its order
+by the field that took clicks when it came, or `Form.missed` says why not. The next click for the
+same field goes where the one before it led, as it does without a wait. A click that would only
+take out what one before it picked is that click made twice, and changes nothing. -/
+private def takeHeld (x : Named) (nowMs : Nat) (f : Form) : Form := Id.run do
+  let covered (g : Form) : Array Cad.Part :=
+    (Array.range g.spec.fields.size).flatMap fun i => (g.picksAt i).flatMap x.covers
+  let mut g := { f with held := #[], note := "" }
+  let mut said := #[f.note, f.missed].filter (!·.isEmpty)
+  let mut mine : Array Cad.Part := #[]
+  let mut last? : Option (Nat × Nat × Option Cad.Part) := none
+  for c in f.held do
+    -- (the finer scene of the same part can come between the click and the names)
+    let parts := if c.scene == x.sc.id then c.hits.map (·.1) else c.hits.filterMap fun (_, ref?) =>
+      match ref?.map (x.sc.find none) with
+      | some (.one q) => some q
+      | _ => none
+    if last?.any fun (i, _, q?) => i == c.field && q?.isSome && q? == parts[0]? then continue
+    let start := match last? with
+      | some (i, j, _) => if i == c.field then j else c.field
+      | none => c.field
+    let h : Form :=
+      if parts.isEmpty then { g with note := "The picture has changed. Click there again." } else
+      if !g.isShown start then { g with note := "The field that was clicked for is gone." } else
+      taken { x with bodies := (g.values.picks "bodies").map (·.label) }
+        { g with live := some start } parts
+    -- (a click that is refused leaves the offer that it made)
+    let h := if h.gen != g.gen then suggested x h else h
+    if !h.note.isEmpty && !said.contains h.note then said := said.push h.note
+    let (old, new) := (covered g, covered h)
+    let more := new.filter (!old.contains ·)
+    let undone := more.isEmpty && mine.any fun q => old.contains q && !new.contains q
+    last? := some (c.field, if undone then start else h.live.getD start, parts[0]?)
+    if undone then continue
+    mine := mine ++ more
+    -- (a field that the user chose since keeps the clicks to come)
+    let live := if f.live == some c.field then h.live else g.live
+    g := { h with note := "", live }
+  let late? := last?.bind fun (_, _, q?) => q?.map (nowMs, x.sc.id, ·)
+  return { g with missed := " ".intercalate said.toList, late? }
+
 /-- `s` with the edges and faces of its form named and told in the picture. The view asks for the
-names while a form takes edges or faces. -/
+names while a form takes edges or faces. Clicks that wait for names that will not come are given up
+with the reason. -/
 private def formPicks (s : State) : State := Id.run do
   let some f := s.form? | return s
   -- (a direction alone asks for them when a click can give it now)
   let takes := f.live.any f.takesHeading || (Array.range f.spec.fields.size).any fun i =>
     (f.pickField? i).any fun k => k.1 == .edges || k.1 == .faces
   if !takes then return s
-  let some p := s.formPane? f.src | return s
+  -- (a view opened later numbers its scenes from 1 again: no click can wait for it)
+  let some p := s.formPane? f.src
+    | if f.held.isEmpty then return s
+      return { s with form? := some { f with
+        held := #[], note := "", missed := "What you clicked is not taken: its view was closed." } }
   let s := if p.wantPicks then s else s.modifyCad f.src ({ · with wantPicks := true })
-  let some x := named? f p | return s
+  let some x := named? f p
+    | match (if f.held.isEmpty then none else namesFailed? p) with
+      | none => return s
+      | some (why, advice) =>
+        let why := RunCad.shownWords why
+        let stop := if why.endsWith "." then "" else "."
+        let more := if advice.isEmpty then "" else s!" {advice}"
+        let missed := s!"What you clicked is not taken: {why}{stop}{more}"
+        return { s with form? := some { f with held := #[], note := "", missed } }
   let key := (f.gen, x.sc.id)
   if f.named? == some key && f.held.isEmpty then return s
-  let mut g := suggested x (nameInto x
-    { f with held := #[], note := if f.note == readingNames then "" else f.note })
-  for (id, hits) in f.held do
-    -- (the finer scene of the same part can come between the click and the names)
-    let parts := if id == x.sc.id then hits.map (·.1) else hits.filterMap fun (_, ref?) =>
-      match ref?.map (x.sc.find none) with
-      | some (.one q) => some q
-      | _ => none
-    let h := if parts.isEmpty then { g with note := "The picture has changed. Click there again." }
-      else taken { x with bodies := (g.values.picks "bodies").map (·.label) } g parts
-    -- (a click that is refused leaves the offer that it made)
-    g := if h.gen != g.gen then suggested x h else h
+  let g := nameInto x f
+  let g := if g.held.isEmpty then suggested x g else takeHeld x s.nowMs (suggested x g)
   return { s with form? := some { g with named? := some (g.gen, x.sc.id), marked := none } }
 
 /-- `s` after an event, `old` being the state before it: the things picked are marked in the
@@ -977,8 +1069,10 @@ def formFollow (s old : State) : State × Array Cmd := Id.run do
     f := { f with srcGen := s.genOf f.src, renew := false }
     s := { s with form? := some f }
   let scene := ((s.formPane? f.src).bind (·.shownScene?.map (·.id))).getD 0
-  if f.marked != some (f.gen, f.over?, scene) then
-    f := { f with marked := some (f.gen, f.over?, scene) }
+  -- (the links to the source make the selection again, so the marks are set once more after them)
+  let linked := (s.formPane? f.src).any (·.shownLinks?.isSome)
+  if f.marked != some (f.gen, f.over?, scene, linked) then
+    f := { f with marked := some (f.gen, f.over?, scene, linked) }
     s := { s with form? := some f }.formMarks f
   s := s.formBlock
   if f.reveal then

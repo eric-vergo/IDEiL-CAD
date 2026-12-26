@@ -5,7 +5,7 @@
 # The runner also checks screenshots, including the changed drawing in both CAD renderers.
 # No GUI lock (background instances).
 # Usage: bash tests/gui/app-flows.sh [out-dir [flow…]]   flows: web lean gesture gate menupick policy staticmath ownsrc noper nodeview figures stats sitemarks replay fresh
-#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-preview cad-ring cad-bodies cad-progress cad-before cad-print cad-controller cad-sketch cad-sketch-cube cad-centre cad-sketched cad-loft cad-layout cad-own cad-tree cad-clicks cad-kept cad-mishaps cad-suppress cad-cube cad-six cad-overlap cad-bracket cad-dressed cad-hollow cad-order cad-rims cad-halves cad-tip cad-setback cad-torus cad-copies cad-repeat cad-gear cad-loft-form cad-bolt cad-reorder cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
+#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-preview cad-ring cad-bodies cad-progress cad-before cad-print cad-controller cad-sketch cad-sketch-cube cad-centre cad-sketched cad-loft cad-layout cad-own cad-tree cad-clicks cad-kept cad-mishaps cad-suppress cad-cube cad-six cad-overlap cad-bracket cad-dressed cad-hollow cad-order cad-rims cad-halves cad-tip cad-early cad-setback cad-torus cad-copies cad-repeat cad-gear cad-loft-form cad-bolt cad-reorder cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
 #        recover-nohome saveconflict close-asks code-rows saveappears lineendings lonecr hotexit hotexit-quit hotexit-newline
 #        saved-verdict system-quit bidi books library launch-elan scaffold (default: all); docs (not in the default:
 #        the built manual and books, APP_FLOWS_DOCS and APP_FLOWS_BOOKS); trust-fsmonitor (not in the default: its
@@ -1684,6 +1684,17 @@ LEAN
         fi
         rm -rf "$w"
       fi ;;
+    cad-early)  # clicks right after a form opens, before the names of the edges and faces are there, on a part of
+      # four bodies whose rows are still being checked, the engine on: a hole, then a round one step before the end
+      # of the part, then the buttons of the picture beside the form of that round, each in a new instance
+      w="$(mktemp -d /tmp/ideil-app-cad-early.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/hole" "$w/round" "$w/buttons" "$w/src/round"
+      printf '%s\n' "$w/hole" "$w/round" "$w/buttons" > "$w/trust"; ok=1; e="IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home"
+      cp tests/fixtures/cad/Early.lean "$w/src/Early.lean"
+      { sed '/^def roundCorner/,$d' tests/fixtures/cad/Early.lean; echo '#cad clearance'; } > "$w/src/round/Early.lean"
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-900} run cad_early_hole "$w/hole" "$e" "$w/src/Early.lean" || ok=0
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-900} run cad_early_round "$w/round" "$e" "$w/src/round/Early.lean" || ok=0
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-900} run cad_early_buttons "$w/buttons" "$e" "$w/src/round/Early.lean" || ok=0
+      [ "$ok" = 1 ] && rm -rf "$w" ;;
     cad-setback)  # one face of a bracket set back, then all cut faces of four pieces of a turning cube, the engine on
       w="$(mktemp -d /tmp/ideil-app-cad-setback.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/bracket" "$w/cube"
       printf '%s\n' "$w/bracket" "$w/cube" > "$w/trust"; ok=1; e="IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home"

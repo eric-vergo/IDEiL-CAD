@@ -775,6 +775,19 @@ def partStopped (s : State) : State := Id.run do
   return s.modifyCad src fun p =>
     ({ p.forget pick with scene := none, picture := none } : Cad.Pane).refreshOverlay
 
+/-- `g`, which is the form `f` built anew after a change of the text, with the clicks that wait in
+`f` and what `f` says of those that gave nothing. A click stays with its field, which can have
+another place now; when the field is gone, the form says so. -/
+private def keepClicks (g f : Form) : Form := Id.run do
+  let mut held := #[]
+  let mut missed := f.missed
+  for c in f.held do
+    let i? := f.spec.fields[c.field]?.bind fun d => g.spec.fields.findIdx? (·.id == d.id)
+    match i? with
+    | some i => held := held.push { c with field := i }
+    | none => missed := "What you clicked is not taken: the text changed, and its field is gone."
+  return { g with held, missed }
+
 /-- The form `f` of a new feature after a change of the text to the features `fs`: when its name is
 in use now (as after Apply), it gets a free one, and the features that it has not picked are those
 of a new form. One that went below a feature goes below the one just written. -/
@@ -795,6 +808,7 @@ private def formRenewed (s : State) (f : Form) (fs : Features) (gen? : Option (N
     | .picks #[] => (id, (first.get? id).getD v)
     | _ => (id, v)
   let g := Form.start (FormPick.beforeScene spec values) f.src values gen? none taken
+  let g := keepClicks g f
   return { g with focused := f.focused, focus := f.focus, live := f.live, scroll := f.scroll,
                   gen := f.gen + 1, reveal := false, base := if f.touched then f.base else g.base }
 
@@ -822,6 +836,7 @@ private def formRefresh (s : State) : State × Array Cmd := Id.run do
     let values := new.map fun (id, v) => if same id then (id, v) else
       (id, (f.values.get? id).getD v)
     let g := Form.start (FormPick.beforeScene spec values) f.src values gen? f.target? f.taken
+    let g := keepClicks g f
     let fresh := Form.start spec f.src new gen? f.target? f.taken
     return ({ s with form? := some <|
       { g with base := fresh.values, focused := f.focused, focus := f.focus, live := f.live,

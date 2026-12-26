@@ -44,7 +44,13 @@ CAD worker once for each scene what a click on each edge and face can write (`As
 (`Brep.edgePicks`, `Brep.facePicks`), which has tried each of them against the solid, or has the
 sentence that says why there is none. `Ideil/UI/FormPick.lean` makes a `Form.Picked` of it, with the
 term as the source writes it (`Form.Picked.text`) and the parts that it stands for. Clicks that come
-before the answer wait for it (`Form.held`). The picks of the document are read back by
+before the answer wait for it (`Form.held`), and OK waits for them. They are taken in their order,
+each by the field that took clicks when it was made; one that gives nothing leaves its reason in the
+state line until the next click (`Form.missed`). A second click on the same part while waiting changes
+nothing. When the names do not come, the clicks are given up with the reason, and the next click asks
+for the names once more. A form that is built anew after a change of the text keeps the clicks that
+wait and the reason. While a form takes edges or faces, the worker is asked for the names before the
+states of the rows. The picks of the document are read back by
 `Ideil.Core.Cad.pickTermsOf?`, said in words, and found in the scene (`FormPick.resolved`). A pick that
 is not found says so and stays in the list until the user takes it out.
 

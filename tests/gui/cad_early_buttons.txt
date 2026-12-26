@@ -1,0 +1,106 @@
+# The buttons in the corner of the picture while a form is open, in the hidden app (tests/gui/app-flows.sh flow cad-early),
+# the engine on: they turn the picture and leave what the form says and what it has, with a click that waits for the names of
+# the faces, with a face picked, and with a radius that is refused. The place is told from the divider beside the picture.
+resize 1440 900 pt
+wait 800
+expect tab = Early.lean
+menu View CAD Layout
+expect 180000 cadrows ~ clearance:
+expect 300000 cad ~ bodies=4 coming=0
+mouse click @ribbon.cadRound
+expect 60000 targets ~ form.ok
+expect targets ~ corner.cadTop
+mouse click @split.sash by 498 -72
+mouse click @corner.cadIso
+wait 100
+expect chrome !~ changed during
+mouse click @corner.cadFront
+wait 100
+expect chrome !~ changed during
+mouse click @corner.cadTop
+wait 100
+expect chrome !~ changed during
+mouse click @corner.cadTurnLeft
+wait 100
+expect chrome !~ changed during
+mouse click @corner.cadTurnRight
+wait 100
+expect chrome !~ changed during
+mouse click @corner.cadZoomOut
+wait 100
+expect chrome !~ changed during
+mouse click @corner.cadZoomIn
+wait 100
+expect chrome !~ changed during
+shot cad_early_buttons_waits.png
+expect 90000 targets ~ form.drop:edges.0
+mouse click @corner.cadIso
+wait 100
+expect chrome !~ changed during
+expect targets ~ form.drop:edges.0
+expect targets !~ form.drop:edges.1
+mouse click @corner.cadFront
+wait 100
+expect chrome !~ changed during
+expect targets ~ form.drop:edges.0
+expect targets !~ form.drop:edges.1
+mouse click @corner.cadTop
+wait 100
+expect chrome !~ changed during
+expect targets ~ form.drop:edges.0
+expect targets !~ form.drop:edges.1
+mouse click @corner.cadTurnLeft
+wait 100
+expect chrome !~ changed during
+expect targets ~ form.drop:edges.0
+expect targets !~ form.drop:edges.1
+mouse click @corner.cadTurnRight
+wait 100
+expect chrome !~ changed during
+expect targets ~ form.drop:edges.0
+expect targets !~ form.drop:edges.1
+mouse click @corner.cadZoomOut
+wait 100
+expect chrome !~ changed during
+expect targets ~ form.drop:edges.0
+expect targets !~ form.drop:edges.1
+mouse click @corner.cadZoomIn
+wait 100
+expect chrome !~ changed during
+expect targets ~ form.drop:edges.0
+expect targets !~ form.drop:edges.1
+mouse click @form.field:r
+key C-a
+type 90
+expect 120000 chrome ~ Refused:
+shot cad_early_buttons_refused.png
+mouse click @corner.cadIso
+wait 100
+expect chrome ~ Refused:
+expect targets ~ form.drop:edges.0
+mouse click @corner.cadFront
+wait 100
+expect chrome ~ Refused:
+expect targets ~ form.drop:edges.0
+mouse click @corner.cadTop
+wait 100
+expect chrome ~ Refused:
+expect targets ~ form.drop:edges.0
+mouse click @corner.cadTurnLeft
+wait 100
+expect chrome ~ Refused:
+expect targets ~ form.drop:edges.0
+mouse click @corner.cadTurnRight
+wait 100
+expect chrome ~ Refused:
+expect targets ~ form.drop:edges.0
+mouse click @corner.cadZoomOut
+wait 100
+expect chrome ~ Refused:
+expect targets ~ form.drop:edges.0
+mouse click @corner.cadZoomIn
+wait 100
+expect chrome ~ Refused:
+expect targets ~ form.drop:edges.0
+shot cad_early_buttons.png
+quit
