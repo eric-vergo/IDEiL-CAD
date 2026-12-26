@@ -253,8 +253,9 @@ def statusRanges (s : State) (t : String) : Array (StatusHit × Nat × Nat) := I
   let found (h : StatusHit) (pat : String) : Array (StatusHit × Nat × Nat) :=
     if pat.isEmpty then #[] else item h ((findSub t pat).map (·, pat.length))
   -- the engine / check / fixes / help / file items
-  let engShort := match s.engineLabel.splitOn " (pid " with | a :: _ :: _ => a | _ => s.engineLabel
-  out := out ++ found .engine ("| " ++ s.engineLabel ++ " |") ++
+  let eng := engineShown s
+  let engShort := match eng.splitOn " (pid " with | a :: _ :: _ => a | _ => eng
+  out := out ++ found .engine ("| " ++ eng ++ " |") ++
     found .engine ("| " ++ engShort ++ " |") ++
     found .check (checkShown s) ++
       found .check (compactCheck (checkShown s)) ++

@@ -75,6 +75,16 @@ def facts? (p : Pane) : Option SceneFacts := do
            links? := p.links.filter fun l => !l.sceneHash.isEmpty && l.sceneHash == hash,
            linksDue := p.wantLinks && (p.failure? (.links sc.version sc.decl hash)).isNone }
 
+/-- The place of the source at the line `l` (0-based), in words: in the CAD layout the feature whose
+definition it is in, `split1`, and else its line. -/
+def placeOf (p : Pane) (l : Nat) : String :=
+  let feature? := if !p.inLayout then none else
+    (p.parts.of? p.version).bind fun fs => fs.features.find? fun f =>
+      f.span.start.line ≤ l && l ≤ f.span.stop.line
+  match feature? with
+  | some f => Ideil.Term.Screen.safeText f.name
+  | none => s!"line {l + 1}"
+
 /-- Where the source is that made the parts `ps`, in words; empty while that is not known. -/
 def sourceText (p : Pane) (sh : Shape) (ps : Array Part) : String := Id.run do
   let some l := p.shownLinks? | return ""
@@ -84,7 +94,7 @@ def sourceText (p : Pane) (sh : Shape) (ps : Array Part) : String := Id.run do
       let some part := l.parts[i]? | continue
       let t := match part.module?, part.range? with
         | some m, _ => s!"module {Ideil.Term.Screen.safeText m.toString}"
-        | none, some r => s!"line {r.1.1 + 1}"
+        | none, some r => p.placeOf r.1.1
         | none, none => "a place with no range"
       unless places.contains t do places := places.push t
   let two : Bool := match ps with
@@ -93,6 +103,8 @@ def sourceText (p : Pane) (sh : Shape) (ps : Array Part) : String := Id.run do
   if places.isEmpty then return ""
   let shown := places.toList.take 4
   let text := listText (if places.size > 4 then shown ++ ["more"] else shown)
+  -- (several pieces of the text of one feature are one place)
+  let two := two && !(p.inLayout && places.size == 1)
   return if two then s!", made by {(l.sources sh ps[0]!).size} pieces of source: {text}"
     else s!", made by {text}"
 

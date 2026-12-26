@@ -56,6 +56,9 @@ structure RowHeader where
   name : String := ""
   /-- The words after the name, dim (`radius 1/4`). -/
   detail : String := ""
+  /-- Shorter words in the place of `detail`, for a header without room for it: `volume about 7.8`
+  for a closed form. It is empty when there are none; then `detail` is cut. -/
+  short : String := ""
   /-- The state word at the right end (`built`, `refused`). -/
   state : String := ""
   /-- The color of the state word. -/
@@ -69,6 +72,8 @@ structure RowHeader where
   /-- Lines shown under the header also while the row is closed: why a command on the row was
   refused, or that the picture ends here. -/
   said : Array String := #[]
+  /-- Lines for the pointer alone: why the state word is what it is. -/
+  why : Array String := #[]
 deriving Repr, BEq, Inhabited
 
 /-- What the engine or another part of the app says of the row named `key`. -/

@@ -48,7 +48,7 @@ One body that is refused refuses the export, so no file lacks a body.
 
 The wanted accuracy `δ` covers the rounding: the mesh is asked for `δ` less what the rounding can
 move a point (`roundingOf`). The words say "within" only where the mesh has a bound (`Mesh.bound?`),
-and add that it is computed in floating point with one assumed step. An edge that leancad follows in
+and add that the bound is computed, not proved. An edge that leancad follows in
 floating point has no bound. Then the words say that the accuracy is not stated, why, and the
 largest distance of the points looked at, called measured. The bound is one from leancad's boundary:
 where leancad's own mark is not "exact", the words call that boundary approximate. A loft whose

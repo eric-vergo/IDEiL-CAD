@@ -169,6 +169,7 @@ import LeanTests.ResizeMonotonic
 import LeanTests.ResizeScroll
 import LeanTests.Rings
 import LeanTests.RingsMouse
+import LeanTests.RowWords
 import LeanTests.SafeSave
 import LeanTests.SameFileRegressions
 import LeanTests.Scaffold
@@ -633,6 +634,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.PartRows.run ck  -- the part up to a feature, the states, the linked selection
   LeanTests.FeatureJson.run ck  -- the features of a part as JSON, as the CAD worker derives it
   LeanTests.CadTree.run ck  -- the rows of the CAD layout and its picture: one selection, the states
+  LeanTests.RowWords.run ck  -- the words of the rows, a long volume, names, plain words
   LeanTests.FeatureOps.run ck  -- a part made by clicks: forms, rows, keys, the undo
   LeanTests.CadSave.run ck  -- a part is saved while its picture, a row or a form has the keyboard
   LeanTests.CadLayoutUI.run ck  -- the CAD layout: on and off, its ribbon, New Part, Export STEP
