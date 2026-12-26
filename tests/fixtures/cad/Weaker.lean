@@ -182,6 +182,16 @@ def tiltB : Res Solid := (block (vec 5 5 5) (vec 6 6 6)).turned (degrees 11).1 (
 
 #cad let _ := @LeanKernel.Bodies.repeated; part
 
+/-! The functions that round for a gear. -/
+
+#cad let _ := @LeanKernel.Gear.spur; part
+
+#cad let _ := @LeanKernel.Gear.cut; part
+
+#cad let _ := @LeanKernel.Gear.root; part
+
+#cad let _ := @LeanKernel.Gear.quarterTurn; part
+
 /-- A third. -/
 def third : Rat := 1 / 3
 

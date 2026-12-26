@@ -306,8 +306,6 @@ def unmarkedList : Array Weaker := #[
   ⟨``LeanKernel.Bodies.overlaps, readsWhy "tells which bodies overlap"⟩,
   ⟨``LeanKernel.Bodies.faceFrameTold, readsWhy "takes the frame of a face"⟩,
   ⟨``LeanKernel.Bodies.setback, readsWhy "sets faces back"⟩,
-  ⟨`LeanKernel.Gear.spur, roundsWhy "makes teeth whose flanks follow the involute within a \
-    tolerance"⟩,
   ⟨``LeanKernel.Solid.filletedOnce, givenWhy "rounds edges"⟩,
   ⟨``LeanKernel.Solid.near, givenWhy "makes the region near the faces of a solid"⟩,
   ⟨``LeanKernel.Solid.slab, givenWhy "sweeps a face along its normals"⟩,
