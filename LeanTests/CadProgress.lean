@@ -84,7 +84,8 @@ private def viewing (check : Check) : IO Unit := do
   let me ← b.nth 0
   let some session ← me.session.get | throw (IO.userError "no session")
   check "cad progress: and its worker is ended"
-    ((← session.drawing.get).isNone && (← session.running.get).isNone) ""
+    ((← session.drawing.get).isNone &&
+      (← session.ended.get).any (·.why == "the drawing was stopped")) ""
   let n ← asked me
   let w ← w.pass 3000
   check "cad progress: nothing is drawn by itself after that" ((← asked me) == n) s!"{← asked me}, {n}"
