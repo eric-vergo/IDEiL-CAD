@@ -160,6 +160,28 @@ def tiltB : Res Solid := (block (vec 5 5 5) (vec 6 6 6)).turned (degrees 11).1 (
 
 #cad (fun a b => a ∪ b) <$> tiltA <*> tiltB
 
+/-! The functions for several bodies that read a boundary. -/
+
+#cad let _ := @LeanKernel.meetings; part
+
+#cad let _ := @LeanKernel.overlapsOf; part
+
+#cad let _ := @LeanKernel.Bodies.meetings; part
+
+#cad let _ := @LeanKernel.Bodies.overlaps; part
+
+#cad let _ := @LeanKernel.Bodies.faceFrameTold; part
+
+#cad let _ := @LeanKernel.Bodies.setback; part
+
+#cad let _ := @LeanKernel.Bodies.cutByEach; part
+
+#cad let _ := @LeanKernel.Bodies.drilled; part
+
+#cad let _ := @LeanKernel.Bodies.drilledOn; part
+
+#cad let _ := @LeanKernel.Bodies.repeated; part
+
 /-- A third. -/
 def third : Rat := 1 / 3
 
@@ -976,25 +998,3 @@ marks exact.
 #cad (block (vec 0 0 0) (vec 1 1 1)).turned (LeanKernel.degrees 22.5).1 (LeanKernel.degrees 22.5).2
 
 #cad (block (vec 0 0 0) (vec 1 1 1)).turned (LeanKernel.degrees 36).1 (LeanKernel.degrees 36).2
-
-/-! The functions for several bodies that read a boundary. -/
-
-#cad let _ := @LeanKernel.meetings; part
-
-#cad let _ := @LeanKernel.overlapsOf; part
-
-#cad let _ := @LeanKernel.Bodies.meetings; part
-
-#cad let _ := @LeanKernel.Bodies.overlaps; part
-
-#cad let _ := @LeanKernel.Bodies.faceFrameTold; part
-
-#cad let _ := @LeanKernel.Bodies.setback; part
-
-#cad let _ := @LeanKernel.Bodies.cutByEach; part
-
-#cad let _ := @LeanKernel.Bodies.drilled; part
-
-#cad let _ := @LeanKernel.Bodies.drilledOn; part
-
-#cad let _ := @LeanKernel.Bodies.repeated; part
