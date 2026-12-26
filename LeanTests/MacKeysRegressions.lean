@@ -114,9 +114,7 @@ def run (check : Check) : IO Unit := do
     let want (k : String) := if System.Platform.isOSX then s!"Cmd-{k}" else s!"Ctrl-{k}"
     check "GUI prompts name Cmd keys on macOS"
       ((gq.message.splitOn s!"{want "S"} saves all, Tab and Enter discard").length == 2 &&
-       (gw.message.splitOn s!"{want "W"} again closes").length == 2 &&
-       (State.changedOnDiskMessage { qs with isGui := true }).startsWith
-         s!"File changed on disk since it was opened. {want "S"} again")
+       gw.message.endsWith "Enter saves, Tab and Enter discard, Esc cancels")
          s!"{gq.message} / {gw.message}"
     -- the sidebar-too-narrow message follows resizes and is never shown as its tail
     let s80 : State := { docs := #[mk "a.lean"], cols := 80, rows := 24 }

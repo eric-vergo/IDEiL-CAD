@@ -1,0 +1,59 @@
+# Close Tab on a tab with unsaved work (tests/gui/app-flows.sh flow close-asks, hidden, two files, no recovery
+# copies): the question is answered by its buttons, Enter and Esc alone. The key that asked, pressed twice and held,
+# the menu's item, a double click on the × of the tab, the quit key held and the close button lose nothing. The runner
+# reads both files after the end.
+resize 140 40
+wait 500
+expect tab = a.lean
+type -- mine 
+expect dirty = true
+key s-w
+key s-w
+expect overlay ~ dialog Close Tab [Save, Discard, Cancel]
+expect tab = a.lean
+key s-w
+key s-w
+key s-w
+key s-w
+key C-w
+expect overlay ~ dialog Close Tab
+expect message ~ Enter saves, Tab and Enter discard, Esc cancels
+shot close_asks.png
+mouse click @tab.close:a.lean
+mouse click @tab.close:a.lean 2
+expect overlay ~ dialog Close Tab
+key Esc
+expect overlay = none
+expect tab = a.lean
+expect dirty = true
+mouse click @tab.close:a.lean
+mouse click @tab.close:a.lean 2
+expect overlay ~ dialog Close Tab
+expect tab = a.lean
+menu File Close Tab
+expect overlay ~ dialog Close Tab
+# a quit request puts its own question there, and does not answer that one either
+key s-q
+expect overlay ~ dialog Quit [Save All, Discard, Cancel]
+key s-q
+key s-q
+key s-w
+close
+expect overlay ~ dialog Quit
+key Esc
+expect tab = a.lean
+expect dirty = true
+expect line ~ -- mine
+# the buttons answer
+key s-w
+expect overlay ~ dialog Close Tab
+key Enter
+expect tab = b.lean
+type -- gone 
+expect dirty = true
+key s-w
+key Tab
+key Enter
+expect overlay = none
+expect tab !~ b.lean
+quit

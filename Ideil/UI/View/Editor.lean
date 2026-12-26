@@ -834,9 +834,10 @@ private def drawRowHeader (scr : Screen) (s : State) (l : Layout) (r line k : Na
   let w := l.text.x + l.text.w - x
   let th := s.theme
   -- a row of the selection and the header with the keyboard have its background, and the row of
-  -- the caret a weaker one
+  -- the caret a weaker one; a row that an undo changed is lit as a match of Find
   let base := if v.inSelection then { th.editor with bg := th.selection.bg, reverse :=
       th.selection.reverse }
+    else if v.lit then { th.editor with bg := th.findMatchBg, bold := v.focused }
     else if v.focused then { th.editor with bg := th.selection.bg, reverse := th.selection.reverse,
                                              bold := true }
     else if v.selected then { th.editor with bg := th.bgOr .inactiveSelectionBg th.selection.bg }

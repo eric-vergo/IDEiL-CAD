@@ -415,21 +415,19 @@ def keyEvent (s : State) (k : Key) (m : Mods := {}) : State × Array Cmd :=
   match s.dialog? with
   | some d =>
     if k == .ctrl 'q' && s.quitDialogOpen then (s, #[]) else
-    if k == .ctrl 'q' && (d.keyButton? (.ctrl 'q')).isNone then
-      let (s', cmds) := Command.quit.run s.closeRequestDialog
+    if k == .ctrl 'q' then
+      let (s', cmds) := Command.quit.run s.dialogLeave
       (s'.normalizeFocus, cmds)
     else
     let s := { s with centerJump := false }
     let (s', cmds) := s.dialogKey Command.run d k m
     (s'.normalizeFocus.findRefresh.revealAfterKey s cmds |>.dropStaleAbbrev, cmds)
   | none =>
-  -- a pending "overwrite?" only survives an immediate second Ctrl-S
-  let s := if k == .ctrl 's' then s else s.setOverwriteArmed false
+  let s := s.setOverwriteArmed false
   let s := { s with centerJump := false }  -- only the jump's own key centres
   let (s', cmds) := match s.mode with
-    | .confirmClose i =>
+    | .confirmClose _ =>
       match k with
-      | .ctrl 'w' => let (s, c) := s.closeTabNow i; (s.clearMessage, c)
       | .esc => ({ s with mode := .normal, message := "" }, #[])
       | _ => dispatchKey { s with mode := .normal, message := "" } k m
     | .confirmQuit =>
@@ -453,11 +451,13 @@ popups. Then `c` runs as its key does, with the same clean-up as `keyEvent`. The
 (Find from the menu focuses it again). -/
 def menuCommand (s : State) (c : Command) : State × Array Cmd :=
   s.recordThen c true fun s =>  -- the menu bar records the command (MRU)
-  -- Quit chosen while the quit question is up does nothing (a quit request never answers it);
-  -- Close Tab again while the close prompt is up closes
+  -- Quit chosen while the quit question is up does nothing, nor does Close Tab while the question
+  -- about a close is: neither answers it
+  match s.dialog?, s.mode, c with
+  | some _, .confirmQuit, .quit | some _, .confirmClose _, .closeTab => (s, #[])
+  | _, _, _ =>
+  let s := s.dialogLeave
   match s.mode, c with
-  | .confirmQuit, .quit => (s, #[])
-  | .confirmClose i, .closeTab => let (s, c) := s.closeTabNow i; (s.clearMessage, c)
   -- Edit ▸ Paste (Cmd-V's menu item) pastes into an open quick pick's query
   | .normal, .paste =>
     match s.overlay with
@@ -544,7 +544,7 @@ def typedBreak (s : State) (tab : Bool) : State × Array Cmd :=
 * `.closeRequest` (the close button, a quit request of the system) does nothing while a quit
   question is open (`quitDialogOpen`). Else it quits at once when recovery copies are kept
   (`closeRequestQuit`). Otherwise, it is Ctrl-Q, after a dialog without an answer for Ctrl-Q
-  closes (`closeRequestDialog`).
+  closes (`dialogLeave`).
 * `.resize` is `State.resize`.
 * `.tick` records the clock, and runs the navigation tick (engine answers, the hover of the mouse at
   rest).
@@ -567,10 +567,10 @@ def updateCore (s : State) (e : Event) (fuel : Nat := 1) : State × Array Cmd :=
   | .key k m => s.keyEvent k m
   -- a quit question that is open takes no quit request (`quitDialogOpen`); else, with recovery
   -- copies kept: quit at once, never held up by another dialog (`closeRequestQuit`); without: the
-  -- quit key, after a dialog without an answer for it closed (`closeRequestDialog`)
+  -- quit key, which closes another dialog without an answer (`dialogLeave`)
   | .closeRequest =>
     if s.quitDialogOpen then (s, #[])
-    else s.closeRequestQuit.getD (s.closeRequestDialog.updateKey (.ctrl 'q'))
+    else s.closeRequestQuit.getD (s.updateKey (.ctrl 'q'))
   | .resize cols rows => (s.closeMenu.resize cols rows, #[.redraw])  -- the menu closes
   | .compose c => ({ s with composition := c }, #[])
   | .replace n => s.replaceBefore n
@@ -830,6 +830,8 @@ def update (s : State) (e : Event) : State × Array Cmd :=
   let s := match e with | .mouse m => { s with wheel := s.wheel.accept m } | _ => s
   -- with smooth scrolling on, the eases (`RunSmooth`); otherwise the reducer itself
   let (s', cmds) := s.smoothStep (fun s e => s.updateCore e) e
+  -- a question about unsaved work stays about the same tab
+  let s' := s'.settleQuestion s
   -- a visible sidebar lists its root
   let (s', cmds) := let (s'', c) := s'.treeKick; (s'', cmds ++ c)
   let (s', cmds) := let (s'', c) := s'.gitKick e cmds; (s'', cmds ++ c)
@@ -888,6 +890,11 @@ def update (s : State) (e : Event) : State × Array Cmd :=
   let s' := s'.fitResults
   -- a caret that left the header of its row is in the code
   let s' := s'.settleHeader
+  -- a row that an undo opened, and the light on the rows that it changed
+  let s' := s'.settleRestored s <| match e with
+    | .key .. | .app (.command _) | .app (.openOperation _) => true
+    | .mouse m => m.kind == .press
+    | _ => false
   -- a selection of closed rows that are not all on screen says so
   let s' := s'.noteSelection s
   -- the recent messages stay for Notifications: Show Recent Messages after the line is cleared

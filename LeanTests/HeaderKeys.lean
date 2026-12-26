@@ -14,7 +14,9 @@ tests click and press as a user does:
   neither the text nor the history, and the keyboard stays with the header;
 * **ways**: the arrows go from header to header and close and open rows. Enter, a click in the code
   and a jump lead into the code, and Esc leads back;
-* **undo**: undo and redo open the row that changed and keep the keyboard with a header;
+* **undo**: undo and redo open the row that changed and keep the keyboard with a header. The rows
+  that changed are lit until the next key or press, and a row that an undo opened closes with the
+  next change, unless the user went into its code;
 * **random**: random clicks, keys and commands in a tab shown as rows. What is typed in the code
   gives the text of a plain tab, and what is typed at a header changes nothing.
 
@@ -181,6 +183,50 @@ def undo (check : Check) (closed opened : State) : IO Unit := do
     let q := (w.undoQuiet).1
     check s!"header keys: {name}: the undo of a gesture opens nothing"
       (q.buf.lines == lines && !isOpen q 3 && q.atHeader && q.selectedRow? == some 2) ""
+  -- a change of each of three rows, then undo and redo of all: at most one row is open for it
+  -- (the number in the body of row 1, 2 or 3)
+  let put (i : Nat) : UITextEdit :=
+    { start := ⟨3 + 4 * i, 8⟩, stop := ⟨3 + 4 * i, 9⟩, newText := "7" }
+  let shown (s : State) : Array Nat :=
+    (Array.range s.cur.fold.rows.size).filter (isOpen s)
+  let lit (s : State) : Array Nat :=
+    ((s.rowsShown 200).filter (·.lit)).map (·.idx)
+  let w := [1, 2, 3].foldl (init := closed) fun s i => (s.writeRanges #[put i]).1
+  let w := (keys w [.up]).1
+  check "header keys: written changes open and light nothing"
+    ((shown w).isEmpty && (lit w).isEmpty && w.buf.lines != lines) s!"{shown w} {lit w}"
+  for viaKey in [true, false] do
+    let mut s := w
+    for (c, k, order) in [(Command.undo, Key.ctrl 'z', [3, 2, 1]),
+        (.redo, .ctrl 'y', [1, 2, 3]), (.undo, .ctrl 'z', [3, 2, 1])] do
+      for i in order do
+        s := if viaKey then (keys s [k]).1 else (cmd s c).1
+        check s!"header keys: a run of undo and redo (keys: {viaKey}) shows row {i} alone"
+          (shown s == #[i] && lit s == #[i] && s.selectedRow? == some i && s.atHeader)
+          s!"open {shown s}, lit {lit s}, {repr s.selectedRow?}"
+    check "header keys: … and gives the text back" (s.buf.lines == lines) ""
+  let u := (keys w [.ctrl 'z']).1
+  let still := (evs u [.tick 9000]).1
+  check "header keys: the light stays without a key" (lit still == #[3]) ""
+  let k := (keys u [.up]).1
+  check "header keys: the next key puts the light out, and the row stays open"
+    ((lit k).isEmpty && shown k == #[3]) s!"{lit k} {shown k}"
+  let e := (u.writeRanges #[{ put 1 with newText := "9" }]).1
+  check "header keys: another change of the text closes the row that the undo opened"
+    ((shown e).isEmpty && (lit e).isEmpty) s!"{shown e}"
+  -- the row stays open for a user who went into its code, or opened it
+  let c := (keys u [.enter]).1
+  check "header keys: Enter goes into the code of the row that an undo opened" (!c.onHeader) ""
+  let c := (keys c [.esc, .ctrl 'z']).1
+  check "header keys: … and the row stays open after the next undo" (shown c == #[2, 3])
+    s!"{shown c}"
+  let c := (keys (keys w [.ctrl 'z', .left, .right]).1 [.ctrl 'z']).1
+  check "header keys: a row that the user closed and opened stays open" (shown c == #[2, 3])
+    s!"{shown c}"
+  let c := (cmd (cmd w .undo).1 .unfoldAll).1
+  let c := (cmd c .undo).1
+  check "header keys: after Open All, an undo closes nothing"
+    ((shown c).size == c.cur.fold.rows.size) s!"{shown c}"
   -- in the code, undo stays there
   let t := typed (keys opened [.enter]).1 "x"
   let u := (keys t [.ctrl 'z']).1

@@ -1692,6 +1692,11 @@ tag := "commands-other"
   * App
   * Terminal
   * See
+* * {cmd}[CAD: Stop Drawing]
+  * —
+  * —
+  * app only
+  * —
 * * {cmd}[Help: Verify This Build]
   * {menu}[Help ▸ Verify This Build]
   * —

@@ -149,7 +149,7 @@ overlays close first, `State.menuCommand`). A choice that the menu bar took from
 a `Ctrl-` label. Thus these see the key and not a new command:
 
 * a pending `Cmd-K` chord;
-* the quit and close prompts ("Cmd-Q again discards");
+* the quit and close prompts, which that key does not answer;
 * the pass-through of the terminal. -/
 def eventOf (i : Nat) : Option Event :=
   match commandOf (i % keyFlag) with

@@ -78,6 +78,7 @@ hostile
 recover-off
 recover-nohome
 saveconflict
+close-asks
 lineendings
 lonecr
 saveappears

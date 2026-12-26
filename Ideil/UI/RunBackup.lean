@@ -282,16 +282,6 @@ system are ignored while it is open, and only its own buttons and their keys ans
 def quitDialogOpen (s : State) : Bool :=
   s.mode == .confirmQuit && s.dialog?.isSome
 
-/-- What a close request does to an open dialog before the quit key runs: any dialog other than a
-quit question (the trust prompt, a question about a delete or a tab close) closes without an
-answer, as a menu command closes it. A quit question never gets here (`quitDialogOpen`). -/
-def closeRequestDialog (s : State) : State :=
-  match s.dialog? with
-  | some d =>
-    if (d.keyButton? (.ctrl 'q')).isSome then s
-    else { s with overlay := none, mode := .normal, message := "" }
-  | none => s
-
 end State
 
 end Ideil.UI

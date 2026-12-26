@@ -169,9 +169,12 @@ def run (check : Check) : IO Unit := do
   let (w, cw) := keys two [.ctrl 'w']
   check "close: dialog + mode + message as before"
       ((w.mode matches .confirmClose 1) && cw.isEmpty &&
-    w.message == "Unsaved changes in b.lean. Ctrl-W again closes, Esc cancels" &&
+    w.message == "Unsaved changes in b.lean. Enter saves, Tab and Enter discard, Esc cancels" &&
     (dialogOf w).map (·.buttons.map (·.1)) == some #["Save", "Discard", "Cancel"]) w.message
-  check "close: Ctrl-W again closes the tab" ((keys w [.ctrl 'w']).1.docs.size == 1) ""
+  let w2 := (keys w [.ctrl 'w', .ctrl 'w']).1
+  check "close: Ctrl-W again does not answer the dialog"
+    (w2.docs.size == 2 && (dialogOf w2).isSome && w2.mode matches .confirmClose 1) ""
+  check "close: Tab and Enter discard" ((keys w [.tab, .enter]).1.docs.size == 1) ""
   check "close: Esc keeps it"
       ((keys w [.esc]).1.docs.size == 2 && (keys w [.esc]).1.mode == .normal &&
         (keys w [.esc]).1.overlay.isNone) ""
@@ -191,7 +194,7 @@ def run (check : Check) : IO Unit := do
   let (w0s, c0s) := keys w0 [.enter]
   check "close: Save on another tab switches to it first" (w0s.active == 1 && c0s.contains .save)
       ""
-  -- the exception: the dirty tab's × while its close dialog is up closes it (chrome on, 120 cols)
+  -- the dirty tab's × while its close dialog is up does nothing (chrome on, 120 cols)
   let twoG : State := { two with cols := 120, rows := 30, isGui := true }
   let twoG := (twoG.withChrome (some "on")).ensureVisible
   let lG := layout twoG
@@ -201,8 +204,9 @@ def run (check : Check) : IO Unit := do
   | [x0, x1] =>
     let (g1, _) := evs twoG (click x1 lG.tabBar.y)
     let (g2, _) := evs g1 (click x1 lG.tabBar.y)
-    check "close: tab × opens the dialog; × again closes"
-        ((g1.mode matches .confirmClose 1) && (dialogOf g1).isSome && g2.docs.size == 1)
+    check "close: tab × opens the dialog; × again does not answer it"
+        ((g1.mode matches .confirmClose 1) && (dialogOf g1).isSome && (dialogOf g2).isSome &&
+          g2.docs.size == 2)
         s!"{x0} {x1}"
     let (g3, _) := evs g1 (click x0 lG.tabBar.y)
     check "close: the other tab's × is swallowed while the dialog is up"
@@ -210,13 +214,13 @@ def run (check : Check) : IO Unit := do
   | _ => check "close: two tab × cells" false s!"{xs}"
   -- 4. the overwrite flow (`State.overwriteDialog`, opened by the shell's `.save` on
   -- `.changedOnDisk`)
-  let ov := (tuiDirty.setOverwriteArmed true).openDialog (State.overwriteDialog "a.lean")
+  let ov := tuiDirty.openDialog (State.overwriteDialog "a.lean")
   check "overwrite: Cancel selected, three buttons"
       ((dialogOf ov).map (·.sel) == some 2 && (dialogOf ov).map (·.buttons.map (·.1)) ==
         some #["Overwrite", "Revert", "Cancel"]) ""
   let (o1, c1o) := keys ov [.ctrl 's']
-  check "overwrite: Ctrl-S overwrites (armed save)"
-      (c1o == #[.save] && o1.overwriteArmed && o1.overlay.isNone) ""
+  check "overwrite: Ctrl-S again does not answer the dialog"
+      (c1o.isEmpty && !o1.overwriteArmed && (dialogOf o1).isSome) ""
   check "overwrite: Enter = Cancel disarms"
       ((keys ov [.enter]).2.isEmpty && !(keys ov [.enter]).1.overwriteArmed &&
         (keys ov [.enter]).1.overlay.isNone) ""

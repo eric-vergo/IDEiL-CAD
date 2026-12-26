@@ -133,6 +133,14 @@ tag := "api-Ideil.UI.CadPane-defs"
 
 {apiDecl Ideil.UI.Cad.Pane.shownPicks?}
 
+{apiDecl Ideil.UI.Cad.Pane.stoppedDrawing}
+
+{apiDecl Ideil.UI.Cad.Pane.lateDrawing}
+
+{apiDecl Ideil.UI.Cad.Pane.isHalt}
+
+{apiDecl Ideil.UI.Cad.Pane.halted?}
+
 {apiDecl Ideil.UI.Cad.Pane.aboveSketch}
 
 {apiDecl Ideil.UI.Cad.Pane.ofAbove}
@@ -143,17 +151,27 @@ tag := "api-Ideil.UI.CadPane-defs"
 
 {apiDecl Ideil.UI.Cad.Pane.nextFeature?}
 
+{apiDecl Ideil.UI.Cad.Pane.awaitsState}
+
 {apiDecl Ideil.UI.Cad.Pane.featureState}
 
 {apiDecl Ideil.UI.Cad.Pane.nextShown?}
 
 {apiDecl Ideil.UI.Cad.Pane.next?}
 
+{apiDecl Ideil.UI.Cad.Pane.halt}
+
 {apiDecl Ideil.UI.Cad.Pane.again}
 
 {apiDecl Ideil.UI.Cad.Pane.loadingAfterMs}
 
 {apiDecl Ideil.UI.Cad.Pane.loadingText?}
+
+{apiDecl Ideil.UI.Cad.Pane.drawingAfter}
+
+{apiDecl Ideil.UI.Cad.Pane.drawingText?}
+
+{apiDecl Ideil.UI.Cad.Pane.canStop}
 
 {apiDecl Ideil.UI.Cad.Pane.waitingText?}
 

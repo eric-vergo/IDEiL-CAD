@@ -206,7 +206,7 @@ def setAllRows (s : State) (isOpen : Bool) : State :=
   let header := s.onHeader
   let s := s.modifyFold fun f =>
     let rows := f.rows.map ({ · with isOpen })
-    ({ f with rows, shut := #[], parked? := none } : Folding).remap
+    ({ f with rows, shut := #[], parked? := none, undoOpened? := none } : Folding).remap
   let s := match i? with
     | some i => if isOpen && !header then s else s.selectRow i
     | none => s
@@ -266,6 +266,24 @@ def settleHeader (s : State) : State :=
   if (picks || f.rowAnchor?.isNone) && (stands || f.parked?.isNone) then s else
   s.modifyFold fun f => { f with rowAnchor? := if picks then f.rowAnchor? else none
                                  parked? := if stands then f.parked? else none }
+
+/-- `s` after an event, with what an undo did to the rows only as long as it holds, in both editor
+groups. A row that the undo opened stays open once the caret is in its code. The light on the rows
+that changed goes away with the next `step` of the person (a key, a press, a command) that does not
+change the text again. -/
+def settleRestored (s before : State) (step : Bool) : State :=
+  let one (s before : State) : State :=
+    let f := s.cur.fold
+    if f.undoOpened?.isNone && f.lit?.isNone then s else
+    let own := f.undoOpened?.isSome && s.selectedRow? == f.undoOpened? && !s.onHeader
+    let b := before.cur
+    let out := step && b.fold.lit?.isSome && b.uid == s.cur.uid && b.editGen == s.cur.editGen
+    if !own && !out then s else
+    s.modifyFold fun f => { f with undoOpened? := if own then none else f.undoOpened?
+                                   lit? := if out then none else f.lit? }
+  let before := if before.activeGroup == s.activeGroup then before else before.swapped
+  let s := one s before
+  if s.isSplit && before.isSplit then (one s.swapped before.swapped).swapped else s
 
 /-- The active tab shown as rows (`on`), or as plain text. The document, its history and the caret
 stay. All rows are closed the first time. Later, the rows that were open are open again. A tab that

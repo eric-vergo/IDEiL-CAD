@@ -36,4 +36,6 @@ tag := "api-Ideil.UI.FormFix-defs"
 
 {apiDecl Ideil.UI.FormFix.behind?}
 
+{apiDecl Ideil.UI.FormFix.redrawn?}
+
 {apiDecl Ideil.UI.FormFix.about}

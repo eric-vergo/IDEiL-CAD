@@ -482,6 +482,10 @@ Enter on the selected button, Tab and the arrows to move, Esc for Cancel, Ctrl-S
 where the dialog has it. The message line says so: `Ctrl-S saves all, Tab and Enter discard, Esc
 cancels`; the input's dialog (Cancel selected): `Tab and Enter quit and lose it, Esc cancels`.
 
+**The question before a tab closes** (`Mode.confirmClose`) has the same rule: Ctrl-W, the menu's Close
+Tab and the `×` of the tab do nothing while it is open. A job that closes or moves tabs behind it does
+not change which tab the answer is about (`State.settleQuestion`).
+
 `State.quitAsks` (`Ideil/UI/RunCore.lean`): a quit asks first when a command runs in the terminal
 panel; when there are unsaved buffers and either copies cannot be written now (`backupsOn` off) or
 the setting `askToSaveOnQuit` is on (off by default); or when no recovery copy keeps the
@@ -580,7 +584,7 @@ editor when the quit's check runs (its commit did not reach the editor), the che
 with `the text that the input method composes in it is not in the tab yet` (`composingEntries`), so
 the quit asks instead of ending. The terminal UI has no composition of its own (the terminal
 commits before it sends text). A dialog open at that moment closes without an answer, except a quit question, which
-the request leaves open (`closeRequestDialog`, `quitDialogOpen`). A quit on a signal (SIGTERM,
+the request leaves open (`dialogLeave`, `quitDialogOpen`). A quit on a signal (SIGTERM,
 SIGHUP) never waits.
 
 ### Sessions
@@ -622,7 +626,7 @@ Replace in Files) goes through `Rt.IO.writeChecked`, which looks at the path (`o
 regular file and its identity, or something else) and follows `Core.SaveStep.decide`: nothing there
 → create; the recorded file there → replace; another regular file → conflict, nothing written;
 anything else (a folder, a dangling link) → refused. A conflict opens "File Changed on Disk" with
-`[Overwrite] [Revert] [Cancel]`, Cancel selected (Ctrl-S overwrites); a Save As onto a taken name opens
+`[Overwrite] [Revert] [Cancel]`, Cancel selected (Ctrl-S again does not answer it); a Save As onto a taken name opens
 macOS's question "“made.lean” already exists. Do you want to replace it?" with `[Replace] [Cancel]`,
 Cancel selected, and the tab keeps its untitled name until a write succeeds. The answer records the
 file the conflict found (`Recorded.ofFound`, `EditorDoc.conflictFound`), so it replaces exactly that

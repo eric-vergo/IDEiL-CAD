@@ -253,6 +253,7 @@ import LeanTests.TrustPrompt
 import LeanTests.TrustRecords
 import LeanTests.TypedBreaks
 import LeanTests.UndoSteps
+import LeanTests.UnsavedQuestions
 import LeanTests.UnsavedWork
 import LeanTests.UserFileOpen
 import LeanTests.VerdictCurrency
@@ -434,6 +435,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.OwnFiles.run ck  -- the Lean files that the user made here need no question
   LeanTests.TrustFixes.run ck  -- the banner's colours, the close request, Stop Trusting, names
   QuitFromDialog.run ck  -- the quit key while a dialog is open quits
+  LeanTests.UnsavedQuestions.run ck  -- asking again never answers a question about unsaved work
   GuiFlowHarness.run ck  -- the flows' harness: target offsets, a quit step with a dialog open
   SharedHelpers.run ck  -- the shared production helpers
   ConfigDirectory.run ck  -- one settings directory for every per-user file

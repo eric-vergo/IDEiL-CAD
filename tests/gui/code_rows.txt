@@ -37,7 +37,28 @@ expect screen ~ decide +kernel
 shot rows_two_open.png
 mouse click @row:plate
 expect screen !~ cylinder (vec 1 1 (-1))
+# a change in a second row, then both rows closed: an undo lights up the row that it changes and opens it, and the
+# next undo closes it again
+mouse click @row:plate_holds_centre
+wait 700
+mouse click @row:plate_holds_centre
+key Enter
+key End
+type -- more
+key Esc
+key Left
+expect cadrows !~ (open)
 key C-z
+expect cadrows ~ *plate_holds_centre (open) (lit)
+expect cadrows !~ plate (open)
+shot rows_undo_one.png
+key C-z
+expect cadrows ~ *plate (open) (lit)
+expect cadrows !~ plate_holds_centre (open)
+expect screen !~ decide +kernel
+shot rows_undo_two.png
+key Down
+expect cadrows !~ (lit)
 key C-z
 key C-z
 expect dirty = false

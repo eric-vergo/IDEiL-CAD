@@ -29,10 +29,10 @@ shortTitle := "UI.App.CadPreview"
 tag := "api-Ideil.UI.App.CadPreview-defs"
 %%%
 
-{apiDecl Ideil.UI.App.CadPreview.whole}
-
 {apiDecl Ideil.UI.App.CadPreview.answer}
 
 {apiDecl Ideil.UI.App.CadPreview.close}
+
+{apiDecl Ideil.UI.App.CadPreview.handOn}
 
 {apiDecl Ideil.UI.App.CadPreview.sync}

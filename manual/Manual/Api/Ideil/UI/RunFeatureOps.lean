@@ -34,11 +34,15 @@ tag := "api-Ideil.UI.RunFeatureOps-defs"
 
 {apiDecl Ideil.UI.RunFeatureOps.firstSketch?}
 
+{apiDecl Ideil.UI.RunFeatureOps.splitsOf}
+
 {apiDecl Ideil.UI.RunFeatureOps.firstValues}
 
 {apiDecl Ideil.UI.RunFeatureOps.formValues}
 
 {apiDecl Ideil.UI.RunFeatureOps.maxOffers}
+
+{apiDecl Ideil.UI.RunFeatureOps.bodyOffers}
 
 {apiDecl Ideil.UI.RunFeatureOps.fitted}
 

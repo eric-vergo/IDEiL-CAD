@@ -32,6 +32,8 @@ tag := "api-Ideil.UI.CadDrawn-defs"
 
 {apiDecl Ideil.UI.RunCadPreview.shortLabel}
 
+{apiDecl Ideil.UI.RunCadPreview.bodiesText}
+
 {apiDecl Ideil.UI.RunCadPreview.statusText}
 
 {apiDecl Ideil.UI.RunCadPreview.drawn}
