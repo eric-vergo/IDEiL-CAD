@@ -883,9 +883,11 @@ power cut.
 that folder is opened. If that folder no longer exists, IDEiL restores the copies of its files with
 the usual notice. This happens when IDEiL starts without a folder (from the Dock or the Finder). If
 you open its file from elsewhere, IDEiL says that a recovery copy is there and where it is kept.
+A save of that file does not remove a copy that you did not load.
 {cmd}[File: Restore from Recovery Copy] then puts its text into the tab, as one unsaved change.
 IDEiL does not do this if you would lose unsaved changes of the tab that Undo cannot bring back.
-Save the file or close it without saving, and then use the command again.
+Save the file or close it without saving, and then use the command again. After you loaded a copy, a
+save of the file removes it.
 When a copy of an earlier session and the copy of your changes in this session are there for one
 file, the command reads the copy of the earlier session.
 
