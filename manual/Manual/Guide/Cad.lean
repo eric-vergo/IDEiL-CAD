@@ -786,6 +786,37 @@ number stays when you change the count.
 If a feature after the pattern uses an edge of one copy, it continues to use that copy when the
 count changes.
 
+# Gears
+%%%
+tag := "cad-gear"
+%%%
+
+{cmd}[Part: Gear…] makes a spur gear: a round gear with straight teeth on its outer side. In the
+ribbon of a narrow window it is in the menu {menu}[More].
+
+* *Module.* The pitch diameter divided by the number of teeth. Two gears can mesh only if they have
+  the same module and the same pressure angle.
+* *Teeth* and *Width.* Below the number of teeth, the form shows the pitch, tip and root diameters.
+* *Bore.* The diameter of the hole for the shaft. 0 gives no hole.
+* *Pressure angle.* 20 degrees is the usual value.
+* *Backlash.* The play between the teeth of two gears. Each gear gives half of it. For gears that
+  you print in plastic, use 0.1 to 0.2.
+
+*Two gears in mesh.* Make the first gear. It stands on the Z axis. Then open the form again. Now it
+has the module, the width, the pressure angle and the backlash of the first gear, and
+{menu}[Stands] is {menu}[In mesh with a gear]. Write the number of teeth of the second gear and
+press {menu}[OK]. The second gear is a new body beside the first, along X. The form shows the
+distance between the two axes. The second gear has its own values. If you change the teeth or the
+module of the first gear later, change the second gear also.
+
+The kernel has no involute, which is the curve of a gear flank. The flank is a chain of arcs near
+that curve. Thus the form and the row say "approximate". You can cut, round and export a gear like
+any other solid.
+
+The form makes no gear with inner teeth, slanted teeth or a conical shape.
+
+The sample `samples/GearPair.lean` has two gears in mesh.
+
 # Lofts
 %%%
 tag := "cad-lofts"

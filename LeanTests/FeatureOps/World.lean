@@ -1045,6 +1045,46 @@ def copyFailures (env : Environment) : IO (Array String) := do
     rest
     check "another name of the hole is written in the pattern"
       (has (← text) "(← bore).repeatedSixWays [\"bore\"]")
+  -- two gears in mesh
+  within "open LeanKernel Solid\n" do
+    modify fun w => { w with st := (w.st.switchTab 0).1 }
+    command .cadLayout
+    rest
+    command (.cadOperation "gear")
+    let told (id : String) : T String := do
+      let f ← form
+      return ((f.spec.fields.find? (·.id == id)).map (·.tells f.values)).getD ""
+    check "the form of a gear says its diameters and that it is approximate"
+      ((← told "teeth") == "Pitch diameter 40, tip 44, root 35." &&
+        has (← form).spec.title Form.approximateWord)
+    fill "module" (.text "2.5")
+    check "they follow the module" (has (← told "teeth") "Pitch diameter 50, tip 55, root 43.75.")
+    fill "module" (.text "2")
+    fill "teeth" (.text "0")
+    refused "a gear without teeth" "whole number"
+    fill "teeth" (.text "20")
+    fill "bore" (.text "5")
+    fill "backlash" (.text "0.1")
+    ok
+    check "a gear by its form"
+      (has (← text) "def gear1 : Res Solid := feature do Gear.spur 2 20 10 (bore := 5) (backlash := ")
+    let one ← text
+    clickRow "gear1"
+    command (.cadOperation "gear")
+    check "the second gear begins in mesh with the first" ((← field "result") == "body" &&
+      (← field "stands") == "mesh" && (← field "beside") == "20" && (← field "input") == "gear1" &&
+      (← field "module") == "2")
+    fill "teeth" (.text "40")
+    check "the form says how far apart they stand"
+      ((← told "beside") == "Distance of the axes: 60.")
+    ok
+    check "a gear in mesh is a body of its own" (has (← text) "Gear.spur 2 40 10" &&
+      has (← text) "(beside := 20)" && has (← text) "withBody")
+    press "row:gear2" 2
+    check "a double click reads it back" ((← field "stands") == "mesh" &&
+      (← field "teeth") == "40" && (← field "beside") == "20" && (← field "result") == "body")
+    press "form.cancel"
+    undone "a gear in mesh" one
   -- approximate shapes say so before OK
   within flange do
     modify fun w => { w with st := (w.st.switchTab 0).1 }

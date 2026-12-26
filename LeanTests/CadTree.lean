@@ -219,10 +219,11 @@ def run (check : Check) : IO Unit := do
     of "LeanKernel.Solid.cylinder" [("p", "(vec 0 0 0)"), ("q", "(vec 3 4 0)"), ("r", "w")],
     of "LeanKernel.Solid.ring"
       [("c", "(vec 0 0 0)"), ("a", "(vec 0 0 1)"), ("R", "10"), ("r", "2")],
-    of "LeanKernel.Solid.ball" [("c", "(vec 0 0 0)"), ("r", "5")]].map (RunCadTree.looks · |>.2)
+    of "LeanKernel.Solid.ball" [("c", "(vec 0 0 0)"), ("r", "5")],
+    of "LeanKernel.Gear.spur" [("module", "2"), ("teeth", "20"), ("width", "10")]].map (RunCadTree.looks · |>.2)
   check "cad tree: a solid says the numbers that matter first"
     (says == #["cone 5 → 0, height 10", "cylinder, radius 1/4, height 5/2", "cylinder, radius w",
-      "ring, radius 10, tube 2", "ball, radius 5"]) s!"{says}"
+      "ring, radius 10, tube 2", "ball, radius 5", "gear, module 2, 20 teeth"]) s!"{says}"
   let row (w : Nat) := PxRows.cutWords? (LeanTests.CadView.start "")
     { idx := 0, row := default, from_ := 0, to := 1, cut := 0, goesOn := false, selected := false
       header := { (RunCadTree.header toString cone .notChecked) with name := "tip" }

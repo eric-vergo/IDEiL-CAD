@@ -91,13 +91,28 @@ def madeOffers? (fs : Features) (i? : Option Nat) (id : String) : Option (Array 
   | "holes" => of holesOf
   | _ => none
 
+/-- The values of the gear that the feature `i` is, with those of a form for a gear in mesh with it:
+the same module, width, pressure angle and backlash. `none` for another feature, for a gear away
+from the Z axis, and for one whose code has no form. -/
+def gearBeside? (fs : Features) (o : Op) (i : Nat) : Option (Array (String × Cad.Value)) := do
+  let f ← fs.features[i]?
+  let c ← f.calls.find? (·.callee == o.decl)
+  let (vs, _) ← (o.read (c.args.map fun a => (a.name, a.text))
+    (fun t => (Form.numberProblem? t).isNone) c.callee).toOption
+  let value? (id : String) : Option Cad.Value := (vs.find? (·.1 == id)).map (·.2)
+  guard (value? "stands" == some (.chosen "axis"))
+  let teeth ← value? "teeth"
+  return #[("result", .chosen "body"), ("stands", .chosen "mesh"), ("beside", teeth)] ++
+    vs.filter fun (id, _) => ["module", "width", "pressure", "backlash"].contains id
+
 /-- The values that a new form of `o` begins with, beside those of the table. A solid is joined to
 the part shown, whatever row is selected. With two features the other one is `sel?`, the feature of
 the selected row, when the part does not rest on it, else the last solid of which that is true. For
 a feature that goes below the feature `after?`, the part is that of this feature, and nothing below
 it is taken. A form with a sketch begins with that of `firstSketch?`;
 without one a split begins with a plane, and a hole with a typed place. Faces are set back that the
-splits of the part made, or in a part without a split those that are picked. -/
+splits of the part made, or in a part without a split those that are picked. A gear is a body of its
+own, in mesh with that of the selected row, or else with the first gear of the part. -/
 def firstValues (fs : Features) (o : Op) (sel? : Option Nat) (after? : Option Nat := none) :
     Array (String × Cad.Value) :=
   let above := Array.range (after?.elim fs.features.size (· + 1))
@@ -156,7 +171,12 @@ def firstValues (fs : Features) (o : Op) (sel? : Option Nat) (after? : Option Na
   else sketched ++ match o.shape with
   | .makes =>
     match shown? with
-    | some i => #[("result", .chosen "join"), ("input", name i)]
+    | some i =>
+      let gear? := if o.id != "gear" then none else
+        ((sel?.toArray ++ (restsOn fs i).qsort (· < ·)).filter above.contains).findSome?
+          (gearBeside? fs o)
+      gear?.getD #[("result", .chosen (if o.id == "gear" then "body" else "join"))] ++
+        #[("input", name i)]
     | none => #[("result", .chosen "new")]
   | .changes => match shown? with
     | some i => #[("input", name i)]

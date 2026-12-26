@@ -245,11 +245,31 @@ def ofOpField (d : Core.Cad.Field) : Field :=
       ((ops.find? (·.1 == d.id)).bind fun (_, v) => d.refusal? v ops).map (sentence d.label)
     shown := fun vs => d.shown (opValues vs) }
 
+/-- The sizes of a gear that follow from the values `vs` of its form, under the field `id`: the
+diameters of its pitch, tip and root circles, and the distance between its axis and that of the gear
+beside it. Empty while they cannot be told. -/
+def gearText (id : String) (vs : Values) : String := Id.run do
+  let num (id : String) : Option Rat := (number? (vs.text id)).filter (0 < ·)
+  let some m := num "module" | return ""
+  let some z := num "teeth" | return ""
+  let show_ (x : Rat) : String := writeNumber x true
+  match id with
+  | "teeth" =>
+    if z ≤ 5 / 2 then return "" else
+    return s!"Pitch diameter {show_ (m * z)}, tip {show_ (m * (z + 2))}, \
+      root {show_ (m * (z - 5 / 2))}."
+  | "beside" => match num "beside" with
+    | some y => return s!"Distance of the axes: {show_ (m * (z + y) / 2)}."
+    | none => return ""
+  | _ => return ""
+
 /-- The form of the operation `o`, of the feature `name` when it is one that is there already. -/
 def ofOp (o : Cad.Op) (previews : Bool := false) (name : String := "") : Spec :=
   let title := if name.isEmpty then o.title else s!"{o.title} {name}"
+  let fields := (o.fields.map ofOpField).map fun d =>
+    if o.id == "gear" then { d with tells := gearText d.id } else d
   { op := o.id, title := if o.approximate then s!"{title} ({approximateWord})" else title
-    icon := o.icon, fields := o.fields.map ofOpField, previews, approximate := o.approximate }
+    icon := o.icon, fields, previews, approximate := o.approximate }
 
 end Form
 

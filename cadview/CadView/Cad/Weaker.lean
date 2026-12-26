@@ -278,7 +278,8 @@ def readersList : Array Weaker := #[
 ]
 
 /-- The functions of `weakerList` that round, or that make a solid from a boundary that they are
-given. Nothing in the recipe says so. -/
+given. Nothing in the recipe says so, but for a gear, whose mark is `LeanKernel.Exactness.rounded`
+too. -/
 def unmarkedList : Array Weaker := #[
   ⟨``LeanKernel.degrees, roundsWhy "rounds an angle whose cosine and sine are not square roots to \
     a nearby rational rotation"⟩,
@@ -286,6 +287,8 @@ def unmarkedList : Array Weaker := #[
   ⟨``LeanKernel.sinCos, roundsWhy "gives a sine and a cosine from a series cut at forty places"⟩,
   ⟨``LeanKernel.floatRat, roundsWhy "turns a floating-point number into a rational, which keeps \
     the rounding of floating point"⟩,
+  ⟨``LeanKernel.Gear.spur, roundsWhy "makes the flanks of its teeth of arcs that follow the \
+    involute within a tolerance"⟩,
   ⟨``LeanKernel.Brep.make, "builds the boundary of a solid, in floating point where exact \
     arithmetic does not reach, and leancad reports what is made from that boundary as exact even \
     when the boundary is approximate"⟩,

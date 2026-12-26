@@ -1,0 +1,83 @@
+# Two gears in mesh by clicks and typed values in the hidden app (tests/gui/app-flows.sh flow cad-gear), the engine on:
+# the first from the overflow menu of the ribbon, the second beside it with the values that the form takes from the row,
+# then another width of the first, a round on it, and a 3MF file of the two for a printer.
+resize 1440 900 pt
+wait 800
+menu File New Part…
+expect overlay ~ New part
+key Enter
+expect tab = Part1.lean
+expect 60000 targets ~ begin.cadBlock
+wait 800
+expect targets ~ ribbon.cadMirror
+expect targets ~ ribbon.cadPattern
+mouse press @ribbon.cadRibbonMore
+mouse release @ribbon.cadRibbonMore
+wait 400
+shot cad_gear_more.png
+mouse click @menu.item:Gear
+expect 60000 targets ~ form.ok
+mouse click @form.field:bore
+key C-a
+type 5
+mouse click @form.field:backlash
+key C-a
+type 0.1
+expect 240000 cadtrial ~ Preview. Nothing is written yet.
+wait 1500
+shot cad_gear_form.png
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 60000 cadrows ~ *gear1: gear, module 2, 20 teeth
+expect 240000 cad ~ stale=false
+expect 240000 cadrows ~ module 2, 20 teeth | built
+wait 1500
+shot cad_gear_one.png
+# the second one, beside the first
+menu Part Gear…
+expect 60000 targets ~ form.ok
+expect targets ~ form.field:beside
+mouse click @form.field:teeth
+key C-a
+type 40
+expect 240000 cadtrial ~ Preview. Nothing is written yet.
+wait 1500
+shot cad_gear_mesh_form.png
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 60000 cadrows ~ *gear2
+expect 240000 cad ~ stale=false
+expect 240000 cadrows ~ module 2, 40 teeth | built
+wait 1500
+shot cad_gear_pair.png
+mouse click @corner.cadTop
+wait 1000
+shot cad_gear_top.png
+# another width of the first
+mouse click @row:gear1 2
+expect 60000 targets ~ form.ok
+mouse click @form.field:width
+key C-a
+type 12
+wait 2500
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 240000 cad ~ stale=false
+wait 1500
+shot cad_gear_wider.png
+menu File Save
+menu File Export for Printing…
+expect targets ~ form.ok
+mouse click @form.choice:files
+expect targets ~ form.option:files.joined
+mouse click @form.option:files.joined
+mouse click @form.field:name
+key C-a
+type gears
+mouse click @form.ok
+expect 240000 message ~ nothing is written yet
+wait 500
+shot cad_gear_print.png
+key Enter
+expect 60000 message ~ gears.3mf: written
+quit
