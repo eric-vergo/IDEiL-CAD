@@ -327,9 +327,11 @@ def tabs (check : Check) : IO Unit := do
       check s!"own files: {how}: a foreign text over the recorded one does not run"
         (sh.st.buf.lines == #[foreign ++ " and more"] && !(← runs sh)) (← look sh)
       let sh ← command { sh with st := sh.st.dialogClose } .save
-      -- (the file changed after the copy: the next start says so, and a second save overwrites it)
+      -- (the file changed after the copy: the next start says so, and `Overwrite` saves over it)
       let sh ← if !sh.st.doc.dirty then pure sh
-        else command { sh with st := sh.st.dialogClose } .save
+        else
+          let (st, cs) := State.dialogRun Command.run sh.st .overwrite
+          answered { sh with st } cs
       check s!"own files: {how}: nor after its save"
         ((← IO.FS.readFile file).startsWith foreign && !(← runs sh)) (← look sh)
       questioned check s!"{how}, saved, opened again" (← opened dir file)

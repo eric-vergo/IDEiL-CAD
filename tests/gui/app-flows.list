@@ -79,6 +79,7 @@ recover-off
 recover-nohome
 saveconflict
 close-asks
+code-rows
 lineendings
 lonecr
 saveappears
