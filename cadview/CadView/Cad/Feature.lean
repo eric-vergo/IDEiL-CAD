@@ -683,7 +683,8 @@ partial def callOf (stx : Syntax) (parent? : Option Nat) : ReadM (Option Nat) :=
     let env ← getEnv
     if env.isConstructor w.callee && w.callee.getPrefix != ``Solid then return none
     let k ← callee w.callee
-    unless k.makes do return none
+    -- (its type does not say that it gives a solid)
+    unless k.makes || w.callee == suppressor do return none
     let isFeature := (← read).features.contains w.callee
     if isFeature && k.params.isEmpty then return none
     let known := !isFeature && [`LeanKernel, `Sketch].contains w.callee.getRoot
