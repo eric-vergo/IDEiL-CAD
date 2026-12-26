@@ -39,8 +39,8 @@ pin IdeilManual.Figures.Proofs.textAt 411815848
 pin IdeilManual.Figures.Proofs.textLeft 881777800
 pin IdeilManual.Figures.Proofs.textRight 3517653902
 figure IdeilManual.Figures.Proofs.cellsFigure
-theorem IdeilManual.Figures.Proofs.cellsFigure_spec 2555052940
-pin Ideil.UI.Layout.place 2768575543
+theorem IdeilManual.Figures.Proofs.cellsFigure_spec 398185267
+pin Ideil.UI.Layout.place 3199081424
 pin IdeilManual.Figures.Proofs.Pt 2229795260
 pin IdeilManual.Figures.Proofs.box 3888918041
 pin IdeilManual.Figures.Proofs.boxPath 3165577653
