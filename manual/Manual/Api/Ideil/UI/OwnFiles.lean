@@ -19,7 +19,7 @@ tag := "api-Ideil.UI.OwnFiles"
 shortTitle := "UI.OwnFiles"
 %%%
 
-*Layer:* {ref "api-layer-ui"}[UI]
+*Layer:* {ref "api-layer-ui"}[UI] · *Architecture:* {ref "arch-project"}[Project Services]
 
 {apiModule Ideil.UI.OwnFiles}
 

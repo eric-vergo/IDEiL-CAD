@@ -9,7 +9,7 @@ split d1160ed76355be0e 38068
 split-panel-infoview 307741ba540c3dbf 38446
 find e90bd33dff19ecc3 28848
 find-replace e755a10a047e7197 28930
-palette 4f0bc239087e235c 38958
+palette 0183c8a6491ec1b4 38958
 quick-open 1d63fe20b478185d 38364
 context-menu 882a5909edf1df39 28712
 dialog e2c1288f9fb544ca 37932

@@ -39,13 +39,7 @@ tag := "api-Ideil.UI.FormEdit-defs"
 
 {apiDecl Ideil.UI.FormEdit.nameId}
 
-{apiDecl Ideil.UI.FormEdit.oneLine}
-
 {apiDecl Ideil.UI.FormEdit.feature?}
-
-{apiDecl Ideil.UI.FormEdit.onBodies}
-
-{apiDecl Ideil.UI.FormEdit.intoBodies}
 
 {apiDecl Ideil.UI.FormEdit.read}
 
