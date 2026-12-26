@@ -85,7 +85,7 @@ def Session.features (s : Session) : IO (Except String Features) :=
 
 /-- What leancad gives for the feature `decl` of the document, with the version of the document. -/
 def Session.state (s : Session) (decl : Lean.Name) : IO (Except String (Nat × Built)) :=
-  s.answerOf (.cadState · decl) s.cfg.lateMs "state of the feature" fun resp v _ =>
+  s.answerOf (.cadState · decl) s.cfg.sceneMs "state of the feature" fun resp v _ =>
     match resp with
     | .cadState w d b =>
       if w != v || d != decl then .error staleText else
@@ -121,7 +121,7 @@ def checkPicks (x : Ideil.Core.Cad.PartPicks) : Except String Ideil.Core.Cad.Par
 the document. -/
 def Session.picks (s : Session) (decl : Lean.Name) :
     IO (Except String (Nat × Ideil.Core.Cad.PartPicks)) :=
-  s.answerOf (.cadPicks · decl) s.cfg.lateMs "names of the edges and faces" fun resp v _ =>
+  s.answerOf (.cadPicks · decl) s.cfg.sceneMs "names of the edges and faces" fun resp v _ =>
     match resp with
     | .cadPicks w d x =>
       if w != v || d != decl then .error staleText else (checkPicks x).map (v, ·)

@@ -167,6 +167,7 @@ command	cadCylinder	cad-features
 command	cadCone	cad-features
 command	cadBall	cad-features
 command	cadRing	cad-features
+command	cadGear	cad-gear
 command	cadUnion	cad-features
 command	cadDifference	cad-features
 command	cadIntersection	cad-features
