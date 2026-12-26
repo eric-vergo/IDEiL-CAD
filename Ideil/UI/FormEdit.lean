@@ -104,9 +104,9 @@ private def bodiesIn (c : Call) (params : List String := ["only", "t", "l"]) :
     | throw "has no form: its bodies are given by code of its own"
   return names
 
-/-- Refuses the reading `r` when the call has an argument, or the feature is about some bodies only,
-and the form does not show it and would take it away: OK without a change has to leave the feature as
-it is. -/
+/-- Refuses the reading `r` when the call has an argument that the form does not show and would take
+away, or when the feature is only about some bodies and the form would not say so: OK without a
+change has to leave the feature as it is. -/
 private def refuseLoss (r : Reading) : Except String Unit := do
   let bodies := match r.values.find? (·.1 == "bodies") with
     | some (_, .names ns) => ns

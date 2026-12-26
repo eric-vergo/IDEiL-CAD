@@ -55,9 +55,9 @@ def close (sh : Shell) : IO Shell := do
 /-- The worker `l` of a preview whose form is closed. When it draws, or has drawn, the bodies of a
 part that OK has written, it becomes the worker of the document's view, so that the drawing goes on:
 the text of the view begins with the text that the worker has (`Cad.trialText`), and the worker gets
-the rest of it. Until the view has that text the worker waits. In every other case it ends, also when
-the view's own worker has read that text already, as after OK without a change: nothing is read or
-drawn twice. The folder's trust is asked for the new text as for any other. -/
+the rest of it. Until the view has that text the worker waits. In every other case it ends. It ends
+too when the view's own worker has read that text already, as after OK without a change, so that
+nothing is read or drawn twice. The folder's trust is asked for the new text as for any other. -/
 def handOn (sh : Shell) (l : CadLive) : IO Shell := do
   let several := (← l.session.drawing.get).isSome || (← l.last.get).isSome
   if !several || (← l.session.closed.get) || (← l.updating.get) then return ← close sh

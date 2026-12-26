@@ -19,7 +19,7 @@ expect 60000 targets !~ form.ok
 expect 5000 message ~ again is as it was
 mouse click @row:halves 2
 expect 5000 targets ~ form.ok
-key esc
+key Esc
 expect 5000 targets !~ form.ok
 mouse click @row:again 2
 expect 5000 targets ~ form.ok
