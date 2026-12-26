@@ -569,9 +569,10 @@ structure Form where
   named? : Option (Nat × Nat) := none
   /-- The first faces of a chamfer as the form chose them, by their texts. -/
   firstFaces : Array String := #[]
-  /-- Clicks that wait for the picks of the scene with this number (`Cad.SceneData.id`): for each
-  the parts under the pointer, the front one first. -/
-  held : Array (Nat × Array Cad.Part) := #[]
+  /-- Clicks that wait for the picks, each with the number of its scene (`Cad.SceneData.id`) and the
+  parts under the pointer, the front one first. A part has its reference beside it, which tells it
+  in a later scene. -/
+  held : Array (Nat × Array (Cad.Part × Option Cad.PartRef)) := #[]
   /-- OK was pressed while the preview was being made; `true` for Apply. -/
   waiting? : Option Bool := none
   /-- What the form says of the last click, such as a part that the field does not take. -/

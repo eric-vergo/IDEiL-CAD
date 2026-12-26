@@ -15,11 +15,9 @@ expect 60000 targets ~ form.ok
 mouse click @form.choice:at
 expect targets ~ form.option:at.typed
 mouse click @form.option:at.typed
-wait 2500
-shot cad_repeat_typed.png
+expect targets ~ form.pick:face
+# (the names of the edges and faces may still be on their way: the click waits for them)
 mouse click @cad:0,0,12
-wait 2000
-shot cad_repeat_face.png
 expect 60000 targets ~ form.drop:face.0
 mouse click @form.field:d
 key C-a

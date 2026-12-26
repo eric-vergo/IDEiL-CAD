@@ -779,6 +779,21 @@ def dressFailures (env : Environment) : IO (Array String) := do
     let seen := String.join ((← form).spec.fields.map (·.seen)).toList
     check "the form counts the faces that a feature made" (seen.endsWith " faces made by base.")
     fill "which" (.choice "picked")
+    -- a click that waited while the finer scene came
+    let hits := match (← pane).facts? with
+      | none => #[]
+      | some sc => (Array.range sc.shape.faces.size).filterMap fun i =>
+        if (sc.shape.faces.getD i {}).names.contains "base.right" then
+          some (Cad.Part.face 1000, sc.refOf (.face i)) else none
+    let waits (hits : Array (Cad.Part × Option Cad.PartRef)) : T Unit := do
+      modify fun w => { w with st := w.st.modifyForm ({ · with held := #[(0, hits)] }) }
+      rest
+    waits hits
+    check "a click that waited is taken in the scene that came" ((← picks "faces").size == 1)
+    press "form.drop:faces.0"
+    waits #[(.face 1000, none)]
+    check "one that fits nothing any more says so" ((← picks "faces").isEmpty &&
+      has (← form).note "Click there again")
     liveAt "faces"
     clickSolid 60 20 5
     check "a click takes the face" ((← picks "faces").size == 1 && (← shot) == 1)
@@ -1024,9 +1039,10 @@ def copyFailures (env : Environment) : IO (Array String) := do
     ok
     check "and it goes round an axis" (has (← text) "(← hole).repeatedAround [\"hole\"] .z 3")
     undone "a layout of holes" six
-    press "row:hole" 2
-    fill "name" (.text "bore")
-    ok
+    clickRow "hole"
+    modify fun w => { w with st := { w.st with pickAccepted? := some "bore" } }
+    command .cadFeatureRename
+    rest
     check "another name of the hole is written in the pattern"
       (has (← text) "(← bore).repeatedSixWays [\"bore\"]")
   -- approximate shapes say so before OK
