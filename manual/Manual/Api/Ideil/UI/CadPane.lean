@@ -157,6 +157,12 @@ tag := "api-Ideil.UI.CadPane-defs"
 
 {apiDecl Ideil.UI.Cad.Pane.shownLoft?}
 
+{apiDecl Ideil.UI.Cad.Pane.lateState}
+
+{apiDecl Ideil.UI.Cad.Pane.stateFailure?}
+
+{apiDecl Ideil.UI.Cad.Pane.unmeasured?}
+
 {apiDecl Ideil.UI.Cad.Pane.nextFeature?}
 
 {apiDecl Ideil.UI.Cad.Pane.awaitsState}

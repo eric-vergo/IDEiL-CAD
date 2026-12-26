@@ -72,6 +72,8 @@ tag := "api-Ideil.UI.RunCadTree-defs"
 
 {apiDecl Ideil.UI.RunCadTree.markOfPart}
 
+{apiDecl Ideil.UI.RunCadTree.unmeasured}
+
 {apiDecl Ideil.UI.RunCadTree.facts}
 
 {apiDecl Ideil.UI.State.onTree}
