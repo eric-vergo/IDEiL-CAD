@@ -1283,9 +1283,8 @@ probes = [l[6:] for l in open(sys.argv[1], encoding="utf-8", errors="replace") i
 of = lambda key: [l for l in probes if l.split("\t")[0] == key]
 version = [int(m[1]) for l in of("cad") if (m := re.search(r"\bv(\d+)", l))]
 before = re.search(r"(\d+) of 27 bodies so far", of("cadtrial")[0])
-first = re.search(r"(\d+) of 27", of("cadtext")[0])
-whole = "GPU's 3D pass" in of("cadtext")[0]
-old, new = int(before[1]) if before else 0, int(first[1]) if first else 27 if whole else 0
+first = re.search(r"\bbodies=(\d+) coming=(\d+)", of("cad")[-1])
+old, new = int(before[1]) if before else 0, int(first[1]) - int(first[2]) if first else 0
 print(f"cad-progress: {old} bodies before OK, {new} in the first picture after it, versions {version}")
 if len(version) != 2 or version[0] >= version[1] or old < 1 or new < old:
     sys.exit("app-flows: FAIL (cad-progress: the drawing did not go on after OK)")

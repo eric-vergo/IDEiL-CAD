@@ -29,7 +29,6 @@ expect cadsource ~ dirty=true undo=1
 expect 120000 cad ~ stale=false
 expect 60000 cad ~ bodies=27
 probe cad
-probe cadtext
 shot progress_after_ok.png
 expect 900000 cadtext ~ drawn by the GPU's 3D pass
 expect 900000 cadtext !~ drawing the bodies
