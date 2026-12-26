@@ -132,6 +132,12 @@ def approximate (check : Check) (c : State) : IO Unit := do
     s!"{a.warnings} {repr a.header}"
   let tip := (PxRows.cutWords? c a 1000).getD ""
   check "row words: the pointer says why it is approximate" (has tip "sin 40° is rounded") tip
+  let long := "Not exact in split1.up, so the values there are approximate: " ++
+    "leancad writes no exact curve for the crossing of a cone and a cone; ".pushn 'x' 200
+  let some l := row "approximate" #[long] | check "row words: the row of the result" false ""
+  check "row words: a long reason stands without its details under the pointer"
+    (l.why.contains "Not exact in split1.up, so the values there are approximate. (The details are \
+      in the Problems list.)" && !l.why.any (has · "no exact curve")) s!"{l.why}"
   let some b := row "approximate" #["ball and split1.up overlap."]
     | check "row words: the row of the result" false ""
   check "row words: a warning that asks for something stays yellow" (b.warnings == 1)

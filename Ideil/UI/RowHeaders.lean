@@ -168,6 +168,19 @@ def withResult (h : RowHeader) (t? : Option String) : RowHeader :=
     { h with detail := line, short := (line.takeWhile (· != ',')).toString }
   | none, none => h
 
+/-- The reason `t` for the word "approximate" as the pointer says it. Of a long one only the part
+before its details stands there, with the place of the rest: the message has the curves and the
+functions that it is about. -/
+def briefReason (t : String) : String :=
+  if t.length ≤ 160 then t else
+  let (names, rest) := match t.splitOn ": " with
+    | a :: b :: more => if a.startsWith "In " then (a ++ ": ", ": ".intercalate (b :: more))
+      else ("", t)
+    | _ => ("", t)
+  match rest.splitOn ": " with
+  | a :: _ :: _ => s!"{names}{a}. (The details are in the Problems list.)"
+  | _ => t
+
 end RowView
 
 namespace State
@@ -268,7 +281,7 @@ def rowsShown (s : State) (h : Nat) : Array RowView := Id.run do
         { idx := i, row, from_ := r, to := r + 1, cut, goesOn := false, inSelection
           selected := inSelection || sel? == some i, check := check row.last, ticked := s.ticked row
           focused := sel? == some i && s.focus == .editor && s.atHeader
-          why := header.why ++ if quiet then own else #[]
+          why := header.why ++ if quiet then own.map RowView.briefReason else #[]
           header := if (f.tailOf? i).isSome then { header with detail := "", short := "" }
             else header
           notes := f.notesOf i row x?, errors, warnings, hasSorry := bySorry || row.found.hasSorry }
