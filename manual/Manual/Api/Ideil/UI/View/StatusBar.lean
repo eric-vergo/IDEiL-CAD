@@ -59,6 +59,8 @@ tag := "api-Ideil.UI.View.StatusBar-defs"
 
 {apiDecl Ideil.UI.checkForm}
 
+{apiDecl Ideil.UI.engineShown}
+
 {apiDecl Ideil.UI.checkShown}
 
 {apiDecl Ideil.UI.statusLangPart}

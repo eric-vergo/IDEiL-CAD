@@ -34,6 +34,10 @@ tag := "api-Ideil.UI.State.CadLayout-defs"
 
 {apiDecl Ideil.UI.State.withSides}
 
+{apiDecl Ideil.UI.State.plainWords}
+
+{apiDecl Ideil.UI.State.engineMessage}
+
 {apiDecl Ideil.UI.State.cadColumns?}
 
 {apiDecl Ideil.UI.State.enterCadLayout}

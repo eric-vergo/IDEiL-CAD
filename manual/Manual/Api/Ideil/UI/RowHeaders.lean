@@ -41,6 +41,10 @@ tag := "api-Ideil.UI.RowHeaders-defs"
 
 {apiDecl Ideil.UI.RowView.resultParts?}
 
+{apiDecl Ideil.UI.RowView.rounded?}
+
+{apiDecl Ideil.UI.RowView.shortValue}
+
 {apiDecl Ideil.UI.RowView.withResult}
 
 {apiDecl Ideil.UI.State.rowCheck}

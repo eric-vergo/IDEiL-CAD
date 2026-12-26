@@ -113,6 +113,8 @@ tag := "api-Ideil.UI.RunCad-defs"
 
 {apiDecl Ideil.UI.RunCad.failedWords}
 
+{apiDecl Ideil.UI.RunCad.plainMesh}
+
 {apiDecl Ideil.UI.RunCad.workerText?}
 
 {apiDecl Ideil.UI.RunCad.shortLabel}

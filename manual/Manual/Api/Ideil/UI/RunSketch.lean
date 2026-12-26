@@ -52,6 +52,8 @@ tag := "api-Ideil.UI.RunSketch-defs"
 
 {apiDecl Ideil.UI.State.sketchFollow}
 
+{apiDecl Ideil.UI.State.sketchCentred}
+
 {apiDecl Ideil.UI.State.sketchTake}
 
 {apiDecl Ideil.UI.State.sketchConstrain}

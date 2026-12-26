@@ -72,8 +72,6 @@ tag := "api-Ideil.UI.EngineBridge.Poll-defs"
 
 {apiDecl Ideil.UI.EngineBridge.awaitingLakeTag}
 
-{apiDecl Ideil.UI.EngineBridge.computingTag}
-
 {apiDecl Ideil.UI.EngineBridge.notAnsweringNote}
 
 {apiDecl Ideil.UI.EngineBridge.awaitingLakeWhy}
