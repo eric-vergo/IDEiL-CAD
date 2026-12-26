@@ -274,7 +274,7 @@ IdeilProofs.UI.RunBlueprintFresh.jsStr_no_break	Ideil.UI.RunBlueprintFresh.jsStr
 IdeilProofs.UI.RunBlueprintFresh.jsStr_reads_back	Ideil.UI.RunBlueprintFresh.jsStr IdeilProofs.UI.RunBlueprintFresh.jsLit
 IdeilProofs.UI.SmoothScroll.pos_done	Ideil.UI.SmoothScroll.Ease.over Ideil.UI.SmoothScroll.Ease.pos
 IdeilProofs.UI.SmoothScroll.pos_start	Ideil.UI.SmoothScroll.Ease.pos
-IdeilProofs.UI.State.Layout.scrollByPt_normal	Ideil.Core.Buffer.lineCount Ideil.UI.State.buf Ideil.UI.State.pixelScroll Ideil.UI.State.rowHund Ideil.UI.State.scrollByPt Ideil.UI.State.scrollLine Ideil.UI.State.scrollPos Ideil.UI.State.scrollSub
+IdeilProofs.UI.State.Layout.scrollByPt_normal	Ideil.Core.Buffer.lineCount Ideil.UI.FoldMap.isEmpty Ideil.UI.State.buf Ideil.UI.State.cur Ideil.UI.State.pixelScroll Ideil.UI.State.rowHund Ideil.UI.State.scrollByPt Ideil.UI.State.scrollLine Ideil.UI.State.scrollPos Ideil.UI.State.scrollSub
 IdeilProofs.UI.State.TabCheck.engine_of_finishedAt	Ideil.UI.DocVerdict.finishedAt
 IdeilProofs.UI.State.TabCheck.follows_of_ready	Ideil.UI.State.follows Ideil.UI.State.verdictOf
 IdeilProofs.UI.State.TabCheck.notFollowed_engine	Ideil.UI.DocVerdict.notFollowed

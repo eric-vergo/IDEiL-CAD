@@ -406,7 +406,7 @@ Proved (in `proofs/`):
   joining it again gives it back. `RowScroll.move` over rows of different heights is not covered.
 - `IdeilProofs.UI.State.Layout.scrollByPt_normal` (`proofs/IdeilProofs/UI/State/Layout.lean`): after
   `scrollByPt` the editor's position is in normal form, its first line is a line of the buffer, and the
-  position is the target clamped to the top and the last line's top (pixel chrome only).
+  position is the target clamped to the top and the last line's top (pixel chrome only, in a tab that hides no lines).
 - `IdeilProofs.UI.SmoothScroll.pos_done`, `pos_start` (`proofs/IdeilProofs/UI/SmoothScroll.lean`): an
   ease whose time is over is at its target exactly, and an ease that is not composed starts at its
   start. The points of the curve in between and the two parts of a composed ease are not stated.
@@ -422,6 +422,7 @@ Tested:
 - `LeanTests/PixelScroll.lean`: the editor's distances, the frame at each whole-point offset of a row,
   presses at three heights of every drawn row at every offset through the shell's hit map and the
   reducer, the caret, the reveal, the sliders, formula images, the terminal by lines.
+  Scrolling by points in a tab with folded lines is not covered.
 - `LeanTests/PaneScroll.lean` and `LeanTests/OutlineHelpScratch.lean`: the same per surface (the
   panes, lists, pickers, hover, infoview, diff and preview; the OUTLINE section, the key reference,
   the scratchpad), the trace's pane position.

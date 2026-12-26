@@ -206,6 +206,7 @@ Ideil.UI.Chrome	IdeilProofs.UI.Chrome	The double tick beside a declaration	declM
 Ideil.UI.Composition	IdeilProofs.UI.Composition	What the native view receives for the input method	push?_none_due
 Ideil.UI.Composition	IdeilProofs.UI.Composition	What the native view receives for the input method	push?_unchanged
 Ideil.UI.Diff	IdeilProofs.Core.SaveCheck	A save never writes over a file it has not seen	disk_keep_file
+Ideil.UI.DisplayMap	IdeilProofs.UI.State.Layout	The scroll position of the editor	scrollByPt_normal
 Ideil.UI.Draw.Frame	IdeilProofs.Gui.Lower	Device pixels and the clips of a lowered frame	valid_empty
 Ideil.UI.EngineBridge.Kernel	IdeilProofs.UI.EngineBridge.Kernel	The saved file's re-check: when it starts	recheckStep_check_iff
 Ideil.UI.EngineBridge.Kernel	IdeilProofs.UI.EngineBridge.Kernel	The saved file's re-check: when it starts	recheckStep_supersede_iff
