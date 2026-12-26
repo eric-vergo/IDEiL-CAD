@@ -26,7 +26,8 @@ of others, bounds a region, and the outlines directly in it are its holes. Sever
 allowed. The solid over them has the name of the outline in the name of each face, `plate.b1.top`,
 and an outline is called by its first edge (`Sketch.Chain.tag`): another outline never takes that
 name over when outlines move, change their order or go. The solid over one region has no such name
-in it, `plate.top`, with holes or without.
+in it, `plate.top`. The walls of a hole have the word `hole` in their names, after the name of the
+outline that it is in: `plate.b1.hole.k1.k2`, and `plate.hole.k2` over one region.
 
 A profile whose coordinates are written with more independent square roots than the solver's budget
 allows an exact check to read is refused as too large before any of this is computed; leancad's
@@ -382,12 +383,12 @@ def Chain.polygon? (o : Chain) : Option (List P2) :=
 /-- The name of the outline `o` in the names of its faces, where the outlines `all` make several
 regions: that of its first edge, in the order in which the sketch has them. So it comes from the
 sketch and neither from the place of the outline nor from the number of the others. A name of digits
-alone gets `line` before it, since a number there is that of a copy. When the first edge has no name
-or another outline has an edge of that name, the name ends in the mark by which leancad picks no
-face (`LeanKernel.Solid.shared`). -/
+alone gets `line` before it, since a number there is that of a copy, and so does `hole`, the word
+for the holes (`solidOf`). When the first edge has no name or another outline has an edge of that
+name, the name ends in the mark by which leancad picks no face (`LeanKernel.Solid.shared`). -/
 def Chain.tag (s : Sketch) (all : List Chain) (o : Chain) : String :=
   let told := fun (o : Chain) =>
-    (o.names s).map fun n => if n.all Char.isDigit then "line" ++ n else n
+    (o.names s).map fun n => if n == "hole" || n.all Char.isDigit then "line" ++ n else n
   let name := (told o).headD ""
   let nameless := o.entities.head?.all fun i => ((s.entity? i).map Entity.name).getD "" |>.isEmpty
   if nameless || all.any fun o' => o'.entities != o.entities && (told o').contains name then
@@ -395,18 +396,21 @@ def Chain.tag (s : Sketch) (all : List Chain) (o : Chain) : String :=
   else name
 
 /-- What `make` gives for the outline of each region, less what it gives for the holes, and of that
-the part `part`. When there are several regions, the faces over each outline have its name
-(`Chain.tag`) before their own, `b1.top`, and those of a hole that and the word: `b1.hole.b2`. So
-an edge over an outline is never taken for one of the hole that the outline has become. -/
+the part `part`. The faces of a hole have the word `hole` before their names, `hole.b2`. When there
+are several regions, the faces of each have the name of its outline (`Chain.tag`) before that,
+`a1.top`, and those of a hole its own too: `a1.hole.b1.b2`. So an edge over an outline is never
+taken for one of the hole that the outline has become, nor an edge of a hole for one of the same
+hole in another outline. -/
 def solidOf (s : Sketch) (l : List Region) (make : Chain → Res Solid)
     (part : Solid → Solid := id) : Res Solid := do
   if let [r] := l then
-    return part (Solid.cuts (← make r.outer) (← r.holes.mapM make))
+    let outer ← make r.outer
+    return part (Solid.cuts outer (← r.holes.mapM fun o => return (← make o).tagged "hole"))
   let all := l.flatMap fun r => r.outer :: r.holes
   return Solid.unions (← l.mapM fun r => do
-    let outer := (part (← make r.outer)).tagged (r.outer.tag s all)
-    return Solid.cuts outer (← r.holes.mapM fun o =>
-      return ((← make o).tagged "hole").tagged (o.tag s all)))
+    let outer ← make r.outer
+    let holes ← r.holes.mapM fun o => return ((← make o).tagged (o.tag s all)).tagged "hole"
+    return (Solid.cuts (part outer) holes).tagged (r.outer.tag s all))
 
 /-- The regions of a solved sketch as a solid between the heights `lo` and `hi`, given in either
 order: over each outline `LeanKernel.Solid.extruded` for a polygon and
