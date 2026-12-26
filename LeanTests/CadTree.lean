@@ -260,7 +260,8 @@ def run (check : Check) : IO Unit := do
     ("beside", "20")] with name := "second" }
   let formOf (g : Feature) : Array String := Id.run do
     let some o := Cad.Ops.find? "gear" | return #[]
-    let (_, vs, _) := RunFeatureOps.newForm { features := #[g] } o (some 0)
+    let (spec, first, taken) := RunFeatureOps.newForm { features := #[g] } o (some 0)
+    let vs := (Form.start spec "" first none none taken).values
     return #["result", "stands"].map vs.choice ++ (vs.picks "input").map (·.label) ++
       #["module", "teeth", "bore", "backlash", "beside"].map vs.text
   check "cad tree: a form for a gear begins in mesh with the gear of the row"
