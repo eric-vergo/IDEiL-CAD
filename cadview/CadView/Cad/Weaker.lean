@@ -277,7 +277,8 @@ def readersList : Array Weaker := #[
   ⟨``LeanKernel.Solid.unite, readsWhy "decides which solids become one"⟩,
   ⟨``LeanKernel.Bodies.cutByEach, readsWhy "decides which bodies the tools go through"⟩,
   ⟨``LeanKernel.Bodies.drilled, readsWhy "decides which bodies the holes go through"⟩,
-  ⟨``LeanKernel.Bodies.drilledOn, readsWhy "places holes on a face"⟩
+  ⟨``LeanKernel.Bodies.drilledOn, readsWhy "places holes on a face"⟩,
+  ⟨``LeanKernel.Bodies.repeated, readsWhy "decides which bodies the repeated holes go through"⟩
 ]
 
 /-- The functions of `weakerList` that round, that make a solid from a boundary that they are given,
@@ -338,6 +339,12 @@ depends on what these constants compute without a mark that says so:
   place has the mark of its angle (`LeanKernel.Angle.ofDegrees`), and `LeanKernel.Copy.place` gives
   that mark to the solid that it places. Only these operations are excepted: a file that takes the
   places itself, and with them their numbers without the mark, keeps the weaker label.
+* `LeanKernel.Solid.repeated` takes the places of its copies in the same way. Each shape that it
+  repeats has the marks of the notes around the place where the recipe cuts it away
+  (`LeanKernel.Solid.takenBy`). How a copy lies to the solid (`LeanKernel.Body.lies`), and whether
+  anything is left (`LeanKernel.Body.isEmpty`), only decide whether it refuses. The same function
+  for bodies (`LeanKernel.Bodies.repeated`) is in `readersList`: it leaves out the bodies that a
+  copy does not meet.
 * `LeanKernel.Bodies.apart` looks at the boundary of what two bodies have in common, to refuse
   bodies that overlap. It changes no solid, and marks both bodies as no more exact than that
   boundary, or than the two bodies where their boxes tell it (`LeanKernel.Body.boxMark`).
@@ -370,6 +377,8 @@ def ownMark : List (Name × List Name) :=
     (``LeanKernel.Solid.copied, [``LeanKernel.Pattern.copiesBut]),
     (``LeanKernel.Solid.mirrored, [``LeanKernel.Pattern.copies]),
     (``LeanKernel.Bodies.copied, [``LeanKernel.Pattern.copiesBut]),
+    (``LeanKernel.Solid.repeated, [``LeanKernel.Pattern.copiesBut, ``LeanKernel.Body.lies,
+      ``LeanKernel.Body.isEmpty]),
     (``LeanKernel.Bodies.apart, [``LeanKernel.Body.isEmpty, ``LeanKernel.Body.boundary,
       ``LeanKernel.Body.boxMark]),
     (``LeanKernel.Bodies.split, [``LeanKernel.Body.box?, ``LeanKernel.Body.cut,

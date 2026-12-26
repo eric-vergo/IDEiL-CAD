@@ -43,6 +43,16 @@ def weakSolid (s : Res Solid) : Bool := s.toOption.any (·.exactness != .exact)
 def weakBodies (b : Res Bodies) (n : Nat) : Bool :=
   b.toOption.any fun b => b.list.length == n && b.list.all (·.solid.exactness != .exact)
 
+/-- A block from which the feature `h` took a hole away. -/
+def hole : Solid :=
+  .diff (block (vec 0 0 0) (vec 4 4 4)) (.called (cylinder (vec 1 1 (-1)) (vec 1 1 2) (1 / 4)) "h")
+
+/-- That block with a mark around the whole, and with one on the hole alone. -/
+def holed : List Solid :=
+  [hole.withMark .rounded, match hole with
+    | .diff a b => .diff a (b.withMark .rounded)
+    | s => s]
+
 /-- For each function of `allowed` that is given a solid or a body, whether the mark stays. -/
 def keeps : List (Name × Bool) := [
   (``Solid.union, weakSolid (.ok (.union far marked)) && weakSolid (.ok (.union marked far))),
@@ -90,7 +100,16 @@ def keeps : List (Name × Bool) := [
     weakSolid (far.joinAround marked .z 2 (name := "f"))),
   (``Solid.copiedAround, weakSolid (marked.copiedAround .z 2 (name := "f"))),
   (``Solid.apartAround, weakBodies (marked.apartAround .z 2 (name := "f")) 2),
-  (``Bodies.copiedAround, weakBodies (held.copiedAround .z 2 (name := "f")) 2)]
+  (``Bodies.copiedAround, weakBodies (held.copiedAround .z 2 (name := "f")) 2),
+  (``Solid.cutSixWays, weakSolid (marked.cutSixWays far (name := "f")) &&
+    weakSolid (far.cutSixWays marked (name := "f"))),
+  (``Solid.repeated, holed.all fun s => weakSolid (s.repeated ["h"] (.along (vec 1 0 0) 1 2) [] "f")),
+  (``Solid.repeatedAlong, holed.all fun s =>
+    weakSolid (s.repeatedAlong ["h"] (vec 1 0 0) 1 2 (name := "f"))),
+  (``Solid.repeatedAround, holed.all fun s =>
+    weakSolid (s.repeatedAround ["h"] ⟨vec 2 2 0, vec 0 0 1⟩ 4 (name := "f"))),
+  (``Solid.repeatedSixWays, holed.all fun s =>
+    weakSolid (s.repeatedSixWays ["h"] (vec 2 2 2) (name := "f")))]
 
 /-- The functions that the scan is asked about. -/
 def judged : List Name := allowed.toList
@@ -117,6 +136,10 @@ def row : Res Solid := feature do return (← (← cube).cutAlong (← peg) (vec
 def rows : Res Bodies := feature do (← x1).copiedAlong (vec 1 0 0) 9 3 (only := ["x1.inside"])
 def twin : Res Solid := feature do (← peg).mirrored ⟨vec 0 0 0, vec 0 1 0, vec 0 0 1, vec 1 0 0⟩
 def eight : Res Solid := feature do (← cube).cutAround (← peg) .z 8
+def six : Res Solid := feature do (← cube).cutSixWays (cylinder (vec 1 1 2) (vec 1 1 9) (1 / 4))
+def bore : Res Solid := feature do return (← cube) \ cylinder (vec 1 1 2) (vec 1 1 9) (1 / 4)
+def bores : Res Solid := feature do (← bore).repeatedSixWays ["bore"]
+def turned : Res Solid := feature do (← bore).repeatedAround ["bore"] .z 4
 def four : Res Bodies := feature do (← x1).copiedAround ⟨vec 9 9 0, vec 0 0 1⟩ 4
 
 /-- The six ways into a cube, each by a profile turned round its axis. -/
@@ -141,6 +164,9 @@ def keptOfRounded : Res Bodies := feature do (← roundedWay).keep ["roundedWay.
 def withoutOfRounded : Res Bodies := feature do (← roundedWay).without ["roundedWay.core"]
 
 def seven : Res Solid := feature do (← cube).cutAround (← peg) .z 7
+def sevenAgain : Res Solid := feature do (← bore).repeatedAround ["bore"] .z 7
+/-- Holes repeated in bodies: which bodies they go through is read from boundaries. -/
+def boresOfBodies : Res Bodies := feature do ((← bore).bodies "b").repeatedSixWays ["bore"]
 /-- An angle of its own. -/
 def aslant : Res Solid := feature do (← cube).cutAround (← peg) .z 2 (angle := 50)
 /-- A number of copies that is not written in the call. -/
@@ -202,9 +228,9 @@ run_meta do
     if judged.contains n || (excepted.any (·.1 == n)) then logError m!"{n}: has no mark to trust"
   let hits (n : Name) : MetaM (Array Name) := return (← scan env (mkConst n)).hits.map (·.1.name)
   for n in [``cube, ``x1, ``x2, ``beside, ``few, ``leftBodies, ``row, ``rows, ``twin, ``eight, ``four,
-      ``parted, ``kept] do
+      ``six, ``bores, ``turned, ``parted, ``kept] do
     unless (← hits n).isEmpty do logError m!"{n}: loses the trust by {← hits n}"
-  for n in [``seven, ``aslant, ``fourTimes, ``passed, ``bared, ``stripped, ``stock, ``again, ``loose,
+  for n in [``seven, ``sevenAgain, ``boresOfBodies, ``aslant, ``fourTimes, ``passed, ``bared, ``stripped, ``stock, ``again, ``loose,
       ``raised, ``chosen, ``caught, ``asTool, ``byName,
       ``onFace, ``framedSplit, ``roundedWay, ``keptOfRounded, ``withoutOfRounded] do
     if (← hits n).isEmpty then logError m!"{n}: keeps the trust"

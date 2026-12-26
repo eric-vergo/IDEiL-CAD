@@ -996,3 +996,5 @@ marks exact.
 #cad let _ := @LeanKernel.Bodies.drilled; part
 
 #cad let _ := @LeanKernel.Bodies.drilledOn; part
+
+#cad let _ := @LeanKernel.Bodies.repeated; part
