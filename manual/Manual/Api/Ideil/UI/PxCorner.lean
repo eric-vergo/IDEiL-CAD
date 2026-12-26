@@ -42,6 +42,10 @@ tag := "api-Ideil.UI.PxCorner-defs"
 
 {apiDecl Ideil.UI.PxCorner.entries}
 
+{apiDecl Ideil.UI.PxCorner.stopText}
+
+{apiDecl Ideil.UI.PxCorner.stopSign}
+
 {apiDecl Ideil.UI.PxCorner.buttons}
 
 {apiDecl Ideil.UI.PxCorner.ops}

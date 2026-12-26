@@ -37,8 +37,6 @@ tag := "api-Ideil.UI.OwnFiles-defs"
 
 {apiDecl Ideil.UI.OwnFiles.maxLines}
 
-{apiDecl Ideil.UI.OwnFiles.isDigest}
-
 {apiDecl Ideil.UI.OwnFiles.entry?}
 
 {apiDecl Ideil.UI.OwnFiles.parse}

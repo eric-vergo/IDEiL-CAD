@@ -32,6 +32,7 @@ import Manual.Api.Ideil.Core.SaveCheck
 import Manual.Api.Ideil.Core.SavedTab
 import Manual.Api.Ideil.Core.Separators
 import Manual.Api.Ideil.Core.Text
+import Manual.Api.Ideil.Core.TextOrigin
 import Manual.Api.Ideil.Core.Undo
 import Manual.Api.Ideil.Core.Url
 import Manual.Api.Ideil.Core.Version
@@ -84,6 +85,8 @@ module's docstring:
 * {ref "api-Ideil.Core.SavedTab"}[`Ideil.Core.SavedTab`] — A tab with a successful read
 * {ref "api-Ideil.Core.Separators"}[`Ideil.Core.Separators`] — Physical line ends
 * {ref "api-Ideil.Core.Text"}[`Ideil.Core.Text`] — Small string helpers
+* {ref "api-Ideil.Core.TextOrigin"}[`Ideil.Core.TextOrigin`] — The origin of the text of an editor
+  tab
 * {ref "api-Ideil.Core.Undo"}[`Ideil.Core.Undo`] — Undo and redo
 * {ref "api-Ideil.Core.Url"}[`Ideil.Core.Url`] — URL text
 * {ref "api-Ideil.Core.Version"}[`Ideil.Core.Version`] — Version
@@ -143,6 +146,8 @@ module's docstring:
 {include 1 Manual.Api.Ideil.Core.Separators}
 
 {include 1 Manual.Api.Ideil.Core.Text}
+
+{include 1 Manual.Api.Ideil.Core.TextOrigin}
 
 {include 1 Manual.Api.Ideil.Core.Undo}
 

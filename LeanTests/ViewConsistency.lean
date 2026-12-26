@@ -149,9 +149,9 @@ def sameFileJobs (check : Check) : IO Unit := do
     let s := (s.edit (·.insertText "/-")).1
     let (s, _) := frame s
     let (s, jA) := frame (update s (.key .endKey { ctrl := true })).1
-    -- closed without saving (Ctrl-W asks, Ctrl-W again discards)
+    -- closed without saving (Ctrl-W asks, Tab and Enter discard)
     let s := (LeanTests.Support.cmd s .closeTab).1
-    let s := (update s (.key (.ctrl 'w') {})).1
+    let s := (update (update s (.key .tab {})).1 (.key .enter {})).1
     let (s, _) := frame s
     -- tab B: the file opened again, two characters typed (the same text version), C-End
     let (s, _) := frame (s.openDoc (fileDoc P))

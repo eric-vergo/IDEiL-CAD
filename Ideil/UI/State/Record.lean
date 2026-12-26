@@ -69,7 +69,8 @@ inductive Mode where
   | confirmQuit
   /-- The key reference is shown (F1). `State.helpScroll` is its first row. -/
   | help
-  /-- Ctrl-W on a dirty tab `i`: a second Ctrl-W closes it, Esc cancels. -/
+  /-- The question before the close of the dirty tab `i`. Its own buttons and Esc answer it, and
+  neither Ctrl-W nor the `×` of the tab. -/
   | confirmClose (i : Nat)
 deriving Repr, BEq, Inhabited
 

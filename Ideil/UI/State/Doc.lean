@@ -196,7 +196,7 @@ structure EditorDoc where
   goalsText : Array String := #[]
   /-- True if the tab was opened read-only (toolchain / package source): no edits, no engine. -/
   readOnly : Bool := false
-  /-- True if the last Ctrl-S found the file changed on disk. The next Ctrl-S overwrites it. -/
+  /-- True from the answer **Overwrite** to the save that it asks for. -/
   overwriteArmed : Bool := false
   /-- What the last save of this tab found at its path when the save was refused as a conflict. This
   is a file that changed after it was read, or a file that came into view where there was none. An

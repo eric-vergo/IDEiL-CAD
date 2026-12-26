@@ -14,6 +14,13 @@ menu File Save
 expect overlay ~ dialog File Changed on Disk [Overwrite, Revert, Cancel]
 wait 300
 shot save_conflict_overwrite.png
+# (Save again, by its key and held, does not answer the question)
+key C-s
+key s-s
+key s-s
+key s-s
+expect overlay ~ dialog File Changed on Disk
+expect dirty = true
 mouse press @dialog.button:Cancel
 mouse release @dialog.button:Cancel
 expect overlay = none

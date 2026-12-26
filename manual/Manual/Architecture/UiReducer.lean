@@ -331,8 +331,10 @@ The dialog is modal: it takes each key and each mouse event while it is shown
 * Left, Right and Tab move the selection.
 * Enter presses the selected button.
 * Esc presses the cancel button.
-* The one-key answers of the old message-line prompts still work. Ctrl-Q discards and quits, and
-  Ctrl-S saves all.
+* Ctrl-S saves all in a quit question.
+
+A key or a click that asks again does not answer a question about unsaved work. Examples are Ctrl-W,
+Ctrl-Q and the `×` of the tab. Thus a double press or a key that repeats loses nothing.
 
 The message line repeats the prompt, and the terminal tests read it.
 

@@ -18,7 +18,8 @@ the place of the blank cells above its code. The header has, from the left:
   word in its color. A small mark stands before the word (`stateMark?`): a square for a solid, a
   circle for a theorem. The mark says no more than the word.
 
-The notes of a row are under its header. The card of the selected row has the color of the selection
+The notes of a row are under its header. A row that the last undo or redo changed is lit: its header
+has the color of a match of Find (`RowView.lit`). The card of the selected row has the color of the selection
 in the CAD view. The code of an open row is drawn by the editor, in cells, as in any other tab.
 
 `blockPlace?` is the place of the block below a row, for the form that is drawn there. `targets`
@@ -260,6 +261,10 @@ def groupOps (st : State) (l : Layout) (p : PxLayout) : Array ChromeOp := Id.run
       let filled := if v.row.isOpen then min h (c.pts (st.cur.fold.headerRows - min
         st.cur.fold.headerRows v.cut) - gap) else h
       out := out.push (at_ (.rect c.x 0 c.w filled (pickColor st) radius 96))
+    else if v.lit then
+      let strip := if v.row.isOpen then min h (c.pts (st.cur.fold.headerRows - min
+        st.cur.fold.headerRows v.cut) - gap) else h
+      out := out.push (at_ (.rect c.x 0 c.w strip th.findMatchBg radius 200))
     else if v.selected && !v.row.isOpen then
       out := out.push (at_ (.rect c.x 0 c.w h (pickColor st) radius 28))
     out := out.push (at_ (.stroke c.x 0 c.w h (if v.selected then pickColor st else line) 1 radius))
@@ -269,7 +274,8 @@ def groupOps (st : State) (l : Layout) (p : PxLayout) : Array ChromeOp := Id.run
     if v.focused && keysHere st then
       let below := if v.notes.isEmpty then gap else 3 * gap
       let strip := if v.row.isOpen then min h (c.pts st.cur.fold.headerRows - below) else h
-      if v.row.isOpen then out := out.push (at_ (.rect c.x 0 c.w strip (pickColor st) radius 28))
+      if v.row.isOpen && !v.lit then
+        out := out.push (at_ (.rect c.x 0 c.w strip (pickColor st) radius 28))
       out := out.push (at_ (.stroke c.x 0 c.w strip (pickColor st) 2 radius))
     for op in headerOps st v c.w head do
       out := out.push (.shift ((c.x : Int) * 100) (y0 * 100) op)

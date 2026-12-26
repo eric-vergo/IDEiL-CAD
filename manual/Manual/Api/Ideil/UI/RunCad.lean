@@ -43,6 +43,8 @@ tag := "api-Ideil.UI.RunCad-defs"
 
 {apiDecl Ideil.UI.RunCad.buttons}
 
+{apiDecl Ideil.UI.RunCad.buttonsOf}
+
 {apiDecl Ideil.UI.RunCad.topRows}
 
 {apiDecl Ideil.UI.RunCad.deviceRows}
@@ -102,6 +104,10 @@ tag := "api-Ideil.UI.RunCad-defs"
 {apiDecl Ideil.UI.RunCad.noneText}
 
 {apiDecl Ideil.UI.RunCad.beginLines}
+
+{apiDecl Ideil.UI.RunCad.missingNames}
+
+{apiDecl Ideil.UI.RunCad.haltedText?}
 
 {apiDecl Ideil.UI.RunCad.statusText}
 
@@ -164,6 +170,8 @@ tag := "api-Ideil.UI.RunCad-defs"
 {apiDecl Ideil.UI.State.cadFailedMsg}
 
 {apiDecl Ideil.UI.State.cadGpuNoted}
+
+{apiDecl Ideil.UI.State.cadStop}
 
 {apiDecl Ideil.UI.State.cadAct}
 

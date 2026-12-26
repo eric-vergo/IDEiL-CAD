@@ -6,7 +6,7 @@
 # No GUI lock (background instances).
 # Usage: bash tests/gui/app-flows.sh [out-dir [flow…]]   flows: web lean gesture gate menupick policy staticmath ownsrc noper nodeview figures stats sitemarks replay fresh
 #        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-preview cad-ring cad-bodies cad-progress cad-print cad-controller cad-sketch cad-sketch-cube cad-sketched cad-loft cad-layout cad-own cad-tree cad-clicks cad-kept cad-mishaps cad-suppress cad-cube cad-six cad-overlap cad-bracket cad-dressed cad-hollow cad-order cad-rims cad-halves cad-setback cad-torus cad-copies cad-loft-form cad-bolt cad-reorder cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
-#        recover-nohome saveconflict saveappears lineendings lonecr hotexit hotexit-quit hotexit-newline
+#        recover-nohome saveconflict close-asks saveappears lineendings lonecr hotexit hotexit-quit hotexit-newline
 #        saved-verdict system-quit bidi books library launch-elan scaffold (default: all); docs (not in the default:
 #        the built manual and books, APP_FLOWS_DOCS and APP_FLOWS_BOOKS); trust-fsmonitor (not in the default: its
 #        row in scripts/accept.sh); codesite (not in the default: it clones real built projects; its row in
@@ -2122,6 +2122,15 @@ DYLD_INSERT_LIBRARIES=$w/selfquit.dylib SELFQUIT_WHEN=$w/$c/fire SELFQUIT_LOG=$w
       printf 'def a := 1\n' > "$w/$n1"; printf 'def b := 2\n' > "$w/$n2"
       run quit_names_apart "$w/proj" "IDEIL_ENGINE=off IDEIL_RECOVERY=off IDEIL_HOME=$w/home" \
         "$w/$n1" "$w/$n2" && rm -rf "$w" ;;
+    close-asks)  # Close Tab on unsaved work (tests/gui/close_asks.txt): the key that asked, pressed twice and held, never
+      # answers the question; Enter saves a.lean and Tab with Enter discards the change of b.lean
+      w="$(mktemp -d /tmp/ideil-app-close-asks.XXXXXX)"; mkdir -p "$w/proj"
+      printf 'def a := 1\n' > "$w/a.lean"; printf 'def b := 2\n' > "$w/b.lean"
+      if run close_asks "$w/proj" "IDEIL_ENGINE=off IDEIL_RECOVERY=off" "$w/a.lean" "$w/b.lean"; then
+        if [ "$(cat "$w/proj/a.lean")" != "-- mine def a := 1" ] || [ "$(cat "$w/proj/b.lean")" != "def b := 2" ]; then
+          echo "app-flows: FAIL ($f: on disk at the end: '$(cat "$w/proj/a.lean")' / '$(cat "$w/proj/b.lean")')"; fail=1
+        else summary="$summary $f:ok"; rm -rf "$w"; fi
+      fi ;;
     quit-save-all)  # the quit dialog's default button, Save All, by Enter: two unsaved tabs saved and IDEiL quits,
       # the Scratchpad input's recovery copy the only one left, and the next start restores the input
       # (tests/gui/quit_save_all.txt, tests/gui/quit_save_all_restore.txt); then with recovery copies on and their folder not

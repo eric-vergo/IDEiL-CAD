@@ -405,8 +405,9 @@ pointer. Each tab shows the icon of its file type.
   {kbd}[Cmd-W] closes the active tab. A click on its {kbd}[×] or a middle click on any tab also
   closes it. {cmd}[Close Other Tabs] keeps only the active tab. The context menu of the tab also
   has {menu}[Close to the Right], {menu}[Close Saved] and {menu}[Close All]. A tab with unsaved
-  changes asks first: {menu}[Save], {menu}[Discard] or {menu}[Cancel]. {kbd}[Cmd-W] again
-  discards.
+  changes asks first: {menu}[Save], {menu}[Discard] or {menu}[Cancel]. Only these buttons,
+  {kbd}[Enter] (the selected button) and {kbd}[Esc] ({menu}[Cancel]) answer. {kbd}[Cmd-W] again
+  does nothing.
 
 : Move
 
@@ -545,7 +546,8 @@ modification time, size and place on the disk. These cases are possible:
   path with no file, and a file that was deleted and made again. {menu}[Overwrite] replaces exactly
   the file that the question was about. If a file changed once more in the meantime, the save asks
   about it again. {menu}[Cancel] keeps both versions. To keep a copy of your edits, cancel,
-  copy the text to a new tab and save it with a different name. {menu}[Revert] discards your
+  copy the text to a new tab and save it with a different name. {kbd}[Cmd-S] again does not answer
+  the question. {menu}[Revert] discards your
   local edits and reads the file from disk. Recovery can bring your edits back if you quit
   with the conflict unresolved. {cmd}[File: Save All] skips such a file and names it.
 * IDEiL never writes to a path that has a folder, a broken symbolic link or a file that IDEiL

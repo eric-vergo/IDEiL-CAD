@@ -15,7 +15,10 @@ type x
 expect_row 0 ^ a\.lean  b\.lean\*$
 expect_row -1 ^IDEiL  .*b\.lean\*  \[2/2\]  Ln 1, Col 2
 key C-w
-expect Unsaved changes in b\.lean\. Ctrl-W again closes, Esc cancels
+expect Unsaved changes in b\.lean\. Enter saves, Tab and Enter discard, Esc cancels
+# a second Ctrl-W does not answer the question
+key C-w
+expect \[Discard\]
 key Esc
 expect_not Unsaved changes in b\.lean
 expect_row 0 ^ a\.lean  b\.lean\*$

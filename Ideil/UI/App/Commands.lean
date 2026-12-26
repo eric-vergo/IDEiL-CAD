@@ -120,13 +120,13 @@ private def runCmdHere (hooks : Hooks) (pf : Platform) (sh : Shell) (cmd : Cmd) 
       | .saved saved =>
         sh ← afterSaved hooks pf { sh with st := sh.st.modifyDoc fun _ => saved } saved.doc
       | .failed failed e =>
-        let st := sh.st.modifyDoc fun _ => failed
+        let st := (sh.st.modifyDoc fun _ => failed).setOverwriteArmed false
         sh := { sh with st := st.withMessage s!"Save failed: {e}" }
       | .conflict failed found =>
         sh := { sh with st := sh.st.modifyDoc fun _ => failed }
         -- `[Overwrite] [Revert] [Cancel]`
         let st :=
-          ({ sh.st with message := State.changedOnDiskMessage sh.st }.setOverwriteArmed true)
+          ({ sh.st with message := State.changedOnDiskMessage }.setOverwriteArmed false)
         let st := st.modifyDoc fun d => { d with conflictFound := some found }
         sh := { sh with st := st.openDialog (State.overwriteDialog sh.st.cur.tabName) }
     catch e =>

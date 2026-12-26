@@ -43,6 +43,10 @@ tag := "api-Ideil.Project.Document-defs"
 
 {apiDecl Ideil.Core.Document.placeOf}
 
+{apiDecl Ideil.Core.Document.digestCap}
+
+{apiDecl Ideil.Core.Document.originOf}
+
 {apiDecl Ideil.Core.Document.placeOfSaved}
 
 {apiDecl Ideil.Core.Document.readPlaced}

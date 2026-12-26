@@ -383,7 +383,8 @@ def value (s : State) (scr : Screen) (key : String) : String :=
   | ["cadrows"] =>  -- the rows of the text column on screen, the selected one marked
     let t := if s.cur.kind == .text then s else s.swapped
     " / ".intercalate ((t.rowsShown t.editorRows).map fun v =>
-      let marks := (if v.ticked then " ✓✓" else "") ++ (if v.row.isOpen then " (open)" else "")
+      let marks := (if v.ticked then " ✓✓" else "") ++ (if v.row.isOpen then " (open)" else "") ++
+        (if v.lit then " (lit)" else "")
       let said := v.header.said.foldl (fun t w => s!"{t} | {w}") ""
       s!"{if v.selected then "*" else ""}{v.header.name}{marks}: {v.header.detail} | \
         {v.header.state}{said}").toList

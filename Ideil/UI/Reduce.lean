@@ -200,20 +200,19 @@ def State.quitDialog (s : State) (unsaved : Bool := true) : Dialog :=
        keys := #[(.ctrl 's', 0)] } : Dialog).withListLead term.size names.size
 
 /-- The close dialog of a dirty tab (`Mode.confirmClose i`): `[Save] [Discard] [Cancel]`. Ctrl-W
-discards (and closes). -/
+does not answer it, so a double press or a key that repeats loses nothing. -/
 def State.closeDialogFor (name : String) : Dialog :=
   { title := "Close Tab", body := #[s!"Unsaved changes in {name}."],
-    buttons := #[("Save", .save), ("Discard", .discard), ("Cancel", .cancel)], keys :=
-      #[(.ctrl 'w', 1)] }
+    buttons := #[("Save", .save), ("Discard", .discard), ("Cancel", .cancel)] }
 
 /-- The dialog of a save that found the file changed on disk: `[Overwrite] [Revert] [Cancel]`, with
-Cancel selected. Ctrl-S overwrites. -/
+Cancel selected. Ctrl-S does not answer it: a double press must not write over the file. -/
 def State.overwriteDialog (name : String) : Dialog :=
   { title := "File Changed on Disk",
     body := #[s!"{name} changed on disk since it was opened.",
       "Revert drops local edits and reloads the file."],
-    buttons := #[("Overwrite", .overwrite), ("Revert", .revert), ("Cancel", .cancel)], sel := 2,
-    keys := #[(.ctrl 's', 0)] }
+    buttons := #[("Overwrite", .overwrite), ("Revert", .revert), ("Cancel", .cancel)],
+    sel := 2 }
 
 namespace State
 
@@ -653,10 +652,9 @@ def openDoc (s : State) (d : EditorDoc) : State :=
       { s with docs := s.docs.set! s.active d, focus := .editor } else
     { s with docs := s.docs.push d, active := s.docs.size, focus := .editor }
 
-/-- The message line of the close prompt for the dirty tab `name`. `key` is how the shell writes
-Ctrl-W. -/
-def closePrompt (name : String) (key : String := "Ctrl-W") : String :=
-  s!"Unsaved changes in {name}. {key} again closes, Esc cancels"
+/-- The message line of the close prompt for the dirty tab `name`. -/
+def closePrompt (name : String) : String :=
+  s!"Unsaved changes in {name}. Enter saves, Tab and Enter discard, Esc cancels"
 
 /-- What closing the picture of the CAD layout says. -/
 def pictureStaysText : String :=
@@ -695,7 +693,7 @@ def closeTab (s : State) (i : Nat) : State × Array Cmd :=
   | some d =>
     if d.doc.dirty && !d.readOnly then
       ({ s with mode := .confirmClose i,
-                message := closePrompt d.tabName (s.keyOf .closeTab) }.openDialog
+                message := closePrompt d.tabName }.openDialog
         (State.closeDialogFor d.tabName), #[])  -- with the dialog
     else s.closeTabNow i
 
@@ -709,8 +707,10 @@ def freshAfter (d : EditorDoc) (b : Buffer) : Option Nat :=
     LineDiff.preFrom d.buf.lines b.lines m 0
 
 /-- `s` after an undo or redo of `before` whose changed lines `d` describes. In a tab shown as rows
-the row that changed opens, and the keyboard is with its header. It stays in the code when it was
-there and the caret comes to the changed lines. When lines only went away, no row opens. -/
+the rows that changed light up (`Folding.lit?`), the first one opens until the next change of the
+text (`Folding.undoOpened?`), and the keyboard is with its header. The keyboard stays in the code
+when it was there and the caret comes to the changed lines. When lines only went away, no row
+opens. -/
 private def showRestored (s before : State) (d : LineDiff) : State :=
   if !s.asRows then s else
   let n := s.buf.lineCount
@@ -720,9 +720,13 @@ private def showRestored (s before : State) (d : LineDiff) : State :=
   let f := s.cur.fold
   match f.rowIdx? first, f.rowIdx? last, f.rowIdx? s.buf.cur.line with
   | some i, some j, some k =>
+    -- (a row that is gone lights nothing up)
+    let lit? := if stop > d.pre || f.rows.size == before.cur.fold.rows.size then some (i, j) else none
+    let s := s.modifyFold ({ · with lit? })
     if !before.onHeader && i ≤ k && k ≤ j + 1 then s else
     let s := s.selectRow i
-    if stop > d.pre then s.openRow i else s
+    if stop ≤ d.pre || f.rows[i]?.any (·.isOpen) then s else
+    (s.openRow i).modifyFold ({ · with undoOpened? := some i })
   | _, _, _ => s
 
 /-- `s` with its latest paired change of text and line ends taken back, or made again (`redo`), and
@@ -1309,13 +1313,7 @@ private def mouseIn (s : State) (m : Mouse) : State × Array Cmd :=
     | some .tabBar =>
       match s.tabAt l.tabBar.x m.col with
       | some (i, close) =>
-        if !close then s.switchTab i else  -- `×`
-        -- the prompt names the click (`mouseEvent` closes on the second one)
-        let (s', c) := s.closeTab i
-        (if s'.mode == .confirmClose i then
-           s'.withMessage
-             (closePrompt (s.docs[i]?.map (·.tabName) |>.getD "") s!"{s.keyOf .closeTab} or ×")
-         else s', c)
+        if close then s.closeTab i else s.switchTab i
       | none => (s, #[])
     | some .sidebar => ({ s with focus := .sidebar }, #[])
     | some .sidebarBorder => ({ s with drag := some .sidebarBorder }, #[])
@@ -1335,15 +1333,6 @@ private def mouseIn (s : State) (m : Mouse) : State × Array Cmd :=
 
 Messages stay as they are. -/
 def mouseEvent (s : State) (m : Mouse) : State × Array Cmd :=
-  -- the close prompt's tab: its `×` again closes it
-  if let .confirmClose i := s.mode then
-    let l := layout s
-    if m.kind == .press && m.button == .left && l.tabBar.contains m.col m.row &&
-        s.tabAt l.tabBar.x m.col == some (i, true) then
-      let (s, c) := s.closeTabNow i
-      (s.clearMessage, c)
-    else (s, #[])
-  else
   if s.mode != .normal then (s, #[]) else
   match s.overlay with
   | some (.prompt _) | some (.quickPick _) => (s, #[])
@@ -1427,11 +1416,9 @@ def markSaved (s : State) (doc : Document) : State :=
                  to reload the search path" }
   else s
 
-/-- The message when a save finds the file changed on disk (with the keys as the shell writes them).
--/
-def changedOnDiskMessage (s : State := {}) : String :=
-  s!"File changed on disk since it was opened. {s.keyOf .save} again overwrites it. \
-    Revert drops local edits."
+/-- The message when a save finds the file changed on disk: the keys of `overwriteDialog`. -/
+def changedOnDiskMessage : String :=
+  "File changed on disk since it was opened. Tab chooses Overwrite or Revert, Esc cancels"
 
 end State
 

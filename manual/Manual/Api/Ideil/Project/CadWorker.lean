@@ -46,6 +46,8 @@ tag := "api-Ideil.Project.CadWorker-types"
 
 {apiDecl Ideil.Project.CadWorker.Loading}
 
+{apiDecl Ideil.Project.CadWorker.Drawing}
+
 {apiDecl Ideil.Project.CadWorker.Session}
 
 {apiDecl Ideil.Project.CadWorker.Progress}
@@ -107,6 +109,8 @@ tag := "api-Ideil.Project.CadWorker-defs"
 
 {apiDecl Ideil.Project.CadWorker.stepRefusal?}
 
+{apiDecl Ideil.Project.CadWorker.Drawing.after}
+
 {apiDecl Ideil.Project.CadWorker.sessions}
 
 {apiDecl Ideil.Project.CadWorker.sessionCount}
@@ -156,6 +160,8 @@ tag := "api-Ideil.Project.CadWorker-defs"
 {apiDecl Ideil.Project.CadWorker.Session.release}
 
 {apiDecl Ideil.Project.CadWorker.Session.fetch}
+
+{apiDecl Ideil.Project.CadWorker.Session.drew}
 
 {apiDecl Ideil.Project.CadWorker.maxPrintFiles}
 

@@ -48,6 +48,8 @@ structure RowView where
   /-- True if the keyboard is with the header (`State.atHeader`) in the editor that has the focus:
   the painters draw a ring around the header. -/
   focused : Bool := false
+  /-- True if the last undo or redo changed the row (`Folding.lit?`): the painters light it up. -/
+  lit : Bool := false
   /-- What the header shows, complete: a part without a fact has the text's own words. -/
   header : RowHeader
   /-- The lines under the header, one for each screen row. -/
@@ -213,6 +215,7 @@ def rowsShown (s : State) (h : Nat) : Array RowView := Id.run do
         { idx := i, row, from_ := r, to := r + 1, cut, goesOn := false, inSelection
           selected := inSelection || sel? == some i, check := check row.last, ticked := s.ticked row
           focused := sel? == some i && s.focus == .editor && s.atHeader
+          lit := f.lit?.any fun (a, b) => a ≤ i && i ≤ b
           header := if (f.tailOf? i).isSome then { header with detail := "" } else header
           notes := f.notesOf i row x?, errors, warnings, hasSorry := bySorry || row.found.hasSorry }
   -- the last one goes on when the row below the screen is its own

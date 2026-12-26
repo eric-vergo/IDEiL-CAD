@@ -17,8 +17,14 @@ The reducer side of `Ideil/UI/Dialog.lean`. `dialogKey` and `dialogMouse` run th
 open `Overlay.prompt` (`dialogRun`). They are hooked in `Update.keyEvent` and `updateCore` before
 the `mode == .normal` checks. Thus a dialog takes each key and each mouse event when it is open.
 
-Each dialog keeps the keys of its message-line prompt through `Dialog.keys` (Ctrl-Q, Ctrl-S,
-Ctrl-W). The message line also shows the prompt text, because the pty tests and the TUI read it.
+The message line also shows the text of a confirmation, because the pty tests and the TUI read it.
+
+**A question about unsaved work** (close a tab, quit, a file that changed on disk, a file that is
+there already) is answered by its buttons, Enter and Esc alone, and by Ctrl-S for the Save All of a
+quit question. A key or a click that asks again (Ctrl-W, Ctrl-Q, the `×` of the tab, the close
+button of the window, a key that repeats) never discards anything. Another command closes the
+question without an answer (`dialogLeave`), and what happens behind it does not give its answer
+another meaning (`settleQuestion`).
 
 This module also has `helpMouse` (the `[×]` of the key reference, the wheel, and a press outside
 that closes it). It also has the pointer helpers that `shapeAt` of the GUI uses (`overlayPointer?`).
@@ -34,6 +40,22 @@ namespace State
 def dialogClose (s : State) : State :=
   { s with overlay := none, mode := .normal, message := "" }
 
+/-- Closes the open dialog without an answer, for its Cancel and for a command or a quit request that
+comes while it is open. Without a dialog, nothing changes.
+
+* A save that found another file forgets that file, and the tab that a save would close stays.
+* A Replace in Files goes idle.
+* A paste that waits for the question of the terminal goes away. -/
+def dialogLeave (s : State) : State :=
+  if s.dialog?.isNone then s else
+  let s0 := s.dialogClose
+  -- (the file of a save is the text beside the picture when that has the focus)
+  let s0 := s0.fileDone (s0.fileView.setOverwriteArmed false).clearCloseAfterSave
+  let s0 := match s.search.phase with
+    | .confirm => s0.setSearch fun st => { st with phase := .idle }
+    | _ => s0
+  if s0.term.pastePending?.isSome then s0.setTerm { s0.term with pastePending? := none } else s0
+
 /-- Runs `a` on the open dialog (`run` is `Command.run`, passed in as the menu does). -/
 def dialogRun (run : Command → State → State × Array Cmd) (s : State) (a : DialogAction) :
     State × Array Cmd :=
@@ -41,15 +63,7 @@ def dialogRun (run : Command → State → State × Array Cmd) (s : State) (a : 
   let s0 := s.dialogClose
   match a with
   | .cancel =>
-    -- an overwrite dialog's Cancel disarms the second Ctrl-S; a replace one goes idle
-    -- (the file of a save is the text beside the picture when that has the focus)
-    let s0 := s0.fileDone (s0.fileView.setOverwriteArmed false).clearCloseAfterSave
-    let s0 :=
-      match s.search.phase with
-      | .confirm => s0.setSearch fun st => { st with phase := .idle } | _ => s0
-    -- a paste that waited for the terminal's question is dropped
-    let s0 := if s0.term.pastePending?.isSome then
-      s0.setTerm { s0.term with pastePending? := none } else s0
+    let s0 := s.dialogLeave
     -- Verify This Build's Cancel (or Esc) ends the running check (`RunVerify`)
     if s.verify.active && (s.dialog?.map (·.title)) == some VerifyBuild.title then
       ({ s0 with verify := { s0.verify with active := false } }.withMessage
@@ -62,7 +76,8 @@ def dialogRun (run : Command → State → State × Array Cmd) (s : State) (a : 
     match mode with
     | .confirmClose i => s0.closeTabNow i
     -- the quit prompt's state stays (the app ends)
-    | _ => ({ s with overlay := none }, #[Cmd.quit])
+    | .confirmQuit => ({ s with overlay := none }, #[Cmd.quit])
+    | _ => (s0, #[])
   | .save =>
     match mode with
     | .confirmClose i =>
@@ -103,6 +118,28 @@ def dialogRun (run : Command → State → State × Array Cmd) (s : State) (a : 
   | .terminalPaste oneLine =>
     let s0 := if (s.dialog?.any (·.checked)) then { s0 with pasteWarning := .never } else s0
     s0.termPaste oneLine
+
+/-- `s` after an event, with a question about unsaved work that was open in `before` still about the
+same thing. A message of a job can close, open or move tabs behind the question:
+
+* the question about a tab follows its tab, and closes without an answer when the tab is gone;
+* a quit question stays one;
+* another dialog that took its place does not inherit its meaning. -/
+def settleQuestion (s before : State) : State :=
+  match before.mode, before.dialog?, s.dialog? with
+  | .confirmClose i, some d, some d' =>
+    if d.title != d'.title || d.body != d'.body then
+      if s.mode == before.mode then { s with mode := .normal } else s
+    else
+      let same (x : EditorDoc) : Bool := before.docs[i]?.any fun t =>
+        x.uid == t.uid && x.kind == t.kind && x.doc.path == t.doc.path
+      if s.docs[i]?.any same then { s with mode := .confirmClose i } else
+      match s.docs.findIdx? same with
+      | some j => { s with mode := .confirmClose j }
+      | none => s.dialogClose
+  | .confirmQuit, some d, some d' =>
+    if d.title == d'.title && d.body == d'.body then { s with mode := .confirmQuit } else s
+  | _, _, _ => s
 
 /-- The line a dialog's list (`Dialog.listLead`) gets when the list does not fit (`Dialog.hint`):
 how to see the rest with Page Down. The GUI also names the wheel. -/
@@ -179,8 +216,8 @@ def dialogKey (run : Command → State → State × Array Cmd) (s : State) (d : 
   `Dialog.cellScrollMax` in the terminal).
 * Motion inside moves the selection to the button under the pointer.
 
-The dialog takes all other events. The exception is a press on the `×` of the tab that a close
-dialog is about, which closes it. -/
+The dialog takes all other events, also a press on the `×` of the tab that a close dialog is about:
+a double click there must not close it without a save. -/
 def dialogMouse (run : Command → State → State × Array Cmd) (s : State) (m : Mouse) :
     Option (State × Array Cmd) :=
   match s.dialog? with
@@ -196,13 +233,7 @@ def dialogMouse (run : Command → State → State × Array Cmd) (s : State) (m 
       match d.buttonAt rc m.col m.row with
       | some i => some (s.dialogRun run ((d.buttons[i]?.map (·.2)).getD .cancel))
       | none =>
-        if d.checkAt rc m.col m.row then some (s.openDialog d0.toggleCheck, #[]) else
-        if let .confirmClose i := s.mode then
-          let l := layout s
-          if l.tabBar.contains m.col m.row && s.tabAt l.tabBar.x m.col == some (i, true) then
-            some (s.dialogClose.closeTabNow i)
-          else some (s, #[])
-        else some (s, #[])
+        if d.checkAt rc m.col m.row then some (s.openDialog d0.toggleCheck, #[]) else some (s, #[])
     | .drag =>
       match d.buttonAt rc m.col m.row with
       | some i => if small then some (s, #[]) else some (s.openDialog { d0 with sel := i }, #[])
