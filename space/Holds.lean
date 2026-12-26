@@ -34,6 +34,50 @@ open LeanKernel MeasureTheory Metric Set
 
 namespace Holds
 
+/-! ### The space of the kernel in one theorem -/
+
+/-- What a recipe of the kernel means in `EuclideanSpace ℝ (Fin 3)`, Mathlib's space of three real
+coordinates with the usual distance, in six statements:
+
+* the three numbers of a point of the kernel are its three coordinates;
+* the points that the kernel can write are dense, so there is one in every ball;
+* a point is in a union, an intersection or a difference of recipes exactly when it is in one of
+  the two, in both, or in the first and not in the second;
+* the solid of a recipe is the closure of the interior of its set of points, which only unfolds the
+  definition of `regular`;
+* the solid of a ball is all points of space at most the radius from the center;
+* the solid of a block is all points of space with each coordinate between those of its corners.
+
+`x.Fit` says that the expression `x` is in the kernel's normal form: the number under each square
+root is positive, and the roots are in a fixed order. Rational numbers are in it, and the kernel's
+sums, differences, products and quotients of such numbers are too. A point is `Fit` when its three
+numbers are.
+
+The theorem does not say that every point can be written, or that every set is the solid of a
+recipe. It says nothing about what the kernel reports: that the volume, the area and the faces are
+right for every part is not proved. -/
+theorem workspace :
+    (∀ p : P3, p.toSpace 0 = p.x.val ∧ p.toSpace 1 = p.y.val ∧ p.toSpace 2 = p.z.val) ∧
+    Dense (V3.toSpace '' {p : P3 | p.Fit}) ∧
+    (∀ (a b : Solid) (x : EuclideanSpace ℝ (Fin 3)),
+      (x ∈ (a ∪ b).points ↔ x ∈ a.points ∨ x ∈ b.points) ∧
+      (x ∈ (a ∩ b).points ↔ x ∈ a.points ∧ x ∈ b.points) ∧
+      (x ∈ (a \ b).points ↔ x ∈ a.points ∧ x ∉ b.points)) ∧
+    (∀ s : Solid, s.regular = closure (interior s.points)) ∧
+    (∀ (c : P3) (r : Surd), c.Fit → r.Fit → 0 < r.val →
+      (Solid.ball c r).regular = {x : EuclideanSpace ℝ (Fin 3) | dist x c.toSpace ≤ r.val}) ∧
+    (∀ lo hi : P3, lo.Fit → hi.Fit → (∀ i, lo.toSpace i < hi.toSpace i) →
+      (Solid.block lo hi).regular = {x : EuclideanSpace ℝ (Fin 3) |
+        ∀ i, lo.toSpace i ≤ x i ∧ x i ≤ hi.toSpace i}) := by
+  refine ⟨fun p => ⟨rfl, rfl, rfl⟩, Spec.densePoints_holds, fun a b x => ?_, fun s => rfl,
+    fun c r hc hr h => (Spec.ballRepresents_holds c r hc hr h).regular_eq,
+    fun lo hi hl hh h => (Spec.boxRepresents_holds lo hi hl hh h).regular_eq.trans ?_⟩
+  · obtain ⟨u, i, d⟩ := Spec.booleans_holds a b
+    rw [u, i, d]
+    exact ⟨Iff.rfl, Iff.rfl, Iff.rfl⟩
+  · ext x
+    simp [Pi.le_def, forall_and]
+
 /-! ### The points -/
 
 /-- Two points of the kernel are the same point of space exactly when the kernel's test says so. -/

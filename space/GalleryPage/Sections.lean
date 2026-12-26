@@ -5,6 +5,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 import Gallery.Archimedes
 import Gallery.Balls
 import Gallery.ChainLinks
+import Gallery.CornerCut
 import Gallery.CrossedRods
 import Gallery.General
 import Gallery.Hollow
@@ -37,6 +38,21 @@ open Gallery
 
 /-- The headings of the page, with their entries. -/
 def sections : Array Section := #[
+  { title := "A Revolved Circle Is a Torus"
+    text := #["This theorem is about each circle beside the axis. The two groups that follow show \
+        parts with numbers: open `Gallery/SketchedRing.lean` or `Gallery/ORing.lean` of the \
+        folder `space/` in the app.",
+      "*A number of the kernel* is a number that the kernel can write: a rational number, or an \
+        expression with square roots."]
+    definitions := #[``Shapes.disc, ``Shapes.axial, ``Shapes.revolved, ``LeanKernel.Spec.radius]
+    theorems := #[
+      { name := ``General.revolvedCircle
+        words := "Draw a full circle as one arc back to its start. If the kernel accepts it as an \
+          outline to revolve, the solid is the revolved disc. It is a solid torus exactly when the \
+          radius is less than the distance of the center from the axis. The same is true for the \
+          surface and the torus."
+        beyond := "The circle must be drawn with numbers of the kernel. The axis is the z \
+          axis." }] },
   { title := "An O-Ring from a Sketch"
     text := #["Draw a circle, and a line in the same plane that is outside the circle. Revolve the \
       circle about the line. The result is an O-ring, and its surface is a torus."]
@@ -405,16 +421,24 @@ def sections : Array Section := #[
           between the splits. Some of the bodies can be empty. The statement asks for cutters that \
           meet a condition, `Cutter.Tame`. That planes and these profiles meet it is proved by \
           other theorems of leancad." }] },
+  { title := "A Part as a Set of Points"
+    text := #["{ref \"workspace-pictures\"}[Three Solids] has a picture of this part: a cube \
+      without the part of a ball about one of its corners."]
+    parts := #[``CornerCut.cornerCut]
+    theorems := #[
+      { name := ``CornerCut.cornerCut_set
+        words := "The kernel accepts the part. Take all points of space with each coordinate from \
+          0 to 2, without the points at most 1 from the corner `(2, 0, 2)`. The solid is the \
+          closure of the interior of this set."
+        beyond := "It says nothing about the volume and the faces that `#cad` shows." }] },
   { title := "The General Theorems About Shapes"
     text := #["The theorems of this group and of the two groups that follow are about all parts of \
-        a kind. A part of your own can use them. *A number of the kernel* is a number that the \
-        kernel can write: a rational number, or an expression with square roots.",
+        a kind. A part of your own can use them.",
       "`isTorus`, `isConvex` and `convexMissesAxis` are tests. Lean's proof checker runs such a \
         test on the recipe, with `by decide +kernel`. If a test fails, the theorem says nothing \
         about the part."]
     definitions := #[``LeanKernel.Solid.isTorus, ``LeanKernel.Solid.isConvex,
-      ``LeanKernel.Solid.convexMissesAxis, ``LeanKernel.solidTorus, ``Shapes.disc, ``Shapes.axial,
-      ``Shapes.revolved, ``LeanKernel.Spec.radius]
+      ``LeanKernel.Solid.convexMissesAxis, ``LeanKernel.solidTorus]
     theorems := #[
       { name := ``General.torus
         words := "If a part passes the test `isTorus`, the kernel accepts it, it is a solid torus, \
@@ -423,12 +447,6 @@ def sections : Array Section := #[
       { name := ``General.roundTorus
         words := "If a part passes the test `isTorus`, the kernel accepts it, and its solid is a \
           round solid torus: the points at most `r` from a circle of radius `R`, with `r < R`." },
-      { name := ``General.revolvedCircle
-        words := "Draw a full circle as one arc back to its start. If the kernel accepts it as an \
-          outline to revolve, the solid is the revolved disc. It is a solid torus exactly when the \
-          radius is less than the distance of the center from the axis. The same is true for the \
-          surface and the torus."
-        beyond := "The circle must be drawn with numbers of the kernel. The axis is the z axis." },
       { name := ``General.ball
         words := "If a part passes the test `isConvex`, the kernel accepts it, it is a ball, and \
           its surface is a sphere."
