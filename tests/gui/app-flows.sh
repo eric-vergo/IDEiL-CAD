@@ -1275,7 +1275,21 @@ PY
       rm -f "$out/progress_"{first,some,stopped,all,preview,after_ok,ok}.png
       e="IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home"; ok=1
       GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-3000} run cad_progress "$w/part" "$e" tests/fixtures/cadview/SlowCube.lean || ok=0
-      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-3000} run cad_progress_ok "$w/part" "$e" tests/fixtures/cadview/SlowCube.lean || ok=0
+      if GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-3000} run cad_progress_ok "$w/part" "$e" tests/fixtures/cadview/SlowCube.lean; then
+        # the bodies drawn before OK are not drawn again: the first picture of the new text has no fewer
+        python3 -I - "$w/part.run/gui.log" <<'PY' || { fail=1; ok=0; }
+import re, sys
+probes = [l[6:] for l in open(sys.argv[1], encoding="utf-8", errors="replace") if l.startswith("probe ")]
+of = lambda key: [l for l in probes if l.split("\t")[0] == key]
+version = [int(m[1]) for l in of("cad") if (m := re.search(r"\bv(\d+)", l))]
+before = re.search(r"(\d+) of 27 bodies so far", of("cadtrial")[0])
+first = re.search(r"\bbodies=(\d+) coming=(\d+)", of("cad")[-1])
+old, new = int(before[1]) if before else 0, int(first[1]) - int(first[2]) if first else 0
+print(f"cad-progress: {old} bodies before OK, {new} in the first picture after it, versions {version}")
+if len(version) != 2 or version[0] >= version[1] or old < 1 or new < old:
+    sys.exit("app-flows: FAIL (cad-progress: the drawing did not go on after OK)")
+PY
+      else ok=0; fi
       [ $ok = 1 ] && rm -rf "$w" ;;
     cad-controller)  # the same cap and button reports, with Metal and with a CPU picture
       for path in gpu cpu; do

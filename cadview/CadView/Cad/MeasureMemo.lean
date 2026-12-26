@@ -97,6 +97,14 @@ again. -/
 @[implemented_by sameEnvUnsafe]
 opaque sameEnv (a b : Environment) : Bool
 
+private unsafe def sameImportUnsafe (a b : Environment) : Bool :=
+  ptrEq a.header.regions b.header.regions
+
+/-- True only if `a` and `b` grew from one import, thus have the same imported declarations and code
+(as for `sameEnv`, `false` says nothing). -/
+@[implemented_by sameImportUnsafe]
+opaque sameImport (a b : Environment) : Bool
+
 -- True for metadata that holds syntax, which can hold a whole source file.
 private def holdsSyntax (md : MData) : Bool :=
   md.entries.any fun (_, v) => match v with

@@ -183,7 +183,9 @@ version.
   within a request. The bound counts from the last body that came: after `Config.bodyWaitMs` (10
   minutes) without a further one the worker is ended (`Session.drew`). It is long because the user sees
   how many bodies are there and can stop. The state of the part that was drawn last uses what its
-  scene has evaluated (`SeveralView.evaluated?`).
+  scene has evaluated (`SeveralView.evaluated?`). The bodies of the last request serve another text
+  too, when the term of the part, all that it reaches in the file and the code of that are the same
+  over the same import: the key of the measures (`CadView.Cad.memoKey`) says so.
 - **Ended by itself.** A worker that ends while it elaborates (the folder's code exits, a stack
   overflow, the system ends it for its memory) fails the request at once with the reason
   (`Supervised.Handle.ended?`), not at the elaboration bound: the exit that the supervised engine

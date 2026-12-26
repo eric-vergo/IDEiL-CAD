@@ -77,17 +77,19 @@ private def viewing (check : Check) : IO Unit := do
   let w := press w .cadStop
   let w ← w.pass 500
   let s := status w.sh.st
-  check "cad progress: after Stop the bodies stay, and the status says what is missing and what helps"
+  check "cad progress: after Stop the bodies stay, and the status says what is missing"
     (drawn? w.sh.st == some (9, 18) && has s "Stopped: 9 of 27 bodies are drawn" &&
       has s "Refresh View goes on with the rest" && has s "Keep Bodies" &&
       has s "Missing: cell10, cell11, cell12 and 15 more." && !(pane w.sh.st).canStop) s
   let me ← b.nth 0
   let some session ← me.session.get | throw (IO.userError "no session")
   check "cad progress: and its worker is ended"
-    ((← session.drawing.get).isNone && (← session.running.get).isNone) ""
+    ((← session.drawing.get).isNone &&
+      (← session.ended.get).any (·.why == "the drawing was stopped")) ""
   let n ← asked me
   let w ← w.pass 3000
-  check "cad progress: nothing is drawn by itself after that" ((← asked me) == n) s!"{← asked me}, {n}"
+  check "cad progress: nothing is drawn by itself after that" ((← asked me) == n)
+    s!"{← asked me}, {n}"
   c.ready.set 27
   let w := press w .cadRefresh
   check "cad progress: Refresh View keeps what is drawn" (drawn? w.sh.st == some (9, 18))
