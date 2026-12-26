@@ -23,6 +23,10 @@ what volume they have. Each entry of the list first tells you in plain words wha
 Then it gives the limits, and last the exact statement in Lean. You can read the plain words
 without the statements.
 
+The first theorem of the list is `Gallery.General.revolvedCircle`: a revolved circle is a torus. It
+is about each circle beside the axis that the kernel accepts. The surface is a torus exactly when
+the radius is less than the distance of the center from the axis.
+
 Here is a full example: a circle and a line in a sketch, and the circle revolved about the line. The
 theorem says that the surface of the part is a torus. It is the file
 `space/Gallery/SketchedRing.lean` of the repository:
@@ -57,7 +61,9 @@ theorem oring_torus : ∃ s, oring = .ok s ∧ s.no = none ∧
 #cad oring
 ```
 
-`cad_proves` links the theorem to the part. The app then shows the theorem beside the part.
+`cad_proves` links the theorem to the part. Open the file in the app and select *View > CAD Layout*.
+The theorem is a row below the part. When the check of the app is complete, the row shows a double
+tick.
 
 # How to Read a Theorem of This Chapter
 %%%
