@@ -12,8 +12,9 @@ and a line for each of them with its name, its volume and the label of that volu
 the words. The label of a body is decided where that of a single solid is, by the same functions
 (`valueText`, `boundsWords`, `Enclosed.beside`), so no body has a stronger one than it would have
 alone. The label of the sum is the weakest among those of the bodies: `total` calls it exact only
-when every body is, and its bounds confirmed only when all of theirs are. A part with a body that
-has no number has no sum.
+when every body is, and its bounds confirmed only when all of theirs are. Its bounds are never
+called guaranteed (`BodyRow.added`): Lean checks the interval of each body, and that the bodies are
+apart is leancad's word. A part with a body that has no number has no sum.
 
 The bodies are added up only where all of them are shown to be apart (`Meets`): of two that overlap,
 some volume would count twice. This is told of the finished recipes, so it does not matter which
@@ -51,6 +52,9 @@ structure BodyRow where
   /-- True for a body in floating point. It has no value that may be added to others; `why` holds
   its approximate volume, with that word. -/
   inFloats : Bool := false
+  /-- True for the volumes of several bodies added up (`total`). That holds only where the bodies
+  are apart, which no proof shows, so its bounds are never called guaranteed. -/
+  added : Bool := false
   deriving Inhabited
 
 /-- True for a character that has no picture of its own: a line break, another control character, a
@@ -105,11 +109,14 @@ def BodyRow.told (r : BodyRow) : BodyRow :=
 
 /-- The volume of a body in one line, with the label of each number. As in the message for a single
 solid (`volumeText`), confirmed bounds stand alone where the value is only approximate, and bounds
-that nothing confirms never take the place of a value. With `brief`, bounds that nothing confirms
-are without the words on numbers that can be rounded, which the first line and the meanings have. -/
+that nothing confirms never take the place of a value. Bounds that are added up are computed bounds
+and not proved, also where those of each body are confirmed (`BodyRow.added`). With `brief`, bounds
+that nothing confirms are without the words on numbers that can be rounded, which the first line and
+the meanings have. -/
 def BodyRow.volume (r : BodyRow) (brief : Bool := false) : String :=
   let boundsWords (a : VolumeBounds) (confirmed : Bool) :=
-    boundsWords (if brief && !confirmed then { a with unsure := false } else a) confirmed
+    let a := if brief && !confirmed then { a with unsure := false } else a
+    boundsWords (if r.added then { a with about := .loft } else a) confirmed
   match r.value?, r.bounds with
   | some (l, v), .found a confirmed =>
     let within := s!"{boundsNumbers a}, {boundsWords a confirmed}"
@@ -161,7 +168,7 @@ def total (rows : Array BodyRow) (meets : Meets) : BodyRow :=
       bounds := match totalBounds rows with
         | some (a, c) => .found { a with mark := a.mark.min mark } c
         | none => if running then .running else .off
-      waiting }
+      waiting, added := rows.size > 1 }
   | _ => { name := "", waiting }
 
 /-- The pairs `l` of bodies as they stand in a sentence: `a and b`, or how many they are. -/
@@ -215,6 +222,9 @@ def bodiesMeaning (rows : Array BodyRow) (meets : Meets) : String := Id.run do
       body, as it is written down, lies in the printed interval."
     if sum.bounds matches .found .. then
       out := out ++ " The first line adds up the intervals of the bodies."
+    if sum.added && sum.bounds matches .found _ true then
+      out := out ++ " Its sum is not proved: that no two bodies overlap is leancad's result, which \
+        Lean does not check."
   if let .apart mark := meets then
     if mark != .exact && (total rows meets).hasNumber then
       out := out ++ s!"\nNo overlap of the bodies was found, with numbers marked {mark}. That is \

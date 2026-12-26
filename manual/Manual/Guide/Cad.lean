@@ -174,8 +174,10 @@ rest. The operation *Keep Bodies* leaves fewer bodies to draw.
 * Without triangles or without the GPU, the CAD worker calculates a picture. It has `z` up, so the
   top view then shows only the edges.
 
-After an edit, the view keeps the last picture and says that it is out of date. The new picture
-then replaces it. The same occurs after a build of a module that the file imports. If you close the
+After an edit, or when you leave a sketch, the part before the change stays in the picture, dimmed,
+and the row below says so. You can turn it, but you cannot select on it. It goes as a whole when the
+first body of the new part is there. {menu}[Stop] leaves it. If the new text has no part, the reason
+takes its place. The same occurs after a build of a module that the file imports. If you close the
 tab of the file, the view keeps the last text and says so.
 
 The CAD worker is a separate Lean process, and it uses about as much memory as the Lean process of
@@ -429,10 +431,15 @@ the solid beside the bodies of an earlier feature.
   * Through the full part. This is for a cut and for a common part.
 :::
 
+A distance can also be the name of a number in the file. For a cube with one number for its size,
+write `def size : Surd := 57` above the sketch. Then type `size` for the rectangle about its centre
+and for the distance. When you change the 57, the full cube changes.
+
 *Revolve* turns a sketch about an axis in its plane. The axis is the X or the Y axis of the sketch,
 or a line of it. Click the field {menu}[Axis]: the picture then shows the sketch, and you can click
-the line. A line that you mark as construction can be the axis. Turns of 90°, 180°, 270° and a full
-turn are exact. Other angles are approximate, and `#cad` says so.
+the line or one of the two axes. The axis below the pointer becomes orange. A line that you mark as
+construction can be the axis. Turns of 90°, 180°, 270° and a full turn are exact. Other angles are
+approximate, and `#cad` says so.
 
 *Hole* makes round holes in a feature. The places are the points of a sketch and the centers of its
 circles, or places that you type for a flat face. The hole goes through the part or to a depth. Its
@@ -440,8 +447,9 @@ mouth can be plain, wider with a flat step (a counterbore), or wider with a slop
 
 *Split* cuts a part into bodies. All bodies stay. The tool is one of these:
 
-* A sketch that turns about an axis, or that goes straight through the part. The sketch can be an
-  open line or a closed outline. An open line continues straight on at its two ends.
+* A sketch that turns about an axis, or that goes straight through the part. Click the axis in the
+  picture, as for *Revolve*. The sketch can be an open line or a closed outline. An open line
+  continues straight on at its two ends.
 * A plane or a flat face, at a distance.
 * A plane through a point.
 * A solid.
@@ -738,6 +746,9 @@ Two bodies cannot overlap. If they would, the form gives the reason and writes n
 
 *Pattern* makes copies. The field {menu}[Copy] says of what:
 
+* A hole of the part. Select its row before you open the form, or click the row with the field
+  {menu}[Hole] active. The pattern repeats all places of the hole. If you change the hole, the
+  copies change with it.
 * A tool, which is cut away at each place. The tool is a solid that stands alone in the file, for
   example a cylinder with the result {menu}[New part].
 * A piece, which is joined at each place.
@@ -757,6 +768,9 @@ The field {menu}[Layout] says where the copies go:
   * An axis and the count. The copies share the full turn.
 * * Round an axis, by an angle
   * An axis, the angle from one copy to the next, and the count.
+* * In all six directions
+  * Nothing more. This is for a hole or a tool that is cut away. The copies go from the origin
+    along X, Y and Z, in both ways.
 :::
 
 For a direction, click a straight edge, a round face, or a flat face. A flat face gives the
@@ -764,6 +778,11 @@ direction in which it looks. For an axis, click a round edge, a round face, or a
 buttons below the field give the axes X, Y and Z. {menu}[Typed numbers] shows fields for other
 values. If the picture shows only the tool, use {cmd}[CAD: Show the Whole Part] before you open the
 form.
+
+In a part of several bodies, the copies of a hole go into the bodies that have the hole. To put
+them into other bodies, pick these in the field {menu}[Bodies]. A pattern can repeat only what is
+still in the part as a shape of its own. If a feature after the hole wrote the shape again, the form
+says so.
 
 The count includes the original. A pattern has at most 200 copies. If you pattern bodies, the copies
 are bodies also.
@@ -1094,6 +1113,11 @@ numbers, each with its own word. A decimal beside a formula is always rounded.
     Examples are a tilted outline, an end that leans, and an outline with a parabola.
   * Use the interval as a calculation, not as a proof. The words "for a recipe that can hold rounded
     numbers" can follow here too.
+* * `computed bounds, not proved`, in the first line for a part of several bodies
+  * Lean has checked the interval of each body, and the line adds them up. That no two bodies
+    overlap is a result of leancad, and no proof covers it.
+  * Use the sum as a calculation. Where a proof is necessary, use the intervals of the single
+    bodies.
 * * `computed bounds, being confirmed`
   * Lean still compares the recipe with the term, and the message does not wait for that.
   * Wait. The message changes by itself to `guaranteed` or to `computed bounds, not confirmed`.

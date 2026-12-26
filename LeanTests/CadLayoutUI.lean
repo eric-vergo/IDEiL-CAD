@@ -214,9 +214,11 @@ def picture (check : Check) : IO Unit := do
                              dueAt := none, sel := {} }
      !(RunCad.beginLines p).isEmpty && (RunCad.infoLines p 80).isEmpty) ""
   let p := pane solid
-  let old := { p with version := p.version + 1, dueAt := some 1 }
+  let shown : Cad.SceneData :=
+    { id := 1, version := p.version, decl := p.pick.getD .anonymous, scene := {} }
+  let old := { p with scene := some shown, version := p.version + 1, dueAt := some 1 }
   check "cad picture: a picture of an older text says so below it"
-    (old.outOfDate && (RunCad.infoLines old 80).any (·.1.startsWith "Out of date"))
+    (old.outOfDate && (RunCad.infoLines old 80).any (·.1.startsWith Cad.Pane.beforeText))
     s!"{RunCad.infoLines old 80}"
   -- a cone whose side the mesh gives no triangles
   let withFaces (sides : Nat) : Cad.Pane :=

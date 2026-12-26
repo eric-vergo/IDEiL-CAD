@@ -214,6 +214,10 @@ structure SketchPane where
   hold? : Option SketchHold := none
   /-- The entities under the pointer, or those of the constraint whose row or number is. -/
   pointed : Array Nat := #[]
+  /-- True while a form takes an axis of the sketch: the camera then has the origin in view. -/
+  axes : Bool := false
+  /-- The axis of the sketch under the pointer, `X` or `Y`, while a form takes one. -/
+  axisAt? : Option String := none
   /-- The constraint whose row or number is under the pointer. -/
   ruleAt? : Option Nat := none
   /-- The button of the row of tools under the pointer (`Ideil.UI.SketchBar`). -/

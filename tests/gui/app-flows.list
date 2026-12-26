@@ -33,6 +33,7 @@ cad-preview
 cad-ring
 cad-bodies
 cad-progress
+cad-before
 cad-print
 cad-controller
 cad-sketch
@@ -59,6 +60,7 @@ cad-halves
 cad-setback
 cad-torus
 cad-copies
+cad-repeat
 cad-loft-form
 cad-bolt
 cad-reorder
