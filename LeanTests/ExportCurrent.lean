@@ -482,27 +482,27 @@ def progress (check : Check) : IO Unit := Support.withTempDir fun dir => do
       return (pane sh.st).stateFailure? `plate == some Cad.Pane.lateState &&
         (← sh.cadLive.anyM fun l => return (← l.session.running.get).isNone)
     -- Ask again in the same view after Refresh clears the failure of this feature.
-    let mut sh ← start true
+    let mut view ← start true
     for name in ["first", "second", "waiting"] do
-      sh ← request sh
+      let sh ← request view
+      let sh := if name == "waiting" then ok sh name else sh
       if name == "waiting" then
-        sh := ok sh name
         check s!"export {w}: OK waits for the outstanding state"
           ((pane sh.st).asking.isSome && (job? sh.st).isSome) (told sh.st)
-      sh ← answers sh
+      let sh ← answers sh
       check s!"export {w} {name}: a late state ended the worker" (← timedOut sh) (told sh.st)
       let starts ← worker.starts.get
       let v := (pane sh.st).version
-      sh ← CadView.pump (if name == "waiting" then sh else ok sh name)
+      let sh ← CadView.pump (if name == "waiting" then sh else ok sh name)
       check s!"export {w} {name}: the first OK after a late state offers files"
         (offers sh.st && (← worker.starts.get) > starts && !(← (path name).pathExists) &&
           (pane sh.st).stateFailure? `plate == some Cad.Pane.lateState) (told sh.st)
-      sh ← CadView.pump (enter sh)
+      let sh ← CadView.pump (enter sh)
       check s!"export {w} {name}: Write reaches disk" (← arrived sh name v) (told sh.st)
-      if name != "waiting" then
-        sh ← CadView.pump (event sh fun s =>
+      view ← if name == "waiting" then pure sh else
+        CadView.pump (event sh fun s =>
           (Support.cmd (s.cadWantStates CadView.samplePath #[]) .cadRefresh).1)
-    App.Cad.closeAll sh
+    App.Cad.closeAll view
     -- This time the worker ends while the files await confirmation.
     let sh ← CadView.pump (ok (← start true) "late")
     let sh ← answers (← request sh)
