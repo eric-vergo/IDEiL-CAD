@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.UI.CadBodyColor
 import Ideil.UI.RunSketch
@@ -80,7 +80,7 @@ selected. -/
 def cadBodyRows (s : State) (src : System.FilePath) : Array Cad.BodyRow :=
   match (s.paneOf? src).bind fun p => p.shownScene?.map (p, ·) with
   | some (p, sc) =>
-    if p.showsBefore && sc.version != p.version then
+    if p.outOfDate then
       sc.scene.bodyRows.map ({ · with state := .coming, message := "" }) else
     sc.scene.bodyRows (if p.sel.waits sc.id then #[] else p.sel.shown)
   | none => #[]

@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.UI.RunCadSelect
 
@@ -95,7 +95,7 @@ def cadWantStates (s : State) (src : System.FilePath) (decls : Array Lean.Name) 
 /-- The commands and the features of the document (`AppMsg.cadFeatured`). -/
 def cadFeaturedMsg (s : State) (src : System.FilePath) (sid n : Nat) (f : Features) :
     State × Array Cmd :=
-  s.cadAnswer src sid n fun p =>
+  s.cadReadAnswer src sid n fun p =>
     if f.version != p.version then p else
     let before := p.parts.upTo?
     let p := { p with parts := p.parts.withList f }
@@ -108,14 +108,14 @@ def cadFeaturedMsg (s : State) (src : System.FilePath) (sid n : Nat) (f : Featur
 /-- What leancad gives for one feature (`AppMsg.cadStated`). -/
 def cadStatedMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl : Lean.Name)
     (built : Ideil.Core.Cad.Built) : State × Array Cmd :=
-  s.cadAnswer src sid n fun p =>
+  s.cadReadAnswer src sid n fun p =>
     if version != p.version then p else
     { p with parts := p.parts.withState version decl built }
 
 /-- The picks of the edges and faces of a solid (`AppMsg.cadPicked`). -/
 def cadPickedMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl : Lean.Name)
     (picks : Ideil.Core.Cad.PartPicks) : State × Array Cmd :=
-  s.cadAnswer src sid n fun p =>
+  s.cadReadAnswer src sid n fun p =>
     if version != p.version then p else { p with picks := some { version, decl, picks } }
 
 /-- Shows `decl?` in the view `src`: the part up to that feature, or with `none` the solid of a

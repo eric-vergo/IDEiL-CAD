@@ -92,8 +92,9 @@ def headerOf (r : FoldRow) (x? : Option RowFact) (gen : Nat) : RowHeader :=
     let h := { h with icon := if h.icon.isEmpty then p.icon else h.icon,
                       name := if h.name.isEmpty then p.name else h.name,
                       detail := if h.detail.isEmpty then p.detail else h.detail }
-    if !h.state.isEmpty && x.gen?.any (· != gen) then
-      { h with state := "out of date", tone := .warn, why := #[] } else h
+    if !x.gen?.any (· != gen) then h
+    else if h.state.isEmpty then p
+    else { p with state := "out of date", tone := .warn }
 
 /-- What starts the label of the volume in the first line of a `#cad` result, the words of
 `State.quotesCadResult`. -/
@@ -224,6 +225,12 @@ def rowCheck (s : State) : Nat → String :=
     | .unconfirmed _ | .noProject _ => all "not confirmed"
     | _ => all ""
 
+/-- A change of the CAD input can precede the editor's next diagnostic. -/
+private def staleCadRows (s : State) : Bool :=
+  s.allDocs.any fun d => d.kind == .cad s.cur.doc.path &&
+    (d.cad.outOfDate || d.cad.listed != some d.cad.version ||
+      d.cad.srcGen != some (s.cur.uid, s.cur.editGen))
+
 /-- `s` with the results of the `#cad` commands in `Folding.results`, in both editor groups: a
 result that the header of an open row has no room for is shown under it. -/
 def fitResults (s : State) : State :=
@@ -231,7 +238,7 @@ def fitResults (s : State) : State :=
     if !s.asRows then return s
     let f := s.cur.fold
     let mut out := #[]
-    if s.diagnostics.any fun d => d.severity == .info && isCadResult d then
+    if !s.staleCadRows && s.diagnostics.any (fun d => d.severity == .info && isCadResult d) then
       for (d, own) in (s.shownDiags s.cur s.diagnostics).zip s.diagnostics do
         if d.severity == .info && isCadResult own then
           if let some i := f.rowIdx? d.start.line then
@@ -249,6 +256,7 @@ def rowsShown (s : State) (h : Nat) : Array RowView := Id.run do
   let f := s.cur.fold
   let v := s.viewRows h
   let facts := f.rowFacts
+  let stale := s.staleCadRows
   -- the diagnostics by row, but for the reasons of an "approximate", which ask for nothing
   let mut marks : Array (Nat × Nat × Bool) := Array.replicate f.rows.size (0, 0, false)
   -- the results of the `#cad` commands, with the words that `shownDiags` puts before them
@@ -256,7 +264,7 @@ def rowsShown (s : State) (h : Nat) : Array RowView := Id.run do
   let mut reasons : Array (Nat × String) := #[]
   for (d, own) in (s.shownDiags s.cur s.diagnostics).zip s.diagnostics do
     if d.severity == .info then
-      if isCadResult own then
+      if !stale && isCadResult own then
         if let some i := f.rowIdx? d.start.line then results := results.push (i, d.message)
       continue
     if saysWhyApproximate own then
@@ -288,7 +296,8 @@ def rowsShown (s : State) (h : Nat) : Array RowView := Id.run do
         | .header k => k
         | _ => 1
       let inSelection := from_ ≤ i && i < to
-      let result? := (results.find? (·.1 == i)).map (·.2)
+      let old := x?.any fun x => x.gen?.any (· != s.cur.editGen)
+      let result? := if old then none else (results.find? (·.1 == i)).map (·.2)
       let header := RowView.withResult (RowView.headerOf row x? s.cur.editGen) result?
       -- (beside another label than "approximate" such a warning says something of its own)
       let quiet := header.state.startsWith "approximate" ||
@@ -302,7 +311,8 @@ def rowsShown (s : State) (h : Nat) : Array RowView := Id.run do
           why := header.why ++ if quiet then own.map RowView.briefReason else #[]
           header := if (f.tailOf? i).isSome then { header with detail := "", short := "" }
             else header
-          notes := f.notesOf i row x?, errors, warnings, hasSorry := bySorry || row.found.hasSorry }
+          notes := if old then #[] else f.notesOf i row x?, errors, warnings,
+          hasSorry := bySorry || row.found.hasSorry }
   -- the last one goes on when the row below the screen is its own
   if let some b := out.back? then
     if b.to ≥ h then

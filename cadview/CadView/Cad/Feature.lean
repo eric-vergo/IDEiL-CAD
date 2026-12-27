@@ -1027,15 +1027,18 @@ def sameBoundary (a b : Brep) : Bool := Id.run do
     left := left.eraseIdxIfInBounds i
   return true
 
+/-- The mark of a checked boundary, weakened when the defining term is not clear. -/
+private def boundaryMark (clear : Bool) (b : Brep) : ShapeMark :=
+  let word := kernelWord b
+  if word.exact && clear then .exact
+  else if word.mark == .rounded then .rounded else .approximate
+
 /-- What leancad gives for the solid of `r`: its mark and its boundary, or its refusal. -/
 def markOf (clear : Bool) (r : Res Solid) : Except (String × String) (ShapeMark × Brep) := do
   let told (e : Refusal) := (e.why, e.operation.getD "")
   let s ← r.mapError told
   let b ← (boundary? s).mapError told
-  let word := kernelWord b
-  let mark := if word.exact && clear then .exact
-    else if word.mark == .rounded then .rounded else .approximate
-  return (mark, b)
+  return (boundaryMark clear b, b)
 
 /-- What leancad gives for the bodies of `r`: the weakest of their marks and their names, or its
 refusal. -/
@@ -1048,7 +1051,11 @@ def bodiesMarkOf (clear : Bool) (r : Res Bodies) :
       discard <| (b.mesh (1 / 16)).mapError fun e => (e.why, e.operation.getD "")
       mark := .approximate
       continue
-    match (← markOf clear (.ok x.solid)).1 with
+    -- Body.boundary_eq identifies this thunk with Brep.make x.solid. As in boundary?,
+    -- refuse a malformed number before forcing it, even for a body already drawn.
+    if let some e := badNumber? x.solid then throw (e.why, e.operation.getD "")
+    let b ← x.boundary.get.mapError fun e => (e.why, e.operation.getD "")
+    match boundaryMark clear b with
     | .exact => pure ()
     | .rounded => if mark == .exact then mark := .rounded
     | .approximate => mark := .approximate

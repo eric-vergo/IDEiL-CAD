@@ -74,6 +74,7 @@ and the named targets.
   (`shown=<marks> at <divisions>`, `shown=none`), and the milliseconds from the last change of a
   value to each step (`Ideil.UI.Cad.Trial.stepsText`), then what the worker said of a scene that
   failed; `none` without one.
+* `cadsha`: the hash of the complete scene bytes, empty until all bodies are drawn.
 * `cadsource`: the document of the first CAD view, also while another tab is active: `dirty=`,
   `undo=<steps>`, `lines=`, `cylinder=<whether that word is in the text>` and `diags=`; `none`
   without one.
@@ -319,6 +320,11 @@ def value (s : State) (scr : Screen) (key : String) : String :=
     s!"{(reprStr s.panel.tab).replace "Ideil.UI.PanelTab." ""} {(layout s).panel.h}"
   | ["sidebar"] => b2s s.prefs.sidebar
   | ["image"] => if s.cur.kind.isImage then Image.scaleText s.cur.img.scalePct else "none"
+  | ["cadsha"] =>
+    let sc := (s.allDocs.find? (·.kind.isCad)).bind fun d =>
+      d.cad.shownScene?.filter fun a =>
+        !d.cad.outOfDate && a.version == d.cad.version && a.scene.coming == 0
+    (sc.map (·.scene.sceneHash)).getD ""
   -- a CAD view: its version, its solids, the picture and the edges shown, out of date or not
   | ["cad"] =>
     let ds := s.allDocs.filter (·.kind.isCad)

@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.UI.CadFill
 import Ideil.UI.CadWords
@@ -105,7 +105,7 @@ def cadShowSource (s : State) (src : System.FilePath) : State :=
 def cadSelect (s : State) (src : System.FilePath) (part : Cad.Part) (more : Bool) : State :=
   (s.modifyCad src fun p =>
     match p.facts? with
-    | some sc => { p with sel := p.sel.pick sc part more }
+    | some sc => { p with sel := p.sel.pick sc part more, seek? := none }
     | none => p).cadShowSource src
 
 /-- What a click on the part before the change says (`Cad.Pane.showsBefore`). -/
@@ -115,6 +115,10 @@ def cadBeforeNote : String :=
 /-- Nothing selected in the view `src`. -/
 def cadUnselect (s : State) (src : System.FilePath) : State :=
   s.modifyCad src fun p => { p with sel := p.sel.cleared }
+
+/-- A user clearing the selection cancels a pending search for the old face too. -/
+def cadClearSelection (s : State) (src : System.FilePath) : State :=
+  s.modifyCad src fun p => { p with sel := p.sel.cleared, seek? := none }
 
 /-- The parts of the active view under the place `a`, the front one first. -/
 def cadHits (s : State) (a : Cad.At) : Array Cad.Hit :=
@@ -133,11 +137,9 @@ def cadSelectMouse (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array
   if p.showsBefore then
     match m.kind, m.button with
     | .drag, .none => some (sel ({ · with pointed := none, pointer? := some at_ }), #[])
-    | .press, .left => some (sel ({ · with hold := some { x := a.x, y := a.y } }), #[])
-    | .release, .left =>
-      let s' := sel ({ · with hold := none })
-      some (if p.sel.hold.any fun h => (a.x - h.x).abs + (a.y - h.y).abs ≤ clickReach then
-        s'.say cadBeforeNote else (s', #[]))
+    -- A fresh scene may arrive before release. Never arm a click on the old one.
+    | .press, .left => some ((sel ({ · with hold := none })).say cadBeforeNote)
+    | .release, .left => some (sel ({ · with hold := none }), #[])
     | .drag, .left => if p.owner == some .select then some (s, #[]) else none
     | _, _ => none
   else
@@ -162,7 +164,7 @@ def cadSelectMouse (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array
       let more := m.mods.shift || m.mods.ctrl
       match (s.cadHits a)[0]? with
       | some hit => some (s.cadSelect a.src hit.part more, #[])
-      | none => some (if more then s else s.cadUnselect a.src, #[])
+      | none => some (if more then s else s.cadClearSelection a.src, #[])
   | _, _ => none
 
 /-- Selects the part behind the one selected under the pointer, the front one again after the last.
@@ -245,7 +247,8 @@ def cadSelectKey (s : State) (k : Key) : Option (State × Array Cmd) :=
   | some src =>
     let sel := s.cur.cad.sel
     match k with
-    | .esc => if sel.picked.isEmpty && sel.note.isEmpty then none else some (s.cadUnselect src, #[])
+    | .esc => if sel.picked.isEmpty && sel.note.isEmpty && s.cur.cad.seek?.isNone then none
+        else some (s.cadClearSelection src, #[])
     | .char 'n' => some s.cadSelectNext
     | .char 'F' => some s.cadFitSelection
     | .enter => if sel.picked.isEmpty then none else some s.cadRevealSource
@@ -266,6 +269,17 @@ def cadFollowGroup (s : State) (cursor? : Option (System.FilePath × Nat × Nat)
     if sel.scene != sc.id || (!sel.linked && sc.links?.isSome) then
       sel := sel.settle sc
       changed := true
+    let mut seek? := p.seek?
+    if let some x := seek? then
+      if !sel.picked.isEmpty || s.form?.isSome || p.sceneOf? != some x.decl then
+        seek? := none
+      else if sc.links?.isSome then
+        sel := match p.findSource? x with
+          | some part => sel.pick sc part false
+          | none => { sel with note := Cad.lostText 1 0 }
+        seek? := none
+      else if !sc.linksDue then seek? := none
+      if seek?.isNone then changed := true
     let place := do
       if p.shownLinks?.isNone then none
       let (f, at_) ← cursor?
@@ -276,7 +290,7 @@ def cadFollowGroup (s : State) (cursor? : Option (System.FilePath × Nat × Nat)
         | _, _ => #[]
       sel := { sel with cursor? := place, fromText }
       changed := true
-    let q := if changed then { p with sel } else p
+    let q := if changed then { p with sel, seek? } else p
     -- the marks over the picture of the CPU
     let q := if q.gpuWanted && q.sel.fill.scene == 0 then q else
       q.refreshFill (sel.hold.any (·.moved) || s.nowMs < p.pictureAfter)
@@ -304,7 +318,7 @@ def handle (c : Command) (s : State) : Option (State × Array Cmd) :=
   match c with
   | .cadRevealSource => some s.cadRevealSource
   | .cadRevealInView => some s.cadRevealInView
-  | .cadClearSelection => inView fun s => ((s.cur.kind.cadSrc?.map s.cadUnselect).getD s, #[])
+  | .cadClearSelection => inView fun s => ((s.cur.kind.cadSrc?.map s.cadClearSelection).getD s, #[])
   | .cadSelectNext => inView (·.cadSelectNext)
   | .cadFitSelection => inView (·.cadFitSelection)
   | _ => none
