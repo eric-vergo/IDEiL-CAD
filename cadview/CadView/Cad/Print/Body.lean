@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), Codex (OpenAI)
 -/
 import CadView.Cad.Exactness
 import CadView.Cad.Print.Tree
@@ -145,11 +145,7 @@ def volumeOf (b : Brep) : Except String Float := do
 enclose where it is known, and `δ` the wanted accuracy. -/
 def checked (shell : Shell) (accuracy : Accuracy) (exact : Bool) (volume : Except String Float)
     (δ : Float) : Except String Printed := do
-  let facts ← shell.facts
-  let tree := Tree.of shell
-  if let some p := tree.crossing? then
-    throw s!"two faces come so close at {placeText p} that their triangles pass through each \
-      other"
+  let (facts, tree) ← shell.inspected
   if let .ok v := volume then
     if !((facts.volume - v).abs ≤ facts.area * δ + 1e-9 * v.abs) then
       throw s!"the triangles enclose {shortDecimal facts.volume} mm³ and leancad gives \

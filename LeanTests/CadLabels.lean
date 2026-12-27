@@ -81,8 +81,34 @@ def splitMixed (check : Check) : IO Unit := do
   check "the warning still names two other bodies when the check skips one"
     ((RunCadTree.overlaps? {} 0 mixed).map (·.1) == some "a and c seem to overlap.") ""
 
+/-- The negative piece can be smaller than the volume check's allowance and still be outside. -/
+def cavities (check : Check) : IO Unit := do
+  let outer := CadPrint.box (0, 0, 0) (4, 4, 4)
+  let outside := CadPrint.both outer (CadPrint.box (5, 5, 5) (6, 6, 6) true)
+  let result := outside.bind (checked · (.within 0.05) true (.ok 65) 0.05)
+  check "a detached inward piece is refused" ((CadPrint.why result).contains "outside")
+    (CadPrint.why result)
+  for (lo, hi) in ([(0, 1), (3, 4)] : List (Float × Float)) do
+    let touching := CadPrint.both outer (CadPrint.box (lo, 1, 1) (hi, 3, 3) true)
+    check s!"a cavity touching a face at {lo} to {hi} is refused"
+      ((CadPrint.why (touching.bind (·.facts))).contains "touch") ""
+  let inward := CadPrint.box (1, 1, 1) (3, 3, 3) true
+  let thin := CadPrint.both outer (CadPrint.box (0.00001, 0.00001, 0.00001)
+    (3.99999, 3.99999, 3.99999) true)
+  let island := (CadPrint.both outer inward).bind fun s =>
+    CadPrint.both s (CadPrint.box (1.5, 1.5, 1.5) (2.5, 2.5, 2.5))
+  for (what, shape, pieces) in [("thin wall", thin, 1), ("island", island, 2)] do
+    let facts := shape.bind (·.facts)
+    check s!"{what} has a cavity" (facts.toOption.any fun f =>
+      f.pieces == pieces && f.hollows == 1) (CadPrint.why facts)
+  let gap := (CadPrint.both outer (CadPrint.box (8, 0, 0) (12, 4, 4))).bind fun s =>
+    CadPrint.both s (CadPrint.box (5, 1, 1) (6, 2, 2) true)
+  check "a reversed piece in the gap inside the overall box is outside"
+    ((CadPrint.why (gap.bind (·.facts))).contains "outside") ""
+
 /-- Check the output in the form in which the user receives it. -/
 def run (check : Check) : IO Unit := do
+  cavities check
   splitMixed check
   mixedPrint check
 

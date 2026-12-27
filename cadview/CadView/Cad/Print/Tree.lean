@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), Codex (OpenAI)
 -/
 import CadView.Cad.Print.Closed
 
@@ -190,9 +190,61 @@ does not turn down. `f` gives the new state. -/
   at_ 0 ≤ b.2.x && b.1.x ≤ at_ 3 && at_ 1 ≤ b.2.y && b.1.y ≤ at_ 4 && at_ 2 ≤ b.2.z &&
     b.1.z ≤ at_ 5
 
-/-- A place where two triangles of the shell pass through each other, or lie on each other beside a
-common side; `none` when there is none. -/
-def Tree.crossing? (t : Tree) : Option F3 := Id.run do
+/-- Orientation of a projected triangle as seen from the positive x axis. -/
+private def projected (a b c : F3) : Int :=
+  orient ⟨a.y, a.z, 0⟩ ⟨b.y, b.z, 0⟩ ⟨c.y, c.z, 0⟩ ⟨c.y, c.z, -1⟩
+
+/-- The projected side of an edge at a ray through a shared edge or vertex. Break ties as if
+the ray moved by ε along y and ε² along z. This counts a diagonal once without moving a thin
+wall by any fixed distance. -/
+private def edgeSide (a b p : F3) : Int :=
+  let side := projected a b p
+  if side != 0 then side
+  else if a.z != b.z then (if a.z > b.z then 1 else -1)
+  else if b.y > a.y then 1 else -1
+
+/-- Signed crossings of the positive x ray from a vertex of component `root`, omitting that
+component. On disjoint closed surfaces a point is in material when the sum is one. The signs
+also account for other cavities and for islands inside cavities. -/
+private def Tree.enclosed (t : Tree) (roots : Array Nat) (root : Nat) : Bool :=
+  let p := t.shell.points[t.shell.tris[root]!.1]!
+  let ray := (p, { p with x := largest })
+  let count := t.fold (init := (0 : Int)) (fun _ n => t.meetsBox ray n) fun n i =>
+    if roots[i]! == root then n else
+    let (a, b, c) := t.shell.corners t.shell.tris[i]!
+    let sign := projected a b c
+    if sign != 0 && orient a b c p == sign && edgeSide a b p == sign &&
+        edgeSide b c p == sign && edgeSide c a p == sign then n + sign else n
+  count == 1
+
+/-- A segment meets a triangle, including contact with a side or a corner. In the coplanar
+case project onto a plane where the triangle has area and check for a separating line along
+any of the four sides. -/
+private def meetsTriangle (p q a b c : F3) : Bool :=
+  let (u, v) := (orient a b c p, orient a b c q)
+  if u * v > 0 then false else
+  if u != 0 || v != 0 then
+    let (x, y, z) := (orient p q a b, orient p q b c, orient p q c a)
+    (x ≥ 0 && y ≥ 0 && z ≥ 0) || (x ≤ 0 && y ≤ 0 && z ≤ 0)
+  else
+    let turn (r : F3) : F3 := ⟨r.y, r.z, r.x⟩
+    let project := if projected a b c != 0 then id else
+      if projected (turn a) (turn b) (turn c) != 0 then turn else turn ∘ turn
+    let side (x y z : F3) := projected (project x) (project y) (project z)
+    let sign := side a b c
+    let apart (x y : F3) := side x y p == -sign && side x y q == -sign
+    let z := side p q a
+    !(apart a b || apart b c || apart c a || (z != 0 && side p q b == z && side p q c == z))
+
+/-- Two triangles on distinct surfaces that must lie strictly apart. -/
+private def meet (s t : F3 × F3 × F3) : Bool :=
+  let (a, b, c) := s
+  let (d, e, f) := t
+  meetsTriangle a b d e f || meetsTriangle b c d e f || meetsTriangle c a d e f ||
+    meetsTriangle d e a b c || meetsTriangle e f a b c || meetsTriangle f d a b c
+
+/-- A place where triangles cross. For pairs that must be disjoint, include touches. -/
+private def Tree.meeting? (t : Tree) (disjoint : Nat → Nat → Bool) : Option F3 := Id.run do
   let s := t.shell
   for i in [0:s.tris.size] do
     let own := s.tris[i]!
@@ -205,6 +257,7 @@ def Tree.crossing? (t : Tree) : Option F3 := Id.run do
       let b := boxOf it
       if !(box.1.x ≤ b.2.x && b.1.x ≤ box.2.x && box.1.y ≤ b.2.y && b.1.y ≤ box.2.y &&
           box.1.z ≤ b.2.z && b.1.z ≤ box.2.z) then false else
+      if disjoint i j then meet me it else
       let has (k : Nat) : Bool := other.1 == k || other.2.1 == k || other.2.2 == k
       let shared := [own.1, own.2.1, own.2.2].filter has
       if shared.length == 3 then true
@@ -216,6 +269,32 @@ def Tree.crossing? (t : Tree) : Option F3 := Id.run do
       else trianglesCross me it
     if found then return some (V3.smul (1 / 3) (me.1 + me.2.1 + me.2.2))
   return none
+
+/-- A place where two triangles of the shell pass through each other, or lie on each other beside a
+common side; `none` when there is none. -/
+def Tree.crossing? (t : Tree) : Option F3 := t.meeting? fun _ _ => false
+
+/-- Check closure, and before counting any inward piece as a cavity, check its position
+relative to the rest of the shell. Return the tree for the remaining checks. -/
+def Shell.inspected (s : Shell) : Except String (Facts × Tree) := do
+  let (facts, roots, inward) ← s.components
+  let tree := Tree.of s
+  let inside := Std.HashSet.ofArray inward
+  let separate (i j : Nat) := !inward.isEmpty && roots[i]! != roots[j]! &&
+    (inside.contains roots[i]! || inside.contains roots[j]!)
+  if let some p := tree.meeting? separate then
+    if inward.isEmpty then
+      throw s!"two faces come so close at {placeText p} that their triangles pass through each \
+        other"
+    throw s!"two faces cross or touch an inward surface near {placeText p}"
+  for root in inward do
+    if !tree.enclosed roots root then
+      let p := s.points[s.tris[root]!.1]!
+      throw s!"an inward surface at {placeText p} is outside the material"
+  return (facts, tree)
+
+/-- The volume, area, pieces and enclosed cavities of a closed shell. -/
+def Shell.facts (s : Shell) : Except String Facts := return (← s.inspected).1
 
 /-! ### How thick the material is -/
 

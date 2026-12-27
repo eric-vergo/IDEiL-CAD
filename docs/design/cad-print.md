@@ -28,7 +28,10 @@ triangle whose corners become equal is left out. Then each of these is a refusal
 - a triangle without area;
 - a side of a triangle that has not exactly one other triangle on it, the other way round: a gap, or
   a body that touches itself along an edge (`Shell.facts`);
-- a volume that is not above 0;
+- a volume that is not above 0, or an inward surface outside the material or touching
+  another surface. The check counts
+  signed crossings from one vertex of each inward surface through the other components. It
+  uses the triangle tree and a consistent side at a shared edge, with no minimum wall thickness;
 - two triangles that pass through each other (`Tree.crossing?`), decided in exact arithmetic where
   floating point is not sure;
 - a volume that differs from leancad's by more than the area times the accuracy.

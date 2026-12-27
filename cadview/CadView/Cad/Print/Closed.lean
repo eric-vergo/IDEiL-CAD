@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), Codex (OpenAI)
 -/
 import CadView.Cad.Mesh
 
@@ -10,7 +10,7 @@ import CadView.Cad.Mesh
 What a printer needs is one closed surface: every edge is a side of exactly two triangles, which
 run along it in opposite directions, and every triangle has an area. `Shell.ofMesh` takes the
 triangles of a drawing's mesh (`CadView.Cad.Mesh.Mesh`), in which neighboring faces share the points
-of their common edge by their number, and `Shell.facts` checks the result. Nothing is repaired: a
+of their common edge by their number, and `Shell.components` checks the result. Nothing is repaired: a
 face without triangles, a gap, an edge at which more than two triangles meet, or a triangle without
 an area is an error that names the place.
 
@@ -23,7 +23,7 @@ closes.
 
 * `CadView.Cad.Print.Shell`: points and triangles.
 * `CadView.Cad.Print.Shell.ofMesh`: the triangles of a mesh.
-* `CadView.Cad.Print.Shell.facts`: the check, with the volume, the area and the pieces.
+* `CadView.Cad.Print.Shell.components`: the check, with the volume, the area and the pieces.
 
 ## Tags
 
@@ -153,8 +153,9 @@ private def find (up : Array Nat) (i : Nat) : Array Nat × Nat := Id.run do
 * each side of a triangle is the side of exactly one other, which runs along it the other way;
 * the triangles enclose a volume above 0, with their fronts outward.
 
-The error names the first place where that fails. -/
-def Shell.facts (s : Shell) : Except String Facts := do
+Also return the component of each triangle and the representatives of inward surfaces.
+Their count is provisional until `Shell.inspected` checks containment. -/
+def Shell.components (s : Shell) : Except String (Facts × Array Nat × Array Nat) := do
   if s.tris.isEmpty then throw "there are no triangles"
   if s.points.size ≥ 2 ^ 31 then throw "there are too many points for one file"
   let mut on : Std.HashMap UInt64 Nat := Std.HashMap.emptyWithCapacity (3 * s.tris.size)
@@ -193,7 +194,7 @@ def Shell.facts (s : Shell) : Except String Facts := do
     let n := doubled p q r
     area := area + F3.len n / 2
     let (up', root) := find up i
-    up := up'
+    up := up'.set! i root
     volumes := volumes.insert root (volumes.getD root 0 + V3.dot (p - o) n / 6)
     for p in [p, q, r] do
       low := ⟨min low.x p.x, min low.y p.y, min low.z p.z⟩
@@ -201,6 +202,9 @@ def Shell.facts (s : Shell) : Except String Facts := do
   let (volume, pieces, hollows) := volumes.fold (init := (0.0, 0, 0)) fun (v, m, h) _ x =>
     if x > 0 then (v + x, m + 1, h) else (v + x, m, h + 1)
   if !(volume > 0) then throw "the triangles enclose no volume"
-  return { volume, area, pieces, hollows, low, high }
+  let inward := volumes.fold (init := #[]) fun roots root x =>
+    if x < 0 then roots.push root else roots
+  if inward.size != hollows then throw "a surface encloses no volume"
+  return ({ volume, area, pieces, hollows, low, high }, up, inward)
 
 end CadView.Cad.Print
