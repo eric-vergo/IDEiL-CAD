@@ -99,7 +99,7 @@ def sync (sh : Shell) : IO Shell := do
       let session ← (sh.cadOpen?.getD Cad.openSession) t.src t.version t.text t.readAt
       let l : CadLive :=
         { src := t.src, session, handed := ← IO.mkRef t.version, updating := ← IO.mkRef false
-          keys := ← IO.mkRef #[], look := ← IO.mkRef {}
+          keys := ← IO.mkRef #[], look := ← IO.mkRef {}, observed := ← IO.mkRef none
           last := ← IO.mkRef none, prints := ← IO.mkRef none, stopped := ← IO.mkRef false }
       let trial := { t with sid := session.id, asking := none, ready := false }
       sh := { sh with cadTrial? := some l, st := { sh.st with trial? := some trial } }

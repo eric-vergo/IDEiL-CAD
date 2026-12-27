@@ -119,7 +119,7 @@ inductive FileFormat where
   | stl
   /-- STEP, for another CAD program. -/
   | step
-  deriving Repr, BEq, Inhabited
+  deriving Repr, BEq, DecidableEq, Inhabited
 
 /-- The extension of a file of the format `f`. -/
 def FileFormat.extension : FileFormat → String
@@ -141,11 +141,13 @@ structure PrintJob where
   deviation : UInt64 := 0
   /-- The bodies, by name; empty for all of them. -/
   only : Array String := #[]
+  /-- The selected names in scene order, including when `only` denotes all. -/
+  selected : Array String := #[]
   /-- How many bodies the part has, `0` for a single solid. -/
   bodies : Nat := 0
   /-- One file with all bodies, else one for each. -/
   joined : Bool := true
-  deriving Repr, BEq, Inhabited
+  deriving Repr, BEq, DecidableEq, Inhabited
 
 /-- A file of an export that is made and not yet written. -/
 structure PrintFile where
@@ -165,6 +167,9 @@ structure PrintFile where
 inductive PrintEnd where
   /-- They are made, and nothing is written. -/
   | made (files : Array PrintFile)
+  /-- A new worker drew the part before making files. The view checks the entire scene and
+  the observed imports before sending the export to it. -/
+  | redrawn (worker run : Nat) (hash : String) (names : Array String) (sameImports : Bool)
   /-- They are written. -/
   | saved (paths : Array System.FilePath)
   /-- It stopped for the reason `why`; the files `saved` are written, and no other. -/
@@ -183,7 +188,23 @@ structure Export where
   version : Nat
   /-- The session (`Pane.sid`). -/
   sid : Nat
-  deriving Repr, BEq, Inhabited
+  /-- The text that the view handed to the session. -/
+  text : String
+  /-- The start number of the worker that drew the scene, within that session. -/
+  worker : Nat
+  /-- A worker can replace its engine process without changing the worker number. -/
+  run : Nat := 0
+  /-- The complete scene at the resolution and in the body order used at OK. -/
+  sceneHash : String := ""
+  /-- The drawing resolution to repeat after a restart. -/
+  divisions : Nat := settledDivisions
+  /-- Body names in the scene, including hidden bodies. -/
+  names : Array String := #[]
+  /-- Only one automatic redraw is allowed per request. -/
+  retried : Bool := false
+  /-- The definition, selection and destination confirmed with OK. -/
+  job : PrintJob
+  deriving Repr, BEq, DecidableEq, Inhabited
 
 /-- A request of a CAD view to the CAD worker. -/
 inductive Ask where
@@ -356,6 +377,10 @@ structure SceneData where
   scene : Shape
   /-- The divisions of the longest side of the recipe box that it was asked with. -/
   divisions : Nat := settledDivisions
+  /-- The start number of the worker that drew this scene, within the session. -/
+  worker : Nat := 0
+  /-- The process run of that worker. -/
+  run : Nat := 0
   deriving Inhabited
 
 instance : BEq SceneData := ⟨fun a b => a.id == b.id⟩
@@ -367,6 +392,10 @@ boxes, their counts of edges and their messages are. -/
 structure SceneMsg where
   /-- The scene's geometry. -/
   scene : Shape
+  /-- See `SceneData.worker`. -/
+  worker : Nat := 0
+  /-- See `SceneData.run`. -/
+  run : Nat := 0
   /-- See `SceneData.divisions`. -/
   divisions : Nat := settledDivisions
   /-- For a preview: what it adds and cuts away (`Diff.of`). -/
@@ -565,6 +594,8 @@ structure Pane where
   written? : Option Written := none
   /-- The number of the changes asked so far. -/
   writings : Nat := 0
+  /-- The serial of the last export. A feature edit or a preview advances only `writings`. -/
+  lastExport : Nat := 0
   deriving Inhabited
 
 namespace Pane
@@ -789,8 +820,8 @@ def featureState (p : Pane) (decl : Lean.Name) : Ideil.Core.Cad.Built :=
   | b => if p.dueAt.isSome then .outOfDate else b
 
 /-- The next request for what the view draws, or `none` when it has what it needs or a request
-failed. The order is: a change of the features of the text that the view has, the newest move of a
-dragged sketch point, the STEP file to write, the list for the view's version, the sketch picked,
+failed. The order is: a confirmed export, a change of the features of the text that the view has,
+the newest move of a dragged sketch point, the list for the view's version, the sketch picked,
 the scenes of the solid picked from coarse to settled (`Load.next?`), after the first one the names
 of its edges and faces while a form takes them (in the CAD layout always for several bodies), for
 which the user waits, and the states of the features that are wanted, the links of the scene,
@@ -799,6 +830,8 @@ unless the 3D pass is to draw the scene shown (`gpuWanted`). Nothing is asked in
 not trusted. -/
 def nextShown? (p : Pane) : Option Ask := do
   if p.restricted.isSome || p.version == 0 then none
+  -- (an export of a session that is gone is asked of no other)
+  if let some x := p.printing.filter (·.of.sid == p.sid) then return x.ask
   let open_ (a : Ask) : Bool := (p.failure? a).isNone
   if let some w := p.writing? then
     if p.srcGen == some w.gen then return .edit p.version w.serial w.edit
@@ -807,8 +840,6 @@ def nextShown? (p : Pane) : Option Ask := do
       let a := Ask.drag p.version data.decl p.moves.before p.moves.given point
         p.sketch.dragAt.1.toBits p.sketch.dragAt.2.toBits
       if open_ a then return a
-  -- (an export of a session that is gone is asked of no other)
-  if let some x := p.printing.filter (·.of.sid == p.sid) then return x.ask
   if p.listed != some p.version then
     let a := Ask.list p.version
     if !open_ a then none
@@ -900,11 +931,18 @@ def halt (p : Pane) (why : String) : Pane :=
              parts := { p.parts with stamp := p.parts.stamp + 1 } }
   | _ => p
 
+/-- Only the dispatched export may acquire a task slot. -/
+def sameExport (a b : Ask) : Bool :=
+  match a, b with
+  | .print v x, .print w y => decide (v = w ∧ x = y)
+  | .printSave v i xs, .printSave w j ys => decide (v = w ∧ i = j ∧ xs = ys)
+  | _, _ => false
+
 /-- `p` when the shell has sent the request `a` as its request `n`, at `now`. -/
 def asked (p : Pane) (n : Nat) (a : Ask) (now : Nat) : Pane :=
   { p with
     asking := some n, askedAt := now
-    printing := p.printing.map fun x => if x.ask == a then { x with request? := some n } else x }
+    printing := p.printing.map fun x => if sameExport x.ask a then { x with request? := some n } else x }
 
 /-- `p` asking for everything again about its text, under its next version. What it shows until the
 answers come is out of date (`outOfDate`). -/

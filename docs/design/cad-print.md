@@ -85,9 +85,31 @@ one session of the CAD worker and one request (`Cad.Export`). Each event looks w
 another by now (`State.exportsFollow`). Then the export ends with a sentence: in the form, which
 keeps its values; in place of the question, when that was open; and in the message line after
 **Write**. An answer that still comes changes nothing of a newer export (`State.cadPrintedMsg`).
-`App.Cad.savePrint` looks again right before it writes the first file. A set whose writing has begun
-is written to its end, so that all its files are of one text, and the message says that the text has
-changed since.
+
+**An export can wait behind a running task.** OK and **Write** take the next free slot before
+previews, states and links. A feature preview gets its own number from the same counter and leaves
+the last export number alone. Another OK while an export is pending leaves it in place. If the
+request is no longer current when its turn comes, the view clears it and says why.
+
+The same session can start another worker or process that reads different imports for the same
+text. OK records the process, drawing resolution, scene hash and ordered names of all bodies,
+including hidden ones. After a restart the waiting export first asks the new worker to draw the
+complete part again at that resolution, without using cached bodies. It can continue once, before
+background work, if the nonempty scene hash, body names and observations of the imports agree.
+A mismatch or missing observation requires a new OK after checking the picture.
+
+The scene hash covers the picture, including its mesh. It cannot certify an exact STEP solid.
+The import comparison uses the worker's module names, paths, input count and file metadata stamp,
+the workspace and settings, and the names, sizes and modification times of native libraries.
+It cannot detect every possible change to file contents.
+
+`App.Cad.keepPrint` checks the version and worker before offering the files. For a separate file
+per body it also checks every body name, in order. `App.Cad.takePrint` takes the batch once, for
+the same request and the same observations of the destination files as in the dialog.
+`App.Cad.printWrites` checks the text, version, session, worker, stop flag and result of the
+settings and imports check just before the first write. If the worker has stopped since the files
+were made, the dialog asks the user to export again. The batch uses one text even if another
+edit arrives while writing. A failed write stops the batch and the dialog lists what was written.
 
 **The choice of bodies is about the bodies that the user saw.** OK compares the check boxes of the
 form with the bodies of the picture (`CadPrint.review?`). When a body is gone, new or renamed, or

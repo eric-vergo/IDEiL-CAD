@@ -388,6 +388,8 @@ structure Answer where
   marks : String := ""
   /-- An answer cannot cross a change of worker and hence of project setup. -/
   worker : Nat := 0
+  /-- The process run in that worker when the request began. -/
+  run : Nat := 0
   deriving Inhabited
 
 /-- The name of an answer's file. -/
@@ -923,6 +925,7 @@ is trusted; the session then uses its file until `release`. -/
 def Session.fetch (s : Session) (k : Kind) : IO (Except String Answer) := s.newest do
   let f ← match ← folder with | .ok f => pure f | .error e => return .error e
   let (r, v) ← match ← s.ready with | .ok x => pure x | .error e => return .error e
+  let run ← r.eng.runs
   let (req, ext, max, what) := match k with
     | .scene decl n have_ whole =>
       (Req.cadScene v decl f.path n have_ whole, CadAnswer.sceneExt, s.cfg.sceneMaxBytes, "scene")
@@ -962,9 +965,12 @@ def Session.fetch (s : Session) (k : Kind) : IO (Except String Answer) := s.newe
         if (← s.doc.get).version != v then
           dropFile name
           return .error staleText
+        if (← r.eng.runs) != run then
+          dropFile name
+          return .error staleText
         let a : Answer :=
           { kind := k, version := v, sha256 := cf.sha256, bytes, frame, marks := cf.marks,
-            worker := ← s.starts.get }
+            worker := ← s.starts.get, run }
         use a.fileName
         s.held.modify (·.push a.fileName)
         -- a close since the check above released the files that it found, but not this one

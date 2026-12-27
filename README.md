@@ -165,8 +165,9 @@ The terminal editor `ideil` shows measurements. The 3D view requires the app.
     written in `proofs/`, a stated invariant of the GUI's drawing (`balanced`, `Valid`) that no
     program computes, or a Lean decoder of the GUI's frame bytes that only the tests run.
     `theoremsNotRun` in the same file names each of them with the reason it is kept.
-  - 9 mention no IDEiL definition: they are lemmas about Lean's own operations on strings,
-    lists, arrays and characters that IDEiL's code uses.
+  - 9 mention no definition counted by `ProofsCheck.subjectsOf`. These statements can use
+    Lean's own operations or types, or definitions from modules such as `CadView` that the
+    scan omits.
 <!-- End of the theorem counts. -->
 
 `bash scripts/proofs-check.sh` builds the editor proofs, checks their export with con-leche and

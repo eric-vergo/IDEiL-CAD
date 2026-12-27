@@ -690,7 +690,8 @@ def cadSceneMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl 
     -- the ranges of links are of one text: another one asks again, also for an equal scene
     let links := if finer then p.links.filter (·.sceneHash == sc.sceneHash) else none
     let p := { p with
-      scene := some { id, version, decl, scene := sc, divisions := msg.divisions }, scenes := id,
+      scene := some { id, version, decl, scene := sc, divisions := msg.divisions,
+                      worker := msg.worker, run := msg.run }, scenes := id,
       load, links, sel := p.sel.follow sc links finer }
     -- a part of the CAD layout that a change made too large, while the camera is not the user's
     let outgrown := p.inLayout && !p.manualFrame && sc.coming == 0 && !p.camera.shows sc.box
@@ -769,8 +770,11 @@ def cadFailedMsg (s : State) (src : System.FilePath) (sid n : Nat) (ask : Cad.As
     (restricted : Bool) : State × Array Cmd :=
   s.cadAnswer src sid n fun p =>
     if restricted then { p.withoutWorker with restricted := some why } else
+    -- A queued export may have taken precedence while this task was running. Its
+    -- failure still counts, so it cannot end the new worker just before Write.
+    let waiting := p.printing.isSome && ({ p with printing := none } : Cad.Pane).next? == some ask
     -- a move of the pointer since does not make the refusal of a drag another one
-    if p.next? != some ask && !(ask matches .drag ..) then p else
+    if !waiting && p.next? != some ask && !(ask matches .drag ..) then p else
     if let .drag _ _ _ serial .. := ask then
       if p.sketch.drag?.isNone || !p.moves.takes serial then p else
       { p with

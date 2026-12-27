@@ -1,9 +1,9 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import LeanTests.CadPrint
-import LeanTests.CadView
+import LeanTests.CadPreview
 
 /-!
 # An export is of one text, one session and one request
@@ -17,6 +17,8 @@ case runs for Export STEP and for Export for Printing.
   is no picture.
 * `written`: the same through the shell, with a real session whose worker is a stand-in and files on
   the disk.
+* `progress`: a feature that times out, Cancel followed by another OK, and a Write queued while
+  the form of a cylinder asks for a preview. Each successful export reaches the file on the disk.
 -/
 
 namespace LeanTests.ExportCurrent
@@ -240,9 +242,10 @@ def content (threeMf : Bool) (v : Nat) : ByteArray :=
   if threeMf then ⟨#[0x50, 0x4b, 3, 4]⟩ ++ s!"text {v}".toUTF8
   else s!"ISO-10303-21; text {v}".toUTF8
 
-/-- The opener of the stand-in worker `w`, which also makes files for an export. It gives them once
-`free` is true. -/
-def opener (w : CadView.Worker) (free : IO.Ref Bool) : App.CadOpener :=
+/-- The stand-in gives the files of an export once `free` is true. For a feature state, `late`
+gives the transport's timeout result so that the session itself ends the worker. -/
+def opener (w : CadView.Worker) (free : IO.Ref Bool) (stamp : IO.Ref UInt64)
+    (late := false) : App.CadOpener :=
   fun path v text readAt? => do
     let s ← CadView.opener w false {} path v text readAt?
     let make (v : Nat) (dir : System.FilePath) (threeMf : Bool) : IO (Except String Resp) := do
@@ -254,10 +257,25 @@ def opener (w : CadView.Worker) (free : IO.Ref Bool) : App.CadOpener :=
       return .ok (.cadPrints v #[{ body := "", sha256, triangles := 12, step? }])
     return { s with start := fun p => do
       let (e, h) ← s.start p
-      return (e, { h with call := fun req ms => match req with
+      let run ← w.starts.get
+      let imported : LoadedModules := { importAt := run, imported := true, stamp := ← stamp.get }
+      let eng := { e with
+        status := do return { (← e.status) with imported? := some run }
+        loadedModules := pure (some imported), inputs := fun _ => pure (.unchanged 1) }
+      let call (req : Req) (ms : Nat) : IO (Except String Resp) := do
+        match req with
         | .cadStep v _ dir .. => make v dir false
         | .cadPrint v _ dir _ threeMf .. => make v dir threeMf
-        | _ => h.call req ms }) }
+        | .cadFeatures v => return .ok (.cadFeatures (CadPreview.featuresIn v (← w.given.get).2))
+        | .cadState v d =>
+          if late then return .error Supervised.noAnswerError
+          return .ok (.cadState v d (.built .approximate #[]))
+        | .cadEdit v a =>
+          match CadPreview.write v (← w.given.get).2 a with
+          | .ok edits => return .ok (.cadEdits edits)
+          | .error why => return .ok (.error why)
+        | _ => h.call req ms
+      return (eng, { h with call }) }
 
 /-- One pass of the shell: what the views ask for is sent. -/
 def pass (sh : Shell) : IO Shell := App.Cad.sync sh
@@ -278,15 +296,59 @@ def written (check : Check) : IO Unit := LeanTests.Support.withTempDir fun dir =
     let path := folder / (if w == "step" then "plate.step" else "plate.3mf")
     let there : IO Bool := path.pathExists
     let free ← IO.mkRef true
+    let stamp ← IO.mkRef (1 : UInt64)
     let text ← CadView.sampleText
     let worker ← CadView.Worker.new
     let begin_ : IO Shell := do
       let s := CadView.settle (Support.cmd (CadView.start text) .cadViewSide).1
-      let sh ← CadView.pump { st := s, cadOpen? := some (opener worker free) }
+      let sh ← CadView.pump { st := s, cadOpen? := some (opener worker free stamp) }
       let sh := event sh fun s => (Support.cmd s c).1
       return event sh fun s => write (write s "folder" folder.toString) "name" "plate"
     let ok (sh : Shell) : Shell := event sh (on · "form.ok")
     let enter (sh : Shell) : Shell := event sh fun s => (Support.evs s [.key .enter {}]).1
+    -- A worker restart outside an export must not reset failed requests.
+    let idle ← begin_
+    let version := (pane idle.st).version
+    let previous ← worker.starts.get
+    for l in idle.cadLive do
+      l.session.endWorker "a request ended"
+      discard l.session.solids
+    let idle ← pass idle
+    check s!"export {w}: a restart outside an export leaves the version alone"
+      ((← worker.starts.get) > previous && (pane idle.st).version == version) (told idle.st)
+    App.Cad.closeAll idle
+    -- The next worker sees a different scene at the same document version.
+    let sh ← begin_
+    let starts ← worker.starts.get
+    let first := ((pane sh.st).scene.map (·.worker)).getD 0
+    let oldHash := (pane sh.st).scene.map (·.scene.sceneHash)
+    let block := CadView.blockScene .approximate
+    worker.scene?.set (some (CadView.Scene.encode { block with edges := block.edges.pop }))
+    for l in sh.cadLive do l.session.endWorker "the imports changed"
+    let sh ← CadView.pump (ok sh)
+    check s!"export {w}: a different drawing on restart cannot export the old picture"
+      ((← worker.starts.get) > starts && !offers sh.st && !(← there) &&
+        (← sh.cadLive.allM fun l => return (← l.prints.get).isNone)) (told sh.st)
+    check s!"export {w}: the form explains the changed picture"
+      (has (line sh.st) "started again" &&
+        (pane sh.st).scene.any fun sc => some sc.scene.sceneHash != oldHash) (told sh.st)
+    let sh ← CadView.pump (ok sh)
+    check s!"export {w}: after the new picture another OK works"
+      (offers sh.st && (pane sh.st).scene.any (·.worker > first)) (told sh.st)
+    App.Cad.closeAll sh
+    worker.scene?.set none
+    -- A change of imports need not affect the drawing.
+    let sh ← begin_
+    let same := (pane sh.st).scene.map (·.scene.sceneHash)
+    stamp.set 2
+    for l in sh.cadLive do l.session.endWorker "the imports changed"
+    let sh ← CadView.pump (ok sh)
+    check s!"export {w}: changed imports refuse even a matching drawing"
+      (!offers sh.st && !(← there) && has (line sh.st) "picture and imports" &&
+        (pane sh.st).scene.any fun sc => some sc.scene.sceneHash == same) (told sh.st)
+    let sh ← CadView.pump (ok sh)
+    check s!"export {w}: OK works with the new imports" (offers sh.st) (told sh.st)
+    App.Cad.closeAll sh
     -- an edit while the files are made
     free.set false
     let sh ← pass (ok (← begin_))
@@ -312,12 +374,22 @@ def written (check : Check) : IO Unit := LeanTests.Support.withTempDir fun dir =
     let some l := sh.cadLive[0]? | check s!"export {w}, on disk: a session" false ""
     let v := (pane sh.st).version
     let serial := (pane sh.st).writings
-    let other ← App.Cad.answer l (.printSave v (serial + 1) #[.ofFound .absent]) 90 (serial + 1)
+    let some (_, x, _) ← l.prints.get | check s!"export {w}, on disk: files await Write" false ""
+    let other ← App.Cad.answer l (.printSave v (serial + 1) #[.ofFound .absent]) 90
+      (some { x with serial := serial + 1 })
     check s!"export {w}, on disk: a request of another export writes nothing and takes nothing"
       (!(← there) && (← l.prints.get).isSome &&
         other matches .app (.cadPrinted _ _ _ _ (.refused ..))) ""
+    let wrong ← App.Cad.answer l (.printSave v (serial + 1) #[.ofFound .absent]) 90 (some x)
+    check s!"export {w}, on disk: wrong serial on the save command leaves the files alone"
+      (!(← there) && (← l.prints.get).isSome &&
+        wrong matches .app (.cadPrinted _ _ _ _ (.refused ..))) ""
+    let changed ← App.Cad.answer l (.printSave v serial #[.file default]) 90 (some x)
+    check s!"export {w}, on disk: a different replacement guard cannot spend the files"
+      (!(← there) && (← l.prints.get).isSome &&
+        changed matches .app (.cadPrinted _ _ _ _ (.refused ..))) ""
     l.stopped.set true
-    let r ← App.Cad.answer l (.printSave v serial #[.ofFound .absent]) 91 serial
+    let r ← App.Cad.answer l (.printSave v serial #[.ofFound .absent]) 91 (some x)
     check s!"export {w}, on disk: the edit is seen right before the first file is written"
       (!(← there) && match r with
         | .app (.cadPrinted _ _ _ _ (.refused why _)) => has why "the text was changed"
@@ -332,17 +404,32 @@ def written (check : Check) : IO Unit := LeanTests.Support.withTempDir fun dir =
     check s!"export {w}, on disk: a worker that starts again stops the export"
       (!offers sh.st && (pane sh.st).next?.isNone && has (line sh.st) "started again" &&
         !(← there)) (told sh.st)
-    -- Cancel, then the whole way
+    -- The worker's check of its imports reports a change after the question opens.
+    let imports ← CadView.pump (ok (← begin_))
+    worker.refusal?.set (some "the imported module changed")
+    let imports ← CadView.pump (enter imports)
+    worker.refusal?.set none
+    check s!"export {w}: changed imports stop the write at the last check"
+      (!(← there) && has (told imports.st) "imported module changed") (told imports.st)
+    App.Cad.closeAll imports
+    -- Cancel while the worker is making the files. Reopen immediately, before
+    -- the answer to the cancelled request comes back through the reducer.
     let sh ← CadView.pump sh
     free.set false
     let sh ← pass (ok sh)
+    let starts ← worker.starts.get
+    Support.waitCheck check s!"export {w}: preparation really started before Cancel"
+      (sh.cadLive.anyM fun l => return (← l.session.inFlight.get).isSome) 5000 1
     let sh ← pass (event sh (on · "form.cancel"))
+    check s!"export {w}, on disk: Cancel leaves no form, no question and no file"
+      (!offers sh.st && sh.st.form?.isNone && !(← there) &&
+        (← sh.cadLive.allM fun l => return (← l.session.running.get).isNone)) (told sh.st)
+    let sh := ok (event sh fun s =>
+      write (write (Support.cmd s c).1 "folder" folder.toString) "name" "plate")
     free.set true
     let sh ← CadView.pump sh
-    check s!"export {w}, on disk: Cancel leaves no form, no question and no file"
-      (!offers sh.st && sh.st.form?.isNone && !(← there)) (told sh.st)
-    App.Cad.closeAll sh
-    let sh ← CadView.pump (ok (← begin_))
+    check s!"export {w}: the first OK after Cancel offers the new files in the same view"
+      ((← worker.starts.get) > starts && offers sh.st && !(← there)) (told sh.st)
     let v := (pane sh.st).version
     let sh ← CadView.pump (enter sh)
     let got ← if ← there then IO.FS.readBinFile path else pure .empty
@@ -359,10 +446,114 @@ def written (check : Check) : IO Unit := LeanTests.Support.withTempDir fun dir =
       (told sh.st)
     App.Cad.closeAll sh
 
+/-- Brings the answers of the present jobs through the reducer. No new request is sent. -/
+private def answers (sh : Shell) : IO Shell := do
+  let mut out := { sh with jobs := #[] }
+  for t in sh.jobs do
+    let e ← IO.ofExcept (← IO.wait t)
+    out := event out fun s => (update s e).1
+  return out
+
+/-- A slow feature state before OK and before Write, and Write queued beside a form's preview. -/
+def progress (check : Check) : IO Unit := Support.withTempDir fun dir => do
+  for (w, c) in commands do
+    let free ← IO.mkRef true
+    let stamp ← IO.mkRef (1 : UInt64)
+    let worker ← CadView.Worker.new
+    let start (late : Bool) : IO Shell := do
+      let s := CadView.settle (Support.cmd (CadView.start CadPreview.text) .cadViewSide).1
+      CadView.pump { st := s, cadOpen? := some (opener worker free stamp late) }
+    let request (sh : Shell) : IO Shell := do
+      let s := sh.st.cadWantStates CadView.samplePath #[`plate]
+      check s!"export {w}: the next background request is for the plate"
+        ((pane s).next? == some (.state (pane s).version `plate)) (told s)
+      pass { sh with st := s }
+    let ok (sh : Shell) (name : String) : Shell :=
+      let sh := event sh fun s => (Support.cmd s c).1
+      let sh := event sh fun s => write (write s "folder" dir.toString) "name" name
+      event sh (on · "form.ok")
+    let enter (sh : Shell) : Shell := event sh fun s => (Support.evs s [.key .enter {}]).1
+    let path (name : String) := dir / s!"{name}.{w}"
+    let arrived (sh : Shell) (name : String) (v : Nat) : IO Bool := do
+      unless ← (path name).pathExists do return false
+      return (← IO.FS.readBinFile (path name)) == content (w == "3mf") v &&
+        (pane sh.st).printing.isNone && (pane sh.st).asking.isNone &&
+        (← sh.cadLive.allM fun l => return (← l.prints.get).isNone)
+    let timedOut (sh : Shell) : IO Bool := do
+      return (pane sh.st).stateFailure? `plate == some Cad.Pane.lateState &&
+        (← sh.cadLive.anyM fun l => return (← l.session.running.get).isNone)
+    -- Ask again in the same view after Refresh clears the failure of this feature.
+    let mut view ← start true
+    for name in ["first", "second", "waiting"] do
+      let sh ← request view
+      let sh := if name == "waiting" then ok sh name else sh
+      if name == "waiting" then
+        check s!"export {w}: OK waits for the outstanding state"
+          ((pane sh.st).asking.isSome && (job? sh.st).isSome) (told sh.st)
+      let sh ← answers sh
+      check s!"export {w} {name}: a late state ended the worker" (← timedOut sh) (told sh.st)
+      let starts ← worker.starts.get
+      let v := (pane sh.st).version
+      let sh ← CadView.pump (if name == "waiting" then sh else ok sh name)
+      check s!"export {w} {name}: the first OK after a late state offers files"
+        (offers sh.st && (← worker.starts.get) > starts && !(← (path name).pathExists) &&
+          (pane sh.st).stateFailure? `plate == some Cad.Pane.lateState) (told sh.st)
+      let sh ← CadView.pump (enter sh)
+      check s!"export {w} {name}: Write reaches disk" (← arrived sh name v) (told sh.st)
+      view ← if name == "waiting" then pure sh else
+        CadView.pump (event sh fun s =>
+          (Support.cmd (s.cadWantStates CadView.samplePath #[]) .cadRefresh).1)
+    App.Cad.closeAll view
+    -- This time the worker ends while the files await confirmation.
+    let sh ← CadView.pump (ok (← start true) "late")
+    let sh ← answers (← request sh)
+    check s!"export {w}: a late state ends the worker while Write is offered"
+      (offers sh.st && (← timedOut sh)) (told sh.st)
+    let sh ← CadView.pump (enter sh)
+    check s!"export {w}: Write explains the stopped worker and how to try again"
+      (!(← (path "late").pathExists) && has (told sh.st) "worker stopped" &&
+        has (told sh.st) "Export again" && (pane sh.st).printing.isNone &&
+        (← sh.cadLive.allM fun l => return (← l.prints.get).isNone)) (told sh.st)
+    App.Cad.closeAll sh
+    -- Leave a feature state awaiting delivery. Write queues behind it.
+    let sh ← CadView.pump (ok (← start false) "queued")
+    let sh ← request sh
+    let sh := enter sh
+    let p := pane sh.st
+    check s!"export {w}: Write has to wait for the state"
+      (sh.jobs.size == 1 && p.asking.isSome && saves sh.st && !(← (path "queued").pathExists))
+      (told sh.st)
+    let other := ok sh "other"
+    check s!"export {w}: a second OK cannot replace the waiting Write"
+      (saves other.st && (pane other.st).writings == p.writings &&
+        has (told other.st) "already in progress") (told other.st)
+    let sh := event sh fun s =>
+      (Support.evs (CadPreview.openHole "1/4" s) [.tick s.nowMs, .tick (s.nowMs + 1)]).1
+    let preview := pane sh.st
+    check s!"export {w}: opening the cylinder asks for a preview while Write waits"
+      (preview.writings > p.writings && preview.writing?.any (·.use == .keep) &&
+        preview.printing.any (·.of.serial == p.writings)) (told sh.st)
+    let sh ← answers sh
+    let ready := pane sh.st
+    check s!"export {w}: the original Write can be sent ahead of the preview"
+      (saves sh.st && (App.Cad.dispatchPrint? sh.st CadView.samplePath ready.sid).any
+          (fun (x, _) => x.serial == p.writings)) (told sh.st)
+    let sh ← answers (← pass sh)
+    check s!"export {w}: Write finishes and the preview leaves the document alone"
+      ((← arrived sh "queued" p.version) && CadPreview.source sh.st == CadPreview.text &&
+        !(← (path "other").pathExists)) (told sh.st)
+    let sh ← answers (← pass sh)
+    check s!"export {w}: the preview then gets its own edits"
+      ((pane sh.st).written?.any fun a => a.serial == preview.writings && a.result.isOk)
+      (told sh.st)
+    App.Cad.closeAll sh
+
 /-- Runs the checks of this module, reporting each through `check`. -/
 def run (check : Check) : IO Unit := do
   edited check
   bodies check
-  CadView.withSceneFolder check (written check)
+  CadView.withSceneFolder check do
+    written check
+    progress check
 
 end LeanTests.ExportCurrent

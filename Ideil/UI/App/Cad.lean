@@ -259,24 +259,93 @@ def checkPicture (a : Answer) (size : Nat) : Except String Unit := do
 /-- The key of a picture in the picture store: its SHA-256 and `.png`. -/
 def pictureKey (a : Answer) : String := a.sha256 ++ ".png"
 
-/-- Has the session of `live` make the files of the export `job` from the text of the version `v`,
-checks them (`Session.prints`, `Session.steps`) and keeps them in `live` for `savePrint`. Nothing is
-written. An edit of the document stops it. -/
-def makePrint (live : CadLive) (serial v : Nat) (job : Cad.PrintJob) : IO Cad.PrintEnd := do
+/-- The export that the shell may dispatch for this view. Check the text again when a request
+has waited for another one. A stopped or already issued request cannot be sent. -/
+def dispatchPrint? (s : State) (src : System.FilePath) (sid : Nat) :
+    Option (Cad.Export × Cad.Ask) :=
+  match s.printPane? src with
+  | none => none
+  | some p =>
+    match p.printing with
+    | none => none
+    | some e =>
+      if e.stop || e.request?.isSome || e.of.sid != sid || e.of.serial != p.lastExport ||
+          (s.exportStale? src e.of).isSome then none else some (e.of, e.ask)
+
+/-- A refused dispatch must release the queued request, even if the reason is a
+superseded serial rather than stale text. -/
+def declinePrint (s : State) (src : System.FilePath) (x : Cad.Export) : State :=
+  s.exportStopped src x ((s.exportStale? src x).getD "the export is no longer current")
+
+/-- Files awaiting confirmation, in the order of the dialog. -/
+abbrev PrintFiles := Array (System.FilePath × ByteArray)
+
+/-- The files that may be offered for writing. A file for the whole part has no list of
+bodies in the reply. Separate files must carry exactly the selected names, even for STL. -/
+def keepPrint (x : Cad.Export) (v worker : Nat) (paths : Array System.FilePath)
+    (files : Array (Ideil.Engine.Protocol.CadPrintFile × ByteArray)) :
+    Except String (Cad.Export × PrintFiles) :=
+  if v != x.version then .error staleText
+  else if worker != x.worker then
+    .error "The CAD worker started again. Check the new picture and press OK again."
+  else if paths.size != files.size then .error CadPrint.goneText
+  else if (if x.job.joined || x.job.selected.isEmpty then files.size != 1
+           else files.map (·.1.body) != x.job.selected) then
+    .error "The files do not match the chosen bodies. Nothing was written."
+  else .ok (x, paths.zip (files.map (·.2)))
+
+/-- The engine process that drew the scene still runs in this worker. -/
+private def sameWorker (l : CadLive) (x : Cad.Export) : IO Bool := do
+  let some r ← l.session.running.get | return false
+  return (← l.session.starts.get) == x.worker && (← r.eng.runs) == x.run && !(← r.handle.hasEnded)
+
+/-- After a worker restart, ask for the entire scene at the original resolution. This is a
+fresh read, without any cached body geometry. The reducer decides whether to continue. -/
+private def redrawPrint (l : CadLive) (x : Cad.Export) : IO Cad.PrintEnd := do
+  if x.retried then
+    return .refused "The CAD worker stopped again. Refresh the view and export again."
+  let s := l.session
+  let a ← match ← s.fetch (.scene x.job.decl x.divisions) with
+    | .error why => return .refused why
+    | .ok a => pure a
+  try
+    if a.version != x.version || !(← s.isCurrent a) then return .refused staleText
+    let same ← l.sameImports x.worker x.run a.worker a.run a.version
+    match a.scene.bind (joined none · a.sha256) with
+    | .error why => return .refused why
+    | .ok (scene, _) =>
+      return .redrawn a.worker a.run scene.sceneHash (scene.bodies.map (·.name)) same
+  finally s.release a
+
+/-- Has the session of `live` make the files of `x` and keeps them for `savePrint`. The worker
+can have been replaced inside the session while preparing the request. Its new imports may
+give a different part even for this version. -/
+def makePrint (live : CadLive) (x : Cad.Export) : IO Cad.PrintEnd := do
+  let job := x.job
   try
     unless ← Ideil.Rt.IO.isDir job.folder do
       return .refused s!"There is no folder {job.folder}."
-    let stopped := live.stopped.get
+    -- The session calls this after it has a ready worker and before it asks for files.
+    let replaced ← IO.mkRef false
+    let stopped : IO Bool := do
+      if ← live.stopped.get then return true
+      if ← sameWorker live x then return false
+      replaced.set true
+      return true
     let made ← match job.format with
       | .step => live.session.steps job.decl job.name job.only job.joined stopped
       | f =>
         live.session.prints job.decl job.name (f == .threeMf) job.deviation job.only job.joined
           stopped
+    if (← replaced.get) && !(← live.stopped.get) then return ← redrawPrint live x
     match made with
     | .error e => return .refused (Ideil.Term.Screen.safeText e)
     | .ok (v', files) =>
-      if v' != v then return .refused staleText
+      unless ← sameWorker live x do return ← redrawPrint live x
       let paths := CadPrint.pathsOf job (files.map (·.1.body))
+      let held ← match keepPrint x v' (← live.session.starts.get) paths files with
+        | .error why => return .refused why
+        | .ok held => pure held
       let mut out := #[]
       for ((f, bytes), path) in files.zip paths do
         let found ← Ideil.Rt.IO.observe path
@@ -288,29 +357,51 @@ def makePrint (live : CadLive) (serial v : Nat) (job : Cad.PrintJob) : IO Cad.Pr
         out := out.push { path, bytes := bytes.size, found
                           brief := brief.map Ideil.Term.Screen.safeText
                           words := words.map Ideil.Term.Screen.safeText : Cad.PrintFile }
-      live.prints.set (some (serial, paths.zip (files.map (·.2))))
+      live.prints.set (some ((out.map (·.found)).map Core.Recorded.ofFound, held))
       return .made out
   catch e => return .refused (toString e)
 
-/-- Writes the files that `makePrint` made as the change `serial` of the view from the text of the
-version `v`, each with the checked write of a user file (`writeChecked`). It stops at the first one
-that cannot be written. Files of another change stay for the user's word on them. Right before the
-first one is written it looks once more whether the text or the session is another one by now; from
-then on the set is written to its end, so that it is all of one text. -/
-def savePrint (live : CadLive) (serial v : Nat) (found : Array Ideil.Core.Recorded) :
-    IO Cad.PrintEnd := do
-  let files? ← live.prints.modifyGet fun
-    | some (n, files) => if n == serial then (some files, none) else (none, some (n, files))
-    | none => (none, none)
-  let some files := files? | return .refused CadPrint.goneText
-  if files.size != found.size then return .refused CadPrint.goneText
-  if ← live.session.closed.get then
+/-- Takes the files once, for the precise export that made them. Other files stay put. -/
+def takePrint (x : Cad.Export) (v serial : Nat) (guards : Array Core.Recorded)
+    (held : Option (Array Core.Recorded × Cad.Export × PrintFiles)) :
+    Option PrintFiles × Option (Array Core.Recorded × Cad.Export × PrintFiles) :=
+  match held with
+  | some (seen, y, files) =>
+    if y = x ∧ v = x.version ∧ serial = x.serial ∧ seen = guards then
+      (some files, none) else (none, held)
+  | none => (none, none)
+
+/-- The ordered arguments to `writeChecked` after the last observation of the session, its
+imports, the text and any stop. No write is issued on a refusal. -/
+def printWrites (x : Cad.Export) (files : PrintFiles) (found : Array Ideil.Core.Recorded)
+    (sid worker : Nat) (closed stopped : Bool) (warning : Option String) (doc : DocVersion) :
+    Except String (Array ((System.FilePath × ByteArray) × Ideil.Core.Recorded)) :=
+  if files.size != found.size then .error CadPrint.goneText
+  else if closed || sid != x.sid || worker != x.worker then
+    .error (CadPrint.droppedText "the CAD worker was started again")
+  else if let some why := warning then .error why
+  else if stopped || doc.version != x.version || doc.text != x.text then
+    .error (CadPrint.droppedText "the text was changed")
+  else .ok (files.zip found)
+
+/-- Writes the confirmed files, stopping at the first refusal. A batch that has begun is of
+one text even if the user edits it while the files are written. -/
+def savePrint (live : CadLive) (x : Cad.Export) (v serial : Nat)
+    (found : Array Ideil.Core.Recorded) : IO Cad.PrintEnd := do
+  let some files ← live.prints.modifyGet (takePrint x v serial found) | return .refused CadPrint.goneText
+  let s := live.session
+  if ← s.closed.get then
     return .refused (CadPrint.droppedText "the CAD worker was started again")
-  if let some why ← live.session.settingsWarning? then return .refused why
-  if (← live.stopped.get) || (← live.session.doc.get).version != v then
-    return .refused (CadPrint.droppedText "the text was changed")
+  let gone := Cad.PrintEnd.refused "The CAD worker stopped before the files could be checked. Export again."
+  unless ← sameWorker live x do return gone
+  let warning ← s.settingsWarning?
+  unless ← sameWorker live x do return gone
+  let writes ← match printWrites x files found s.id (← s.starts.get) (← s.closed.get)
+      (← live.stopped.get) warning (← s.doc.get) with
+    | .error why => return .refused why
+    | .ok cmds => pure cmds
   let mut saved := #[]
-  for ((path, bytes), r) in files.zip found do
+  for ((path, bytes), r) in writes do
     let name := path.fileName.getD path.toString
     match ← (Ideil.Rt.IO.writeChecked path bytes r).toBaseIO with
     | .ok (.written _) => saved := saved.push path
@@ -321,10 +412,11 @@ def savePrint (live : CadLive) (serial v : Nat) (found : Array Ideil.Core.Record
   return .saved saved
 
 /-- The request `a` (number `n`) of the view of `src` to its live session, as the message of its
-answer. It runs in a task of its own. `serial` is the number of the change of the view that asks for
-the files of an export (`Cad.Pane.printing`). A failure says the session's or the worker's words; in
-a folder that trust refuses it says why and marks the view restricted. -/
-def answer (live : CadLive) (a : Cad.Ask) (n : Nat) (serial : Nat := 0) : IO Event := do
+answer. It runs in a task of its own. For an export, `export?` is the request confirmed with OK.
+A failure says the session's or the worker's words. -/
+def answer (live : CadLive) (a : Cad.Ask) (n : Nat) (export? : Option Cad.Export := none) :
+    IO Event := do
+  let serial := (export?.map (·.serial)).getD 0
   let s := live.session
   let src := live.src
   let sid := s.id
@@ -337,9 +429,12 @@ def answer (live : CadLive) (a : Cad.Ask) (n : Nat) (serial : Nat := 0) : IO Eve
     return .app (.cadFailed src sid n a why true)
   match a with
   | .print v job =>
-    return .app (.cadPrinted src sid n serial (← makePrint live serial v job))
-  | .printSave v _ found =>
-    return .app (.cadPrinted src sid n serial (← savePrint live serial v found))
+    let some x := export? | fail CadPrint.goneText
+    if x.version != v || x.job != job then fail CadPrint.goneText else
+    return .app (.cadPrinted src sid n serial (← makePrint live x))
+  | .printSave v request found =>
+    let some x := export? | fail CadPrint.goneText
+    return .app (.cadPrinted src sid n serial (← savePrint live x v request found))
   | .list v =>
     match ← s.solids with
     | .ok (v', ss) =>
@@ -375,7 +470,9 @@ def answer (live : CadLive) (a : Cad.Ask) (n : Nat) (serial : Nat := 0) : IO Eve
           if coming > 0 && (coming == scene.bodies.size || before?.any (coming ≥ ·)) then
             waits (some coming) else
           if coming == 0 then s.drawing.set none else discard <| s.drew v what (some coming)
-          return .app (.cadSceneRead src sid n v d { scene, divisions })
+          if coming == 0 then live.observeScene ans.worker ans.run v
+          return .app (.cadSceneRead src sid n v d
+            { scene, divisions, worker := ans.worker, run := ans.run })
         | .error e => fail e
       finally s.release ans
   | .links v d hash =>
@@ -509,9 +606,10 @@ def sync (sh : Shell) : IO Shell := do
         let look ← IO.mkRef { wanted := sh.st.inputsWanted }
         let last ← IO.mkRef none
         let prints ← IO.mkRef none
+        let observed ← IO.mkRef none
         let stopped ← IO.mkRef false
         let l : CadLive :=
-          { src, session, handed, updating, keys, look, last, prints, stopped }
+          { src, session, handed, updating, keys, look, last, prints, stopped, observed }
         lives := lives.push l
         -- Even an idle replacement must ask for the list behind the new gate. The old
         -- geometry disappears before the task runs, including in a hidden tab.
@@ -567,12 +665,26 @@ def sync (sh : Shell) : IO Shell := do
       if sh.st.nowMs < p.pictureAfter then continue
     let n := l.asks + 1
     let prints := a matches .print ..
-    if prints || a matches .printSave .. then l.stopped.set false
+    let exporting := prints || a matches .printSave ..
+    let pending := if exporting then dispatchPrint? sh.st src l.session.id else none
+    if exporting then
+      if pending.isNone then
+        if let some e := p.printing then
+          sh := { sh with st := declinePrint sh.st src e.of, needFrame := true }
+        continue
+      l.stopped.set false
+    let a := (pending.map Prod.snd).getD a
     lives := lives.map fun x => if x.src == src then
       { x with asks := n, printAsk := if prints then some n else none } else x
     let st := sh.st.modifyCad src (·.asked n a sh.st.nowMs)
     sh := { sh with st, needFrame := true }
-    let t ← IO.asTask (prio := .dedicated) (answer l a n ((p.printing.map (·.of.serial)).getD 0))
+    let t ← IO.asTask (prio := .dedicated) do
+      try answer l a n (pending.map Prod.fst)
+      catch e =>
+        let why := Ideil.Term.Screen.safeText (toString e)
+        match pending with
+        | some (x, _) => return .app (.cadPrinted src l.session.id n x.serial (.refused why))
+        | none => return .app (.cadFailed src l.session.id n a why false)
     sh := { sh with jobs := sh.jobs.push t }
   return { sh with cadLive := lives }
 
