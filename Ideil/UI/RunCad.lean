@@ -528,6 +528,17 @@ def Cad.Pane.withoutWorker (p : Cad.Pane) : Cad.Pane :=
     fitted := false, manualFrame := false, sel := {}, links := none, owner := none,
     ownerButton := .none, sketch := {}, parts := {} }
 
+namespace RunSketch
+
+/-- What a drag says when something else changed the text. -/
+def elsewhereText : String := "The text was changed elsewhere, so the drag ended"
+
+/-- The view `p` without a drag. -/
+def dropped (p : Cad.Pane) : Cad.Pane :=
+  { p with sketch := { p.sketch with drag? := none, hold? := none } }
+
+end RunSketch
+
 namespace State
 
 /-- `s` with `f` applied to the CAD view of `src` (in either editor group). -/
@@ -594,6 +605,15 @@ def openCadView (s : State) (side : Bool) : State × Array Cmd :=
     ({ s with docs := s.docs.push newDoc, active := s.docs.size, focus := .editor,
               message := RunCad.displayName src }, #[.docSwitched])
 
+/-- True for the tab of the document `src`. -/
+def holds (src : System.FilePath) (d : EditorDoc) : Bool :=
+  d.kind == .text && d.doc.path == src
+
+/-- The tabs of `src` in identity order. A change of focus can exchange the groups. -/
+def tabsOf (s : State) (src : System.FilePath) : Array (Nat × Nat × Nat) :=
+  let tabs := (s.allDocs.filter (holds src)).map fun d => (d.uid, d.incarnation, d.editGen)
+  tabs.qsort fun a b => a.1 < b.1 || a.1 == b.1 && a.2.1 < b.2.1
+
 /-- Update hook: each CAD view of the focused group follows its document tab, taking its text
 `RunCad.debounceMs` after the last edit under its next version: each edit moves the time on
 (`Cad.Pane.dueGen`), and the view is out of date from the edit on (`Cad.Pane.outOfDate`). When the
@@ -606,6 +626,24 @@ def refreshCadGroup (s : State) : State := Id.run do
   for i in [0:s.docs.size] do
     let d := s.docs[i]!
     let some src := d.kind.cadSrc? | continue
+    -- Another edit can remove the sketch altogether. End its drag before asking for a list.
+    -- A reread can fail before the last move can be retried. Only a refusal for this
+    -- version of the list or the picked sketch is relevant. Earlier edits stand.
+    let endReason? :=
+      if d.cad.sketch.hold?.any (fun h => s.tabsOf src != h.tabs) then
+        some RunSketch.elsewhereText
+      else if d.cad.sketch.hold?.any (·.released) then
+        let p := d.cad
+        let failed := p.failure? (.list p.version) <|>
+          p.pick.bind fun decl => p.failure? (.sketch p.version decl)
+        failed.map fun why =>
+          s!"The last move could not be applied. Try Refresh View. {RunCad.shownWords why}"
+      else none
+    if let some why := endReason? then
+      let p := RunSketch.dropped d.cad
+      let q := { p.sketch with note := why }
+      s := { s with docs := s.docs.set! i { d with cad := { p with sketch := q } } }
+    let d := s.docs[i]!
     let some sd := s.allDocs.find? (fun x => x.kind == .text && x.doc.path == src)
       | if !d.cad.srcGone then
           s := { s with docs := s.docs.set! i { d with cad := { d.cad with srcGone := true } } }
@@ -775,8 +813,9 @@ def cadFailedMsg (s : State) (src : System.FilePath) (sid n : Nat) (ask : Cad.As
     let waiting := p.printing.isSome && ({ p with printing := none } : Cad.Pane).next? == some ask
     -- a move of the pointer since does not make the refusal of a drag another one
     if !waiting && p.next? != some ask && !(ask matches .drag ..) then p else
-    if let .drag _ _ _ serial .. := ask then
-      if p.sketch.drag?.isNone || !p.moves.takes serial then p else
+    if let .drag v _ _ serial .. := ask then
+      -- The text may have advanced while the request was in flight. Retry on its new sketch.
+      if v != p.version || p.sketch.drag?.isNone || !p.moves.takes serial then p else
       { p with
         moves := p.moves.took serial
         sketch := { p.sketch with note := RunCad.shownWords why } } else

@@ -329,7 +329,7 @@ private theorem release {s : State} {src : System.FilePath} {p : Cad.Pane} {x : 
   rw [rel] at h
   exact ⟨fresh h, move h ({ · with printing := none }) ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
 
-/-- Closing the matching form only changes the selection and the desire for pick data. -/
+/-- Closing the form clears its trial while preserving the export identity and task slots. -/
 private theorem closing {s : State} {src : System.FilePath} {p : Cad.Pane} {x : Cad.Export}
     (cur : Current s src x p) (empty : s.overlay = none) :
     let t := if s.form?.any (fun f => f.src == src && f.writing?.any (·.1 == x.serial))
@@ -492,5 +492,76 @@ theorem click :
   refine ⟨dialog, .printSave src x (shown.map (·.found)), rfl, ?_⟩
   have h : Current t.dialogClose src x q := now
   exact write h pos last free guards
+
+/-- A feature-state failure received while OK or Write waits. Keep the refusal
+exactly if the task would still be next without the export. In either case
+the current ticket is next at a free slot and passes the dispatch guard. -/
+theorem state_refusal :
+  let current (s : State) (src : System.FilePath) (x : Cad.Export) (p : Cad.Pane) : Prop :=
+    s.printPane? src = some p ∧ p.restricted = none ∧ p.dueAt = none ∧
+    p.srcGen = x.gen ∧ p.text = x.text ∧ p.version = x.version ∧ p.sid = x.sid ∧
+    ∀ d ∈ s.allDocs, (d.kind == .text) = true → d.doc.path = src →
+      some (d.uid, d.editGen) = x.gen
+  ∀ (s : State) src p x a n v decl why,
+    current s src x p → 0 < x.version → p.lastExport = x.serial →
+    (a = Cad.Ask.print x.version x.job ∨ ∃ gs, a = .printSave x.version x.serial gs) →
+    p.printing = some { of := x, ask := a } → p.asking = some n →
+    let task := Cad.Ask.state v decl
+    let wanted := ({ p with asking := none, printing := none } : Cad.Pane).next? == some task
+    let t := (s.cadFailedMsg src x.sid n task why false).1
+    ∃ q, t.printPane? src = some q ∧ q.asking = none ∧ q.printing = p.printing ∧
+      q.failed = (if wanted then p.failed.push (task, why) else p.failed) ∧
+      q.next? = some a ∧ dispatchPrint? t src x.sid = some (x, a) ∧
+      ∀ k now, (q.asked k a now).asking = some k ∧
+        (q.asked k a now).printing = some { of := x, ask := a, request? := some k } := by
+  intro _ s src p x a n v decl why cur pos count kind queued busy task wanted t
+  have here : Current s src x p := cur
+  obtain ⟨_, trust, _, _, _, ver, sid, _⟩ := cur
+  let b := { p with asking := none }
+  have first : b.next? = some a := by
+    simp [b, Cad.Pane.next?, Cad.Pane.nextShown?, trust, ver, Nat.ne_of_gt pos,
+      queued, sid, Option.filter]
+  have ne : (some a != some task) = true := by
+    rcases kind with rfl | ⟨gs, rfl⟩ <;> rfl
+  have matching : (x.sid != p.sid || p.asking != some n) = false := by simp [sid, busy]
+  have waiting : (b.printing.isSome &&
+      ({ b with printing := none } : Cad.Pane).next? == some task) = wanted := by
+    have active : b.printing.isSome = true := by simp [b, queued]
+    rw [active, Bool.true_and]
+  have answer (g : Cad.Pane → Cad.Pane) (q : Cad.Pane) (step : g b = q) :
+      ∃ f : Cad.Pane → Cad.Pane, (s.cadAnswer src x.sid n g).1 = s.modifyCad src f ∧
+        f p = q := by
+    let f := fun r : Cad.Pane =>
+      if x.sid != r.sid || r.asking != some n then r else g { r with asking := none }
+    refine ⟨f, rfl, ?_⟩
+    simp only [f, matching, Bool.false_eq_true, ↓reduceIte]
+    exact step
+  obtain ⟨f, changed, effect⟩ : ∃ f : Cad.Pane → Cad.Pane, t = s.modifyCad src f ∧
+      f p = if wanted then
+        { b with
+          failed := b.failed.push (task, why), pictureAfter := 0
+          parts := { b.parts with stamp := b.parts.stamp + 1 } }
+      else b := by
+    unfold t State.cadFailedMsg
+    apply answer
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    rw [waiting, first, ne]
+    cases wanted <;> rfl
+  have live : Current t src x (f p) := by
+    rw [changed]
+    apply move here
+    rw [effect]
+    cases wanted <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have kept : (f p).asking = none ∧ (f p).printing = p.printing ∧
+      (f p).failed = (if wanted then p.failed.push (task, why) else p.failed) ∧
+      (f p).lastExport = p.lastExport := by
+    rw [effect]
+    cases wanted <;> exact ⟨rfl, rfl, rfl, rfl⟩
+  obtain ⟨free, same, failed, last⟩ := kept
+  obtain ⟨q, after, sel, sent, stamp⟩ :=
+    runnable t src (f p) x a live pos (last.trans count) kind (same.trans queued)
+  have eq : q = f p := Option.some.inj (after.symm.trans live.1)
+  subst q
+  exact ⟨_, after, free, same, failed, sel, sent, stamp⟩
 
 end IdeilProofs.ExportProgress

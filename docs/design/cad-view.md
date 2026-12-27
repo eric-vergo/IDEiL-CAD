@@ -445,15 +445,31 @@ A gesture needs the sketch of the text that the tab holds now: after an edit, a 
 words until the worker has read the new text. All tabs of the document change alike.
 
 A drag asks the worker for one move at a time (`Req.cadDrag`), and a move that waits is replaced by
-the next. The answer's numbers go into the `place` lines at once. Each such change first takes back
-the one before it, down to the text of the press, so the ranges of the press stay right and the
-whole drag is one undo step. Only a tab whose newest undo step is the drag's is taken back
-(`SketchHold.wrote`): a move to where the press was changes no line and has no step, and the newest
-step is then the user's. A drag that is given up leaves the undo and redo steps of the press. The
-view keeps its version of the document during the drag and takes the new text when the pointer rests
-or lets go. Another edit of the text (`EditorDoc.editGen`) ends the drag and stays. When a drag ends
-with the numbers of a move in the view, the sketch is read again, and no gesture starts from those
-numbers (`SketchPane.leftover`). The moves of all drags in a view have one running count
+the next. Each accepted move writes one change from the press. Each tab keeps its own text, physical
+line breaks, undo and redo stacks from the press (`DragBase`). The editor closes the typing group.
+Escape restores those contents directly. The current saved image stays in force even if a save
+finished during the drag. A return to the numbers of the press preserves their original spelling
+and implicit places. A return that rounds to the same text also restores the original history.
+A release either ends the drag without editing or waits for its last answer. A refusal or a reply
+with the wrong number of coordinates can settle a move without writing anything.
+
+A press before the last reply arrives leaves the pending drag in place and explains the wait.
+If the view is still reading the text, the next press says so. Focus may change groups while an
+answer is pending. The tab check uses identity order so this switch alone cannot cancel a move.
+
+A write checks both editor groups together. A change to the source tabs, their incarnations or
+their edit generations ends the drag and leaves the intervening edit in place. Other documents
+stay in their own tabs. The view keeps its version of the document during the drag and takes the
+new text when the pointer rests or lets go. When a drag ends with the numbers of a move in the
+view, the sketch is read again, and no gesture starts from those numbers (`SketchPane.leftover`).
+
+When the text changes version during a request, a refusal for the old version frees the request
+but leaves the pending move for the new sketch. A change from outside the drag ends it before
+the view looks for the sketch, which may be gone. A refusal to reread the list or the selected
+sketch ends a released drag, keeps any earlier edit and tells the user to try Refresh View.
+A failure for a different sketch cannot end the drag or prevent a new gesture.
+
+The moves of all drags in a view have one running count
 (`MoveCount`), so a late answer to a drag that was given up is not taken for the next one
 (`IdeilProofs.UI.CadSketch.takes_of_drag`). The request names its drag, and the worker starts each
 drag from the numbers of the text (`before_lt`).
