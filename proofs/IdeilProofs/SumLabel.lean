@@ -72,6 +72,12 @@ theorem sumDisclaimer (value : Array BodyRow → Option (CadView.Scene.Label × 
   simp [totalTextWith, hn, h, show ∀ s : String, toString s = s from fun _ => rfl,
     String.append_assoc]
 
+/-- The same for the first line that the command shows. -/
+example (rows : Array BodyRow) (m : Meets) (a : VolumeBounds) (hs : 1 < rows.size)
+    (hb : (total rows m).told.bounds = .found a true) :
+    ∃ pre post, totalText rows m = pre ++ "computed bounds, not proved" ++ post :=
+  sumDisclaimer totalValue rows m a hs hb
+
 /-! ### Inputs that satisfy the hypotheses -/
 
 private def row (name : String) : BodyRow :=
