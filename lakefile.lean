@@ -1195,7 +1195,9 @@ lean_exe «ideil-native-test» where
     ideil_native_inject_o, ideil_native_inject_ime_o, ideil_native_inject_doc_o,
     ideil_native_activewatch_o, ideil_native_alone_o,
     ideil_gui_words_o, ideil_gui_bg_o, ideil_gui_watch_o, ideil_gui_refresh_o,
-    ideil_gui_refreshtest_o]
+    ideil_gui_refreshtest_o,
+    -- the font files that stay open (`LeanTests/FontFiles.lean`)
+    ideil_gui_icons_o, ideil_gui_raster_o, ideil_gui_ct_o]
   moreLinkArgs := nativeLinkArgs
 
 /-- The 3D pass drawn on the GPU (`LeanTests/Pass3DGpu.lean`): meshes uploaded and drawn into a 3D

@@ -352,12 +352,12 @@ file := "Test-only-native-code-C"
 
   What ideil-native-test links in place of the GUI's parts that draw (the cell-run queue, the live
   frame's poll flag) and of the start of a stopped display link, which it counts for
-  `LeanTests/LinkPace.lean`.
+  `LeanTests/LinkPace.lean`. The pixels per point of the screen are 1 there.
 
   Why not Lean: C: the stand-ins replace C entry points at the link.
 
-  License: Apache-2.0. The file defines `ideil_gui_runq_drain`, `ideil_gui_link_resume`,
-  `ideil_linktest_resumes`.
+  License: Apache-2.0. The file defines `ideil_gui_runq_drain`, `ideil_r_dpi`,
+  `ideil_gui_link_resume`, `ideil_linktest_resumes`.
 
 
 # GUI drawing interface (C, Metal)

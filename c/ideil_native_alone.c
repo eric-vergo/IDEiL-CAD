@@ -6,11 +6,12 @@
  * resize (the live frame's poll flag, never set here) or start the display link again
  * (c/ideil_gui_link.m, which the program does not link: it drives the refreshes of
  * c/ideil_gui_refresh.c without a link, and counts the starts). C: the stand-ins replace C entry points
- * at the link. */
+ * at the link. The glyphs of LeanTests/FontFiles.lean name their own pixels per point, not a screen's. */
 #ifdef __APPLE__
 #include <lean/lean.h>
 void ideil_gui_runq_drain(void) {}  /* no cell runs are queued: nothing draws */
 int ideil_gui_in_poll = 0;  /* no live frame: the idle wait reads it */
+__attribute__((weak)) float ideil_r_dpi(void) { return 1; }  /* weak: the 3D pass's test links the drawing's own */
 static unsigned g_resumes;
 void ideil_gui_link_resume(void) { g_resumes++; }  /* a wait started the stopped link: counted */
 /* The starts so far (LeanTests/LinkPace.lean). */
