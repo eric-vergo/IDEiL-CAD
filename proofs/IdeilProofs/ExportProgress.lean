@@ -3,6 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), GPT-6.3 Astra (OpenAI)
 -/
 import IdeilProofs.ExportCurrent
+import Ideil.UI.RunDialog
 
 /-!
 # Progress of a current export
@@ -109,5 +110,19 @@ def Resolves : Prop :=
       (dispatchPrint? s src p.sid = some (x, .printSave v serial gs) ∨
         (dispatchPrint? s src p.sid = none ∧
           ∃ q, (declinePrint s src x).printPane? src = some q ∧ q.printing = none))
+
+/-- The first button of the offered dialog actually takes a current, answered export
+through the dialog reducer to a runnable checked write. -/
+def Click : Prop :=
+  ∀ (s : State) (src : System.FilePath) (p : Cad.Pane) (x : Cad.Export) (n : Nat)
+    (shown : Array Cad.PrintFile) (run : Command → State → State × Array Cmd),
+    Current s src x p → p.asking = some n → s.overlay = none → p.lastExport = x.serial →
+    0 < x.version →
+    p.printing = some { of := x, ask := .print x.version x.job, request? := some n } →
+    let t := (s.cadPrintedMsg src x.sid n x.serial (.made shown)).1
+    let d := CadPrint.madeDialog (x.job.format == .step) src x shown
+    let guards := (shown.map (·.found)).map Recorded.ofFound
+    t.dialog? = some d ∧ ∃ a, (d.buttons[0]?).map Prod.snd = some a ∧
+      Sends (State.dialogRun run t a).1 src x (.printSave x.version x.serial guards)
 
 end IdeilProofs.ExportProgress
