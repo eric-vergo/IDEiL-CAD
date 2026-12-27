@@ -19,139 +19,541 @@ namespace IdeilProofs.UI.SketchDrag
 open Ideil.Core Ideil.UI
 
 /-- The text and physical line breaks of a tab, and all its undo and redo steps. -/
-abbrev Contents := Array String × Endings × Undo
+private abbrev Contents := Array String × Endings × Undo
 
 /-- What a user can still edit or take back in this tab. -/
-def contents (d : EditorDoc) : Contents := (d.buf.lines, d.layout.endings, d.undo)
+private def contents (d : EditorDoc) : Contents := (d.buf.lines, d.layout.endings, d.undo)
 
 /-- The same observations in both groups, with their dividing point. -/
-def view (s : State) := (s.docs.size, s.allDocs.map contents)
+private def view (s : State) := (s.docs.size, s.allDocs.map contents)
 
 /-- The text and physical line breaks of the press, with the complete stacks then. -/
-def original (b : Cad.DragBase) : Contents := (b.buf.lines, b.ends, b.undo)
+private def original (b : Cad.DragBase) : Contents := (b.buf.lines, b.ends, b.undo)
 
 /-- A single step from the press. The old steps survive in order up to the editor's trim.
 Undo gives the press buffer and redo restores the displayed lines. -/
-def OneStep (b : Cad.DragBase) (d : EditorDoc) : Prop :=
+private def OneStep (b : Cad.DragBase) (d : EditorDoc) : Prop :=
   d.buf.lines ≠ b.buf.lines ∧ d.undo.future = [] ∧
     ∃ st tail u v r, d.undo.past = st :: tail ∧ tail <+: b.undo.past ∧
       d.undo.undo d.buf = some (u, b.buf) ∧ u.redo b.buf = some (v, r) ∧ r.lines = d.buf.lines
 
-/-- Every successful write is either a return or one step from the original press. -/
-def Ownership : Prop :=
-  ∀ (s : State) src (h : Cad.DragText) g d b t, State.holds src d = true →
-    h.bases.find? (·.key == (d.uid, d.incarnation)) = some b →
-    s.dragTab src h g d = .ok t →
-      contents t = original b ∨ (g ≠ none ∧ OneStep b t)
-
-/-- Escape or an exact return restores even the steps a provisional move trimmed away.
-The incoming tab may have arbitrary text, undo and redo. -/
-def Restore : Prop :=
-  ∀ (s : State) src (h : Cad.DragText) d b, State.holds src d = true →
-    h.bases.find? (·.key == (d.uid, d.incarnation)) = some b →
-      ∃ t, s.dragTab src h none d = .ok t ∧ contents t = original b
-
-/-- Each tab keeps its place in its own group. The edit is applied to the tab already at that
-place, and a tab of another document is unchanged. -/
-def BothGroups : Prop :=
-  ∀ (s : State) src h g t c, s.dragTabs src h g = .ok (t, c) →
-    t.docs.size = s.docs.size ∧ t.allDocs.size = s.allDocs.size ∧
-      ∀ (i : Nat) d, s.allDocs[i]? = some d →
-        ∃ e, t.allDocs[i]? = some e ∧ s.dragTab src h g d = .ok e ∧
-          (State.holds src d = false → e = d)
-
-/-- A changed collection of source tabs or edit generations refuses the entire action. -/
-def InterveningEdit : Prop :=
-  ∀ (s : State) src (h : Cad.DragText) g, s.tabsOf src ≠ h.tabs →
-    s.dragTabs src h g = .error RunSketch.elsewhereText
-
 /-- All tabs are still on the expected generation of a known document incarnation. -/
-def Current (s : State) (src : System.FilePath) (h : Cad.DragText) : Prop :=
+private def Current (s : State) (src : System.FilePath) (h : Cad.DragText) : Prop :=
   s.tabsOf src = h.tabs ∧ (h.bases.toList.map Cad.DragBase.key).Nodup ∧
     ∀ d ∈ s.allDocs, State.holds src d = true →
     (h.bases.find? (·.key == (d.uid, d.incarnation))).isSome
 
-/-- Two source tabs with the same identity cannot use each other's history. -/
-def Duplicate : Prop :=
-  ∀ (s : State) src (h : Cad.DragText) g, ¬ (h.bases.toList.map Cad.DragBase.key).Nodup →
-    (s.dragTabs src h g).toOption = none
+/-- The isolated range writer can apply the source ranges in every tab on its own text at the
+press. This is independent of the move count, grouping, routing and release logic. -/
+private def Writable (s : State) (src : System.FilePath) (h : Cad.DragText)
+    (g : Cad.Gesture) : Prop :=
+  ∀ d ∈ s.allDocs, State.holds src d = true →
+    ∀ b, h.bases.find? (·.key == (d.uid, d.incarnation)) = some b →
+      let base := d.dragBack b
+      let one := { s with docs := #[{ base with undo := {} }], active := 0 }
+      (one.tryGesture g).toOption.isSome
 
-/-- A press on distinct tabs is current. While current, a cancellation always succeeds. -/
-def Available : Prop :=
+/-- The editor's fast comparison tests exactly equality of the line arrays. -/
+private theorem same_iff (a b : Array String) : sameLines a b = true ↔ a = b := by
+  constructor
+  · intro h
+    simp only [sameLines, withPtrEq, Bool.and_eq_true, beq_iff_eq, Nat.all_eq_finRange_all,
+      List.all_eq_true] at h
+    apply Array.ext h.1
+    intro i hi hj
+    have z := h.2 ⟨i, hi⟩ (List.mem_finRange _)
+    simpa [getElem!_pos, hi, hj] using z
+  · rintro rfl
+    simp [sameLines, withPtrEq, Nat.all_eq_finRange_all]
+
+/-- A trim of a nonempty stack keeps the head and a prefix of the old tail. -/
+private theorem retain (limit budget : Nat) (x : UndoStep) (xs : List UndoStep) :
+    ∃ ys, keepWithin limit budget (x :: xs) = x :: ys ∧ ys <+: xs := by
+  obtain ⟨ys, h⟩ := IdeilProofs.Core.Undo.keepWithin_cons limit budget x xs
+  have hp := IdeilProofs.Core.Undo.keepWithin_prefix limit budget (x :: xs)
+  rw [h] at hp
+  exact ⟨ys, h, (List.prefix_cons_inj x).mp hp⟩
+
+/-- Pairing a physical inverse with the newest step keeps the text inverse and its order. -/
+private theorem paired (u : Undo) (x : UndoStep) (xs : List UndoStep) (back : List EndChange)
+    (h : u.past = x :: xs) :
+    (u.pair back).future = u.future ∧
+      ∃ y ys, (u.pair back).past = y :: ys ∧ ys <+: xs ∧
+        ∀ b, y.restore b = x.restore b := by
+  cases back with
+  | nil => exact ⟨rfl, x, xs, h, List.prefix_refl _, fun _ => rfl⟩
+  | cons a as_ =>
+    let y := { x with ends := (a :: as_) ++ x.ends }
+    obtain ⟨ys, hk, hp⟩ := retain u.limit u.lineBudget y xs
+    simp only [Undo.pair, List.isEmpty_cons, Bool.false_eq_true, ↓reduceIte, h]
+    exact ⟨trivial, y, ys, hk, hp, fun _ => rfl⟩
+
+/-- A paired step from the original buffer is the only new step. Its inverse works even
+if all older steps have been trimmed. -/
+private theorem from_press (u : Undo) (b c : Buffer) (back : List EndChange) :
+    let v := (u.record b (LineDiff.of b.lines c.lines) c.cur).pair back
+    v.future = [] ∧ ∃ st tail w z r, v.past = st :: tail ∧ tail <+: u.past ∧
+      v.undo c = some (w, b) ∧ w.redo b = some (z, r) ∧ r.lines = c.lines := by
+  let diff := LineDiff.of b.lines c.lines
+  let x : UndoStep := { changes := [LineChange.back b.lines diff], cursor := b.cursor,
+                         goalCol := b.goalCol, after := c.cur }
+  obtain ⟨xs, hx, hpx⟩ := retain u.limit u.lineBudget x u.past
+  let a := u.record b diff c.cur
+  let v := a.pair back
+  obtain ⟨hf, y, ys, hy, hpy, he⟩ := paired a x xs back hx
+  have restore : y.restore c = b := by
+    rw [he]
+    simp only [x, diff, UndoStep.restore, LineChange.applyAll,
+      IdeilProofs.Core.Undo.apply_back _ _ _ (IdeilProofs.Core.LineDiff.of_valid _ _)]
+    exact IdeilProofs.Support.buffer_ext _ _ rfl rfl rfl
+  have taken : ∃ w, v.undo c = some (w, b) := by
+    change ∃ w, (a.pair back).undo c = some (w, b)
+    simp only [Undo.undo, hy, restore]
+    exact ⟨_, rfl⟩
+  obtain ⟨w, hw⟩ := taken
+  obtain ⟨z, p, hz⟩ := IdeilProofs.Core.Undo.redo_undo v w c b hw
+  exact ⟨hf, y, ys, w, z, c.setCursor p, hy, hpy.trans hpx, hw, hz, rfl⟩
+
+/-- Applying a partial operation to a list either fails or keeps all positions. -/
+private theorem map_list {α : Type} (f : α → Except String α) (xs ys : List α)
+    (h : xs.mapM f = .ok ys) :
+    ys.length = xs.length ∧ ∀ (i : Nat) d, xs[i]? = some d →
+      ∃ e, ys[i]? = some e ∧ f d = .ok e := by
+  induction xs generalizing ys with
+  | nil =>
+    change Except.ok [] = (Except.ok ys : Except String _) at h
+    cases h
+    simp
+  | cons x xs ih =>
+    rw [List.mapM_cons] at h
+    cases hx : f x <;> rw [hx] at h
+    · contradiction
+    cases hs : xs.mapM f <;> rw [hs] at h
+    · contradiction
+    rename_i y zs
+    change Except.ok (y :: zs) = (Except.ok ys : Except String _) at h
+    cases h
+    obtain ⟨sz, rel⟩ := ih zs hs
+    refine ⟨by simp [sz], ?_⟩
+    intro i d hd
+    cases i with
+    | zero =>
+      simp at hd
+      subst d
+      exact ⟨y, rfl, hx⟩
+    | succ i => exact rel i d hd
+
+/-- The array traversal has the same property as the list traversal. -/
+private theorem map_array {α : Type} (f : α → Except String α) (xs ys : Array α)
+    (h : xs.mapM f = .ok ys) :
+    ys.size = xs.size ∧ ∀ (i : Nat) d, xs[i]? = some d →
+      ∃ e, ys[i]? = some e ∧ f d = .ok e := by
+  have hl : xs.toList.mapM f = .ok ys.toList := by
+    rw [← Array.toList_mapM, h]
+    rfl
+  simpa using map_list f xs.toList ys.toList hl
+
+/-- Changing a tab's view never changes its contents. -/
+private theorem map_cad (ds : Array EditorDoc) (i : Nat) (f : Cad.Pane → Cad.Pane) :
+    (ds.modify i fun d => { d with cad := f d.cad }).map contents = ds.map contents := by
+  apply Array.ext
+  · simp
+  · intro j _ _
+    simp only [Array.getElem_map, Array.getElem_modify]
+    split <;> rfl
+
+/-- A display update in either group preserves the observation. -/
+private theorem view_cad (s : State) (src : System.FilePath) (f : Cad.Pane → Cad.Pane) :
+    view (s.modifyCad src f) = view s := by
+  unfold State.modifyCad
+  split
+  · simp only [view, State.allDocs, Array.size_modify, Array.map_append, map_cad]
+  · split
+    · rename_i g hg
+      split
+      · simp only [view, State.allDocs, hg, Option.map_some, Option.getD_some, Array.map_append,
+          map_cad]
+      · rfl
+    · rfl
+
+/-- Direct restoration gives back the two original stacks and every physical line ending. -/
+private theorem back_contents (d : EditorDoc) (b : Cad.DragBase) :
+    contents (d.dragBack b) = original b := by
+  unfold EditorDoc.dragBack
+  dsimp only
+  split
+  · rename_i h
+    simp only [Bool.and_eq_true, Bool.not_eq_true', Bool.or_eq_false_iff, bne_eq_false_iff_eq,
+      same_iff] at h
+    change (d.buf.lines, d.layout.endings, b.undo) = original b
+    rw [h.2]
+    unfold original Document.Layout.endings
+    rw [h.1.1.1, h.1.1.2, h.1.2]
+  · cases hs : d.savedTab with
+    | some file => rfl
+    | none =>
+      simp only [contents, EditorDoc.layout, EditorDoc.withText, hs, Option.getD_some, original]
+      rfl
+
+/-- The range writer supplies one candidate. Equal lines restore the press. Otherwise the
+recorded inverse undoes the drag in one step. -/
+private theorem result (d : EditorDoc) (b : Cad.DragBase) :
+    contents (d.dragResult b) = original b ∨ OneStep b (d.dragResult b) := by
+  unfold EditorDoc.dragResult
+  split
+  · exact .inl (back_contents _ _)
+  · rename_i h
+    exact .inr ⟨fun e => h ((same_iff _ _).mpr e.symm),
+      from_press b.undo b.buf d.buf ((d.undo.past.head?.map (·.ends)).getD [])⟩
+
+/-- An accepted edit always starts with the tab's own press and has at most one inverse. -/
+theorem ownership :
+  let step (b : Cad.DragBase) (d : EditorDoc) : Prop :=
+    d.buf.lines ≠ b.buf.lines ∧ d.undo.future = [] ∧
+      ∃ st tail u v r, d.undo.past = st :: tail ∧ tail <+: b.undo.past ∧
+        d.undo.undo d.buf = some (u, b.buf) ∧ u.redo b.buf = some (v, r) ∧ r.lines = d.buf.lines
+  ∀ (s : State) src (h : Cad.DragText) g d b t, State.holds src d = true →
+    h.bases.find? (·.key == (d.uid, d.incarnation)) = some b →
+    s.dragTab src h g d = .ok t →
+      (t.buf.lines, t.layout.endings, t.undo) = (b.buf.lines, b.ends, b.undo) ∨
+        (g ≠ none ∧ step b t) := by
+  intro step
+  rw [show step = OneStep from rfl]
+  intro s src h g d b t hd hb hit
+  simp only [State.dragTab, hd, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hb] at hit
+  cases g with
+  | none =>
+    cases hit
+    exact Or.inl (back_contents d b)
+  | some edits =>
+    dsimp only at hit
+    split at hit
+    · contradiction
+    · rename_i u c _
+      cases hit
+      exact (result u.cur b).imp_right fun step => ⟨by simp, step⟩
+
+/-- The cancellation branch spends no inverse, even for a tab holding arbitrary stacks. -/
+theorem restore :
+  ∀ (s : State) src (h : Cad.DragText) d b, State.holds src d = true →
+    h.bases.find? (·.key == (d.uid, d.incarnation)) = some b →
+      ∃ t, s.dragTab src h none d = .ok t ∧
+        (t.buf.lines, t.layout.endings, t.undo) = (b.buf.lines, b.ends, b.undo) := by
+  intro s src h d b hd hb
+  exact ⟨d.dragBack b, by simp [State.dragTab, hd, hb], back_contents _ _⟩
+
+/-- A press captures both stacks before any move. A later press has its own baseline. -/
+theorem press :
+  ∀ (s : State) src d, d ∈ s.allDocs → State.holds src d = true →
+    let h := s.dragText src
+    d.dragBase ∈ h.bases ∧ d.dragBase.buf = d.buf ∧ d.dragBase.ends = d.layout.endings ∧
+      d.dragBase.undo.past = d.undo.past ∧ d.dragBase.undo.future = d.undo.future ∧
+      ∀ point at_ data lines, (s.holdOf src point at_ data lines).toDragText = h := by
+  intro s src d hd holds
+  exact ⟨Array.mem_map_of_mem (Array.mem_filter.mpr ⟨hd, holds⟩), rfl, rfl, rfl, rfl,
+    fun _ _ _ _ => rfl⟩
+
+/-- A traversal whose operation succeeds at every element must succeed. -/
+private theorem can_map {α : Type} (f : α → Except String α) (xs : Array α)
+    (ok : ∀ d ∈ xs, ∃ e, f d = .ok e) : ∃ ys, xs.mapM f = .ok ys := by
+  have each : ∀ d ∈ xs.toList, ∃ e, f d = .ok e := by simpa using ok
+  rw [Array.mapM_eq_mapM_toList]
+  generalize xs.toList = ds at each ⊢
+  induction ds with
+  | nil => exact ⟨#[], rfl⟩
+  | cons d ds ih =>
+    obtain ⟨e, he⟩ := each d (by simp)
+    have more : ∀ a ∈ ds, ∃ b, f a = .ok b :=
+      fun a ha => each a (List.mem_cons_of_mem _ ha)
+    obtain ⟨ys, hy⟩ := ih more
+    rw [List.mapM_cons, he]
+    cases h : ds.mapM f with
+    | error why => rw [h] at hy; contradiction
+    | ok es => exact ⟨(e :: es).toArray, rfl⟩
+
+/-- Ambiguous snapshots cannot be applied, even with matching generations. -/
+theorem duplicate :
+  ∀ (s : State) src (h : Cad.DragText) g, ¬ (h.bases.toList.map Cad.DragBase.key).Nodup →
+    (s.dragTabs src h g).toOption = none := by
+  intro s src h g clash
+  unfold State.dragTabs
+  split <;> rfl
+
+/-- Every per-tab operation succeeds, so the transaction succeeds in both groups. -/
+private theorem all_tabs (s : State) (src : System.FilePath) (h : Cad.DragText)
+    (g : Option Cad.Gesture) (current : Current s src h)
+    (ok : ∀ d ∈ s.allDocs, State.holds src d = true →
+      ∀ b, h.bases.find? (·.key == (d.uid, d.incarnation)) = some b →
+        ∃ e, s.dragTab src h g d = .ok e) :
+    ∃ u c, s.dragTabs src h g = .ok (u, c) := by
+  obtain ⟨same, distinct, found⟩ := current
+  let f := s.dragTab src h g
+  have each : ∀ d ∈ s.allDocs, ∃ e, f d = .ok e := by
+    intro d hd
+    cases ht : State.holds src d with
+    | false => exact ⟨d, by simp [f, State.dragTab, ht]⟩
+    | true =>
+      obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp (found d hd ht)
+      exact ok d hd ht b hb
+  obtain ⟨ds, first⟩ := can_map f s.docs fun d hd => each d (Array.mem_append.mpr (.inl hd))
+  obtain ⟨os, second⟩ := can_map f ((s.other?.map (·.docs)).getD #[])
+    fun d hd => each d (Array.mem_append.mpr (.inr hd))
+  simp only [State.dragTabs, same, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+  rw [ite_eq_right (not_not_intro distinct), first, second]
+  exact ⟨_, _, rfl⟩
+
+/-- A press on distinct tabs can restore them while their generations and incarnations match. -/
+theorem available :
+  let currentTabs (s : State) (src : System.FilePath) (h : Cad.DragText) : Prop :=
+    s.tabsOf src = h.tabs ∧ (h.bases.toList.map Cad.DragBase.key).Nodup ∧
+      ∀ d ∈ s.allDocs, State.holds src d = true →
+      (h.bases.find? (·.key == (d.uid, d.incarnation))).isSome
   ∀ (s : State) src,
     (((s.dragText src).bases.toList.map Cad.DragBase.key).Nodup →
-      Current s src (s.dragText src)) ∧
-    ∀ h, Current s src h → ∃ u c, s.dragTabs src h none = .ok (u, c)
+      currentTabs s src (s.dragText src)) ∧
+    ∀ h, currentTabs s src h → ∃ u c, s.dragTabs src h none = .ok (u, c) := by
+  intro currentTabs
+  rw [show currentTabs = Current from rfl]
+  intro s src
+  constructor
+  · intro distinct
+    refine ⟨rfl, distinct, ?_⟩
+    intro d hd holds
+    exact Array.find?_isSome.mpr
+      ⟨d.dragBase, (press s src d hd holds).1, by simp [EditorDoc.dragBase]⟩
+  · intro h now
+    apply all_tabs s src h none now
+    intro d _ hd b hb
+    obtain ⟨e, he, _⟩ := restore s src h d b hd hb
+    exact ⟨e, he⟩
 
-/-- A release never spends a step, including when another move is still outstanding. -/
-def Release : Prop :=
-  ∀ (s : State) src, view (s.sketchLetGo src).1 = view s
+/-- No tab of another document is a destination of a drag. -/
+private theorem elsewhere (s : State) (src : System.FilePath) (h : Cad.DragText)
+    (g : Option Cad.Gesture) (d e : EditorDoc)
+    (he : s.dragTab src h g d = .ok e) (hd : State.holds src d = false) : e = d := by
+  simp [State.dragTab, hd] at he
+  exact he.symm
 
-/-- A late reply after Escape cannot apply the abandoned gesture to the text. -/
-def Cancelled : Prop :=
+/-- The transaction covers both groups in order. It leaves every unrelated tab untouched. -/
+theorem bothGroups :
+  ∀ (s : State) src h g t c, s.dragTabs src h g = .ok (t, c) →
+    t.docs.size = s.docs.size ∧ t.allDocs.size = s.allDocs.size ∧
+      ∀ (i : Nat) d, s.allDocs[i]? = some d →
+        ∃ e, t.allDocs[i]? = some e ∧ s.dragTab src h g d = .ok e ∧
+          (State.holds src d = false → e = d) := by
+  intro s src h g t c run
+  let f := s.dragTab src h g
+  let other := (s.other?.map (·.docs)).getD #[]
+  unfold State.dragTabs at run
+  split at run
+  · contradiction
+  · split at run
+    · contradiction
+    dsimp only at run
+    cases hf : s.docs.mapM f with
+    | error _ => rw [hf] at run; contradiction
+    | ok ds =>
+      rw [hf] at run
+      cases ho : other.mapM f with
+      | error _ => rw [ho] at run; contradiction
+      | ok os =>
+        rw [ho] at run
+        cases run
+        have all : s.allDocs.mapM f = .ok (ds ++ os) := by
+          change (s.docs ++ other).mapM f = _
+          rw [Array.mapM_append, hf, ho]
+          rfl
+        have actual : ((s.other?.map fun a => { a with docs := os }).map (·.docs)).getD #[] =
+            os := by
+          cases hother : s.other? with
+          | some _ => rfl
+          | none =>
+            simp [other, hother] at ho
+            change Except.ok #[] = (Except.ok os : Except String _) at ho
+            exact Except.ok.inj ho
+        obtain ⟨size, each⟩ := map_array f _ _ all
+        refine ⟨(map_array f _ _ hf).1, ?_⟩
+        simp only [State.allDocs, actual] at *
+        refine ⟨size, ?_⟩
+        intro i d hd
+        obtain ⟨e, he, hde⟩ := each i d hd
+        exact ⟨e, he, hde, elsewhere s src h g d e hde⟩
+
+/-- Another edit or a different sequence of source tabs refuses the whole transaction. -/
+theorem interveningEdit :
+  ∀ (s : State) src (h : Cad.DragText) g, s.tabsOf src ≠ h.tabs →
+    s.dragTabs src h g = .error RunSketch.elsewhereText := by
+  intro s src h g changed
+  simp [State.dragTabs, changed]
+
+/-- A display update followed by a notice or a request to reread the document has no edit. -/
+private theorem view_pair (s : State) (src : System.FilePath) (f g : Cad.Pane → Cad.Pane) :
+    view ((s.modifyCad src f).modifyCad src g) = view s := by
+  rw [view_cad, view_cad]
+
+/-- A release only updates the view and its pending work. -/
+theorem release :
+  let seen (s : State) :=
+    (s.docs.size, s.allDocs.map fun d => (d.buf.lines, d.layout.endings, d.undo))
+  ∀ (s : State) src, seen (s.sketchLetGo src).1 = seen s := by
+  intro seen
+  rw [show seen = view from rfl]
+  intro s src
+  unfold State.sketchLetGo
+  dsimp only
+  split
+  · rfl
+  · split
+    · exact view_pair _ _ _ _
+    · split
+      · exact view_pair _ _ _ _
+      · exact view_cad _ _ _
+
+/-- Without a hold a worker reply cannot write into the source. -/
+theorem cancelled :
   ∀ (s : State) src, (s.paneOf? src).bind (·.sketch.hold?) = none →
-    s.sketchFollow src = (s, #[])
+    s.sketchFollow src = (s, #[]) := by
+  intro s src gone
+  unfold State.sketchFollow
+  cases hp : s.paneOf? src with
+  | none => rfl
+  | some p =>
+    simp only [hp, Option.bind_some] at gone
+    dsimp only
+    rw [gone]
 
-/-- The tab edits visible after an accepted operation. The view may change its camera, move
-count, selection and pending work independently of these observations. -/
-def Written (s t : State) (src : System.FilePath) (h : Cad.SketchHold)
-    (g : Option Cad.Gesture) : Prop :=
-  ∃ u c, s.dragTabs src h.toDragText g = .ok (u, c) ∧ view t = view u
-
-/-- Escape uses the actual hold or preserves every tab if its transaction is no longer valid. -/
-def Escape : Prop :=
+/-- Escape uses exactly the cancellation transaction. A refusal keeps both groups. -/
+theorem escape :
+  let seen (s : State) :=
+    (s.docs.size, s.allDocs.map fun d => (d.buf.lines, d.layout.endings, d.undo))
   ∀ (s : State) src h, (s.paneOf? src).bind (·.sketch.hold?) = some h →
     let t := (s.sketchDragBack src).1
     match s.dragTabs src h.toDragText none with
-    | .ok (u, _) => view t = view u
-    | .error _ => view t = view s
+    | .ok (u, _) => seen t = seen u
+    | .error _ => seen t = seen s := by
+  intro seen
+  rw [show seen = view from rfl]
+  intro s src h hh
+  simp only [State.sketchDragBack, hh]
+  cases s.dragTabs src h.toDragText none with
+  | error _ => exact view_pair _ _ _ _
+  | ok a =>
+    cases a
+    exact view_pair _ _ _ _
 
-/-- A move accepted with the numbers of the press restores the tabs without even formatting
-the numbers. This includes an answer that arrives after the button went up. -/
-def Return : Prop :=
-  ∀ (s : State) src p h point d, s.paneOf? src = some p → p.sketch.hold? = some h →
-    p.sketch.drag? = some point → p.sketch.data? = some d →
-    (d.decl != h.data.decl || d.values.size != h.data.values.size) = false →
-    (d.values.data == h.data.values.data) = true →
-      let t := (s.sketchFollow src).1
-      match s.dragTabs src h.toDragText none with
-      | .ok (u, _) => view t = view u
-      | .error _ => view t = view s
-
-/-- Every follow-up from the view either preserves the contents of both groups or writes
-through the guarded transaction with the hold of this drag. -/
-def Follow : Prop :=
-  ∀ (s : State) src h, (s.paneOf? src).bind (·.sketch.hold?) = some h →
-    let t := (s.sketchFollow src).1
-    view t = view s ∨ ∃ g, Written s t src h g
-
-/-- An answer that does not advance the accepted move count cannot write, even when the user
-has already started another drag. -/
-def OldAnswer : Prop :=
+/-- A rejected answer cannot repeat a write of the current drag. -/
+theorem oldAnswer :
   ∀ (s t : State) src size?, ((t.paneOf? src).getD {}).moves.settled ≤
-    ((s.paneOf? src).getD {}).moves.settled → s.sketchAnswered t src size? = (t, #[])
+    ((s.paneOf? src).getD {}).moves.settled → s.sketchAnswered t src size? = (t, #[]) := by
+  intro s t src size? old
+  exact ite_eq_right (Nat.not_lt.mpr old)
 
-/-- A failed move or an answer with the wrong number of coordinates cannot make a text edit. -/
-def NoValues : Prop :=
+/-- Errors can settle a move, but cannot replay the edit of a previous move. -/
+theorem noValues :
+  let seen (s : State) :=
+    (s.docs.size, s.allDocs.map fun d => (d.buf.lines, d.layout.endings, d.undo))
   ∀ (s t : State) src (size? : Option Nat),
     let p := (t.paneOf? src).getD {}
     size?.any (fun n => p.sketch.data?.any (·.values.size == n)) = false →
-      view (s.sketchAnswered t src size?).1 = view t
+      seen (s.sketchAnswered t src size?).1 = seen t := by
+  intro seen
+  rw [show seen = view from rfl]
+  intro s t src size? p empty
+  unfold p at empty
+  simp only [State.sketchAnswered, empty, Bool.false_eq_true, ↓reduceIte]
+  split
+  · split
+    · exact release t src
+    · rfl
+  · rfl
 
-/-- The next request of a trusted view with a waiting move, a current sketch, no pending
-source write and no prior failure on this request is that move. Its serial can be accepted. -/
-def Requested : Prop :=
+/-- Looking up a CAD tab by index selects exactly the tab found by reading the view. -/
+private theorem find_view (ds : Array EditorDoc) (src : System.FilePath)
+    (f : Cad.Pane → Cad.Pane) :
+    let here (d : EditorDoc) := d.kind == .cad src
+    let put (d : EditorDoc) := { d with cad := f d.cad }
+    match ds.findIdx? here with
+    | none => ds.find? here = none
+    | some i => ∃ d, ds.find? here = some d ∧ (ds.modify i put).find? here = some (put d) := by
+  intro here put
+  rw [← Array.toArray_toList (xs := ds)]
+  simp only [List.findIdx?_toArray, List.find?_toArray, List.modify_toArray]
+  generalize ds.toList = xs
+  induction xs with
+  | nil => rfl
+  | cons d ds ih =>
+    have same : here (put d) = here d := rfl
+    cases hd : here d with
+    | true => simp [List.findIdx?_cons, hd, List.modify_cons, same]
+    | false =>
+      cases h : ds.findIdx? here <;>
+        simp [List.findIdx?_cons, hd, h] at ih ⊢ <;> exact ih
+
+/-- The view read after a write, whether it is in the active group or the other group. -/
+private theorem pane_after (s : State) (src : System.FilePath) (f : Cad.Pane → Cad.Pane) :
+    (s.modifyCad src f).paneOf? src = (s.paneOf? src).map f := by
+  have left := find_view s.docs src f
+  dsimp only at left
+  unfold State.modifyCad
+  split
+  · rename_i i hi
+    rw [hi] at left
+    obtain ⟨d, hd, he⟩ := left
+    simp only [State.paneOf?, State.allDocs, Array.find?_append, hd, he]
+    rfl
+  · rename_i hi
+    rw [hi] at left
+    split
+    · rename_i g hg
+      have right := find_view g.docs src f
+      dsimp only at right
+      split
+      · rename_i j hj
+        rw [hj] at right
+        obtain ⟨d, hd, he⟩ := right
+        simp only [State.paneOf?, State.allDocs, hg, Option.map_some, Option.getD_some,
+          Array.find?_append, left, hd, he]
+        rfl
+      · rename_i hj
+        rw [hj] at right
+        simp only [State.paneOf?, State.allDocs, hg, Option.map_some, Option.getD_some,
+          Array.find?_append, left, right]
+        rfl
+    · rename_i hg
+      simp only [State.paneOf?, State.allDocs, hg, Option.map_none, Option.getD_none,
+        Array.find?_append, left]
+      rfl
+
+/-- A pending drag with an available request takes priority over subsequent reads. -/
+theorem requested :
   ∀ (p : Cad.Pane) point d, p.restricted = none → p.version ≠ 0 → p.writing? = none →
     p.sketch.drag? = some point → p.sketch.data? = some d → p.moves.waits = true →
     d.version = p.version →
       let a := Cad.Ask.drag p.version d.decl p.moves.before p.moves.given point
         p.sketch.dragAt.1.toBits p.sketch.dragAt.2.toBits
-      p.failure? a = none → p.next? = some a ∧ p.moves.takes p.moves.given = true
+      p.failure? a = none → p.next? = some a ∧ p.moves.takes p.moves.given = true := by
+  intro p point d trusted version writing drag data waiting same a clear
+  unfold a at clear
+  refine ⟨?_, ?_⟩
+  · simp only [Cad.Pane.next?, Cad.Pane.nextShown?, trusted, Option.isSome_none,
+      beq_eq_false_iff_ne.mpr version, Bool.or_self, Bool.false_eq_true, ↓reduceIte,
+      writing, drag, data, waiting,
+      same, beq_self_eq_true, Bool.and_self, clear]
+    rfl
+  · simpa [Cad.MoveCount.takes, Cad.MoveCount.waits] using waiting
 
-/-- A normal point press through both mouse handlers starts its own count, retires all older
-moves and takes a new hold of the actual text. A toolbar button or constraint row has priority.
-The hypotheses give the displayed picture, the ordinary point hit and a fresh source. -/
-def Begins : Prop :=
+/-- Reduction of the mouse handler tests a Boolean before looking at the point under the
+pointer. A false condition leaves only the continuation for the sketch. -/
+private theorem false_branch {α : Type} {P : Prop}
+    (f : false.Reflects P → α) (g : true.Reflects P → α)
+    (b : Bool) (h : b.Reflects P) (x : α) (no : b = false) (run : ∀ h, f h = x) :
+    Bool.rec (motive := fun b => b.Reflects P → α) f g b h = x := by
+  subst b
+  exact run h
+
+/-- A plain press on a point beneath the toolbar starts a fresh drag. The next move will have
+its own number even if the previous drag still has an unanswered move. -/
+theorem begins :
   ∀ (s : State) (a : Cad.At) (m : Ideil.Term.Mouse) p d r i lines,
     s.paneOf? a.src = some p → s.cur.cad = p → p.picksSketch = true →
     p.sketch.hold? = none → p.sketch.data? = some d → p.sketch.tool = .select →
@@ -166,28 +568,73 @@ def Begins : Prop :=
       ∃ t q, s.sketchMouse a m = some (t, #[.redraw]) ∧
         (∀ run, s.sketchLayer run a m = some (t, #[.redraw])) ∧ t.paneOf? a.src = some q ∧
         q.moves = p.moves.begin ∧ q.sketch.drag? = none ∧
-        q.sketch.hold? = some (s.holdOf a.src i (a.x, a.y) d lines)
+        q.sketch.hold? = some (s.holdOf a.src i (a.x, a.y) d lines) := by
+  intro s a m p d r i lines pane active sketch idle data select press left shift command pic
+    button row g point hit kind fresh
+  let h := s.holdOf a.src i (a.x, a.y) d lines
+  let start (q : Cad.Pane) := { q with
+    moves := q.moves.begin
+    sketch := { q.sketch with
+      picked := #[i], rule? := none, hold? := some h, drag? := none, note := "" } }
+  let t := s.modifyCad a.src start
+  have geom : RunCad.geom? (layout s) p = some g := by rw [RunCad.geom?, pic]; rfl
+  have down : (Ideil.Term.MouseKind.press == .press) = true := rfl
+  have mouse : s.sketchMouse a m = some (t, #[.redraw]) := by
+    simp only [State.sketchMouse, active, idle, Option.any_none, Bool.and_false,
+      Bool.false_eq_true, ↓reduceIte]
+    conv => lhs; whnf
+    have other : (Cad.SketchTool.select == .take) = false := rfl
+    have main : (Ideil.Term.MouseButton.left != .left) = false := rfl
+    simp [active, data, geom, pic, press, left, select, other, main, row, point,
+      guard, hit, shift, command, kind, fresh]
+    apply false_branch
+    · simp [active, sketch]
+    · intro
+      rfl
+  refine ⟨t, start p, mouse, ?_, ?_, rfl, rfl, rfl⟩
+  · intro run
+    rw [← mouse]
+    simp [State.sketchLayer, active, sketch, idle, press, down, pic, data, button, guard]
+  · exact (pane_after s a.src start).trans (by rw [pane]; rfl)
 
-/-- A second press while a released drag is outstanding leaves its hold, its request and its
-text alone, and explains the wait. -/
-def Busy : Prop :=
+/-- A second press cannot invalidate a request whose answer has yet to be written. -/
+theorem busy :
+  let seen (s : State) :=
+    (s.docs.size, s.allDocs.map fun d => (d.buf.lines, d.layout.endings, d.undo))
   ∀ (s : State) (a : Cad.At) (m : Ideil.Term.Mouse) p,
     s.paneOf? a.src = some p → p = s.cur.cad → p.picksSketch = true →
     p.sketch.hold?.any (·.released) = true → m.kind = .press → m.button = .left →
       ∃ t q, s.sketchMouse a m = some (t, #[.redraw]) ∧ t.paneOf? a.src = some q ∧
         q.sketch.hold? = p.sketch.hold? ∧ q.moves = p.moves ∧ q.asking = p.asking ∧
-        q.sketch.note ≠ "" ∧ view t = view s
+        q.sketch.note ≠ "" ∧ seen t = seen s := by
+  intro seen
+  rw [show seen = view from rfl]
+  intro s a m p pane active sketch waiting press left
+  have yes : (s.cur.cad.picksSketch && m.kind == .press && m.button == .left &&
+      s.cur.cad.sketch.hold?.any (·.released)) = true := by
+    simp [← active, sketch, waiting, press, left]
+    exact ⟨rfl, rfl⟩
+  unfold State.sketchMouse
+  rw [ite_eq_left yes]
+  let note := "Waiting for the last move. Press Escape to cancel this drag."
+  refine ⟨_, { p with sketch := { p.sketch with note } }, rfl, ?_, rfl, rfl, rfl,
+    by change note ≠ ""; unfold note; decide, view_cad _ _ _⟩
+  simp only [pane_after, pane]
+  rfl
 
-/-- A newly accepted answer of the right size follows the sketch exactly once.
-This includes the case of an answer with the original values. -/
-def Routed : Prop :=
+/-- Nothing else needs to happen between a successful answer and writing its numbers. -/
+theorem routed :
   ∀ (before s : State) src p d, s.paneOf? src = some p → p.sketch.data? = some d →
     ((before.paneOf? src).getD {}).moves.settled < p.moves.settled →
-      before.sketchAnswered s src (some d.values.size) = s.sketchFollow src
+      before.sketchAnswered s src (some d.values.size) = s.sketchFollow src := by
+  intro before s src p d pane data advance
+  simp only [State.sketchAnswered, pane, Option.getD_some, advance, ↓reduceIte, data,
+    Option.any_some, beq_self_eq_true]
 
-/-- A reply with the running worker and request, current sketch, a move of this drag and the
-right number of coordinates advances the count and installs exactly the delivered numbers. -/
-def Taken : Prop :=
+/-- Delivery updates the current view in either editor group. -/
+theorem taken :
+  let seen (s : State) :=
+    (s.docs.size, s.allDocs.map fun d => (d.buf.lines, d.layout.endings, d.undo))
   ∀ (s : State) src p d point n serial (xs : Array UInt64) note,
     s.paneOf? src = some p → p.asking = some n → p.sketch.data? = some d →
     p.sketch.drag? = some point → d.version = p.version →
@@ -197,39 +644,233 @@ def Taken : Prop :=
         q.asking = none ∧ q.moves = p.moves.took serial ∧
         q.sketch.hold? = p.sketch.hold? ∧ q.sketch.drag? = some point ∧
         q.sketch.data? = some { d with values := ⟨xs.map Float.ofBits⟩, exact := false } ∧
-        q.camera = p.camera ∧ view u = view s
+        q.camera = p.camera ∧ seen u = seen s := by
+  intro seen
+  rw [show seen = view from rfl]
+  intro s src p d point n serial xs note pane asking data dragging version takes size u
+  have advance : p.moves.settled < serial := of_decide_eq_true (Bool.and_eq_true_iff.mp takes).1
+  have dispatch : u.paneOf? src = some
+      { p with asking := none, moves := p.moves.took serial
+               sketch := { p.sketch with
+                 data? := some { d with values := ⟨xs.map Float.ofBits⟩, exact := false }
+                 moved := true, note } } := by
+    simp [u, State.cadDraggedMsg, State.cadAnswer, pane_after, pane, asking, data,
+      dragging, version, takes, size]
+  exact ⟨_, dispatch, Nat.lt_of_lt_of_le advance (Nat.le_max_right _ _), rfl, rfl, rfl,
+    dragging, rfl, rfl, view_cad _ _ _⟩
 
-/-- A refusal for the old text, even of the final move of a released drag, frees the request
-but keeps the entire pending move for the next reading. The refusal writes nothing. -/
-def Retry : Prop :=
+/-- The dispatch of a reply to an earlier drag cannot write the current move a second time. -/
+theorem late :
+  let seen (s : State) :=
+    (s.docs.size, s.allDocs.map fun d => (d.buf.lines, d.layout.endings, d.undo))
+  ∀ (s : State) src sid n v decl serial xs note,
+    (∀ p, s.paneOf? src = some p → p.sketch.drag? = none ∨ p.moves.takes serial = false) →
+      let t := (s.cadDraggedMsg src sid n v decl serial xs note).1
+      seen (s.sketchAnswered t src (some xs.size)).1 = seen s := by
+  intro seen
+  rw [show seen = view from rfl]
+  intro s src sid n v decl serial xs note old t
+  have eq : ((t.paneOf? src).getD {}).moves.settled = ((s.paneOf? src).getD {}).moves.settled := by
+    simp only [t, State.cadDraggedMsg, State.cadAnswer, pane_after]
+    cases hp : s.paneOf? src with
+    | none => rfl
+    | some p =>
+      simp only [Option.map_some, Option.getD_some]
+      split
+      · rfl
+      · obtain ended | refused := old p hp
+        · cases p.sketch.data? <;> simp [ended]
+        · cases p.sketch.data? <;> cases p.sketch.drag? <;> simp [refused]
+  rw [oldAnswer s t src _ (Nat.le_of_eq eq)]
+  exact view_cad _ _ _
+/-- An obsolete failure cannot settle the move for which the view still needs an answer. -/
+theorem retry :
+  let seen (s : State) :=
+    (s.docs.size, s.allDocs.map fun d => (d.buf.lines, d.layout.endings, d.undo))
   ∀ (s : State) src p n v decl start serial point x y why, s.paneOf? src = some p →
     p.asking = some n → v ≠ p.version →
     let a := Cad.Ask.drag v decl start serial point x y
     let t := (s.cadFailedMsg src p.sid n a why false).1
     t.paneOf? src = some { p with asking := none } ∧
-      s.sketchAnswered t src none = (t, #[]) ∧ view t = view s
+      s.sketchAnswered t src none = (t, #[]) ∧ seen t = seen s := by
+  intro seen
+  rw [show seen = view from rfl]
+  intro s src p n v decl start serial point x y why pane asking stale a t
+  have eq : t.paneOf? src = some { p with asking := none } := by
+    simp [t, a, State.cadFailedMsg, State.cadAnswer, pane_after, pane, asking, stale]
+  refine ⟨eq, oldAnswer s t src none ?_, view_cad _ _ _⟩
+  simp [eq, pane]
 
-/-- A late answer through both operations of the reducer. The view either has no drag in
-progress, or has one which does not take this serial. -/
-def Late : Prop :=
-  ∀ (s : State) src sid n v decl serial xs note,
-    (∀ p, s.paneOf? src = some p → p.sketch.drag? = none ∨ p.moves.takes serial = false) →
-      let t := (s.cadDraggedMsg src sid n v decl serial xs note).1
-      view (s.sketchAnswered t src (some xs.size)).1 = view s
+/-- A candidate has the same lines after assigning its history. -/
+private theorem candidate_lines (d : EditorDoc) (b : Cad.DragBase) :
+    (d.dragResult b).buf.lines = d.buf.lines := by
+  unfold EditorDoc.dragResult
+  split
+  · rename_i same
+    have eq := congrArg Prod.fst (back_contents d b)
+    exact eq.trans ((same_iff _ _).mp same)
+  · rfl
 
-/-- The actual press captures the text and both stacks for every source tab. The next press,
-including one after a committed drag, takes its own snapshots afresh. -/
-def Press : Prop :=
-  ∀ (s : State) src d, d ∈ s.allDocs → State.holds src d = true →
-    let h := s.dragText src
-    d.dragBase ∈ h.bases ∧ d.dragBase.buf = d.buf ∧ d.dragBase.ends = d.layout.endings ∧
-      d.dragBase.undo.past = d.undo.past ∧ d.dragBase.undo.future = d.undo.future ∧
-      ∀ point at_ data lines, (s.holdOf src point at_ data lines).toDragText = h
+/-- Current tabs with accepted ranges suffice for the entire gesture. -/
+private theorem accepted (s : State) (src : System.FilePath) (h : Cad.DragText)
+    (g : Cad.Gesture) (current : Current s src h) (ready : Writable s src h g) :
+    ∃ u c, s.dragTabs src h (some g) = .ok (u, c) := by
+  apply all_tabs s src h _ current
+  intro d hd holds b hb
+  obtain ⟨⟨v, c⟩, hv⟩ := Option.isSome_iff_exists.mp (ready d hd holds b hb)
+  simp only [State.dragTab, holds, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hb]
+  cases e : ({ s with docs := #[{ d.dragBack b with undo := {} }], active := 0 }).tryGesture g
+  · rw [e] at hv
+    contradiction
+  · exact ⟨_, rfl⟩
 
-/-- A return to the press and a release, in that order. Locate the source tab in either
-group by its identity. While the drag is current, the text,
-physical endings and both complete stacks at that position are the ones at the press. -/
-def ReturnRelease : Prop :=
+/-- New values use the validated gesture. Neither assigning history nor release drops
+a successful edit. -/
+theorem arrives :
+  let currentTabs (s : State) (src : System.FilePath) (h : Cad.DragText) : Prop :=
+    s.tabsOf src = h.tabs ∧ (h.bases.toList.map Cad.DragBase.key).Nodup ∧
+      ∀ d ∈ s.allDocs, State.holds src d = true →
+      (h.bases.find? (·.key == (d.uid, d.incarnation))).isSome
+  let acceptedRanges (s : State) (src : System.FilePath) (h : Cad.DragText)
+      (g : Cad.Gesture) : Prop :=
+    ∀ d ∈ s.allDocs, State.holds src d = true →
+      ∀ b, h.bases.find? (·.key == (d.uid, d.incarnation)) = some b →
+        let base := d.dragBack b
+        let one := { s with docs := #[{ base with undo := {} }], active := 0 }
+        (one.tryGesture g).toOption.isSome
+  let seen (s : State) :=
+    (s.docs.size, s.allDocs.map fun d => (d.buf.lines, d.layout.endings, d.undo))
+  ∀ (before s : State) src p h point d g, s.paneOf? src = some p →
+    ((before.paneOf? src).getD {}).moves.settled < p.moves.settled →
+    p.sketch.hold? = some h → p.sketch.drag? = some point → p.sketch.data? = some d →
+    (d.decl != h.data.decl || d.values.size != h.data.values.size) = false →
+    (d.values.data == h.data.values.data) = false →
+    h.data.moved h.lines point d.values (Cad.digitsFor (2 * p.camera.half / 400)) = .ok g →
+    currentTabs s src h.toDragText → acceptedRanges s src h.toDragText g →
+    ∀ (i : Nat) tab, s.allDocs[i]? = some tab → State.holds src tab = true →
+      let t := (before.sketchAnswered s src (some d.values.size)).1
+      ∃ u c, s.dragTabs src h.toDragText (some g) = .ok (u, c) ∧
+        seen t = seen u ∧ seen (t.sketchLetGo src).1 = seen u ∧
+        ∃ b, h.bases.find? (·.key == (tab.uid, tab.incarnation)) = some b ∧
+            let base := tab.dragBack b
+            let one := { s with docs := #[{ base with undo := {} }], active := 0 }
+            ∃ v cs, one.tryGesture g = .ok (v, cs) ∧
+              (u.allDocs[i]?).map (·.buf.lines) = some v.buf.lines := by
+  intro currentTabs acceptedRanges seen
+  rw [show currentTabs = Current from rfl]
+  rw [show acceptedRanges = Writable from rfl]
+  rw [show seen = view from rfl]
+  intro before s src p h point d g pane advance held dragging data valid changed moved now ready
+  intro i tab hi holds t
+  obtain ⟨u, c, applied⟩ := accepted s src h.toDragText g now ready
+  have eq : view t = view u := by
+    unfold t
+    rw [routed before s src p d pane data advance]
+    simp only [State.sketchFollow, pane, held, dragging, data, valid, changed, moved,
+      Bool.false_eq_true, ↓reduceIte]
+    simp only [Except.map, Bind.bind, Except.bind, applied]
+    split
+    · exact view_pair _ _ _ _
+    · exact view_cad _ _ _
+  refine ⟨u, c, applied, eq, (release _ _).trans eq, ?_⟩
+  have mem := Array.mem_of_getElem? hi
+  obtain ⟨b, hb⟩ := Option.isSome_iff_exists.mp (now.2.2 tab mem holds)
+  refine ⟨b, hb, ?_⟩
+  intro base one
+  have can : (one.tryGesture g).toOption.isSome := ready tab mem holds b hb
+  cases wrote : one.tryGesture g with
+  | error why => rw [wrote] at can; contradiction
+  | ok a =>
+    obtain ⟨v, cs⟩ := a
+    refine ⟨v, cs, rfl, ?_⟩
+    obtain ⟨e, he, run, _⟩ := (bothGroups s src h.toDragText (some g) u c applied).2.2 i tab hi
+    simp only [State.dragTab, holds, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hb] at run
+    change (match one.tryGesture g with
+      | .error why => .error why
+      | .ok (z, _) => .ok (z.cur.dragResult b)) = (Except.ok e : Except String _) at run
+    rw [wrote] at run
+    cases run
+    rw [he, Option.map_some, candidate_lines]
+    rfl
+
+/-- Returning to the numbers of the press takes the cancellation path, preserving the
+original spelling of the coordinates. -/
+theorem returned :
+  let seen (s : State) :=
+    (s.docs.size, s.allDocs.map fun d => (d.buf.lines, d.layout.endings, d.undo))
+  ∀ (s : State) src p h point d, s.paneOf? src = some p → p.sketch.hold? = some h →
+    p.sketch.drag? = some point → p.sketch.data? = some d →
+    (d.decl != h.data.decl || d.values.size != h.data.values.size) = false →
+    (d.values.data == h.data.values.data) = true →
+      let t := (s.sketchFollow src).1
+      match s.dragTabs src h.toDragText none with
+      | .ok (u, _) => seen t = seen u
+      | .error _ => seen t = seen s := by
+  intro seen
+  rw [show seen = view from rfl]
+  intro s src p h point d hp hh hm hd compatible same
+  simp only [State.sketchFollow, hp, hh, hm, hd, compatible, Bool.false_eq_true, ↓reduceIte, same]
+  simp only [Bind.bind, Except.bind]
+  cases s.dragTabs src h.toDragText none with
+  | error _ => exact view_pair _ _ _ _
+  | ok a =>
+    cases a
+    dsimp only
+    split
+    · exact view_pair _ _ _ _
+    · exact view_cad _ _ _
+
+/-- Every answer goes through the same check against the press in both groups. -/
+theorem follow :
+  let seen (s : State) :=
+    (s.docs.size, s.allDocs.map fun d => (d.buf.lines, d.layout.endings, d.undo))
+  ∀ (s : State) src h, (s.paneOf? src).bind (·.sketch.hold?) = some h →
+    let t := (s.sketchFollow src).1
+    seen t = seen s ∨ ∃ g u c,
+        s.dragTabs src h.toDragText g = .ok (u, c) ∧ seen t = seen u := by
+  intro seen
+  rw [show seen = view from rfl]
+  intro s src h hold
+  cases hp : s.paneOf? src with
+  | none => simp [hp] at hold
+  | some p =>
+    simp only [hp, Option.bind_some] at hold
+    simp only [State.sketchFollow, hp, hold]
+    cases p.sketch.drag? with
+    | none => exact .inl rfl
+    | some point =>
+      cases p.sketch.data? with
+      | none => exact .inl rfl
+      | some d =>
+        dsimp only
+        split
+        · exact .inl (view_pair _ _ _ _)
+        · generalize (if d.values.data == h.data.values.data then
+              (.ok none : Except String (Option Cad.Gesture))
+            else (h.data.moved h.lines point d.values
+              (Cad.digitsFor (2 * p.camera.half / 400))).map some) = edit
+          cases edit with
+          | error _ => exact .inl (view_pair _ _ _ _)
+          | ok g =>
+            simp only [Bind.bind, Except.bind]
+            cases ok : s.dragTabs src h.toDragText g with
+            | error _ => exact .inl (view_pair _ _ _ _)
+            | ok a =>
+              obtain ⟨t, c⟩ := a
+              refine .inr ⟨g, t, c, ok, ?_⟩
+              dsimp only
+              split
+              · exact view_pair _ _ _ _
+              · exact view_cad _ _ _
+
+/-- The original comment and every undo and redo step survive an exact return and release. -/
+theorem return_release :
+  let currentTabs (s : State) (src : System.FilePath) (h : Cad.DragText) : Prop :=
+    s.tabsOf src = h.tabs ∧ (h.bases.toList.map Cad.DragBase.key).Nodup ∧
+      ∀ d ∈ s.allDocs, State.holds src d = true →
+      (h.bases.find? (·.key == (d.uid, d.incarnation))).isSome
+  let seen (s : State) :=
+    (s.docs.size, s.allDocs.map fun d => (d.buf.lines, d.layout.endings, d.undo))
   ∀ (s : State) src p h point d (i : Nat) tab (start : EditorDoc),
     s.paneOf? src = some p → p.sketch.hold? = some h → p.sketch.drag? = some point →
     p.sketch.data? = some d →
@@ -237,48 +878,48 @@ def ReturnRelease : Prop :=
     (d.values.data == h.data.values.data) = true →
     s.allDocs[i]? = some tab → State.holds src tab = true →
     h.bases.find? (·.key == (tab.uid, tab.incarnation)) = some start.dragBase →
-    Current s src h.toDragText →
+    currentTabs s src h.toDragText →
       let t := (s.sketchFollow src).1
-      (view (t.sketchLetGo src).1).2[i]? =
-        some (start.buf.lines, start.layout.endings, start.undo.breakGroup)
+      (seen (t.sketchLetGo src).1).2[i]? =
+        some (start.buf.lines, start.layout.endings, start.undo.breakGroup) := by
+  intro currentTabs seen
+  rw [show currentTabs = Current from rfl]
+  rw [show seen = view from rfl]
+  intro s src p h point d i tab start hp hh hm hd valid same hi holds base current
+  obtain ⟨u, c, run⟩ := (available s src).2 h.toDragText current
+  have eq := returned s src p h point d hp hh hm hd valid same
+  rw [run] at eq
+  obtain ⟨e, he, applied, _⟩ := (bothGroups s src h.toDragText none u c run).2.2 i tab hi
+  obtain ⟨v, applied', rest⟩ := restore s src h.toDragText tab start.dragBase holds base
+  rw [applied] at applied'
+  cases applied'
+  change contents e = original start.dragBase at rest
+  let t := (s.sketchFollow src).1
+  have same' : view (t.sketchLetGo src).1 = view u := (release t src).trans eq
+  change (view (t.sketchLetGo src).1).2[i]? = _
+  rw [same']
+  change (u.allDocs.map contents)[i]? = some (original start.dragBase)
+  rw [Array.getElem?_map, he, Option.map_some, rest]
 
-/-- With no longer the same source tabs or generations, a reply, Escape and release all
-leave every tab's text, line endings and history in place. -/
-def Stale : Prop :=
+/-- Intervening edits are safe across all three ways a drag can end. -/
+theorem stale :
+  let seen (s : State) :=
+    (s.docs.size, s.allDocs.map fun d => (d.buf.lines, d.layout.endings, d.undo))
   ∀ (s : State) src h, (s.paneOf? src).bind (·.sketch.hold?) = some h →
     s.tabsOf src ≠ h.tabs →
-      view (s.sketchFollow src).1 = view s ∧ view (s.sketchDragBack src).1 = view s ∧
-        view (s.sketchLetGo src).1 = view s
-
-/-- The isolated range writer can apply the source ranges in every tab on its own text at the
-press. This is independent of the move count, grouping, routing and release logic. -/
-def Writable (s : State) (src : System.FilePath) (h : Cad.DragText) (g : Cad.Gesture) : Prop :=
-  ∀ d ∈ s.allDocs, State.holds src d = true →
-    ∀ b, h.bases.find? (·.key == (d.uid, d.incarnation)) = some b →
-      let base := d.dragBack b
-      let one := { s with docs := #[{ base with undo := {} }], active := 0 }
-      (one.tryGesture g).toOption.isSome
-
-/-- A new answer with changed values arrives in both groups. Given current tabs and valid
-source ranges, the text in every source tab is exactly what the range writer produced from
-the press. The same is true after the button goes up. -/
-def Arrives : Prop :=
-  ∀ (before s : State) src p h point d g, s.paneOf? src = some p →
-    ((before.paneOf? src).getD {}).moves.settled < p.moves.settled →
-    p.sketch.hold? = some h → p.sketch.drag? = some point → p.sketch.data? = some d →
-    (d.decl != h.data.decl || d.values.size != h.data.values.size) = false →
-    (d.values.data == h.data.values.data) = false →
-    h.data.moved h.lines point d.values (Cad.digitsFor (2 * p.camera.half / 400)) = .ok g →
-    Current s src h.toDragText → Writable s src h.toDragText g →
-    ∀ (i : Nat) tab, s.allDocs[i]? = some tab → State.holds src tab = true →
-      let t := (before.sketchAnswered s src (some d.values.size)).1
-      ∃ u c, s.dragTabs src h.toDragText (some g) = .ok (u, c) ∧
-        view t = view u ∧ view (t.sketchLetGo src).1 = view u ∧
-        ∃ b, h.bases.find? (·.key == (tab.uid, tab.incarnation)) = some b ∧
-            let base := tab.dragBack b
-            let one := { s with docs := #[{ base with undo := {} }], active := 0 }
-            ∃ v cs, one.tryGesture g = .ok (v, cs) ∧
-              (u.allDocs[i]?).map (·.buf.lines) = some v.buf.lines
+      seen (s.sketchFollow src).1 = seen s ∧ seen (s.sketchDragBack src).1 = seen s ∧
+        seen (s.sketchLetGo src).1 = seen s := by
+  intro seen
+  rw [show seen = view from rfl]
+  intro s src h hh changed
+  refine ⟨?_, ?_, release s src⟩
+  · rcases follow s src h hh with same | ⟨g, t, c, run, _⟩
+    · exact same
+    · rw [interveningEdit s src h.toDragText g changed] at run
+      contradiction
+  · have back := escape s src h hh
+    rw [interveningEdit s src h.toDragText none changed] at back
+    exact back
 
 /-- Case checks use the editor, a real text range, and the saved-tab protocol. -/
 private def src : System.FilePath := "/work/Sketch.lean"
@@ -444,7 +1085,6 @@ private def answered (s : State) : State :=
 #guard
   let t := deliver (waiting.sketchLetGo src).1 2 #[(4 : Float).toBits]
   kept t && (t.paneOf? src).any (·.sketch.hold?.isNone)
-
 
 #guard
   let s := (waiting.sketchLetGo src).1.swapped
