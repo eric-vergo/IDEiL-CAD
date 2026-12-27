@@ -4,18 +4,20 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import Ideil.Engine.SketchAnswer
 import LeanTests.SketchStates
+import LeanTests.Support.Header
 import LeanTests.Support.Timing
 import SketchView
 
 /-!
 # Sketches in a file: `#sketch`, and the CAD worker's answers
 
-Run from `LeanTests/StubUnits.lean` (alone: `IDEIL_TEST_UNITS=LeanTests.SketchFile.run`). The first
-part runs while this module is elaborated: it elaborates the text of a file as a user writes it,
-with characters outside ASCII and with both line endings, compares the messages of `#sketch` and
-their places, and asks the worker's handler (`Ideil.Engine.SketchAnswer`) about the sketches of that
-file. The second part drags every point of the sample sketches in compiled code and bounds the time
-of a move.
+Run from `LeanTests/StubUnits.lean` (alone:
+`IDEIL_TEST_UNITS=LeanTests.SketchFile.messages,LeanTests.SketchFile.run`). The first part,
+`messages`, elaborates the text of files (`LeanTests.Support.inHeader`): it elaborates the text of a
+file as a user writes it, with characters outside ASCII and with both line endings, compares the
+messages of `#sketch` and their places, and asks the worker's handler (`Ideil.Engine.SketchAnswer`)
+about the sketches of that file. The second part drags every point of the sample sketches in
+compiled code and bounds the time of a move.
 -/
 
 namespace LeanTests.SketchFile
@@ -154,7 +156,8 @@ def textAt (x : Elaborated) (r? : Option Range) : String := Id.run do
 /-- The failures of the checks of a file. -/
 def failures (env : Environment) : IO (Array String) := do
   let out ← IO.mkRef #[]
-  let check (name : String) (ok : Bool) (seen : String) : IO Unit :=
+  let check (name : String) (ok : Bool) (seen : String) : IO Unit := do
+    LeanTests.Support.tried name ok
     unless ok do out.modify (·.push s!"{name}: {seen}")
   let x ← elaborate env userFile
   -- the messages at their places
@@ -272,9 +275,9 @@ def failures (env : Environment) : IO (Array String) := do
     | _ => check s!"{ending} a drag of no sketch" false "answered"
   out.get
 
-run_cmd do
-  let bad ← failures (← getEnv)
-  unless bad.isEmpty do throwError String.intercalate "\n" bad.toList
+/-- The messages of `#sketch` and the answers of the worker for a file. -/
+def messages (check : Check) : IO Unit :=
+  LeanTests.Support.inHeader check "sketch file, messages" failures
 
 /-! ## A drag in compiled code -/
 

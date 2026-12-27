@@ -61,9 +61,14 @@ import LeanTests.EngineItemSwitch
 import LeanTests.EngineStartMessages
 import LeanTests.ExportCurrent
 import LeanTests.FarJump
+import LeanTests.FeatureForms
 import LeanTests.FeatureGaps
 import LeanTests.FeatureJson
 import LeanTests.FeatureOps
+import LeanTests.FeatureOps.Copies
+import LeanTests.FeatureOps.Dressed
+import LeanTests.FeatureOps.Parts
+import LeanTests.FeatureOps.Sketches
 import LeanTests.FeatureWrite
 import LeanTests.FileIconsDrawn
 import LeanTests.FindAndSearch
@@ -612,12 +617,14 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.CadPicture.run ck  -- the picture of the CAD layout: grid, axes, buttons, light
   LeanTests.CadViewGpu.run ck  -- the CAD view on the 3D pass: one upload, draws, fallbacks, label
   LeanTests.CadBodies.run ck  -- a part of several bodies: show, hide, color, merge, picture
+  LeanTests.CadBodies.gestures ck  -- the same with leancad's scenes: points, clicks, commands
   LeanTests.CadPick.run ck  -- the part under the pointer: a cube by hand, edges, the box tree
   LeanTests.CadSelect.run ck  -- a selected part after an edit: followed or given up
   LeanTests.CadPointer.run ck  -- mouse and trackpad in the CAD view; the selection and its source
   LeanTests.FormPicks.run ck  -- edges and faces by name, and what answers a refusal
   LeanTests.CadForm.run ck  -- the form of an operation: keys, pointer and picks
   LeanTests.CadPreview.run ck  -- the preview of an operation in the picture
+  LeanTests.CadPreview.written ck  -- the preview with the real writer: a hole, refusals, `sorry`
   LeanTests.CadProgress.run ck  -- a part whose bodies come one after the other: Stop, limit, OK
   LeanTests.CadInput.run ck  -- the CAD view's camera, layers, colours and worker messages
   LeanTests.CadFrame.run ck  -- a CAD picture's frame against its pixels; a refused solid
@@ -630,15 +637,29 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.SketchDrag.run ck  -- approximate sketch fits and drag previews
   LeanTests.SketchStates.run ck  -- what is fixed, free or in conflict in a sketch; places
   LeanTests.SketchFile.run ck  -- `#sketch` in a file, the worker's answers, the time of a move
+  LeanTests.SketchFile.messages ck  -- `#sketch` in a file: messages, places, answers
   LeanTests.SketchMode.run ck  -- sketch mode: gestures, drags, the frame
+  LeanTests.SketchMode.gestures ck  -- sketch mode by clicks and keys: the text
   LeanTests.SketchPlanes.run ck  -- the planes of sketches: text, frames, the pointer
   LeanTests.FeatureWrite.run ck  -- the features of a part: made, changed, undone; the table
+  LeanTests.FeatureWrite.changes ck  -- the features of a part in a document: made, undone
+  LeanTests.FeatureForms.run ck  -- a form changes what was changed in it and nothing else
   LeanTests.LoftMode.run ck  -- the kind of a loft: the ring, the menu, the text, the undo
+  LeanTests.LoftMode.gestures ck  -- the kind of a loft by the ring and the menu: the text
   LeanTests.PartRows.run ck  -- the part up to a feature, the states, the linked selection
+  LeanTests.PartRows.gestures ck  -- the part up to a feature, in a document
   LeanTests.FeatureJson.run ck  -- the features of a part as JSON, as the CAD worker derives it
   LeanTests.CadTree.run ck  -- the rows of the CAD layout and its picture: one selection, the states
+  LeanTests.CadTree.gestures ck  -- rows and picture pressed: the selection, the words
   LeanTests.RowWords.run ck  -- the words of the rows, a long volume, names, plain words
+  LeanTests.RowWords.stepWords ck  -- the words of the rows of steps that a file has
   LeanTests.FeatureOps.run ck  -- a part made by clicks: forms, rows, keys, the undo
+  LeanTests.FeatureOps.parts ck  -- a part by clicks, from the first solid to the last undo
+  LeanTests.FeatureOps.idle ck  -- the words of steps that do nothing
+  LeanTests.FeatureOps.copies ck  -- copies, the order of the rows, rows that are dragged
+  LeanTests.FeatureOps.sketches ck  -- sketches, and bodies split by them
+  LeanTests.FeatureOps.dressed ck  -- edges and faces picked for rounds, chamfers, shells, drafts
+  LeanTests.FeatureOps.tips ck  -- parts whose edges end in a point
   LeanTests.CadSave.run ck  -- a part is saved while its picture, a row or a form has the keyboard
   LeanTests.CadLayoutUI.run ck  -- the CAD layout: on and off, its ribbon, New Part
   LeanTests.CadPrint.run ck  -- the exports: closed surfaces, STL, 3MF and STEP, the form

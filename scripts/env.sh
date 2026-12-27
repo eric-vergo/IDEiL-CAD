@@ -17,6 +17,11 @@
 # Linux (no elan): IDEIL_TOOLCHAIN (default /opt/lean/lean-4.36.0-linux) is put on PATH and exported
 # as LEAN_SYSROOT and IDEIL_SUITE_TOOLCHAIN_DIR, and PLAYWRIGHT_BROWSERS_PATH defaults to
 # /opt/pw-browsers.
+# Lake's artifact cache stays out of every build that sources this file: LAKE_CACHE_DIR,
+# LAKE_ARTIFACT_CACHE and LAKE_RESTORE_ARTIFACTS of the caller are dropped. A folder in LAKE_CACHE_DIR is
+# enough for Lake to read from it, a module that Lake takes from there has lost its warnings (`--wfail` then
+# passes a file with `sorry`), and Lake does not compare the file with its hash. A test about that cache sets
+# the variables for its own programs.
 # Exit status (it is sourced: `source` returns it): 0, or 1 when the pinned toolchain is not
 # installed (macOS).
 # Shell, not Lean: it sets the environment variables of the calling shell, which only sourcing can
@@ -44,6 +49,7 @@ ideil_drop_elan_bins() {
   printf '%s\n' "$out"
 }
 
+unset LAKE_CACHE_DIR LAKE_ARTIFACT_CACHE LAKE_RESTORE_ARTIFACTS
 _ideil_env_status=0
 if [ "$(uname -s)" = "Darwin" ]; then
   export ELAN_HOME="${ELAN_HOME:-${IDEIL_REAL_HOME:-$HOME}/.elan}"

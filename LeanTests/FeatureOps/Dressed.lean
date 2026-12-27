@@ -7,16 +7,19 @@ import LeanTests.FeatureOps.World
 /-!
 # Edges and faces picked for rounds, chamfers, shells and drafts
 
-Checks of `LeanTests.FeatureOps.World`, which run while this module is elaborated. A failure is an
-error of the build.
+Units of `LeanTests/StubUnits.lean` with the checks of `LeanTests.FeatureOps.World`.
 -/
 
-open Lean LeanTests.FeatureOps
+namespace LeanTests.FeatureOps
 
-run_cmd do
-  let bad ← dressFailures (← getEnv)
-  unless bad.isEmpty do throwError String.intercalate "\n" bad.toList
+open LeanTests.Support (Check)
 
-run_cmd do
-  let bad ← tipFailures (← getEnv)
-  unless bad.isEmpty do throwError String.intercalate "\n" bad.toList
+/-- Edges and faces picked for rounds, chamfers, shells and drafts. -/
+def dressed (check : Check) : IO Unit :=
+  LeanTests.Support.inHeader check "feature ops, edges and faces" dressFailures
+
+/-- Parts whose edges end in a point. -/
+def tips (check : Check) : IO Unit :=
+  LeanTests.Support.inHeader check "feature ops, tips" tipFailures
+
+end LeanTests.FeatureOps
