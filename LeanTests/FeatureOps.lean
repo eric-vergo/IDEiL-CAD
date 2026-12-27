@@ -7,6 +7,7 @@ import LeanTests.FeatureOps.Copies
 import LeanTests.FeatureOps.Dressed
 import LeanTests.FeatureOps.Parts
 import LeanTests.FeatureOps.Sketches
+import LeanTests.KeepArguments
 
 /-!
 # A part made by clicks alone: the ribbon, the forms, the rows and the undo

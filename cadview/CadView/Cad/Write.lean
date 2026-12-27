@@ -2186,10 +2186,88 @@ def insert (m : Make) (name after : String) (follow : Follow) : W Answer := do
            note := ". ".intercalate (notes.toList.filter (!·.isEmpty))
            aim? := some (.added new m input follows) }
 
+/-- The arguments `own` that the user wrote, each a parameter with its text, of which `args` does not
+speak, as arguments for a function with the parameters `params`. The first one without a parameter
+there is the error. A form shows only the arguments of its operation, so the others are the user's
+own (`keptArgs_spec`). -/
+def keptArgs (args : Array MakeArg) (params : List String) :
+    List (String × String) → Except (String × String) (List MakeArg)
+  | [] => .ok []
+  | (p, t) :: own =>
+    if args.any (·.param == p) then keptArgs args params own
+    else if params.contains p then
+      (keptArgs args params own).map ({ param := p, text := t, named := true, dflt := false } :: ·)
+    else .error (p, t)
+
+/-- No argument is lost without a word: when a feature is written anew, each argument that the user
+wrote belongs to a field of the form, or it is an argument of the new call with its text. -/
+theorem keptArgs_spec {args : Array MakeArg} {params : List String} {own : List (String × String)}
+    {out : List MakeArg} (h : keptArgs args params own = .ok out) {p t : String}
+    (hp : (p, t) ∈ own) :
+    args.any (·.param == p) = true ∨
+      ({ param := p, text := t, named := true, dflt := false } : MakeArg) ∈ out := by
+  induction own generalizing out with
+  | nil => cases hp
+  | cons a own ih =>
+    obtain ⟨q, u⟩ := a
+    rw [keptArgs] at h
+    split at h
+    · rename_i hq
+      rcases List.mem_cons.1 hp with he | hm
+      · cases he; exact .inl hq
+      · exact ih h hm
+    · split at h
+      · cases hc : keptArgs args params own with
+        | error e => rw [hc] at h; cases h
+        | ok l =>
+          rw [hc] at h
+          cases h
+          rcases List.mem_cons.1 hp with he | hm
+          · cases he; exact .inr (.head _)
+          · exact (ih hc hm).imp id (.tail _)
+      · cases h
+
+/-- The arguments that stand in the call of the feature `ft`, each a parameter with its text. The
+value that the function is applied to is none of them. -/
+def ownArgs (ft : Feat) : W (List (String × String)) := do
+  let f ← read
+  let some b := ft.body? | return []
+  let some call := b.call? | return []
+  if call.isIdent then return []
+  let left {α : Type} : W α :=
+    throw s!"the function that {lastPart ft.decl} calls is not known, so it is left to the text"
+  let some (x, y) := rangeOf? call | left
+  -- (other calls can end there: that of `onEach` round this one, or one in the last argument)
+  let name := lastPart <| if call[0].isOfKind ``Term.proj then call[0][2].getId else call[0].getId
+  let some decl := (termsIn ft.cmd.tree).findSome? fun (a, b, ti) => do
+      guard (x ≤ a && b == y && ti.stx.isOfKind ``Term.app)
+      ti.expr.getAppFn.constName?.filter (lastPart · == name)
+    | left
+  let params := paramsOf f.env decl true
+  -- (`(← base).mirrored .xz`, `plan.extrude 0 5` and `Sketch.extrude plan 0 5`)
+  let whole := !b.method && call[0].isIdent && meaningOf ft.cmd call[0] == some decl
+  let given ← givenOf call (if whole then paramsOf f.env decl false else params)
+  (given.toList.filter (params.contains ·.param)).mapM fun g => do
+    return (g.param.toString, (← textOf g.value).trimAscii.toString)
+
+/-- `m` with the arguments of the feature `ft` that it does not speak of (`keptArgs`), or a refusal
+that names the first one that the new function has no parameter for. -/
+def keepOwn (ft : Feat) (m : Make) : W Make := do
+  let decl := m.decl.toName
+  let params := (paramsOf (← read).env decl true).toList.map (·.toString)
+  match keptArgs m.args (if m.decl.isEmpty then [] else params) (← ownArgs ft) with
+  | .ok own => return { m with args := m.args ++ own.toArray }
+  | .error (p, t) =>
+    throw s!"{lastPart ft.decl} has the argument {p} := {t}, which this form does not show and \
+      {if m.decl.isEmpty then "the change" else lastPart decl} does not take, so it is left to the \
+      text"
+
 /-- The value of the feature `ft` written anew for the operation `m`, with its type when that is
-another one. Nothing of the old text stays, so a comment in it is a refusal. -/
+another one. The arguments that the user wrote and the form does not show stay (`keepOwn`). Nothing
+else of the old text does, so a comment in it is a refusal. -/
 def rewrite (ft : Feat) (m : Make) : W Answer := do
   let f ← read
+  let m ← keepOwn ft m
   let short := lastPart ft.decl
   let st ← scopeAt ft.at_ f.env
   let decl := m.decl.toName
