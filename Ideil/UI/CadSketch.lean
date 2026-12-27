@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.Core.Undo
 import Ideil.UI.CadCamera
@@ -197,11 +197,34 @@ def waits (m : MoveCount) : Bool := m.settled < m.given
 
 end MoveCount
 
+/-- The part of a text tab that belongs to a drag. The arrays and history share their storage
+with the tab at the press. In particular a save during the drag remains the latest save. -/
+structure DragBase where
+  /-- The tab and its incarnation at the press. -/
+  key : Nat × Nat
+  /-- The original lines and caret. -/
+  buf : Ideil.Core.Buffer
+  /-- The caret of a selected row. -/
+  parked? : Option Ideil.Core.Pos
+  /-- The original physical line breaks. -/
+  ends : Ideil.Core.Endings
+  /-- The history at the press with the typing group closed. -/
+  undo : Ideil.Core.Undo
+
+/-- An edit of a drag has the same sources throughout. It advances its expected generations
+only after a successful edit of all the tabs. -/
+structure DragText where
+  /-- The tabs, incarnations and edit generations after the last accepted move. -/
+  tabs : Array (Nat × Nat × Nat) := #[]
+  /-- The original contents and history of each source tab. -/
+  bases : Array DragBase := #[]
+  deriving Inhabited
+
 /-- What a drag needs to write the numbers of each move into the source, and to take them out: the
-document and the sketch as they were at the press. Each move takes back the change of the one before
-it and makes its own from the text of the press, so that a drag is one undo step and its ranges are
+document and the sketch as they were at the press. Each move makes its own
+change from the text of the press, so that a drag is one undo step and its ranges are
 never old. -/
-structure SketchHold where
+structure SketchHold extends DragText where
   /-- The point that the press took. -/
   point : Nat := 0
   /-- Where it was pressed, in window points. -/
@@ -210,15 +233,6 @@ structure SketchHold where
   lines : Array String := #[]
   /-- The sketch. -/
   data : SketchData := {}
-  /-- The tabs of the document (`EditorDoc.uid`) with their edit generation after the last change
-  that the drag made, or at the press. Another generation means that something else changed the
-  text. -/
-  tabs : Array (Nat × Nat) := #[]
-  /-- The undo history of each of those tabs at the press. -/
-  undos : Array (Nat × Ideil.Core.Undo) := #[]
-  /-- The tabs (`EditorDoc.uid`) whose newest undo step is the drag's. A tab that has the text of
-  the press is not one of them, also after moves away and back: its newest step is the user's. -/
-  wrote : Array Nat := #[]
   /-- True once the button is up: the drag ends with the answer to its last move. -/
   released : Bool := false
   deriving Inhabited
