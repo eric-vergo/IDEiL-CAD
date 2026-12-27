@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), Codex (OpenAI)
 -/
 import Ideil.Project.CadScene
 
@@ -94,6 +94,8 @@ def Session.state (s : Session) (decl : Lean.Name) : IO (Except String (Nat × B
         | .notEvaluated why => .notEvaluated (shortened why)
         | .built mark bodies effect =>
           .built mark ((bodies.extract 0 maxFeatures).map shortened) <| match effect with
+            | .mixed skipped pairs seems =>
+              .mixed (skipped.extract 0 maxFeatures) (pairs.extract 0 maxFeatures) seems
             | .overlap pairs seems => .overlap ((pairs.extract 0 maxFeatures).map fun (a, b) =>
               (shortened a, shortened b)) seems
             | e => e

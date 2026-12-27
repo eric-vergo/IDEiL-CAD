@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), Codex (OpenAI)
 -/
 import CadView.Cad.SeveralView
 import CadView.Cad.Source
@@ -245,6 +245,9 @@ inductive Effect where
   /-- It has several bodies, and in each of these pairs the two are shown to have some volume in
   common. With `seems` that rests on recipes that are not exact. -/
   | overlap (pairs : Array (String × String)) (seems : Bool := false)
+  /-- A mixed part. The pairs that overlap and the bodies left out of the check use positions
+  in the list of body names, so only that list carries text from the file. -/
+  | mixed (skipped : Array Nat) (pairs : Array (Nat × Nat)) (seems : Bool)
   deriving ToJson, Inhabited
 
 /-- The answer of `state`. -/
@@ -1066,6 +1069,20 @@ def overlapping (r : Res Bodies) : Array Overlap :=
     (((b.overlaps (boundaries := 0) (cells := 2048)).filter (·.sure)).take maxOverlaps).toArray
   | .error _ => #[]
 
+/-- What the quick overlap check found, including bodies it cannot test. -/
+def bodyEffect (part : Res Bodies) : Effect := Id.run do
+  let .ok b := part | return .untold
+  let xs := b.list.toArray
+  if xs.size < 2 then return .untold
+  let skipped := (Array.range xs.size).filter fun i => xs[i]!.shown.isSome
+  let pairs := overlapping part
+  let seems := pairs.any (·.mark != .exact)
+  if !skipped.isEmpty then
+    let names := xs.map (·.name)
+    return .mixed skipped (pairs.map fun p => (names.idxOf p.one, names.idxOf p.other)) seems
+  if pairs.isEmpty then return .untold
+  return .overlap (pairs.map fun p => (p.one, p.other)) seems
+
 /-- The states found so far. An entry belongs to the environment in which it was found, so it stays
 true for as long as the text up to the feature stays. -/
 private initialize known : IO.Ref (Array (Environment × Name × Built)) ← IO.mkRef #[]
@@ -1136,28 +1153,25 @@ where
       let part := kept?.getD (evalBodies o.env opts r.decl r.result id)
       let found : Except String
           (Except (String × String)
-            (ShapeMark × Array String × Option Brep × Array Overlap)) :=
+            (ShapeMark × Array String × Option Brep × Effect)) :=
         if r.bodies then part.map fun b =>
-          (bodiesMarkOf o.clear b).map fun (m, names) => (m, names, none, overlapping b)
+          (bodiesMarkOf o.clear b).map fun (m, names) => (m, names, none, bodyEffect b)
         else if r.built then
           evalBuilt o.env opts r.decl r.result fun b => do
             if let some why := b.no then throw (why.why, why.operation.getD "")
             discard <| (View.builtBytesOf b 8).mapError (·, "")
-            return (.approximate, #[], none, #[])
+            return (.approximate, #[], none, .untold)
         else if r.loft then
           evalLoft o.env opts r.decl r.result fun t =>
             t.mapError (fun e => (e.why, e.operation.getD ""))
-              |>.map fun _ => (.approximate, #[], none, #[])
+              |>.map fun _ => (.approximate, #[], none, .untold)
         else evalWith o.env opts r.decl r.result fun s =>
-          (markOf o.clear s).map fun (m, b) => (m, #[], some b, #[])
+          (markOf o.clear s).map fun (m, b) => (m, #[], some b, .untold)
       match found with
       | .error why => return .notEvaluated why
-      | .ok (.ok (mark, bodies, boundary?, overlaps)) =>
-        unless overlaps.isEmpty do
-          let pairs := overlaps.map fun o => (o.one, o.other)
-          return .built mark bodies (.overlap pairs (seems := overlaps.any (·.mark != .exact)))
+      | .ok (.ok (mark, bodies, boundary?, found)) =>
         let (some b, some value) := (boundary?, info.value? (allowOpaque := true))
-          | return .built mark bodies .untold
+          | return .built mark bodies found
         keep decl value b
         return .built mark bodies (← effect b value)
       | .ok (.error (why, operation)) =>

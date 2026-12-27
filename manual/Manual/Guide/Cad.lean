@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), Codex (OpenAI)
 -/
 import VersoManual
 import Manual.Meta
@@ -473,11 +473,15 @@ bodies, the picture comes first. The volumes come later, and the row of `#cad` s
 Later steps use the bodies that stay.
 
 *Bodies.* If a part has more than one body, the forms have the field {menu}[Bodies]. Click the
-bodies that the operation changes, in the picture or in the list. If you pick none, a split, a cut
-and a hole change all bodies that they meet, also those that come later when you change a size.
+bodies that the operation changes, in the picture or in the list. With none picked, Split acts on
+all supported bodies it meets, including ones that appear when a size changes. A body stored as a
+floating-point recipe, such as a loft, stays whole. The preview and the open Split row name those
+bodies. A rounded number in a block does not exclude it. Cut and Hole also act on the supported
+bodies they meet when none are picked.
 
 *Bodies that overlap.* A new body can overlap another one, for example until a later step makes room
-for it. The row and `#cad` then give a warning with the names of the two. The volumes of the bodies
+for it. The row and `#cad` then give a warning with the names of the two.
+They name any bodies left out of the check because they use floating-point recipes. The volumes of the bodies
 are not added up while bodies overlap, or while it is not known if they do. Each body keeps its own
 volume, and a STEP or 3MF file has each body in full. Copies, mirrors and joined parts cannot
 overlap another body.

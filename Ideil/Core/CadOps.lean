@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), Codex (OpenAI)
 -/
 /-!
 # The table of the operations of the CAD workspace
@@ -1339,7 +1339,7 @@ def table : Array Op := #[
       { swapField #["turned", "sketch", "plane"] with
         note := "Inside and outside change their names; the cut stays the same" },
       { id := "only", label := "Bodies", kind := .body true, check := .optional
-        note := "For a part of several bodies: those that are split. None picked: all" }]
+        note := "Pick none to split all supported bodies. Loft recipes stay whole." }]
     args := #[
       { param := "tools", field := "sketch", when? := some ("by", #["turned"])
         also? := some ("plane", #["six"])

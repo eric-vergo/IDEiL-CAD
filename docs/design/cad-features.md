@@ -89,7 +89,10 @@ scene, no picture, no links and no state but "not evaluated". A definition of an
 refused. A folder that is not trusted has no worker, so nothing is asked there.
 
 A feature that is a part of several bodies is shown with all of them, and its state has their names
-with the weakest of their marks. A function, a list of solids and a sketch have no part "up to"
+with the weakest of their marks. In a mixed part, the worker sends the positions of the bodies
+omitted from the overlap check and of any overlapping pairs in that same list. The row uses
+the checked names. The Split preview reads the state of the proposed feature to name the
+floating-point bodies left unchanged when no bodies were selected. A function, a list of solids and a sketch have no part "up to"
 them, and the command says why.
 
 When leancad refuses a step of the part, the CAD layout shows the part up to the last step before it
