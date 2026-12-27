@@ -8,9 +8,10 @@ import SketchView
 /-!
 # The features of a part as a user changes them: the text, and the undo
 
-Run from `LeanTests/StubUnits.lean` (alone: `IDEIL_TEST_UNITS=LeanTests.FeatureWrite.run`). The
-first part runs while this module is elaborated. It opens a document with its CAD view in the
-reducer, asks for changes of the features with the operations of the table
+Run from `LeanTests/StubUnits.lean` (alone:
+`IDEIL_TEST_UNITS=LeanTests.FeatureWrite.changes,LeanTests.FeatureWrite.run`). The first part,
+`changes`, elaborates the text of files (`LeanTests.Support.inHeader`). It opens a document with its
+CAD view in the reducer, asks for changes of the features with the operations of the table
 (`Ideil.Core.Cad.Ops.table`), and gives the view the answers of the worker's handler
 (`Ideil.Engine.WriteAnswer`). What it checks is the text of the document: after each change, after
 each undo, and after a long random sequence of changes that is undone to its start. The second part
@@ -143,6 +144,7 @@ def inView (env : Environment) (text : String) (t : T Unit) : IO Unit := do
 def failures (env : Environment) : IO (Array String) := do
   let out ← IO.mkRef #[]
   let check (name : String) (ok : Bool) : T Unit := do
+    LeanTests.Support.tried name ok
     unless ok do out.modify (·.push s!"{name}: {(← get).st.message}\n{← text}")
   let block := make "block" #[("result", .chosen "join"), ("input", .names #["drilled"])]
   inView env part do
@@ -215,6 +217,7 @@ def failures (env : Environment) : IO (Array String) := do
   let known := Ops.table.filter fun op =>
     (op.decl.isEmpty || (#[op.decl] ++ op.others.map (·.decl)).all (env.contains ·.toName)) &&
       !op.fields.any (·.kind matches .sketch | .sketches) && !has op.decl "Kernel.Bodies."
+  LeanTests.Support.tried "the operations on solids are there" (known.size ≥ 9)
   if known.size < 9 then out.modify (·.push "the operations on solids are not there")
   for op in known do
     inView env part do
@@ -295,9 +298,9 @@ def failures (env : Environment) : IO (Array String) := do
       check s!"seed {seed}: nothing more to undo" ((← text) == part)
   out.get
 
-run_cmd do
-  let bad ← failures (← getEnv)
-  unless bad.isEmpty do throwError String.intercalate "\n" bad.toList
+/-- The changes of the features and their undo, with the answers of the worker. -/
+def changes (check : Check) : IO Unit :=
+  LeanTests.Support.inHeader check "feature write, changes" failures
 
 /-! ## The table and the checks of edits in compiled code -/
 

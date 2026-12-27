@@ -7,12 +7,15 @@ import LeanTests.FeatureOps.World
 /-!
 # Sketches, and bodies split by them, by clicks
 
-Checks of `LeanTests.FeatureOps.World`, which run while this module is elaborated. A failure is an
-error of the build.
+Units of `LeanTests/StubUnits.lean` with the checks of `LeanTests.FeatureOps.World`.
 -/
 
-open Lean LeanTests.FeatureOps
+namespace LeanTests.FeatureOps
 
-run_cmd do
-  let bad ← sketchFailures (← getEnv)
-  unless bad.isEmpty do throwError String.intercalate "\n" bad.toList
+open LeanTests.Support (Check)
+
+/-- Sketches, and bodies split by them. -/
+def sketches (check : Check) : IO Unit :=
+  LeanTests.Support.inHeader check "feature ops, sketches" sketchFailures
+
+end LeanTests.FeatureOps

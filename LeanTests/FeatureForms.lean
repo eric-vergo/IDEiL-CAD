@@ -9,11 +9,12 @@ import Ideil.UI.App.Cad
 /-!
 # A form changes what was changed in it and nothing else
 
-It runs while this module is elaborated. Every operation of the table writes a feature with its
-choices. To each call one of the arguments that it can have is added by hand, with its name and in
-its place. Then the form of the feature is opened from the text, by the worker's reading. OK without
-a change, and OK with one number or one box changed, must leave the argument in the text as it was
-written. A call that a form cannot show whole has no form, or its form refuses.
+Run from `LeanTests/StubUnits.lean` (alone: `IDEIL_TEST_UNITS=LeanTests.FeatureForms.run`). Every
+operation of the table writes a feature with its choices. To each call one of the arguments that it
+can have is added by hand, with its name and in its place. Then the form of the feature is opened
+from the text, by the worker's reading. OK without a change, and OK with one number or one box
+changed, must leave the argument in the text as it was written. A call that a form cannot show whole
+has no form, or its form refuses.
 
 The second part has cases by hand: a split of some of the bodies of a part, operations on one body,
 and an extrusion as far as another feature.
@@ -215,11 +216,13 @@ def added (known : Command.State) : IO (Array String × Array (String × String)
               | .error _ => pure ()
               | .ok results =>
                 shown := shown.push (c.toString, p)
+                let before' := bad.size
                 for (what, new) in results do
                   let .ok new := new | continue
                   if !has new piece.trimAscii.toString then
                     bad := bad.push s!"{o.id}, {what}: {piece} is lost: {text.drop before.length} \
                       became {new.drop before.length}"
+                LeanTests.Support.tried s!"{key} stays as it was written" (bad.size == before')
   return (bad, shown)
 
 /-- The failures of the operations on a solid when they are written for one body or for two, inside
@@ -249,10 +252,12 @@ def inBodies (known : Command.State) : IO (Array String × Array String) := do
               bad := bad.push s!"a form for {off.drop before.length}"
         if !tried.contains s!"{o.id} {f}" then tried := tried.push s!"{o.id} {f}"
         let .ok results ← byForm st text "" | continue
+        let before' := bad.size
         for (what, new) in results do
           let .ok new := new | continue
           if !has new names || what == "no change" && new != text then
             bad := bad.push s!"{o.id}, {what}: {own} became {new.drop before.length}"
+        LeanTests.Support.tried s!"{o.id}: {own.trimAscii} keeps its bodies" (bad.size == before')
   return (bad, tried)
 
 /-- Features written by hand. Each has what its form shows for a field, or a part of the sentence
@@ -364,10 +369,13 @@ def byHand (known : Command.State) : IO (Array String) := do
             "on \"top.inside\" fun s => s.", ").extent"] do
           if has code word && !has new word then
             bad := bad.push s!"{code}, {what}: {word} is lost: {new.drop before.length}"
+  for (code, _) in cases do LeanTests.Support.tried code (!bad.any (has · code))
   return bad
 
-run_cmd do
-  let known ← known (← getEnv)
+/-- The failures of the forms: arguments added by hand, operations inside `on` and `onEach`, and
+features written by hand. -/
+def failures (env : Environment) : IO (Array String) := do
+  let known ← known env
   let (bad, shown) ← added known
   let (lost, tried) ← inBodies known
   let bad := bad ++ lost ++ (← byHand known)
@@ -379,7 +387,10 @@ run_cmd do
   let missed := (["round", "chamfer", "shell", "draft", "setback"].flatMap fun o =>
     [s!"{o} on", s!"{o} onEach"]).filter (!tried.contains ·)
   let bad := bad ++ (missed.map (s!"not tried: {·}")).toArray
-  let bad := if shown.size < 40 then bad.push s!"only {shown.size} calls have a form" else bad
-  unless bad.isEmpty do throwError String.intercalate "\n" bad.toList
+  return if shown.size < 40 then bad.push s!"only {shown.size} calls have a form" else bad
+
+/-- What a form leaves of a feature that was changed by hand. -/
+def run (check : LeanTests.Support.Check) : IO Unit :=
+  LeanTests.Support.inHeader check "feature forms" failures
 
 end LeanTests.FeatureForms

@@ -1678,15 +1678,17 @@ file := "Build-bundle-and-gate-scripts"
 
   The shared lists that many branches add to. The script writes the imports of the stub suite from
   its unit lines (`LeanTests/StubUnits.lean`). It checks the union-merged lists: no line or key is
-  kept two times, and each listed GUI flow has its arm. Each list must also have its merge rule in
-  .gitattributes. In a self-test, two scratch branches append to each list and merge.
+  kept two times, and each listed GUI flow has its arm. It refuses test modules whose checks run in
+  a build, and checks that no unit runs. Each list must also have its merge rule in .gitattributes.
+  In a self-test, two scratch branches append to each list and merge.
 
   Why not Lean: Python, not Lean: a gate over plain source text and git that must run without a
   build.
 
   License: Apache-2.0. The file defines `read`, `decls`, `parse_stub`, `unit_name`, `stub_imports`,
-  `render_stub`, `check_stub`, `write_stub`, `list_lines`, `check_flows`, `keyed`, `ledger_rows`,
-  `table_rows`, `check_all`, `check_attributes`, `git`, `append`, `selftest`, `main`.
+  `render_stub`, `check_stub`, `check_elaborated`, `write_stub`, `list_lines`, `check_flows`,
+  `keyed`, `ledger_rows`, `table_rows`, `check_all`, `check_attributes`, `git`, `append`,
+  `selftest`, `main`.
 
 : `scripts/fresh-binary.sh` (code)
 
