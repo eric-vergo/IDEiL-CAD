@@ -17,6 +17,7 @@ bytes per facet and requires the payload to end at the announced count. It keeps
 
 ## Main statements
 
+* `IdeilProofs.ExportDecode.declared` recovers numbered declarations from the archive.
 * `IdeilProofs.ExportDecode.threeMfLaw` recovers the normalized names in order.
 * `IdeilProofs.ExportDecode.threeMf_names` recovers the original names when their characters
   survive the writer's substitutions.
@@ -387,9 +388,11 @@ private theorem digit_safe (n : Nat) :
 
 /-- Reading the name field of an object ignores both trailing attributes and following tags. -/
 private theorem read_tag (n : Nat) (name : String) (cs : List Char) :
-    objectName ("object id=\"".toList ++ (toString n).toList ++
-      "\" type=\"model\" name=\"".toList ++ (xmlText name).toList ++ '"' :: cs) =
-      some (normalized name) := by
+    let fields := ("object id=\"".toList ++ (toString n).toList ++
+      "\" type=\"model\" name=\"".toList ++ (xmlText name).toList ++ '"' :: cs)
+    objectName fields = some (normalized name) ∧
+      declaration fields = some (toString n, normalized name) := by
+  intro fields
   let first := "object id=".toList
   let second := " type=".toList
   let third := "model".toList
@@ -401,10 +404,12 @@ private theorem read_tag (n : Nat) (name : String) (cs : List Char) :
   let tags := first ++ '"' :: ((toString n).toList ++ '"' :: (second ++
     '"' :: (third ++ '"' :: (fourth ++ '"' :: ((xmlText name).toList ++ '"' :: cs)))))
   have start : "object ".toList.isPrefixOf tags = true := by rfl
+  have full : "object id=\"".toList.isPrefixOf tags = true := by rfl
+  unfold fields
   simp only [List.append_assoc]
-  change objectName tags = _
-  unfold objectName
-  rw [start]
+  change objectName tags = _ ∧ declaration tags = _
+  unfold objectName declaration
+  rw [start, full]
   unfold tags
   rw [List.splitOn_append_cons_self_of_not_mem h₁,
     List.splitOn_append_cons_self_of_not_mem (digit_safe n).2,
@@ -412,8 +417,10 @@ private theorem read_tag (n : Nat) (name : String) (cs : List Char) :
     List.splitOn_append_cons_self_of_not_mem h₃,
     List.splitOn_append_cons_self_of_not_mem h₄,
     List.splitOn_append_cons_self_of_not_mem (xml_safe name).2]
-  change some (String.ofList (entities (xmlText name).toList)) = _
-  rw [xml_entities]
+  change some (String.ofList (entities (xmlText name).toList)) = _ ∧
+    some (String.ofList (toString n).toList, String.ofList (entities (xmlText name).toList)) = _
+  rw [xml_entities, String.ofList_toList]
+  exact ⟨rfl, rfl⟩
 
 /-! ## Numeric fields -/
 
@@ -510,26 +517,29 @@ private theorem color_safe (c : UInt32) :
 
 /-! ## Segments of the model -/
 
-/-- A segment of model text contributes these names, regardless of subsequent text. -/
-private def Names (text : String) (ns : List String) : Prop :=
-  ∀ tail, objects (text.toList ++ tail) = ns ++ objects tail
+/-- A segment of model text contributes these declarations, regardless of subsequent text. -/
+private def Names (text : String) (ns : List (String × String)) : Prop :=
+  ∀ tail, objects (text.toList ++ tail) = ns.map Prod.snd ++ objects tail ∧
+    declarations (text.toList ++ tail) = ns ++ declarations tail
 
 /-- A segment without an opening bracket adds no objects. -/
 private theorem plain {s : String} (h : '<' ∉ s.toList) : Names s [] := by
   intro tail
   generalize s.toList = xs at *
   induction xs with
-  | nil => rfl
+  | nil => exact ⟨rfl, rfl⟩
   | cons x xs ih =>
     have hx : x ≠ '<' := fun he => h (he ▸ List.mem_cons_self)
-    rw [List.cons_append, objects, ite_eq_right hx]
+    rw [List.cons_append, objects, declarations, ite_eq_right hx, ite_eq_right hx]
     exact ih (fun ha => h (List.mem_cons_of_mem _ ha))
 
 /-- A concatenation reads in sequence. -/
-private theorem names_append {s t : String} {ns ms : List String} (hs : Names s ns)
+private theorem names_append {s t : String} {ns ms : List (String × String)} (hs : Names s ns)
     (ht : Names t ms) : Names (s ++ t) (ns ++ ms) := by
   intro tail
-  rw [String.toList_append, List.append_assoc, hs, ht, List.append_assoc]
+  rw [String.toList_append, List.append_assoc, (hs _).1, (ht _).1, (hs _).2, (ht _).2,
+    List.map_append, List.append_assoc, List.append_assoc]
+  exact ⟨rfl, rfl⟩
 
 /-- Concatenating two inert segments still gives an inert segment. -/
 private theorem plain_append {s t : String} (hs : Names s []) (ht : Names t []) :
@@ -549,15 +559,16 @@ private theorem plain7 {a b c d e f g : String} (ha : Names a []) (hb : Names b 
     (hc : Names c []) (hd : Names d []) (he : Names e []) (hf : Names f []) (hg : Names g []) :
     Names (a ++ b ++ c ++ d ++ e ++ f ++ g) [] := plain3 (plain5 ha hb hc hd he) hf hg
 
-/-- The opening tag alone contributes the normalized name. -/
+set_option maxHeartbeats 500000 in
+/-- The opening tag contributes its identifier and the normalized name. -/
 private theorem tag_names (n : Nat) (name suffix : String) (h : Names suffix []) :
     Names (s!"<object id=\"{n}\" type=\"model\" name=\"{xmlText name}\"{suffix}>")
-      [normalized name] := by
+      [(toString n, normalized name)] := by
   have non : Names ("object id=\"" ++ toString n ++ "\" type=\"model\" name=\"" ++
       xmlText name ++ "\"" ++ suffix ++ ">") [] :=
     by
       refine plain7 ?_ (plain (digit_safe n).1) ?_ (plain (xml_safe name).1) ?_ h ?_
-      all_goals intro; rfl
+      all_goals intro; exact ⟨rfl, rfl⟩
   let body := "object id=\"" ++ toString n ++ "\" type=\"model\" name=\"" ++
     xmlText name ++ "\"" ++ suffix ++ ">"
   intro cs
@@ -566,35 +577,37 @@ private theorem tag_names (n : Nat) (name suffix : String) (h : Names suffix [])
     unfold body
     simp only [String.toList_append, List.append_assoc]
     rfl
-  change objects (("<object id=\"" ++ toString n ++ "\" type=\"model\" name=\"" ++
-    xmlText name ++ "\"" ++ suffix ++ ">").toList ++ cs) = _
-  rw [eq, List.cons_append, objects]
-  have tag : objectName (body.toList ++ cs) = some (normalized name) := by
+  have tag : objectName (body.toList ++ cs) = some (normalized name) ∧
+      declaration (body.toList ++ cs) = some (toString n, normalized name) := by
     unfold body
     simp only [String.toList_append, List.append_assoc]
     have htag := read_tag n name (suffix.toList ++ ">".toList ++ cs)
     simp only [List.append_assoc] at htag
     exact htag
-  rw [tag]
-  exact congrArg (normalized name :: ·) (non cs)
+  have full : (s!"<object id=\"{n}\" type=\"model\" name=\"{xmlText name}\"{suffix}>").toList =
+      '<' :: body.toList := eq
+  rw [full, List.cons_append, objects, declarations, tag.1, tag.2]
+  exact ⟨congrArg (normalized name :: ·) (non cs).1,
+    congrArg ((toString n, normalized name) :: ·) (non cs).2⟩
 
 /-- An append to a byte buffer and its complete object-name contribution. -/
-private def Segment (b : ByteArray) (ns : List String) (out : ByteArray) : Prop :=
+private def Segment (b : ByteArray) (ns : List (String × String)) (out : ByteArray) : Prop :=
   ∃ text : String, out = b ++ text.toUTF8 ∧ Names text ns
 
 /-- The empty append contributes no objects. -/
 private theorem unchanged (b : ByteArray) : Segment b [] b :=
-  ⟨"", by simp, by intro; rfl⟩
+  ⟨"", by simp, by intro; exact ⟨rfl, rfl⟩⟩
 
 /-- Subsequent appends concatenate the object lists. -/
-private theorem chain {b c d : ByteArray} {ns ms : List String} (h₁ : Segment b ns c)
+private theorem chain {b c d : ByteArray} {ns ms : List (String × String)} (h₁ : Segment b ns c)
     (h₂ : Segment c ms d) : Segment b (ns ++ ms) d := by
   obtain ⟨x, rfl, hx⟩ := h₁
   obtain ⟨y, rfl, hy⟩ := h₂
   exact ⟨x ++ y, by simp [ByteArray.append_assoc], names_append hx hy⟩
 
 /-- A line feed is a single byte and is ignored by the tag scanner. -/
-private theorem write_line {s : String} {ns : List String} (b : ByteArray) (h : Names s ns) :
+private theorem write_line {s : String} {ns : List (String × String)} (b : ByteArray)
+    (h : Names s ns) :
     Segment b ns ((b ++ s.toUTF8).push 10) := by
   have eq (t : ByteArray) : t.push 10 = t ++ "\n".toUTF8 := by
     rw [ByteArray.ext_iff, ← Array.toList_inj, ByteArray.toList_data_append]
@@ -602,11 +615,11 @@ private theorem write_line {s : String} {ns : List String} (b : ByteArray) (h : 
   refine ⟨s ++ "\n", ?_, ?_⟩
   · rw [eq, ByteArray.append_assoc]
     rfl
-  · have hn : Names "\n" [] := by intro; rfl
+  · have hn : Names "\n" [] := by intro; exact ⟨rfl, rfl⟩
     simpa using names_append h hn
 
 /-- Adding a line with no new objects preserves the accumulated names. -/
-private theorem add_line {b c : ByteArray} {ns : List String} {s : String}
+private theorem add_line {b c : ByteArray} {ns : List (String × String)} {s : String}
     (h : Names s []) (h₁ : Segment b ns c) : Segment b ns ((c ++ s.toUTF8).push 10) := by
   simpa using chain h₁ (write_line c h)
 
@@ -622,8 +635,8 @@ private theorem index_names (l : Array Named) :
 /-! ## Reading the complete model -/
 
 /-- A loop that always continues and emits no object declaration. -/
-private theorem empty_loop {α : Type} {xs : List α} {b c : ByteArray} {ns : List String}
-    {f : α → ByteArray → Id (ForInStep ByteArray)}
+private theorem empty_loop {α : Type} {xs : List α} {b c : ByteArray}
+    {ns : List (String × String)} {f : α → ByteArray → Id (ForInStep ByteArray)}
     (h : ∀ x b, ∃ d, f x b = .yield d ∧ Segment b [] d)
     (h₁ : Segment b ns c) : Segment b ns (forIn xs c f) := by
   induction xs generalizing c with
@@ -634,8 +647,8 @@ private theorem empty_loop {α : Type} {xs : List α} {b c : ByteArray} {ns : Li
     exact ih (c := d) (by simpa using chain h₁ hs)
 
 /-- A loop over vertices, triangles or colors cannot add objects when each line is inert. -/
-private theorem empty_array {α : Type} {xs : Array α} {b c : ByteArray} {ns : List String}
-    {f : α → ByteArray → Id (ForInStep ByteArray)}
+private theorem empty_array {α : Type} {xs : Array α} {b c : ByteArray}
+    {ns : List (String × String)} {f : α → ByteArray → Id (ForInStep ByteArray)}
     (h : ∀ x b, ∃ d, f x b = .yield d ∧ Segment b [] d)
     (h₁ : Segment b ns c) : Segment b ns (forIn xs c f) := by
   rw [← Array.forIn_toList]
@@ -644,19 +657,20 @@ private theorem empty_array {α : Type} {xs : Array α} {b c : ByteArray} {ns : 
 /-- The object loop carries both bytes and a material counter through all body indices. -/
 private theorem body_loop {l : Array Named} {b c : ByteArray}
     {f : Nat → ByteArray × Nat → Id (ForInStep (ByteArray × Nat))}
-    (h : ∀ i p, ∃ q, f i p = .yield q ∧ Segment p.1 [normalized l[i]!.name] q.1)
+    (h : ∀ i p, ∃ q, f i p = .yield q ∧
+      Segment p.1 [(toString (i + 1), normalized l[i]!.name)] q.1)
     (h₁ : Segment b [] c) :
-    Segment b (l.toList.map fun x => normalized x.name)
+    Segment b (numbered l)
       (forIn (List.range' 0 l.size) (c, 0) f).1 := by
   have aux (xs : List Nat) (p : ByteArray × Nat) :
-      Segment p.1 (xs.map fun i => normalized l[i]!.name) (forIn xs p f).1 := by
+      Segment p.1 (xs.map fun i => (toString (i + 1), normalized l[i]!.name))
+        (forIn xs p f).1 := by
     induction xs generalizing p with
     | nil => exact unchanged _
     | cons i xs ih =>
       obtain ⟨q, heq, hs⟩ := h i p
       rw [List.forIn_cons, heq]
       exact chain hs (ih q)
-  rw [← index_names]
   exact chain h₁ (aux _ (c, 0))
 
 /-- The value of a pure loop can be substituted into the next writer. -/
@@ -669,88 +683,102 @@ private theorem decimal_name (n : Nat) : Names (toString n) [] := plain (digit_s
 set_option maxRecDepth 4096 in
 /-- The XML bytes written in all passes through the actual model writer. -/
 private theorem model_segment (title note : String) (l : Array Named) :
-    Segment ByteArray.empty (l.toList.map fun x => normalized x.name) (modelPart title note l) := by
+    Segment ByteArray.empty (numbered l) (modelPart title note l) := by
   simp only [modelPart, Id.run, run_bind, Std.Legacy.Range.forIn_eq_forIn_range',
     Std.Legacy.Range.size, Nat.sub_zero, Nat.add_sub_cancel, Nat.div_one]
   split
   all_goals
     apply add_line
-    · intro; rfl
+    · intro; exact ⟨rfl, rfl⟩
     apply empty_loop
     · intro i b
       refine ⟨_, rfl, write_line _ ?_⟩
       refine plain3 ?_ (decimal_name (i + 1)) ?_
-      all_goals intro; rfl
+      all_goals intro; exact ⟨rfl, rfl⟩
     apply add_line
-    · intro; rfl
+    · intro; exact ⟨rfl, rfl⟩
     apply body_loop
     · intro i p
       split
       all_goals
         refine ⟨_, rfl, ?_⟩
         apply add_line
-        · intro; rfl
+        · intro; exact ⟨rfl, rfl⟩
         apply empty_array
         · rintro ⟨a, b, c⟩ buf
           refine ⟨_, rfl, write_line _ ?_⟩
           refine plain7 ?_ (decimal_name a) ?_ (decimal_name b) ?_ (decimal_name c) ?_
-          all_goals intro; rfl
+          all_goals intro; exact ⟨rfl, rfl⟩
         apply add_line
-        · intro; rfl
+        · intro; exact ⟨rfl, rfl⟩
         apply empty_array
         · intro v buf
           refine ⟨_, rfl, write_line _ ?_⟩
           refine plain7 ?_ (plain (decimal_safe v.x)) ?_ (plain (decimal_safe v.y)) ?_
             (plain (decimal_safe v.z)) ?_
-          all_goals intro; rfl
+          all_goals intro; exact ⟨rfl, rfl⟩
         apply add_line
-        · intro; rfl
+        · intro; exact ⟨rfl, rfl⟩
         apply write_line
         apply tag_names
         split
-        · intro; rfl
+        · intro; exact ⟨rfl, rfl⟩
         · refine plain5 ?_ (decimal_name (l.size + 1)) ?_ (decimal_name p.2) ?_
-          all_goals intro; rfl
+          all_goals intro; exact ⟨rfl, rfl⟩
   · apply add_line
-    · intro; rfl
+    · intro; exact ⟨rfl, rfl⟩
     apply empty_array
     · intro x b
       refine ⟨_, rfl, write_line _ ?_⟩
       refine plain5 ?_ (plain (xml_safe x.name).1) ?_ (plain (color_safe (x.color.getD 0))) ?_
-      all_goals intro; rfl
+      all_goals intro; exact ⟨rfl, rfl⟩
     apply add_line
     · refine plain3 ?_ (decimal_name (l.size + 1)) ?_
-      all_goals intro; rfl
+      all_goals intro; exact ⟨rfl, rfl⟩
     apply add_line
-    · intro; rfl
+    · intro; exact ⟨rfl, rfl⟩
     apply add_line
-    · intro; rfl
+    · intro; exact ⟨rfl, rfl⟩
     apply add_line
     · refine plain3 ?_ (plain (xml_safe note).1) ?_
-      all_goals intro; rfl
+      all_goals intro; exact ⟨rfl, rfl⟩
     apply add_line
     · refine plain3 ?_ (plain (xml_safe title).1) ?_
-      all_goals intro; rfl
+      all_goals intro; exact ⟨rfl, rfl⟩
     apply add_line
-    · intro; rfl
+    · intro; exact ⟨rfl, rfl⟩
     apply add_line
-    · intro; rfl
+    · intro; exact ⟨rfl, rfl⟩
     exact unchanged _
   · apply add_line
-    · intro; rfl
+    · intro; exact ⟨rfl, rfl⟩
     apply add_line
-    · intro; rfl
+    · intro; exact ⟨rfl, rfl⟩
     apply add_line
     · refine plain3 ?_ (plain (xml_safe note).1) ?_
-      all_goals intro; rfl
+      all_goals intro; exact ⟨rfl, rfl⟩
     apply add_line
     · refine plain3 ?_ (plain (xml_safe title).1) ?_
-      all_goals intro; rfl
+      all_goals intro; exact ⟨rfl, rfl⟩
     apply add_line
-    · intro; rfl
+    · intro; exact ⟨rfl, rfl⟩
     apply add_line
-    · intro; rfl
+    · intro; exact ⟨rfl, rfl⟩
     exact unchanged _
+
+/-- The model reader recovers both identifiers and names in the same pass over declarations. -/
+theorem declared (title note : String) (l : Array Named) (b : ByteArray)
+    (hb : threeMf title note l = .ok b) :
+    readDeclarations b = some (numbered l) := by
+  obtain ⟨t, ht, hs⟩ := model_segment title note l
+  have htext : String.fromUTF8? t.toByteArray = some t := by
+    rw [String.fromUTF8?, dite_eq_left t.isValidUTF8]
+    rfl
+  unfold readDeclarations
+  rw [zipLaw title note l b hb, ht, ByteArray.empty_append]
+  have eq := (hs []).2
+  simp only [List.append_nil, declarations] at eq
+  simp [htext, eq]
 
 /-- The archive reader and XML scanner recover the ordered names, after normalization. -/
 theorem threeMfLaw : ThreeMfLaw := by
@@ -761,9 +789,12 @@ theorem threeMfLaw : ThreeMfLaw := by
     rfl
   unfold readThreeMf
   rw [zipLaw title note l b hb, ht, ByteArray.empty_append]
-  have eq := hs []
+  have eq := (hs []).1
   simp only [List.append_nil, objects] at eq
-  simp [htext, eq]
+  rw [numbered, List.map_map] at eq
+  have names : objects t.toList = l.toList.map (fun x => normalized x.name) :=
+    eq.trans (index_names l)
+  simp [htext, names]
 
 /-- If the writer need not replace any character, even names containing XML syntax
 are read back verbatim in body order. -/
