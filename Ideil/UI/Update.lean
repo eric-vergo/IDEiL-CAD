@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.UI.CadInput
 import Ideil.UI.Run
@@ -780,13 +780,13 @@ def updateCore (s : State) (e : Event) (fuel : Nat := 1) : State × Array Cmd :=
     let (s, c') := (s.sketchShown p).sketchKeep p
     (s, c ++ c')
   | .app (.cadDragged p sid n v d i xs note) =>
-    let (s, c) := s.cadDraggedMsg p sid n v d i xs note
-    let (s, c') := s.sketchFollow p
+    let (t, c) := s.cadDraggedMsg p sid n v d i xs note
+    let (s, c') := s.sketchAnswered t p (some xs.size)
     (s, c ++ c')
   | .app (.cadFailed p sid n a why r) =>
-    let (s, c) := s.cadFailedMsg p sid n a why r
-    if !(a matches .drag ..) then (s, c) else
-    let (s, c') := s.sketchFollow p
+    let (t, c) := s.cadFailedMsg p sid n a why r
+    if !(a matches .drag ..) then (t, c) else
+    let (s, c') := s.sketchAnswered t p none
     (s, c ++ c')
   | .app m =>
     -- a large file's syntactic outline, from its task

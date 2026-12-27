@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.UI.App.Cad
 import LeanTests.CadView
@@ -980,6 +980,138 @@ def failures (env : Environment) : IO (Array String) := do
       rest
       check s!"{how}: a drag of another corner writes that corner alone"
         (count (← text) place == 1 && count (← text) "place c 1.5" == 1)
+  -- Both the first press and a press after cancellation take a fresh count and history.
+  theirs do
+    for _ in [0:2] do
+      let old ← pane
+      mouse .press 1 3
+      let started ← pane
+      check "the point press opens its own drag and retires older moves"
+        (started.moves == old.moves.begin && started.sketch.drag?.isNone &&
+          started.sketch.hold?.any fun h => !h.released && h.point == 2 && !h.bases.isEmpty)
+      mouse .drag 1.5 3.25
+      check "the first move has the next number"
+        ((← pane).moves == old.moves.begin.next && (← pane).moves.waits)
+      key .esc
+      mouse .release 1.5 3.25
+    steps "two presses and cancellations"
+  -- A refused list or sketch ends the released drag without rolling back its first edit.
+  for list in [true, false] do
+    theirs do
+      away
+      let edited ← text
+      mouse .drag 2 3.5
+      let some request := (← pane).next? | throw (IO.userError "no request for the last move")
+      let some _ ← answered? | throw (IO.userError "no answer to the last move")
+      let n := (← get).asks
+      mouse .release 2 3.5
+      send (.tick ((← get).st.nowMs + RunCad.debounceMs + 1))
+      send (.app (.cadFailed src 1 n request "old version" false))
+      if !list then answer
+      let some retry := (← pane).next? | throw (IO.userError "no request to reread the text")
+      let which := if list then "list" else "sketch"
+      check s!"the {which} is requested for the new version"
+        (if list then retry matches .list .. else retry matches .sketch ..)
+      let some _ ← answered? | throw (IO.userError "missing reading")
+      send (.app (.cadFailed src 1 (← get).asks retry "reread failed" false))
+      let p ← pane
+      check s!"a failed {which} releases the hold and explains how to retry"
+        (p.asking.isNone && p.sketch.hold?.isNone && p.sketch.drag?.isNone &&
+          count p.sketch.note "Refresh View" == 1 && count p.sketch.note "reread failed" == 1)
+      check s!"the failed {which} leaves the previous move in the text" ((← text) == edited)
+      command .cadRefresh
+      usable s!"after a refused {which} and Refresh View"
+      inText (·.doUndo.1)
+      steps s!"the move before a refused {which}, undone"
+  -- A failed request for a different sketch cannot prevent a drag of this one.
+  theirs do
+    modify fun w => { w with st := w.st.modifyCad src fun p =>
+      { p with failed := p.failed.push (.sketch p.version `another, "cannot read another") } }
+    away
+    mouse .release 1.5 3.25
+    usable "after a failure on a different sketch"
+    inText (·.doUndo.1)
+    steps "the move on the working sketch undone"
+  -- another press before the last answer of the drag
+  theirs do
+    mouse .press 1 3
+    mouse .drag 1.5 3.25
+    let delayed? ← answered?
+    mouse .release 1.5 3.25
+    mouse .press 4 0
+    check "a quick second press explains why it cannot start yet"
+      ((← pane).sketch.hold?.any (·.released) && !(← pane).sketch.note.isEmpty)
+    mouse .drag 4.5 0
+    mouse .release 4.5 0
+    if let some m := delayed? then send (.app m)
+    check "the delayed move reaches the document and ends its drag"
+      (delayed?.isSome && (← pane).sketch.hold?.isNone &&
+        count (← text) "place c 1.5" == 1 && count (← text) "place b 4 0" == 1)
+    usable "after the delayed move"
+    inText (·.doUndo.1)
+    steps "the delayed move undone"
+  -- The view takes the first edit while the final request is in flight.
+  for cancel in [false, true] do
+    theirs do
+      away
+      mouse .drag 2 3.5
+      let old ← pane
+      let some request := old.next? | throw (IO.userError "no request for the last move")
+      let some _ ← answered? | throw (IO.userError "no answer to the last move")
+      let n := (← get).asks
+      mouse .release 2 3.5
+      send (.tick ((← get).st.nowMs + RunCad.debounceMs + 1))
+      check "the view takes the first edit while awaiting the last"
+        ((← pane).version > old.version && (← pane).asking == some n)
+      send (.app (.cadFailed src 1 n request "old version" false))
+      let pending ← pane
+      check "the obsolete failure frees the worker and keeps the target"
+        (pending.asking.isNone && pending.moves == old.moves && pending.moves.waits &&
+          pending.sketch.hold?.any (·.released) && pending.sketch.dragAt == old.sketch.dragAt &&
+          pending.sketch.drag? == old.sketch.drag? && count (← text) "place c 1.5" == 1)
+      if cancel then
+        key .esc
+        usable "Escape before a retry"
+        steps "Escape before a retry"
+      else
+        modify fun w => { w with st := w.st.modifyCad src fun p =>
+          { p with failed := p.failed.push (.sketch p.version `other, "background failure") } }
+        send (.tick (← get).st.nowMs)
+        check "a failed background sketch leaves the released move waiting"
+          ((← pane).sketch.hold?.any (·.released) && (← pane).moves == pending.moves)
+        answer
+        answer
+        check "after the list and sketch the same move is asked again"
+          ((← pane).next?.any fun a => match a with
+            | .drag v _ _ k .. => v == pending.version && k == old.moves.given
+            | _ => false)
+        answer
+        check "the last move wins and finishes the released drag"
+          (count (← text) "place c 2" == 1 && (← pane).sketch.hold?.isNone)
+        usable "after a retry"
+        inText (·.doUndo.1)
+        steps "the retried move undone"
+  -- An intervening edit may leave no sketch for the view to retry.
+  theirs do
+    away
+    mouse .drag 2 3.5
+    let some request := (← pane).next? | throw (IO.userError "no request for the last move")
+    let some _ ← answered? | throw (IO.userError "no answer to the last move")
+    let n := (← get).asks
+    mouse .release 2 3.5
+    inText fun s =>
+      let stop : Ideil.Core.Pos := ⟨s.buf.lines.size - 1, s.buf.lines.back!.length⟩
+      (s.editRanges #[⟨⟨2, 0⟩, stop, "-- sketch removed"⟩] none).1
+    let edited ← text
+    send (.tick (← get).st.nowMs)
+    send (.tick ((← get).st.nowMs + RunCad.debounceMs + 1))
+    send (.app (.cadFailed src 1 n request "old version" false))
+    check "the changed text ends a released drag before another sketch is needed"
+      ((← pane).sketch.hold?.isNone && (← pane).sketch.drag?.isNone &&
+        count edited "-- sketch removed" == 1 && count edited "#sketch" == 0 && (← text) == edited)
+    answer
+    check "the new list has no sketch and the old hold cannot keep the view busy"
+      (!(← pane).picksSketch && (← pane).sketch.hold?.isNone && (← text) == edited)
   -- the answer to a move of a drag that was given up comes during the next drag
   within env (file triangle) do
     let before ← text
