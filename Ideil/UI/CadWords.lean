@@ -71,7 +71,7 @@ def facts? (p : Pane) : Option SceneFacts := do
   guard (!p.outOfDate)
   let sc ← p.shownScene?
   let hash := sc.scene.sceneHash
-  return { id := sc.id, version := sc.version, shape := sc.scene,
+  return { id := sc.id, version := sc.version, decl := sc.decl, shape := sc.scene,
            text := if sc.version == p.version then p.text else "",
            links? := p.links.filter fun l => !l.sceneHash.isEmpty && l.sceneHash == hash,
            linksDue := p.wantLinks && (p.failure? (.links sc.version sc.decl hash)).isNone }

@@ -874,7 +874,8 @@ def dressFailures (env : Environment) : IO (Array String) := do
       let some field := (← form).spec.fields.findIdx? (·.id == "faces")
         | throw (IO.userError "no field for faces")
       let version := (← pane).version - back
-      let held : Array Form.HeldClick := #[{ scene := 0, version, field, hits }]
+      let some decl := (← pane).shownScene?.map (·.decl) | throw (IO.userError "no scene")
+      let held : Array Form.HeldClick := #[{ scene := 0, version, decl, field, hits }]
       modify fun w => { w with st := w.st.modifyForm ({ · with held }) }
       rest
     waits hits 1
@@ -943,6 +944,26 @@ def dressFailures (env : Environment) : IO (Array String) := do
     check "a click outlasts sizes and a counterbore chosen before the names came"
       ((← picks "face").size == 1 && (← form).held.isEmpty && (← field "head") == "bore" &&
         (← field "d") == "3.4" && (← field "wide") == "6.2" && (← field "deep") == "12")
+    press "form.cancel"
+    rest
+    -- another solid of the same text is shown before the names come: it has a face of the same name
+    begin "setback" "wall"
+    liveAt "faces"
+    let whole := (← pane).pick
+    let shows (d? : Option Lean.Name) : T Unit := do
+      let some i := (← pane).solids.findIdx? (some ·.decl == d?)
+        | throw (IO.userError s!"no solid {d?}")
+      modify fun w => { w with st := (w.st.cadPick i).1 }
+      rest
+    early 60 20 5
+    check "a click on a flat face waits for the names" ((← form).held.size == 1)
+    shows (some `base)
+    check "it is not taken on another solid, and the form says so"
+      (whole != some `base && (← pane).shownScene?.any (·.decl == `base) &&
+        ((← pane).facts?.any fun sc => sc.shape.faces.any (·.names.contains "base.right")) &&
+        (← picks "faces").isEmpty && (← form).held.isEmpty &&
+        has (← told) "The picture has changed. Click there again.")
+    shows whole
     press "form.cancel"
     rest
     begin "round" "wall"

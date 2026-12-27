@@ -442,8 +442,8 @@ private def formClick (s : State) (a : Cad.At) (what : Form.PickKind) : State :=
         s.modifyForm fun f =>
           let hits := hits.map fun q => (q, sc.refOf q)
           let click : Form.HeldClick :=
-            { scene := sc.id, version := sc.version, field := f.live.getD 0, hits
-              bodies := sc.shape.bodies.size }
+            { scene := sc.id, version := sc.version, decl := sc.decl, field := f.live.getD 0
+              hits, bodies := sc.shape.bodies.size }
           { f with held := f.held.push click, note := "", missed := "" }
     else
     let part? := match what with
@@ -988,7 +988,8 @@ private def namesFailed? (p : Cad.Pane) : Option (String × String) :=
 
 /-- The form `f` with the clicks that waited, now that `x` has the names: each is taken in its order
 by the field that took clicks when it came, or `Form.missed` says why not. A click on another text
-is not taken. In a finer scene each part under the pointer must be found again by its reference.
+or another solid is not taken. In a finer scene each part under the pointer must be found again by
+its reference.
 The next click for the same field goes where the one before it led, as it does without a wait. A
 click that would only take out what one before it picked is that click made twice, and changes
 nothing. -/
@@ -1000,8 +1001,8 @@ private def takeHeld (x : Named) (nowMs : Nat) (f : Form) : Form := Id.run do
   let mut mine : Array Cad.Part := #[]
   let mut last? : Option (Nat × Nat × Option Cad.Part) := none
   for c in f.held do
-    -- (the finer scene of the same text can come between the click and the names)
-    let parts := if c.version != x.sc.version then #[] else
+    -- (the finer scene of the same solid can come between the click and the names)
+    let parts := if c.version != x.sc.version || c.decl != x.sc.decl then #[] else
       if c.scene == x.sc.id then c.hits.map (·.1) else
       -- (when one part is not found, one behind it would be taken in its place)
       (c.hits.mapM fun (_, ref?) => match ref?.map (x.sc.find none) with

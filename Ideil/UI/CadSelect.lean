@@ -271,6 +271,8 @@ structure SceneFacts where
   id : Nat
   /-- The version of the document that it shows. -/
   version : Nat
+  /-- The solid that it shows. -/
+  decl : Lean.Name := .anonymous
   /-- The text of that version, empty when the view has it no more. -/
   text : String
   /-- The geometry. -/

@@ -547,6 +547,8 @@ structure HeldClick where
   scene : Nat
   /-- The version of the text that the scene shows. -/
   version : Nat := 0
+  /-- The solid that the scene shows. -/
+  decl : Lean.Name := .anonymous
   /-- The field that took clicks when it came. -/
   field : Nat
   /-- The parts under the pointer, the front one first. Each has its reference beside it, which
