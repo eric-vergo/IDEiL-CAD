@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.UI.CadSketch
 
@@ -90,5 +90,28 @@ theorem not_takes_took (m : MoveCount) {j k : Nat} (h : j ≤ k) : (m.took k).ta
 first of them is taken. The answer to the move before the drag is not. -/
 example : let c := (({ given := 1 } : MoveCount).begin.next).next
     c.takes 2 = true ∧ c.takes 1 = false := by decide
+
+/-- In a drag with a move, the view waits for the last answer exactly when
+it can take it. Every number already recorded must be smaller, even if the
+list contains numbers never issued. Recording the last answer ends the wait. -/
+def LastMove : Prop :=
+  ∀ (m : MoveCount) (es : List (Option Nat)), none ∈ es →
+    let k := m.given + es.countP (·.isNone)
+    let c := es.foldl (fun c e => e.elim c.next c.took) m.begin
+    c.given = k ∧ (c.takes k = true ↔ ∀ j : Nat, some j ∈ es → j < k) ∧
+      c.waits = c.takes k ∧ (c.took k).waits = false
+
+/-- If each recorded answer passed the view's check when it arrived, its
+number was issued during the drag. Only an answer to the last move itself
+can then prevent the view from taking that answer. -/
+def LastUnanswered : Prop :=
+  ∀ (m : MoveCount) (es : List (Option Nat)), none ∈ es →
+    (∀ (pre : List (Option Nat)) (j : Nat) (post : List (Option Nat)),
+      es = pre ++ some j :: post →
+        (pre.foldl (fun c e => e.elim c.next c.took) m.begin).takes j = true) →
+    let k := m.given + es.countP (·.isNone)
+    let c := es.foldl (fun c e => e.elim c.next c.took) m.begin
+    (∀ j : Nat, some j ∈ es → m.given < j ∧ j ≤ k) ∧
+      (c.takes k = true ↔ some k ∉ es) ∧ c.waits = c.takes k ∧ (c.took k).waits = false
 
 end IdeilProofs.UI.CadSketch
