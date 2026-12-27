@@ -1000,7 +1000,8 @@ theorem next_move :
       p.failure? ask = none →
         q.next? = some ((ticket.map Cad.Exporting.ask).getD ask) ∧
           q.moves.waits = true ∧ q.moves.takes (p.moves.given + 1) = true ∧
-          start.given < p.moves.given + 1 ∧ ∀ k ≤ start.given, q.moves.takes k = false := by
+          start.given < p.moves.given + 1 ∧
+            ∀ k, k ≤ start.given → q.moves.takes k = false := by
   intro p start es h d place path settled _ data trusted version writing current q ask ticket clear
   have facts := since_press es start.begin
   dsimp only at facts
