@@ -245,9 +245,11 @@ inductive Effect where
   /-- It has several bodies, and in each of these pairs the two are shown to have some volume in
   common. With `seems` that rests on recipes that are not exact. -/
   | overlap (pairs : Array (String × String)) (seems : Bool := false)
-  /-- A mixed part. The pairs that overlap and the bodies left out of the check use positions
-  in the list of body names, so only that list carries text from the file. -/
+  /-- An incomplete overlap check, by position in the list of body names. `skipped` holds
+  floating-point recipes, `pairs` the known overlaps, and `unresolved` the bodies in undecided
+  pairs. With `limited`, there were too many such pairs to check their boxes. -/
   | mixed (skipped : Array Nat) (pairs : Array (Nat × Nat)) (seems : Bool)
+      (unresolved : Array Nat := #[]) (limited : Bool := false)
   deriving ToJson, Inhabited
 
 /-- The answer of `state`. -/
@@ -1058,30 +1060,106 @@ def maxOverlaps : Nat := 6
 /-- The most pairs of bodies whose boxes a state looks at. -/
 def maxPairs : Nat := 40
 
-/-- The first pairs of the bodies of `r` that are shown to overlap by some cells of their boxes. It
-is to be quick, since each feature asks it: no boundary is built, and a part with more than
-`maxPairs` pairs that the recipes alone do not tell apart is not looked at. `#cad` tells the rest.
--/
-def overlapping (r : Res Bodies) : Array Overlap :=
-  match r with
-  | .ok b =>
-    if (b.overlaps (boxed := false)).length > maxPairs then #[] else
-    (((b.overlaps (boundaries := 0) (cells := 2048)).filter (·.sure)).take maxOverlaps).toArray
-  | .error _ => #[]
+/-- Pairs for which a feature cannot rule out overlap, and whether there were too many to try
+their boxes. The recipe check alone leaves all its remaining pairs undecided. -/
+def quickCheck (b : Bodies) : List Overlap × Bool :=
+  let candidates := b.overlaps (boxed := false)
+  if candidates.length > maxPairs then (candidates, true)
+  else (b.overlaps (boundaries := 0) (cells := 2048), false)
+
+/-- The positions in file order of bodies satisfying a condition. -/
+private def positions (b : Bodies) (p : Body → Bool) : Array Nat :=
+  let xs := b.list.toArray
+  (Array.range xs.size).filter fun i => xs[i]?.any p
+
+private theorem mem_positions (b : Bodies) (p : Body → Bool) (i : Nat) :
+    i ∈ positions b p ↔ ∃ x, b.list[i]? = some x ∧ p x := by
+  simp only [positions, Array.mem_filter, Array.mem_range, List.size_toArray,
+    List.getElem?_toArray]
+  cases h : b.list[i]? with
+  | none => simp
+  | some x =>
+    obtain ⟨hi, _⟩ := List.getElem?_eq_some_iff.mp h
+    simp [hi]
+
+/-- A feature warns about the first known overlaps and names every body that was left out
+or belongs to an undecided pair. Only those left out are also skipped by an implicit split. -/
+private def effectOf (b : Bodies) (pairs : List Overlap) (limited : Bool) : Effect :=
+  let skipped := positions b fun x => x.shown.isSome
+  let pending := undecidedBodies pairs limited
+  let unknown := positions b fun x => x.shown.isNone && pending.contains x.name
+  let sure := if limited then #[] else ((pairs.filter (·.sure)).take maxOverlaps).toArray
+  let seems := sure.any (·.mark != .exact)
+  if skipped.isEmpty && unknown.isEmpty then
+    if sure.isEmpty then .untold else .overlap (sure.map fun p => (p.one, p.other)) seems
+  else
+    let xs := b.list.toArray
+    let index (n : String) := xs.findIdx fun x => x.shown.isNone && x.name == n
+    let found := sure.map fun p => (index p.one, index p.other)
+    .mixed skipped found seems unknown limited
 
 /-- What the quick overlap check found, including bodies it cannot test. -/
-def bodyEffect (part : Res Bodies) : Effect := Id.run do
-  let .ok b := part | return .untold
-  let xs := b.list.toArray
-  if xs.size < 2 then return .untold
-  let skipped := (Array.range xs.size).filter fun i => xs[i]!.shown.isSome
-  let pairs := overlapping part
-  let seems := pairs.any (·.mark != .exact)
-  if !skipped.isEmpty then
-    let names := xs.map (·.name)
-    return .mixed skipped (pairs.map fun p => (names.idxOf p.one, names.idxOf p.other)) seems
-  if pairs.isEmpty then return .untold
-  return .overlap (pairs.map fun p => (p.one, p.other)) seems
+def bodyEffect : Res Bodies → Effect
+  | .error _ => .untold
+  | .ok b =>
+    if b.list.length < 2 then .untold else
+    let result := quickCheck b
+    effectOf b result.1 result.2
+
+/-- Exactly the floating-point recipes are excluded, independently of the overlap budget. -/
+theorem bodyEffect_skipped {b : Bodies} (h2 : 2 ≤ b.list.length) (i : Nat) :
+    (∃ x, b.list[i]? = some x ∧ x.shown.isSome) ↔
+      ∃ s p m u l, bodyEffect (.ok b) = .mixed s p m u l ∧ i ∈ s := by
+  rw [← mem_positions b (fun x => x.shown.isSome)]
+  simp only [bodyEffect, ite_eq_right (Nat.not_lt.mpr h2), effectOf]
+  split
+  · rename_i h
+    have hs := (Bool.and_eq_true_iff.mp h).1
+    constructor
+    · intro hi
+      simp [Array.isEmpty_iff.mp hs] at hi
+    · rintro ⟨s, p, m, u, l, he, _⟩
+      split at he <;> first | contradiction | (split at he <;> contradiction)
+  · constructor
+    · exact fun hi => ⟨_, _, _, _, _, rfl, hi⟩
+    · rintro ⟨s, p, m, u, l, he, hi⟩
+      cases he
+      exact hi
+
+/-- The second list gives the positions of solid recipes whose names occur in undecided pairs.
+As in `#cad`, a name identifies one body when the names are distinct. -/
+theorem bodyEffect_unresolved {b : Bodies} (h2 : 2 ≤ b.list.length) (i : Nat) :
+    (∃ x, b.list[i]? = some x ∧ x.shown.isNone ∧ ∃ o ∈ (quickCheck b).1,
+      ((quickCheck b).2 = true ∨ o.sure = false) ∧ (x.name = o.one ∨ x.name = o.other)) ↔
+      ∃ s p m u, bodyEffect (.ok b) = .mixed s p m u (quickCheck b).2 ∧ i ∈ u := by
+  have hu : i ∈ positions b (fun x =>
+      x.shown.isNone && (undecidedBodies (quickCheck b).1 (quickCheck b).2).contains x.name) ↔
+      ∃ x, b.list[i]? = some x ∧ x.shown.isNone ∧ ∃ o ∈ (quickCheck b).1,
+        ((quickCheck b).2 = true ∨ o.sure = false) ∧ (x.name = o.one ∨ x.name = o.other) := by
+    simp only [mem_positions, Bool.and_eq_true, undecidedBodies_contains]
+  rw [← hu]
+  simp only [bodyEffect, ite_eq_right (Nat.not_lt.mpr h2), effectOf]
+  split
+  · rename_i h
+    have hs := (Bool.and_eq_true_iff.mp h).2
+    constructor
+    · intro hi
+      simp [Array.isEmpty_iff.mp hs] at hi
+    · rintro ⟨s, p, m, u, he, _⟩
+      split at he <;> first | contradiction | (split at he <;> contradiction)
+  · constructor
+    · exact fun hi => ⟨_, _, _, _, rfl, hi⟩
+    · rintro ⟨s, p, m, u, he, hi⟩
+      cases he
+      exact hi
+
+/-- Above the budget every pair left by the recipe check contributes both body names. -/
+theorem bodyEffect_limited {b : Bodies} (h2 : 2 ≤ b.list.length)
+    (h : maxPairs < (b.overlaps (boxed := false)).length) (i : Nat) :
+    (∃ x, b.list[i]? = some x ∧ x.shown.isNone ∧ ∃ o ∈ b.overlaps (boxed := false),
+      x.name = o.one ∨ x.name = o.other) ↔
+      ∃ s p m u, bodyEffect (.ok b) = .mixed s p m u true ∧ i ∈ u := by
+  simpa [quickCheck, h] using bodyEffect_unresolved h2 i
 
 /-- The states found so far. An entry belongs to the environment in which it was found, so it stays
 true for as long as the text up to the feature stays. -/

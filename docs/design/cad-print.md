@@ -28,11 +28,18 @@ triangle whose corners become equal is left out. Then each of these is a refusal
 - a triangle without area;
 - a side of a triangle that has not exactly one other triangle on it, the other way round: a gap, or
   a body that touches itself along an edge (`Shell.facts`);
-- a volume that is not above 0, or an inward surface outside the material or touching
-  another surface. The check counts
-  signed crossings from one vertex of each inward surface through the other components. It
-  uses the triangle tree and a consistent side at a shared edge, with no minimum wall thickness;
-- two triangles that pass through each other (`Tree.crossing?`), decided in exact arithmetic where
+- non-neighbouring triangles that share a segment or area, even on one surface.
+  A cavity can meet another surface at isolated points. Two outward components
+  must stay apart, even at the tip of a cone resting on the edge of a block.
+  Coplanar neighbours must lie on opposite sides of their common
+  edge, checked by projecting both triangles onto the same coordinate plane. For
+  triangles in different planes, the check compares the intervals cut out on the
+  line of intersection. Overlap needs two distinct points (`intervalOverlap_iff`).
+- a volume that is not above 0, or an inward surface outside the material. For each
+  inward surface the check needs a vertex away from the other components. From it a ray
+  through the other components must give a signed crossing count of one. The check uses the
+  triangle tree and a consistent side at a shared edge, with no minimum wall thickness;
+- two triangles that pass through each other (`Tree.conflict?`), decided in exact arithmetic where
   floating point is not sure;
 - a volume that differs from leancad's by more than the area times the accuracy.
 
@@ -41,9 +48,12 @@ round, can cross by less than a micrometre at one accuracy and not at the next. 
 refused, `finest` in `cadview/CadView/Cad/Print/Body.lean` makes the triangles again at a short list
 of finer accuracies (`shares`), never at a coarser one, with the same checks each time. It starts no
 try that would end more than ten minutes after the first began, as the time of the one before tells.
-A reason that a finer mesh cannot change, such as too many triangles, ends the search. The words say
-which accuracy was used and why the wanted one was not. When none works, the reason is that of the
-first try. Cancel ends the worker in the middle of a try as at any other time.
+A refusal that a finer mesh cannot change rules out smaller deviations. For example,
+planes bounded by straight edges between planes give the same triangles when the edge
+bounds hold. Even with separate curved faces, conflicts between those fixed faces persist.
+Subdivision also leaves an edge bounded by more than two faces unsuitable for printing.
+The words say which accuracy was used and why the wanted one was refused. When none works, the
+reason is that of the first try. Cancel ends the worker in the middle of a try as at any other time.
 
 One body that is refused refuses the export, so no file lacks a body.
 

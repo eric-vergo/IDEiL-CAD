@@ -281,9 +281,11 @@ inductive Effect where
   /-- It has several bodies, and in each of these pairs the two are shown to have some volume in
   common. With `seems` that rests on recipes that are not exact. -/
   | overlap (pairs : Array (String × String)) (seems : Bool := false)
-  /-- A mixed part. The pairs that overlap and the bodies left out of the check use positions
-  in the list of body names, so only that list carries text from the file. -/
+  /-- An incomplete overlap check, by position in the list of body names. `skipped` holds
+  floating-point recipes, `pairs` the known overlaps, and `unresolved` the bodies in undecided
+  pairs. With `limited`, there were too many such pairs to check their boxes. -/
   | mixed (skipped : Array Nat) (pairs : Array (Nat × Nat)) (seems : Bool)
+      (unresolved : Array Nat := #[]) (limited : Bool := false)
 deriving Repr, BEq, Inhabited
 
 /-- What the constraints of a sketch leave. -/

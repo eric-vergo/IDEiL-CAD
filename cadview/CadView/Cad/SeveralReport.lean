@@ -107,6 +107,17 @@ def BodyRow.told (r : BodyRow) : BodyRow :=
   | some _, .found a _ => if telling a then r else { r with bounds := .off }
   | _, _ => r
 
+/-- What supplies the label of the interval. A sum lacks a proof of disjointness even if
+every individual interval has a proof. -/
+def BodyRow.forDisplay (r : BodyRow) (a : VolumeBounds) : VolumeBounds :=
+  if r.added then { a with about := .loft } else a
+
+/-- Even when confirmed, the interval of a sum gets only the computed label. -/
+theorem boundsLabel_added {r : BodyRow} (h : r.added = true) (a : VolumeBounds) :
+    boundsLabel (r.forDisplay a).about = "computed bounds, not proved" := by
+  rw [BodyRow.forDisplay, ite_eq_left h]
+  rfl
+
 /-- The volume of a body in one line, with the label of each number. As in the message for a single
 solid (`volumeText`), confirmed bounds stand alone where the value is only approximate, and bounds
 that nothing confirms never take the place of a value. Bounds that are added up are computed bounds
@@ -116,7 +127,7 @@ the meanings have. -/
 def BodyRow.volume (r : BodyRow) (brief : Bool := false) : String :=
   let boundsWords (a : VolumeBounds) (confirmed : Bool) :=
     let a := if brief && !confirmed then { a with unsure := false } else a
-    boundsWords (if r.added then { a with about := .loft } else a) confirmed
+    boundsWords (r.forDisplay a) confirmed
   match r.value?, r.bounds with
   | some (l, v), .found a confirmed =>
     let within := s!"{boundsNumbers a}, {boundsWords a confirmed}"
@@ -171,6 +182,12 @@ def total (rows : Array BodyRow) (meets : Meets) : BodyRow :=
       waiting, added := rows.size > 1 }
   | _ => { name := "", waiting }
 
+/-- A total with bounds on several bodies always carries the flag for a sum. -/
+theorem total_added {rows : Array BodyRow} {meets : Meets} {a : VolumeBounds} {c : Bool}
+    (h : 1 < rows.size) (hb : (total rows meets).bounds = .found a c) :
+    (total rows meets).added = true := by
+  cases meets <;> simp [total, h] at hb ⊢
+
 /-- The pairs `l` of bodies as they stand in a sentence: `a and b`, or how many they are. -/
 private def pairsText (l : Array Overlap) : String :=
   match l with
@@ -207,6 +224,59 @@ def totalText (rows : Array BodyRow) (meets : Meets) : String :=
   if told.isEmpty then s!"{n}, no volume for all of them together{meets.why}"
   else s!"{n}, {", ".intercalate told}"
 
+/-- Collect each name once even when the quick check leaves many pairs unexamined. -/
+private def addUndecided (limited : Bool) (names : Std.HashSet String) (o : Overlap) :
+    Std.HashSet String :=
+  if limited || !o.sure then (names.insert o.one).insert o.other else names
+
+/-- The names of both bodies in each undecided pair. -/
+def undecidedBodies (pairs : List Overlap) (limited := false) : Std.HashSet String :=
+  pairs.foldl (addUndecided limited) {}
+
+/-- The report and the worker include exactly the names involved in an undecided pair. -/
+theorem undecidedBodies_contains (pairs : List Overlap) (limited : Bool) (name : String) :
+    (undecidedBodies pairs limited).contains name ↔
+      ∃ o ∈ pairs, (limited = true ∨ o.sure = false) ∧ (name = o.one ∨ name = o.other) := by
+  have collect (ns : Std.HashSet String) :
+      (pairs.foldl (addUndecided limited) ns).contains name ↔ ns.contains name ∨
+        ∃ o ∈ pairs, (limited = true ∨ o.sure = false) ∧ (name = o.one ∨ name = o.other) := by
+    induction pairs generalizing ns with
+    | nil => simp
+    | cons o os ih =>
+      rw [List.foldl_cons, ih]
+      simp only [addUndecided, List.mem_cons]
+      split <;> simp <;> grind
+  simpa [undecidedBodies] using collect {}
+
+/-- The bodies still awaiting an overlap result. A running or late check covers only solid
+recipes. For a completed check, list all bodies in undecided pairs if the first line does not
+already give the pair. -/
+def overlapNotice (rows : Array BodyRow) (meets : Meets) : String :=
+  let supported := rows.filter (!·.inFloats)
+  let names (rs : Array BodyRow) := ", ".intercalate (rs.map fun r => nameText r.name).toList
+  match meets with
+  | .apart _ => ""
+  | .running | .late =>
+    if supported.size < 2 then ""
+    else if meets == .running then s!"\nOverlap is being checked for {names supported}."
+    else s!"\nThe overlap check did not finish in time for {names supported}."
+  | .told pairs =>
+    if pairs.size == 1 && rows.all (fun r => r.hasNumber && !r.inFloats) then "" else
+    let pending := undecidedBodies pairs.toList
+    let undecided := supported.filter fun r => pending.contains r.name
+    if undecided.isEmpty then ""
+    else s!"\nOverlap remains undecided for {names undecided}."
+
+/-- A timeout names every solid recipe in order, even when other bodies were excluded. -/
+theorem overlapNotice_late {rows : Array BodyRow} (h : 2 ≤ (rows.filter (!·.inFloats)).size) :
+    overlapNotice rows .late =
+      "\nThe overlap check did not finish in time for " ++
+        ", ".intercalate ((rows.filter (!·.inFloats)).map fun r => nameText r.name).toList ++
+        "." := by
+  unfold overlapNotice
+  simp only [ite_eq_right (Nat.not_lt.mpr h)]
+  rfl
+
 /-- What the labels in the message mean, each said once. -/
 def bodiesMeaning (rows : Array BodyRow) (meets : Meets) : String := Id.run do
   let sum := (total rows meets).told
@@ -240,7 +310,7 @@ def bodiesMeaning (rows : Array BodyRow) (meets : Meets) : String := Id.run do
       out := out ++ s!"\nOverlap was not checked for {", ".intercalate skipped.toList}."
     out := out ++ "\nThe volume of a body in floating point is approximate: it is shown when two \
       computations of it agree within one percent. That is no bound on it."
-  return marks.foldl (· ++ ·) out
+  return marks.foldl (· ++ ·) (out ++ overlapNotice rows meets)
 
 /-- The message for a part with the bodies `rows`: the bodies added up, then a line for each in
 order, then what the labels mean. Bounds that say nothing beside a value are left out

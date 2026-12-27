@@ -3,8 +3,10 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), GPT-6.3 Astra (OpenAI)
 -/
 import LeanTests.CadPrint
+import LeanTests.ClosedRows
 import Ideil.Engine.FeatureJson
 import CadView.Cad.Feature
+import CadView.Cad.SeveralReport
 
 /-! # Mixed parts in the CAD view and the files sent to a printer -/
 
@@ -153,9 +155,93 @@ def words (check : Check) : IO Unit := do
     (approx.why.contains "No error bound is given for this decimal." && exact.why.isEmpty &&
       exact.detail == "volume 1/3 ≈ 0.333333" && exact.state == "exact, not proved") ""
 
+/-- Carry the worker's answer through JSON to the open Split row. Unresolved solids were
+eligible for the split even when too many pairs were left for the quick check. -/
+def pendingChecks (check : Check) : IO Unit := do
+  let many := (List.range 10).map fun (i : Nat) =>
+    let x := Surd.ofRat i
+    Body.of s!"m{i}" (.block (vec x 0 0) (vec (x + 15) 1 1))
+  let near := [Body.of "p" (.ball (vec 0 0 0) 1),
+    Body.of "q" (.ball (vec 1 1 (1414214/1000000)) 1)]
+  let f : Ideil.Core.Cad.Feature :=
+    { decl := `cut, name := "cut", kind := .bodies, span := default,
+      calls := #[{ operation := "split", callee := "LeanKernel.Bodies.split", span := default }] }
+  for (xs, limited) in [(many, true), (near, false)] do
+    let b : Bodies := ⟨xs ++ [.ofBuilt "vase" vase]⟩
+    let result := CadView.Cad.Feature.bodyEffect (.ok b)
+    let .ok effect := (Lean.fromJson? (Lean.toJson result) : Except String Ideil.Core.Cad.Effect)
+      | check "a partial overlap check is read" false ""
+    let built : Ideil.Core.Cad.Built := .built .approximate b.names.toArray effect
+    let notes := (RunCadTree.header toString f built).notes
+    let names := ", ".intercalate <| xs.map fun x => reprStr x.name
+    let lead := if limited then "Too many pairs to check overlap" else "Overlap undecided"
+    check s!"{lead} names all affected bodies independently of the loft"
+      (notes.contains s!"{lead} for {names}." &&
+        notes.contains "Split leaves \"vase\" unchanged. Overlap was not checked for \"vase\"." &&
+        (RunCadTree.header toString f built (awaited := true)).notes.isEmpty) (reprStr notes)
+
+  let pair : Ideil.Core.Cad.Built := .built .exact #["A", "b, guaranteed"]
+    (.overlap #[("A", "b, guaranteed")])
+  let rows := RunCadTree.facts { features := #[f] } (fun _ => pair) 1
+  check "a closed warning and an open row distinguish names from the label"
+    (rows.any fun row => row.header.state == "built" &&
+      row.header.said.contains "A and \"b, guaranteed\" overlap." &&
+      row.header.notes.contains "bodies: A, \"b, guaranteed\"") (reprStr rows)
+
+  let repeated : Bodies := ⟨Body.ofBuilt "p" vase :: near⟩
+  let collision := CadView.Cad.Feature.bodyEffect (.ok repeated)
+  let .ok effect := (Lean.fromJson? (Lean.toJson collision) : Except String Ideil.Core.Cad.Effect)
+    | check "a duplicated name is read" false ""
+  check "a loft sharing a name with a solid cannot enter the unresolved list"
+    (effect == .mixed #[0] #[] false #[1, 2] false) (reprStr effect)
+
+/-- Read the first line as the result row does. Label words in names belong to the detail. -/
+def resultRows (check : Check) : IO Unit := do
+  let scene := PixelHitPath.run1
+    (PixelHitPath.scene 1200 900 #["/w/a.lean"] (text := LeanTests.ClosedRows.src)) .toggleRows
+  let displayed (message : String) : Option RowView :=
+    let diag : Diag := { severity := .info, message, start := ⟨17, 5⟩, stop := ⟨17, 10⟩ }
+    let state := scene.modifyDoc fun d => { d with diagnostics := #[diag] }
+    (state.rowsShown 60).find? (·.row.key == "#cad three")
+  let row (name : String) : CadView.Cad.BodyRow :=
+    { name, value? := some (.exact, .of (Val.ofSurd (.ofRat (1/2)))) }
+  for name in ["b, guaranteed", "b, exact, not proved", "b, approximate",
+      "b\\\", computed bounds, not proved"] do
+    let text := CadView.Cad.bodiesText #[row "A", row name] (.told #[{ one := "A", other := name }])
+    check "a quoted body name cannot set a label"
+      ((displayed text).any fun v => v.header.state.isEmpty &&
+        v.header.detail.contains (CadView.Cad.nameText name)) text
+  let rows := #[row "A", row "B", { row "loft" with inFloats := true, value? := none }]
+  for (m, sentence) in [(CadView.Cad.Meets.late, "The overlap check did not finish in time for"),
+      (.running, "Overlap is being checked for"),
+      (.told #[{ one := "A", other := "B", sure := false }], "Overlap remains undecided for")] do
+    let text := CadView.Cad.bodiesText rows m
+    check sentence (text.contains s!"{sentence} A, B." &&
+      text.contains "Overlap was not checked for loft.") text
+  let measured := #[row "A", row "B", { row "loft" with inFloats := true }]
+  let pending := CadView.Cad.bodiesText measured
+    (.told #[{ one := "A", other := "B", sure := false }])
+  check "a floating-point value does not hide an undecided pair"
+    (pending.contains "Overlap remains undecided for A, B.") pending
+  let bounded := RowView.withResult {}
+    (some "volume about 9.7, approximate (9.74 ± 0.01, computed bounds, not confirmed)")
+  check "an approximate volume with bounds does not deny its own interval"
+    (bounded.state == "approximate" && bounded.detail.contains '±' &&
+      bounded.why == #["Read the interval with its own label."]) (reprStr bounded.why)
+
+  let text := CadView.Cad.volumeText .approximate (.of (Val.ofSurd (.ofRat (1/3))))
+    (.found { lo := 33/100, hi := 34/100, reached := true, cells := 1, about := .recipe } false)
+  check "a single solid keeps the interval on the line after its decimal"
+    ((displayed text).any fun v =>
+      (PxRows.cutWords? scene v 1000).any fun tip =>
+        tip.contains "Read the interval with its own label." &&
+          !tip.contains "No error bound is given") text
+
 /-- Check the output in the form in which the user receives it. -/
 def run (check : Check) : IO Unit := do
   words check
+  pendingChecks check
+  resultRows check
   cavities check
   splitMixed check
   mixedPrint check

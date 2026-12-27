@@ -108,7 +108,9 @@ def resultParts? (t : String) : Option (String × String) :=
   let line := (t.takeWhile (· != '\n')).toString
   let cut (l : String) : Option (String × String) :=
     match line.splitOn l with
-    | a :: b :: rest => some (a, (l.drop 2).toString ++ l.intercalate (b :: rest))
+    | a :: b :: rest =>
+      -- A quoted body name can itself contain any of the label words.
+      if a.contains '"' then none else some (a, (l.drop 2).toString ++ l.intercalate (b :: rest))
     | _ => none
   let found := (resultLabels.filterMap cut).foldl (init := none) fun best x =>
     match best with
@@ -169,9 +171,14 @@ volume together has a result without a label: its first line says why, and the h
 then. -/
 def withResult (h : RowHeader) (t? : Option String) : RowHeader :=
   match t?.bind resultParts?, t? with
-  | some (value, label), _ =>
-    let why := if label == "approximate" && value.contains "volume about " then
-      h.why.push "No error bound is given for this decimal." else h.why
+  | some (value, label), result =>
+    -- A sum carries its bounds beside the value, a single solid on the following line.
+    let why := if label != "approximate" || !value.contains "volume about " then h.why
+      else if value.contains '±' ||
+          result.any (fun t =>
+            (t.dropWhile (· != '\n')).startsWith "\n       (computed bounds, ") then
+        h.why.push "Read the interval with its own label."
+      else h.why.push "No error bound is given for this decimal."
     { h with detail := value, short := shortValue value, state := label, why }
   | none, some t =>
     let line := (t.takeWhile (· != '\n')).toString

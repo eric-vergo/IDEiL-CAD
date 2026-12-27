@@ -318,6 +318,11 @@ def idle? (fs : Features) (f : Feature) (b : Built) : Option String := do
   | .nothing => some nothingText
   | .sameAs of => if of.contains (← fs.features[i]?).decl then idleText? sign else none
 
+/-- Distinguish names from the punctuation and words between them. -/
+private def bodyWord (s : String) : String :=
+  if !s.isEmpty && s.all (fun (c : Char) => c.isAlphanum || "._-".contains c) then s
+  else reprStr s
+
 /-- What is said of the feature `i` of `fs` in the state `b` when some of its bodies overlap
 (`Cad.Effect.overlap`), and whether it is a warning: it is one until a later feature is made from
 this one, which can make room. -/
@@ -325,7 +330,7 @@ def overlaps? (fs : Features) (i : Nat) (b : Built) : Option (String × Bool) :=
   let .built _ names effect := b | none
   let (pairs, seems, missing) ← match effect with
     | .overlap pairs seems => some (pairs, seems, false)
-    | .mixed _ pairs seems =>
+    | .mixed _ pairs seems .. =>
       let known := pairs.filterMap fun (i, j) => do return (← names[i]?, ← names[j]?)
       some (known, seems, known.size < pairs.size)
     | _ => none
@@ -333,19 +338,30 @@ def overlaps? (fs : Features) (i : Nat) (b : Built) : Option (String × Bool) :=
   guard (missing || !pairs.isEmpty)
   let shown := pairs.extract 0 2
   let more := if !missing && pairs.size ≤ shown.size then "" else " and others"
-  let told := "; ".intercalate (shown.map fun (a, b) => s!"{a} and {b}").toList
+  let told := "; ".intercalate (shown.map fun (a, b) => s!"{bodyWord a} and {bodyWord b}").toList
   let word := if seems then "seem to overlap" else "overlap"
   if pairs.isEmpty then return (s!"Some bodies {word}. The list of names is incomplete.", warns)
   return (s!"{told}{more} {word}.", warns)
 
-/-- Names omitted from the kernel's overlap check and from an implicit split. -/
-def skipped? (b : Built) : Option String := do
-  let .built _ names (.mixed indices ..) := b | none
+/-- Quoted names from positions in a worker reply. If the list was clipped, say so. -/
+private def indexedNames? (names : Array String) (indices : Array Nat) : Option String := do
   let omitted := indices.filterMap fun i => names[i]?
   guard !indices.isEmpty
   if omitted.isEmpty then return "some bodies beyond the list of names"
   let more := if omitted.size < indices.size then " and other bodies" else ""
   return ", ".intercalate (omitted.map (fun n => reprStr n)).toList ++ more
+
+/-- Names omitted from the kernel's overlap check and from an implicit split. -/
+def skipped? (b : Built) : Option String := do
+  let .built _ names (.mixed indices ..) := b | none
+  indexedNames? names indices
+
+/-- A quick check can leave pairs undecided even for bodies that Split can cut. -/
+private def unresolved? (b : Built) : Option String := do
+  let .built _ names (.mixed _ _ _ indices limited) := b | none
+  let bodies ← indexedNames? names indices
+  if limited then return s!"Too many pairs to check overlap for {bodies}."
+  return s!"Overlap undecided for {bodies}."
 
 /-- What the pointer says of the word "approximate" in the row of a feature. -/
 def approximateText : String :=
@@ -377,7 +393,7 @@ def stateOf (nameOf : Lean.Name → String) (b : Built) (awaited : Bool := false
 where
   /-- The names of several bodies as one line. -/
   bodyNotes (bodies : Array String) : Array String :=
-    if bodies.isEmpty then #[] else #[s!"bodies: {", ".intercalate bodies.toList}"]
+    if bodies.isEmpty then #[] else #[s!"bodies: {", ".intercalate (bodies.map bodyWord).toList}"]
 
 /-- What the row of the feature `f` in the state `b` shows. `idle?` is what is said of a feature
 that does nothing: its first words take the place of the state word. `overlaps?` is what is said of
@@ -398,6 +414,10 @@ def header (nameOf : Lean.Name → String) (f : Feature) (b : Built)
       let split := (operation? f).any fun (o, _, _) => o.id == "split"
       let skipped := if split then s!"Split leaves {names} unchanged. " else ""
       notes.push s!"{skipped}Overlap was not checked for {names}."
+  let notes := if awaited then notes else
+    match unresolved? b with
+    | none => notes
+    | some text => notes.push text
   let whyWord := if awaited then #[] else match b with
     | .built .approximate .. => #[approximateText]
     | .built .rounded .. =>

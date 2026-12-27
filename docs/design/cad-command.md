@@ -78,6 +78,8 @@ error at the term that names its type.
 
   Every value says what was computed and carries its label; no number stands alone. A rounded decimal
   follows the label with ≈. Equality requires a point enclosure representable at six places.
+  `formText_scaled` relates the integer passed to `Tight.Answer.decimal` to both ends of that
+  enclosure. The formatter itself is checked by reading the text back in the fixtures.
   A whole number has no decimal. When the label is approximate, the closed
   form is left out and only the decimal is shown ("volume about 19.739209, approximate").
 
@@ -1118,6 +1120,9 @@ Nor is there one where two bodies are not shown to be apart, since a volume that
 count twice (`Meets`). `LeanKernel.Bodies.meetings` checks the finished solid recipes.
 It skips bodies stored as floating-point recipes (`Body.shown`). The report names these bodies
 and withholds the sum. It still warns about overlaps found between the other bodies.
+It names the solid recipes in undecided pairs. A running or timed-out check lists the solid
+recipes awaiting a result separately from those left out. Quoted body names on a line without
+a sum supply no label to the row.
 For two solids, one can lie in a solid that the other was cut by, as
 after a split (`Spec.partsApart_holds`), or boxes, cells or an exact boundary show that they have no
 volume in common. Where the part has a box that is given by hand (`Scan.byHand`), only the first

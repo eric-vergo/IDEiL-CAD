@@ -88,12 +88,18 @@ names of the compiler's own, and the budget of the scan. A definition that does 
 scene, no picture, no links and no state but "not evaluated". A definition of another module is
 refused. A folder that is not trusted has no worker, so nothing is asked there.
 
-A feature that is a part of several bodies is shown with all of them, and its state has their names
-with the weakest of their marks. In a mixed part, the worker sends the positions of the bodies
-omitted from the overlap check and of any overlapping pairs in that same list. The row uses
-the checked names. The Split preview reads the state of the proposed feature to name the
-floating-point bodies left unchanged when no bodies were selected. A function, a list of solids and a sketch have no part "up to"
-them, and the command says why.
+A feature with several bodies has a list of names and the weakest mark of its bodies.
+An incomplete check sends three groups of positions in that list. The first names the
+floating-point recipes. These alone are left unchanged when Split has no selection.
+The second gives up to six overlapping pairs. The third identifies every solid named
+in an undecided pair. The recipe check can produce more than 40 candidates. In that
+case the worker skips the box checks, the third group covers all the candidates and
+the row explains why. A clipped list still gives a notice. Both ends of the worker
+connection must agree on the `mixed` message. Its `unresolved` and `limited` fields
+are required even when the list is empty or the limit was not reached.
+
+A function, a list of solids and a sketch have no part "up to" them, and the command
+says why.
 
 When leancad refuses a step of the part, the CAD layout shows the part up to the last step before it
 that is built (`State.partStopped`, `Cad.Parts.stopped?`), and a line under the picture and the row of
