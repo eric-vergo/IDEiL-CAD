@@ -759,7 +759,8 @@ def cadDraggedMsg (s : State) (src : System.FilePath) (sid n version : Nat) (dec
         { p with sketch := { p.sketch with dragged := serial } }
       else
         let d := { d with values := ⟨values.map Float.ofBits⟩, exact := false }
-        { p with sketch := { p.sketch with data? := some d, dragged := serial, note } }
+        let q := { p.sketch with data? := some d, moved := true, dragged := serial, note }
+        { p with sketch := q }
     | _, _ => p
 
 /-- A request of the view of `src` failed with `why` (`AppMsg.cadFailed`). `restricted`: the

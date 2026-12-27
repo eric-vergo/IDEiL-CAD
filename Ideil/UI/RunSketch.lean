@@ -124,20 +124,26 @@ def sketchFresh? (s : State) (src : System.FilePath) :
     if let some (_, why) := p.failed.find? fun (a, _) => a matches .list .. | .sketch .. then
       throw s!"The sketch of this text cannot be read: {RunCad.shownWords why}"
   let some d := p.sketch.data? | throw readingText
-  unless p.dueAt.isNone && d.version == p.version && p.sketch.hold?.isNone &&
+  unless p.dueAt.isNone && d.version == p.version && p.sketch.hold?.isNone && !p.sketch.moved &&
       p.srcGen == some (tab.uid, tab.editGen) do throw readingText
   unless tabs.all fun t => sameLines t.buf.lines tab.buf.lines do
     throw "The document is open twice with different texts"
   if let some why := d.locked? then throw why
   return (d, tab.buf.lines)
 
+/-- The view of `src` takes the text of its document at once, when it is another one than the view
+has. -/
+private def takeTextNow (s : State) (src : System.FilePath) : State :=
+  let gen? := (s.allDocs.find? (holds src)).map fun d => (d.uid, d.editGen)
+  s.modifyCad src fun p =>
+    if p.srcGen == gen? then p else { p with dueAt := some s.nowMs, dueGen := gen? }
+
 /-- The changes `g` in the document `src`, as one undo step in each of its tabs. The view takes the
 new text at once. The error says why no tab changed. -/
 def tryWriteSource (s : State) (src : System.FilePath) (g : Cad.Gesture) :
     Except String (State × Array Cmd) := do
   let (s, c) ← s.onTabs src (·.tryGesture g)
-  let gen? := (s.allDocs.find? (holds src)).map fun d => (d.uid, d.editGen)
-  return (s.modifyCad src fun p => { p with dueAt := some s.nowMs, dueGen := gen? }, c.push .redraw)
+  return (s.takeTextNow src, c.push .redraw)
 
 /-- `tryWriteSource`, with the reason in the view when no tab changed. -/
 def writeSource (s : State) (src : System.FilePath) (g : Cad.Gesture) : State × Array Cmd :=
@@ -156,19 +162,31 @@ private def gesture (s : State) (src : System.FilePath)
     match s.tryWriteSource src g with
     | .error why => s.noteCad src why
     | .ok (s, c) =>
-    (s.modifyCad src fun p => { p with sketch := then_ { p.sketch with note } }, c)
+    (s.modifyCad src fun p =>
+      let q := then_ { p.sketch with note }
+      -- (a change that leaves the text as it is has no answer to settle)
+      { p with sketch := { q with settling := q.settling && p.dueAt.isSome } }, c)
 
 /-! ## Drags -/
 
+/-- What a press on the point `point` at `from_` keeps of the document `src` for a drag. `data` and
+`lines` are the sketch and its text (`sketchFresh?`). -/
+private def holdOf (s : State) (src : System.FilePath) (point : Nat) (from_ : Float × Float)
+    (data : Cad.SketchData) (lines : Array String) : Cad.SketchHold :=
+  { point, from_, lines, data, tabs := s.tabsOf src
+    undos := (s.allDocs.filter (holds src)).map fun d => (d.uid, d.undo.breakGroup) }
+
 /-- The document `src` without the change that the drag `h` made. The lines are those of the press,
-and so are the cursor and the undo steps. -/
+and so are the cursor and the history: what the user can undo and make again. Only a tab whose
+newest step is the drag's (`Cad.SketchHold.wrote`) changes, so no edit of the user is taken back. -/
 private def takeBack (s : State) (src : System.FilePath) (h : Cad.SketchHold) :
     State × Array Cmd :=
-  if !h.wrote then (s, #[]) else
   let back (s : State) : State × Array Cmd :=
+    if !h.wrote.contains s.cur.uid then (s, #[]) else
     -- (no row opens: the undo is a part of the drag)
     let (s', c) := s.undoQuiet
-    (s'.modifyDoc fun d => { d with undo := { d.undo with future := [] } }, c)
+    let undo? := (h.undos.find? (·.1 == s.cur.uid)).map (·.2)
+    (s'.modifyDoc fun d => { d with undo := undo?.getD { d.undo with future := [] } }, c)
   match s.onTabs src (pure <| back ·) with
   | .ok r => r
   | .error _ => (s, #[])
@@ -181,14 +199,12 @@ def sketchDragBack (s : State) (src : System.FilePath) : State × Array Cmd :=
     if s.tabsOf src != h.tabs then
       (s.modifyCad src dropped).noteCad src elsewhereText else
     let (s, c) := s.takeBack src h
-    let gen? := (s.allDocs.find? (holds src)).map fun d => (d.uid, d.editGen)
     let back (p : Cad.Pane) : Cad.Pane :=
       let p := dropped p
-      let data? := if p.sketch.data?.any (·.version == h.data.version) then some h.data
-        else p.sketch.data?
-      let p := { p with sketch := { p.sketch with data?, note := "" } }
-      if h.wrote then { p with dueAt := some s.nowMs, dueGen := gen? } else p
-    (s.modifyCad src back, c.push .redraw)
+      let q := { p.sketch with note := "" }
+      let same := q.data?.any (·.version == h.data.version)
+      { p with sketch := if same then { q with data? := some h.data, moved := false } else q }
+    ((s.modifyCad src back).takeTextNow src, c.push .redraw)
 
 /-- An update of the view of `src` after the answer to a constraint that was written in it: where
 the constraints leave several positions, the choices that keep the drawing are written too. -/
@@ -213,16 +229,17 @@ def sketchFollow (s : State) (src : System.FilePath) : State × Array Cmd := Id.
     return (s.modifyCad src dropped).noteCad src elsewhereText
   let some d := p.sketch.data? | return (s, #[])
   let ends := h.released && p.sketch.dragged ≥ last
-  let done (s : State) : State := if ends then s.modifyCad src dropped else s
+  let done (s : State) : State := if ends then (s.modifyCad src dropped).takeTextNow src else s
   if d.decl != h.data.decl || d.values.size != h.data.values.size then
     return (s.modifyCad src dropped).noteCad src "The sketch is another one now, so the drag ended"
-  -- no move succeeded, so the numbers of the source stand
-  if !h.wrote && d.values.data == h.data.values.data then return (done s, #[.redraw])
+  -- the text is that of the press, and so are the numbers
+  if h.wrote.isEmpty && d.values.data == h.data.values.data then return (done s, #[.redraw])
   let size := (2 * p.camera.half) / 400
   match h.data.moved h.lines point d.values (Cad.digitsFor size) with
   | .error why => return (s.modifyCad src dropped).noteCad src why
   | .ok g =>
     let (s, taken) := s.takeBack src h
+    let press := s.tabsOf src
     match s.onTabs src (·.tryGesture g) with
     | .error why =>
       -- the text is that of the press
@@ -230,13 +247,11 @@ def sketchFollow (s : State) (src : System.FilePath) : State × Array Cmd := Id.
       return (s, taken ++ c)
     | .ok (s, c) =>
     let tabs := s.tabsOf src
+    -- a move to where the press was changes no line, and a tab without a change has no step for it
+    let wrote := (tabs.filter (!press.contains ·)).map (·.1)
     let s := s.modifyCad src fun p =>
-      { p with sketch := { p.sketch with hold? := some { h with tabs, wrote := true } } }
-    let s := done s
-    let gen? := (s.allDocs.find? (holds src)).map fun d => (d.uid, d.editGen)
-    let s := if !ends then s else
-      s.modifyCad src fun p => { p with dueAt := some s.nowMs, dueGen := gen? }
-    return (s, c.push .redraw)
+      { p with sketch := { p.sketch with hold? := some { h with tabs, wrote } } }
+    return (done s, (taken ++ c).push .redraw)
 
 /-! ## Drawing -/
 
@@ -590,7 +605,7 @@ def sketchMouse (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cm
       let hold? : Option Cad.SketchHold := if more || !isPoint then none else
         match s.sketchFresh? a.src with
         | .ok (data, lines) =>
-          some { point := i, from_ := at_, lines, data, tabs := s.tabsOf a.src }
+          some (s.holdOf a.src i at_ data lines)
         | .error _ => none
       return set s fun k =>
         { k with picked, rule? := none, hold?, drag? := none, dragged := 0, note := "" }

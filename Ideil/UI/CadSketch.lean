@@ -2,6 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
+import Ideil.Core.Undo
 import Ideil.UI.CadCamera
 import Ideil.UI.CadColor
 import Ideil.UI.CadSketchKind
@@ -181,8 +182,11 @@ structure SketchHold where
   that the drag made, or at the press. Another generation means that something else changed the
   text. -/
   tabs : Array (Nat × Nat) := #[]
-  /-- True once the drag changed the text. -/
-  wrote : Bool := false
+  /-- The undo history of each of those tabs at the press. -/
+  undos : Array (Nat × Ideil.Core.Undo) := #[]
+  /-- The tabs (`EditorDoc.uid`) whose newest undo step is the drag's. A tab that has the text of
+  the press is not one of them, also after moves away and back: its newest step is the user's. -/
+  wrote : Array Nat := #[]
   /-- True once the button is up: the drag ends with the answer to its last move. -/
   released : Bool := false
   deriving Inhabited
@@ -191,6 +195,9 @@ structure SketchHold where
 structure SketchPane where
   /-- The sketch shown, `none` outside sketch mode. -/
   data? : Option SketchData := none
+  /-- True when the numbers of `data?` are the worker's answer to a move of a drag. The text can
+  have others: it has rounded ones, and a move can end without being written. -/
+  moved : Bool := false
   /-- The tool. -/
   tool : SketchTool := .select
   /-- The points placed so far by the tool, in the sketch's plane. -/
@@ -240,6 +247,10 @@ structure SketchPane where
   note : String := ""
   deriving Inhabited
 
+/-- True when the numbers shown are those of a drag that is over. The sketch is then read again, and
+no command takes a number from it. -/
+def SketchPane.leftover (p : SketchPane) : Bool := p.moved && p.hold?.isNone
+
 /-- True when the place `k` holds the same constraint in `a` and in `b`. -/
 def SketchData.sameRule (a b : SketchData) (k : Nat) : Bool :=
   match a.constraints[k]?, b.constraints[k]? with
@@ -256,6 +267,7 @@ def SketchData.sameEntity (a b : SketchData) (i : Nat) : Bool :=
 only that part of it stays whose places hold what they held: a deletion never takes something else
 than what was selected. -/
 def SketchPane.reading (p : SketchPane) (d : SketchData) : SketchPane :=
+  let p := { p with moved := false }
   match p.data? with
   | some o =>
     if o.decl != d.decl then
