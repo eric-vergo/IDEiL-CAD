@@ -48,7 +48,8 @@ key BS
 key BS
 key BS
 type 1))
-expect cadrows ~ base (open): block 4 × 2 × 1/2 | out of date
+# (out of date, or already built with the new value: the state between can be too short to be seen)
+expect cadrows !~ base (open): block 4 × 2 × 1/2 | built
 expect 240000 cadrows ~ base (open): block 4 × 2 × 1 | built
 expect 60000 cad ~ stale=false
 expect 30000 cadlit ~ base faces=
