@@ -62,6 +62,29 @@ def normalized (name : String) : String :=
   String.ofList (name.toList.map fun c =>
     if c.toNat < 32 ∨ c.toNat = 0xfffe ∨ c.toNat = 0xffff then '?' else c)
 
+/-- Read the declared identifier and name in the exporter's attribute order. -/
+def declaration (tag : List Char) : Option (String × String) := do
+  unless "object id=\"".toList.isPrefixOf tag do none
+  let fields := tag.splitOn '"'
+  let id ← fields[1]?
+  let name ← fields[5]?
+  return (String.ofList id, String.ofList (entities name))
+
+/-- Object declarations encountered in the UTF-8 model. -/
+def declarations : List Char → List (String × String)
+  | [] => []
+  | c :: cs =>
+    if c = '<' then (declaration cs).toList ++ declarations cs else declarations cs
+
+/-- Read identifier and normalized name pairs from an exported archive. -/
+def readDeclarations (b : ByteArray) : Option (List (String × String)) := do
+  let model ← String.fromUTF8? (← modelBytes b)
+  return declarations model.toList
+
+/-- Consecutive one-based identifiers, each paired with the name of that body. -/
+def numbered (l : Array Named) : List (String × String) :=
+  (List.range' 0 l.size).map fun i => (toString (i + 1), normalized l[i]!.name)
+
 /-- Reading the archive gives exactly one object name per named shell in source order. -/
 def ThreeMfLaw : Prop :=
   ∀ (title note : String) (l : Array Named) (b : ByteArray),
