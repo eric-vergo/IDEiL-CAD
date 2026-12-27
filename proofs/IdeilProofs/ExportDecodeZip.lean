@@ -173,7 +173,7 @@ theorem archive_example :
   dsimp only
   split
   · rename_i h
-    exfalso
+    refine False.elim ?_
     revert h
     simp only [modelPart, xmlText, String.foldl_eq_foldl_toList,
       Std.Legacy.Range.forIn_eq_forIn_range', Nat.toString_eq_ofList_toDigits]

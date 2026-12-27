@@ -552,15 +552,6 @@ theorem requested :
       rfl
   · simpa [Cad.MoveCount.takes, Cad.MoveCount.waits] using waiting
 
-/-- Reduction of the mouse handler tests a Boolean before looking at the point under the
-pointer. A false condition leaves only the continuation for the sketch. -/
-private theorem false_branch {α : Type} {P : Prop}
-    (f : false.Reflects P → α) (g : true.Reflects P → α)
-    (b : Bool) (h : b.Reflects P) (x : α) (no : b = false) (run : ∀ h, f h = x) :
-    Bool.rec (motive := fun b => b.Reflects P → α) f g b h = x := by
-  subst b
-  exact run h
-
 /-- A plain press on a point beneath the toolbar starts a fresh drag. The next move will have
 its own number even if the previous drag still has an unanswered move. -/
 theorem begins :
@@ -592,15 +583,14 @@ theorem begins :
   have mouse : s.sketchMouse a m = some (t, #[.redraw]) := by
     simp only [State.sketchMouse, active, idle, Option.any_none, Bool.and_false,
       Bool.false_eq_true, ↓reduceIte]
-    conv => lhs; whnf
+    change ite _ _ _ = _
     have other : (Cad.SketchTool.select == .take) = false := rfl
     have main : (Ideil.Term.MouseButton.left != .left) = false := rfl
     simp [active, data, geom, pic, press, left, select, other, main, row, point,
       guard, hit, shift, command, kind, fresh]
-    apply false_branch
-    · simp [active, sketch]
-    · intro
-      rfl
+    refine ⟨?_, ?_⟩
+    · simp [sketch]
+    · rfl
   refine ⟨t, start p, mouse, ?_, ?_, rfl, rfl, rfl⟩
   · intro run
     rw [← mouse]
@@ -962,16 +952,16 @@ theorem motion :
     have moving : (Ideil.Term.MouseKind.drag == .press) = false := rfl
     simp only [State.sketchMouse, kind, moving, Bool.and_false, Bool.false_and,
       Bool.false_eq_true, ↓reduceIte]
-    conv => lhs; whnf
+    change ite _ _ _ = _
     have pushed : (Ideil.Term.MouseButton.left == .none) = false := rfl
     have main : (Ideil.Term.MouseButton.left != .left) = false := rfl
     unfold far at distance
     simp [active, data, geom, pic, kind, left, pushed, main, owner, hold, held, distance,
       projection, point, movable]
-    apply false_branch
-    · simp [active, sketch]
-    · intro
-      rfl
+    refine ⟨?_, ?_, ?_⟩
+    · simp [sketch]
+    · rfl
+    · rfl
   refine ⟨t, mouse, ?_, ?_⟩
   · intro run
     rw [← mouse]
@@ -1126,7 +1116,7 @@ theorem keeps_tabs :
   | none => rw [hu] at atIndex; contradiction
   | some d =>
     rw [hu, Option.map_some] at atIndex
-    replace atIndex := Option.some.inj atIndex
+    have atIndex := Option.some.inj atIndex
     unfold Option.guard at atIndex
     split at atIndex
     · exact atIndex

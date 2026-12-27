@@ -149,7 +149,7 @@ theorem files (k : Kind) (title : String) (items : Array Item) (δ : Float) (joi
       have hi' : i < ps.size := by omega
       obtain ⟨q, hq, he⟩ := each i items[i] (Array.getElem?_eq_some_getElem _ _ hi)
       rw [Array.getElem?_eq_some_getElem _ _ hi'] at hq
-      replace hq := Option.some.inj hq
+      have hq := Option.some.inj hq
       rw [hq]
       split at he
       · next x hx =>

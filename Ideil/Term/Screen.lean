@@ -40,7 +40,13 @@ inductive Color where
   | idx (n : Nat)
   /-- A 24-bit color. -/
   | rgb (r g b : UInt8)
-deriving Repr, BEq, ReflBEq, LawfulBEq, Inhabited
+deriving Repr, BEq, Inhabited
+
+/-- The Boolean equality of colors is equality. -/
+instance : LawfulBEq Color where
+  eq_of_beq {a b} h := by
+    cases a <;> cases b <;> simp_all [BEq.beq, instBEqColor.beq]
+  rfl {a} := by cases a <;> simp [BEq.beq, instBEqColor.beq]
 
 namespace Color
 /-- ANSI color 0. -/
@@ -77,7 +83,19 @@ structure Style where
   reverse : Bool := false
   /-- Italic. -/
   italic : Bool := false
-deriving Repr, BEq, ReflBEq, LawfulBEq, Inhabited
+deriving Repr, BEq, Inhabited
+
+/-- The Boolean equality of styles is equality. -/
+instance : LawfulBEq Style where
+  eq_of_beq {a b} h := by
+    cases a
+    cases b
+    change (_ == _ && (_ == _ && (_ == _ && (_ == _ && (_ == _ && _ == _))))) = true at h
+    simpa only [Bool.and_eq_true, beq_iff_eq, Style.mk.injEq] using h
+  rfl {a} := by
+    cases a
+    change (_ == _ && (_ == _ && (_ == _ && (_ == _ && (_ == _ && _ == _))))) = true
+    simp only [Bool.and_eq_true, beq_iff_eq, and_self]
 
 /-- One cell of the grid: a character and its style. -/
 structure Cell where
@@ -88,7 +106,19 @@ structure Cell where
   /-- Continuation: the right half of the wide glyph in the cell to the left. Renderers emit
   nothing for it (the terminal already advanced two columns). -/
   cont : Bool := false
-deriving Repr, BEq, ReflBEq, LawfulBEq, Inhabited
+deriving Repr, BEq, Inhabited
+
+/-- The Boolean equality of cells is equality. -/
+instance : LawfulBEq Cell where
+  eq_of_beq {a b} h := by
+    cases a
+    cases b
+    change (_ == _ && (_ == _ && _ == _)) = true at h
+    simpa only [Bool.and_eq_true, beq_iff_eq, Cell.mk.injEq] using h
+  rfl {a} := by
+    cases a
+    change (_ == _ && (_ == _ && _ == _)) = true
+    simp only [Bool.and_eq_true, beq_iff_eq, and_self]
 
 /-- `a == b`, without a look at the parts of two colors that are the same object. -/
 @[inline] def Color.same (a b : Color) : Bool :=
