@@ -108,7 +108,8 @@ def casesFor (layout : Bool) : Array (String × Bool) := Id.run do
     ("stop frames all available bodies", stopped.cur.cad.halted?.isSome && covers stopped middle),
     ("stop keeps a manual zoom", stable partialZoom (command partialZoom .cadStop)),
     ("hiding and revealing reframe", stable small justCap && stable whole last),
-    ("hiding respects a manual zoom", stable lastZoom (lastZoom.modifyCad src (·.withHidden hidden))),
+    ("hiding respects a manual zoom",
+      stable lastZoom (lastZoom.modifyCad src (·.withHidden hidden))),
     ("user zoom wins", !stable zoom first && zoom.cur.cad.manualFrame &&
       stable zoom (scene zoom 3 cube)),
     ("manual frame before the first fit wins", stable early (scene early 3 cube)),
