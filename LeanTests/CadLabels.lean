@@ -125,6 +125,10 @@ def words (check : Check) : IO Unit := do
   check "Block explains which coordinate has to be greater"
     (form.problem? == some rule && form.spec.fields.any fun d => d.id == "hi" && d.note == rule)
     (form.problem?.getD "")
+  let sheet := PxForm.sheet (CadLayoutUI.window 1500 950) form 1100
+  let lines := sheet.bodyLines.filter (·.text.startsWith "Set each High")
+  check "the field shows the rule once as an error when the corners coincide"
+    (lines.size == 1 && lines[0]?.any (·.tone == .bad)) s!"{repr lines}"
   let axis := Form.start (Form.ofOp cylinder) "/w/a.lean" #[("q", point)]
   let down := axis.withValues #[("q", .vector #["0", "0", "-1"])]
   check "the axis of a cylinder may run downwards"
