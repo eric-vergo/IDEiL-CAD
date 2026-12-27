@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import CadView.Cad.Print.Stl
 import LeanKernel.Draw
@@ -82,22 +82,62 @@ def xmlText (t : String) : String :=
     else if c.toNat < 32 || c.toNat == 0xFFFE || c.toNat == 0xFFFF then out.push '?'
     else out.push c
 
-/-- The number `x`, whose size is 0 or from a millionth to a million, in decimals: nine digits that
-count, which tell every number of 32 bits from its neighbors, without zeros at the end. -/
-def decimalText (x : Float) : String := Id.run do
-  let y := x.abs
-  if y == 0 then return "0"
-  let mut places := 2
-  let mut scale := 100.0
-  while places < 15 && y * scale < 1e8 do
-    places := places + 1
-    scale := scale * 10
-  let digits := toString (y * scale).round.toUInt64
-  let digits := "".pushn '0' (places + 1 - digits.length) ++ digits
-  let whole := (digits.dropEnd places).toString
-  let tail := ((digits.takeEnd places).dropEndWhile (· == '0')).toString
-  let sign := if x < 0 then "-" else ""
-  return if tail.isEmpty then sign ++ whole else s!"{sign}{whole}.{tail}"
+/-- A terminating decimal, in units of `10 ^ (-places)`. -/
+structure Decimal where
+  /-- Signed number of units. -/
+  coeff : Int
+  /-- Number of digits after the decimal point, before removing trailing zeros. -/
+  places : Nat
+
+/-- Equality in the whole units used by the exact triangle tests. -/
+def Decimal.represents (d : Decimal) (x : Float) : Prop :=
+  d.coeff * 2 ^ 1074 = whole x * 10 ^ d.places
+
+/-- Low bits that can be omitted when a whole number has at most 24 significant bits. -/
+private def lowBits (w : Int) : Nat :=
+  if w == 0 then 1074 else w.natAbs.log2 - 23
+
+/-- Express the binary value in decimals without rounding. A Float32 has at most 24
+significant bits. Drop the low zero bits first, retaining all bits if dropping them
+would lose information. Multiplication by `5 ^ n` changes units of `2 ^ (-n)` to
+units of `10 ^ (-n)`. -/
+def exactDecimal (x : Float) : Decimal :=
+  let w := whole x
+  let k := min 1074 (lowBits w)
+  let m := w >>> k
+  if m * 2 ^ k = w then ⟨m * 5 ^ (1074 - k), 1074 - k⟩ else ⟨w * 5 ^ 1074, 1074⟩
+
+/-- Decimal conversion preserves the value used for exact plane tests. -/
+theorem exactDecimal_represents (x : Float) : (exactDecimal x).represents x := by
+  have encode (m : Int) (k : Nat) (hk : k ≤ 1074) (hm : m * 2 ^ k = whole x) :
+      m * 5 ^ (1074 - k) * 2 ^ 1074 = whole x * 10 ^ (1074 - k) := by
+    have h : (2 : Int) ^ 1074 = 2 ^ k * 2 ^ (1074 - k) := by
+      rw [← Int.pow_add, Nat.add_sub_of_le hk]
+    have five : (5 : Int) * 2 = 10 := by decide
+    rw [h, Int.mul_assoc, Int.mul_left_comm (5 ^ (1074 - k)), ← Int.mul_pow,
+      five, ← Int.mul_assoc, hm]
+  simp only [Decimal.represents, exactDecimal]
+  split
+  · rename_i hm
+    exact encode _ _ (Nat.min_le_left _ _) hm
+  · exact encode (whole x) 0 (Nat.zero_le _) (by simp)
+
+/-- Place the decimal point and omit trailing zeros in the fractional part. -/
+def Decimal.text (d : Decimal) : String :=
+  let digits := toString d.coeff.natAbs
+  let digits := "".pushn '0' (d.places + 1 - digits.length) ++ digits
+  let front := (digits.dropEnd d.places).toString
+  let tail := ((digits.takeEnd d.places).dropEndWhile (· == '0')).toString
+  let sign := if d.coeff < 0 then "-" else ""
+  if tail.isEmpty then sign ++ front else s!"{sign}{front}.{tail}"
+
+/-- The exact decimal expansion of the file coordinate `x`. -/
+def decimalText (x : Float) : String := (exactDecimal x).text
+
+/-- One vertex in the model part, in the same order as the checked points. -/
+def vertexLine (p : F3) : String :=
+  let q := liftPoint (writtenPoint p)
+  s!"<vertex x=\"{decimalText q.x}\" y=\"{decimalText q.y}\" z=\"{decimalText q.z}\"/>"
 
 /-- The six hexadecimal digits of a color `0x00RRGGBB`. -/
 private def hex (c : UInt32) : String :=
@@ -142,8 +182,7 @@ def modelPart (title note : String) (l : Array Named) : ByteArray := Id.run do
     b := line b s!"<object id=\"{i + 1}\" type=\"model\" name=\"{xmlText x.name}\"{of_}>"
     b := line b "<mesh>\n<vertices>"
     for p in x.shell.points do
-      b := line b s!"<vertex x=\"{decimalText p.x}\" y=\"{decimalText p.y}\" \
-        z=\"{decimalText p.z}\"/>"
+      b := line b (vertexLine p)
     b := line b "</vertices>\n<triangles>"
     for (p, q, r) in x.shell.tris do
       b := line b s!"<triangle v1=\"{p}\" v2=\"{q}\" v3=\"{r}\"/>"

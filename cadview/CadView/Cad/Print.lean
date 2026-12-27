@@ -41,6 +41,24 @@ namespace CadView.Cad.Print
 
 open Lean LeanKernel
 
+/-- Each checked point supplies the three words written by the binary STL encoder.
+The decimals on the corresponding 3MF vertex line represent the same coordinates. -/
+theorem checked_point {s : Shell} {a : Accuracy} {e : Bool} {v : Except String Float}
+    {δ : Float} {p : Printed} (ok : checked s a e v δ = .ok p)
+    {i : Nat} {q : F3} (point : p.shell.points[i]? = some q) (b : ByteArray) :
+    ∃ (t : Tree) (w : V3 Float32) (x y z : Decimal),
+      p.shell.written.inspected = .ok (p.facts, t) ∧
+      p.shell.written.points[i]? = some (liftPoint w) ∧
+      pushPoint b q = push32 (push32 (push32 b w.x.toBits) w.y.toBits) w.z.toBits ∧
+      vertexLine q = s!"<vertex x=\"{x.text}\" y=\"{y.text}\" z=\"{z.text}\"/>" ∧
+      x.represents w.x.toFloat ∧ y.represents w.y.toFloat ∧ z.represents w.z.toFloat := by
+  let w := writtenPoint q
+  obtain ⟨t, ht⟩ := checked_written ok
+  refine ⟨t, w, exactDecimal w.x.toFloat, exactDecimal w.y.toFloat, exactDecimal w.z.toFloat,
+    ht, ?_, rfl, rfl, exactDecimal_represents _, exactDecimal_represents _,
+    exactDecimal_represents _⟩
+  simp [Shell.written, point, w]
+
 /-- A format for a 3D printer. -/
 inductive Kind where
   /-- Binary STL. -/

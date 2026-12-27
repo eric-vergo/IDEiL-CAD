@@ -14,10 +14,10 @@ of their common edge by number, and `Shell.components` checks the result. Nothin
 face without triangles, a gap, an edge at which more than two triangles meet, or a triangle without
 an area is an error that names the place.
 
-The points are rounded to the numbers of 32 bits that the files hold (`rounded`) before the check,
-so that what is checked is what is written. Points that become equal are one point, and a triangle
-two of whose corners become one point is left out; the check then decides whether the surface still
-closes.
+STL holds 32-bit coordinates. In 3MF the same coordinates appear as exact decimals.
+`Shell.written` supplies those points to the check. Points that become equal are one point.
+A triangle two of whose corners become one point is left out. The check then decides
+whether the surface still closes.
 
 ## Main definitions
 
@@ -46,6 +46,26 @@ structure Shell where
 def rounded (x : Float) : Float :=
   let y := x.toFloat32.toFloat
   if y.abs < 1e-6 then 0 else y
+
+/-- The three words of a point in the file. The check and both point encoders
+start from the same three words. -/
+@[inline] def writtenPoint (p : F3) : V3 Float32 :=
+  ⟨p.x.toFloat32, p.y.toFloat32, p.z.toFloat32⟩
+
+/-- The file coordinates in the arithmetic of the triangle predicates. -/
+@[inline] def liftPoint (w : V3 Float32) : F3 := ⟨w.x.toFloat, w.y.toFloat, w.z.toFloat⟩
+
+/-- The triangles with exactly the coordinates used by both file formats. -/
+def Shell.written (s : Shell) : Shell :=
+  { s with points := s.points.map fun p => liftPoint (writtenPoint p) }
+
+/-- The whole number `x * 2 ^ 1074` of a finite `x`. -/
+def whole (x : Float) : Int :=
+  let b := x.toBits.toNat
+  let e := b / 2 ^ 52 % 2 ^ 11
+  let m := b % 2 ^ 52 + (if e == 0 then 0 else 2 ^ 52)
+  let n : Int := (m <<< (max e 1 - 1) : Nat)
+  if b / 2 ^ 63 == 1 then -n else n
 
 /-- The largest coordinate that is written, in millimetres. -/
 def largest : Float := 1e6

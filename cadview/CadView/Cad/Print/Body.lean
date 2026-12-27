@@ -144,15 +144,48 @@ def volumeOf (b : Brep) : Except String Float := do
 /-- The triangles `shell` checked, with the thinnest wall. `volume` is the volume that they have to
 enclose where it is known, and `δ` the wanted accuracy. -/
 def checked (shell : Shell) (accuracy : Accuracy) (exact : Bool) (volume : Except String Float)
-    (δ : Float) : Except String Printed := do
-  let (facts, tree) ← shell.inspected
-  if let .ok v := volume then
-    if !((facts.volume - v).abs ≤ facts.area * δ + 1e-9 * v.abs) then
-      throw s!"the triangles enclose {shortDecimal facts.volume} mm³ and leancad gives \
+    (δ : Float) : Except String Printed :=
+  match shell.written.inspected with
+  | .error why => .error why
+  | .ok (facts, tree) =>
+    match volume.toOption.filter (fun v =>
+        !((facts.volume - v).abs ≤ facts.area * δ + 1e-9 * v.abs)) with
+    | some v =>
+      .error s!"the triangles enclose {shortDecimal facts.volume} mm³ and leancad gives \
         {shortDecimal v} mm³ for the volume of the body. That is more apart than the accuracy \
         allows, so one of the two is wrong"
-  return { shell, facts, accuracy, exact, volume, made := δ
-           wall := (tree.thinnest facts.area).1 }
+    | none =>
+      .ok { shell, facts, accuracy, exact, volume, made := δ
+            wall := (tree.thinnest facts.area).1 }
+
+/-- The measurements in a successful check come from inspecting the file coordinates. -/
+theorem checked_written {s : Shell} {a : Accuracy} {e : Bool} {v : Except String Float}
+    {δ : Float} {p : Printed} (ok : checked s a e v δ = .ok p) :
+    ∃ t, p.shell.written.inspected = .ok (p.facts, t) := by
+  unfold checked at ok
+  split at ok
+  · contradiction
+  · rename_i facts tree inspected
+    split at ok
+    · contradiction
+    · cases ok
+      exact ⟨tree, inspected⟩
+
+/-- If the written triangles pass inspection and agree with the reference volume
+when it is available, the check returns those triangles and measurements. -/
+theorem checked_of_inspected {s : Shell} {facts : Facts} {t : Tree}
+    (a : Accuracy) (e : Bool) (v : Except String Float) (δ : Float)
+    (inspected : s.written.inspected = .ok (facts, t))
+    (volume : ∀ x, v = .ok x →
+      (facts.volume - x).abs ≤ facts.area * δ + 1e-9 * x.abs) :
+    ∃ p, checked s a e v δ = .ok p ∧ p.shell = s ∧ p.facts = facts := by
+  have h : v.toOption.filter (fun x =>
+      !((facts.volume - x).abs ≤ facts.area * δ + 1e-9 * x.abs)) = none := by
+    cases v with
+    | error => rfl
+    | ok x => simp [Except.toOption, Option.filter, volume x rfl]
+  simp only [checked, inspected, h]
+  exact ⟨_, rfl, rfl, rfl⟩
 
 /-- The refusal of a mesh for the reason `why`. One that has too many triangles, or an edge with too
 many steps, has more of them at a finer accuracy. -/

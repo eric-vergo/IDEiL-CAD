@@ -9,7 +9,7 @@ import LeanTests.CadPrint
 namespace LeanTests.CadCavities
 
 open LeanTests.Support (Check)
-open LeanTests.CadPrint (box both why)
+open LeanTests.CadPrint (box both why number entries between?)
 open LeanKernel CadView.Cad.Print
 
 /-- A pyramid with one thin triangle in its base. Its vertices are all exactly
@@ -56,8 +56,75 @@ private def bentBar (gap : Float) : Except String Shell := do
       tris := tris.push (a, b, b + 4) |>.push (a, b + 4, a + 4)
   Shell.settled points tris
 
+/-- All the file coordinates read independently. Compare each STL triangle corner
+with its checked word and each 3MF vertex with its exact rational value. -/
+private def readPoints? (p : Printed) : Option (Array (V3 Rat)) := do
+  let bytes (kind : Kind) : Option ByteArray := do
+    let items := #[{ name := "", printed := .ok p : Item }]
+    let fs ← (make kind "part" items 0.05 true).toOption
+    return (← fs[0]?).bytes
+  let s := p.shell.written
+  let b ← bytes .stl
+  guard (b.size == 84 + 50 * s.tris.size && number b 80 4 == s.tris.size)
+  for i in [:s.tris.size] do
+    let (a, b', c) := s.tris[i]!
+    let mut pos := 84 + 50 * i + 12
+    for j in [a, b', c] do
+      let q := s.points[j]!
+      for x in [q.x, q.y, q.z] do
+        guard ((number b pos 4).toUInt32 == x.toFloat32.toBits)
+        pos := pos + 4
+  let parts ← entries (← bytes .threeMf)
+  let (_, data) ← parts.find? (·.1 == "3D/3dmodel.model")
+  let model ← String.fromUTF8? data
+  let rows (tag : String) := ((model.splitOn ("<" ++ tag ++ " ")).drop 1).toArray
+  let tris ← (rows "triangle").mapM fun t => do
+    let index (key : String) := between? t (key ++ "=\"") "\"" >>= String.toNat?
+    return (← index "v1", ← index "v2", ← index "v3")
+  guard (tris == s.tris)
+  let points ← (rows "vertex").mapM fun t => do
+    let coord (key : String) : Option Rat := do
+      let value ← between? t (key ++ "=\"") "\""
+      guard (value.length ≤ 46 && value != "-0")
+      Ideil.UI.Form.number? value
+    return (⟨← coord "x", ← coord "y", ← coord "z"⟩ : V3 Rat)
+  let asRat (x : Float) := mkRat (whole x) (2 ^ 1074)
+  guard (points == s.points.map fun q => ⟨asRat q.x, asRat q.y, asRat q.z⟩)
+  return points
+
+/-- In a wedge below y = 1.1 x the top left edge of the hollow is closest
+to the slope. Even the tiny remaining gap must be positive in the file. -/
+private def written (check : Check) : IO Unit := do
+  let block := Solid.block (vec 0 0 0) (vec 1 2 1)
+  let cut := block ∩ Solid.halfSpace (vec (-11) 10 0) 0
+  let cavity := Solid.block (vec (50000062 / 100000000) (1 / 4) (1 / 4))
+    (vec (3 / 4) (55000064 / 100000000) (3 / 4))
+  let result ← ofResult (.ok (cut \ cavity)) 0.05
+  let gap : Option Rat := do
+    let p ← result.toOption
+    guard (p.facts.hollows == 1 && p.facts.pieces == 1)
+    let points ← readPoints? p
+    let slope ← points.find? fun q => q.x == 1 && q.y > 1
+    let edge ← points.find? fun q => 1 / 2 < q.x && q.x < 51 / 100 && q.y > 1 / 2
+    return slope.y * edge.x - edge.y
+  check "print: the hollow stays below the slope in the exact decimals of the 3MF file"
+    (gap == some (1 / 70368744177664)) s!"{why result} {gap}"
+  -- The Float32 nearest a millionth lies just below it. The next survives, and
+  -- the following one has all 43 fractional digits. Include a negative zero.
+  let atLimit := (1e-6 : Float).toFloat32.toBits
+  let small := (Float32.ofBits (atLimit + 1)).toFloat
+  let long := -(Float32.ofBits (atLimit + 2)).toFloat
+  let limits := box (-largest, long, -0.0) (largest, small, 1)
+  let result := (Shell.settled limits.points limits.tris).bind fun s =>
+    checked s (.within 0.05) true (.error "no reference") 0.05
+  check "print: both formats preserve limiting coordinates and canonical zero"
+    (rounded 1e-6 == 0 && rounded small == small && (decimalText long).length == 46 &&
+      (result.toOption.bind readPoints?).any fun ps => ps.size == 8)
+    (why result)
+
 /-- Point contacts leave closed cavities. A shared segment or a crossing does not. -/
 def run (check : Check) : IO Unit := do
+  written check
   let block (lo hi : Rat) := Solid.block (vec lo lo lo) (vec hi hi hi)
   let o := block 0 10
   let a := block 1 4
