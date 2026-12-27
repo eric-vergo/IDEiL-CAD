@@ -297,7 +297,7 @@ def cadStep (r : CadRun) (step : String) : IO CadRun := do
   | ["drag", i, serial, point, x, y] =>
     let some c := i.toNat?.bind (r.solids[·]?) | printSafe s!"error: bad step {step}"; return r
     let bits (t : String) : UInt64 := (Float.ofInt (t.toInt?.getD 0)).toBits
-    match ← s.drag c.decl (serial.toNat?.getD 0) (point.toNat?.getD 0) (bits x) (bits y) with
+    match ← s.drag c.decl 0 (serial.toNat?.getD 0) (point.toNat?.getD 0) (bits x) (bits y) with
     | .ok (v, values, note) =>
       -- in thousandths, so that the line does not depend on the last digits
       let shown := values.map fun w =>
