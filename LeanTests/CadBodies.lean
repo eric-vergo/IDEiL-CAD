@@ -8,13 +8,14 @@ import LeanTests.LoftMode
 /-!
 # A part of several bodies as a user handles it: show, hide, color, edit
 
-Run from `LeanTests/StubUnits.lean` (alone: `IDEIL_TEST_UNITS=LeanTests.CadBodies.run`). The first
-part runs while this module is elaborated. It opens a document with a cube that is split twice and
-its CAD view in the reducer, points and clicks in the picture, runs the commands, elaborates each
-new text, and gives the view the scenes of the CAD worker's handler. What it checks is what the view
-shows, the text of the document, and which bodies the worker drew. The second part has the pure
-pieces in compiled code: the clause of the colors, the runs of the 3D pass, the merge of two scenes
-and the picture of the CPU.
+Run from `LeanTests/StubUnits.lean` (alone:
+`IDEIL_TEST_UNITS=LeanTests.CadBodies.gestures,LeanTests.CadBodies.run`). The first part,
+`gestures`, elaborates the text of files (`LeanTests.Support.inHeader`). It opens a document with a
+cube that is split twice and its CAD view in the reducer, points and clicks in the picture, runs the
+commands, elaborates each new text, and gives the view the scenes of the CAD worker's handler. What
+it checks is what the view shows, the text of the document, and which bodies the worker drew. The
+second part has the pure pieces in compiled code: the clause of the colors, the runs of the 3D pass,
+the merge of two scenes and the picture of the CPU.
 -/
 
 namespace LeanTests.CadBodies
@@ -134,6 +135,7 @@ def failures (env : Environment) : IO (Array String) := do
   let out ← IO.mkRef #[]
   let check (name : String) (ok : Bool) : B Unit := do
     let p ← pane
+    LeanTests.Support.tried name ok
     unless ok do
       out.modify (·.push s!"{name}: {(← getThe World).st.message}; {p.failed.map (·.2)}; \
       {repr (← rows)}\n{← text}")
@@ -267,9 +269,9 @@ def failures (env : Environment) : IO (Array String) := do
       ((← rows).isEmpty && (← getThe World).st.message == RunCadBodies.noBodiesText)
   out.get
 
-run_cmd do
-  let bad ← failures (← getEnv)
-  unless bad.isEmpty do throwError String.intercalate "\n" bad.toList
+/-- The gestures in a document that Lean elaborates, with the answers of the worker. -/
+def gestures (check : Check) : IO Unit :=
+  LeanTests.Support.inHeader check "cad bodies, gestures" failures
 
 /-! ## The pure pieces in compiled code -/
 

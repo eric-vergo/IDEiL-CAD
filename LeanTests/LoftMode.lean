@@ -12,16 +12,18 @@ import Ideil.Engine.WriteAnswer
 import Ideil.UI.App.Cad
 import Ideil.UI.CadDiff
 import LeanTests.CadView
+import LeanTests.Support.Header
 
 /-!
 # The kind of a loft as a user changes it: the ring, the menu, the pick, and the text
 
-Run from `LeanTests/StubUnits.lean` (alone: `IDEIL_TEST_UNITS=LeanTests.LoftMode.run`). The first
-part runs while this module is elaborated. It opens a document with a loft and its CAD view in the
-reducer, presses the buttons of the mouse over the drawn loft, elaborates each new text, and gives
-the view the answers of the worker's handlers (`Ideil.Engine.CadAnswer`, `Ideil.Engine.LoftAnswer`).
-What it checks is the text of the document, as a user reads it. The second part draws the ring and
-the menu of a loft in compiled code.
+Run from `LeanTests/StubUnits.lean` (alone:
+`IDEIL_TEST_UNITS=LeanTests.LoftMode.gestures,LeanTests.LoftMode.run`). The first part, `gestures`,
+elaborates the text of files (`LeanTests.Support.inHeader`). It opens a document with a loft and its
+CAD view in the reducer, presses the buttons of the mouse over the drawn loft, elaborates each new
+text, and gives the view the answers of the worker's handlers (`Ideil.Engine.CadAnswer`,
+`Ideil.Engine.LoftAnswer`). What it checks is the text of the document, as a user reads it. The
+second part draws the ring and the menu of a loft in compiled code.
 -/
 
 namespace LeanTests.LoftMode
@@ -309,6 +311,7 @@ def failures (env : Environment) : IO (Array String) := do
   let check (name : String) (ok : Bool) : T Unit := do
     let p ← pane
     let choices := (p.loft.map (·.choices.map fun c => (c.id, c.now, c.why?))).getD #[]
+    LeanTests.Support.tried name ok
     unless ok do out.modify (·.push s!"{name}: {(← get).st.message}; {choices}; \
       {p.failed.map (·.2)}\n{← text}")
   let plain := file ""
@@ -414,9 +417,9 @@ def failures (env : Environment) : IO (Array String) := do
       r.title == "Straight Skin")
   out.get
 
-run_cmd do
-  let bad ← failures (← getEnv)
-  unless bad.isEmpty do throwError String.intercalate "\n" bad.toList
+/-- The gestures in a document that Lean elaborates, with the answers of the worker. -/
+def gestures (check : Check) : IO Unit :=
+  LeanTests.Support.inHeader check "loft mode, gestures" failures
 
 /-! ## The ring and the menu in compiled code -/
 

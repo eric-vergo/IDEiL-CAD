@@ -20,6 +20,9 @@ The lists:
   is not a contract: the shards of `scripts/qa.sh` run the units in the order of their cost) and
   its imports, generated: one per module that declares a unit's function, sorted. The rest of the
   file is the fixed frame below.
+* The test modules themselves: no module of `LeanTests/` runs checks in a `run_cmd`, where each
+  build would run them and no count would show them, and each function of the type
+  `Environment → IO (Array String)` has a unit (`LeanTests/Support/Header.lean`).
 * `tests/gui/smoke-flows.list`, `tests/gui/app-flows.list`: the flows `scripts/gui-smoke.sh` and
   `tests/gui/app-flows.sh` run by default (union-merged); each named flow has its arm in the script.
 * Keyed tables, union-merged, each key at most once: `manual/coverage.tsv` (kind and id), the
@@ -207,6 +210,49 @@ def check_stub(root):
     return errs
 
 
+# the modules with a `run_cmd` that is no run of checks, each with why
+RUN_CMD = {"LeanTests/CadBridge.lean": "reads the import list and the externals of a compiled module"}
+
+
+def check_elaborated(root):
+    """Errors of checks that a build would run, and of functions of checks that no unit runs."""
+    errs, made, run, asked = [], {}, set(), []
+    for d, dirs, files in os.walk(os.path.join(root, "LeanTests")):
+        dirs.sort()
+        for fn in sorted(files):
+            if not fn.endswith(".lean"):
+                continue
+            rel = os.path.relpath(os.path.join(d, fn), root)
+            text = read(root, rel)
+            if rel not in RUN_CMD and re.search(r"^run_cmd\b", text, re.M):
+                errs.append(f"{rel}: a `run_cmd` runs in each build of the module: give the checks a unit "
+                            "with `LeanTests.Support.inHeader` (LeanTests/Support/Header.lean) and a line in "
+                            f"{STUB}")
+            names = re.findall(r"^def ([\w.']+) \(env : (?:Lean\.)?Environment\) :\s+IO \(Array String\)",
+                               text, re.M)
+            for n in names:
+                made[(rel, n)] = True
+            asked += [(rel, u) for u in re.findall(
+                r"^def ([\w.']+) \([^)]*Check\) : IO Unit :=\s+(?:LeanTests\.Support\.)?inHeader\b",
+                text, re.M)]
+            here = re.findall(r"\binHeader\s+check\s+\"[^\"]*\"\s+([\w.']+)", text)
+            run |= {(rel, n) for n in here if n in names}
+            # (a function of another module, which this one imports)
+            others = {n for n in here if n not in names}
+            for m in re.findall(r"^import (LeanTests[\w.]*)", text, re.M):
+                run |= {(m.replace(".", "/") + ".lean", n) for n in others}
+    for rel, n in made:
+        if (rel, n) not in run:
+            errs.append(f"{rel}: no unit runs `{n}` (LeanTests.Support.inHeader)")
+    # each unit made with `inHeader` has its line
+    lines = {unit_name(l) for l in parse_stub(read(root, STUB) or "")[1]}
+    full = {(m.replace(".", "/") + ".lean", n.split(".")[-1]): n for n, m in decls(root).items()}
+    for rel, u in asked:
+        if full.get((rel, u.split(".")[-1])) not in lines:
+            errs.append(f"{rel}: the unit `{u}` has no line in {STUB}, so nothing runs it")
+    return errs
+
+
 def write_stub(root):
     """Rewrite the stub registry's imports (sorted) and drop exact duplicate unit lines."""
     text = read(root, STUB)
@@ -294,7 +340,7 @@ def table_rows(text):
 
 def check_all(root):
     """Every error of every list."""
-    errs = check_stub(root) + check_flows(root)
+    errs = check_stub(root) + check_elaborated(root) + check_flows(root)
     errs += keyed(root, "manual/coverage.tsv", lambda l: tuple(l.split("\t")[:2]))
     for rel in ["tests/digests/hit-digests.txt", "tests/digests/screen-digests.txt"]:
         errs += keyed(root, rel, lambda l: l.split()[0])
@@ -421,6 +467,17 @@ def selftest():
         errs = check_all(tmp)
         assert any("'self-A' appears twice" in e for e in errs), \
             f"two versions of one key were not reported: {errs}"
+        # checks that a build runs, and checks that nothing runs
+        path = os.path.join(tmp, "LeanTests/SelfE.lean")
+        with open(path, "w") as f:
+            f.write("def lost (env : Environment) : IO (Array String) := return #[]\n\n"
+                    "run_cmd do\n  let bad ← lost (← getEnv)\n\n"
+                    "def kept (env : Environment) : IO (Array String) := return #[]\n\n"
+                    "def alone (check : Check) : IO Unit :=\n  inHeader check \"kept\" kept\n")
+        errs = check_elaborated(tmp)
+        assert len(errs) == 3 and "run_cmd" in errs[0] and "no unit runs `lost`" in errs[1] and \
+            "`alone` has no line" in errs[2], \
+            f"checks in a build, or without a unit, were not reported: {errs}"
         print("gen-registry selftest: PASS (two appends to every list merged without a conflict "
               "and passed the check; two edits of one key were reported)")
         return 0

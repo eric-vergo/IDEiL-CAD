@@ -27,9 +27,9 @@ commands of the 3D pass, and what each worker was asked.
 * the text edited meanwhile, another tab, Escape and OK; no worker stays;
 * `Diff.of`: an addition, a cut, both, nothing.
 
-A part that runs while this module is elaborated, in the window of `LeanTests.LoftMode`, takes the
-real writer and the real handlers of the CAD worker instead of the stand-ins: a hole, values that
-leancad refuses, and parts with `sorry`, an axiom or unsafe code, which get no picture.
+The unit `written`, in the window of `LeanTests.LoftMode`, takes the real writer and the real
+handlers of the CAD worker instead of the stand-ins: a hole, values that leancad refuses, and parts
+with `sorry`, an axiom or unsafe code, which get no picture.
 -/
 
 namespace LeanTests.CadPreview
@@ -576,6 +576,7 @@ open LeanTests.LoftMode (T) in
 def failures (env : Lean.Environment) : IO (Array String) := do
   let out ← IO.mkRef #[]
   let check (name : String) (ok : Bool) : T Unit := do
+    LeanTests.Support.tried name ok
     unless ok do out.modify (·.push s!"{name}: {said (← get).st}\n{← LeanTests.LoftMode.text}")
   let vec (x y z : String) : Form.Value := .vector #[x, y, z]
   let part (plate : String) : String := s!"open LeanKernel Solid\n\n{plate}\n\n#cad plate\n"
@@ -647,9 +648,9 @@ def failures (env : Lean.Environment) : IO (Array String) := do
         !has (said (← get).st) "Preview. ")
   out.get
 
-run_cmd do
-  let bad ← failures (← Lean.getEnv)
-  unless bad.isEmpty do throwError String.intercalate "\n" bad.toList
+/-- The preview with the real writer and handlers of the CAD worker. -/
+def written (check : Check) : IO Unit :=
+  LeanTests.Support.inHeader check "cad preview, written" failures
 
 private def outlines (check : Check) : IO Unit := do
   -- the wall of a hole through a plate, from the side and along its axis
