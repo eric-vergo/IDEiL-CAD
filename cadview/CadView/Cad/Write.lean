@@ -2186,10 +2186,10 @@ def insert (m : Make) (name after : String) (follow : Follow) : W Answer := do
            note := ". ".intercalate (notes.toList.filter (!·.isEmpty))
            aim? := some (.added new m input follows) }
 
-/-- The arguments `own` that the user wrote, each a parameter with its text, of which `args` does not
-speak, as arguments for a function with the parameters `params`. The first one without a parameter
-there is the error. A form shows only the arguments of its operation, so the others are the user's
-own (`keptArgs_spec`). -/
+/-- The arguments `own` that the user wrote, each a parameter with its text, of which `args` does
+not speak, as arguments for a function with the parameters `params`. The first one without a
+parameter there is the error. A form shows only the arguments of its operation, so the others are
+the user's own (`keptArgs_spec`). -/
 def keptArgs (args : Array MakeArg) (params : List String) :
     List (String × String) → Except (String × String) (List MakeArg)
   | [] => .ok []

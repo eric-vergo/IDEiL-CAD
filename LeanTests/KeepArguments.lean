@@ -7,11 +7,12 @@ import LeanTests.FeatureForms
 /-!
 # An argument written by hand outlives a change of the operation
 
-It runs while this module is elaborated. A choice of a form can call another function, or give the
-new part another place, and the call is written anew. An argument that the form does not show, such
-as `(name := "spare")`, is the user's: it stands in the new text, or the change is refused with its
-name. `CadView.Cad.Write.keptArgs_spec` is the statement about the arguments of the new call; here
-the forms are used from the text to the text.
+Run from `LeanTests/StubUnits.lean` (alone: `IDEIL_TEST_UNITS=LeanTests.KeepArguments.run`). The
+unit elaborates the text of files (`LeanTests.Support.inHeader`). A choice of a form can call
+another function, or give the new part another place, and the call is written anew. An argument that
+the form does not show, such as `(name := "spare")`, is the user's: it stands in the new text, or
+the change is refused with its name. `CadView.Cad.Write.keptArgs_spec` is the statement about the
+arguments of the new call; here the forms are used from the text to the text.
 
 First the cases that a user meets. Then every operation with a choice between functions, with each
 argument that its functions can have and its form does not show.
@@ -125,6 +126,9 @@ def byHand (known : Command.State) : IO (Array String) := do
     let st ← process known text
     unless accepted st do bad := bad.push s!"Lean does not accept {code}"; continue
     unless (← chosen st text).isEmpty do bad := bad.push s!"there is a form for {code}"
+  for (code, (field, choice), _) in cases do
+    LeanTests.Support.tried s!"{code}, {field} {choice}" (!bad.any (has · code))
+  for code in closed do LeanTests.Support.tried s!"{code} has no form" (!bad.any (has · code))
   return bad
 
 /-- The failures of every operation with a choice between functions, and the parameters tried, each
@@ -157,20 +161,26 @@ def everywhere (known : Command.State) : IO (Array String × Array String) := do
         unless accepted st do continue
         for (what, new) in ← chosen st text do
           tried := tried.push s!"{m.decl} {p}"
+          let before' := bad.size
           match new with
           | .ok new => unless has new piece do
               bad := bad.push s!"{o.id}, {what}: {piece} is lost: {new.drop before.length}"
           | .error _ => pure ()
+          LeanTests.Support.tried s!"{o.id}, {what}: {p} of {m.decl}" (bad.size == before')
   return (bad, tried)
 
-run_cmd do
-  let known ← known (← getEnv)
+/-- The failures of the cases by hand and of every operation. -/
+def failures (env : Environment) : IO (Array String) := do
+  let known ← known env
   let hand ← byHand known
   let (bad, tried) ← everywhere known
   -- (that the search has met what it is for)
   let missed := ["LeanKernel.Solid.mirrored name", "LeanKernel.Solid.split name",
     "LeanKernel.Solid.repeatedSixWays centre"].filter (!tried.contains ·)
-  let bad := hand ++ bad ++ (missed.map (s!"not tried: {·}")).toArray
-  unless bad.isEmpty do throwError String.intercalate "\n" bad.toList
+  return hand ++ bad ++ (missed.map (s!"not tried: {·}")).toArray
+
+/-- An argument that the user wrote stays when a form writes the call anew. -/
+def run (check : LeanTests.Support.Check) : IO Unit :=
+  LeanTests.Support.inHeader check "kept arguments" failures
 
 end LeanTests.KeepArguments

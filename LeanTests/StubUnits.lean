@@ -104,6 +104,7 @@ import LeanTests.InteractionLeftovers
 import LeanTests.InvisibleChars
 import LeanTests.JobStart
 import LeanTests.JsonNesting
+import LeanTests.KeepArguments
 import LeanTests.KeptShots
 import LeanTests.KeyChordRegressions
 import LeanTests.KeySequenceRegressions
@@ -645,6 +646,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.FeatureWrite.run ck  -- the features of a part: made, changed, undone; the table
   LeanTests.FeatureWrite.changes ck  -- the features of a part in a document: made, undone
   LeanTests.FeatureForms.run ck  -- a form changes what was changed in it and nothing else
+  LeanTests.KeepArguments.run ck  -- an argument written by hand outlives a change of the operation
   LeanTests.LoftMode.run ck  -- the kind of a loft: the ring, the menu, the text, the undo
   LeanTests.LoftMode.gestures ck  -- the kind of a loft by the ring and the menu: the text
   LeanTests.PartRows.run ck  -- the part up to a feature, the states, the linked selection
