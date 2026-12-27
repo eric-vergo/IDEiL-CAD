@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.UI.CadLayer
 
@@ -112,7 +112,7 @@ open RunCadCamera
 /-- The mouse of the camera. `none` means that the event does not move it. -/
 def cadCameraMouse (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cmd) :=
   let p := s.cur.cad
-  if p.viewBox?.isNone || p.restricted.isSome then none else
+  if (s.cadFitBox? p).isNone || p.restricted.isSome then none else
   let (c, z) := shownCamera p
   -- the place and one point, in halves of the square that is shown
   let (u, v, pt) := (a.u / z, a.v / z, a.pt / z)
@@ -164,7 +164,7 @@ def cadCameraMouse (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array
 /-- The keys of the camera. `none` means that the key does not move it. -/
 def cadCameraKey (s : State) (k : Key) : Option (State × Array Cmd) :=
   let p := s.cur.cad
-  match s.cur.kind.cadSrc?, p.viewBox? with
+  match s.cur.kind.cadSrc?, s.cadFitBox? p with
   | some src, some box =>
     if p.restricted.isSome then none else
     let (c, _) := shownCamera p

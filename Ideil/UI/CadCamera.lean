@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 /-!
 # The camera of a CAD view
@@ -234,10 +234,9 @@ def corners (b : Box) : Array Vec3 :=
     ⟨b.hi.x, b.hi.y, b.lo.z⟩, ⟨b.lo.x, b.lo.y, b.hi.z⟩, ⟨b.hi.x, b.lo.y, b.hi.z⟩,
     ⟨b.lo.x, b.hi.y, b.hi.z⟩, ⟨b.hi.x, b.hi.y, b.hi.z⟩]
 
-/-- The camera `c` looking at the centre of `b` with the smallest `half` that shows each corner
-of `b` inside the square, times `fitMargin`. A box of a single point (or one whose numbers are
-not finite) keeps `c`'s `half`. -/
-def fit (c : Camera) (b : Box) : Camera :=
+/-- The centre and projected reach of the box determine the proposed framing.
+For a point the current scale stays and the point becomes the target. -/
+def frameBox (c : Camera) (b : Box) : Camera :=
   let centre : Vec3 :=
     ⟨(b.lo.x + b.hi.x) / 2, (b.lo.y + b.hi.y) / 2, (b.lo.z + b.hi.z) / 2⟩
   let r := c.right
@@ -245,15 +244,23 @@ def fit (c : Camera) (b : Box) : Camera :=
     let d := V.sub p centre
     max m (max (V.dot d r).abs (V.dot d c.up).abs)
   let half := reach * fitMargin
-  if half > 0 && !half.isInf && !half.isNaN && !(V.norm centre).isNaN then
-    { c with target := centre, half }
-  else c
+  { c with target := centre, half := if reach == 0 then c.half else half }
 
-/-- True if each corner of `b` is inside the square that `c` shows. -/
+/-- Every projected corner of the box is inside the square shown by the camera. -/
 def shows (c : Camera) (b : Box) : Bool :=
-  (corners b).all fun p =>
-    let d := V.sub p c.target
-    (V.dot d c.right).abs ≤ c.half && (V.dot d c.up).abs ≤ c.half
+  (corners b).all fun x =>
+    let q := c.project x
+    q.1.abs ≤ 1 && q.2.abs ≤ 1
+
+/-- A successful fit has a valid scale and projects every corner inside the square.
+Check the actual floating point projection so arithmetic overflow cannot count as a fit. -/
+def fit? (c : Camera) (b : Box) : Option Camera :=
+  let f := c.frameBox b
+  if f.valid && f.shows b then some f else none
+
+/-- Frame the box with `fitMargin`. If it cannot be framed, keep the old camera. -/
+def fit (c : Camera) (b : Box) : Camera :=
+  (c.fit? b).getD c
 
 end Camera
 

@@ -710,6 +710,19 @@ def refreshOverlay (p : Pane) : Pane :=
     if p.overlay.sceneId == sc.id && p.overlay.basis == b then p
     else { p with overlay := .of sc b }
 
+/-- Frame all bodies currently shown, unless the user chose the framing. This also
+applies when the stream ends early or a visibility command changes the box. -/
+def fitVisible (p : Pane) (scene : Shape) : Pane :=
+  if p.manualFrame then p else
+  match p.camera.fit? scene.box with
+  | some camera => { p with camera, fitted := true }
+  | none => p
+
+/-- Start at the first available box and make one correction when all the bodies have
+arrived. The camera stays put during intermediate arrivals and after a manual move. -/
+def fitScene (p : Pane) (scene : Shape) : Pane :=
+  if p.fitted && scene.coming != 0 then p else p.fitVisible scene
+
 /-- `p` with the bodies named in `hidden` hidden, and no others. The scene shown is a new one for
 what draws it, and its parts keep their places; a part of a hidden body is no longer selected. The
 work is linear in the bodies. -/
@@ -729,7 +742,8 @@ def withHidden (p : Pane) (hidden : Array String) : Pane :=
       let kept := (sel.picked.zip sel.shown).filter (on ·.2)
       { sel with picked := kept.map (·.1), shown := kept.map (·.2), scene := id }
     let sel := { sel with pointed := none, fromText := #[], cursor? := none }
-    ({ p with scene := some { sc with id, scene }, scenes := id, sel } : Pane).refreshOverlay
+    let p := { p with scene := some { sc with id, scene }, scenes := id, sel }
+    (if p.picksSketch then p else p.fitVisible scene).refreshOverlay
 
 /-- The links of the scene shown, `none` while the view is out of date or they have not come. -/
 def shownLinks? (p : Pane) : Option Links := do
@@ -919,8 +933,7 @@ def arriving (p : Pane) : Pane :=
   match p.kept.find? (some ·.decl == p.pick) with
   | none => p
   | some sc =>
-    let camera := if p.fitted then p.camera else p.camera.fit sc.scene.box
-    { p with scene := some sc, camera }.withHidden p.hidden
+    { p with scene := some sc }.withHidden p.hidden
 
 /-- `p` with the drawing under way ended for `why`. The bodies that are drawn stay, and so does the
 part before the change while none is there. -/

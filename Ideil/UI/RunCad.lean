@@ -515,7 +515,8 @@ def picked (p : Cad.Pane) : Cad.Pane :=
     byLine <|> upTo? <|>
       (p.pick.filter fun d => p.solids.any (·.decl == d)) <|>
         (((p.solids.find? (!·.sketch)) <|> p.solids[0]?).map (·.decl))
-  ({ p with pick, noneAt, fitted := p.fitted && pick == p.pick } : Cad.Pane).refreshOverlay
+  ({ p with pick, noneAt, fitted := p.fitted && pick == p.pick
+            manualFrame := p.manualFrame && pick == p.pick } : Cad.Pane).refreshOverlay
 
 end RunCad
 
@@ -554,6 +555,19 @@ def modifyCad (s : State) (src : System.FilePath) (f : Cad.Pane → Cad.Pane) : 
         { s with other? := some { g with docs } }
       | none => s
     | none => s
+
+/-- The preview that the picture of the CAD view `p` shows, when it shows one. -/
+def trialShown? (s : State) (p : Cad.Pane) : Option Cad.Tried := do
+  let t ← s.trial?
+  if t.src != p.src then none
+  t.shown?
+
+/-- The box of the picture the user sees. A displayed preview takes the place of
+the document, even if the latter does not have a scene yet. -/
+def cadFitBox? (s : State) (p : Cad.Pane) : Option Cad.Box :=
+  match s.trialShown? p with
+  | some r => some r.scene.scene.box
+  | none => p.viewBox?
 
 /-- The text of the tab `d`. -/
 private def tabText (d : EditorDoc) : String := "\n".intercalate d.buf.lines.toList
@@ -703,9 +717,8 @@ def cadListedMsg (s : State) (src : System.FilePath) (sid n version : Nat)
       RunCad.picked { p with scene, pick := some x.solid
                              parts := { p.parts with upTo? := none, stopped? := none } }
 
-/-- A scene of the document at `version` (`AppMsg.cadSceneRead`). The first scene of the solid
-shown fits the camera to its box. In the CAD layout a later one does too when it has grown out of
-the picture, unless the user has moved the camera. -/
+/-- The scene for the selected part. A preview keeps its camera while the document
+behind it loads. In both layouts the final body completes the automatic fit. -/
 def cadSceneMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl : Lean.Name)
     (msg : Cad.SceneMsg) : State × Array Cmd :=
   s.cadAnswer src sid n fun p =>
@@ -731,17 +744,15 @@ def cadSceneMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl 
       scene := some { id, version, decl, scene := sc, divisions := msg.divisions,
                       worker := msg.worker, run := msg.run }, scenes := id,
       load, links, sel := p.sel.follow sc links finer }
-    -- a part of the CAD layout that a change made too large, while the camera is not the user's
-    let outgrown := p.inLayout && !p.manualFrame && sc.coming == 0 && !p.camera.shows sc.box
-    let p := if p.picksSketch then
-        -- (a sketch without a size is seen with the part behind it)
-        let first := p.sketch.behind?.isNone && !p.manualFrame
+    let p := if (s.trialShown? p).isSome then p else if p.picksSketch then
+        let first := p.sketch.behind?.isNone
         let p := { p with sketch := { p.sketch with behind? := some p.sketch.above } }
         match p.sketch.data? with
-        | some d => if first then { p with camera := p.cameraAt d, fitted := true } else p
+        | some d =>
+          if p.manualFrame || (!first && sc.coming != 0) then p else
+          { p with camera := p.cameraAt d, fitted := true }
         | none => p
-      else if !p.fitted || outgrown then
-        { p with camera := p.camera.fit sc.box, fitted := true, manualFrame := false } else p
+      else if p.halted?.isSome then p.fitVisible sc else p.fitScene sc
     p.refreshOverlay
 
 /-- A picture of the document at `version` (`AppMsg.cadPictured`). -/
@@ -802,6 +813,14 @@ def cadDraggedMsg (s : State) (src : System.FilePath) (sid n version : Nat) (dec
         { p with sketch := q }
     | _, _ => p
 
+/-- A stopped or failed stream can leave a partial scene on screen. Fit that last box
+when the document itself is shown. -/
+private def fitStopped (s : State) (p : Cad.Pane) : Cad.Pane :=
+  if p.picksSketch || (s.trialShown? p).isSome then p else
+  match p.shownScene? with
+  | some sc => if sc.scene.coming == 0 then p else p.fitVisible sc.scene
+  | none => p
+
 /-- A request of the view of `src` failed with `why` (`AppMsg.cadFailed`). `restricted`: the
 folder is not trusted, and the view asks for nothing more until Refresh. -/
 def cadFailedMsg (s : State) (src : System.FilePath) (sid n : Nat) (ask : Cad.Ask) (why : String)
@@ -828,7 +847,7 @@ def cadFailedMsg (s : State) (src : System.FilePath) (sid n : Nat) (ask : Cad.As
       -- before it until the last step that is built is known (`State.partStopped`)
       -- one that only took too long does not say that the part before the change is gone
       if p.scene.any fun o => (p.inLayout || o.version == v || Cad.Pane.isHalt why) && o.decl == d
-        then p else
+        then s.fitStopped p else
       ({ p.forget d with scene := none, picture := none } : Cad.Pane).refreshOverlay
     | _ => p
 
@@ -846,7 +865,8 @@ def cadStop (s : State) : State × Array Cmd :=
   | none => s.say "Not a CAD view"
   | some (src, p) =>
     if !(p.next? matches some (.scene ..)) then s.say "Nothing is being drawn" else
-    (s.modifyCad src fun p => (p.halt Cad.Pane.stoppedDrawing).refreshOverlay, #[.redraw])
+    (s.modifyCad src fun p =>
+      (s.fitStopped (p.halt Cad.Pane.stoppedDrawing)).refreshOverlay, #[.redraw])
 
 /-- The action `a` on the active CAD view. -/
 def cadAct (s : State) (a : RunCad.Action) : State × Array Cmd :=
@@ -855,7 +875,7 @@ def cadAct (s : State) (a : RunCad.Action) : State × Array Cmd :=
   if a == .stop then s.cadStop else
   (s.modifyDoc fun d =>
     let p := d.cad
-    let box := p.viewBox?
+    let box := s.cadFitBox? p
     let fit (c : Cad.Camera) : Cad.Camera := match box with
       | some b => c.fit b
       | none => c
@@ -886,7 +906,8 @@ def cadPick (s : State) (i : Nat) : State × Array Cmd :=
     (s.modifyDoc fun d =>
       if d.cad.pick == some sd.decl then d else
       let p := { d.cad.leaving with
-        pick := some sd.decl, pickLine := none, noneAt := none, fitted := false, scene := none,
+        pick := some sd.decl, pickLine := none, noneAt := none, fitted := false,
+        manualFrame := false, scene := none,
         picture := none, sel := {}, links := none, loft := none, sketch := {}
         parts := { d.cad.parts with upTo? := none } }
       { d with cad := p.arriving.refreshOverlay }, #[.redraw])

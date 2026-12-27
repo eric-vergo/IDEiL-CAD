@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.UI.RunCadSelect
 
@@ -13,7 +13,7 @@ those whose rows are on the screen, one by one. The rows of the CAD layout
 
 * **Showing the part up to a feature** shows the shape of that feature in the place of the solid of
   a `#cad` command. The text does not change. The worker evaluates it with every check of `#cad`.
-  The view keeps its camera, and shows that feature until another solid is picked, *Show the Whole
+  The view keeps its direction and shows that feature until another solid is picked, *Show the Whole
   Part* runs, or the feature is gone from the text.
 * **A row selected** (`State.cadSelectFeature`) selects the faces that its text made, and can bring
   the text into view.
@@ -120,19 +120,18 @@ def cadPickedMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl
 
 /-- Shows `decl?` in the view `src`: the part up to that feature, or with `none` the solid of a
 `#cad` command. When the view showed that part before, its picture is there at once, dimmed when
-the text changed since (`Cad.Pane.arriving`). The camera stays, but for a sketch: it is seen square,
+the text changed since (`Cad.Pane.arriving`). A solid keeps its direction. A sketch is seen square,
 and after it the part is seen as before it, or from a corner. -/
 def cadShowPart (s : State) (src : System.FilePath) (decl? : Option Lean.Name) : State :=
   s.modifyCad src fun p =>
     let p := p.leaving
     let parts := { p.parts with upTo? := decl?, stopped? := none, stamp := p.parts.stamp + 1 }
     if decl?.isSome && decl? == p.pick then { p with parts } else
-    let fitted := p.fitted
     let q := RunCad.picked { p with
       parts, pick := none, pickLine := none, noneAt := none, scene := none, picture := none
       links := none, loft := none, sketch := {}, sel := {} }
     if !q.picksSketch then
-      if !p.picksSketch then ({ q with fitted } : Cad.Pane).arriving else
+      if !p.picksSketch then q.arriving else
       match p.sketch.before? with
       | some camera => ({ q with camera, fitted := true } : Cad.Pane).arriving
       | none => ({ q with camera := q.camera.standard .iso, fitted := false } : Cad.Pane).arriving

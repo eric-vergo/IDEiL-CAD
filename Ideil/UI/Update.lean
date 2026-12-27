@@ -870,6 +870,7 @@ def update (s : State) (e : Event) : State × Array Cmd :=
   let (s', cmds) := let (s'', c) := s'.trialFollow; (s'', cmds ++ c)
   -- the form of an operation: its picks marked in the picture, its keys, its place in view
   let (s', cmds) := let (s'', c) := s'.formFollow s; (s'', cmds ++ c)
+  let s' := s'.afterPreview s
   let (s', cmds) := let (s'', c) := s'.termSync; (s'', cmds ++ c)  -- pty follows the panel
   -- closed web tabs leave `webTabs` (the GUI closes their views)
   let s' := s'.pruneWebTabs

@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.UI.RunCadBodies
 import Ideil.UI.RunCadPrint
@@ -698,7 +698,7 @@ private def framed (p : Cad.Pane) : Cad.Pane :=
   match p.scene with
   | some sc =>
     if sc.version == p.version then
-      ({ p with camera := p.camera.fit sc.scene.box, fitted := true } : Cad.Pane).refreshOverlay
+      (p.fitScene sc.scene).refreshOverlay
     else { p with fitted := false }
   | none => { p with fitted := false }
 

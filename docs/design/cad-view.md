@@ -413,9 +413,21 @@ scene's units. `right` is `dir × up`; a point `p` is at `((p - target)·right /
 (p - target)·up / half)` of the square, `(-1, -1)` at its bottom left. `Camera.standard` turns it
 to a standard view (front looks along `+y`, top along `-z` with `+y` up, right along `-x`,
 isometric along `(-1, 1, -1)`; back, left and bottom look the opposite way of front, right and top),
-keeping its target and `half`; `Camera.fit` centres it on a box
-and makes `half` the box's largest half extent across the view, times 1.05. The view sends both
-camera axes to the worker (`pictureWay`).
+keeping its target and `half`. The view sends both camera axes to the worker (`pictureWay`).
+
+`Camera.fit` centres the view on a box and sets `half` to 1.05 times its largest projected half
+extent. A box that projects to a single point keeps the scale. `Camera.fit?` checks the proposed
+camera and the actual floating point projections of all eight corners. Each coordinate must
+lie between −1 and 1. A failed check leaves the input camera unchanged.
+
+In both a CAD layout and an ordinary tab, the first box gives the view its initial framing.
+The frame holds steady as more bodies arrive. Once they are all there, `Pane.fitScene` fits the
+box of all the bodies shown. If drawing ends early, the last available box is fitted. Hiding
+or showing a body also fits the visible box. A manual turn, pan or zoom holds the chosen
+framing through later arrivals and visibility changes. Fit and the standard views resume automatic
+framing. They use the box of the preview while it is on screen, even if the document has no
+picture yet. Switching parts, showing a new preview and returning to the document from a
+preview each start a fresh fit.
 
 `Camera.ray` is the line of sight at a place of the square, `Camera.depth` how far a point lies behind
 the plane of the target. Three functions move the camera, and each leaves it as it is when the result

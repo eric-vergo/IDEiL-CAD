@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.UI.RunCad
 
@@ -67,12 +67,6 @@ def infoLines (p : Cad.Pane) (r : Cad.Tried) (w : Nat) : Array (String × Nat) :
 end RunCadPreview
 
 namespace State
-
-/-- The preview that the picture of the CAD view `p` shows, when it shows one. -/
-def trialShown? (s : State) (p : Cad.Pane) : Option Cad.Tried := do
-  let t ← s.trial?
-  if t.src != p.src then none
-  t.shown?
 
 /-- What is drawn for the CAD view `p`: `p`, or `p` with the scene of the preview in the place of
 its own. Only the drawing reads it. -/
