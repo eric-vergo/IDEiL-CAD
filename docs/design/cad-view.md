@@ -588,12 +588,22 @@ Nothing in the text is marked while the view is out of date.
 
 ### After an edit
 
-`Selection.settle` looks for each selected part in the new solid. A piece of source is told again by
-its range, carried through the change of the text (`Cad.Change`), because its key counts the pieces
-before it. A name is the second way. The kind of the surface, the number of faces that share all this,
-and the direction of the face must agree too. A part with neither a source nor a name is found only
-where it has not moved. Whatever is not certain is given up, and the status says so and how a name
-keeps the part.
+`Pane.unpicked` clears the selection and the names of the old part on an edit, when the source
+closes and on a restart. The dimmed scene can still be turned. It gives no picks or facts.
+During the delay before the next version, `State.cadAnswer` drops late answers about the part.
+It still accepts a loss of trust. A sketch drag can continue across its own writes while all
+tabs match the generations it recorded. A save at the same place keeps the current scene.
+
+The number of a face or edge has meaning only in its scene. After one edit the view can select
+one tagged face afresh. Only a replacement of digits on another line can keep this request.
+The new links must identify one unchanged piece of local source at
+the same range on the same unique line. It must still make only that face, with the same tags,
+body and kind of surface. A changed sequence of oriented triangle corners vetoes the pick.
+Only faces of 1 to 4,096 triangles are considered. The view never searches by geometry.
+The request carries no face number and ends on another edit, a close
+or a restart. In the CAD layout a selection made by row can return when the
+new links say which faces that feature made. Within a version, `Selection.settle` follows
+the selection as the worker supplies the scene and its links.
 
 ### Without the 3D pass
 
@@ -734,6 +744,8 @@ text it would elaborate (`EngineBridge.guardEmbeddedCad`).
 - `LeanTests/CadBodies.lean`: bodies hidden, shown alone and shown again with the commands, what the
   pointer finds then, colors written into the file, a scene put together from an older and a newer
   one, and the picture of the CPU with a color for each body.
+- `LeanTests/CadFresh.lean` checks the first row requested, body marks and refusals, stale
+  explanations, picks and late answers through edits, saves, undo, restart and reopening.
 - `LeanTests/CadSelect.lean`: a selected wall, side and rim after edits of a plate's text.
 - `LeanTests/CadPointer.lean`: the gestures, the clicks and the marked source through `update`.
 - `tests/gui/app-flows.sh`, flow `cad-view` (`tests/gui/cad_view.txt`): the sample in a trusted

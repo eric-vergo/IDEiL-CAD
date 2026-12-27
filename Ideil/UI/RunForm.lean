@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.UI.FormAnswer
 import Ideil.UI.FormFix
@@ -404,8 +404,10 @@ private def featureWithin? (fs : Core.Cad.Features) (t : String) : Option String
 in front, and a field for faces takes the face beside an edge that is under the pointer too. A click
 on a face gives all its edges to a field for edges. -/
 private def formClick (s : State) (a : Cad.At) (what : Form.PickKind) : State :=
-  if what == .copy then s.formCopy a else
   let p := s.cur.cad
+  if p.outOfDate then
+    s.formNote "The picture is out of date. Pick again when the new one is there." else
+  if what == .copy then s.formCopy a else
   -- a base plane is taken where no face is in front
   let planes := what matches .plane | .place
   let base? := if !planes then none else Cad.planeAt? (p.camera.ray a.u a.v) p.planeReach
@@ -418,8 +420,6 @@ private def formClick (s : State) (a : Cad.At) (what : Form.PickKind) : State :=
       if planes then "Click a plane, or a flat face of the part." else noPicture
   | some sc =>
     if let (some b, true) := (base?, (s.cadHits a).isEmpty) then onBase b else
-    if p.outOfDate then
-      s.formNote "The picture is out of date. Pick again when the new one is there." else
     let hits := (s.cadHits a).map (·.part)
     if hits.isEmpty then s.formNote "Nothing is there. What was picked stays." else
     if isNamed what then

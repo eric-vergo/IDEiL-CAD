@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
 import LeanTests.Support.Units
 import LeanTests.AccessibleText
@@ -649,7 +649,8 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.PartRows.run ck  -- the part up to a feature, the states, the linked selection
   LeanTests.PartRows.gestures ck  -- the part up to a feature, in a document
   LeanTests.FeatureJson.run ck  -- the features of a part as JSON, as the CAD worker derives it
-  LeanTests.CadFresh.run ck  -- the marks of bodies and the priority of a selected row
+  LeanTests.CadFresh.run ck  -- body marks and the sources of selected faces
+  LeanTests.CadFresh.gestures ck  -- selected rows, edits, late answers and restarts
   LeanTests.CadTree.run ck  -- the rows of the CAD layout and its picture: one selection, the states
   LeanTests.CadTree.gestures ck  -- rows and picture pressed: the selection, the words
   LeanTests.RowWords.run ck  -- the words of the rows, a long volume, names, plain words

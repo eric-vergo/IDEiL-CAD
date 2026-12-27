@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.UI.CadInput
 import Ideil.UI.Run
@@ -780,12 +780,15 @@ def updateCore (s : State) (e : Event) (fuel : Nat := 1) : State × Array Cmd :=
     let (s, c') := (s.sketchShown p).sketchKeep p
     (s, c ++ c')
   | .app (.cadDragged p sid n v d i xs note) =>
+    let before := (s.cadPane? p).map (·.sketch.dragged)
     let (s, c) := s.cadDraggedMsg p sid n v d i xs note
+    if before == (s.cadPane? p).map (·.sketch.dragged) then (s, c) else
     let (s, c') := s.sketchFollow p
     (s, c ++ c')
   | .app (.cadFailed p sid n a why r) =>
+    let before := (s.cadPane? p).map (·.sketch.dragged)
     let (s, c) := s.cadFailedMsg p sid n a why r
-    if !(a matches .drag ..) then (s, c) else
+    if !(a matches .drag ..) || before == (s.cadPane? p).map (·.sketch.dragged) then (s, c) else
     let (s, c') := s.sketchFollow p
     (s, c ++ c')
   | .app m =>
@@ -857,7 +860,12 @@ def update (s : State) (e : Event) : State × Array Cmd :=
   let (s', cmds) := let (s'', c) := s'.arrangeCad; (s'', cmds ++ c)
   let (s', cmds) := let (s'', c) := s'.infoOnText; (s'', cmds ++ c)
   -- CAD views take their document's text (300 ms after an edit) under their next version
-  let s' := s'.refreshCadViews
+  let s' := if cmds.any (· matches .restartEngine) then
+      s'.allDocs.foldl (fun t d => match d.kind.cadSrc? with
+        | some src => t.modifyCad src (·.again)
+        | none => t) s'
+    else s'
+  let s' := s'.refreshCadViews RunSketch.elsewhereText
   -- the selection of a CAD view follows its scene, its links and the cursor in its source
   let s' := s'.cadFollow
   -- the rows of the CAD layout follow the features, and the row and the picture one another

@@ -356,7 +356,7 @@ def tickOnce (hooks : Hooks) (pf : Platform) (readInput : Shell → IO (Array Ev
     catch err => reportFault sh "the engine poll" err
   -- lex the visible rows, bracket pair, semantic overlay (the only place that lexes); the lines it
   -- showed from a guess are lexed by a task, asked for at once
-  let (st, jobs) := RunLexAhead.kick sh.st.prepareFrame
+  let (st, jobs) := RunLexAhead.kick sh.st.beforeCadFrame.prepareFrame
   let mut sh := { sh with st }
   for j in jobs do sh ← runJob pf sh j
   return some (← present sh)

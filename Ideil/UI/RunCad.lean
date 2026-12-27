@@ -350,6 +350,7 @@ def statusText (p : Cad.Pane) : String :=
 /-- Why the newest request for the solid shown failed, in the CAD worker's words, and why it refuses
 the sketch shown. -/
 def failedWords (p : Cad.Pane) : List String :=
+  if p.dueAt.isSome || p.srcGone then [] else
   let mine := p.failed.filter fun (a, why) => a.version == p.version && match a with
     | .list _ => true
     | .scene _ d _ => p.pick == some d && !Cad.Pane.isHalt why  -- (`haltedText?` says it)
@@ -424,6 +425,7 @@ def missingText (p : Cad.Pane) : String :=
 
 /-- What the view says when its picture ends before a refused step (`Cad.Parts.stopped?`). -/
 def stoppedText (p : Cad.Pane) : String :=
+  if p.dueAt.isSome || p.srcGone || p.listed != some p.version then "" else
   match p.parts.stopped? with
   | some x => Ideil.Term.Screen.safeText
       s!"{x.step} is refused. The picture shows the part up to {x.last}."
@@ -522,11 +524,11 @@ end RunCad
 /-- Discard the answers and pending request of a closed or refused worker. Keep the scene
 counter so that a new mesh cannot reuse the key of the discarded one. -/
 def Cad.Pane.withoutWorker (p : Cad.Pane) : Cad.Pane :=
-  { p with
+  { p.unpicked with
     solids := #[], listed := none, pick := none, noneAt := none, failed := #[], asking := none,
     scene := none, kept := #[], picture := none, overlay := {}, gpu := none, pictureAfter := 0,
-    fitted := false, manualFrame := false, sel := {}, links := none, owner := none,
-    ownerButton := .none, sketch := {}, parts := {} }
+    fitted := false, manualFrame := false, owner := none, ownerButton := .none,
+    sketch := {}, parts := {} }
 
 namespace State
 
@@ -600,7 +602,7 @@ def openCadView (s : State) (side : Bool) : State × Array Cmd :=
 same text has another place now (`Document.readAt`), the view takes it at once. A view
 whose document no tab holds (closed, or its file renamed) keeps its last text and says so
 (`Cad.Pane.srcGone`). -/
-def refreshCadGroup (s : State) : State := Id.run do
+def refreshCadGroup (s : State) (interrupted := "") : State := Id.run do
   if !s.docs.any (·.kind.isCad) then return s
   let mut s := s
   for i in [0:s.docs.size] do
@@ -608,7 +610,8 @@ def refreshCadGroup (s : State) : State := Id.run do
     let some src := d.kind.cadSrc? | continue
     let some sd := s.allDocs.find? (fun x => x.kind == .text && x.doc.path == src)
       | if !d.cad.srcGone then
-          s := { s with docs := s.docs.set! i { d with cad := { d.cad with srcGone := true } } }
+          let cad := { d.cad.detached with srcGone := true, dueAt := none, dueGen := none }
+          s := { s with docs := s.docs.set! i { d with cad } }
         continue
     let p := { d.cad with srcGone := false }
     let gen := (sd.uid, sd.editGen)
@@ -617,6 +620,17 @@ def refreshCadGroup (s : State) : State := Id.run do
     if p.srcGen == some gen && samePlace p then
       if d.cad.srcGone then s := { s with docs := s.docs.set! i { d with cad := p } }
       continue
+    let seek? := if samePlace p && s.form?.isNone then p.seekAfter? gen else none
+    -- The writes of a drag follow its own moves. An edit by anyone else ends it.
+    let q := p.unpicked
+    let sketch := match p.sketch.hold? with
+      | none => q.sketch
+      | some h =>
+        let tabs := (s.allDocs.filter fun x => x.kind == .text && x.doc.path == src).map
+          fun x => (x.uid, x.editGen)
+        if h.wrote && samePlace p && h.tabs == tabs then p.sketch else
+          { q.sketch with note := interrupted }
+    let p := { q with seek?, sketch }
     -- a change of the features is made in the text for which it was asked, or not at all
     let dropped? := p.writing?.filter (·.gen != gen)
     let p := match dropped? with
@@ -631,25 +645,58 @@ def refreshCadGroup (s : State) : State := Id.run do
       else if p.dueGen == some gen then p.dueAt.getD (s.nowMs + wait)
       else s.nowMs + wait
     let p := if s.nowMs ≥ due then
-        { p with version := p.version + 1, text := tabText sd, readAt := sd.doc.readAt,
-                 -- (trust is asked again for a text from another place)
-                 restricted := if samePlace p then p.restricted else none,
-                 srcGen := some gen, dueAt := none, dueGen := none, failed := #[] }.ofAbove
+        let text := tabText sd
+        { p.afterSourceEdit text with
+          version := p.version + 1, text, readAt := sd.doc.readAt,
+          -- (trust is asked again for a text from another place)
+          restricted := if samePlace p then p.restricted else none,
+          srcGen := some gen, dueAt := none, dueGen := none, failed := #[] }.ofAbove
       else { p with dueAt := some due, dueGen := some gen }
     s := { s with docs := s.docs.set! i { d with cad := p } }
   return s
 
-/-- `refreshCadGroup` for both editor groups. -/
-def refreshCadViews (s : State) : State :=
-  let s := s.refreshCadGroup
-  if s.isSplit then s.swapped.refreshCadGroup.swapped else s
+/-- The form keeps the user's entries. Clicks waiting for names and offers from the previous
+picture no longer describe this one. -/
+private def forgetOldClicks (s : State) : State := Id.run do
+  let some f := s.form? | return s
+  let some d := s.allDocs.find? (·.kind == .cad f.src) | return s
+  let p := d.cad
+  if !p.outOfDate && p.listed == some p.version then return s
+  let fields := f.spec.fields.map fun x =>
+    match x.kind with
+    | .pick kind least most _ =>
+      if kind == .body || kind == .edges || x.id == "makers" || x.id == "holes" then
+        { x with kind := .pick kind least most #[], seen := "" }
+      else x
+    | _ => x
+  -- Keep the source terms. Only the new names can give them places in the new picture.
+  let entries := f.entries.map fun e =>
+    match e with
+    | .picks ps => Form.Entry.picks (ps.map fun q =>
+      if q.kind == .faces || q.kind == .edges then { q with ref? := none, more := #[] } else q)
+    | _ => e
+  let missed := if f.held.isEmpty then f.missed else "The picture has changed. Click there again."
+  let form := { f with
+    spec := { f.spec with fields }, held := #[], late? := none, named? := none, marked := none,
+    entries, fromTip? := none, missed }
+  return { s with form? := some form }
+
+/-- `refreshCadGroup` for both editor groups, including the open form. -/
+def refreshCadViews (s : State) (interrupted := "") : State :=
+  let s := s.refreshCadGroup interrupted
+  let s := if s.isSplit then (s.swapped.refreshCadGroup interrupted).swapped else s
+  s.forgetOldClicks
 
 /-- `f` applied to the view of `src` for an answer of the session `sid` to the request `n`: the
-request is no longer waited for, and an answer of another session than the view's is dropped. -/
-def cadAnswer (s : State) (src : System.FilePath) (sid n : Nat) (f : Cad.Pane → Cad.Pane) :
-    State × Array Cmd :=
+request is no longer waited for. While taking new text, only a loss of trust or the move of
+a point writing its own numbers can apply. After a close, only a loss of trust can apply. -/
+def cadAnswer (s : State) (src : System.FilePath) (sid n : Nat) (f : Cad.Pane → Cad.Pane)
+    (restricted := false) (drag := false) : State × Array Cmd :=
   (s.modifyCad src fun p =>
-    if sid != p.sid || p.asking != some n then p else f { p with asking := none }, #[.redraw])
+    if sid != p.sid || p.asking != some n then p else
+    let p := { p with asking := none }
+    if !restricted && (p.srcGone || p.dueAt.isSome) && !(drag && p.movingPoint) then p
+    else f p, #[.redraw])
 
 /-- The solids of the document at `version` (`AppMsg.cadListed`), for the view of `src`. -/
 def cadListedMsg (s : State) (src : System.FilePath) (sid n version : Nat)
@@ -749,7 +796,7 @@ def cadSketchedMsg (s : State) (src : System.FilePath) (sid n : Nat) (d : Cad.Sk
 of the sketch shown, newer than the last ones, and as many as it has. -/
 def cadDraggedMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl : Lean.Name)
     (serial : Nat) (values : Array UInt64) (note : String) : State × Array Cmd :=
-  s.cadAnswer src sid n fun p =>
+  s.cadAnswer src sid n (drag := true) fun p =>
     match p.sketch.data?, p.sketch.drag? with
     | some d, some (_, last) =>
       if version != p.version || d.version != version || d.decl != decl ||
@@ -766,12 +813,15 @@ def cadDraggedMsg (s : State) (src : System.FilePath) (sid n version : Nat) (dec
 folder is not trusted, and the view asks for nothing more until Refresh. -/
 def cadFailedMsg (s : State) (src : System.FilePath) (sid n : Nat) (ask : Cad.Ask) (why : String)
     (restricted : Bool) : State × Array Cmd :=
-  s.cadAnswer src sid n fun p =>
+  s.cadAnswer src sid n (restricted := restricted) (drag := ask matches .drag ..) fun p =>
     if restricted then { p.withoutWorker with restricted := some why } else
+    if ask.version != p.version then p else
     -- a move of the pointer since does not make the refusal of a drag another one
     if p.next? != some ask && !(ask matches .drag ..) then p else
-    if let .drag _ _ serial .. := ask then
-      let dragged := max p.sketch.dragged serial
+    if let .drag _ decl serial .. := ask then
+      if p.pick != some decl || !p.sketch.drag?.any (·.2 ≥ serial) ||
+          p.sketch.dragged ≥ serial then p else
+      let dragged := serial
       { p with sketch := { p.sketch with dragged, note := RunCad.shownWords why } } else
     -- (the rows of the features say whether a state is still to come)
     let parts := { p.parts with stamp := p.parts.stamp + 1 }

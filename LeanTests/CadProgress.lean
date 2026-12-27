@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import LeanTests.CadPreview
 
@@ -168,6 +168,10 @@ private def before (check : Check) : IO Unit := do
   c.unknown.set true
   c.ready.set 0
   let w := w.act (resize "1/4" "1/8")
+  let early := w.sh.st.cadBodyRows samplePath
+  check "cad progress: an edit clears body states even before the version advances"
+    ((pane w.sh.st).dueAt.isSome && early.size == 27 &&
+      early.all (fun r => r.state == .coming && r.message.isEmpty)) (status w.sh.st)
   let w ← w.until fun s => (pane s).waitSecs ≥ 3
   let p := pane w.sh.st
   check "cad progress: after a change the part before it stays, out of date, and says so"
@@ -183,7 +187,10 @@ private def before (check : Check) : IO Unit := do
   let at_ : Cad.At := { src := samplePath, x := 100, y := 100, u := 0, v := 0, pt := 1 }
   let mouse (k : MouseKind) (s : State) : State :=
     ((s.cadSelectMouse at_ { kind := k, button := .left, col := 0, row := 0 }).map (·.1)).getD s
-  let clicked := onTab true (mouse .release ∘ mouse .press) w.sh.st
+  let pressed := onTab true (mouse .press) w.sh.st
+  check "cad progress: a press on an old picture cannot pick on a later release"
+    (pane pressed).sel.hold.isNone ""
+  let clicked := onTab true (mouse .release) pressed
   check "cad progress: a click on it picks nothing and says why"
     ((pane clicked).sel.shown.isEmpty && has clicked.message "can be turned, not picked")
     clicked.message

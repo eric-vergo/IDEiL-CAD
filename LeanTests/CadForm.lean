@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.UI.PxTargets
 import Ideil.UI.VM.Hit
@@ -227,6 +227,12 @@ private def waiting (check : Check) (s0 : State) : IO Unit := do
   check "cad form: clicks that wait outlast typing, and OK waits for them"
     (says two "Reading the names" && !(two.form?.any (·.status.ok)) &&
       (key two [.enter]).formAnswer?.isNone && (key two [.enter]).form?.isSome) (line two)
+  let changed := LeanTests.CadPointer.edited two (source two ++ "\n")
+  for u in [changed, two.modifyCad samplePath (·.again)] do
+    let dropped := settle (evs u [.tick u.nowMs]).1
+    check "cad form: an edit or restart drops the clicks waiting for names"
+      (two.form?.any (!·.held.isEmpty) && dropped.form?.any (·.held.isEmpty) &&
+        (texts (named dropped) "edges").isEmpty) (line dropped)
   check "cad form: clicks that waited are taken in their order"
     (texts (named two) "edges" == texts sure "edges" && (picked sure "edges").size == 2 &&
       value (named two) "r" == "1/8") s!"{texts (named two) "edges"} {texts sure "edges"}"
@@ -300,6 +306,18 @@ private def picks (check : Check) (s0 : State) : IO Unit := do
   check "cad form: a second click on the same edge takes it out"
     ((picked (edge two ⟨2, 0, 0.5⟩) "edges").size == 1) ""
   check "cad form: both edges are marked in the picture" ((pane two).sel.shown.size == 2) ""
+  let stale := settle (evs (two.modifyCad samplePath (·.again)) [.tick two.nowMs]).1
+  let fresh := settle (evs (stale.modifyCad samplePath fun p =>
+    { p with listed := some p.version, scene := p.scene.map fun sc =>
+      { sc with version := p.version, id := sc.id + 1 } }) [.tick stale.nowMs]).1
+  let named := settle (evs (fresh.modifyCad samplePath fun p =>
+    { p with picks := (pane two).picks.map fun x => { x with version := p.version } })
+    [.tick fresh.nowMs]).1
+  check "cad form: a fresh scene waits for its own names to mark the edges again"
+    ((picked fresh "edges").map (·.text) == (picked two "edges").map (·.text) &&
+      (pane fresh).facts?.isSome && (pane fresh).shownPicks?.isNone &&
+      (pane fresh).sel.shown.isEmpty && (pane named).sel.shown.size == 2)
+    s!"{(pane fresh).sel.shown.size} {(pane named).sel.shown.size}"
   let dropped := on two "form.drop:edges.0"
   check "cad form: the × takes out its own edge"
     ((picked dropped "edges").map (·.label) == ((picked two "edges").extract 1 2).map (·.label) &&
@@ -339,6 +357,9 @@ private def picks (check : Check) (s0 : State) : IO Unit := do
   check "cad form: an edge without a name is not taken, and the form says why"
     ((picked unnamed "edges").isEmpty && says unnamed "cannot be picked" &&
       says unnamed "2 edges have") (line unnamed)
+  let stale := settle (evs (unnamed.modifyCad samplePath (·.again)) [.tick unnamed.nowMs]).1
+  check "cad form: a restart drops the offer of all edges with the old names"
+    (there unnamed "form.offer:edges.0" && !there stale "form.offer:edges.0") ""
   let all := on unnamed "form.offer:edges.0"
   check "cad form: its button takes all that look the same"
     ((picked all "edges").map (·.text) == #[".edge \"a\" \"b\" (count := 2)"] &&

@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import VersoManual
 import Manual.Meta
@@ -250,9 +250,11 @@ A click on the wall of the hole marks the cylinder in the file.
 In the other direction, put the cursor in a piece of the text. The faces that this piece made become
 bright. {cmd}[CAD: Select What the Source Here Makes] selects them.
 
-If two pieces of text made a face, the editor marks the two pieces. After an edit, the view finds
-the selected parts again. When it is not certain of a part, it removes that part from the selection
-and says so.
+If two pieces of text made a face, the editor marks the two pieces. An edit clears what you picked
+in the picture. If you replaced digits on another line and had picked one named face, the view
+can select it again when the same piece of text at the same place still makes that face alone
+and its triangles have not changed. If you selected a feature by its row, the view uses the
+new links to select the faces of that feature again.
 
 # Several Bodies
 %%%

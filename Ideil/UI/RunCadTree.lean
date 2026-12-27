@@ -7,6 +7,7 @@ import Ideil.Core.CadPickTerm
 import Ideil.Core.Text
 import Ideil.UI.Form.Basic
 import Ideil.UI.Ribbon
+import Ideil.UI.RowHeaders
 import Ideil.UI.RunCadFeatures
 
 /-!
@@ -483,9 +484,18 @@ private def treeFacts (s : State) : State := Id.run do
   let some p := s.cadPane? d.doc.path | return s
   let some (uid, gen) := p.srcGen | return s
   if uid != d.uid then return s
-  let now := some (uid, gen, p.version, p.parts.stamp)
+  let now := some (uid, d.editGen, p.version, p.parts.stamp)
   if s.cadLayout.tree.facts? == now then return s
-  let some fs := p.parts.of? p.version | return s
+  let tree := { s.cadLayout.tree with facts? := now }
+  let some fs := (p.parts.of? p.version).filter (fun _ => gen == d.editGen && !p.srcGone)
+    | -- Invalidate the fact itself before remapping the open rows. The notes and wrapped
+      -- details under a header also come from it. A restart need not edit the text.
+      let old := d.fold.facts.map fun x =>
+        if x.gen?.isNone then x else
+        { x with header := if x.header.state.isEmpty then {} else
+            { state := "out of date", tone := .warn } }
+      let s := (s.setRowFacts d.doc.path old).fitResults
+      return { s with cadLayout := { s.cadLayout with tree } }
   let inPart (d' : String) : Bool := (shownBy fs).any fun j => (restsOn fs j).any fun i =>
     (fs.features[i]?).any (·.decl.toString == d')
   let said (d' : String) : Array String :=
@@ -500,7 +510,6 @@ private def treeFacts (s : State) : State := Id.run do
           #["The picture shows only this: it is a part of its own."])
   let s := s.setRowFacts d.doc.path
     (facts fs (p.parts.stateOf p.version) gen said p.awaitsState p.unmeasured?)
-  let tree := { s.cadLayout.tree with facts? := now }
   return { s with cadLayout := { s.cadLayout with tree } }
 
 /-- The feature of row `r`: the first whose definition starts in it. -/
@@ -542,6 +551,7 @@ private def treeSelection (s : State) : State := Id.run do
   let some d := Ribbon.text? s | return s
   let src := d.doc.path
   let some p := s.cadPane? src | return s
+  if p.outOfDate then return s
   let onText := s.cur.kind == .text
   let t := if onText then s else s.swapped
   let some i := t.selectedRow? | return s
@@ -569,7 +579,10 @@ private def treeSelection (s : State) : State := Id.run do
   -- a row that was selected, or a new solid under a row that selected its faces
   let again := was.byRow && sel.scene != was.scene
   let back := onText && !was.onText && sel.shown.isEmpty
-  if now.row != was.row || again || back then
+  -- A face may already have selected this row. Pressing its header now selects the
+  -- feature, even when the row number did not change.
+  let pressed := !was.byRow && s.rowDrag?.any fun a => a.uid == d.uid && a.key == r.key
+  if now.row != was.row || again || back || pressed then
     let some fs := s.cadFeaturesNow? src | return s
     if p.shownLinks?.isNone then return s
     let s := match featureOfRow? fs r with
@@ -580,6 +593,13 @@ private def treeSelection (s : State) : State := Id.run do
     let sel := ((s.cadPane? src).map (·.sel)).getD {}
     return keep s { now with parts := sel.shown, scene := sel.scene, byRow := true }
   return if now == { was with facts? := none } then s else keep s now
+
+/-- Between the last event and drawing, the shell can replace the worker, refresh imports
+or reload a tab from disk. Drop old selections and row facts before showing that frame. -/
+def beforeCadFrame (s : State) : State :=
+  if !s.cadViewOpen then s else
+  let s := s.refreshCadViews
+  if s.cadLayout.on then s.treeFacts else s
 
 /-- The rows of the CAD layout in step with its picture, after an event (see the module
 docstring). -/
