@@ -1115,8 +1115,10 @@ how many have none. Bounds wider than a tenth of the volume say nothing beside a
 has the value with its label alone (`BodyRow.told`).
 
 Nor is there one where two bodies are not shown to be apart, since a volume that is in both would
-count twice (`Meets`). `LeanKernel.Bodies.meetings` tells it of the finished recipes, so no feature
-that adds material can be left out: one of the two lies in a solid that the other was cut by, as
+count twice (`Meets`). `LeanKernel.Bodies.meetings` checks the finished solid recipes.
+It skips bodies stored as floating-point recipes (`Body.shown`). The report names these bodies
+and withholds the sum. It still warns about overlaps found between the other bodies.
+For two solids, one can lie in a solid that the other was cut by, as
 after a split (`Spec.partsApart_holds`), or boxes, cells or an exact boundary show that they have no
 volume in common. Where the part has a box that is given by hand (`Scan.byHand`), only the first
 counts. Bodies that are shown to overlap get a warning with their names, others a line that says

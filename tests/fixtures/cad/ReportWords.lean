@@ -25,5 +25,21 @@ def checkDecimals : IO Unit := do
   let weak := valueText .approximate (.of (rat (1/2)))
   unless weak == "about 0.500000, approximate" do throw (IO.userError weak)
 
-/-- Check an ordinary fraction and the boundary cases. -/
-def main : IO Unit := checkDecimals
+/-- A missing pair cannot justify an overlap claim. The name must stay on one line. -/
+def checkOverlap : IO Unit := do
+  let rows : Array BodyRow :=
+    #[{ name := "block" }, { name := "vase, blue", inFloats := true }, { name := "cap" }]
+  let notice := "Overlap was not checked for \"vase, blue\"."
+  let apart := bodiesText rows (.apart .exact)
+  unless apart.contains notice && !apart.contains "may overlap" do throw (IO.userError apart)
+  let collision := Meets.of [{ one := "block", other := "cap" }] .exact
+  unless (bodiesText rows collision).contains notice &&
+      collision.warning?.any (·.contains "block and cap overlap") do
+    throw (IO.userError "lost a known overlap or included the loft")
+  if (bodiesText #[] (.apart .exact)).contains notice then
+    throw (IO.userError "unexpected overlap notice")
+
+/-- Check the labels in single and mixed parts. -/
+def main : IO Unit := do
+  checkDecimals
+  checkOverlap
