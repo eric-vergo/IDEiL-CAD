@@ -101,10 +101,10 @@ def Redrawn : Prop :=
 is either dispatched or removed with a refusal. -/
 def Resolves : Prop :=
   ∀ (s : State) (src : System.FilePath) (p : Cad.Pane) (x : Cad.Export)
-    (v serial : Nat) (gs : Array Recorded),
+    (v serial : Nat) (gs : Array Recorded) (request? : Option Nat) (stop : Bool),
     s.printPane? src = some p → p.asking = none → p.restricted = none →
     0 < p.version → p.sid = x.sid →
-    p.printing = some { of := x, ask := .printSave v serial gs } →
+    p.printing = some { of := x, ask := .printSave v serial gs, request?, stop } →
     p.next? = some (.printSave v serial gs) ∧
       (dispatchPrint? s src p.sid = some (x, .printSave v serial gs) ∨
         (dispatchPrint? s src p.sid = none ∧
