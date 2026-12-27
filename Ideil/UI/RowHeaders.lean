@@ -115,12 +115,15 @@ def resultParts? (t : String) : Option (String × String) :=
     | some y => if x.1.length < y.1.length then some x else best
     | none => some x
   found.map fun (value, label) =>
+    let (value, label) := match label.dropPrefix? "exact, not proved (≈ " with
+      | some rest =>
+        match rest.toString.splitOn ")" with
+        | d :: t :: more => (s!"{value} ≈ {d}", "exact, not proved" ++ ")".intercalate (t :: more))
+        | _ => (value, label)
+      | none => (value, label)
     match label.splitOn " (" with
-    | [l, suffix] =>
-      if l == "exact, not proved" && suffix.startsWith "≈ " && suffix.endsWith ")" then
-        (s!"{value} {suffix.dropEnd 1}", l)
-      else if suffix.contains '±' && suffix.endsWith ")" then (s!"{value} ({suffix}", l)
-      else (value, label)
+    | [l, bounds] => if bounds.contains '±' && bounds.endsWith ")" then
+        (s!"{value} ({bounds}", l) else (value, label)
     | _ => (value, label)
 
 /-- The digits `t` of a decimal with at most `places` digits after the point, rounded to the nearest
