@@ -1039,7 +1039,7 @@
      "data":
      {"title": "The distance of the wheel",
       "shortTitle": null,
-      "sectionNum": "6.47.",
+      "sectionNum": "6.48.",
       "searchPriority": 50,
       "context":
       [{"title": "The IDEiL-CAD Manual",
@@ -1048,14 +1048,14 @@
        {"title": "Proved Properties", "shortTitle": null, "number": "6"},
        {"title": "The distance of the wheel",
         "shortTitle": null,
-        "number": "47"}]},
+        "number": "48"}]},
      "address": "/Proved-Properties/IdeilProofs-UI-Wheel/"}],
    "proved-IdeilProofs.UI.WebPolicy":
    [{"id": "proved-IdeilProofs___UI___WebPolicy",
      "data":
      {"title": "The gate of the web tabs",
       "shortTitle": null,
-      "sectionNum": "6.46.",
+      "sectionNum": "6.47.",
       "searchPriority": 50,
       "context":
       [{"title": "The IDEiL-CAD Manual",
@@ -1064,14 +1064,14 @@
        {"title": "Proved Properties", "shortTitle": null, "number": "6"},
        {"title": "The gate of the web tabs",
         "shortTitle": null,
-        "number": "46"}]},
+        "number": "47"}]},
      "address": "/Proved-Properties/IdeilProofs-UI-WebPolicy/"}],
    "proved-IdeilProofs.UI.View.StatusBar":
    [{"id": "proved-IdeilProofs___UI___View___StatusBar",
      "data":
      {"title": "The tick of the status bar's check item",
       "shortTitle": null,
-      "sectionNum": "6.55.",
+      "sectionNum": "6.56.",
       "searchPriority": 50,
       "context":
       [{"title": "The IDEiL-CAD Manual",
@@ -1080,12 +1080,26 @@
        {"title": "Proved Properties", "shortTitle": null, "number": "6"},
        {"title": "The tick of the status bar's check item",
         "shortTitle": null,
-        "number": "55"}]},
+        "number": "56"}]},
      "address": "/Proved-Properties/IdeilProofs-UI-View-StatusBar/"}],
    "proved-IdeilProofs.UI.TrustPolicy":
    [{"id": "proved-IdeilProofs___UI___TrustPolicy",
      "data":
      {"title": "Workspace trust",
+      "shortTitle": null,
+      "sectionNum": "6.46.",
+      "searchPriority": 50,
+      "context":
+      [{"title": "The IDEiL-CAD Manual",
+        "shortTitle": "IDEiL-CAD",
+        "number": null},
+       {"title": "Proved Properties", "shortTitle": null, "number": "6"},
+       {"title": "Workspace trust", "shortTitle": null, "number": "46"}]},
+     "address": "/Proved-Properties/IdeilProofs-UI-TrustPolicy/"}],
+   "proved-IdeilProofs.UI.ThemeSlot":
+   [{"id": "proved-IdeilProofs___UI___ThemeSlot",
+     "data":
+     {"title": "The theme slot table",
       "shortTitle": null,
       "sectionNum": "6.45.",
       "searchPriority": 50,
@@ -1094,12 +1108,12 @@
         "shortTitle": "IDEiL-CAD",
         "number": null},
        {"title": "Proved Properties", "shortTitle": null, "number": "6"},
-       {"title": "Workspace trust", "shortTitle": null, "number": "45"}]},
-     "address": "/Proved-Properties/IdeilProofs-UI-TrustPolicy/"}],
-   "proved-IdeilProofs.UI.ThemeSlot":
-   [{"id": "proved-IdeilProofs___UI___ThemeSlot",
+       {"title": "The theme slot table", "shortTitle": null, "number": "45"}]},
+     "address": "/Proved-Properties/IdeilProofs-UI-ThemeSlot/"}],
+   "proved-IdeilProofs.UI.ThemeRules":
+   [{"id": "proved-IdeilProofs___UI___ThemeRules",
      "data":
-     {"title": "The theme slot table",
+     {"title": "Theme modes and mode-dependent rules",
       "shortTitle": null,
       "sectionNum": "6.44.",
       "searchPriority": 50,
@@ -1108,12 +1122,14 @@
         "shortTitle": "IDEiL-CAD",
         "number": null},
        {"title": "Proved Properties", "shortTitle": null, "number": "6"},
-       {"title": "The theme slot table", "shortTitle": null, "number": "44"}]},
-     "address": "/Proved-Properties/IdeilProofs-UI-ThemeSlot/"}],
-   "proved-IdeilProofs.UI.ThemeRules":
-   [{"id": "proved-IdeilProofs___UI___ThemeRules",
+       {"title": "Theme modes and mode-dependent rules",
+        "shortTitle": null,
+        "number": "44"}]},
+     "address": "/Proved-Properties/IdeilProofs-UI-ThemeRules/"}],
+   "proved-IdeilProofs.UI.ThemeRecipe":
+   [{"id": "proved-IdeilProofs___UI___ThemeRecipe",
      "data":
-     {"title": "Theme modes and mode-dependent rules",
+     {"title": "The Fix command of the theme designer",
       "shortTitle": null,
       "sectionNum": "6.43.",
       "searchPriority": 50,
@@ -1122,32 +1138,16 @@
         "shortTitle": "IDEiL-CAD",
         "number": null},
        {"title": "Proved Properties", "shortTitle": null, "number": "6"},
-       {"title": "Theme modes and mode-dependent rules",
-        "shortTitle": null,
-        "number": "43"}]},
-     "address": "/Proved-Properties/IdeilProofs-UI-ThemeRules/"}],
-   "proved-IdeilProofs.UI.ThemeRecipe":
-   [{"id": "proved-IdeilProofs___UI___ThemeRecipe",
-     "data":
-     {"title": "The Fix command of the theme designer",
-      "shortTitle": null,
-      "sectionNum": "6.42.",
-      "searchPriority": 50,
-      "context":
-      [{"title": "The IDEiL-CAD Manual",
-        "shortTitle": "IDEiL-CAD",
-        "number": null},
-       {"title": "Proved Properties", "shortTitle": null, "number": "6"},
        {"title": "The Fix command of the theme designer",
         "shortTitle": null,
-        "number": "42"}]},
+        "number": "43"}]},
      "address": "/Proved-Properties/IdeilProofs-UI-ThemeRecipe/"}],
    "proved-IdeilProofs.UI.State.TabCheck":
    [{"id": "proved-IdeilProofs___UI___State___TabCheck",
      "data":
      {"title": "The double tick of a tab",
       "shortTitle": null,
-      "sectionNum": "6.54.",
+      "sectionNum": "6.55.",
       "searchPriority": 50,
       "context":
       [{"title": "The IDEiL-CAD Manual",
@@ -1156,14 +1156,14 @@
        {"title": "Proved Properties", "shortTitle": null, "number": "6"},
        {"title": "The double tick of a tab",
         "shortTitle": null,
-        "number": "54"}]},
+        "number": "55"}]},
      "address": "/Proved-Properties/IdeilProofs-UI-State-TabCheck/"}],
    "proved-IdeilProofs.UI.State.Layout":
    [{"id": "proved-IdeilProofs___UI___State___Layout",
      "data":
      {"title": "The scroll position of the editor",
       "shortTitle": null,
-      "sectionNum": "6.53.",
+      "sectionNum": "6.54.",
       "searchPriority": 50,
       "context":
       [{"title": "The IDEiL-CAD Manual",
@@ -1172,14 +1172,14 @@
        {"title": "Proved Properties", "shortTitle": null, "number": "6"},
        {"title": "The scroll position of the editor",
         "shortTitle": null,
-        "number": "53"}]},
+        "number": "54"}]},
      "address": "/Proved-Properties/IdeilProofs-UI-State-Layout/"}],
    "proved-IdeilProofs.UI.SmoothScroll":
    [{"id": "proved-IdeilProofs___UI___SmoothScroll",
      "data":
      {"title": "The ease of smooth scroll",
       "shortTitle": null,
-      "sectionNum": "6.41.",
+      "sectionNum": "6.42.",
       "searchPriority": 50,
       "context":
       [{"title": "The IDEiL-CAD Manual",
@@ -1188,14 +1188,14 @@
        {"title": "Proved Properties", "shortTitle": null, "number": "6"},
        {"title": "The ease of smooth scroll",
         "shortTitle": null,
-        "number": "41"}]},
+        "number": "42"}]},
      "address": "/Proved-Properties/IdeilProofs-UI-SmoothScroll/"}],
    "proved-IdeilProofs.UI.RunBlueprintFresh":
    [{"id": "proved-IdeilProofs___UI___RunBlueprintFresh",
      "data":
      {"title": "The script string escaper",
       "shortTitle": null,
-      "sectionNum": "6.40.",
+      "sectionNum": "6.41.",
       "searchPriority": 50,
       "context":
       [{"title": "The IDEiL-CAD Manual",
@@ -1204,14 +1204,14 @@
        {"title": "Proved Properties", "shortTitle": null, "number": "6"},
        {"title": "The script string escaper",
         "shortTitle": null,
-        "number": "40"}]},
+        "number": "41"}]},
      "address": "/Proved-Properties/IdeilProofs-UI-RunBlueprintFresh/"}],
    "proved-IdeilProofs.UI.RowScroll":
    [{"id": "proved-IdeilProofs___UI___RowScroll",
      "data":
      {"title": "Scroll positions over rows",
       "shortTitle": null,
-      "sectionNum": "6.39.",
+      "sectionNum": "6.40.",
       "searchPriority": 50,
       "context":
       [{"title": "The IDEiL-CAD Manual",
@@ -1220,12 +1220,26 @@
        {"title": "Proved Properties", "shortTitle": null, "number": "6"},
        {"title": "Scroll positions over rows",
         "shortTitle": null,
-        "number": "39"}]},
+        "number": "40"}]},
      "address": "/Proved-Properties/IdeilProofs-UI-RowScroll/"}],
    "proved-IdeilProofs.UI.QuitRule":
    [{"id": "proved-IdeilProofs___UI___QuitRule",
      "data":
      {"title": "The quit rule",
+      "shortTitle": null,
+      "sectionNum": "6.39.",
+      "searchPriority": 50,
+      "context":
+      [{"title": "The IDEiL-CAD Manual",
+        "shortTitle": "IDEiL-CAD",
+        "number": null},
+       {"title": "Proved Properties", "shortTitle": null, "number": "6"},
+       {"title": "The quit rule", "shortTitle": null, "number": "39"}]},
+     "address": "/Proved-Properties/IdeilProofs-UI-QuitRule/"}],
+   "proved-IdeilProofs.UI.Library":
+   [{"id": "proved-IdeilProofs___UI___Library",
+     "data":
+     {"title": "The Library page",
       "shortTitle": null,
       "sectionNum": "6.38.",
       "searchPriority": 50,
@@ -1234,26 +1248,26 @@
         "shortTitle": "IDEiL-CAD",
         "number": null},
        {"title": "Proved Properties", "shortTitle": null, "number": "6"},
-       {"title": "The quit rule", "shortTitle": null, "number": "38"}]},
-     "address": "/Proved-Properties/IdeilProofs-UI-QuitRule/"}],
-   "proved-IdeilProofs.UI.Library":
-   [{"id": "proved-IdeilProofs___UI___Library",
+       {"title": "The Library page", "shortTitle": null, "number": "38"}]},
+     "address": "/Proved-Properties/IdeilProofs-UI-Library/"}],
+   "proved-IdeilProofs.UI.Layout.SplitView":
+   [{"id": "proved-IdeilProofs___UI___Layout___SplitView",
      "data":
-     {"title": "The Library page",
+     {"title": "The split view",
       "shortTitle": null,
-      "sectionNum": "6.37.",
+      "sectionNum": "6.53.",
       "searchPriority": 50,
       "context":
       [{"title": "The IDEiL-CAD Manual",
         "shortTitle": "IDEiL-CAD",
         "number": null},
        {"title": "Proved Properties", "shortTitle": null, "number": "6"},
-       {"title": "The Library page", "shortTitle": null, "number": "37"}]},
-     "address": "/Proved-Properties/IdeilProofs-UI-Library/"}],
-   "proved-IdeilProofs.UI.Layout.SplitView":
-   [{"id": "proved-IdeilProofs___UI___Layout___SplitView",
+       {"title": "The split view", "shortTitle": null, "number": "53"}]},
+     "address": "/Proved-Properties/IdeilProofs-UI-Layout-SplitView/"}],
+   "proved-IdeilProofs.UI.Layout.Rect":
+   [{"id": "proved-IdeilProofs___UI___Layout___Rect",
      "data":
-     {"title": "The split view",
+     {"title": "Rectangles",
       "shortTitle": null,
       "sectionNum": "6.52.",
       "searchPriority": 50,
@@ -1262,12 +1276,12 @@
         "shortTitle": "IDEiL-CAD",
         "number": null},
        {"title": "Proved Properties", "shortTitle": null, "number": "6"},
-       {"title": "The split view", "shortTitle": null, "number": "52"}]},
-     "address": "/Proved-Properties/IdeilProofs-UI-Layout-SplitView/"}],
-   "proved-IdeilProofs.UI.Layout.Rect":
-   [{"id": "proved-IdeilProofs___UI___Layout___Rect",
+       {"title": "Rectangles", "shortTitle": null, "number": "52"}]},
+     "address": "/Proved-Properties/IdeilProofs-UI-Layout-Rect/"}],
+   "proved-IdeilProofs.UI.Layout.Cells":
+   [{"id": "proved-IdeilProofs___UI___Layout___Cells",
      "data":
-     {"title": "Rectangles",
+     {"title": "The split of the editor in cells",
       "shortTitle": null,
       "sectionNum": "6.51.",
       "searchPriority": 50,
@@ -1276,12 +1290,14 @@
         "shortTitle": "IDEiL-CAD",
         "number": null},
        {"title": "Proved Properties", "shortTitle": null, "number": "6"},
-       {"title": "Rectangles", "shortTitle": null, "number": "51"}]},
-     "address": "/Proved-Properties/IdeilProofs-UI-Layout-Rect/"}],
-   "proved-IdeilProofs.UI.Layout.Cells":
-   [{"id": "proved-IdeilProofs___UI___Layout___Cells",
+       {"title": "The split of the editor in cells",
+        "shortTitle": null,
+        "number": "51"}]},
+     "address": "/Proved-Properties/IdeilProofs-UI-Layout-Cells/"}],
+   "proved-IdeilProofs.UI.EngineBridge.Kernel":
+   [{"id": "proved-IdeilProofs___UI___EngineBridge___Kernel",
      "data":
-     {"title": "The split of the editor in cells",
+     {"title": "The saved file's re-check: when it starts",
       "shortTitle": null,
       "sectionNum": "6.50.",
       "searchPriority": 50,
@@ -1290,32 +1306,16 @@
         "shortTitle": "IDEiL-CAD",
         "number": null},
        {"title": "Proved Properties", "shortTitle": null, "number": "6"},
-       {"title": "The split of the editor in cells",
-        "shortTitle": null,
-        "number": "50"}]},
-     "address": "/Proved-Properties/IdeilProofs-UI-Layout-Cells/"}],
-   "proved-IdeilProofs.UI.EngineBridge.Kernel":
-   [{"id": "proved-IdeilProofs___UI___EngineBridge___Kernel",
-     "data":
-     {"title": "The saved file's re-check: when it starts",
-      "shortTitle": null,
-      "sectionNum": "6.49.",
-      "searchPriority": 50,
-      "context":
-      [{"title": "The IDEiL-CAD Manual",
-        "shortTitle": "IDEiL-CAD",
-        "number": null},
-       {"title": "Proved Properties", "shortTitle": null, "number": "6"},
        {"title": "The saved file's re-check: when it starts",
         "shortTitle": null,
-        "number": "49"}]},
+        "number": "50"}]},
      "address": "/Proved-Properties/IdeilProofs-UI-EngineBridge-Kernel/"}],
    "proved-IdeilProofs.UI.Composition":
    [{"id": "proved-IdeilProofs___UI___Composition",
      "data":
      {"title": "What the native view receives for the input method",
       "shortTitle": null,
-      "sectionNum": "6.36.",
+      "sectionNum": "6.37.",
       "searchPriority": 50,
       "context":
       [{"title": "The IDEiL-CAD Manual",
@@ -1324,14 +1324,14 @@
        {"title": "Proved Properties", "shortTitle": null, "number": "6"},
        {"title": "What the native view receives for the input method",
         "shortTitle": null,
-        "number": "36"}]},
+        "number": "37"}]},
      "address": "/Proved-Properties/IdeilProofs-UI-Composition/"}],
    "proved-IdeilProofs.UI.Chrome":
    [{"id": "proved-IdeilProofs___UI___Chrome",
      "data":
      {"title": "The double tick beside a declaration",
       "shortTitle": null,
-      "sectionNum": "6.35.",
+      "sectionNum": "6.36.",
       "searchPriority": 50,
       "context":
       [{"title": "The IDEiL-CAD Manual",
@@ -1340,8 +1340,24 @@
        {"title": "Proved Properties", "shortTitle": null, "number": "6"},
        {"title": "The double tick beside a declaration",
         "shortTitle": null,
-        "number": "35"}]},
+        "number": "36"}]},
      "address": "/Proved-Properties/IdeilProofs-UI-Chrome/"}],
+   "proved-IdeilProofs.UI.CadSketch":
+   [{"id": "proved-IdeilProofs___UI___CadSketch",
+     "data":
+     {"title": "The answers to the moves of a dragged point",
+      "shortTitle": null,
+      "sectionNum": "6.35.",
+      "searchPriority": 50,
+      "context":
+      [{"title": "The IDEiL-CAD Manual",
+        "shortTitle": "IDEiL-CAD",
+        "number": null},
+       {"title": "Proved Properties", "shortTitle": null, "number": "6"},
+       {"title": "The answers to the moves of a dragged point",
+        "shortTitle": null,
+        "number": "35"}]},
+     "address": "/Proved-Properties/IdeilProofs-UI-CadSketch/"}],
    "proved-IdeilProofs.UI.BackupText":
    [{"id": "proved-IdeilProofs___UI___BackupText",
      "data":
@@ -1581,7 +1597,7 @@
      "data":
      {"title": "Signed and unsigned controller fields",
       "shortTitle": null,
-      "sectionNum": "6.48.",
+      "sectionNum": "6.49.",
       "searchPriority": 50,
       "context":
       [{"title": "The IDEiL-CAD Manual",
@@ -1590,7 +1606,7 @@
        {"title": "Proved Properties", "shortTitle": null, "number": "6"},
        {"title": "Signed and unsigned controller fields",
         "shortTitle": null,
-        "number": "48"}]},
+        "number": "49"}]},
      "address": "/Proved-Properties/IdeilProofs-Gui-Ndof-Bits/"}],
    "proved-IdeilProofs.Gui.Mouse":
    [{"id": "proved-IdeilProofs___Gui___Mouse",
@@ -36677,6 +36693,18 @@
      "IdeilProofs___UI___Chrome___Separate___recoveryVerified_requires_acceptance",
      "data": null,
      "address": "/Proved-Properties/IdeilProofs-UI-Chrome/"}],
+   "IdeilProofs.UI.CadSketch.takes_of_drag":
+   [{"id": "IdeilProofs___UI___CadSketch___takes_of_drag",
+     "data": null,
+     "address": "/Proved-Properties/IdeilProofs-UI-CadSketch/"}],
+   "IdeilProofs.UI.CadSketch.not_takes_took":
+   [{"id": "IdeilProofs___UI___CadSketch___not_takes_took",
+     "data": null,
+     "address": "/Proved-Properties/IdeilProofs-UI-CadSketch/"}],
+   "IdeilProofs.UI.CadSketch.before_lt":
+   [{"id": "IdeilProofs___UI___CadSketch___before_lt",
+     "data": null,
+     "address": "/Proved-Properties/IdeilProofs-UI-CadSketch/"}],
    "IdeilProofs.UI.BackupText.decode_valid":
    [{"id": "IdeilProofs___UI___BackupText___decode_valid",
      "data": null,
@@ -54750,10 +54778,6 @@
    [{"id": "Ideil___UI___State___readyPageFoundMsg",
      "data": null,
      "address": "/API-Reference/The-UI-Core/Ideil___UI___RunWebJump/"}],
-   "Ideil.UI.State.readingNames":
-   [{"id": "Ideil___UI___State___readingNames",
-     "data": null,
-     "address": "/API-Reference/The-UI-Core/Ideil___UI___RunForm/"}],
    "Ideil.UI.State.readOnlyPlan":
    [{"id": "Ideil___UI___State___readOnlyPlan",
      "data": null,
@@ -55614,6 +55638,10 @@
    [{"id": "Ideil___UI___State___noSettingsNote",
      "data": null,
      "address": "/API-Reference/The-UI-Core/Ideil___UI___State___Access/"}],
+   "Ideil.UI.State.noPicture":
+   [{"id": "Ideil___UI___State___noPicture",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___RunForm/"}],
    "Ideil.UI.State.noPairMessage":
    [{"id": "Ideil___UI___State___noPairMessage",
      "data": null,
@@ -56184,6 +56212,10 @@
    [{"id": "Ideil___UI___State___layoutPrefs",
      "data": null,
      "address": "/API-Reference/The-UI-Core/Ideil___UI___State___Layout/"}],
+   "Ideil.UI.State.lateClickMs":
+   [{"id": "Ideil___UI___State___lateClickMs",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___RunForm/"}],
    "Ideil.UI.State.landed":
    [{"id": "Ideil___UI___State___landed",
      "data": null,
@@ -57120,11 +57152,27 @@
    [{"id": "Ideil___UI___State___extractRefused",
      "data": null,
      "address": "/API-Reference/The-UI-Core/Ideil___UI___RunAutoBlueprint/"}],
+   "Ideil.UI.State.exportsFollow":
+   [{"id": "Ideil___UI___State___exportsFollow",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadPrint/"}],
    "Ideil.UI.State.exportThemePrompt":
    [{"id": "Ideil___UI___State___exportThemePrompt",
      "data": null,
      "address":
      "/API-Reference/The-UI-Core/Ideil___UI___ThemeEditor___Import/"}],
+   "Ideil.UI.State.exportStopped":
+   [{"id": "Ideil___UI___State___exportStopped",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadPrint/"}],
+   "Ideil.UI.State.exportStale?":
+   [{"id": "Ideil___UI___State___exportStale___",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadPrint/"}],
+   "Ideil.UI.State.exportReview?":
+   [{"id": "Ideil___UI___State___exportReview___",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadPrint/"}],
    "Ideil.UI.State.errorLens":
    [{"id": "Ideil___UI___State___mk",
      "data": null,
@@ -75358,6 +75406,10 @@
    [{"id": "Ideil___UI___Form___mk",
      "data": null,
      "address": "/API-Reference/The-UI-Core/Ideil___UI___Form___Basic/"}],
+   "Ideil.UI.Form.readingNames":
+   [{"id": "Ideil___UI___Form___readingNames",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___Form___Basic/"}],
    "Ideil.UI.Form.problem?":
    [{"id": "Ideil___UI___Form___problem___",
      "data": null,
@@ -75470,6 +75522,10 @@
    [{"id": "Ideil___UI___Form___mk",
      "data": null,
      "address": "/API-Reference/The-UI-Core/Ideil___UI___Form___Basic/"}],
+   "Ideil.UI.Form.missed":
+   [{"id": "Ideil___UI___Form___mk",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___Form___Basic/"}],
    "Ideil.UI.Form.middle?":
    [{"id": "Ideil___UI___Form___mk",
      "data": null,
@@ -75491,6 +75547,10 @@
      "data": null,
      "address": "/API-Reference/The-UI-Core/Ideil___UI___Form___Basic/"}],
    "Ideil.UI.Form.list?":
+   [{"id": "Ideil___UI___Form___mk",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___Form___Basic/"}],
+   "Ideil.UI.Form.late?":
    [{"id": "Ideil___UI___Form___mk",
      "data": null,
      "address": "/API-Reference/The-UI-Core/Ideil___UI___Form___Basic/"}],
@@ -75960,6 +76020,30 @@
      "address": "/API-Reference/The-UI-Core/Ideil___UI___Form___Basic/"}],
    "Ideil.UI.Form.InputPeek":
    [{"id": "Ideil___UI___Form___InputPeek___mk",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___Form___Basic/"}],
+   "Ideil.UI.Form.HeldClick.scene":
+   [{"id": "Ideil___UI___Form___HeldClick___mk",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___Form___Basic/"}],
+   "Ideil.UI.Form.HeldClick.mk":
+   [{"id": "Ideil___UI___Form___HeldClick___mk",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___Form___Basic/"}],
+   "Ideil.UI.Form.HeldClick.hits":
+   [{"id": "Ideil___UI___Form___HeldClick___mk",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___Form___Basic/"}],
+   "Ideil.UI.Form.HeldClick.field":
+   [{"id": "Ideil___UI___Form___HeldClick___mk",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___Form___Basic/"}],
+   "Ideil.UI.Form.HeldClick.bodies":
+   [{"id": "Ideil___UI___Form___HeldClick___mk",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___Form___Basic/"}],
+   "Ideil.UI.Form.HeldClick":
+   [{"id": "Ideil___UI___Form___HeldClick___mk",
      "data": null,
      "address": "/API-Reference/The-UI-Core/Ideil___UI___Form___Basic/"}],
    "Ideil.UI.Form.Fix.values":
@@ -83370,6 +83454,10 @@
    [{"id": "Ideil___UI___CadPrint___ticked",
      "data": null,
      "address": "/API-Reference/The-UI-Core/Ideil___UI___CadPrint/"}],
+   "Ideil.UI.CadPrint.stoppedText":
+   [{"id": "Ideil___UI___CadPrint___stoppedText",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadPrint/"}],
    "Ideil.UI.CadPrint.stepWorkText":
    [{"id": "Ideil___UI___CadPrint___stepWorkText",
      "data": null,
@@ -83390,8 +83478,24 @@
    [{"id": "Ideil___UI___CadPrint___sizeText",
      "data": null,
      "address": "/API-Reference/The-UI-Core/Ideil___UI___CadPrint/"}],
+   "Ideil.UI.CadPrint.shownText":
+   [{"id": "Ideil___UI___CadPrint___shownText",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadPrint/"}],
    "Ideil.UI.CadPrint.savedText":
    [{"id": "Ideil___UI___CadPrint___savedText",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadPrint/"}],
+   "Ideil.UI.CadPrint.sameNames":
+   [{"id": "Ideil___UI___CadPrint___sameNames",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadPrint/"}],
+   "Ideil.UI.CadPrint.reviewText":
+   [{"id": "Ideil___UI___CadPrint___reviewText",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadPrint/"}],
+   "Ideil.UI.CadPrint.review?":
+   [{"id": "Ideil___UI___CadPrint___review___",
      "data": null,
      "address": "/API-Reference/The-UI-Core/Ideil___UI___CadPrint/"}],
    "Ideil.UI.CadPrint.refusedDialog":
@@ -83442,12 +83546,28 @@
    [{"id": "Ideil___UI___CadPrint___fileWord",
      "data": null,
      "address": "/API-Reference/The-UI-Core/Ideil___UI___CadPrint/"}],
+   "Ideil.UI.CadPrint.droppedText":
+   [{"id": "Ideil___UI___CadPrint___droppedText",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadPrint/"}],
    "Ideil.UI.CadPrint.countText?":
    [{"id": "Ideil___UI___CadPrint___countText___",
      "data": null,
      "address": "/API-Reference/The-UI-Core/Ideil___UI___CadPrint/"}],
+   "Ideil.UI.CadPrint.choosable":
+   [{"id": "Ideil___UI___CadPrint___choosable",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadPrint/"}],
+   "Ideil.UI.CadPrint.boxed":
+   [{"id": "Ideil___UI___CadPrint___boxed",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadPrint/"}],
    "Ideil.UI.CadPrint.bodyId":
    [{"id": "Ideil___UI___CadPrint___bodyId",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadPrint/"}],
+   "Ideil.UI.CadPrint.beforeText":
+   [{"id": "Ideil___UI___CadPrint___beforeText",
      "data": null,
      "address": "/API-Reference/The-UI-Core/Ideil___UI___CadPrint/"}],
    "Ideil.UI.CadPrint.accuracies":
@@ -84338,6 +84458,10 @@
    [{"id": "Ideil___UI___Cad___SketchPane___mk",
      "data": null,
      "address": "/API-Reference/The-UI-Core/Ideil___UI___CadSketch/"}],
+   "Ideil.UI.Cad.SketchPane.moved":
+   [{"id": "Ideil___UI___Cad___SketchPane___mk",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadSketch/"}],
    "Ideil.UI.Cad.SketchPane.mk":
    [{"id": "Ideil___UI___Cad___SketchPane___mk",
      "data": null,
@@ -84346,11 +84470,11 @@
    [{"id": "Ideil___UI___Cad___SketchPane___mk",
      "data": null,
      "address": "/API-Reference/The-UI-Core/Ideil___UI___CadSketch/"}],
-   "Ideil.UI.Cad.SketchPane.hold?":
-   [{"id": "Ideil___UI___Cad___SketchPane___mk",
+   "Ideil.UI.Cad.SketchPane.leftover":
+   [{"id": "Ideil___UI___Cad___SketchPane___leftover",
      "data": null,
      "address": "/API-Reference/The-UI-Core/Ideil___UI___CadSketch/"}],
-   "Ideil.UI.Cad.SketchPane.dragged":
+   "Ideil.UI.Cad.SketchPane.hold?":
    [{"id": "Ideil___UI___Cad___SketchPane___mk",
      "data": null,
      "address": "/API-Reference/The-UI-Core/Ideil___UI___CadSketch/"}],
@@ -84403,6 +84527,10 @@
      "data": null,
      "address": "/API-Reference/The-UI-Core/Ideil___UI___CadSketch/"}],
    "Ideil.UI.Cad.SketchHold.wrote":
+   [{"id": "Ideil___UI___Cad___SketchHold___mk",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadSketch/"}],
+   "Ideil.UI.Cad.SketchHold.undos":
    [{"id": "Ideil___UI___Cad___SketchHold___mk",
      "data": null,
      "address": "/API-Reference/The-UI-Core/Ideil___UI___CadSketch/"}],
@@ -85898,6 +86026,10 @@
    [{"id": "Ideil___UI___Cad___Pane___next___",
      "data": null,
      "address": "/API-Reference/The-UI-Core/Ideil___UI___CadPane/"}],
+   "Ideil.UI.Cad.Pane.moves":
+   [{"id": "Ideil___UI___Cad___Pane___mk",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadPane/"}],
    "Ideil.UI.Cad.Pane.mk":
    [{"id": "Ideil___UI___Cad___Pane___mk",
      "data": null,
@@ -86090,6 +86222,10 @@
    [{"id": "Ideil___UI___Cad___Pane___mk",
      "data": null,
      "address": "/API-Reference/The-UI-Core/Ideil___UI___CadPane/"}],
+   "Ideil.UI.Cad.Pane.asked":
+   [{"id": "Ideil___UI___Cad___Pane___asked",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadPane/"}],
    "Ideil.UI.Cad.Pane.arriving":
    [{"id": "Ideil___UI___Cad___Pane___arriving",
      "data": null,
@@ -86190,6 +86326,46 @@
    [{"id": "Ideil___UI___Cad___Overlay___mk",
      "data": null,
      "address": "/API-Reference/The-UI-Core/Ideil___UI___CadPane/"}],
+   "Ideil.UI.Cad.MoveCount.waits":
+   [{"id": "Ideil___UI___Cad___MoveCount___waits",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadSketch/"}],
+   "Ideil.UI.Cad.MoveCount.took":
+   [{"id": "Ideil___UI___Cad___MoveCount___took",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadSketch/"}],
+   "Ideil.UI.Cad.MoveCount.takes":
+   [{"id": "Ideil___UI___Cad___MoveCount___takes",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadSketch/"}],
+   "Ideil.UI.Cad.MoveCount.settled":
+   [{"id": "Ideil___UI___Cad___MoveCount___mk",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadSketch/"}],
+   "Ideil.UI.Cad.MoveCount.next":
+   [{"id": "Ideil___UI___Cad___MoveCount___next",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadSketch/"}],
+   "Ideil.UI.Cad.MoveCount.mk":
+   [{"id": "Ideil___UI___Cad___MoveCount___mk",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadSketch/"}],
+   "Ideil.UI.Cad.MoveCount.given":
+   [{"id": "Ideil___UI___Cad___MoveCount___mk",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadSketch/"}],
+   "Ideil.UI.Cad.MoveCount.begin":
+   [{"id": "Ideil___UI___Cad___MoveCount___begin",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadSketch/"}],
+   "Ideil.UI.Cad.MoveCount.before":
+   [{"id": "Ideil___UI___Cad___MoveCount___mk",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadSketch/"}],
+   "Ideil.UI.Cad.MoveCount":
+   [{"id": "Ideil___UI___Cad___MoveCount___mk",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadSketch/"}],
    "Ideil.UI.Cad.Mark.selected":
    [{"id": "Ideil___UI___Cad___Mark___pointed",
      "data": null,
@@ -86806,6 +86982,54 @@
    [{"id": "Ideil___UI___Cad___FacePart___mk",
      "data": null,
      "address": "/API-Reference/The-UI-Core/Ideil___UI___CadPart/"}],
+   "Ideil.UI.Cad.Exporting.stop":
+   [{"id": "Ideil___UI___Cad___Exporting___mk",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadPane/"}],
+   "Ideil.UI.Cad.Exporting.request?":
+   [{"id": "Ideil___UI___Cad___Exporting___mk",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadPane/"}],
+   "Ideil.UI.Cad.Exporting.of":
+   [{"id": "Ideil___UI___Cad___Exporting___mk",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadPane/"}],
+   "Ideil.UI.Cad.Exporting.mk":
+   [{"id": "Ideil___UI___Cad___Exporting___mk",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadPane/"}],
+   "Ideil.UI.Cad.Exporting.ask":
+   [{"id": "Ideil___UI___Cad___Exporting___mk",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadPane/"}],
+   "Ideil.UI.Cad.Exporting":
+   [{"id": "Ideil___UI___Cad___Exporting___mk",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadPane/"}],
+   "Ideil.UI.Cad.Export.version":
+   [{"id": "Ideil___UI___Cad___Export___mk",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadPane/"}],
+   "Ideil.UI.Cad.Export.sid":
+   [{"id": "Ideil___UI___Cad___Export___mk",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadPane/"}],
+   "Ideil.UI.Cad.Export.serial":
+   [{"id": "Ideil___UI___Cad___Export___mk",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadPane/"}],
+   "Ideil.UI.Cad.Export.mk":
+   [{"id": "Ideil___UI___Cad___Export___mk",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadPane/"}],
+   "Ideil.UI.Cad.Export.gen":
+   [{"id": "Ideil___UI___Cad___Export___mk",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadPane/"}],
+   "Ideil.UI.Cad.Export":
+   [{"id": "Ideil___UI___Cad___Export___mk",
+     "data": null,
+     "address": "/API-Reference/The-UI-Core/Ideil___UI___CadPane/"}],
    "Ideil.UI.Cad.EntityKind.word":
    [{"id": "Ideil___UI___Cad___EntityKind___word",
      "data": null,
@@ -106674,6 +106898,14 @@
      "data": null,
      "address": "/API-Reference/Engine/Ideil___Engine___SketchAnswer/"}],
    "Ideil.Engine.SketchAnswer.Drag.mk":
+   [{"id": "Ideil___Engine___SketchAnswer___Drag___mk",
+     "data": null,
+     "address": "/API-Reference/Engine/Ideil___Engine___SketchAnswer/"}],
+   "Ideil.Engine.SketchAnswer.Drag.goesOn":
+   [{"id": "Ideil___Engine___SketchAnswer___Drag___goesOn",
+     "data": null,
+     "address": "/API-Reference/Engine/Ideil___Engine___SketchAnswer/"}],
+   "Ideil.Engine.SketchAnswer.Drag.drag":
    [{"id": "Ideil___Engine___SketchAnswer___Drag___mk",
      "data": null,
      "address": "/API-Reference/Engine/Ideil___Engine___SketchAnswer/"}],
