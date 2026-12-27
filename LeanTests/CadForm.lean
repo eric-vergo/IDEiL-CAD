@@ -549,6 +549,31 @@ private def okWaits (check : Check) (s0 : State) : IO Unit := do
   check "cad form: after an edit no OK waits without the click that came after it"
     (source edited != source more &&
       (edited.form?.any (!·.held.isEmpty) || !waiting edited && again edited)) (line edited)
+  -- the document closed after OK, before the worker was asked for the change
+  let asked := (start.modifyCad samplePath fun p =>
+      { p with writings := 7, writing? := some { serial := 7, edit := .delete "bore" false
+                                                 gen := p.srcGen.getD (0, 0), use := .write } })
+    |>.modifyForm ({ · with writing? := some (7, false) })
+  let shut (s : State) : State := match s.docs.findIdx? (·.kind == .text) with
+    | some i => (s.closeTabNow i).1
+    | none => match s.swapped.docs.findIdx? (·.kind == .text) with
+      | some i => (s.swapped.closeTabNow i).1.swapped
+      | none => s
+  let gone := settle (evs (shut asked) [.tick (asked.nowMs + 20)]).1
+  check "cad form: a change whose document is closed before it is made ends, and the form says so"
+    ((pane gone).srcGone && (pane gone).writing?.isNone &&
+      gone.form?.any (fun f => f.writing?.isNone && f.note == RunCad.changeDroppedText))
+    s!"{(pane gone).srcGone} {(pane gone).writing?.isSome} {line gone}"
+  -- a value that was wrong when the trial began, and is right now without another generation
+  let blank := start.modifyForm fun f =>
+    { f with gen := f.gen + 1, entries := f.entries.modify 1 fun _ => .of (.text "") }
+  let blank := settle (evs blank [.tick (start.nowMs + 20)]).1
+  let right := blank.modifyForm fun f =>
+    { f with entries := (start.form?.map (·.entries)).getD f.entries }
+  let right := settle (evs right [.tick (blank.nowMs + 20)]).1
+  let resting (s : State) : Bool := s.trial?.any (·.stage == .rest)
+  check "cad form: values that are right again get their preview"
+    (resting blank && right.trial?.isSome && !resting right) (line right)
 
 /-- What did not begin as a press on the part changes nothing in the form: the buttons in the corner
 of the picture, whose press is a command and whose release comes to the picture, and presses in
