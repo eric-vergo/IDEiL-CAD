@@ -5265,9 +5265,9 @@ file := "Documentation"
 
 : `README.md` (docs)
 
-  What IDEiL is and its status, what a build must have and downloads, and how to build, bundle and
-  test it. It also tells what is proved and what is not, the known limits, the related repositories
-  and the license. It is at the top of the repository, where readers look for it.
+  What IDEiL-CAD is and its status, what a build needs, how to build the app and make a first part,
+  what the words beside a number mean, how to export a part, where the proofs are, where to start a
+  change, and the license. It is at the top of the repository, where readers look for it.
 
   Why not Lean: Documentation.
 

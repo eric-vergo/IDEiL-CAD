@@ -10,7 +10,7 @@
 #   scripts/qa.sh --no-pty / --no-docs / --no-pace   leave those stages out (scripts/accept.sh runs them itself)
 #   IDEIL_QA_DOCS=off      skips the docs gate (scripts/docs-build.sh)
 #   scripts/qa.sh --tools-selftest   the pre-flight below on stand-in PATHs (no build, nothing else runs)
-# Before any stage runs, the tools the stages need are checked once (the README's "What you need" names each):
+# Before any stage runs, the tools the stages need are checked once (the README's "Change the code" names them):
 # `timeout` or `gtimeout` (GNU coreutils; every stage is bounded by it), git, python3, clang, and for the pty suite
 # the Python modules pexpect and pyte (not with --no-pty). One message names every missing one and the run ends
 # with status 1; no stage runs unbounded.
@@ -35,24 +35,24 @@
 # Shell, not Lean: it is the suite runner around lake, the test binaries, pytest and the other
 # gates.
 set -u
-# preflight_tools [--no-pty]: every required tool is on PATH (the README's "What you need"): prints one message naming
+# preflight_tools [--no-pty]: every required tool is on PATH (the README's "Change the code"): prints one message naming
 # each missing one and returns 1, else returns 0. It runs first, before anything is sourced or started.
 preflight_tools() {
   local missing="" a pty=1
   for a in "$@"; do [ "$a" = --no-pty ] && pty=0; done
   command -v timeout >/dev/null 2>&1 || command -v gtimeout >/dev/null 2>&1 ||
     missing="$missing
-  - timeout or gtimeout (GNU coreutils: brew install coreutils; README: What you need, required)"
+  - timeout or gtimeout (GNU coreutils: brew install coreutils; README: Change the code, required)"
   command -v git >/dev/null 2>&1 || missing="$missing
-  - git (the Xcode command line tools; README: What you need, required)"
+  - git (the Xcode command line tools; README: Build the app, required)"
   command -v clang >/dev/null 2>&1 || missing="$missing
-  - clang (the Xcode command line tools; README: What you need, required)"
+  - clang (the Xcode command line tools; README: Build the app, required)"
   if ! command -v python3 >/dev/null 2>&1; then
     missing="$missing
-  - python3 (README: What you need, required)"
+  - python3 (README: Build the app, required)"
   elif [ $pty = 1 ] && ! python3 -c 'import pexpect, pyte' >/dev/null 2>&1; then
     missing="$missing
-  - the Python modules pexpect and pyte (python3 -m pip install pexpect pyte; README: What you need, required for the
+  - the Python modules pexpect and pyte (python3 -m pip install pexpect pyte; README: Change the code, required for the
     pty suite; --no-pty leaves that suite out)"
   fi
   [ -z "$missing" ] && return 0
