@@ -3,14 +3,15 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), GPT-6.3 Astra (OpenAI)
 -/
 import IdeilProofs.ExportFiles
-import IdeilProofs.ExportDecode
+import IdeilProofs.ExportDecodeBuild
 
 /-!
 # Reading the files produced by the printing command
 
-A 3MF file records an ordered list of object names. The writer substitutes the title for
-an empty name and replaces characters disallowed in the XML. A binary STL file records an
-ordered list of facets. Only the separate files carry body names in their response metadata.
+A 3MF file records an ordered list of object names and corresponding build references.
+The writer substitutes the title for an empty name and replaces characters disallowed in the XML.
+A binary STL file records an ordered list of facets. For each single-body file the worker
+also sends the body name in its response metadata.
 -/
 
 namespace IdeilProofs.ExportReadBack
@@ -22,7 +23,11 @@ def Reads (k : Kind) (title : String) (ps : Array (Item × Printed)) (f : File) 
   match k with
   | .threeMf =>
     readThreeMf f.bytes = some (ps.toList.map fun p =>
-      normalized (if p.1.name.isEmpty then title else p.1.name))
+      normalized (if p.1.name.isEmpty then title else p.1.name)) ∧
+    ∃ rows before, readDeclarations f.bytes = some rows ∧
+      rows = numbered (ps.map fun (i, x) =>
+        { name := if i.name.isEmpty then title else i.name, color := i.color, shell := x.shell }) ∧
+      modelBytes f.bytes = some (before ++ buildTail (rows.map Prod.fst))
   | .stl =>
     let fs := facets (ps.map (·.2.shell))
     fs.length < 2 ^ 32 → readStl f.bytes = some (fs.map fun face => face.map UInt32.toNat)
@@ -43,5 +48,36 @@ def ReadBack : Prop :=
         ∀ (n : Nat) (p : Item × Printed), ps[n]? = some p →
           ∃ f, fs[n]? = some f ∧ f.body = p.1.name ∧
             Reads k (if p.1.name.isEmpty then title else p.1.name) #[p] f
+
+/-- The encoder inputs can be recovered to the extent supported by each format. -/
+private theorem reads {k : Kind} {title : String} {ps : Array (Item × Printed)} {f : File}
+    (h : ExportFiles.Encodes k title ps f) : Reads k title ps f := by
+  cases k with
+  | stl =>
+    change f.bytes = stl _ at h
+    rw [Reads, h]
+    exact stlLaw _
+  | threeMf =>
+    obtain ⟨note, wrote⟩ := h
+    have names := threeMfLaw title note _ _ wrote
+    rw [Array.toList_map, List.map_map] at names
+    exact ⟨names, buildLaw title note _ _ wrote⟩
+
+/-- Read back the resulting files in order, accounting for joined and separate output. -/
+theorem readBack : ReadBack := by
+  intro k title items δ joined fs ok
+  obtain ⟨ps, order, positive, each, out⟩ := ExportFiles.files k title items δ joined fs ok
+  refine ⟨ps, order, positive, each, ?_⟩
+  split at out
+  · next h =>
+    rw [ite_eq_left h]
+    obtain ⟨f, one, name, bytes⟩ := out
+    exact ⟨f, one, name, reads bytes⟩
+  · next h =>
+    rw [ite_eq_right h]
+    refine ⟨out.1, ?_⟩
+    intro n p hp
+    obtain ⟨f, hf, name, bytes⟩ := out.2 n p hp
+    exact ⟨f, hf, name, reads bytes⟩
 
 end IdeilProofs.ExportReadBack
