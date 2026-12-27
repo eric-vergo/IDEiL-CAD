@@ -8,16 +8,17 @@ import CadView.Cad.Mesh
 # A closed surface of triangles
 
 What a printer needs is one closed surface: every edge is a side of exactly two triangles, which
-run along it in opposite directions, and every triangle has an area. `Shell.ofMesh` takes the
-triangles of a drawing's mesh (`CadView.Cad.Mesh.Mesh`), in which neighboring faces share the points
-of their common edge by number, and `Shell.components` checks the result. Nothing is repaired: a
+run along it in opposite directions. Every triangle has an area. At each point the outward
+triangles form one ring. `Shell.ofMesh` takes the triangles of a drawing's mesh
+(`CadView.Cad.Mesh.Mesh`), in which neighboring faces share the points of their
+common edge by number, and `Shell.components` checks the result. Nothing is repaired: a
 face without triangles, a gap, an edge at which more than two triangles meet, or a triangle without
 an area is an error that names the place.
 
-The points are rounded to the numbers of 32 bits that the files hold (`rounded`) before the check,
-so that what is checked is what is written. Points that become equal are one point, and a triangle
-two of whose corners become one point is left out; the check then decides whether the surface still
-closes.
+STL holds 32-bit coordinates. In 3MF the same coordinates appear as exact decimals.
+`Shell.written` supplies those points to the check. Points that become equal are one point.
+A triangle two of whose corners become one point is left out. The check then decides
+whether the surface still closes.
 
 ## Main definitions
 
@@ -46,6 +47,26 @@ structure Shell where
 def rounded (x : Float) : Float :=
   let y := x.toFloat32.toFloat
   if y.abs < 1e-6 then 0 else y
+
+/-- The three words of a point in the file. The check and both point encoders
+start from the same three words. -/
+@[inline] def writtenPoint (p : F3) : V3 Float32 :=
+  ⟨p.x.toFloat32, p.y.toFloat32, p.z.toFloat32⟩
+
+/-- The file coordinates in the arithmetic of the triangle predicates. -/
+@[inline] def liftPoint (w : V3 Float32) : F3 := ⟨w.x.toFloat, w.y.toFloat, w.z.toFloat⟩
+
+/-- The triangles with exactly the coordinates used by both file formats. -/
+def Shell.written (s : Shell) : Shell :=
+  { s with points := s.points.map fun p => liftPoint (writtenPoint p) }
+
+/-- The whole number `x * 2 ^ 1074` of a finite `x`. -/
+def whole (x : Float) : Int :=
+  let b := x.toBits.toNat
+  let e := b / 2 ^ 52 % 2 ^ 11
+  let m := b % 2 ^ 52 + (if e == 0 then 0 else 2 ^ 52)
+  let n : Int := (m <<< (max e 1 - 1) : Nat)
+  if b / 2 ^ 63 == 1 then -n else n
 
 /-- The largest coordinate that is written, in millimetres. -/
 def largest : Float := 1e6
@@ -147,18 +168,45 @@ private def find (up : Array Nat) (i : Nat) : Array Nat × Nat := Id.run do
     i := k
   return (up, i)
 
-/-- The facts of `s`, when it is a closed surface that a printer can use:
+/-- Crossing the outgoing edge and advancing one corner of the opposite triangle
+defines a permutation of the corners at each point. Its cycles are the rings of
+triangles round that point. At most one ring may belong to an outward surface.
+The contact and containment checks on hollows are made by `Shell.inspected`. -/
+private def Shell.pinch? (s : Shell) (next roots inward : Array Nat) : Option F3 := Id.run do
+  let inside := Std.HashSet.ofArray inward
+  let mut used := Array.replicate s.points.size false
+  let mut next := next
+  let stop := next.size
+  for i in [:stop] do
+    if next[i]! == stop then continue
+    let face := i / 3
+    if !inside.contains roots[face]! then
+      let (a, b, c) := s.tris[face]!
+      let v := match i % 3 with
+        | 0 => a
+        | 1 => b
+        | _ => c
+      if used[v]! then return some s.points[v]!
+      used := used.set! v true
+    -- Opposite edges join triangles of the same component, so the whole cycle
+    -- has the same orientation. Mark each of its corners once.
+    let mut j := i
+    for _ in [:stop] do
+      let k := next[j]!
+      next := next.set! j stop
+      if k == i then break
+      j := k
+  return none
 
-* every triangle has an area;
-* each side of a triangle is the side of exactly one other, which runs along it the other way;
-* the triangles enclose a volume above 0, with their fronts outward.
-
-Also return the component of each triangle and the representatives of inward surfaces.
-Their count is provisional until `Shell.inspected` checks containment. -/
-def Shell.components (s : Shell) : Except String (Facts × Array Nat × Array Nat) := do
+/-- Group triangles across opposite edges. A point with two outward rings
+is reported separately so that a closed planar subset with such a contact
+can be distinguished from a subset with missing triangles. -/
+def Shell.edgeComponents (s : Shell) :
+    Except String (Facts × Array Nat × Array Nat × Option F3) := do
   if s.tris.isEmpty then throw "there are no triangles"
   if s.points.size ≥ 2 ^ 31 then throw "there are too many points for one file"
   let mut on : Std.HashMap UInt64 Nat := Std.HashMap.emptyWithCapacity (3 * s.tris.size)
+  let mut corner := 0
   for i in [0:s.tris.size] do
     let t := s.tris[i]!
     let (p, q, r) := s.corners t
@@ -172,14 +220,19 @@ def Shell.components (s : Shell) : Except String (Facts × Array Nat × Array Na
           {placeText (middle s.points[a]! s.points[b]!)}, where more than two faces meet. Its \
           inside and outside are not clear there. If the solid does so too, let its parts \
           overlap a little or leave a gap"
-      on := on.insert k i
+      on := on.insert k corner
+      corner := corner + 1
   -- The pieces: triangles with a common side are of one.
   let mut up := Array.range s.tris.size
+  let mut next := Array.mkEmpty corner
   for i in [0:s.tris.size] do
     let (a, b, c) := s.tris[i]!
     for (a, b) in [(a, b), (b, c), (c, a)] do
-      let some j := on.get? (side b a)
+      let some opposite := on.get? (side b a)
         | throw s!"the surface has a gap at {placeText (middle s.points[a]! s.points[b]!)}"
+      -- Corners of triangle j have numbers 3j, 3j+1 and 3j+2 in cyclic order.
+      next := next.push (if opposite % 3 == 2 then opposite - 2 else opposite + 1)
+      let j := opposite / 3
       if j < i then
         let (up₁, x) := find up i
         let (up₂, y) := find up₁ j
@@ -205,6 +258,37 @@ def Shell.components (s : Shell) : Except String (Facts × Array Nat × Array Na
   let inward := volumes.fold (init := #[]) fun roots root x =>
     if x < 0 then roots.push root else roots
   if inward.size != hollows then throw "a surface encloses no volume"
-  return ({ volume, area, pieces, hollows, low, high }, up, inward)
+  let pinch := s.pinch? next up inward
+  return ({ volume, area, pieces, hollows, low, high }, up, inward, pinch)
+
+/-- The facts of `s`, when it is a closed surface that a printer can use:
+
+* every triangle has an area;
+* each side of a triangle is the side of exactly one other, which runs along it the other way;
+* at each point the outward triangles form at most one ring;
+* the triangles enclose a volume above 0, with their fronts outward.
+
+Also return the component of each triangle and the representatives of inward surfaces.
+Their count is provisional until `Shell.inspected` checks containment. -/
+def Shell.components (s : Shell) : Except String (Facts × Array Nat × Array Nat) :=
+  match s.edgeComponents with
+  | .error why => .error why
+  | .ok (_, _, _, some p) => .error s!"the body touches itself in a point at {placeText p}"
+  | .ok (facts, roots, inward, none) => .ok (facts, roots, inward)
+
+/-- The closure check accepts precisely the edge components with no outward pinch. -/
+theorem Shell.components_iff {s : Shell} {facts : Facts} {roots inward : Array Nat} :
+    s.components = .ok (facts, roots, inward) ↔
+      s.edgeComponents = .ok (facts, roots, inward, none) := by
+  constructor
+  · intro ok
+    unfold Shell.components at ok
+    split at ok
+    · contradiction
+    · contradiction
+    · cases ok
+      assumption
+  · intro h
+    simp only [Shell.components, h]
 
 end CadView.Cad.Print

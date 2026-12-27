@@ -37,14 +37,6 @@ open LeanKernel
 
 /-! ### On which side of a plane -/
 
-/-- The whole number `x * 2 ^ 1074` of a finite `x`. -/
-def whole (x : Float) : Int :=
-  let b := x.toBits.toNat
-  let e := b / 2 ^ 52 % 2 ^ 11
-  let m := b % 2 ^ 52 + (if e == 0 then 0 else 2 ^ 52)
-  let n : Int := (m <<< (max e 1 - 1) : Nat)
-  if b / 2 ^ 63 == 1 then -n else n
-
 /-- The determinant in whole units, retaining the magnitude for plane cuts. -/
 private def determinant (a b c d : F3) : Int :=
   let v (p : F3) : Int × Int × Int :=

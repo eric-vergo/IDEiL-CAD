@@ -20,14 +20,23 @@ The triangles are those of [the mesh](cad-mesh.md) at the wanted accuracy. That 
 edge once, and the faces on both sides name its points by index, so two neighbouring faces share
 their points. Nothing joins points because they are near each other.
 
-The files hold numbers of 32 bits, so the points are rounded first and everything is checked on the
-rounded points: what is checked is what is written. Points that become equal are one point, and a
-triangle whose corners become equal is left out. Then each of these is a refusal, with a place:
+Both files use the same points. Coordinates are rounded to 32 bits and values below a
+millionth of a millimetre in magnitude become zero. STL holds the bits. In 3MF each
+decimal gives the exact value of those bits, with up to 43 fractional digits. The
+volume in triangles uses these same points. Its difference from the volume of the
+solid includes rounding the mesh points once. Writing the decimal adds no further
+rounding. `checked_point` relates the inspected coordinates to both point encoders.
+
+Points that become equal are one point, and a triangle whose corners become equal is
+left out. The following faults lead to a refusal with the place of the fault.
 
 - a face without triangles (`Shell.ofMesh`), named as the user knows it;
 - a triangle without area;
 - a side of a triangle that has not exactly one other triangle on it, the other way round: a gap, or
   a body that touches itself along an edge (`Shell.facts`);
+- two rings of outward triangles meeting at one point, even if the triangles elsewhere
+  connect the rings into one surface. Each step round a ring crosses the outgoing edge
+  to the next triangle at the point (`Shell.components`).
 - non-neighbouring triangles that share a segment or area, even on one surface.
   A cavity can meet another surface at isolated points. Two outward components
   must stay apart, even at the tip of a cone resting on the edge of a block.

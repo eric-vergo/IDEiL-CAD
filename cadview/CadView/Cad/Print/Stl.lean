@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import CadView.Cad.Print.Closed
 
@@ -31,8 +31,9 @@ open LeanKernel
   (b.push n.toUInt8).push (n >>> 8).toUInt8
 
 /-- `b` with the point `p` after it, as three numbers of 32 bits. -/
-@[inline] private def pushPoint (b : ByteArray) (p : F3) : ByteArray :=
-  push32 (push32 (push32 b p.x.toFloat32.toBits) p.y.toFloat32.toBits) p.z.toFloat32.toBits
+@[inline] def pushPoint (b : ByteArray) (p : F3) : ByteArray :=
+  let w := writtenPoint p
+  push32 (push32 (push32 b w.x.toBits) w.y.toBits) w.z.toBits
 
 /-- The length of the header. -/
 def stlHeader : Nat := 80
