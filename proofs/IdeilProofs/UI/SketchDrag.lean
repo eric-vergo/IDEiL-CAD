@@ -148,6 +148,26 @@ def Requested : Prop :=
         p.sketch.dragAt.1.toBits p.sketch.dragAt.2.toBits
       p.failure? a = none → p.next? = some a ∧ p.moves.takes p.moves.given = true
 
+/-- A normal point press through both mouse handlers starts its own count, retires all older
+moves and takes a new hold of the actual text. A toolbar button or constraint row has priority.
+The hypotheses give the displayed picture, the ordinary point hit and a fresh source. -/
+def Begins : Prop :=
+  ∀ (s : State) (a : Cad.At) (m : Ideil.Term.Mouse) p d r i lines,
+    s.paneOf? a.src = some p → s.cur.cad = p → p.picksSketch = true →
+    p.sketch.hold? = none → p.sketch.data? = some d → p.sketch.tool = .select →
+    m.kind = .press → m.button = .left → m.mods.shift = false → m.mods.cmd = false →
+    RunCad.picturePt? (layout s) p = some r →
+    SketchBar.under? r (SketchBar.buttons d p.sketch) a.x a.y = none →
+    d.rowUnder? (r.x, r.y, r.w, r.h) a.x a.y = none →
+    let g := p.geom r.x r.y r.w r.h
+    d.under? p.camera g (a.x, a.y) true = some i →
+    d.under? p.camera g (a.x, a.y) = some i → (d.entities[i]?).any (·.kind == .point) = true →
+    s.sketchFresh? a.src = .ok (d, lines) →
+      ∃ t q, s.sketchMouse a m = some (t, #[.redraw]) ∧
+        (∀ run, s.sketchLayer run a m = some (t, #[.redraw])) ∧ t.paneOf? a.src = some q ∧
+        q.moves = p.moves.begin ∧ q.sketch.drag? = none ∧
+        q.sketch.hold? = some (s.holdOf a.src i (a.x, a.y) d lines)
+
 /-- A second press while a released drag is outstanding leaves its hold, its request and its
 text alone, and explains the wait. -/
 def Busy : Prop :=
@@ -320,6 +340,19 @@ private def atX (s : State) (x : String) : Option State :=
   let s := { before with docs := #[d, { d with undo := {} }] }
   (s.dragTabs src (s.dragText src) none).toOption.isNone &&
     (s.dragTabs src (s.dragText src) (some #[])).toOption.isNone
+
+#guard
+  let source := "sketch do\r\n  let p ← point \"P\"\r\n  -- keep\n"
+  let changed := "sketch do\r\n  let p ← point \"P\"\r\n  place p 2 3\r\n  -- keep\n"
+  let d := ({ uid := 7, doc := { path := src } } : EditorDoc).readText source
+  let s : State := { docs := #[d] }
+  let g : Cad.Gesture := #[⟨⟨2, 0⟩, ⟨2, 0⟩, "  place p 2 3\n"⟩]
+  (s.dragTabs src (s.dragText src) (some g)).toOption.any fun (t, _) =>
+    let u := t.doUndo.1
+    let v := u.doRedo.1
+    t.cur.layout.payload.toOption == some changed && t.doc.dirty &&
+      u.cur.layout.payload.toOption == some source && !u.doc.dirty &&
+      v.cur.layout.payload.toOption == some changed && v.doc.dirty
 
 /-- A worker's numbers for the one point, with the actual columns of the place above. -/
 private def pointData (x : Float) : Cad.SketchData :=

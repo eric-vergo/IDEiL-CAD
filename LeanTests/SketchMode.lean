@@ -975,6 +975,49 @@ def failures (env : Environment) : IO (Array String) := do
       rest
       check s!"{how}: a drag of another corner writes that corner alone"
         (count (← text) place == 1 && count (← text) "place c 1.5" == 1)
+  -- Both the first press and a press after cancellation take a fresh count and history.
+  theirs do
+    for _ in [0:2] do
+      let old ← pane
+      mouse .press 1 3
+      let started ← pane
+      check "the point press opens its own drag and retires older moves"
+        (started.moves == old.moves.begin && started.sketch.drag?.isNone &&
+          started.sketch.hold?.any fun h => !h.released && h.point == 2 && !h.bases.isEmpty)
+      mouse .drag 1.5 3.25
+      check "the first move has the next number"
+        ((← pane).moves == old.moves.begin.next && (← pane).moves.waits)
+      key .esc
+      mouse .release 1.5 3.25
+    steps "two presses and cancellations"
+  -- A refused list or sketch ends the released drag without rolling back its first edit.
+  for list in [true, false] do
+    theirs do
+      away
+      let edited ← text
+      mouse .drag 2 3.5
+      let some request := (← pane).next? | throw (IO.userError "no request for the last move")
+      let some _ ← answered? | throw (IO.userError "no answer to the last move")
+      let n := (← get).asks
+      mouse .release 2 3.5
+      send (.tick ((← get).st.nowMs + RunCad.debounceMs + 1))
+      send (.app (.cadFailed src 1 n request "old version" false))
+      if !list then answer
+      let some retry := (← pane).next? | throw (IO.userError "no request to reread the text")
+      let which := if list then "list" else "sketch"
+      check s!"the {which} is requested for the new version"
+        (if list then retry matches .list .. else retry matches .sketch ..)
+      let some _ ← answered? | throw (IO.userError "missing reading")
+      send (.app (.cadFailed src 1 (← get).asks retry "reread failed" false))
+      let p ← pane
+      check s!"a failed {which} releases the hold and explains how to retry"
+        (p.asking.isNone && p.sketch.hold?.isNone && p.sketch.drag?.isNone &&
+          count p.sketch.note "Refresh View" == 1 && count p.sketch.note "reread failed" == 1)
+      check s!"the failed {which} leaves the previous move in the text" ((← text) == edited)
+      command .cadRefresh
+      usable s!"after a refused {which} and Refresh View"
+      inText (·.doUndo.1)
+      steps s!"the move before a refused {which}, undone"
   -- A failed request for a different sketch cannot prevent a drag of this one.
   theirs do
     modify fun w => { w with st := w.st.modifyCad src fun p =>
@@ -1026,6 +1069,11 @@ def failures (env : Environment) : IO (Array String) := do
         usable "Escape before a retry"
         steps "Escape before a retry"
       else
+        modify fun w => { w with st := w.st.modifyCad src fun p =>
+          { p with failed := p.failed.push (.sketch p.version `other, "background failure") } }
+        send (.tick (← get).st.nowMs)
+        check "a failed background sketch leaves the released move waiting"
+          ((← pane).sketch.hold?.any (·.released) && (← pane).moves == pending.moves)
         answer
         answer
         check "after the list and sketch the same move is asked again"

@@ -627,9 +627,21 @@ def refreshCadGroup (s : State) : State := Id.run do
     let d := s.docs[i]!
     let some src := d.kind.cadSrc? | continue
     -- Another edit can remove the sketch altogether. End its drag before asking for a list.
-    if d.cad.sketch.hold?.any (fun h => s.tabsOf src != h.tabs) then
+    -- A reread can fail before the last move can be retried. Only a refusal for this
+    -- version of the list or the picked sketch is relevant. Earlier edits stand.
+    let endReason? :=
+      if d.cad.sketch.hold?.any (fun h => s.tabsOf src != h.tabs) then
+        some RunSketch.elsewhereText
+      else if d.cad.sketch.hold?.any (·.released) then
+        let p := d.cad
+        let failed := p.failure? (.list p.version) <|>
+          p.pick.bind fun decl => p.failure? (.sketch p.version decl)
+        failed.map fun why =>
+          s!"The last move could not be applied. Try Refresh View. {RunCad.shownWords why}"
+      else none
+    if let some why := endReason? then
       let p := RunSketch.dropped d.cad
-      let q := { p.sketch with note := RunSketch.elsewhereText }
+      let q := { p.sketch with note := why }
       s := { s with docs := s.docs.set! i { d with cad := { p with sketch := q } } }
     let d := s.docs[i]!
     let some sd := s.allDocs.find? (fun x => x.kind == .text && x.doc.path == src)

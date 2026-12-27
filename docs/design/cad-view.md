@@ -464,7 +464,10 @@ view, the sketch is read again, and no gesture starts from those numbers (`Sketc
 
 When the text changes version during a request, a refusal for the old version frees the request
 but leaves the pending move for the new sketch. A change from outside the drag ends it before
-the view looks for the sketch, which may be gone.
+the view looks for the sketch, which may be gone. A refusal to reread the list or the selected
+sketch ends a released drag, keeps any earlier edit and tells the user to try Refresh View.
+A failure for a different sketch cannot end the drag or prevent a new gesture.
+
 The moves of all drags in a view have one running count
 (`MoveCount`), so a late answer to a drag that was given up is not taken for the next one
 (`IdeilProofs.UI.CadSketch.takes_of_drag`). The request names its drag, and the worker starts each
