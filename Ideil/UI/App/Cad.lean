@@ -471,6 +471,11 @@ def loadingNow (s : Ideil.Project.CadWorker.Session) : IO (Option String) := do
     | .lookup since => Cad.Pane.loadingText? (now - since) none false
     | .modules since count mathlib => Cad.Pane.loadingText? (now - since) (some count) mathlib
 
+/-- A view can close and reopen at the same path between two ticks. Only the pane that
+still holds the session number can take its answers. -/
+def hasView (views : Array (System.FilePath × Cad.Pane)) (l : CadLive) : Bool :=
+  views.any fun (src, p) => src == l.src && p.sid == l.session.id
+
 /-- Keeps the sessions of the CAD workers in step with the open CAD views (see the module
 docstring). The work is linear in the open views and the sessions. -/
 def sync (sh : Shell) : IO Shell := do
@@ -479,8 +484,8 @@ def sync (sh : Shell) : IO Shell := do
   let mut sh := sh
   -- the sessions of closed views
   for l in sh.cadLive do
-    unless views.any (·.1 == l.src) do l.session.close
-  let mut lives := sh.cadLive.filter fun l => views.any (·.1 == l.src)
+    unless hasView views l do l.session.close
+  let mut lives := sh.cadLive.filter (hasView views)
   for (src, p) in views do
     -- the view's session; a closed one (Stop Trusting) is replaced
     let mut live? := lives.find? (·.src == src)

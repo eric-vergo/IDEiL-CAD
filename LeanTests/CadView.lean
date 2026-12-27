@@ -33,6 +33,8 @@ plate, its twelve edges). The checks read the composed frame (`PxFrame.screen`):
   more and count again after a save): the drawing is marked out of date, and the view asks again;
 * a tab closed and opened again with another text and the same edit generation (the tab's version
   repeats): the view's version still grows, and the worker lists the new text's solid;
+* a switch to another text and back between two ticks of the CAD layout. The new pane gets
+  its own worker and displays its picture even when the old worker answers late;
 * each refusal: a file that does not match its hash, a name that is not a hash, a picture over the
   session's cap, mismatched frame or visibility marks, a file missing after the re-asks, a PNG whose
   header is not the size asked for (refused before anything decodes it), a folder that trust
@@ -490,6 +492,51 @@ def drawn (check : Check) : IO Unit := do
   check "cad view: Fit View frames the box: half its width across, times the margin"
     ((pane? sh.st).any fun p => (p.camera.half - 2 * Cad.Camera.fitMargin).abs < 1e-9)
     s!"{(pane? sh.st).map (·.camera.half)}"
+  App.Cad.closeAll sh
+
+/-- A session survives the check for closed views exactly when an open pane has both
+its source and its session number. -/
+theorem sessionHasView (views : Array (System.FilePath × Cad.Pane)) (l : App.CadLive) :
+    App.Cad.hasView views l = true ↔
+      ∃ v ∈ views, v.1 = l.src ∧ v.2.sid = l.session.id := by
+  simp only [App.Cad.hasView, Array.any_eq_true', Bool.and_eq_true_iff, beq_iff_eq]
+
+/-- Two tab switches in the CAD layout before the shell takes the next batch of requests. -/
+def switchBack (check : Check) : IO Unit := do
+  let w ← Worker.new
+  let s := start (← sampleText)
+  let b := { s.cur with uid := 0, doc := { s.cur.doc with path := "samples/Other.lean" } }
+  let s := ({ s with docs := s.docs.push b } : State).withUids
+  let sh ← pump { st := settle (cmd s .cadLayout).1, cadOpen? := some (opener w) }
+  let some old := sh.cadLive[0]? | check "cad layout: first session" false ""
+  check "cad layout: first picture of the sample"
+    (old.src == samplePath && (frame sh.st).images.size == 1) ""
+  let other := (cmd sh.st .nextTab).1
+  let back := (cmd other .prevTab).1
+  check "cad layout: away and back opens a new view of the sample"
+    ((pane? other).any (·.src == b.doc.path) &&
+      (pane? back).any (fun p => p.src == samplePath && p.sid == 0)) ""
+  let sh ← App.Cad.sync { sh with st := settle back }
+  let some p := pane? sh.st | check "cad layout: reopened view" false ""
+  let waiting := p.asking == some 1 && p.next? == some (.list p.version)
+  check "cad layout: the old worker closes and a new session asks for the list"
+    ((← old.session.closed.get) && waiting && p.sid != old.session.id && sh.cadLive.size == 1 &&
+      sh.cadLive.any (fun l => l.src == samplePath && l.session.id == p.sid)) ""
+  unless waiting do
+    App.Cad.closeAll sh
+    return
+  let listed (sid : Nat) : State :=
+    (update sh.st (.app (.cadListed samplePath sid 1 p.version #[{ decl := `other }]))).1
+  let s := listed old.session.id
+  check "cad layout: the old list with the same request number leaves the new request pending"
+    ((pane? s).any fun q => q.listed.isNone && q.solids.isEmpty && q.asking == some 1) ""
+  check "cad layout: the same list from the new session answers the request"
+    ((pane? (listed p.sid)).any fun q => q.listed == some p.version &&
+      q.solids.map (·.decl) == #[`other] && q.asking.isNone) ""
+  let sh ← pump { sh with st := settle s }
+  check "cad layout: the new worker draws the sample again"
+    ((← w.starts.get) == 2 && (pane? sh.st).any (fun q =>
+      q.sid == p.sid && q.pick == some `plate && !q.outOfDate) && (frame sh.st).images.size == 1) ""
   App.Cad.closeAll sh
 
 /-- Edits, the stale answers, and a tab version that repeats. -/
@@ -992,6 +1039,7 @@ def withSceneFolder (check : Check) (act : IO Unit) : IO Unit :=
 /-- Runs the checks of this module, reporting each through `check`. -/
 def run (check : Check) : IO Unit := withSceneFolder check do
   drawn check
+  switchBack check
   versions check
   projects check
   refusals check
