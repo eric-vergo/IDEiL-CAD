@@ -34,7 +34,7 @@ Ideil.Core.Buffer	IdeilProofs.Edit.Indent	Enter and Backspace in the editor	inse
 Ideil.Core.Buffer	IdeilProofs.Edit.Indent	Enter and Backspace in the editor	lineCount_insertNewline
 Ideil.Core.Buffer	IdeilProofs.Edit.Indent	Enter and Backspace in the editor	newlineIndent_def
 Ideil.Core.Buffer	IdeilProofs.UI.EditHistory	Editing a tab, undoing the edit and redoing it	editUndoRedo
-Ideil.Core.Buffer	IdeilProofs.UI.State.Layout	The scroll position of the editor and the rows of the side bar	scrollByPt_normal
+Ideil.Core.Buffer	IdeilProofs.UI.State.Layout	The scroll position and the rows of the side bar	scrollByPt_normal
 Ideil.Core.Color	IdeilProofs.Core.Color	The contrast solver and hex colors	hex_toList
 Ideil.Core.Color	IdeilProofs.Core.Color	The contrast solver and hex colors	solveL_ok_colour
 Ideil.Core.Color	IdeilProofs.Core.Color	The contrast solver and hex colors	solveL_ok_meets
@@ -330,7 +330,7 @@ Ideil.UI.Diff	IdeilProofs.ExportProgress	Progress of a current export	delivered
 Ideil.UI.Diff	IdeilProofs.ExportProgress	Progress of a current export	redrawn
 Ideil.UI.Diff	IdeilProofs.ExportProgress	Progress of a current export	runnable
 Ideil.UI.Diff	IdeilProofs.ExportProgress	Progress of a current export	state_refusal
-Ideil.UI.DisplayMap	IdeilProofs.UI.State.Layout	The scroll position of the editor and the rows of the side bar	scrollByPt_normal
+Ideil.UI.DisplayMap	IdeilProofs.UI.State.Layout	The scroll position and the rows of the side bar	scrollByPt_normal
 Ideil.UI.Draw.Frame	IdeilProofs.Gui.Lower	Device pixels and the clips of a lowered frame	valid_empty
 Ideil.UI.EngineBridge.Kernel	IdeilProofs.UI.EngineBridge.Kernel	The saved file's re-check: when it starts	recheckStep_check_iff
 Ideil.UI.EngineBridge.Kernel	IdeilProofs.UI.EngineBridge.Kernel	The saved file's re-check: when it starts	recheckStep_supersede_iff
@@ -490,7 +490,7 @@ Ideil.UI.State.Access	IdeilProofs.UI.SketchDrag	Which undo step belongs to a ske
 Ideil.UI.State.Access	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	busy
 Ideil.UI.State.Access	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	delivered
 Ideil.UI.State.Access	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	motion
-Ideil.UI.State.Access	IdeilProofs.UI.State.Layout	The scroll position of the editor and the rows of the side bar	scrollByPt_normal
+Ideil.UI.State.Access	IdeilProofs.UI.State.Layout	The scroll position and the rows of the side bar	scrollByPt_normal
 Ideil.UI.State.Access	IdeilProofs.UI.View.StatusBar	The tick of the status bar's check item	checkForm_asIs_partlyJudged
 Ideil.UI.State.Access	IdeilProofs.UI.View.StatusBar	The tick of the status bar's check item	checkForm_asIs_tick
 Ideil.UI.State.Doc	IdeilProofs.Core.SaveCheck	A save never writes over a file it has not seen	disk_keep_file
@@ -556,8 +556,8 @@ Ideil.UI.State.Groups	IdeilProofs.UI.View.StatusBar	The tick of the status bar's
 Ideil.UI.State.Groups	IdeilProofs.UI.View.StatusBar	The tick of the status bar's check item	checkForm_asIs_tick
 Ideil.UI.State.Layout	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	begins
 Ideil.UI.State.Layout	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	motion
-Ideil.UI.State.Layout	IdeilProofs.UI.State.Layout	The scroll position of the editor and the rows of the side bar	rowsWithin_eq
-Ideil.UI.State.Layout	IdeilProofs.UI.State.Layout	The scroll position of the editor and the rows of the side bar	scrollByPt_normal
+Ideil.UI.State.Layout	IdeilProofs.UI.State.Layout	The scroll position and the rows of the side bar	rowsWithin_eq
+Ideil.UI.State.Layout	IdeilProofs.UI.State.Layout	The scroll position and the rows of the side bar	scrollByPt_normal
 Ideil.UI.State.TabCheck	IdeilProofs.EditorProperties	Tab state, text fields and semantic tokens	tickInput
 Ideil.UI.State.TabCheck	IdeilProofs.UI.EditHistory	Editing a tab, undoing the edit and redoing it	editInvalidates
 Ideil.UI.State.TabCheck	IdeilProofs.UI.EditHistory	Editing a tab, undoing the edit and redoing it	editUndoRedo

@@ -32,7 +32,10 @@ shortTitle := "UI.State.Access"
 `quitCommand_record_dialog`;
 {ref "proved-IdeilProofs.UI.SketchDrag"}[Which undo step belongs to a sketch drag]: `arrives`,
 `begins`, `busy`, `delivered`, `motion`;
-{ref "proved-IdeilProofs.UI.State.Layout"}[The scroll position of the editor and the rows of the side bar]: `scrollByPt_normal`; {ref "proved-IdeilProofs.UI.View.StatusBar"}[The tick of the status bar's check item]: `checkForm_asIs_partlyJudged`, `checkForm_asIs_tick`
+{ref "proved-IdeilProofs.UI.State.Layout"}[The scroll position and the rows of the side bar]:
+`scrollByPt_normal`;
+{ref "proved-IdeilProofs.UI.View.StatusBar"}[The tick of the status bar's check item]:
+`checkForm_asIs_partlyJudged`, `checkForm_asIs_tick`
 
 {apiModule Ideil.UI.State.Access}
 

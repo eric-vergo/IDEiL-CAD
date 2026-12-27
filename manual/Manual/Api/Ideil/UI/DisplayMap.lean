@@ -22,7 +22,8 @@ shortTitle := "UI.DisplayMap"
 *Layer:* {ref "api-layer-ui"}[UI] · *Architecture:* {ref "arch-ui-math"}[Math Preview]
 
 *Proved properties:*
-{ref "proved-IdeilProofs.UI.State.Layout"}[The scroll position of the editor and the rows of the side bar]: `scrollByPt_normal`
+{ref "proved-IdeilProofs.UI.State.Layout"}[The scroll position and the rows of the side bar]:
+`scrollByPt_normal`
 
 {apiModule Ideil.UI.DisplayMap}
 

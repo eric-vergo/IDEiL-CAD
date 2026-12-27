@@ -25,7 +25,8 @@ shortTitle := "UI.State.Layout"
 *Proved properties:*
 {ref "proved-IdeilProofs.UI.SketchDrag"}[Which undo step belongs to a sketch drag]: `begins`,
 `motion`;
-{ref "proved-IdeilProofs.UI.State.Layout"}[The scroll position of the editor and the rows of the side bar]: `rowsWithin_eq`, `scrollByPt_normal`
+{ref "proved-IdeilProofs.UI.State.Layout"}[The scroll position and the rows of the side bar]:
+`rowsWithin_eq`, `scrollByPt_normal`
 
 {apiModule Ideil.UI.State.Layout}
 

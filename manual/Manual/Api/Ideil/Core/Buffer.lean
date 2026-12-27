@@ -34,7 +34,8 @@ shortTitle := "Core.Buffer"
 `insertNewline_eq`, `lineCount_insertNewline`, `newlineIndent_def`;
 {ref "proved-IdeilProofs.UI.EditHistory"}[Editing a tab, undoing the edit and redoing it]:
 `editUndoRedo`;
-{ref "proved-IdeilProofs.UI.State.Layout"}[The scroll position of the editor and the rows of the side bar]: `scrollByPt_normal`
+{ref "proved-IdeilProofs.UI.State.Layout"}[The scroll position and the rows of the side bar]:
+`scrollByPt_normal`
 
 {apiModule Ideil.Core.Buffer}
 
