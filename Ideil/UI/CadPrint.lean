@@ -393,7 +393,7 @@ def exportStale? (s : State) (src : System.FilePath) (x : Cad.Export) : Option S
 form that waits for it says so and keeps its values, else the message line does. -/
 def exportStopped (s : State) (src : System.FilePath) (x : Cad.Export) (why : String) : State :=
   let s := s.modifyCad src fun p =>
-    if p.printing.any (·.of == x) then { p with printing := none } else p
+    if p.printing.any (fun e => decide (e.of = x)) then { p with printing := none } else p
   let note := CadPrint.stoppedText why
   if s.form?.any fun f => f.src == src && f.writing?.any (·.1 == x.serial) then
     { s with form? := s.form?.map ({ · with writing? := none, note }) }
@@ -440,6 +440,7 @@ def exportReview? (s : State) (f : Form) : Option Form := do
 def preparePrint (s : State) (a : Form.Answer) : Except String Cad.Export := do
   let some vs := a.values? | throw "Nothing was exported."
   let some p := s.printPane? a.src | throw "The CAD view is closed."
+  if p.printing.isSome then throw "An export is already in progress. Wait for it to finish."
   let some decl := p.pick | throw "The picture shows no solid."
   if a.target? != some decl.toString then
     throw "The picture shows another part now. Open the export again."
@@ -454,7 +455,8 @@ def preparePrint (s : State) (a : Form.Answer) : Except String Cad.Export := do
   let job ← CadPrint.jobOf s (a.op == CadPrint.stepOp) decl names
     p.hidden vs
   let x : Cad.Export := { serial := p.writings + 1, gen := p.srcGen, version := p.version,
-                          sid := p.sid, worker := shape.worker, text := p.text, job }
+                          sid := p.sid, worker := shape.worker, run := shape.run, text := p.text, job
+                          sceneHash := shape.scene.sceneHash, divisions := shape.divisions, names }
   if let some why := s.exportStale? a.src x then throw (CadPrint.stoppedText why)
   return x
 
@@ -462,7 +464,8 @@ def preparePrint (s : State) (a : Form.Answer) : Except String Cad.Export := do
 def startPrint (s : State) (a : Form.Answer) : Except String (State × Nat) := do
   let x ← s.preparePrint a
   return (s.modifyCad a.src fun p =>
-    { p with writings := x.serial, printing := some { of := x, ask := .print x.version x.job } },
+    { p with writings := x.serial, lastExport := x.serial,
+             printing := some { of := x, ask := .print x.version x.job } },
     x.serial)
 
 /-- Has the CAD view of `src` write the files that it made for the export `x`, each when what is at
@@ -473,7 +476,7 @@ def savePrint (s : State) (src : System.FilePath) (x : Cad.Export) (found : Arra
   let refuse (why : String) : State × Array Cmd :=
     ((s.withMessage why).openDialog (CadPrint.refusedDialog why #[]), #[.redraw])
   if let some why := s.exportStale? src x then refuse (CadPrint.droppedText why) else
-  if (s.printPane? src).any (fun p => p.printing.isSome || p.writings != x.serial) then
+  if (s.printPane? src).any (fun p => p.printing.isSome || p.lastExport != x.serial) then
     refuse CadPrint.goneText else
   ((s.modifyCad src ({ · with
       printing := some { of := x, ask := .printSave x.version x.serial found } })

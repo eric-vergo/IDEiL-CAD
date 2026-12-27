@@ -691,7 +691,7 @@ def cadSceneMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl 
     let links := if finer then p.links.filter (·.sceneHash == sc.sceneHash) else none
     let p := { p with
       scene := some { id, version, decl, scene := sc, divisions := msg.divisions,
-                      worker := msg.worker }, scenes := id,
+                      worker := msg.worker, run := msg.run }, scenes := id,
       load, links, sel := p.sel.follow sc links finer }
     -- a part of the CAD layout that a change made too large, while the camera is not the user's
     let outgrown := p.inLayout && !p.manualFrame && sc.coming == 0 && !p.camera.shows sc.box
@@ -769,8 +769,10 @@ def cadFailedMsg (s : State) (src : System.FilePath) (sid n : Nat) (ask : Cad.As
     (restricted : Bool) : State × Array Cmd :=
   s.cadAnswer src sid n fun p =>
     if restricted then { p.withoutWorker with restricted := some why } else
-    -- a move of the pointer since does not make the refusal of a drag another one
-    if p.next? != some ask && !(ask matches .drag ..) then p else
+    -- A queued export may have taken precedence while this task was running. Its
+    -- failure still counts, so it cannot end the new worker just before Write.
+    let waiting := p.printing.isSome && ({ p with printing := none } : Cad.Pane).next? == some ask
+    if !waiting && p.next? != some ask && !(ask matches .drag ..) then p else
     if let .drag _ _ serial .. := ask then
       let dragged := max p.sketch.dragged serial
       { p with sketch := { p.sketch with dragged, note := RunCad.shownWords why } } else

@@ -17,6 +17,13 @@ namespace Ideil.UI
 
 open Ideil.Core
 
+/-- An automatic retry keeps the confirmed selection and destination. The replacement
+worker must have drawn the same complete scene with the same observed imports. -/
+def Cad.Export.retry? (x : Cad.Export) (worker run : Nat) (hash : String)
+    (names : Array String) (sameImports : Bool) : Option Cad.Export :=
+  if x.retried || !sameImports || hash.isEmpty || hash != x.sceneHash || names != x.names then none
+  else some { x with worker, run, retried := true }
+
 namespace State
 
 /-- What became of the files of the export that the change `serial` of the view of `src` asked for
@@ -38,7 +45,7 @@ def cadPrintedMsg (s : State) (src : System.FilePath) (sid n serial : Nat) (r : 
   let writes := x.ask matches .printSave ..
   if let some why := stale? then
     if !writes then return (s.exportStopped src x.of why, #[.redraw])
-  let step := x.ask matches .print _ { format := .step, .. }
+  let step := x.of.job.format == .step
   let s := s.modifyCad src ({ · with printing := none })
   let inForm := s.form?.any fun f => f.src == src && f.writing?.any (·.1 == serial)
   let stay (why : String) : State := s.modifyForm ({ · with writing? := none, note := why })
@@ -46,6 +53,19 @@ def cadPrintedMsg (s : State) (src : System.FilePath) (sid n serial : Nat) (r : 
     let s := s.withMessage line
     (if s.overlay.isSome then s else s.openDialog d, #[.redraw])
   match r with
+  | .redrawn worker run hash names same =>
+    if !writes then
+      if let some y := x.of.retry? worker run hash names same then
+        let st := s.modifyCad src fun p =>
+          let scene := p.scene.map fun sc =>
+            if sc.version == y.version && sc.decl == y.job.decl &&
+                sc.scene.sceneHash == hash then { sc with worker, run } else sc
+          { p with scene, printing := some { of := y, ask := .print y.version y.job } }
+        return (st, #[.redraw])
+    let why := "The CAD worker started again and could not confirm the same picture and imports. \
+      Check the new picture and press OK again."
+    let st := (s.exportStopped src x.of why).modifyCad src (·.again)
+    return (st, #[.redraw])
   | .made files =>
     if s.overlay.isSome then
       let why := "The files were made, but another window was open. Press OK again."
