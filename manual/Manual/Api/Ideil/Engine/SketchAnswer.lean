@@ -47,6 +47,8 @@ tag := "api-Ideil.Engine.SketchAnswer-defs"
 
 {apiDecl Ideil.Engine.SketchAnswer.Move}
 
+{apiDecl Ideil.Engine.SketchAnswer.Drag.goesOn}
+
 {apiDecl Ideil.Engine.SketchAnswer.Kept.new}
 
 {apiDecl Ideil.Engine.SketchAnswer.dataType}

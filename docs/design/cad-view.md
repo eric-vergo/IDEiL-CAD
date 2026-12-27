@@ -452,7 +452,10 @@ step is then the user's. A drag that is given up leaves the undo and redo steps 
 view keeps its version of the document during the drag and takes the new text when the pointer rests
 or lets go. Another edit of the text (`EditorDoc.editGen`) ends the drag and stays. When a drag ends
 with the numbers of a move in the view, the sketch is read again, and no gesture starts from those
-numbers (`SketchPane.leftover`).
+numbers (`SketchPane.leftover`). The moves of all drags in a view have one running count
+(`MoveCount`), so a late answer to a drag that was given up is not taken for the next one
+(`IdeilProofs.UI.CadSketch.takes_of_drag`). The request names its drag, and the worker starts each
+drag from the numbers of the text (`before_lt`).
 
 The view draws the sketch through its camera and finds the place under the pointer where the line of
 sight meets the plane `z = 0`, so the gestures also work from the side, though not from the edge.

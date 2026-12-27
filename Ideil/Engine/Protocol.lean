@@ -151,9 +151,11 @@ inductive Req where
   `version`. The answer is `Resp.cadSketch`, or `Resp.error` as for `cadSolids`. -/
   | cadSketch (version : Nat) (decl : Lean.Name)
   /-- Not an `Engine` field: the numbers of the sketch `decl` when its point `point` is pulled to
-  `(x, y)`, two binary64 words. `serial` counts the moves; a move that a newer one overtook need not
-  be answered with its own numbers. The answer is `Resp.cadDrag`, or `Resp.error`. -/
-  | cadDrag (version : Nat) (decl : Lean.Name) (serial point : Nat) (x y : UInt64)
+  `(x, y)`, two binary64 words. `drag` names the drag: its first move starts from the numbers of the
+  document, and each other one from those of the move before. `serial` counts the moves; a move that
+  a newer one overtook need not be answered with its own numbers. The answer is `Resp.cadDrag`, or
+  `Resp.error`. -/
+  | cadDrag (version : Nat) (decl : Lean.Name) (drag serial point : Nat) (x y : UInt64)
   /-- Not an `Engine` field: the kinds that the loft of the solid `decl` of the CAD worker's
   document at `version` can have. The answer is `Resp.cadLoft`, or `Resp.error` as for `cadSolids`,
   or with why its kind cannot be changed. -/

@@ -187,8 +187,9 @@ inductive Ask where
   | loft (version : Nat) (decl : Lean.Name)
   /-- The sketch `decl` as it stands in the document. -/
   | sketch (version : Nat) (decl : Lean.Name)
-  /-- The numeric answer while a point of the sketch is dragged: `serial` counts the moves. -/
-  | drag (version : Nat) (decl : Lean.Name) (serial point : Nat) (x y : UInt64)
+  /-- The numeric answer while a point of the sketch is dragged: `serial` counts the moves, and
+  `drag` is the name of the drag (`MoveCount.before`). -/
+  | drag (version : Nat) (decl : Lean.Name) (drag serial point : Nat) (x y : UInt64)
   /-- The commands and the features of the document. -/
   | features (version : Nat)
   /-- What leancad gives for the feature `decl`. -/
@@ -530,6 +531,8 @@ structure Pane where
   ownerButton : Ideil.Term.MouseButton := .none
   /-- Sketch mode. -/
   sketch : SketchPane := {}
+  /-- The numbers of the moves of its points. They go on when another sketch is shown. -/
+  moves : MoveCount := {}
   /-- The change of the features that waits for the worker's edits (`State.writeFeature`). -/
   writing? : Option Writing := none
   /-- The end of the last such change. -/
@@ -773,10 +776,10 @@ def nextShown? (p : Pane) : Option Ask := do
   let open_ (a : Ask) : Bool := (p.failure? a).isNone
   if let some w := p.writing? then
     if p.srcGen == some w.gen then return .edit p.version w.serial w.edit
-  if let (some (point, n), some data) := (p.sketch.drag?, p.sketch.data?) then
-    if n > p.sketch.dragged && data.version == p.version then
-      let a := Ask.drag p.version data.decl n point p.sketch.dragAt.1.toBits
-        p.sketch.dragAt.2.toBits
+  if let (some point, some data) := (p.sketch.drag?, p.sketch.data?) then
+    if p.moves.waits && data.version == p.version then
+      let a := Ask.drag p.version data.decl p.moves.before p.moves.given point
+        p.sketch.dragAt.1.toBits p.sketch.dragAt.2.toBits
       if open_ a then return a
   if let some (_, a) := p.printing then return a
   if p.listed != some p.version then
