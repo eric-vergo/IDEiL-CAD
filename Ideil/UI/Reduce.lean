@@ -236,7 +236,9 @@ def dirtyAfter (d : EditorDoc) (b : Buffer) (diff? : Option LineDiff := none)
     | none, _ => true
   ({ d.doc with crlf, finalNewline }.unsaved differs, saved)
 
-private def changedLayout (d : EditorDoc) (b : Buffer) (x : Document.Layout)
+/-- Install the result of a checked change, advance its generation and update the saved
+comparison. The caller supplies the actual line difference and pairs the history separately. -/
+def changedLayout (d : EditorDoc) (b : Buffer) (x : Document.Layout)
     (diff : LineDiff) (physical : Bool) : EditorDoc :=
   let t := d.withText b
   match d.savedTab with
@@ -260,7 +262,7 @@ private def changedLayout (d : EditorDoc) (b : Buffer) (x : Document.Layout)
       savedLines, looseEnds := some x.endings }
 
 /-- Record one paired edit, including updates that only change physical boundaries. -/
-private def recordLayout (d : EditorDoc) (b : Buffer) (x : Document.Layout) (back : List EndChange)
+def recordLayout (d : EditorDoc) (b : Buffer) (x : Document.Layout) (back : List EndChange)
     (kind : EditKind) (now : Nat) (diff : LineDiff) : EditorDoc :=
   let kind := if back.isEmpty then kind else .other
   let u := d.undo.recordGrouped d.buf diff b.cur kind now
@@ -284,6 +286,20 @@ def withFinalNewline (d : EditorDoc) (nl : Bool) : EditorDoc :=
 def replaceEnds (d : EditorDoc) (x : Document.Layout) : EndChange :=
   ⟨0, d.layout.separators.size, x.separators, x.finalNewline, x.crlf⟩
 
+/-- Physical cuts for an edit, using the caret for a split or join without explicit cuts. -/
+def editCuts (s : State) (b : Buffer) (changes : Option (List EndChange)) : List EndChange :=
+  let old := s.cur.layout
+  let o := s.buf.cur
+  match changes with
+  | some cs => cs
+  | none =>
+    let n := s.buf.lineCount
+    let m := b.lineCount
+    let start := min o.line b.cur.line
+    if n == m then [] else
+      [⟨start, n - m, .uniform (if old.crlf then .crlf else .lf) (m - n),
+        old.finalNewline, old.crlf⟩]
+
 /-- Apply a text command and its boundary edits in the same order. Without explicit cuts,
 a line-count change is a join or split at the caret. The error says why the text did not change: a
 caller that reports what it did must not report it then.
@@ -304,15 +320,7 @@ def tryEdit (s : State) (f : Buffer → Buffer) (kind : EditKind := .other)
   let b := f s.buf
   let old := s.cur.layout
   let o := s.buf.cur
-  let cuts := match changes with
-    | some cs => cs
-    | none =>
-      let n := s.buf.lineCount
-      let m := b.lineCount
-      let start := min o.line b.cur.line
-      if n == m then [] else
-        [⟨start, n - m, .uniform (if old.crlf then .crlf else .lf) (m - n),
-          old.finalNewline, old.crlf⟩]
+  let cuts := s.editCuts b changes
   let some (x, back) := old.editEnds b.lines cuts |
     return .error "Edit rejected: invalid line boundaries"
   let physical := !cuts.isEmpty && (x.crlf != old.crlf || x.finalNewline != old.finalNewline ||
@@ -711,7 +719,7 @@ the rows that changed light up (`Folding.lit?`), the first one opens until the n
 text (`Folding.undoOpened?`), and the keyboard is with its header. The keyboard stays in the code
 when it was there and the caret comes to the changed lines. When lines only went away, no row
 opens. -/
-private def showRestored (s before : State) (d : LineDiff) : State :=
+def showRestored (s before : State) (d : LineDiff) : State :=
   if !s.asRows then s else
   let n := s.buf.lineCount
   let stop := n - min n d.suf
@@ -733,7 +741,7 @@ private def showRestored (s before : State) (d : LineDiff) : State :=
 /-- `s` with its latest paired change of text and line ends taken back, or made again (`redo`), and
 the lines that changed. The caret is where it was at that change. The error says why there is
 none. -/
-private def restored (s : State) (redo : Bool) : Except String (State × LineDiff) := Id.run do
+def restored (s : State) (redo : Bool) : Except String (State × LineDiff) := Id.run do
   let stack := if redo then s.undo.future else s.undo.past
   let result := if redo then s.undo.redo s.buf else s.undo.undo s.buf
   let some (u, b) := result | return .error (if redo then "Nothing to redo" else "Nothing to undo")
@@ -747,7 +755,8 @@ private def restored (s : State) (redo : Bool) : Except String (State × LineDif
   -- the caret goes to the place of the change: a closed row there opens (`revealCaret`)
   return .ok (after.modifyFold ({ · with parked? := none }), diff)
 
-private def restoreGroup (s : State) (redo : Bool) : State × Array Cmd :=
+/-- Apply the top undo or redo step, reveal its changes and notify the editor on success. -/
+def restoreGroup (s : State) (redo : Bool) : State × Array Cmd :=
   match s.restored redo with
   | .ok (t, d) => (t.showRestored s d, #[.docChanged])
   | .error why => s.say why
