@@ -114,4 +114,14 @@ def LastUnanswered : Prop :=
     (∀ j : Nat, some j ∈ es → m.given < j ∧ j ≤ k) ∧
       (c.takes k = true ↔ some k ∉ es) ∧ c.waits = c.takes k ∧ (c.took k).waits = false
 
+/-- Every checked prefix keeps the settled count at most the number
+issued. This includes a drag that has yet to issue its first number. -/
+def SettledLeGiven : Prop :=
+  ∀ (m : MoveCount) (es : List (Option Nat)),
+    (∀ (pre : List (Option Nat)) (j : Nat) (post : List (Option Nat)),
+      es = pre ++ some j :: post →
+        (pre.foldl (fun c e => e.elim c.next c.took) m.begin).takes j = true) →
+    let c := es.foldl (fun c e => e.elim c.next c.took) m.begin
+    c.settled ≤ c.given
+
 end IdeilProofs.UI.CadSketch
