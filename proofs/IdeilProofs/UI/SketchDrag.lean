@@ -924,7 +924,7 @@ theorem stale :
 /-- The sketch owns the left button and there is no lingering toolbar highlight. The first
 move must clear the click threshold and start on an unfixed point. Later moves can be smaller.
 Both mouse handlers take the projected position and advance the same running count. -/
-def Motion : Prop :=
+theorem motion :
   ∀ (s : State) (a : Cad.At) (m : Ideil.Term.Mouse) p d r h e place,
     s.paneOf? a.src = some p → s.cur.cad = p → p.picksSketch = true →
     p.owner = some .sketch → p.sketch.barAt = none → p.sketch.data? = some d →
@@ -938,12 +938,55 @@ def Motion : Prop :=
         moves := p.moves.next
         sketch := { p.sketch with drag? := some h.point, dragAt := place } }
       ∃ t, s.sketchMouse a m = some (t, #[.redraw]) ∧
-        (∀ run, s.sketchLayer run a m = some (t, #[.redraw])) ∧ t.paneOf? a.src = some q
+        (∀ run, s.sketchLayer run a m = some (t, #[.redraw])) ∧ t.paneOf? a.src = some q := by
+  intro s a m p d r h e place pane active sketch owner bar data hold held kind left pic far
+    distance projection point movable q
+  let advance (p : Cad.Pane) := { p with
+    moves := p.moves.next
+    sketch := { p.sketch with drag? := some h.point, dragAt := place } }
+  let t := s.modifyCad a.src advance
+  have geom : RunCad.geom? (layout s) p = some (p.geom r.x r.y r.w r.h) := by
+    rw [RunCad.geom?, pic]
+    rfl
+  have mouse : s.sketchMouse a m = some (t, #[.redraw]) := by
+    have moving : (Ideil.Term.MouseKind.drag == .press) = false := rfl
+    simp only [State.sketchMouse, kind, moving, Bool.and_false, Bool.false_and,
+      Bool.false_eq_true, ↓reduceIte]
+    conv => lhs; whnf
+    have pushed : (Ideil.Term.MouseButton.left == .none) = false := rfl
+    have main : (Ideil.Term.MouseButton.left != .left) = false := rfl
+    unfold far at distance
+    simp [active, data, geom, pic, kind, left, pushed, main, owner, hold, held, distance,
+      projection, point, movable]
+    apply false_branch
+    · simp [active, sketch]
+    · intro
+      rfl
+  refine ⟨t, mouse, ?_, ?_⟩
+  · intro run
+    rw [← mouse]
+    simp [State.sketchLayer, active, sketch, hold, kind, bar, guard]
+    rfl
+  · exact (pane_after s a.src advance).trans (by rw [pane]; rfl)
+
+/-- In the same press, neither a move nor the end of a wait changes its name or
+makes an earlier answer eligible again. -/
+private theorem since_press (es : List (Option Nat)) (c : Cad.MoveCount) :
+    let last := es.foldl (fun c e => e.elim c.next c.took) c
+    last.before = c.before ∧ c.settled ≤ last.settled := by
+  induction es generalizing c with
+  | nil => exact ⟨rfl, Nat.le_refl _⟩
+  | cons e es ih =>
+    cases e with
+    | none => exact ih c.next
+    | some j =>
+      obtain ⟨name, lower⟩ := ih (c.took j)
+      exact ⟨name, Nat.le_trans (Nat.le_max_left _ _) lower⟩
 
 /-- After any earlier moves and answers of the press, an eligible move asks for its own
 serial with the name of that press. The view still accepts this serial and rejects every
 serial from before the press. The settled count may lag the pointer. -/
-def NextMove : Prop :=
+theorem next_move :
   ∀ (p : Cad.Pane) (start : Cad.MoveCount) (es : List (Option Nat)) h d place,
     p.moves = es.foldl (fun c e => e.elim c.next c.took) start.begin →
     p.moves.settled ≤ p.moves.given → p.sketch.hold? = some h → p.sketch.data? = some d →
@@ -955,11 +998,26 @@ def NextMove : Prop :=
         place.1.toBits place.2.toBits
       p.failure? ask = none →
         q.next? = some ask ∧ q.moves.waits = true ∧ q.moves.takes (p.moves.given + 1) = true ∧
-          start.given < p.moves.given + 1 ∧ ∀ k ≤ start.given, q.moves.takes k = false
+          start.given < p.moves.given + 1 ∧ ∀ k ≤ start.given, q.moves.takes k = false := by
+  intro p start es h d place path settled _ data trusted version writing current q ask clear
+  have facts := since_press es start.begin
+  dsimp only at facts
+  rw [← path] at facts
+  have name : q.moves.before = start.given := facts.1
+  have lower : start.given ≤ p.moves.settled := facts.2
+  have waits : q.moves.waits = true := decide_eq_true (Nat.lt_succ_of_le settled)
+  have ready := requested q h.point d trusted version writing rfl data waits current
+  dsimp only at ready
+  rw [name] at ready
+  obtain ⟨chosen, taken⟩ := ready clear
+  refine ⟨chosen, waits, taken, Nat.lt_succ_of_le (Nat.le_trans lower settled), ?_⟩
+  intro k old
+  have closed : ¬ q.moves.settled < k := Nat.not_lt_of_le (Nat.le_trans old lower)
+  simp [Cad.MoveCount.takes, closed]
 
 /-- Either message can end a wait, including a reply with the wrong number of values.
 Only a serial already issued and still outstanding can change the count. -/
-def WaitEnds : Prop :=
+theorem wait_ends :
   ∀ (s : State) src p sid n v decl j, s.paneOf? src = some p →
     let allowed (t : State) :=
       let c := ((t.paneOf? src).getD {}).moves
@@ -968,22 +1026,110 @@ def WaitEnds : Prop :=
     (∀ xs note, allowed (s.cadDraggedMsg src sid n v decl j xs note).1) ∧
     ∀ start point x y why restricted,
       let ask := Cad.Ask.drag v decl start j point x y
-      allowed (s.cadFailedMsg src sid n ask why restricted).1
+      allowed (s.cadFailedMsg src sid n ask why restricted).1 := by
+  intro s src p sid n v decl j pane allowed
+  have bounds (ok : p.moves.takes j = true) : p.moves.settled < j ∧ j ≤ p.moves.given := by
+    simpa [Cad.MoveCount.takes] using ok
+  constructor
+  · intro xs note
+    simp only [allowed, State.cadDraggedMsg, State.cadAnswer, pane_after, pane,
+      Option.map_some, Option.getD_some]
+    split
+    · exact .inl rfl
+    cases p.sketch.data? <;> cases p.sketch.drag? <;> try exact .inl rfl
+    by_cases ok : p.moves.takes j = true
+    · obtain ⟨later, issued⟩ := bounds ok
+      repeat' first | exact .inl rfl | exact .inr ⟨ok, later, issued, rfl⟩ | split
+    · left
+      simp [Bool.eq_false_iff.mpr ok]
+  · intro start point x y why restricted ask
+    simp only [allowed, ask, State.cadFailedMsg, State.cadAnswer, pane_after, pane,
+      Option.map_some, Option.getD_some]
+    split
+    · exact .inl rfl
+    cases restricted with
+    | true => exact .inl rfl
+    | false =>
+      by_cases ok : p.moves.takes j = true
+      · obtain ⟨later, issued⟩ := bounds ok
+        repeat' first | exact .inl rfl | exact .inr ⟨ok, later, issued, rfl⟩ | split
+      · left
+        simp [Bool.eq_false_iff.mpr ok]
+
+/-- In a group, modifying the selected CAD tab cannot change a source position. -/
+private theorem cad_positions (ds : Array EditorDoc) (src : System.FilePath) (i : Nat)
+    (f : Cad.Pane → Cad.Pane) (found : ds.findIdx? (·.kind == .cad src) = some i) :
+    (ds.modify i fun d => { d with cad := f d.cad }).map (Option.guard (State.holds src)) =
+      ds.map (Option.guard (State.holds src)) := by
+  obtain ⟨hi, isCad, _⟩ := Array.findIdx?_eq_some_iff_getElem.mp found
+  have other : State.holds src ds[i] = false := by
+    unfold State.holds
+    cases eq : ds[i].kind <;> rw [eq] at isCad <;> first | rfl | contradiction
+  apply Array.ext
+  · simp
+  · intro j _ _
+    simp only [Array.getElem_map, Array.getElem_modify]
+    split
+    · subst j
+      have also : State.holds src { ds[i] with cad := f ds[i].cad } = false := other
+      simp only [Option.guard, other, also, Bool.false_eq_true, ↓reduceIte]
+    · rfl
 
 /-- Updating a view in either group preserves every source tab in place, including its
 identity, incarnation, generation and both history stacks. -/
-def KeepsTabs : Prop :=
+theorem keeps_tabs :
   ∀ (s : State) src (f : Cad.Pane → Cad.Pane),
     let u := s.modifyCad src f
     u.tabsOf src = s.tabsOf src ∧
     u.allDocs.filter (State.holds src) = s.allDocs.filter (State.holds src) ∧
     ∀ (i : Nat) tab, s.allDocs[i]? = some tab → State.holds src tab = true →
-      u.allDocs[i]? = some tab
+      u.allDocs[i]? = some tab := by
+  intro s src f u
+  have eq : u.allDocs.map (Option.guard (State.holds src)) =
+      s.allDocs.map (Option.guard (State.holds src)) := by
+    unfold u State.modifyCad
+    split
+    · rename_i i hi
+      simp only [State.allDocs, Array.map_append, cad_positions s.docs src i f hi]
+    · split
+      · rename_i g hg
+        split
+        · rename_i i hi
+          simp only [State.allDocs, hg, Option.map_some, Option.getD_some, Array.map_append,
+            cad_positions g.docs src i f hi]
+        · rfl
+      · rfl
+  have same : u.allDocs.filter (State.holds src) = s.allDocs.filter (State.holds src) := by
+    have projected := congrArg (fun a => a.filterMap id) eq
+    simpa only [Array.filterMap_map, Function.id_comp, Array.filterMap_eq_filter rfl]
+      using projected
+  refine ⟨?_, same, ?_⟩
+  · unfold State.tabsOf
+    rw [same]
+  intro i tab hi held
+  have atIndex := congrArg (fun a => a[i]?) eq
+  have visible : Option.guard (State.holds src) tab = some tab := by simp [Option.guard, held]
+  simp only [Array.getElem?_map, hi, Option.map_some, visible] at atIndex
+  cases hu : u.allDocs[i]? with
+  | none => rw [hu] at atIndex; contradiction
+  | some d =>
+    rw [hu, Option.map_some] at atIndex
+    replace atIndex := Option.some.inj atIndex
+    unfold Option.guard at atIndex
+    split at atIndex
+    · exact atIndex
+    · contradiction
+
+/-- Agreement on the two editor groups gives the lines observed at any tab index. -/
+private theorem lines_at {s t : State} (i : Nat) (same : view s = view t) :
+    (s.allDocs[i]?).map (·.buf.lines) = (t.allDocs[i]?).map (·.buf.lines) := by
+  have eq := congrArg (fun v => (v.2[i]?).map Prod.fst) same
+  simpa only [view, Array.getElem?_map, Option.map_map, Function.comp_def, contents] using eq
 
 /-- A matching reply with new values reaches every original source tab at its original
 index. The generation and range checks use the hold from before dispatch. Even after
 release each tab has the lines the isolated range writer computed for that tab. -/
-def Delivered : Prop :=
+theorem delivered :
   ∀ (s : State) src p d h point n serial (xs : Array UInt64) note g,
     s.paneOf? src = some p → p.asking = some n → p.sketch.data? = some d →
     p.sketch.hold? = some h → p.sketch.drag? = some point → d.version = p.version →
@@ -1006,12 +1152,51 @@ def Delivered : Prop :=
       ∃ b, h.bases.find? (·.key == (tab.uid, tab.incarnation)) = some b ∧
         ∃ v cs, (isolated tab b).tryGesture g = .ok (v, cs) ∧
           (t.allDocs[i]?).map (·.buf.lines) = some v.buf.lines ∧
-          ((t.sketchLetGo src).1.allDocs[i]?).map (·.buf.lines) = some v.buf.lines
+          ((t.sketchLetGo src).1.allDocs[i]?).map (·.buf.lines) = some v.buf.lines := by
+  intro s src p d h point n serial xs note g pane asking data held dragging version takes size
+    decl count values changed moved tabs unique base u isolated ready i tab hi holds t
+  obtain ⟨q, after, advance, _, _, hold, drag, read, camera, _⟩ :=
+    taken s src p d point n serial xs note pane asking data dragging version takes size
+  have kept :
+      u.tabsOf src = s.tabsOf src ∧
+      u.allDocs.filter (State.holds src) = s.allDocs.filter (State.holds src) ∧
+      ∀ (j : Nat) a, s.allDocs[j]? = some a → State.holds src a = true →
+        u.allDocs[j]? = some a := by
+    unfold u State.cadDraggedMsg State.cadAnswer
+    exact keeps_tabs s src _
+  obtain ⟨generation, sources, index⟩ := kept
+  have was : ∀ a ∈ u.allDocs, State.holds src a = true → a ∈ s.allDocs := by
+    intro a mem srcTab
+    have m := Array.mem_filter.mpr ⟨mem, srcTab⟩
+    rw [sources] at m
+    exact (Array.mem_filter.mp m).1
+  have current : Current u src h.toDragText :=
+    ⟨generation.trans tabs, unique, fun a mem ha => base a (was a mem ha) ha⟩
+  have write : Writable u src h.toDragText g :=
+    fun a mem ha => ready a (was a mem ha) ha
+  let answer := { d with values, exact := false }
+  have length : answer.values.size = xs.size := by
+    change (xs.map Float.ofBits).size = xs.size
+    exact Array.size_map
+  have valid :
+      (answer.decl != h.data.decl || answer.values.size != h.data.values.size) = false := by
+    rw [length, size, count, show answer.decl = h.data.decl from decl]
+    simp
+  have step : ((s.paneOf? src).getD {}).moves.settled < q.moves.settled := by
+    rw [pane]
+    exact advance
+  rw [← camera] at moved
+  obtain ⟨z, _, _, result, released, b, hb, v, cs, wrote, lines⟩ :=
+    arrives s u src q h point answer g after step (hold.trans held) drag read valid changed
+      moved current write i tab (index i tab hi holds) holds
+  rw [length] at result released
+  exact ⟨b, hb, v, cs, wrote, (lines_at i result).trans lines,
+    (lines_at i released).trans lines⟩
 
 /-- At a free slot, the selected move and the shell's request number agree with delivery
 in either group. If the matching values arrive without an intervening state change, the
 request is settled and the ordinary edit handler takes over. -/
-def Scheduled : Prop :=
+theorem scheduled :
   let seen (s : State) :=
     (s.docs.size, s.allDocs.map fun d => (d.buf.lines, d.layout.endings, d.undo))
   ∀ (s : State) src (p : Cad.Pane) point d (asks : Nat),
@@ -1032,7 +1217,35 @@ def Scheduled : Prop :=
       (∃ q, u.paneOf? src = some q ∧ q.asking = none ∧ q.moves.waits = false ∧
         q.sketch.hold? = p.sketch.hold? ∧ q.sketch.drag? = some point ∧
         q.sketch.data? = some { d with values := ⟨xs.map Float.ofBits⟩, exact := false }) ∧
-      seen u = seen s ∧ sent.sketchAnswered u src (some xs.size) = u.sketchFollow src
+      seen u = seen s ∧ sent.sketchAnswered u src (some xs.size) = u.sketchFollow src := by
+  intro seen
+  rw [show seen = view from rfl]
+  intro s src p point d asks pane _ trusted version writing _ drag data waiting same a n sent clear
+  obtain ⟨next, takes⟩ := requested p point d trusted version writing drag data waiting same clear
+  let q := { p with asking := some n, askedAt := s.nowMs }
+  have stamp : sent.paneOf? src = some q := by
+    unfold sent
+    rw [pane_after, pane]
+    rfl
+  have kept : view sent = view s := view_cad _ _ _
+  have tabs : sent.tabsOf src = s.tabsOf src :=
+    (keeps_tabs s src (fun r => { r with asking := some n, askedAt := s.nowMs })).1
+  refine ⟨next, stamp, tabs, kept, ?_⟩
+  intro xs note size u
+  obtain ⟨r, got, advance, free, settled, hold, active, read, _, stable⟩ :=
+    taken sent src q d point n p.moves.given xs note stamp rfl data drag same takes size
+  have finished : r.moves.waits = false := by
+    rw [settled]
+    exact decide_eq_false (Nat.not_lt.mpr (Nat.le_max_right _ _))
+  refine ⟨⟨r, got, free, finished, hold, active, read⟩, stable.trans kept, ?_⟩
+  let answer := { d with values := ⟨xs.map Float.ofBits⟩, exact := false }
+  have count : answer.values.size = xs.size := by
+    change (xs.map Float.ofBits).size = xs.size
+    exact Array.size_map
+  rw [← count]
+  apply routed sent u src r answer got read
+  rw [stamp]
+  exact advance
 
 /-- Case checks use the editor, a real text range, and the saved-tab protocol. -/
 private def src : System.FilePath := "/work/Sketch.lean"
