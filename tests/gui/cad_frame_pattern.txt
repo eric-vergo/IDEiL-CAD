@@ -20,6 +20,7 @@ expect 240000 cadframed = part fits
 mouse click @ribbon.cadCylinder
 expect 60000 targets ~ form.ok
 mouse click @form.choice:result
+expect targets ~ form.option:result.new
 mouse click @form.option:result.new
 mouse click @form.field:p.0
 key C-a
@@ -43,6 +44,7 @@ expect 240000 cadframed = part fits
 mouse click @ribbon.cadPattern
 expect 60000 targets ~ form.ok
 mouse click @form.choice:layout
+expect targets ~ form.option:layout.round
 mouse click @form.option:layout.round
 mouse click @form.field:count
 key C-a

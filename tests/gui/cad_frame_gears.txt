@@ -32,6 +32,7 @@ expect 60000 targets !~ form.ok
 menu Part Gear…
 expect 60000 targets ~ form.field:beside
 mouse click @form.choice:stands
+expect targets ~ form.option:stands.mesh
 mouse click @form.option:stands.mesh
 mouse click @form.field:teeth
 key C-a
@@ -46,6 +47,7 @@ mouse click @form.field:bore
 key C-a
 type 8
 mouse click @form.choice:result
+expect targets ~ form.option:result.body
 mouse click @form.option:result.body
 expect 400000 cadtrial ~ Preview. Nothing is written yet.
 expect cadframed = preview fits
