@@ -207,14 +207,15 @@ private theorem packed (ts : Array Token) :
     · omega
     intro i h
     by_cases hl : i < xs.size
-    · simp (disch := simp [sz] <;> omega) only [read]
-      simp only [Array.getElem_push, dite_eq_left hl]
-      exact hi i hl
+    · repeat rw [read]
+      · simp only [Array.getElem_push, dite_eq_left hl]
+        exact hi i hl
+      all_goals simp [sz] <;> omega
     · have he : i = xs.size := by omega
       subst i
       rw [← sz]
       simp only [getElem!_def, Array.getElem?_push, Array.size_push, Array.getElem_push_eq]
-      simp (disch := omega) only [ite_eq_right, ↓reduceIte, and_self]
+      grind
 
 /-- A dropped or extra number in a wire token would break the four-number stride.
 This size law includes the empty token array. -/
