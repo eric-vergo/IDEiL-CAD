@@ -362,7 +362,7 @@ def metaFiles : Array (String × String) := #[
   ("proofs/IdeilProofs/ExportReadBack.lean",
     "7d3479b2beb30238b4002fbcb2bb440543caf0216a77a83fd1abae7ee031896c"),
   ("proofs/IdeilProofs/SumLabel.lean",
-    "294309d87e230077a3704c9c0fe054f7dc638631c8ee4ac9c909128fed1dd897")]
+    "f1386a72c2f4db0a7636d20b5103558211dfec20bff55210789a06277d1b8d90")]
 
 /-- How often each word of `ProofsCheck.countedWords` occurs in the code of each walked source
 file that is not pinned whole, as (path, word, count); a word not listed for a file must not
