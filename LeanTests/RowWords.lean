@@ -30,9 +30,9 @@ open LeanTests.LoftMode (has)
 def steps : List (String × String) := [
   ("(← top).on \"top.inside\" fun s => s.drilledOn (.face \"base.top\") [(0, 0)] \
       (.through 3.4 (head := .counterbore 6.2 12))",
-    "hole 3.4 through, on top.inside, counterbore 6.2 × 12, at 0, 0"),
+    "hole Ø3.4 through, on top.inside, counterbore Ø6.2 × 12, at 0, 0"),
   ("(← base).drilledOn (.face \"base.top\") [(1, 1), (2, 1)] (.blind 1 (1 / 2))",
-    "hole 1, 1 / 2 deep, 2 places"),
+    "hole Ø1, 1 / 2 deep, 2 places"),
   ("(← top).on \"top.inside\" fun s => s.filletedOn [.around \"base.top\" 4] 1",
     "round 1, on top.inside, 4 edges"),
   ("(← base).filletedOn [.edge \"base.top\" \"base.left\", .edge \"base.top\" \"base.right\"] 1",

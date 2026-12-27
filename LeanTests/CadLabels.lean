@@ -25,7 +25,7 @@ def mixedPrint (check : Check) : IO Unit := do
   let alone ← Printable.items vase 0.2
   let weak (f : File) := f.words.any fun t => t.contains "is not stated"
   for kind in [Kind.threeMf, .stl] do
-    let files := fun (x : Except String (Array Item)) => x.bind (fun l => make kind "part" l 0.2 false)
+    let files (x : Except String (Array Item)) := x.bind (make kind "part" · 0.2 false)
     let single := (files alone).toOption.bind (·[0]?)
     let separate := files items
     let joined := items.bind (make kind "part" · 0.2 true)
@@ -115,8 +115,43 @@ def cavities (check : Check) : IO Unit := do
   check "a reversed piece in the gap inside the overall box is outside"
     ((CadPrint.why (gap.bind (·.facts))).contains "outside") ""
 
+/-- The rule on the two corners belongs to Block alone. Each mark has its own explanation. -/
+def words (check : Check) : IO Unit := do
+  let some block := Ideil.Core.Cad.Ops.find? "block" | check "the block operation" false ""
+  let some cylinder := Ideil.Core.Cad.Ops.find? "cylinder" | check "the cylinder operation" false ""
+  let point : Form.Value := .vector #["0", "0", "0"]
+  let form := Form.start (Form.ofOp block) "/w/a.lean" #[("hi", point)]
+  let rule := "Set each High corner coordinate above the corresponding Low corner coordinate."
+  check "Block explains which coordinate has to be greater"
+    (form.problem? == some rule && form.spec.fields.any fun d => d.id == "hi" && d.note == rule)
+    (form.problem?.getD "")
+  let axis := Form.start (Form.ofOp cylinder) "/w/a.lean" #[("q", point)]
+  let down := axis.withValues #[("q", .vector #["0", "0", "-1"])]
+  check "the axis of a cylinder may run downwards"
+    (axis.problem? == some "The two have to differ." && down.problem?.isNone)
+    (axis.problem?.getD "")
+  let f : Ideil.Core.Cad.Feature :=
+    { decl := `a, name := "a", kind := .solid, span := default }
+  let rounded := RunCadTree.header toString f (.built .rounded #[])
+  check "the rounded state explains the model's numbers and points to the volume"
+    (rounded.state == "built, rounded" && rounded.why.any (·.contains "rounded numbers") &&
+      rounded.why.any (·.contains "#cad") &&
+      (RunCadTree.header toString f (.built .rounded #[]) (awaited := true)).why.isEmpty &&
+      (RunCadTree.header toString f (.built .exact #[])).why.isEmpty) ""
+  let approx := RowView.withResult {} (some "volume about 9.7, approximate")
+  let exact := RowView.withResult {} (some "volume 1/3, exact, not proved (≈ 0.333333)")
+  let bounded := RowView.withResult {}
+    (some "volume 1/3, exact, not proved (≈ 0.333333) (0.33 ± 0.01, computed bounds, not proved)")
+  check "a rounded decimal and its interval keep both qualifications"
+    (bounded.detail == "volume 1/3 ≈ 0.333333 (0.33 ± 0.01, computed bounds, not proved)" &&
+      bounded.state == "exact, not proved") ""
+  check "the decimal of an approximate result has no stated error bound"
+    (approx.why.contains "No error bound is given for this decimal." && exact.why.isEmpty &&
+      exact.detail == "volume 1/3 ≈ 0.333333" && exact.state == "exact, not proved") ""
+
 /-- Check the output in the form in which the user receives it. -/
 def run (check : Check) : IO Unit := do
+  words check
   cavities check
   splitMixed check
   mixedPrint check

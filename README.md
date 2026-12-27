@@ -51,7 +51,7 @@ interfaces may change.
 | **guaranteed** | An interval such as `12.5664 ± 0.0005`. Lean checked a proof about the calculation: whenever it gives an interval, the volume of the recipe lies in it. Only volumes can have this word. You still trust Lean, its compiler and the machine |
 | **exact, not proved** | A closed formula from leancad's exact arithmetic. A second program measured the same. No proof covers the measurement |
 | **computed bounds** | An interval without the first word: "not proved" when no proof covers this kind of loft, "not confirmed" when nothing confirmed that the interval belongs to your term, "being confirmed" while Lean still checks |
-| **approximate** | A decimal with no known error |
+| **approximate** | No error bound is given for this decimal. |
 | **Proved** | Only for a statement that Lean accepted as a theorem: that a set of Mathlib is the solid shown. Never for a number |
 
 The picture is always approximate. No word says that the solid is the part you need, and a file can run

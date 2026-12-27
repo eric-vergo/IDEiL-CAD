@@ -117,7 +117,7 @@ until it has a word: a request that was lost is sent once more, and one that too
 View, which asks again. The states are asked for only for the rows on the
 screen.
 
-The words after the name say what the step does (`RunCadTree.does?`, `size?`): "hole 3.4 through, on
+The words after the name say what the step does (`RunCadTree.does?`, `size?`): "hole Ø3.4 through, on
 split1.up", "round 1, 4 edges", "set back 0.1, 4 bodies". For a call on some of the bodies of a part
 they are those of the call inside it. Edges are counted only where the text tells their number: two
 faces can share an edge, so the edges of several faces are "edges of 3 faces".

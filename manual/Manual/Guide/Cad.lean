@@ -59,7 +59,8 @@ def drilled : Solid :=
 ```
 
 `\` cuts the second solid out of the first one. `cylinder` takes the two ends of its axis and the
-radius. The cylinder starts below the block and ends above it, so the hole goes through.
+radius. For this radius of 6, enter 12 in the Diameter field of Hole. The cylinder starts below
+the block and ends above it, so the hole goes through.
 
 7. Add the chamfer, and change the last line to `#cad plate`:
 
@@ -218,9 +219,12 @@ The file is the list of features. Each definition, `#cad` command and theorem is
 of the text:
 
 * A row of a feature has its name, its operation, its numbers and its state. The states are from the
-  CAD worker: built, rounded, approximate, refused with the reason, not evaluated, or out of date.
+  CAD worker. A feature can be built, built with rounded numbers, approximate, refused with the
+  reason, not evaluated, or out of date.
   Keep the pointer on a row that has no room for its words to see all of them.
 * *Built* says that leancad made the solid. It does not say that anything about it is proved.
+* *Built, rounded* means that the model contains rounded numbers. Read the `#cad` row for the
+  volume and its limits.
 * A row of a `#cad` command has the volume and its label.
 * A row of a theorem has the tick of the editor's margin when IDEiL's check accepted it, and beside
   it the state of the part that it is about.
@@ -349,8 +353,8 @@ in their order when it has them. {menu}[OK] is off until then. If a click gives 
 says why until you click again. If the names do not come, click once more: the form asks for them
 again.
 
-*What a row says.* After its name a row says what the step does: `hole 3.4 through, on split1.up`,
-`chamfer 1 × 2, on 2 bodies`, `set back 0.1, 4 bodies`. At its right end stands the state. The word
+*What a row says.* After its name a row says what the step does: `hole Ø3.4 through, on split1.up`,
+`chamfer 1 × 2, on 2 bodies`, `set back 0.1, 4 bodies`. Ø marks a diameter. At the right,
 `approximate` is about the numbers of the shape and asks for nothing: hold the pointer over the row
 to read why. Yellow and red ask for something. A long volume is shown rounded, as
 `volume about 63671.5`; the pointer and the open row give it whole.
@@ -481,10 +485,10 @@ bodies they meet when none are picked.
 
 *Bodies that overlap.* A new body can overlap another one, for example until a later step makes room
 for it. The row and `#cad` then give a warning with the names of the two.
-They name any bodies left out of the check because they use floating-point recipes. The volumes of the bodies
-are not added up while bodies overlap, or while it is not known if they do. Each body keeps its own
-volume, and a STEP or 3MF file has each body in full. Copies, mirrors and joined parts cannot
-overlap another body.
+They name any bodies left out of the check because they use floating-point recipes.
+The volumes are not added up while bodies overlap, or while the answer is unknown. Each body
+keeps its own volume. A STEP or 3MF file has each body in full. Copies, mirrors and joined parts
+cannot overlap another body.
 
 # Edges and Faces by a Click
 %%%
@@ -1132,7 +1136,8 @@ tag := "cad-numbers"
 %%%
 
 Each number of `#cad` has a word that tells you how far you can rely on it. A volume can have two
-numbers, each with its own word. A decimal beside a formula is always rounded.
+numbers, each with its own word. A rounded decimal beside a formula has `≈` before it.
+An equals sign means that the decimal gives the value of the formula exactly.
 
 :::table +header
 * * The word
@@ -1182,7 +1187,7 @@ numbers, each with its own word. A decimal beside a formula is always rounded.
     give the stronger word.
 * * `approximate`
   * leancad used rounded numbers for a part of the result, or IDEiL did not confirm an exact one.
-    The decimal has no known error.
+    No error bound is given for this decimal.
   * Read the warning at the term, which names the cause. If the volume also has an interval, use
     that with its own word.
 * * No number, and an error

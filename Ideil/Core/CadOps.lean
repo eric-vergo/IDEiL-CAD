@@ -114,7 +114,7 @@ inductive FieldCheck where
   /-- Three numbers, not all of them zero. -/
   | notZero
   /-- Another value than that of the field named. -/
-  | differs (other : String)
+  | differs (other : String) (why : String := "the two have to differ")
   /-- The field may be left empty. -/
   | optional
   /-- The possibility `id` can be chosen only while the choice field `other` has one of the values
@@ -600,8 +600,8 @@ def refusal? (f : Field) (v : Value) (vs : Array (String × Value) := #[]) : Opt
     | some (Value.chosen c) => if ids.contains c then none else some why
     | _ => none
   let same? : Option String := do
-    let .differs other := f.check | none
-    if (vs.find? (·.1 == other)).map (·.2) == some v then some "the two have to differ" else none
+    let .differs other why := f.check | none
+    if (vs.find? (·.1 == other)).map (·.2) == some v then some why else none
   (why? <|> bound? <|> same?).map fun why => s!"{f.label}: {why}"
 
 end Field
@@ -1085,6 +1085,10 @@ private def gear : Op :=
       { param := "beside", field := "beside", named := true
         when? := some ("stands", #["mesh"]) }] }
 
+/-- The order of the two corners of a block. -/
+private def cornerOrder : String :=
+  "Set each High corner coordinate above the corresponding Low corner coordinate"
+
 /-- The operations, in the order of the ribbon. -/
 def table : Array Op := #[
   { id := "block", title := "Block", icon := "solid-block", group := .solids
@@ -1093,7 +1097,7 @@ def table : Array Op := #[
     fields := #[
       { id := "lo", label := "Low corner", kind := .point, default? := at_ "0" "0" "0" },
       { id := "hi", label := "High corner", kind := .point, default? := at_ "10" "10" "10"
-        check := .differs "lo", note := "Each number is larger than that of the low corner" }]
+        check := .differs "lo" cornerOrder, note := cornerOrder }]
         ++ placing
     args := #[plain "lo", plain "hi"] },
   { id := "cylinder", title := "Cylinder", icon := "solid-cylinder", group := .solids

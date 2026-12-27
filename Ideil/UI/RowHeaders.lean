@@ -170,7 +170,9 @@ then. -/
 def withResult (h : RowHeader) (t? : Option String) : RowHeader :=
   match t?.bind resultParts?, t? with
   | some (value, label), _ =>
-    { h with detail := value, short := shortValue value, state := label }
+    let why := if label == "approximate" && value.contains "volume about " then
+      h.why.push "No error bound is given for this decimal." else h.why
+    { h with detail := value, short := shortValue value, state := label, why }
   | none, some t =>
     let line := (t.takeWhile (· != '\n')).toString
     { h with detail := line, short := (line.takeWhile (· != ',')).toString }
