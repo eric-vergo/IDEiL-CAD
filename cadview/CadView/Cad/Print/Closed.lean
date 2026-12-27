@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), Codex (OpenAI)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import CadView.Cad.Mesh
 
@@ -10,7 +10,7 @@ import CadView.Cad.Mesh
 What a printer needs is one closed surface: every edge is a side of exactly two triangles, which
 run along it in opposite directions, and every triangle has an area. `Shell.ofMesh` takes the
 triangles of a drawing's mesh (`CadView.Cad.Mesh.Mesh`), in which neighboring faces share the points
-of their common edge by their number, and `Shell.components` checks the result. Nothing is repaired: a
+of their common edge by number, and `Shell.components` checks the result. Nothing is repaired: a
 face without triangles, a gap, an edge at which more than two triangles meet, or a triangle without
 an area is an error that names the place.
 

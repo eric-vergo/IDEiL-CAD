@@ -1,14 +1,14 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), Codex (OpenAI)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import CadView
 
 /-!
 # Closed forms read back
 
-`lean --run ClosedForms.lean [--ordinary] FILE…` reads closed forms as one reads a formula, by the signs, the
-dots, the brackets and the usual order of the operations. It knows nothing of the code that wrote
+`lean --run ClosedForms.lean [--ordinary] FILE…` reads closed forms by their signs, dots and
+brackets and the usual order of the operations. It knows nothing of the code that wrote
 them. What a text stands for is compared with the value that it was written for:
 
 * for each value of a family made here, the text of `CadView.Cad.closedForm` with leancad's
@@ -372,7 +372,8 @@ def expectedCount? (ordinary : Bool) (file : String) : Option Nat := do
 
 /-- Check the closed forms in the messages of the file, and return their number and the texts. -/
 def checkMessages (ordinary : Bool) (known : IO.Ref (Std.HashMap String Iv)) (file : String)
-    (seen : Std.HashSet (String × String × Bool)) : IO (Nat × Std.HashSet (String × String × Bool)) := do
+    (seen : Std.HashSet (String × String × Bool)) :
+    IO (Nat × Std.HashSet (String × String × Bool)) := do
   let mut n := 0
   let mut seen := seen
   for message in (← IO.FS.readFile file).splitOn "\n" do

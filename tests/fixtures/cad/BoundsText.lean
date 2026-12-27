@@ -65,7 +65,8 @@ def wording : IO Unit := do
     lo := 1256637 / 100000, hi := 1256638 / 100000, reached := true, cells := 1, about := .recipe
     unsure := false }
   require (volumeText .exact v (.found a true) ==
-    s!"volume 4·π, exact, not proved (≈ 12.566371)\n       ({boundsLabel .recipe}: {a.told})") "exact"
+    s!"volume 4·π, exact, not proved (≈ 12.566371)\n       ({boundsLabel .recipe}: {a.told})")
+    "exact"
   require (volumeText .approximate v (.found a true) == s!"volume {a.told}, {boundsLabel .recipe}") "bounds"
   -- bounds that nothing confirms stand under the value, with a weaker word
   for l in [CadView.Scene.Label.exact, .approximate] do
