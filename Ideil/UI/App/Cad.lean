@@ -261,7 +261,8 @@ def pictureKey (a : Answer) : String := a.sha256 ++ ".png"
 
 /-- The export that the shell may dispatch for this view. Check the text again when a request
 has waited for another one. A stopped or already issued request cannot be sent. -/
-def dispatchPrint? (s : State) (src : System.FilePath) (sid : Nat) : Option Cad.Export :=
+def dispatchPrint? (s : State) (src : System.FilePath) (sid : Nat) :
+    Option (Cad.Export × Cad.Ask) :=
   match s.printPane? src with
   | none => none
   | some p =>
@@ -269,7 +270,7 @@ def dispatchPrint? (s : State) (src : System.FilePath) (sid : Nat) : Option Cad.
     | none => none
     | some e =>
       if e.stop || e.request?.isSome || e.of.sid != sid || e.of.serial != p.writings ||
-          (s.exportStale? src e.of).isSome then none else some e.of
+          (s.exportStale? src e.of).isSome then none else some (e.of, e.ask)
 
 /-- Files awaiting confirmation, in the order of the dialog. -/
 abbrev PrintFiles := Array (System.FilePath × ByteArray)
@@ -320,16 +321,18 @@ def makePrint (live : CadLive) (x : Cad.Export) : IO Cad.PrintEnd := do
         out := out.push { path, bytes := bytes.size, found
                           brief := brief.map Ideil.Term.Screen.safeText
                           words := words.map Ideil.Term.Screen.safeText : Cad.PrintFile }
-      live.prints.set (some held)
+      live.prints.set (some ((out.map (·.found)).map Core.Recorded.ofFound, held))
       return .made out
   catch e => return .refused (toString e)
 
 /-- Takes the files once, for the precise export that made them. Other files stay put. -/
-def takePrint (x : Cad.Export) (v serial : Nat) (held : Option (Cad.Export × PrintFiles)) :
-    Option PrintFiles × Option (Cad.Export × PrintFiles) :=
+def takePrint (x : Cad.Export) (v serial : Nat) (guards : Array Core.Recorded)
+    (held : Option (Array Core.Recorded × Cad.Export × PrintFiles)) :
+    Option PrintFiles × Option (Array Core.Recorded × Cad.Export × PrintFiles) :=
   match held with
-  | some (y, files) =>
-    if y = x ∧ v = x.version ∧ serial = x.serial then (some files, none) else (none, held)
+  | some (seen, y, files) =>
+    if y = x ∧ v = x.version ∧ serial = x.serial ∧ seen = guards then
+      (some files, none) else (none, held)
   | none => (none, none)
 
 /-- The ordered arguments to `writeChecked` after the last observation of the session, its
@@ -349,7 +352,7 @@ def printWrites (x : Cad.Export) (files : PrintFiles) (found : Array Ideil.Core.
 one text even if the user edits it while the files are written. -/
 def savePrint (live : CadLive) (x : Cad.Export) (v serial : Nat)
     (found : Array Ideil.Core.Recorded) : IO Cad.PrintEnd := do
-  let some files ← live.prints.modifyGet (takePrint x v serial) | return .refused CadPrint.goneText
+  let some files ← live.prints.modifyGet (takePrint x v serial found) | return .refused CadPrint.goneText
   let s := live.session
   if ← s.closed.get then
     return .refused (CadPrint.droppedText "the CAD worker was started again")
@@ -611,9 +614,9 @@ def sync (sh : Shell) : IO Shell := do
     if p.asking.isSome then continue
     if (← l.handed.get) != p.version then continue
     if ← l.updating.get then continue
-    -- A worker can be replaced in the middle of a request without a change of session.
-    -- Ask for the new picture before another export can use the old one.
-    if let some sc := p.scene then
+    -- Refresh after a request for files restarted the worker. Other requests may fail
+    -- repeatedly and must retain their failure records.
+    if let (some _, some sc) := (l.printAsk, p.scene) then
       if sc.version == p.version && sc.worker != (← l.session.starts.get) then
         let st := (sh.st.modifyCad src (·.again)).exportsFollow
         sh := { sh with st, needFrame := true }
@@ -628,15 +631,16 @@ def sync (sh : Shell) : IO Shell := do
     let n := l.asks + 1
     let prints := a matches .print ..
     let exporting := prints || a matches .printSave ..
-    let export? := if exporting then dispatchPrint? sh.st src l.session.id else none
+    let pending := if exporting then dispatchPrint? sh.st src l.session.id else none
     if exporting then
-      if export?.isNone then continue
+      if pending.isNone then continue
       l.stopped.set false
+    let a := (pending.map Prod.snd).getD a
     lives := lives.map fun x => if x.src == src then
       { x with asks := n, printAsk := if prints then some n else none } else x
     let st := sh.st.modifyCad src (·.asked n a sh.st.nowMs)
     sh := { sh with st, needFrame := true }
-    let t ← IO.asTask (prio := .dedicated) (answer l a n export?)
+    let t ← IO.asTask (prio := .dedicated) (answer l a n (pending.map Prod.fst))
     sh := { sh with jobs := sh.jobs.push t }
   return { sh with cadLive := lives }
 

@@ -57,8 +57,8 @@ structure CadLive where
   /-- The last scene of a part of several bodies, whole, with its definition: the bodies that did
   not change are taken from it (`CadView.Scene.merge`). -/
   last : IO.Ref (Option (Lean.Name × CadView.Scene))
-  /-- The files awaiting confirmation, with their text, worker, selection and request. -/
-  prints : IO.Ref (Option (Cad.Export × Array (System.FilePath × ByteArray)))
+  /-- The files awaiting confirmation, with the replacement guards and the full request. -/
+  prints : IO.Ref (Option (Array Core.Recorded × Cad.Export × Array (System.FilePath × ByteArray)))
   /-- True when the files of an export that are being made are not wanted any more, or when those to
   write must not be begun: the user stopped them, or changed the text. -/
   stopped : IO.Ref Bool

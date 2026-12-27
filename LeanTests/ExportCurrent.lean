@@ -286,6 +286,17 @@ def written (check : Check) : IO Unit := LeanTests.Support.withTempDir fun dir =
       return event sh fun s => write (write s "folder" folder.toString) "name" "plate"
     let ok (sh : Shell) : Shell := event sh (on · "form.ok")
     let enter (sh : Shell) : Shell := event sh fun s => (Support.evs s [.key .enter {}]).1
+    -- A worker restart outside an export must not reset failed requests.
+    let idle ← begin_
+    let version := (pane idle.st).version
+    let previous ← worker.starts.get
+    for l in idle.cadLive do
+      l.session.endWorker "a request ended"
+      discard l.session.solids
+    let idle ← pass idle
+    check s!"export {w}: a restart outside an export leaves the version alone"
+      ((← worker.starts.get) > previous && (pane idle.st).version == version) (told idle.st)
+    App.Cad.closeAll idle
     -- The worker that read the imports for the picture ends before OK. The same
     -- session starts another at the same document version to answer the export.
     let sh ← begin_
@@ -327,7 +338,7 @@ def written (check : Check) : IO Unit := LeanTests.Support.withTempDir fun dir =
     let some l := sh.cadLive[0]? | check s!"export {w}, on disk: a session" false ""
     let v := (pane sh.st).version
     let serial := (pane sh.st).writings
-    let some (x, _) ← l.prints.get | check s!"export {w}, on disk: files await Write" false ""
+    let some (_, x, _) ← l.prints.get | check s!"export {w}, on disk: files await Write" false ""
     let other ← App.Cad.answer l (.printSave v (serial + 1) #[.ofFound .absent]) 90
       (some { x with serial := serial + 1 })
     check s!"export {w}, on disk: a request of another export writes nothing and takes nothing"
@@ -337,6 +348,10 @@ def written (check : Check) : IO Unit := LeanTests.Support.withTempDir fun dir =
     check s!"export {w}, on disk: wrong serial on the save command leaves the files alone"
       (!(← there) && (← l.prints.get).isSome &&
         wrong matches .app (.cadPrinted _ _ _ _ (.refused ..))) ""
+    let changed ← App.Cad.answer l (.printSave v serial #[.file default]) 90 (some x)
+    check s!"export {w}, on disk: a different replacement guard cannot spend the files"
+      (!(← there) && (← l.prints.get).isSome &&
+        changed matches .app (.cadPrinted _ _ _ _ (.refused ..))) ""
     l.stopped.set true
     let r ← App.Cad.answer l (.printSave v serial #[.ofFound .absent]) 91 (some x)
     check s!"export {w}, on disk: the edit is seen right before the first file is written"

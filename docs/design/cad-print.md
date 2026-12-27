@@ -82,9 +82,18 @@ one session of the CAD worker and one request (`Cad.Export`). Each event looks w
 another by now (`State.exportsFollow`). Then the export ends with a sentence: in the form, which
 keeps its values; in place of the question, when that was open; and in the message line after
 **Write**. An answer that still comes changes nothing of a newer export (`State.cadPrintedMsg`).
-`App.Cad.savePrint` looks again right before it writes the first file. A set whose writing has begun
-is written to its end, so that all its files are of one text, and the message says that the text has
-changed since.
+
+The same session can start a new worker that reads different imports for the same text. The scene
+carries the start number of the worker that drew it. OK records that number with the selection.
+If making the files starts another worker, the form stays open and the view asks for the new
+picture. A new OK can then export the part.
+
+`App.Cad.keepPrint` checks the version and worker before offering the files. For a separate file
+per body it also checks every body name, in order. `App.Cad.takePrint` takes the batch once, for
+the same request and the same observations of the destination files as in the dialog.
+`App.Cad.printWrites` checks the text, version, session, worker, stop flag and result of the
+settings and imports check just before the first write. The batch uses one text even if another
+edit arrives while writing. A failed write stops the batch and the dialog lists what was written.
 
 **The choice of bodies is about the bodies that the user saw.** OK compares the check boxes of the
 form with the bodies of the picture (`CadPrint.review?`). When a body is gone, new or renamed, or

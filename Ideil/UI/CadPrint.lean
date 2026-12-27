@@ -210,12 +210,9 @@ def onlyOf (names hidden : Array String) (vs : Form.Values) : Except String (Arr
     check (names.filter (!hidden.contains ·)) "All bodies are hidden in the picture."
   else .ok #[]
 
-/-- What the values `vs` of the form, for STEP files when `step` holds, ask for the definition
-`decl` with the bodies `names`, of which the view hides `hidden`. -/
-def jobOf (s : State) (step : Bool) (decl : Lean.Name) (names hidden : Array String)
-    (vs : Form.Values) : Except String Cad.PrintJob := do
-  let only ← onlyOf names hidden vs
-  let deviation ← if step then pure 0 else match vs.choice "accuracy" with
+/-- The requested distance bound for printing, or zero for STEP. -/
+private def deviationOf (step : Bool) (vs : Form.Values) : Except String Rat :=
+  if step then pure 0 else match vs.choice "accuracy" with
     | "own" => match ownProblem? vs, Form.number? (vs.text "own") with
       | none, some x => pure x
       | some why, _ => throw why
@@ -223,6 +220,13 @@ def jobOf (s : State) (step : Bool) (decl : Lean.Name) (names hidden : Array Str
     | id => match accuracies.find? (·.1 == id) with
       | some (_, _, x) => pure x
       | none => throw "Choose an accuracy."
+
+/-- What the values `vs` of the form, for STEP files when `step` holds, ask for the definition
+`decl` with the bodies `names`, of which the view hides `hidden`. -/
+def jobOf (s : State) (step : Bool) (decl : Lean.Name) (names hidden : Array String)
+    (vs : Form.Values) : Except String Cad.PrintJob := do
+  let only ← onlyOf names hidden vs
+  let deviation ← deviationOf step vs
   if let some why := nameProblem? vs then throw why
   let format : Cad.FileFormat :=
     if step then .step else if vs.choice "format" == "3mf" then .threeMf else .stl
