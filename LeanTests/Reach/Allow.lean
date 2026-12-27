@@ -974,6 +974,16 @@ def theoremsNotRun : Array (String × String) := #[
     "Reply.file? names, for the statement, the file whose span an answer's body sends; the server \
     reads the same body field by its own match in sendReply. respond and fileAnswer, which the \
     theorem is about, are what the server runs"),
+  ("IdeilProofs.Term.Screen.fillDefaults_eq",
+    "fillDefaultsPlain, written in proofs/, fills each cell by itself: the statement compares \
+    Screen.fillDefaults, which the views run and which shares the objects of equal cells, with it"),
+  ("IdeilProofs.Term.Screen.rowDiff_eq",
+    "rowDiffPlain, written in proofs/, compares each cell with the cell at its place: the \
+    statement compares Screen.rowDiff, which Screen.diff runs for the terminal and the GUI, with \
+    it"),
+  ("IdeilProofs.UI.State.Layout.rowsWithin_eq",
+    "rowsWithinPlain, written in proofs/, looks at every row: the statement compares rowsWithin, \
+    which State.outlineFit? runs and which stops at the first row that does not fit, with it"),
   ("IdeilProofs.UI.Wheel.wheelRun_total",
     "a run of wheel events through the reducer's steps (WheelState.accept, then take), folded by \
     wheelRun, a fold written in proofs/: the reducer's loop is not stated. The steps themselves \

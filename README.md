@@ -147,13 +147,13 @@ The terminal editor `ideil` shows measurements. The 3D view requires the app.
 <summary>Which editor functions do the theorems mention?</summary>
 
 <!-- Theorem counts: written by `lake exe ideil-reach counts --update`; the gate checks them -->
-- There are 323 theorems: the public theorems of `proofs/` that the manual's chapter lists,
+- There are 416 theorems: the public theorems of `proofs/` that the manual's chapter lists,
   one row each in `manual/proved-subjects.tsv`, which `bash scripts/proofs-check.sh --update`
   writes (the lemmas the proofs share and private lemmas are checked the same way and are not
   counted). "Proved" here means only this: `bash scripts/proofs-check.sh`, described below,
   passes on the commit in question; the gate runs that check every time. The theorems fall into
   three groups, by the definitions their statements mention:
-  - 273 are about functions a shipped program runs (the text buffer's edits, undo, the
+  - 348 are about functions a shipped program runs (the text buffer's edits, undo, the
     wheel's bookkeeping, the parsing of a `lean-toolchain` file, the buttons the Library offers,
     and more): the statement mentions a definition that the code of the terminal program, the app
     or the engine refers to, and every other IDEiL definition it mentions is one written only to
@@ -161,11 +161,11 @@ The terminal editor `ideil` shows measurements. The 3D view requires the app.
     `LeanTests/Reach/Allow.lean`). The gate checks this against the compiled Lean environments of
     those programs' root modules (`lake exe ideil-reach check`). It is a fact about references in
     that compiled code, not about which branches run.
-  - 41 are about an IDEiL definition that no shipped program refers to: for example a fold
+  - 53 are about an IDEiL definition that no shipped program refers to: for example a fold
     written in `proofs/`, a stated invariant of the GUI's drawing (`balanced`, `Valid`) that no
     program computes, or a Lean decoder of the GUI's frame bytes that only the tests run.
     `theoremsNotRun` in the same file names each of them with the reason it is kept.
-  - 9 mention no definition counted by `ProofsCheck.subjectsOf`. These statements can use
+  - 15 mention no definition counted by `ProofsCheck.subjectsOf`. These statements can use
     Lean's own operations or types, or definitions from modules such as `CadView` that the
     scan omits.
 <!-- End of the theorem counts. -->
