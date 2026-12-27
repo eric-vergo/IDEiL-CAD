@@ -882,6 +882,14 @@ def dressFailures (env : Environment) : IO (Array String) := do
     waits #[(.face 1000, none)]
     check "one that fits nothing any more says so" ((← picks "faces").isEmpty &&
       has (← form).missed "Click there again")
+    -- the face in front is gone, and the one behind it is found
+    let gone := hits.map fun (q, ref?) => (q, ref?.map fun
+      | .face r => .face { r with tags := #["base.gone"], home := "" }
+      | r => r)
+    waits (gone ++ hits)
+    check "a face behind the one that was clicked is not taken in its place"
+      (gone.size == 1 && (← picks "faces").isEmpty &&
+        has (← form).missed "The picture has changed. Click there again.")
     liveAt "faces"
     clickSolid 60 20 5
     check "a click takes the face" ((← picks "faces").size == 1 && (← shot) == 1)

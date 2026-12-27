@@ -229,10 +229,29 @@ private def waiting (check : Check) (s0 : State) : IO Unit := do
       (key two [.enter]).formAnswer?.isNone && (key two [.enter]).form?.isSome) (line two)
   let changed := LeanTests.CadPointer.edited two (source two ++ "\n")
   for u in [changed, two.modifyCad samplePath (·.again)] do
-    let dropped := settle (evs u [.tick u.nowMs]).1
-    check "cad form: an edit or restart drops the clicks waiting for names"
-      (two.form?.any (!·.held.isEmpty) && dropped.form?.any (·.held.isEmpty) &&
-        (texts (named dropped) "edges").isEmpty) (line dropped)
+    -- the scene of the new version comes with its names
+    let come (s : State) : State :=
+      let s := settle (evs s [.tick s.nowMs, .tick (s.nowMs + 2000)]).1
+      settle (evs (s.modifyCad samplePath fun p =>
+        let scene := (pane s0).scene.map ({ · with id := p.scenes + 1, version := p.version })
+        { p with
+          listed := some p.version, scenes := p.scenes + 1, scene
+          picks := (pane s0).picks.map ({ · with version := p.version }) })
+        [.tick (s.nowMs + 20)]).1
+    let kept := settle (evs u [.tick u.nowMs]).1
+    check "cad form: after an edit or a restart a click waits by its reference alone"
+      (two.form?.any (·.held.size == 2) && kept.form?.any fun f => f.held.size == 2 &&
+        f.missed.isEmpty && f.held.all fun c => c.scene == 0 && (c.hits[0]?.bind (·.2)).isSome)
+      (line kept)
+    check "cad form: and it is taken when the names of the new text come"
+      (texts (come u) "edges" == texts sure "edges" && (come u).form?.any (·.held.isEmpty))
+      s!"{texts (come u) "edges"} {line (come u)}"
+    -- the first click has no reference for the part in front, only for those behind it
+    let u := u.modifyForm fun f => { f with held := f.held.modify 0 fun c =>
+      { c with hits := (c.hits[0]?.map fun (q, _) => (q, none)).toArray ++ c.hits } }
+    check "cad form: a click without a reference is dropped then, and the form says so"
+      ((picked (come u) "edges").size == 1 &&
+        says (come u) "The picture has changed. Click there again.") (line (come u))
   check "cad form: clicks that waited are taken in their order"
     (texts (named two) "edges" == texts sure "edges" && (picked sure "edges").size == 2 &&
       value (named two) "r" == "1/8") s!"{texts (named two) "edges"} {texts sure "edges"}"

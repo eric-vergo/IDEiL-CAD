@@ -986,7 +986,8 @@ private def namesFailed? (p : Cad.Pane) : Option (String × String) :=
     if unfit then some ("the names do not fit the picture", refresh) else none
 
 /-- The form `f` with the clicks that waited, now that `x` has the names: each is taken in its order
-by the field that took clicks when it came, or `Form.missed` says why not. The next click for the
+by the field that took clicks when it came, or `Form.missed` says why not. In another scene than
+its own the part in front must be found again by its reference. The next click for the
 same field goes where the one before it led, as it does without a wait. A click that would only
 take out what one before it picked is that click made twice, and changes nothing. -/
 private def takeHeld (x : Named) (nowMs : Nat) (f : Form) : Form := Id.run do
@@ -997,11 +998,13 @@ private def takeHeld (x : Named) (nowMs : Nat) (f : Form) : Form := Id.run do
   let mut mine : Array Cad.Part := #[]
   let mut last? : Option (Nat × Nat × Option Cad.Part) := none
   for c in f.held do
-    -- (the finer scene of the same part can come between the click and the names)
-    let parts := if c.scene == x.sc.id then c.hits.map (·.1) else c.hits.filterMap fun (_, ref?) =>
+    -- (another scene can come between the click and the names: a finer one, or one of a new text)
+    let found := if c.scene == x.sc.id then c.hits.map (some ·.1) else c.hits.map fun (_, ref?) =>
       match ref?.map (x.sc.find none) with
       | some (.one q) => some q
       | _ => none
+    -- (a part behind the front one was not clicked, so none is taken in its place)
+    let parts := if (found.getD 0 none).isNone then #[] else found.filterMap id
     if last?.any fun (i, _, q?) => i == c.field && q?.isSome && q? == parts[0]? then continue
     let start := match last? with
       | some (i, j, _) => if i == c.field then j else c.field
