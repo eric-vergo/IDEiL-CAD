@@ -5,7 +5,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 import Ideil.UI.State.Layout
 
 /-!
-# The scroll position of the editor and the rows of the side bar
+# The scroll position and the rows of the side bar
 
 The first properties are those of `Ideil.UI.State.scrollByPt`. This function scrolls the active text
 tab by whole points, as the editor of VS Code scrolls by pixels:

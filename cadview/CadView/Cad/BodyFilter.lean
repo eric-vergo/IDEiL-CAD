@@ -6,8 +6,8 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (O
 /-!
 # The bodies that an export asks for
 
-The one filter by which the exports for printing and for STEP choose the bodies of a part. It is in a
-file of its own that imports nothing, so that what is stated about it needs no part of the command
+The one filter by which the exports for printing and for STEP choose the bodies of a part. It is in
+a file of its own that imports nothing, so that what is stated about it needs no part of the command
 `#cad`.
 
 ## Main definitions
