@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Codex (OpenAI)
+Authors: Eric Vergo (Two-Circle Solutions), Codex (OpenAI), GPT-6.3 Astra
 -/
 import IdeilProofs.ExportDecode
 
@@ -73,8 +73,10 @@ private theorem bind_writer {α β : Type} (a : Id α) (f : α → Id β) :
 
 /-- The identifiers paired with the names read from the objects are precisely the references
 in the closing build section of the archived model. -/
-theorem buildLaw : BuildLaw := by
-  intro title note l b hb
+theorem buildLaw (title note : String) (l : Array Named) (b : ByteArray)
+    (hb : threeMf title note l = .ok b) :
+    ∃ rows before, readDeclarations b = some rows ∧ rows = numbered l ∧
+      modelBytes b = some (before ++ buildTail (rows.map Prod.fst)) := by
   have suffix : ∃ pre, modelPart title note l = pre ++ buildTail ((numbered l).map Prod.fst) := by
     simp only [modelPart, Id.run, bind_writer, Std.Legacy.Range.forIn_eq_forIn_range',
       Std.Legacy.Range.size, Nat.sub_zero, Nat.add_sub_cancel, Nat.div_one]

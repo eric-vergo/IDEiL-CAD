@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Codex (OpenAI)
+Authors: Eric Vergo (Two-Circle Solutions), Codex (OpenAI), GPT-6.3 Astra
 -/
 import IdeilProofs.ExportDecodeZip
 
@@ -140,13 +140,19 @@ def StlNameLoss : Prop :=
 /-! ## Binary STL -/
 
 /-- No STL reader can recover names discarded by projection onto the shells. -/
-theorem stlNameLoss : StlNameLoss := by
-  intro l f
+theorem stlNameLoss (l : Array Named) (f : String → String) :
+    stl ((l.map fun x => { x with name := f x.name }).map Named.shell) =
+      stl (l.map Named.shell) := by
   simp [Array.map_map, Function.comp_def]
 
 /-- Bytes of one word in the order used by binary STL. -/
 private def octets (n : UInt32) : List UInt8 :=
   [n.toUInt8, (n >>> 8).toUInt8, (n >>> 16).toUInt8, (n >>> 24).toUInt8]
+
+/-- The four-byte identity in the form used by the binary reader. -/
+private theorem little_octets (n : UInt32) :
+    little n.toUInt8 (n >>> 8).toUInt8 (n >>> 16).toUInt8 (n >>> 24).toUInt8 = n.toNat :=
+  little_bytes n
 
 /-- Reading a run of words leaves the suffix intact. -/
 private theorem read_words (ws : List UInt32) (bs : List UInt8) :
@@ -156,7 +162,7 @@ private theorem read_words (ws : List UInt32) (bs : List UInt8) :
   | cons w ws ih =>
     simp only [List.length_cons, List.flatMap_cons, octets,
       List.cons_append, List.nil_append]
-    rw [words?, ih, little_bytes]
+    rw [words?, ih, little_octets]
     rfl
 
 /-- Record framing, including the attribute count. -/
@@ -247,8 +253,8 @@ private theorem stl_payload (l : Array Shell) :
   exact h
 
 /-- The announced facet count and all normal and vertex words round-trip in order. -/
-theorem stlLaw : StlLaw := by
-  intro l h
+theorem stlLaw (l : Array Shell) (h : (facets l).length < 2 ^ 32) :
+    readStl (stl l) = some ((facets l).map fun f => f.map UInt32.toNat) := by
   have hh : header.data.toList.length = 80 := by
     have pad (xs : List Nat) (b : ByteArray) :
         (xs.foldl (fun b _ => b.push 32) b).size = b.size + xs.length := by
@@ -268,7 +274,7 @@ theorem stlLaw : StlLaw := by
     rfl
   unfold readStl
   rw [stl_payload, List.append_assoc, ← hh, List.drop_left]
-  simp only [octets, List.cons_append, List.nil_append, little_bytes, hn]
+  simp only [octets, List.cons_append, List.nil_append, little_octets, hn]
   exact read_records (facets l) hw
 
 /-- With the same point table for both shells, joining the triangle arrays into one shell
@@ -781,8 +787,9 @@ theorem declared (title note : String) (l : Array Named) (b : ByteArray)
   simp [htext, eq]
 
 /-- The archive reader and XML scanner recover the ordered names, after normalization. -/
-theorem threeMfLaw : ThreeMfLaw := by
-  intro title note l b hb
+theorem threeMfLaw (title note : String) (l : Array Named) (b : ByteArray)
+    (hb : threeMf title note l = .ok b) :
+    readThreeMf b = some (l.toList.map fun x => normalized x.name) := by
   obtain ⟨t, ht, hs⟩ := model_segment title note l
   have htext : String.fromUTF8? t.toByteArray = some t := by
     rw [String.fromUTF8?, dite_eq_left t.isValidUTF8]

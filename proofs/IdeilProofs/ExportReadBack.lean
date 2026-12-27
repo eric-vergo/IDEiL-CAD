@@ -64,9 +64,21 @@ private theorem reads {k : Kind} {title : String} {ps : Array (Item × Printed)}
     exact ⟨names, buildLaw title note _ _ wrote⟩
 
 /-- Read back the resulting files in order, accounting for joined and separate output. -/
-theorem readBack : ReadBack := by
-  intro k title items δ joined fs ok
-  obtain ⟨ps, order, positive, each, out⟩ := ExportFiles.files k title items δ joined fs ok
+theorem readBack (k : Kind) (title : String) (items : Array Item) (δ : Float) (joined : Bool)
+    (fs : Array File) (ok : make k title items δ joined = .ok fs) :
+    ∃ ps : Array (Item × Printed),
+      ps.map Prod.fst = items ∧ ps.size > 0 ∧
+      (∀ p ∈ ps, p.1.printed = .ok p.2) ∧
+      if joined || ps.size == 1 then
+        ∃ f, fs = #[f] ∧ f.body = (if ps.size == 1 then ps[0]!.1.name else "") ∧
+          Reads k title ps f
+      else
+        fs.map File.body = items.map Item.name ∧
+        ∀ (n : Nat) (p : Item × Printed), ps[n]? = some p →
+          ∃ f, fs[n]? = some f ∧ f.body = p.1.name ∧
+            Reads k (if p.1.name.isEmpty then title else p.1.name) #[p] f := by
+  have encoded : ExportFiles.Files := ExportFiles.files
+  obtain ⟨ps, order, positive, each, out⟩ := encoded k title items δ joined fs ok
   refine ⟨ps, order, positive, each, ?_⟩
   split at out
   · next h =>

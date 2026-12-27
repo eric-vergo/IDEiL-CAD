@@ -49,9 +49,10 @@ def ZipLaw : Prop :=
 
 /-- Reading the four bytes of a ZIP size or STL word recovers its unsigned value. -/
 theorem little_bytes (n : UInt32) :
-    little n.toUInt8 (n >>> 8).toUInt8 (n >>> 16).toUInt8 (n >>> 24).toUInt8 = n.toNat := by
+    n.toUInt8.toNat + 256 * (n >>> 8).toUInt8.toNat +
+      65536 * (n >>> 16).toUInt8.toNat + 16777216 * (n >>> 24).toUInt8.toNat = n.toNat := by
   have h := n.toNat_lt
-  simp only [little, UInt32.toNat_toUInt8, UInt32.toNat_shiftRight, UInt32.toNat_ofNat,
+  simp only [UInt32.toNat_toUInt8, UInt32.toNat_shiftRight, UInt32.toNat_ofNat,
     Nat.shiftRight_eq_div_pow]
   change n.toNat % 256 + 256 * (n.toNat / 256 % 256) +
     65536 * (n.toNat / 65536 % 256) + 16777216 * (n.toNat / 16777216 % 256) = n.toNat
@@ -156,8 +157,9 @@ private theorem zip_layout (types links model b : ByteArray)
   exact congrArg some (ByteArray.ext (by simp))
 
 /-- Reading the third local entry of every successful export recovers all its model bytes. -/
-theorem zipLaw : ZipLaw := by
-  intro title note l b h
+theorem zipLaw (title note : String) (l : Array Named) (b : ByteArray)
+    (h : threeMf title note l = .ok b) :
+    modelBytes b = some (modelPart title note l) := by
   unfold threeMf at h
   exact zip_layout _ _ _ _ h
 

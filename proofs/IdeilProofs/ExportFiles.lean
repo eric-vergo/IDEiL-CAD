@@ -115,8 +115,26 @@ private theorem bind_ok {α β : Type} {t : Except String α} {f : α → Except
 
 /-- Every successful printing export preserves the order and names of separate files,
 and the exact inputs of the byte encoders for separate and joined files. -/
-theorem files : Files := by
-  intro k title items δ joined fs ok
+theorem files (k : Kind) (title : String) (items : Array Item) (δ : Float) (joined : Bool)
+    (fs : Array File) (ok : make k title items δ joined = .ok fs) :
+    let encodes (kind : Kind) (label : String) (ps : Array (Item × Printed)) (f : File) : Prop :=
+      match kind with
+      | .stl => f.bytes = stl (ps.map (·.2.shell))
+      | .threeMf => ∃ note, threeMf label note (ps.map fun (i, x) =>
+          { name := if i.name.isEmpty then label else i.name, color := i.color, shell := x.shell }) =
+            .ok f.bytes
+    ∃ pairs : Array (Item × Printed),
+      pairs.map Prod.fst = items ∧ pairs.size > 0 ∧
+      (∀ p ∈ pairs, p.1.printed = .ok p.2) ∧
+      if joined || pairs.size == 1 then
+        ∃ f, fs = #[f] ∧ f.body = (if pairs.size == 1 then pairs[0]!.1.name else "") ∧
+          encodes k title pairs f
+      else
+        fs.map File.body = items.map Item.name ∧
+        ∀ (n : Nat) (p : Item × Printed), pairs[n]? = some p →
+          ∃ f, fs[n]? = some f ∧ f.body = p.1.name ∧
+            encodes k (if p.1.name.isEmpty then title else p.1.name) #[p] f := by
+  intro encodes
   unfold make at ok
   split at ok
   · contradiction
