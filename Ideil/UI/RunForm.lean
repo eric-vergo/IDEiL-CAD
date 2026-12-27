@@ -996,6 +996,10 @@ nothing. -/
 private def takeHeld (x : Named) (nowMs : Nat) (f : Form) : Form := Id.run do
   let covered (g : Form) : Array Cad.Part :=
     (Array.range g.spec.fields.size).flatMap fun i => (g.picksAt i).flatMap x.covers
+  let foundAgain (hit : Cad.Part × Option Cad.PartRef) : Option Cad.Part :=
+    match hit.2.map (x.sc.find none) with
+    | some (.one q) => some q
+    | _ => none
   let mut g := { f with held := #[], note := "" }
   let mut said := #[f.note, f.missed].filter (!·.isEmpty)
   let mut mine : Array Cad.Part := #[]
@@ -1005,9 +1009,7 @@ private def takeHeld (x : Named) (nowMs : Nat) (f : Form) : Form := Id.run do
     let parts := if c.version != x.sc.version || c.decl != x.sc.decl then #[] else
       if c.scene == x.sc.id then c.hits.map (·.1) else
       -- (when one part is not found, one behind it would be taken in its place)
-      (c.hits.mapM fun (_, ref?) => match ref?.map (x.sc.find none) with
-        | some (.one q) => some q
-        | _ => none).getD #[]
+      (c.hits.mapM foundAgain).getD #[]
     if last?.any fun (i, _, q?) => i == c.field && q?.isSome && q? == parts[0]? then continue
     let start := match last? with
       | some (i, j, _) => if i == c.field then j else c.field

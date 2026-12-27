@@ -974,8 +974,9 @@ def dressFailures (env : Environment) : IO (Array String) := do
     let name ← field "name"
     swap "/-- The upright. -/" ("/-- Another block. -/\ndef " ++ name ++ " : Res Solid := " ++
       "feature do\n  return block (vec 80 0 0) (vec 90 9 9)\n\n/-- The upright. -/")
-    let again : T Bool := return (← form).held.isEmpty &&
-      has (← told) "The picture has changed. Click there again."
+    let again : T Bool := do
+      let said ← told
+      return (← form).held.isEmpty && has said "The picture has changed. Click there again."
     check "a click that waited is not taken after a change of the text, and the form says so"
       ((← field "name") != name && (← picks "edges").isEmpty && (← again))
     early 60 0 5
