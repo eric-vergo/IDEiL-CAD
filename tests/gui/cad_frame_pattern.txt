@@ -1,0 +1,76 @@
+# A disc and a separate tool become a preview of eight holes around the disc.
+resize 1440 900 pt
+wait 800
+menu File New Part…
+expect overlay ~ New part
+key Enter
+expect tab = Part1.lean
+expect 60000 targets ~ begin.cadCylinder
+mouse click @begin.cadCylinder
+expect 60000 targets ~ form.ok
+mouse click @form.field:q.2
+key C-a
+type 8
+mouse click @form.field:r
+key C-a
+type 40
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 240000 cadframed = part fits
+mouse click @ribbon.cadCylinder
+expect 60000 targets ~ form.ok
+mouse click @form.choice:result
+mouse click @form.option:result.new
+mouse click @form.field:p.0
+key C-a
+type 30
+mouse click @form.field:p.2
+key C-a
+type -1
+mouse click @form.field:q.0
+key C-a
+type 30
+mouse click @form.field:q.2
+key C-a
+type 9
+mouse click @form.field:r
+key C-a
+type 4
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 240000 cad ~ stale=false
+expect 240000 cadframed = part fits
+mouse click @ribbon.cadPattern
+expect 60000 targets ~ form.ok
+mouse click @form.choice:layout
+mouse click @form.option:layout.round
+mouse click @form.field:count
+key C-a
+type 8
+expect 240000 cadtrial ~ Preview. Nothing is written yet.
+expect cadframed = preview fits
+shot frame_pattern.png
+mouse click @corner.cadZoomIn
+expect cadframed = preview cropped
+mouse click @corner.cadIso
+expect cadframed = preview fits
+mouse click @corner.cadZoomIn
+expect cadframed = preview cropped
+mouse click @corner.cadTop
+expect cadframed = preview fits
+mouse click @corner.cadZoomIn
+expect cadframed = preview cropped
+mouse click @corner.cadFront
+expect cadframed = preview fits
+mouse click @corner.cadZoomIn
+expect cadframed = preview cropped
+key F1
+expect overlay ~ pick
+type CAD: Fit View
+key Enter
+expect cadframed = preview fits
+shot frame_pattern_fit.png
+mouse click @form.cancel
+expect 60000 targets !~ form.ok
+expect cadframed = part fits
+quit

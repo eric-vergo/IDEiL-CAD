@@ -2,6 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
+import Ideil.UI.CadDrawn
 import Ideil.UI.RunCadTree
 import Ideil.UI.State.Groups
 import Ideil.UI.State.Layout
@@ -67,6 +68,8 @@ and the named targets.
   bodies in its scene, `coming` that of those whose picture is not there yet.
   The `pixels`, `refined` and `ms` fields give the CPU picture side, whether that picture
   supersedes a preview, and the editor clock.
+* `cadframed` checks whether all eight corners of the mesh box project into the first CAD view.
+  It gives `part` or `preview`, then `fits` or `cropped`, and `none` without a mesh.
 * `camera`: target, direction, up and half width of the active CAD view.
 * `cadtext`: the status row and the worker's row of that view (`RunCad.statusText`,
   `RunCad.workerText?`), joined by ` / `, or `none` without one.
@@ -349,6 +352,21 @@ def value (s : State) (scr : Screen) (key : String) : String :=
     match s.otherCur? with
     | none => "(no split)"
     | some d => " / ".intercalate ((s.shownDiags d).map (·.message)).toList
+  -- Project the box of the drawn mesh even when a form or the text column has focus.
+  | ["cadframed"] =>
+    match s.allDocs.find? (·.kind.isCad) with
+    | none => "none"
+    | some d =>
+      let p := s.cadDrawn d.cad
+      match p.meshScene? with
+      | none => "none"
+      | some r =>
+        let kind := if (s.trialShown? d.cad).isSome then "preview" else "part"
+        let fits := p.camera.half.isFinite && p.camera.half > 0 &&
+          (Cad.Camera.corners r.scene.box).all fun v =>
+            let (x, y) := p.camera.project v
+            x.abs ≤ 1 && y.abs ≤ 1
+        kind ++ (if fits then " fits" else " cropped")
   | ["camera"] =>
     if s.activeCadView?.isNone then "none" else
     let c := s.cur.cad.camera

@@ -5,7 +5,7 @@
 # The runner also checks screenshots, including the changed drawing in both CAD renderers.
 # No GUI lock (background instances).
 # Usage: bash tests/gui/app-flows.sh [out-dir [flow…]]   flows: web lean gesture gate menupick policy staticmath ownsrc noper nodeview figures stats sitemarks replay fresh
-#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-preview cad-ring cad-bodies cad-progress cad-before cad-print cad-controller cad-sketch cad-sketch-cube cad-centre cad-sketched cad-loft cad-layout cad-own cad-tree cad-clicks cad-kept cad-mishaps cad-suppress cad-cube cad-six cad-overlap cad-bracket cad-dressed cad-hollow cad-order cad-rims cad-halves cad-tip cad-early cad-setback cad-torus cad-copies cad-repeat cad-gear cad-loft-form cad-bolt cad-reorder cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
+#        mailto infoview chrome image-reopen cad-view cad-gpu cad-pick cad-pick-cpu cad-preview cad-ring cad-bodies cad-progress cad-framing cad-before cad-print cad-controller cad-sketch cad-sketch-cube cad-centre cad-sketched cad-loft cad-layout cad-own cad-tree cad-clicks cad-kept cad-mishaps cad-suppress cad-cube cad-six cad-overlap cad-bracket cad-dressed cad-hollow cad-order cad-rims cad-halves cad-tip cad-early cad-setback cad-torus cad-copies cad-repeat cad-gear cad-loft-form cad-bolt cad-reorder cad-beside search outline pixel-targets interrupt badtc guard termkeys tmpfiles holes recover trust hostile recover-off
 #        recover-nohome saveconflict close-asks code-rows saveappears lineendings lonecr hotexit hotexit-quit hotexit-newline
 #        saved-verdict system-quit bidi books library launch-elan scaffold (default: all); docs (not in the default:
 #        the built manual and books, APP_FLOWS_DOCS and APP_FLOWS_BOOKS); trust-fsmonitor (not in the default: its
@@ -1299,6 +1299,23 @@ if len(version) != 2 or version[0] >= version[1] or old < 1 or new < old:
 PY
       else ok=0; fi
       [ $ok = 1 ] && rm -rf "$w" ;;
+    cad-framing)  # A side view of the cube, two gears and the preview of a bolt circle.
+      w="$(mktemp -d /tmp/ideil-app-cad-framing.XXXXXX)" || exit 1
+      w="$(cd "$w" && pwd -P)" || exit 1
+      mkdir -p "$w/cube" "$w/gears" "$w/pattern" || exit 1
+      printf '%s\n' "$w/cube" "$w/gears" "$w/pattern" > "$w/trust" || exit 1
+      # The fifth body is a cap in the 12 mm recess of the cube's centre piece.
+      {
+        sed '/^#cad roundCentre$/d' tests/fixtures/cadview/FourBodies.lean
+        printf '%s\n' 'def cap : Res Bodies := feature do' \
+          '  (← roundCentre).withBody (cylinder (vec 0 0 26.6) (vec 0 0 28.4) 5.9)' '' '#cad cap'
+      } > "$w/RubiksCube.lean" || exit 1
+      ok=1
+      e="IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home"
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-3000} run cad_frame_cube "$w/cube" "$e" "$w/RubiksCube.lean" || ok=0
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-2400} run cad_frame_gears "$w/gears" "$e" "$w/gears" || ok=0
+      GUI_SMOKE_TIMEOUT=${GUI_SMOKE_TIMEOUT:-900} run cad_frame_pattern "$w/pattern" "$e" "$w/pattern" || ok=0
+      [ "$ok" = 1 ] && rm -rf "$w" ;;
     cad-before)  # after a change of a size and of a sketch the part before it stays in the picture, the engine on
       w="$(mktemp -d /tmp/ideil-app-cad-before.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"
       printf '%s\n' "$w/part" > "$w/trust"
