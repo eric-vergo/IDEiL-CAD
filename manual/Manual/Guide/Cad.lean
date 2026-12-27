@@ -485,7 +485,9 @@ bodies they meet when none are picked.
 
 *Bodies that overlap.* A new body can overlap another one, for example until a later step makes room
 for it. The row and `#cad` then give a warning with the names of the two.
-They name any bodies left out of the check because they use floating-point recipes.
+Both name bodies left out because they use floating-point recipes. The open row also names
+bodies whose overlap the quick check could not decide, including when too many pairs remain.
+The `#cad` message names the bodies still waiting for an answer if the check runs out of time.
 The volumes are not added up while bodies overlap, or while the answer is unknown. Each body
 keeps its own volume. A STEP or 3MF file has each body in full. Copies, mirrors and joined parts
 cannot overlap another body.
@@ -1125,10 +1127,12 @@ are *not stated*, IDEiL knows no limit, and gives the largest distance that it m
 *Write* writes the files. When a file with that name exists, the button is *Replace*, and the dialog
 names the file.
 
-Sometimes the triangles of a body are not closed at the accuracy that you chose. Then IDEiL tries
-some finer ones, never a coarser one, and the words tell which it used. If none of them works, for
-instance because the body touches itself along an edge, IDEiL writes no file and gives the reason
-and the place.
+If the triangles leave a gap, IDEiL can try a finer accuracy. It never tries a coarser
+one. The dialog tells you which accuracy it used. When a finer accuracy cannot help,
+IDEiL stops. For example, it refuses a cone standing with its tip on the edge of a
+block. Two hollow spaces can meet at a single corner. Their walls may not cross or
+share a line or an area. If IDEiL refuses the triangles, it gives the reason and
+a place to look and writes no file.
 
 # The Words Beside a Number
 %%%
@@ -1178,7 +1182,8 @@ An equals sign means that the decimal gives the value of the formula exactly.
     bodies.
 * * `computed bounds, being confirmed`
   * Lean still compares the recipe with the term, and the message does not wait for that.
-  * Wait. The message changes by itself to `guaranteed` or to `computed bounds, not confirmed`.
+  * Wait. A confirmed interval for a body can become `guaranteed`. A confirmed sum says
+    `computed bounds, not proved`. Otherwise the interval says `computed bounds, not confirmed`.
 * * `computed bounds, not confirmed`
   * The calculation gave the interval, but nothing confirmed the recipe or the program. Causes are
     a check of the recipe that Lean did not complete in time, a loft joined to a solid, and stock
@@ -1187,7 +1192,7 @@ An equals sign means that the decimal gives the value of the formula exactly.
     give the stronger word.
 * * `approximate`
   * leancad used rounded numbers for a part of the result, or IDEiL did not confirm an exact one.
-    No error bound is given for this decimal.
+    Without an interval, no error bound is given for the decimal.
   * Read the warning at the term, which names the cause. If the volume also has an interval, use
     that with its own word.
 * * No number, and an error

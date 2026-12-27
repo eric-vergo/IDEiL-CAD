@@ -278,18 +278,53 @@ def aboutText (v : Enclosed) : String :=
     if allZeros d && (0 < v.iv.lo || v.iv.hi < 0) then s!"about {d}, not zero" else s!"about {d}"
   | none => s!"not determined to {places} places"
 
-/-- The expression with its optional label. Only a point enclosure whose denominator divides
-the decimal scale certifies equality. Keep a rounded decimal separate from the exact label.
-Whole numbers stand alone, as do values whose decimal is undetermined or rounds to zero. -/
+/-- Scaling by an integral multiple of the denominator gives exactly the same rational. -/
+theorem scaled_den (q : Rat) (k : Nat) (h : 10 ^ k % q.den = 0) :
+    q = mkRat (q.num * (10 ^ k / q.den : Nat)) (10 ^ k) := by
+  have he := Nat.mul_div_cancel' (Nat.dvd_of_mod_eq_zero h)
+  have hn : 10 ^ k / q.den ≠ 0 := by
+    intro hz
+    rw [hz, Nat.mul_zero] at he
+    exact Nat.ne_of_gt (Nat.pow_pos (by decide : 0 < 10)) he.symm
+  exact (Rat.mkRat_self q).symm.trans <| (Rat.mkRat_mul_right hn).symm.trans
+    (congrArg (mkRat _) he)
+
+/-- Whole numbers and decimals rounded to zero need no second spelling. -/
+private def Enclosed.shownDecimal? (v : Enclosed) : Option String :=
+  v.decimal.filter fun d => !allZeros d && !v.form.all (fun c => c.isDigit || c == '-')
+
+/-- The integer to print at the decimal scale for an equality. Only the enclosure supplies
+the digits. -/
+def Enclosed.equalDigits? (v : Enclosed) : Option Int :=
+  if v.shownDecimal?.isSome && v.iv.lo == v.iv.hi && 10 ^ places % v.iv.lo.den == 0 then
+    some (v.iv.lo.num * (10 ^ places / v.iv.lo.den : Nat))
+  else none
+
+/-- The expression with its optional label. An equal decimal follows the expression, a rounded
+one follows the label. -/
 def formText (v : Enclosed) (label : String := "") : String :=
-  let expression := v.form ++ label
-  match v.decimal with
-  | none => expression
-  | some d =>
-    if allZeros d || v.form.all (fun c => c.isDigit || c == '-') then expression
-    else if v.iv.lo == v.iv.hi && 10 ^ places % v.iv.lo.den == 0 then
-      s!"{v.form} = {d}{label}"
-    else s!"{expression} (≈ {d})"
+  if let some n := v.equalDigits? then
+    s!"{v.form} = {Tight.Answer.decimal n places}{label}"
+  else
+    let expression := v.form ++ label
+    match v.shownDecimal? with
+    | none => expression
+    | some d => s!"{expression} (≈ {d})"
+
+/-- The integer printed after an equals sign represents both ends of the enclosure exactly. -/
+theorem formText_scaled {v : Enclosed} {n : Int} (h : v.equalDigits? = some n) (l : String) :
+    v.iv.lo = v.iv.hi ∧ v.iv.lo = mkRat n (10 ^ places) ∧
+      formText v l = s!"{v.form} = {Tight.Answer.decimal n places}{l}" := by
+  have printed : formText v l = s!"{v.form} = {Tight.Answer.decimal n places}{l}" := by
+    simp [formText, h]
+  unfold Enclosed.equalDigits? at h
+  split at h
+  · rename_i he
+    simp only [Bool.and_eq_true, beq_iff_eq] at he
+    refine ⟨he.1.2, ?_, printed⟩
+    rw [← Option.some.inj h]
+    exact scaled_den _ _ he.2
+  · contradiction
 
 /-- The value `v` with the label `l`: the closed form with a decimal when it is exact, and the
 decimal alone when it is approximate. It reads the texts of `v` and computes nothing from the
