@@ -1,0 +1,62 @@
+# Add a second gear as a separate body. Check the view as soon as OK closes the form.
+resize 1440 900 pt
+wait 800
+menu File New Part…
+expect overlay ~ New part
+key Enter
+expect tab = Part1.lean
+expect 60000 targets ~ begin.cadBlock
+mouse press @ribbon.cadRibbonMore
+mouse release @ribbon.cadRibbonMore
+expect targets ~ menu.item:Gear
+mouse click @menu.item:Gear
+expect 60000 targets ~ form.field:teeth
+mouse click @form.field:teeth
+key C-a
+type 20
+mouse click @form.field:bore
+key C-a
+type 8
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+expect 400000 cadrows ~ module 2, 20 teeth | built
+expect 400000 cadframed = part fits
+mouse click @row:gear1 2
+expect 60000 targets ~ form.field:teeth
+mouse click @form.field:teeth
+key C-a
+type 8
+expect 400000 cadtrial ~ 12 fits
+mouse click @form.cancel
+expect 60000 targets !~ form.ok
+menu Part Gear…
+expect 60000 targets ~ form.field:beside
+mouse click @form.choice:stands
+mouse click @form.option:stands.mesh
+mouse click @form.field:teeth
+key C-a
+type 12
+mouse click @form.field:beside
+key C-a
+type 20
+mouse click @form.field:backlash
+key C-a
+type 0.1
+mouse click @form.field:bore
+key C-a
+type 8
+mouse click @form.choice:result
+mouse click @form.option:result.body
+expect 400000 cadtrial ~ Preview. Nothing is written yet.
+expect cadframed = preview fits
+mouse click @form.ok
+expect 60000 targets !~ form.ok
+probe cadrows
+probe cadtext
+shot frame_gears_ok.png
+expect cadframed !~ none
+expect 400000 cadrows ~ module 2, 12 teeth | built
+expect 400000 cad ~ bodies=2 coming=0
+expect cadframed = part fits
+shot frame_gears_pair.png
+quit

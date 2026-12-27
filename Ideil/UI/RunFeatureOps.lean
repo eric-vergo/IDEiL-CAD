@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.UI.RunCadBodies
 import Ideil.UI.RunCadPrint
@@ -444,7 +444,7 @@ without a solid shows the base planes from a corner. -/
 private def planesInView (s : State) (src : System.FilePath) : State :=
   let s := if (s.cadPane? src).any (·.picksSketch) then (s.sketchFinish src).1 else s
   s.modifyCad src fun p =>
-    if p.sceneOf?.isSome || p.shownScene?.isSome then p else
+    if p.manualFrame || p.sceneOf?.isSome || p.shownScene?.isSome then p else
     { p with camera := { p.camera.standard .iso with target := ⟨0, 0, 0⟩, half := 40 }
              fitted := false }
 
@@ -698,7 +698,7 @@ private def framed (p : Cad.Pane) : Cad.Pane :=
   match p.scene with
   | some sc =>
     if sc.version == p.version then
-      ({ p with camera := p.camera.fit sc.scene.box, fitted := true } : Cad.Pane).refreshOverlay
+      (p.fitScene sc.scene).refreshOverlay
     else { p with fitted := false }
   | none => { p with fitted := false }
 

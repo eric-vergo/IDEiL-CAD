@@ -1,0 +1,16 @@
+# The side view of a turning cube with a separate centre cap, outside the CAD layout.
+resize 1440 900 pt
+wait 800
+expect tab = RubiksCube.lean
+expect cadlayout = off
+key F1
+expect overlay ~ pick
+type CAD: Open CAD View to the Side
+key Enter
+expect 60000 kind = cad
+expect 900000 cad ~ bodies=5 coming=0
+probe camera
+probe cad
+shot frame_cube.png
+expect cadframed = part fits
+quit

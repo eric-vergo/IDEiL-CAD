@@ -6,6 +6,7 @@ import LeanKernel
 import Ideil.UI.App.Cad
 import Ideil.UI.EngineBridge.Ops
 import Ideil.UI.PxFrame
+import LeanTests.CadFit
 import LeanTests.Support.Check
 import LeanTests.Support.Events
 import LeanTests.Support.Fixtures
@@ -1038,6 +1039,9 @@ def withSceneFolder (check : Check) (act : IO Unit) : IO Unit :=
 
 /-- Runs the checks of this module, reporting each through `check`. -/
 def run (check : Check) : IO Unit := withSceneFolder check do
+  for layout in [false, true] do
+    for (name, ok) in LeanTests.CadFit.casesFor layout do
+      check s!"cad view: {name}, layout {layout}" ok ""
   drawn check
   switchBack check
   versions check

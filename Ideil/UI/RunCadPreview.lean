@@ -146,6 +146,12 @@ private def trialEnd (s : State) (word : Form.Preview) (stop : Bool := false) :
       let shown? := if word matches .built | .idle _ then t.shown? else none
       let t := { t with stage := .rest, shown?, okAt? := none }
       if stop then { t with stopped := true, sid := 0, asking := none, ready := false } else t
+    let s := match s.trial? with
+      | some t => match t.shown? with
+        | some r => if r.scene.scene.coming == 0 then s else
+          s.modifyCad t.src fun p => p.fitVisible r.scene.scene
+        | none => s
+      | none => s
     s.formPreview aim.form word
 
 /-- The word for the form about the picture of the trial: that it is there, or that the feature does
@@ -322,9 +328,9 @@ private def trialScene (s : State) (t : Cad.Trial) (p : Cad.Pane) (decl : Lean.N
     { id, version := t.version, decl, scene := msg.scene.hiding p.hidden
       divisions := msg.divisions }
   let s := s.modifyCad t.src fun p =>
-    -- a part without a picture so far gets its framing from the preview
-    let camera := if p.fitted then p.camera else p.camera.fit msg.scene.box
-    { p with scenes := id, camera }
+    -- A preview is another view of the same part. Keep a manual framing.
+    let p := if t.shown?.isNone && !p.manualFrame then { p with fitted := false } else p
+    { p with scenes := id }.fitScene scene.scene
   let split? := s.splitMarks? msg.scene
   let shown? := some
     { scene, marks := split?.getD msg.marks, same := split?.isNone && msg.same : Cad.Tried }
@@ -340,6 +346,23 @@ private def trialScene (s : State) (t : Cad.Trial) (p : Cad.Pane) (decl : Lean.N
     -- (the word waits for the state of the new feature)
     if t.unjudged then (s, #[.redraw]) else
     s.formPreview ((t.aim?.map (·.form)).getD 0) s.trialWord
+
+/-- When a preview goes away, resume automatic fitting if the user has not moved.
+The document scene may have changed or may still be on the way. -/
+def afterPreview (s before : State) : State := Id.run do
+  let some t := before.trial? | return s
+  if t.shown?.isNone then return s
+  if s.trial?.any (fun u => u.src == t.src && u.shown?.isSome) then return s
+  return s.modifyCad t.src fun p =>
+    if p.manualFrame then p else
+    let p := { p with fitted := false }
+    if p.picksSketch then
+      match p.sketch.data? with
+      | some d => { p with camera := p.cameraAt d, fitted := true }
+      | none => p
+    else match p.shownScene? with
+    | some sc => (p.fitScene sc.scene).refreshOverlay
+    | none => p
 
 /-- The worker said `b` of the new feature: the form gets its word. -/
 private def trialJudged (s : State) (t : Cad.Trial) (b : Cad.Built) : State × Array Cmd :=
