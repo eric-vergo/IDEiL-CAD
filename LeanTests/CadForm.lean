@@ -501,6 +501,55 @@ private def preview (check : Check) (s0 : State) : IO Unit := do
   check "cad form: a preview that was given up does not stop OK"
     ((key gave [.enter]).formAnswer?.any (·.values?.isSome)) ""
 
+/-- OK while the names of what is picked are still to come: it outlasts them, or the form says that
+it does not. -/
+private def okWaits (check : Check) (s0 : State) : IO Unit := do
+  let spec : Form.Spec := { op := "a face of the test", title := "On a face", previews := true
+                            fields := #[
+    { id := "face", label := "Face", kind := .pick .faces (most := some 1), init := .picks #[] },
+    { id := "d", label := "Diameter", kind := .number, init := .text "12" }] }
+  let face := click s0 (seenAt s0 ⟨2, 1, 0.5⟩)
+  let bare := face.modifyCad samplePath ({ · with picks := none })
+  let start := opened bare spec
+  let waits := key start [.enter]
+  let naming (s : State) (f : Ideil.Core.Cad.PartPicks → Ideil.Core.Cad.PartPicks := id) : State :=
+    settle (evs (s.modifyCad samplePath fun p => { p with picks := (pane s0).picks.map fun x =>
+      { x with picks := f x.picks } }) [.tick (s.nowMs + 20)]).1
+  let waiting (s : State) : Bool := s.form?.any (·.waiting?.isSome)
+  let built (s : State) : State :=
+    settle (s.formPreview ((s.form?.map (·.gen)).getD 0) .built).1
+  let again (s : State) : Bool := ((line s).splitOn "Press OK once more.").length > 1
+  let answered (s : State) : Bool := s.formAnswer?.any (·.values?.isSome)
+  check "cad form: a face selected before is picked before it has its name, and OK waits"
+    ((picked start "face").map (·.text) == #[""] && waiting waits && !answered waits) (line waits)
+  let named := naming waits
+  check "cad form: OK goes on waiting when the names come, and the preview is made again"
+    ((picked named "face").all (!·.text.isEmpty) && waiting named &&
+      named.form?.any (fun f => some f.gen != waits.form?.map (·.gen))) (line named)
+  check "cad form: and it is carried out with the preview" (answered (built named))
+    (line (built named))
+  let given := naming waits fun x => { x with faces := x.faces.map fun w =>
+    { w with pick := { why := "2 faces have this name" } } }
+  check "cad form: a pick that is given up withdraws the OK, and the form says why"
+    ((picked given "face").isEmpty && !waiting given && again given &&
+      ((line given).splitOn "cannot be picked").length > 1 && !answered (built given)) (line given)
+  -- a click after OK, whose names are still to come
+  let more := click (waits.modifyForm ({ · with live := some 0 })) (seenAt waits ⟨2, 1, 0.5⟩)
+  let taken := naming more
+  check "cad form: a click that waited withdraws the OK before it, and the form says so"
+    (more.form?.any (!·.held.isEmpty) && !waiting taken && again taken) (line taken)
+  let edited :=
+    let note : State → State := fun s =>
+      (s.editRanges #[⟨⟨0, 0⟩, ⟨0, 0⟩, "-- a note\n"⟩] none).1
+    let i? := more.docs.findIdx? (·.kind == .text)
+    let s := match i? with
+      | some i => { note { more with active := i } with active := more.active }
+      | none => (note more.swapped).swapped
+    settle (evs s [.tick (s.nowMs + 20)]).1
+  check "cad form: after an edit no OK waits without the click that came after it"
+    (source edited != source more &&
+      (edited.form?.any (!·.held.isEmpty) || !waiting edited && again edited)) (line edited)
+
 /-- What did not begin as a press on the part changes nothing in the form: the buttons in the corner
 of the picture, whose press is a command and whose release comes to the picture, and presses in
 other places. -/
@@ -705,6 +754,7 @@ def run (check : Check) : IO Unit := LeanTests.CadView.withSceneFolder check do
   picks check s
   others check s
   preview check s
+  okWaits check s
   elsewhere check s
   focus check s
   written check s

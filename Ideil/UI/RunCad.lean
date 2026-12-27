@@ -552,6 +552,16 @@ def dropped (p : Cad.Pane) : Cad.Pane :=
 
 end RunSketch
 
+/-- The view with the change of the features that it waits for given up: the text is another one, or
+it is gone. -/
+def Cad.Pane.changeDropped (p : Cad.Pane) : Cad.Pane :=
+  match p.writing? with
+  | none => p
+  | some w =>
+    let written : Cad.Written :=
+      { serial := w.serial, result := .error RunCad.changeDroppedText }
+    { p with writing? := none, written? := some written }
+
 namespace State
 
 /-- `s` with `f` applied to the CAD view of `src` (in either editor group). -/
@@ -674,8 +684,12 @@ def refreshCadGroup (s : State) : State := Id.run do
     let d := s.docs[i]!
     let some sd := s.allDocs.find? (fun x => x.kind == .text && x.doc.path == src)
       | if !d.cad.srcGone then
-          let cad := { d.cad.detached with srcGone := true, dueAt := none, dueGen := none }
+          -- (a change that waits has no text to go into)
+          let p := d.cad.changeDropped
+          let cad := { p.detached with srcGone := true, dueAt := none, dueGen := none }
           s := { s with docs := s.docs.set! i { d with cad } }
+          if d.cad.writing?.any (·.use == .write) then
+            s := s.withMessage RunCad.changeDroppedText
         continue
     let p := { d.cad with srcGone := false }
     let gen := (sd.uid, sd.editGen)
@@ -691,12 +705,7 @@ def refreshCadGroup (s : State) : State := Id.run do
     let p := { q with seek?, sketch }
     -- a change of the features is made in the text for which it was asked, or not at all
     let dropped? := p.writing?.filter (·.gen != gen)
-    let p := match dropped? with
-      | some w =>
-        let written : Cad.Written :=
-          { serial := w.serial, result := .error RunCad.changeDroppedText }
-        { p with writing? := none, written? := some written }
-      | none => p
+    let p := if dropped?.isSome then p.changeDropped else p
     if dropped?.any (·.use == .write) then s := s.withMessage RunCad.changeDroppedText
     let wait := if p.sketch.live || p.writing?.isSome then 0 else RunCad.debounceMs
     let due := if p.srcGen == some gen then s.nowMs

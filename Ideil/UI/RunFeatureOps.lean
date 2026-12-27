@@ -809,8 +809,10 @@ private def formRenewed (s : State) (f : Form) (fs : Features) (gen? : Option (N
     | _ => (id, v)
   let g := Form.start (FormPick.beforeScene spec values) f.src values gen? none taken
   let g := keepClicks g f
-  return { g with focused := f.focused, focus := f.focus, live := f.live, scroll := f.scroll,
+  let g := { g with focused := f.focused, focus := f.focus, live := f.live, scroll := f.scroll,
                   gen := f.gen + 1, reveal := false, base := if f.touched then f.base else g.base }
+  -- (an OK that waited was for the part before the change)
+  return if f.waiting?.isSome then g.withdrawOk else g
 
 /-- The open form after a change of its document that it did not make: it takes the new values of
 the feature that it edits, and keeps those that the user has changed. When the feature is gone, or
@@ -838,9 +840,11 @@ private def formRefresh (s : State) : State × Array Cmd := Id.run do
     let g := Form.start (FormPick.beforeScene spec values) f.src values gen? f.target? f.taken
     let g := keepClicks g f
     let fresh := Form.start spec f.src new gen? f.target? f.taken
-    return ({ s with form? := some <|
-      { g with base := fresh.values, focused := f.focused, focus := f.focus, live := f.live,
-               scroll := f.scroll, gen := f.gen + 1, reveal := false } }, #[.redraw])
+    let g := { g with
+      base := fresh.values, focused := f.focused, focus := f.focus, live := f.live
+      scroll := f.scroll, gen := f.gen + 1, reveal := false }
+    let g := if f.waiting?.isSome then g.withdrawOk else g
+    return ({ s with form? := some g }, #[.redraw])
 
 /-- `s` with the bodies, the splits and the holes offered in the open form that are those of the
 feature chosen in it: of the part that a split parts, not of what the split makes of it. No bodies

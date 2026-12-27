@@ -1041,7 +1041,7 @@ private def formPicks (s : State) : State := Id.run do
   -- (a view opened later numbers its scenes from 1 again: no click can wait for it)
   let some p := s.formPane? f.src
     | if f.held.isEmpty then return s
-      return { s with form? := some { f with
+      return { s with form? := some <| f.keepOk { f with
         held := #[], note := "", missed := "What you clicked is not taken: its view was closed." } }
   let s := if p.wantPicks then s else s.modifyCad f.src ({ · with wantPicks := true })
   let some x := named? f p
@@ -1052,18 +1052,29 @@ private def formPicks (s : State) : State := Id.run do
         let stop := if why.endsWith "." then "" else "."
         let more := if advice.isEmpty then "" else s!" {advice}"
         let missed := s!"What you clicked is not taken: {why}{stop}{more}"
-        return { s with form? := some { f with held := #[], note := "", missed } }
+        return { s with form? := some (f.keepOk { f with held := #[], note := "", missed }) }
   let key := (f.gen, x.sc.id)
   if f.named? == some key && f.held.isEmpty then return s
   let g := nameInto x f
   let g := if g.held.isEmpty then suggested x g else takeHeld x s.nowMs (suggested x g)
+  -- (an OK that waits outlasts the names of what is picked already)
+  let g := f.keepOk g
   return { s with form? := some { g with named? := some (g.gen, x.sc.id), marked := none } }
+
+/-- `s` with an OK of its form withdrawn when the clicks that waited in `old` were dropped with
+their picture. -/
+private def okWithoutClicks (s old : State) : State :=
+  let had := old.form?.any fun f => !f.held.isEmpty
+  match s.form? with
+  | some f =>
+    if had && f.held.isEmpty && f.waiting?.isSome then { s with form? := some f.withdrawOk } else s
+  | none => s
 
 /-- `s` after an event, `old` being the state before it: the things picked are marked in the
 picture, the place with the keys is in view, and the form gives up the keys when the event went to
 another pane or tab. A form whose document and view are both closed is cancelled. -/
 def formFollow (s old : State) : State × Array Cmd := Id.run do
-  let s := s.axisPeek.axisUnlit.inputPeek.formPicks
+  let s := ((s.okWithoutClicks old).axisPeek.axisUnlit.inputPeek).formPicks
   let some f := s.form? | return (if old.form?.isSome then s.formBlock else s, #[])
   if !s.allDocs.any (fun d => d.kind == .cad f.src || (d.kind == .text && d.doc.path == f.src)) then
     return { s with form? := none }.formBlock.formCancel f

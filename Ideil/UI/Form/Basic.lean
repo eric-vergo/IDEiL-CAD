@@ -996,16 +996,67 @@ def accept (f : Form) (again : Bool := false) : Form × Act :=
       else ({ f with waiting? := some again, note := "" }, .none)
     | _ => (f, .answer (f.answer again))
 
+/-- What the form says when an OK that waited does not count any more. -/
+def okAgainText : String := "Press OK once more."
+
 /-- The word `p` of the preview of the generation `gen`; one of older values is dropped. An OK that
 waited for it follows, unless the values are refused or do nothing: the form then stays, and says
 so. -/
 def previewed (f : Form) (gen : Nat) (p : Preview) : Form × Act :=
   if gen != f.gen then (f, .none) else
-  let g := { f with preview? := some (gen, p) }
+  -- (the request to press OK again does not hide why it cannot be pressed)
+  let refused := p matches .refused _ && f.note.endsWith okAgainText
+  let g := { f with preview? := some (gen, p), note := if refused then "" else f.note }
   match p, f.waiting? with
   | .working, _ | _, none => (g, .none)  -- (an OK does not wait for the other bodies)
   | .refused _, _ | .idle _, _ => ({ g with waiting? := none }, .none)
   | _, some again => g.accept again
+
+/-! ### An OK that waits while the form changes by itself -/
+
+/-- `f` with no OK that waits, and with the reason before the request to press it again. -/
+def withdrawOk (f : Form) : Form :=
+  let why := if f.missed.isEmpty then "" else f.missed ++ " "
+  let trouble := (f.problem?.map (· ++ " ")).getD ""
+  { f with waiting? := none, note := why ++ trouble ++ okAgainText }
+
+/-- True when `q` is the thing picked `p` with its name: a pick that has its text keeps it, and one
+without gets a text for the same names at the same place. -/
+def Picked.namedAs (p q : Picked) : Bool :=
+  p.kind == q.kind &&
+    if p.text.isEmpty then p.names == q.names && p.place == q.place else p.text == q.text
+
+/-- True when `g` has the things picked of `f`, at most with their names told. -/
+def onlyNames (f g : Form) : Bool :=
+  f.entries.size == g.entries.size && (Array.range f.entries.size).all fun i =>
+    let (ps, qs) := (f.picksAt i, g.picksAt i)
+    ps.size == qs.size && (ps.zip qs).all fun (p, q) => p.namedAs q
+
+/-- `g`, which is `f` after the names of its picks came, with the OK that waits in `f`. It goes on
+when only the words of the picks are others. After a click that waited, a pick that was given up or
+another value, and with a value that is wrong or missing, it is withdrawn, and the form says so. -/
+def keepOk (f g : Form) : Form :=
+  match f.waiting? with
+  | none => g
+  | some again =>
+    if f.held.isEmpty && g.missed == f.missed && f.onlyNames g && g.problem?.isNone then
+      { g with waiting? := some again }
+    else g.withdrawOk
+
+/-- Naming the picks never drops an OK that waits without a word: it goes on waiting in a form
+without a wrong or missing value, or the note of the form ends with the request to press it
+again. -/
+theorem keepOk_waiting_or_note (f g : Form) {again : Bool} (h : f.waiting? = some again) :
+    (f.keepOk g).waiting? = some again ∧ g.problem?.isNone = true ∨
+      ∃ why, (f.keepOk g).note = why ++ okAgainText := by
+  unfold keepOk
+  rw [h]
+  dsimp only
+  split
+  · next hc =>
+    simp only [Bool.and_eq_true] at hc
+    exact .inl ⟨rfl, hc.2⟩
+  · exact .inr ⟨_, rfl⟩
 
 /-- Runs the button at `s`. -/
 def press (f : Form) (s : Spot) : Form × Act :=
