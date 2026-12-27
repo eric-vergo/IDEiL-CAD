@@ -120,8 +120,8 @@ def cadPickedMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl
 
 /-- Shows `decl?` in the view `src`: the part up to that feature, or with `none` the solid of a
 `#cad` command. When the view showed that part before, its picture is there at once, dimmed when
-the text changed since (`Cad.Pane.arriving`). The user's framing stays across steps.
-With automatic framing a solid keeps its direction and a sketch is seen square. -/
+the text changed since (`Cad.Pane.arriving`). Solid steps keep the user's framing.
+A sketch opens square to its plane and saves the view of the solid for the return. -/
 def cadShowPart (s : State) (src : System.FilePath) (decl? : Option Lean.Name) : State :=
   s.modifyCad src fun p =>
     let p := p.leaving
@@ -130,16 +130,16 @@ def cadShowPart (s : State) (src : System.FilePath) (decl? : Option Lean.Name) :
     let q := RunCad.picked { p with
       parts, pick := none, pickLine := none, noneAt := none, scene := none, picture := none
       links := none, loft := none, sketch := {}, sel := {} }
-    if p.manualFrame then q.arriving else
     if !q.picksSketch then
       if !p.picksSketch then q.arriving else
       match p.sketch.before? with
-      | some camera => ({ q with camera, fitted := true } : Cad.Pane).arriving
-      | none => ({ q with camera := q.camera.standard .iso, fitted := false } : Cad.Pane).arriving
+      | some (camera, manualFrame) =>
+        { q.arriving with camera, manualFrame, fitted := true }.refreshOverlay
+      | none =>
+        { q with camera := q.camera.standard .iso, manualFrame := false, fitted := false }.arriving
     else
-    let before? := if p.picksSketch then p.sketch.before? else if p.fitted then some p.camera
-      else none
-    ({ q with fitted := false, sketch := { q.sketch with before? } } : Cad.Pane).ofAbove
+    let before? := RunCad.beforeSketch? p
+    { q with fitted := false, manualFrame := false, sketch := { q.sketch with before? } }.ofAbove
 
 /-- The feature that made the face selected last in the view `src`. -/
 def cadFeatureOfSelection? (s : State) (src : System.FilePath) : Option Nat := do

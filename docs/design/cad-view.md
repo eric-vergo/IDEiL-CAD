@@ -424,8 +424,11 @@ In both a CAD layout and an ordinary tab, the first box gives the view its initi
 The frame holds steady as more bodies arrive. Once they are all there, `Pane.fitScene` fits the
 box of all the bodies shown. If drawing ends early, the last available box is fitted. Hiding
 or showing a body also fits the visible box. A manual turn, pan or zoom holds the chosen
-framing through later arrivals, visibility changes, edits and every step of the same part.
-The frame also stays when a preview opens, changes or closes. Another part in a different
+framing through later arrivals, visibility changes, edits and solid steps of the same part.
+The frame also stays when a preview opens, changes or closes. A sketch opens square to its
+plane and fits the picture. Pan and zoom stay through edits inside the sketch. Leaving it
+restores the solid's camera and its automatic or manual framing. Without a solid a new feature
+shows the base planes from a corner. Another part in a different
 `#cad` command or file starts its own fit. Fit and the standard views resume automatic framing.
 They use the preview box while it is on screen, even if the document has no picture yet.
 

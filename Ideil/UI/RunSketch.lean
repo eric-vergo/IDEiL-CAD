@@ -751,7 +751,7 @@ def sketchShown (s : State) (src : System.FilePath) : State :=
   s.modifyCad src fun p =>
     match p.sketch.data? with
     | some d =>
-      if p.manualFrame || p.fitted || !p.picksSketch then p else
+      if p.fitted || !p.picksSketch then p else
       { p with camera := p.cameraAt d, fitted := true, manualFrame := false }
     | none => p
 
@@ -810,14 +810,13 @@ def sketchFinish (s : State) (src : System.FilePath) : State × Array Cmd :=
     -- the sketch of a `#sketch` command gives its place to a solid
     let p := if !p.picksSketch then p else
       { p with pick := (p.solids.find? (!·.sketch)).map (·.decl) }
-    if p.manualFrame then p.arriving else
-    let p : Cad.Pane := match q.before? with
-      | some camera => { p with camera, fitted := true }
-      | none =>
-        -- (nothing was seen before the sketch: what comes next is seen from a corner)
-        if p.picksSketch then { p with fitted := false } else
-        { p with camera := p.camera.standard .iso, fitted := false }
-    p.arriving
+    match q.before? with
+    | some (camera, manualFrame) =>
+      { p.arriving with camera, manualFrame, fitted := true }.refreshOverlay
+    | none =>
+      -- Without an earlier solid, start the next view from a corner.
+      let p := { p with fitted := false, manualFrame := false }
+      if p.picksSketch then p else { p with camera := p.camera.standard .iso }.arriving
   (s, c.push .redraw)
 
 end State

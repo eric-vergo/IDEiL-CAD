@@ -277,8 +277,8 @@ structure SketchPane where
   /-- Take each new text of the document at once, not after a pause: set while a drag writes its
   numbers into the source. -/
   live : Bool := false
-  /-- The camera of the part before the sketch was opened, for when it is left. -/
-  before? : Option Camera := none
+  /-- The part's camera and whether the user moved it, restored on leaving the sketch. -/
+  before? : Option (Camera × Bool) := none
   /-- The text above the sketch, as a hash. -/
   above : UInt64 := 0
   /-- The same when the part behind the sketch came: another text can give another part. -/
