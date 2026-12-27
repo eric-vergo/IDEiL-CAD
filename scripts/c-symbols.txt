@@ -261,6 +261,8 @@ ideil_gui_ct.o	U	_objc_msgSend$initWithString:attributes:
 ideil_gui_ct.o	U	_objc_msgSend$stringWithUTF8String:
 ideil_gui_ct.o	U	_objc_msgSend$systemFontOfSize:weight:
 ideil_gui_ct.o	U	_objc_release
+ideil_gui_ct.o	U	_objc_retain
+ideil_gui_ct.o	U	_objc_storeStrong
 ideil_gui_ct.o	U	_snprintf
 ideil_gui_ct.o	D	_ideil_ct_glyph
 ideil_gui_ct.o	D	_ideil_ct_metrics

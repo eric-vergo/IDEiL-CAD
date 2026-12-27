@@ -2519,11 +2519,12 @@ file := "GUI-shims-Objective-C-AppKit-and-WebKit"
   One glyph at a time through CoreText. The file serves the text atlas of Lean
   (`c/ideil_gui_raster.c`). It also serves the glyph faces of the sub-point glyph op (font files 3
   to 31), and the design numbers of the editor font for the cell width (units per em, the `hhea`
-  ascent minus descent, the advance of `M`).
+  ascent minus descent, the advance of `M`). An opened font file stays open for the next glyph: at
+  most 64 fonts, each at its size and weight, and a new file for a font lets its open ones go.
 
   Why not Lean: Objective-C: CoreText and NSFont have no Lean binding.
 
-  License: Apache-2.0. The file defines `ideil_ct_set_font`, `base`, `ideil_ct_glyph`,
+  License: Apache-2.0. The file defines `ideil_ct_set_font`, `opened`, `base`, `ideil_ct_glyph`,
   `ideil_ct_units`, `ideil_ct_metrics`.
 
 : `c/ideil_gui_idle.m` (code)

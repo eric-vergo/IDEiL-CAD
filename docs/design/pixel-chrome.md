@@ -178,6 +178,12 @@ renderer: a code point no font of the cascade has is drawn as `?`, and the reach
 that imports another library's text functions, such as raylib's (`LeanTests/Reach/CObjects.lean`,
 `isForeignSymbol`).
 
+An opened font file stays open for the next glyph (`c/ideil_gui_ct.m`, `base`): opening it costs ten times
+the drawing of a glyph and more, and the open font also remembers which font of the cascade has a character. At most 64 fonts
+are kept, each at its size and weight, and the one opened first goes when another is needed, so zoom steps do not add
+up. A new file for a font lets its open ones go. Only the main thread reaches them, so there is no lock. The system
+font is asked for each time: AppKit keeps it.
+
 The grid is fixed by the line height (`round(1.5 em)`, 18 at 12 points) and the cell width,
 `IdeilGui.cellAdvance` of the editor font's design numbers from CoreText (units per em, the `hhea`
 ascent minus descent, the advance of `M`): the em becomes a pixel height `h = round(em × (ascent −
