@@ -857,8 +857,13 @@ def update (s : State) (e : Event) : State × Array Cmd :=
   let (s', cmds) := let (s'', c) := s'.arrangeCad; (s'', cmds ++ c)
   let (s', cmds) := let (s'', c) := s'.infoOnText; (s'', cmds ++ c)
   -- CAD views take their document's text (300 ms after an edit) under their next version
+  let s' := if cmds.any (· matches .restartEngine) then
+      s'.allDocs.foldl (fun t d => match d.kind.cadSrc? with
+        | some src => t.modifyCad src (·.again)
+        | none => t) s'
+    else s'
   let s' := s'.refreshCadViews
-  -- an export ends when its text, its session or its view is another one
+  -- An export ends with an explanation when its text, session or view has changed.
   let s' := s'.exportsFollow
   -- the selection of a CAD view follows its scene, its links and the cursor in its source
   let s' := s'.cadFollow

@@ -202,7 +202,8 @@ def openForm (s : State) (spec : Form.Spec) (src : System.FilePath)
   let s := { s with form? := some f, focus := .editor }.formBlock
   let (s, c') := if s.formShown then (s, #[]) else
     s.say s!"{spec.title}: the form is beside the picture; show the CAD view of this file"
-  (s, c ++ c' ++ #[.redraw])
+  -- The form owns the picks now, even if it closes before the new links arrive.
+  (s.modifyCad src ({ · with seek? := none }), c ++ c' ++ #[.redraw])
 
 /-- The word `p` of the preview of the values of the generation `gen` (`Form.gen`). -/
 def formPreview (s : State) (gen : Nat) (p : Form.Preview) : State × Array Cmd :=
@@ -409,8 +410,10 @@ private def featureWithin? (fs : Core.Cad.Features) (t : String) : Option String
 in front, and a field for faces takes the face beside an edge that is under the pointer too. A click
 on a face gives all its edges to a field for edges. -/
 private def formClick (s : State) (a : Cad.At) (what : Form.PickKind) : State :=
-  if what == .copy then s.formCopy a else
   let p := s.cur.cad
+  if p.outOfDate then
+    s.formNote "The picture is out of date. Pick again when the new one is there." else
+  if what == .copy then s.formCopy a else
   -- a base plane is taken where no face is in front
   let planes := what matches .plane | .place
   let base? := if !planes then none else Cad.planeAt? (p.camera.ray a.u a.v) p.planeReach
@@ -423,8 +426,6 @@ private def formClick (s : State) (a : Cad.At) (what : Form.PickKind) : State :=
       if planes then "Click a plane, or a flat face of the part." else noPicture
   | some sc =>
     if let (some b, true) := (base?, (s.cadHits a).isEmpty) then onBase b else
-    if p.outOfDate then
-      s.formNote "The picture is out of date. Pick again when the new one is there." else
     let hits := (s.cadHits a).map (·.part)
     if hits.isEmpty then s.formNote "Nothing is there. What was picked stays." else
     if isNamed what then

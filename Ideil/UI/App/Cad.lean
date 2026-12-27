@@ -388,11 +388,13 @@ def printWrites (x : Cad.Export) (files : PrintFiles) (found : Array Ideil.Core.
 one text even if the user edits it while the files are written. -/
 def savePrint (live : CadLive) (x : Cad.Export) (v serial : Nat)
     (found : Array Ideil.Core.Recorded) : IO Cad.PrintEnd := do
-  let some files ← live.prints.modifyGet (takePrint x v serial found) | return .refused CadPrint.goneText
+  let some files ← live.prints.modifyGet (takePrint x v serial found)
+    | return .refused CadPrint.goneText
   let s := live.session
   if ← s.closed.get then
     return .refused (CadPrint.droppedText "the CAD worker was started again")
-  let gone := Cad.PrintEnd.refused "The CAD worker stopped before the files could be checked. Export again."
+  let gone := Cad.PrintEnd.refused
+    "The CAD worker stopped before the files could be checked. Export again."
   unless ← sameWorker live x do return gone
   let warning ← s.settingsWarning?
   unless ← sameWorker live x do return gone
@@ -579,6 +581,11 @@ def loadingNow (s : Ideil.Project.CadWorker.Session) : IO (Option String) := do
     | .lookup since => Cad.Pane.loadingText? (now - since) none false
     | .modules since count mathlib => Cad.Pane.loadingText? (now - since) (some count) mathlib
 
+/-- A view can close and reopen at the same path between two ticks. Only the pane that
+still holds the session number can take its answers. -/
+def hasView (views : Array (System.FilePath × Cad.Pane)) (l : CadLive) : Bool :=
+  views.any fun (src, p) => src == l.src && p.sid == l.session.id
+
 /-- Keeps the sessions of the CAD workers in step with the open CAD views (see the module
 docstring). The work is linear in the open views and the sessions. -/
 def sync (sh : Shell) : IO Shell := do
@@ -587,8 +594,8 @@ def sync (sh : Shell) : IO Shell := do
   let mut sh := sh
   -- the sessions of closed views
   for l in sh.cadLive do
-    unless views.any (·.1 == l.src) do l.session.close
-  let mut lives := sh.cadLive.filter fun l => views.any (·.1 == l.src)
+    unless hasView views l do l.session.close
+  let mut lives := sh.cadLive.filter (hasView views)
   for (src, p) in views do
     -- the view's session; a closed one (Stop Trusting) is replaced
     let mut live? := lives.find? (·.src == src)

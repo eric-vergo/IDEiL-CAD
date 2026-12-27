@@ -479,6 +479,29 @@ def pictureWay (c : Camera) : Array UInt64 :=
 
 /-! ## The view -/
 
+/-- A request to look for one tagged face after one edit. It contains no scene or face number.
+Only fresh links can turn it into a new selection. -/
+structure FaceSource where
+  /-- The tab and generation for which the request is valid. -/
+  gen : Nat × Nat
+  /-- The solid. -/
+  decl : Lean.Name
+  /-- Its body, if any. -/
+  body : String
+  /-- The tags of the face. -/
+  tags : Array String
+  /-- The kind of surface. -/
+  surface : String
+  /-- The piece of the local definition that made this face. -/
+  key : String
+  /-- The range of that piece. -/
+  span : TextRange
+  /-- The complete line that holds that piece. -/
+  line : String
+  /-- The positions in triangle order. These can veto a changed surface, never select it. -/
+  corners : Array (UInt64 × UInt64 × UInt64)
+  deriving BEq
+
 /-- The state of a CAD view (see the module docstring). -/
 structure Pane where
   /-- The document. -/
@@ -562,6 +585,8 @@ structure Pane where
   kept : Array SceneData := #[]
   /-- The parts selected and pointed at. -/
   sel : Selection := {}
+  /-- An unchanged source to look for once the next generation has its own links. -/
+  seek? : Option FaceSource := none
   /-- Which source text made the parts of a scene (`shownLinks?`). -/
   links : Option Links := none
   /-- Ask for the links of the scene shown. -/
@@ -660,11 +685,14 @@ def shownPicture? (p : Pane) : Option Picture := do
 
 /-- True when what is shown is of an older version than the view's (an older text of the document,
 or the project before it changed), or of the view's version while the document was edited since and
-the view waits to take its new text (`dueAt`). -/
+the view waits to take its new text (`dueAt`), or while its source tab is closed. -/
 def outOfDate (p : Pane) : Bool :=
+  if p.srcGone then true else
   -- (the part behind a sketch is of the text above it, which a change of the sketch leaves)
   if p.picksSketch then
-    p.dueAt.isSome || p.sketch.leftover || p.sketch.data?.any (·.version != p.version) else
+    p.dueAt.isSome || p.sketch.leftover || p.sketch.data?.any (·.version != p.version) ||
+      (p.sketch.behind? != some p.sketch.above && p.shownScene?.any (·.version != p.version))
+  else
   p.dueAt.isSome || (p.shownPicture?.any (·.version != p.version)) ||
     (p.shownScene?.any (·.version != p.version))
 
@@ -817,7 +845,7 @@ def awaitsState (p : Pane) (decl : Lean.Name) : Bool :=
 def featureState (p : Pane) (decl : Lean.Name) : Ideil.Core.Cad.Built :=
   match p.parts.stateOf p.version decl with
   | .notChecked => .notChecked
-  | b => if p.dueAt.isSome then .outOfDate else b
+  | b => if p.srcGone || p.dueAt.isSome then .outOfDate else b
 
 /-- The next request for what the view draws, or `none` when it has what it needs or a request
 failed. The order is: a confirmed export, a change of the features of the text that the view has,
@@ -834,12 +862,14 @@ def nextShown? (p : Pane) : Option Ask := do
   if let some x := p.printing.filter (·.of.sid == p.sid) then return x.ask
   let open_ (a : Ask) : Bool := (p.failure? a).isNone
   if let some w := p.writing? then
-    if p.srcGen == some w.gen then return .edit p.version w.serial w.edit
+    if !(p.srcGone || p.dueAt.isSome) && p.srcGen == some w.gen then
+      return .edit p.version w.serial w.edit
   if let (some point, some data) := (p.sketch.drag?, p.sketch.data?) then
     if p.moves.waits && data.version == p.version then
       let a := Ask.drag p.version data.decl p.moves.before p.moves.given point
         p.sketch.dragAt.1.toBits p.sketch.dragAt.2.toBits
       if open_ a then return a
+  if p.srcGone || p.dueAt.isSome then none
   if p.listed != some p.version then
     let a := Ask.list p.version
     if !open_ a then none
@@ -908,7 +938,7 @@ def nextShown? (p : Pane) : Option Ask := do
 states of those that are wanted. -/
 def next? (p : Pane) : Option Ask :=
   p.nextShown? <|> do
-    if p.restricted.isSome || p.version == 0 then none
+    if p.srcGone || p.dueAt.isSome || p.restricted.isSome || p.version == 0 then none
     p.nextFeature? false <|> if p.halted?.isSome then none else p.nextFeature? true
 
 /-- `p` with the scene that it has of the part it shows now, when it has none in the view
@@ -942,11 +972,28 @@ def sameExport (a b : Ask) : Bool :=
 def asked (p : Pane) (n : Nat) (a : Ask) (now : Nat) : Pane :=
   { p with
     asking := some n, askedAt := now
-    printing := p.printing.map fun x => if sameExport x.ask a then { x with request? := some n } else x }
+    printing := p.printing.map fun x =>
+      if sameExport x.ask a then { x with request? := some n } else x }
+
+/-- Forget the selection and the names of the old part at the first change to its input.
+A face number can name a different face in the next scene. -/
+def unpicked (p : Pane) : Pane :=
+  let sketch := { p.sketch with drag? := none, hold? := none }
+  let p := { p with
+    sel := {}, seek? := none, links := none, picks := none, loft := none, sketch }
+  if p.owner == some .select then { p with owner := none, ownerButton := .none } else p
+
+/-- A closed source or new session also ends the sketch gesture and its selection. -/
+def detached (p : Pane) : Pane :=
+  let q := p.unpicked
+  { q with sketch := { q.sketch with
+      behind? := none, picked := #[], pointed := #[], rule? := none, ruleAt? := none,
+      settling := false, note := "" } }
 
 /-- `p` asking for everything again about its text, under its next version. What it shows until the
 answers come is out of date (`outOfDate`). -/
-def again (p : Pane) : Pane := { p with version := p.version + 1, failed := #[] }
+def again (p : Pane) : Pane :=
+  { p.detached with version := p.version + 1, failed := #[] }
 
 /-- The time in milliseconds before the view says that it waits for the imports. -/
 def loadingAfterMs : Nat := 2000
