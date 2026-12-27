@@ -1918,7 +1918,7 @@ else
     fail=$((fail+1)); echo "FAIL cad: four exact parts, and one remark on the sketch with freedom left"
     sed 's/^/    /' "$out/cad-sketched-parts.out" | head -40
   fi
-  for test in MeasureBinding MeasurePipe ClosedForms ReportWords LoftChecks LoftKinds FeatureWrite; do
+  for test in MeasureBinding MeasurePipe ClosedForms ReportWords SplitLabels LoftChecks LoftKinds FeatureWrite; do
     case "$test" in
       MeasurePipe) args=(--run "$test.lean" "$cad_dist/bin/cad-measure") ;;
       ClosedForms)
@@ -1926,6 +1926,7 @@ else
         if ! lane cad && lane cadvalues; then args+=(--ordinary); fi
         args+=("$out"/cad-*.diags) ;;
       ReportWords) args=(--run "$test.lean") ;;
+      SplitLabels) args=(--run "$test.lean" "$out"/cad-Bodies-*.diags) ;;
       *) args=("$test.lean") ;;
     esac
     if ! (cd "$cd_" && LEAN_PATH="$sk:$plain_path" "$plain_lean" "${args[@]}") \
