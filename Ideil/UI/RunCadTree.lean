@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.Core.CadOps
 import Ideil.Core.CadPickTerm
@@ -143,7 +143,7 @@ def edgesText (t : String) : String := Id.run do
   | n, fs => return s!"{plural n "edge"} and those of {plural fs.size "face"}"
 
 /-- What the operation `o` of the table with the call `c` does to a part, in two pieces: the one
-that matters most (`hole 3.4 through`), and more of it (`counterbore 6.2 × 12`, `at 0, 0`). The
+that matters most (`hole Ø3.4 through`), and more of it (`counterbore Ø6.2 × 12`, `at 0, 0`). The
 bodies that it is for come between the two. `none` for an operation that has no words of its own
 here, and for a call whose numbers cannot be told from its text. -/
 def does? (o : Cad.Op) (c : Call) : Option (String × List String) := do
@@ -166,8 +166,8 @@ def does? (o : Cad.Op) (c : Call) : Option (String × List String) := do
       | some "blind", some h => s!", {h} deep"
       | _, _ => " through"
     let mouth := match value "head", value "wide" with
-      | some "bore", some w => s!"counterbore {w} × {(value "deep").getD "?"}"
-      | some "sink", some w => s!"countersink {w}"
+      | some "bore", some w => s!"counterbore Ø{w} × {(value "deep").getD "?"}"
+      | some "sink", some w => s!"countersink Ø{w}"
       | _, _ => ""
     let where_ := match value "places", value "sketch" with
       | some ps, _ =>
@@ -176,7 +176,7 @@ def does? (o : Cad.Op) (c : Call) : Option (String × List String) := do
         | l => s!"{l.size} places"
       | none, some plan => s!"at the points of {bare plan}"
       | none, none => ""
-    return (s!"hole {← value "d"}{goes}", some_ [mouth, where_])
+    return (s!"hole Ø{← value "d"}{goes}", some_ [mouth, where_])
   | "round" =>
     let sets := ["", "2", "3", "4"].filterMap fun k => (value ("r" ++ k)).map fun r =>
       (r, edgesText ((value ("edges" ++ k)).getD ""))
@@ -314,7 +314,7 @@ def idle? (fs : Features) (f : Feature) (b : Built) : Option String := do
   let .built _ _ effect := b | none
   let (sign, i) ← signed? f
   match effect with
-  | .untold | .overlap .. => none
+  | .untold | .overlap .. | .mixed .. => none
   | .nothing => some nothingText
   | .sameAs of => if of.contains (← fs.features[i]?).decl then idleText? sign else none
 
@@ -322,12 +322,30 @@ def idle? (fs : Features) (f : Feature) (b : Built) : Option String := do
 (`Cad.Effect.overlap`), and whether it is a warning: it is one until a later feature is made from
 this one, which can make room. -/
 def overlaps? (fs : Features) (i : Nat) (b : Built) : Option (String × Bool) := do
-  let .built _ _ (.overlap pairs seems) := b | none
+  let .built _ names effect := b | none
+  let (pairs, seems, missing) ← match effect with
+    | .overlap pairs seems => some (pairs, seems, false)
+    | .mixed _ pairs seems =>
+      let known := pairs.filterMap fun (i, j) => do return (← names[i]?, ← names[j]?)
+      some (known, seems, known.size < pairs.size)
+    | _ => none
+  let warns := !fs.features.any (·.uses.contains i)
+  guard (missing || !pairs.isEmpty)
   let shown := pairs.extract 0 2
-  let more := if pairs.size ≤ shown.size then "" else " and others"
+  let more := if !missing && pairs.size ≤ shown.size then "" else " and others"
   let told := "; ".intercalate (shown.map fun (a, b) => s!"{a} and {b}").toList
   let word := if seems then "seem to overlap" else "overlap"
-  return (s!"{told}{more} {word}.", !fs.features.any (·.uses.contains i))
+  if pairs.isEmpty then return (s!"Some bodies {word}. The list of names is incomplete.", warns)
+  return (s!"{told}{more} {word}.", warns)
+
+/-- Names omitted from the kernel's overlap check and from an implicit split. -/
+def skipped? (b : Built) : Option String := do
+  let .built _ names (.mixed indices ..) := b | none
+  let omitted := indices.filterMap fun i => names[i]?
+  guard !indices.isEmpty
+  if omitted.isEmpty then return "some bodies beyond the list of names"
+  let more := if omitted.size < indices.size then " and other bodies" else ""
+  return ", ".intercalate (omitted.map (fun n => reprStr n)).toList ++ more
 
 /-- What the pointer says of the word "approximate" in the row of a feature. -/
 def approximateText : String :=
@@ -373,7 +391,18 @@ def header (nameOf : Lean.Name → String) (f : Feature) (b : Built)
     | _ => 0
   let (icon, detail) := looks f count
   let (state, tone, notes) := stateOf nameOf b awaited
-  let whyWord := if !awaited && b matches .built .approximate .. then #[approximateText] else #[]
+  let notes := if awaited then notes else
+    match skipped? b with
+    | none => notes
+    | some names =>
+      let split := (operation? f).any fun (o, _, _) => o.id == "split"
+      let skipped := if split then s!"Split leaves {names} unchanged. " else ""
+      notes.push s!"{skipped}Overlap was not checked for {names}."
+  let whyWord := if awaited then #[] else match b with
+    | .built .approximate .. => #[approximateText]
+    | .built .rounded .. =>
+      #["The model contains rounded numbers. Read the #cad row for the volume and its limits."]
+    | _ => #[]
   if let some why := idle? then
     let word := (((why.splitOn ":").headD why).dropEndWhile (· == '.')).toString
     { icon, detail, state := word.decapitalize, tone := .warn, notes, said := #[why]

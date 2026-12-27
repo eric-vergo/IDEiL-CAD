@@ -1295,7 +1295,7 @@ for e in embedded shared builtin; do
   expect_line "bundled: a sketch with a free point says how much is left [$e]" \
     "^45:9-45:14 info: Sketch free: 1 degree of freedom left \\(N\\)" "$out/bundled-sketch-$e.diags"
   expect_line "bundled: the solid of the app's sketcher is exact, not proved [$e]" \
-    "^54:6-54:15 info: volume 600 \\+ 50·π = [0-9.]*, exact, not proved" "$out/bundled-sketch-$e.diags"
+    "^54:6-54:15 info: volume 600 \\+ 50·π, exact, not proved \(≈ [0-9.]*\)" "$out/bundled-sketch-$e.diags"
   if grep -q "^loaded: .*[sS]ketch" "$out/bundled-sketch-$e.diags"; then
     fail=$((fail+1)); echo "FAIL bundled: the sketcher has no plugin [$e]"
   else pass=$((pass+1)); fi
@@ -1643,11 +1643,11 @@ check "cad: open solids and invalid outlines have specific refusals, a flat tria
 # the samples: an exact part with a linked theorem, the README's sponge, a refused part, a traced curve
 for n in PlateWithHoles Sponge RefusedPart TracedCurve DegenerateParts; do engine_cad supervised $n; done
 expect_line "cad: the plate with holes is exact, not proved" \
-  "^28:6-28:11 info: volume 4 - 1/16·π = 3\\.803650, exact, not proved⏎" "$out/cad-PlateWithHoles-supervised.diags"
+  "^28:6-28:11 info: volume 4 - 1/16·π, exact, not proved \(≈ 3\\.803650\)⏎" "$out/cad-PlateWithHoles-supervised.diags"
 expect_line "cad: the plate names its linked theorem" \
   "Theorems linked to this solid⏎.*⏎plate_holds_centre : plate\.holds .* = true" "$out/cad-PlateWithHoles-supervised.diags"
 expect_line "cad: the sponge in the ball is exact, not proved" \
-  "^45:6-45:20 info: volume -1582/27 \\+ .*, exact, not proved⏎" "$out/cad-Sponge-supervised.diags"
+  "^45:6-45:20 info: volume -1582/27 \\+ .*, exact, not proved \(≈ [0-9.]+\)⏎" "$out/cad-Sponge-supervised.diags"
 expect_line "cad: the refused part has the error at the refused cylinder" \
   "^20:3-20:49 error: leancad refused this part: a cylinder with no radius or no length" "$out/cad-RefusedPart-supervised.diags"
 expect_line "cad: the traced curve is approximate" \
@@ -1901,16 +1901,16 @@ else
   (cd "$root/tests/fixtures/cad/sketched" && LEAN_PATH="$sk:$plain_path" "$plain_lean" SketchedSlot.lean) \
     >"$out/cad-sketched.out" 2>&1
   expect_line "cad: the sketcher's slot is exact, not proved" \
-    "^volume 600 \+ 50·π = 757\.079633, exact, not proved" "$out/cad-sketched.out"
+    "^volume 600 \+ 50·π, exact, not proved \(≈ 757\.079633\)" "$out/cad-sketched.out"
   # features made of sketches: each value is exact, and the sketch with freedom left has its remark
   (cd "$root/tests/fixtures/cad/sketched" && LEAN_PATH="$sk:$plain_path" "$plain_lean" SketchedParts.lean) \
     >"$out/cad-sketched-parts.out" 2>&1
   expect_line "cad: a sketched circle, revolved, is exact, not proved" \
-    "^volume 40·π\^2 = 394\.784176, exact, not proved" "$out/cad-sketched-parts.out"
+    "^volume 40·π\^2, exact, not proved \(≈ 394\.784176\)" "$out/cad-sketched-parts.out"
   expect_line "cad: a quarter turn of it is exact, not proved" \
-    "^volume 10·π\^2 = 98\.696044, exact, not proved" "$out/cad-sketched-parts.out"
+    "^volume 10·π\^2, exact, not proved \(≈ 98\.696044\)" "$out/cad-sketched-parts.out"
   expect_line "cad: a sketched plate with a hole is exact, not proved" \
-    "^volume 24 - 2·π = 17\.716815, exact, not proved" "$out/cad-sketched-parts.out"
+    "^volume 24 - 2·π, exact, not proved \(≈ 17\.716815\)" "$out/cad-sketched-parts.out"
   if [ "$(grep -c "^volume .* exact, not proved" "$out/cad-sketched-parts.out")" = 4 ] &&
      [ "$(grep -c "has 2 degrees of freedom left: its places as drawn are taken" "$out/cad-sketched-parts.out")" = 1 ]; then
     pass=$((pass+1))
@@ -1918,10 +1918,15 @@ else
     fail=$((fail+1)); echo "FAIL cad: four exact parts, and one remark on the sketch with freedom left"
     sed 's/^/    /' "$out/cad-sketched-parts.out" | head -40
   fi
-  for test in MeasureBinding MeasurePipe ClosedForms LoftChecks LoftKinds FeatureWrite; do
+  for test in MeasureBinding MeasurePipe ClosedForms ReportWords SplitLabels LoftChecks LoftKinds FeatureWrite; do
     case "$test" in
       MeasurePipe) args=(--run "$test.lean" "$cad_dist/bin/cad-measure") ;;
-      ClosedForms) args=(--run "$test.lean" "$out"/cad-*.diags) ;;
+      ClosedForms)
+        args=(--run "$test.lean")
+        if ! lane cad && lane cadvalues; then args+=(--ordinary); fi
+        args+=("$out"/cad-*.diags) ;;
+      ReportWords) args=(--run "$test.lean") ;;
+      SplitLabels) args=(--run "$test.lean" "$out"/cad-Bodies-*.diags) ;;
       *) args=("$test.lean") ;;
     esac
     if ! (cd "$cd_" && LEAN_PATH="$sk:$plain_path" "$plain_lean" "${args[@]}") \

@@ -94,6 +94,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/crashpad-off.sh"  # no crash dumps from t
 source "$(dirname "${BASH_SOURCE[0]}")/home-isolate.sh"  # HOME is a scratch directory
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$HERE" || exit 2
+# shellcheck source=reach-targets.sh
+source scripts/reach-targets.sh && [ -n "${REACH_TARGETS:-}" ] || exit 2
 # shellcheck source=env.sh
 source "$HERE/scripts/env.sh" || { echo "qa: FAIL (the pinned toolchain is missing; scripts/env.sh)"; exit 1; }
 
@@ -212,11 +214,11 @@ if [ $FAILED -eq 0 ]; then
   # stage); then its plants (each must be reported), the trust checks removed one at a time (each must fail to
   # compile), the check, the theorem counts in README.md (counts --check); then the clock rule on every built test module (LeanTests/Reach/Clocks.lean), its plants
   # first
-  tstage reach 900 bash -c '"$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" build --wfail ideil-reach ideil ideil-gui ideil-product ideil-gui-product ideil-engine ideil-engine-hooks ideil-native-test ideil-gui-test ideil-fuzz ideil-pass3d-test cad-entry cadview/cad-measure lean-libs LeanTests &&
+  tstage reach 900 bash -c '"$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" build --wfail $1 &&
     "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lean" --run tests/build/NativeSignatures.lean &&
     "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" exe ideil-reach selftest && "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" exe ideil-reach plants && "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" exe ideil-reach check &&
     "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" exe ideil-reach counts --check &&
-    "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" exe ideil-reach clocks-selftest && "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" exe ideil-reach clocks'
+    "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" exe ideil-reach clocks-selftest && "$IDEIL_SUITE_TOOLCHAIN_DIR/bin/lake" exe ideil-reach clocks' _ "$(echo $REACH_TARGETS)"
   # Exercise the signed CAD handoffs and incremental build in an isolated copy.
   tstage cad-delivery 1800 bash tests/build/cad_delivery.sh
   # the product honours no test hook, and every IDEIL_ variable it reads is a documented one: on the sources (a

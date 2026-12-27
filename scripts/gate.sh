@@ -122,10 +122,8 @@ DOC_TARGETS="ideil-test ideil-gui-test ideil-engine-test ideil-fuzz ideil-doc-ch
 ideil-kernel-test ideil-rt-test ideil-interp-test ideil-product ideil-gui-product ideil-native-test
 +Ideil.UI.Layout +IdeilGui +LeanTests.Support +LeanTests.CadBridge"
 
-# what the reach gate reads: every program of both builds and the native view's test program (their modules'
-# environments, every object of c/), the binaries for NativeSignatures, and every test module (the clock rule on the built environment)
-REACH_TARGETS="ideil-reach ideil ideil-gui ideil-product ideil-gui-product ideil-engine ideil-engine-hooks
-ideil-native-test ideil-gui-test ideil-fuzz ideil-pass3d-test cad-entry cadview/cad-measure lean-libs LeanTests"
+# shellcheck source=reach-targets.sh
+source scripts/reach-targets.sh && [ -n "${REACH_TARGETS:-}" ] || exit 2
 
 # the runs of the step tmp-leak (tmp_leak): a test program of .lake/build/bin and the selector it ends on
 TMP_LEAK_RUNS=("ideil-gui-test IDEIL_TEST_UNITS=NoUnitOfThisName" "ideil-gui-test IDEIL_TEST_SHARD=0/0"
@@ -501,10 +499,11 @@ if [ "$selftest" = 1 ]; then
     case "$built" in *" $p "*) ;; *) echo "selftest: the gate runs $p and a gate without --targets does not build it"; bad=1 ;; esac
   done
   # NativeSignatures reads these binaries before the documentation and fuzz stages.
-  qa_reach="$(sed -n '/^  tstage reach /s/.*build --wfail \(.*\) &&$/\1/p' scripts/qa.sh)"
+  grep -Fq 'source scripts/reach-targets.sh' scripts/qa.sh &&
+    grep -Fq ' _ "$(echo $REACH_TARGETS)"' scripts/qa.sh ||
+    { echo "selftest: qa reach must use the shared targets"; bad=1; }
   for p in ideil-gui ideil-gui-product ideil-gui-test ideil-fuzz ideil-pass3d-test cad-entry cadview/cad-measure lean-libs; do
     case " $(echo $REACH_TARGETS) " in *" $p "*) ;; *) echo "selftest: gate reach must build $p"; bad=1 ;; esac
-    case " $qa_reach " in *" $p "*) ;; *) echo "selftest: qa reach must build $p"; bad=1 ;; esac
   done
   # a program Lake would build again is named, a built one is not (a stand-in for lake that refuses ideil-test)
   lake="$logs/lake"; printf '%s\n' '#!/usr/bin/env bash' '[ "$3" = ideil-test ] && exit 3; exit 0' >"$lake"; chmod +x "$lake"

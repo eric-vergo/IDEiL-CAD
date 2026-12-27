@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.UI.State.Record
 import Ideil.UI.VM.Types
@@ -314,11 +314,12 @@ def sheet (s : State) (f : Form) (w : Nat) : Sheet := Id.run do
       let (ls, y1) := stack m (wrap m 11 valueW told) valueX (y + 3) 11 .plain
       lines := lines ++ ls
       y := y1
-    if !d.note.isEmpty then
+    let trouble? := troubles.find? fun t => t.field == i && !t.missing
+    if !d.note.isEmpty && !trouble?.any (·.say == d.note) then
       let (ls, y1) := stack m (wrap m 11 valueW d.note) valueX (y + 3) 11 .dim
       lines := lines ++ ls
       y := y1
-    if let some t := troubles.find? fun t => t.field == i && !t.missing then
+    if let some t := trouble? then
       let (ls, y1) := stack m (wrap m 11 valueW t.say) valueX (y + 3) 11 .bad
       lines := lines ++ ls
       y := y1

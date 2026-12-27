@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.UI.CadDrawn
 import Ideil.UI.FormEdit
@@ -67,8 +67,11 @@ def signed? (fs : Cad.Features) (f : Form) : Option (String × Option Nat) := do
 /-- The new feature of the form `f` as the text of the trial declares it, when its boundary says
 whether it does anything: with a sign, in the namespace of the feature that it starts from. -/
 def judge? (fs : Cad.Features) (f : Form) : Option Lean.Name := do
+  let split := f.spec.op == "split" && (f.values.picks "only").isEmpty
+  if split then
+    if let some target := f.target? then return target.toName
   let (sign, start?) ← signed? fs f
-  if sign.isEmpty then none
+  if sign.isEmpty && !split then none
   let start ← fs.features[← start?]?
   let name := (f.values.text FormEdit.nameId).trimAscii.toString
   if name.isEmpty then none
@@ -82,6 +85,9 @@ features of the document. `judged?` is what the boundaries say (`Cad.Trial.judge
 and goes before the picture; `same` is true when the preview shows no change. -/
 def idleText? (fs : Cad.Features) (f : Form) (judged? : Option Cad.Built) (same : Bool) :
     Option String := do
+  if f.spec.op == "split" && (f.values.picks "only").isEmpty then
+    if let some names := judged?.bind RunCadTree.skipped? then
+      return s!"Split leaves {names} unchanged."
   let (sign, start?) ← signed? fs f
   if let some (.built _ _ effect) := judged? then
     match effect with
@@ -89,7 +95,7 @@ def idleText? (fs : Cad.Features) (f : Form) (judged? : Option Cad.Built) (same 
     | .sameAs of =>
       if (start?.bind (fs.features[·]?)).any fun i => of.contains i.decl then
         if let some why := RunCadTree.idleText? sign then return why
-    | .untold | .overlap .. => pure ()
+    | .untold | .overlap .. | .mixed .. => pure ()
   if !same then none
   if let (some i, some last) := (start?, (RunFeatureOps.shownBy fs).back?) then
     if i != last then
@@ -401,9 +407,11 @@ def trialMsg? (s : State) (m : AppMsg) : Option (State × Array Cmd) := do
   | .cadSceneRead _ _ _ v d sc =>
     if v != t.version || t.stage != .shape then (s, #[]) else s.trialScene t p d sc
   | .cadSceneWaits .. => (s.modifyTrial ({ · with limitFrom := s.nowMs }), #[])
-  | .cadStated _ _ _ v _ b =>
+  | .cadStated _ _ _ v decl b =>
     if v != t.version || t.stage != .shape then (s, #[]) else
-    if t.shown?.isSome then s.trialJudged t b else s.trialState t p b
+    if t.shown?.isSome then
+      s.trialJudged t (if t.judge? == some decl then b else .notChecked)
+    else s.trialState t p b
   | .cadFailed _ _ _ a why r =>
     if a.version != t.version then (s, #[]) else s.trialFailed t a why r
   | _ => (s, #[])

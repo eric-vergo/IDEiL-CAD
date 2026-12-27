@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.Core.Buffer
 
@@ -281,6 +281,9 @@ inductive Effect where
   /-- It has several bodies, and in each of these pairs the two are shown to have some volume in
   common. With `seems` that rests on recipes that are not exact. -/
   | overlap (pairs : Array (String × String)) (seems : Bool := false)
+  /-- A mixed part. The pairs that overlap and the bodies left out of the check use positions
+  in the list of body names, so only that list carries text from the file. -/
+  | mixed (skipped : Array Nat) (pairs : Array (Nat × Nat)) (seems : Bool)
 deriving Repr, BEq, Inhabited
 
 /-- What the constraints of a sketch leave. -/

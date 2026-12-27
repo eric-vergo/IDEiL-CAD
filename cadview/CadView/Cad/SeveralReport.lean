@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import CadView.Cad.Report
 
@@ -234,7 +234,10 @@ def bodiesMeaning (rows : Array BodyRow) (meets : Meets) : String := Id.run do
     if let .found a _ := r.bounds then
       let m := markMeaning a
       unless m.isEmpty || marks.contains m do marks := marks.push m
-  if rows.any (·.inFloats) then
+  let skipped := (rows.filter (·.inFloats)).map fun r => nameText r.name
+  unless skipped.isEmpty do
+    if rows.size > 1 then
+      out := out ++ s!"\nOverlap was not checked for {", ".intercalate skipped.toList}."
     out := out ++ "\nThe volume of a body in floating point is approximate: it is shown when two \
       computations of it agree within one percent. That is no bound on it."
   return marks.foldl (· ++ ·) out

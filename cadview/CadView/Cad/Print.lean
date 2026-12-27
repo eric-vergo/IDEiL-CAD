@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import CadView.Cad.Print.Body
 import CadView.Cad.Print.ThreeMf
@@ -129,6 +129,14 @@ def ofResult (r : Res Solid) (δ : Float) : BaseIO (Except String Printed) := do
   | .error why => return .error why
   | .ok (s, b) => finest (Printed.ofSolid s b) δ
 
+/-- A body stored as a loft recipe has the same mesh and accuracy statement as when it is
+printed alone. Only a solid needs a boundary. -/
+private def printBody (x : SeveralView.Kept) (δ : Float) : BaseIO (Except String Printed) := do
+  if let some b := x.shown? then return ← finest (Printed.ofBuilt b) δ
+  match x.boundary.get with
+  | .error why => return .error why
+  | .ok b => finest (Printed.ofSolid x.solid b) δ
+
 /-- The files for the solid, the loft or the part `decl` (`CadView.Cad.View.shapeOf`). `threeMf`
 asks for 3MF files, else they are STL files; `deviation` holds the bits of the wanted accuracy in
 millimetres; `only` names the bodies, all of them when it is empty; `joined` asks for one file with
@@ -151,9 +159,7 @@ def files (env : Environment) (opts : Options) (decl : Name) (name : String) (th
           let chosen := all.filter fun x => only.isEmpty || only.contains x.name
           -- The bodies are independent of each other, so they are made side by side.
           let tasks ← chosen.mapM fun x => BaseIO.asTask do
-            let printed ← match x.boundary.get with
-              | .error why => pure (.error (toString why))
-              | .ok b => finest (Printed.ofSolid x.solid b) δ
+            let printed ← printBody x δ
             let color := (r.colors.find? (·.1 == x.name)).map (·.2)
             return { name := x.name, color, printed : Item }
           pure (.ok (tasks.map Task.get))
@@ -183,9 +189,7 @@ instance : Printable Solid :=
 
 instance : Printable Bodies := ⟨fun b δ => do
   return .ok (← b.list.toArray.mapM fun x => do
-    let printed ← match x.boundary.get with
-      | .error why => pure (.error (toString why))
-      | .ok y => finest (Printed.ofSolid x.solid y) δ
+    let printed ← printBody (SeveralView.keep x) δ
     return { name := x.name, printed : Item })⟩
 
 instance : Printable Loft.Built :=

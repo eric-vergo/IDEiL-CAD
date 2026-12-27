@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.UI.Chrome
 import Ideil.UI.State.Fold
@@ -115,6 +115,12 @@ def resultParts? (t : String) : Option (String × String) :=
     | some y => if x.1.length < y.1.length then some x else best
     | none => some x
   found.map fun (value, label) =>
+    let (value, label) := match label.dropPrefix? "exact, not proved (≈ " with
+      | some rest =>
+        match rest.toString.splitOn ")" with
+        | d :: t :: more => (s!"{value} ≈ {d}", "exact, not proved" ++ ")".intercalate (t :: more))
+        | _ => (value, label)
+      | none => (value, label)
     match label.splitOn " (" with
     | [l, bounds] => if bounds.contains '±' && bounds.endsWith ")" then
         (s!"{value} ({bounds}", l) else (value, label)
@@ -164,7 +170,9 @@ then. -/
 def withResult (h : RowHeader) (t? : Option String) : RowHeader :=
   match t?.bind resultParts?, t? with
   | some (value, label), _ =>
-    { h with detail := value, short := shortValue value, state := label }
+    let why := if label == "approximate" && value.contains "volume about " then
+      h.why.push "No error bound is given for this decimal." else h.why
+    { h with detail := value, short := shortValue value, state := label, why }
   | none, some t =>
     let line := (t.takeWhile (· != '\n')).toString
     { h with detail := line, short := (line.takeWhile (· != ',')).toString }

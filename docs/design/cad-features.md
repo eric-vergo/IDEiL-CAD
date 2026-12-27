@@ -89,7 +89,10 @@ scene, no picture, no links and no state but "not evaluated". A definition of an
 refused. A folder that is not trusted has no worker, so nothing is asked there.
 
 A feature that is a part of several bodies is shown with all of them, and its state has their names
-with the weakest of their marks. A function, a list of solids and a sketch have no part "up to"
+with the weakest of their marks. In a mixed part, the worker sends the positions of the bodies
+omitted from the overlap check and of any overlapping pairs in that same list. The row uses
+the checked names. The Split preview reads the state of the proposed feature to name the
+floating-point bodies left unchanged when no bodies were selected. A function, a list of solids and a sketch have no part "up to"
 them, and the command says why.
 
 When leancad refuses a step of the part, the CAD layout shows the part up to the last step before it
@@ -114,7 +117,7 @@ until it has a word: a request that was lost is sent once more, and one that too
 View, which asks again. The states are asked for only for the rows on the
 screen.
 
-The words after the name say what the step does (`RunCadTree.does?`, `size?`): "hole 3.4 through, on
+The words after the name say what the step does (`RunCadTree.does?`, `size?`): "hole Ø3.4 through, on
 split1.up", "round 1, 4 edges", "set back 0.1, 4 bodies". For a call on some of the bodies of a part
 they are those of the call inside it. Edges are counted only where the text tells their number: two
 faces can share an edge, so the edges of several faces are "edges of 3 faces".

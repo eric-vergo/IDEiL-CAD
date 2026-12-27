@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Lean.Data.Json
 import Ideil.Core.CadFeature
@@ -184,9 +184,14 @@ instance : ToJson Effect := ⟨fun
   | .untold => "untold"
   | .nothing => "nothing"
   | .sameAs of => withData "sameAs" [("of", toJson of)]
+  | .mixed skipped pairs seems => withData "mixed"
+      [("skipped", toJson skipped), ("pairs", toJson pairs), ("seems", toJson seems)]
   | .overlap pairs seems => withData "overlap" [("pairs", toJson pairs), ("seems", toJson seems)]⟩
 instance : FromJson Effect := ⟨fun j => do
   if let .str _ := j then return ← wordOf? [.untold, .nothing] j
+  if let some d := (j.getObjVal? "mixed").toOption then
+    return .mixed (← d.getObjValAs? _ "skipped") (← d.getObjValAs? _ "pairs")
+      (← d.getObjValAs? _ "seems")
   if let some d := (j.getObjVal? "overlap").toOption then
     return .overlap (← d.getObjValAs? _ "pairs") (← d.getObjValAs? _ "seems")
   return .sameAs (← (← j.getObjVal? "sameAs").getObjValAs? _ "of")⟩
