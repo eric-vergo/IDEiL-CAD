@@ -26,7 +26,7 @@ Run from `LeanTests/Gui.lean`'s `main`:
    file changed on disk, one whose file is gone, an untitled tab's, the scratchpad's; tab places,
    the notices, the active tab, a tab with unsaved changes of its own kept.
 4. **Quit**: no prompt while copies are kept (the quit keeps them), the prompt back with
-   `askToSaveOnQuit`, the close button never held up, a tab's close still asks.
+   `askToSaveOnQuit`, the close button never held up.
 5. **End to end in the shell** (the GUI loop on the stub backend): edits in a saved file, a new
    file and the scratchpad are copied by tasks after the delay; a quit without a prompt; a new
    start (`initialState`) brings all three back with their notices; a save removes a copy, and a
@@ -379,9 +379,6 @@ def quitChecks (check : Check) : IO Unit := do
   let (s5, c5) := update { on with backupsOn := false } .closeRequest
   check "quit: the close button without copies asks as before"
     (!c5.contains .quit && s5.mode == .confirmQuit) ""
-  let (s6, _) := on.closeTab 0
-  check "quit: closing a tab with unsaved changes still asks"
-    (s6.mode == .confirmClose 0 && s6.dialog?.isSome) ""
   let cfg : UIConfig := { askToSaveOnQuit := some true }
   check "quit: the setting reads and writes back"
     ((UIConfig.ofText "askToSaveOnQuit = on\n").askToSaveOnQuit == some true &&

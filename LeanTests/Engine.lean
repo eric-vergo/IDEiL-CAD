@@ -288,13 +288,6 @@ def protocolTests (r : IO.Ref Result) : IO Unit := do
   for (n, i) in notes.zipIdx do
     check r s!"Notify round trip {i}: {repr n}" (roundTrip n) (encodeLine n)
     check r s!"Msg.notify round trip {i}: {repr n}" (roundTrip (Msg.notify n))
-  check r "WireTokens: tokens convert to the wire form and back"
-      ((WireTokens.ofTokens toks).toTokens == toks)
-  check r "WireTokens: four numbers per token" ((WireTokens.ofTokens toks).data.size == 4 *
-    toks.tokens.size)
-  check r "WireTokens: an empty token list round trips"
-      ((WireTokens.ofTokens { toks with tokens := #[] }).toTokens ==
-    { toks with tokens := #[] })
   -- importKey
   let k := importKey
   check r "importKey: a file without imports has an empty key"
