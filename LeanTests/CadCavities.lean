@@ -122,9 +122,73 @@ private def written (check : Check) : IO Unit := do
       (result.toOption.bind readPoints?).any fun ps => ps.size == 8)
     (why result)
 
+/-- Opposite notches join the six remaining octants around two fans at one point. -/
+private def notched (gap : Rat) : Solid :=
+  let a := Surd.ofRat gap
+  let block := Solid.block (vec (-3) (-3) (-3)) (vec 3 3 3)
+  let first := Solid.block (vec (-4) (-4) (-4)) (vec 0 0 0)
+  let second := Solid.block (vec a a a) (vec 4 4 4)
+  (block \ first) \ second
+
+/-- Two hollow tetrahedra with a common tip on the diagonal of the bottom face. -/
+private def tip (side : Float) : Shell :=
+  { points := #[⟨5, 5, 0⟩, ⟨5 + 2 * side, 5 + side, 2⟩, ⟨5 + 2 * side, 5 - side, 2⟩,
+      ⟨5 + 4 * side, 5, 2⟩]
+    tris := #[(0, 1, 2), (0, 3, 1), (0, 2, 3), (1, 3, 2)] }
+
+/-- Isolated points of contact are allowed only at a hollow. -/
+private def rings (check : Check) : IO Unit := do
+  let tips := Solid.block (vec (-3) (-3) (-3)) (vec 0 0 0) ∪
+    Solid.block (vec 0 0 0) (vec 3 3 3)
+  for (name, solid) in [("separate tips", tips), ("corners", notched 0),
+      ("gap lost on rounding", notched (1 / 10000000))] do
+    let issue := why (← ofResult (.ok solid) 0.05)
+    check s!"print: {name} identifies the contact at the origin"
+      (issue.contains "touches itself in a point at (0, 0, 0)") issue
+  let mixed := notched 0 ∪ Solid.ball (vec 8 8 8) 1
+  let issue := why (← ofResult (.ok mixed) 0.05)
+  check "print: a distant sphere cannot repair a pinch between planar faces"
+    (issue.contains "touches itself in a point" && !issue.contains "finer") issue
+  let gap ← ofResult (.ok (notched (1 / 100))) 0.05
+  check "print: separate notches leave a single outward piece"
+    (gap.toOption.any fun p => p.facts.pieces == 1 && p.facts.hollows == 0 &&
+      (p.facts.volume - 162.269101).abs < 1e-6) (why gap)
+  -- Close just the gap in the accepted mesh. Leave the two point numbers
+  -- distinct, then settle the same triangles to give both fans one number.
+  let contact : Option (String × String) := do
+    let s := (← gap.toOption).shell
+    let d := rounded 0.01
+    let i ← s.points.findIdx? (fun p => p.x == d && p.y == d && p.z == d)
+    let t := { s with points := s.points.set! i ⟨0, 0, 0⟩ }
+    let u ← (Shell.settled t.points t.tris).toOption
+    guard (u.points.size + 1 == t.points.size && u.tris.size == t.tris.size)
+    return (why t.facts, why u.facts)
+  check "print: a pinch has the same refusal with one or two point numbers"
+    (contact.any fun (a, b) => a == b && a.contains "touches itself in a point at (0, 0, 0)")
+    s!"{contact}"
+  let outer := box (0, 0, 0) (10, 10, 10)
+  let first := both outer (box (1, 1, 1) (4, 4, 4) true)
+  let second (lo hi : Float × Float × Float) :=
+    (first.bind (both · (box lo hi true))).bind (·.facts)
+  for (name, result, issue) in
+      [("whole edge", second (4, 4, 1) (7, 7, 4), "touches itself along an edge"),
+       ("staggered edge", second (4, 4, 2) (7, 7, 6), "inward surface"),
+       ("rounded contact", second (4.0000001, 2, 2) (7, 3, 3), "inward surface"),
+       ("crossing", second (3.99999, 2, 2) (7, 3, 3), "inward surface")] do
+    check s!"print: {name} between hollows is refused" ((why result).contains issue) (why result)
+  let triple := ((both outer (tip 1)).bind (both · (tip (-1)))).bind (·.facts)
+  for (name, result, volume) in
+      [("shared tip", second (4, 4, 4) (7, 7, 7), (946 : Float)),
+       ("open gap", second (4.00001, 2, 2) (7, 3, 3), 970.00001),
+       ("two tips on a face", triple, 1000 - 8 / 3)] do
+    check s!"print: {name} preserves both hollows"
+      (result.toOption.any fun f => f.pieces == 1 && f.hollows == 2 &&
+        (f.volume - volume).abs < 1e-6) (why result)
+
 /-- Point contacts leave closed cavities. A shared segment or a crossing does not. -/
 def run (check : Check) : IO Unit := do
   written check
+  rings check
   let block (lo hi : Rat) := Solid.block (vec lo lo lo) (vec hi hi hi)
   let o := block 0 10
   let a := block 1 4

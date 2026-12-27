@@ -215,8 +215,8 @@ private def fixedFailure (b : Brep) (m : Mesh.Mesh) : Bool := Id.run do
   if faces.size == m.faces.size then return true
   if faces.isEmpty then return false
   let .ok flat := Shell.ofMesh { m with faces } (fun _ => "a flat face") | return false
-  let .ok (_, roots, inward) := flat.components | return false
-  return ((Tree.of flat).conflict? roots inward).isSome
+  let .ok (_, roots, inward, pinch) := flat.edgeComponents | return false
+  return pinch.isSome || ((Tree.of flat).conflict? roots inward).isSome
 
 /-- The triangles of the solid `s`, whose boundary is `b`, within `δ` of its surface where the mesh
 has a bound, or why there are none. -/

@@ -34,6 +34,9 @@ left out. The following faults lead to a refusal with the place of the fault.
 - a triangle without area;
 - a side of a triangle that has not exactly one other triangle on it, the other way round: a gap, or
   a body that touches itself along an edge (`Shell.facts`);
+- two rings of outward triangles meeting at one point, even if the triangles elsewhere
+  connect the rings into one surface. Each step round a ring crosses the outgoing edge
+  to the next triangle at the point (`Shell.components`).
 - non-neighbouring triangles that share a segment or area, even on one surface.
   A cavity can meet another surface at isolated points. Two outward components
   must stay apart, even at the tip of a cone resting on the edge of a block.
