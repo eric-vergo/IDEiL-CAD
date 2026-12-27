@@ -328,8 +328,8 @@ private def trialScene (s : State) (t : Cad.Trial) (p : Cad.Pane) (decl : Lean.N
     { id, version := t.version, decl, scene := msg.scene.hiding p.hidden
       divisions := msg.divisions }
   let s := s.modifyCad t.src fun p =>
-    -- A new preview owns its first framing. Later passes respect the user's camera.
-    let p := if t.shown?.isNone then { p with manualFrame := false, fitted := false } else p
+    -- A preview is another view of the same part. Keep a manual framing.
+    let p := if t.shown?.isNone && !p.manualFrame then { p with fitted := false } else p
     { p with scenes := id }.fitScene scene.scene
   let split? := s.splitMarks? msg.scene
   let shown? := some
@@ -347,14 +347,15 @@ private def trialScene (s : State) (t : Cad.Trial) (p : Cad.Pane) (decl : Lean.N
     if t.unjudged then (s, #[.redraw]) else
     s.formPreview ((t.aim?.map (·.form)).getD 0) s.trialWord
 
-/-- When a preview goes away, frame the document again. Its scene may have changed
-behind the preview or may still be on the way. -/
+/-- When a preview goes away, resume automatic fitting if the user has not moved.
+The document scene may have changed or may still be on the way. -/
 def afterPreview (s before : State) : State := Id.run do
   let some t := before.trial? | return s
   if t.shown?.isNone then return s
   if s.trial?.any (fun u => u.src == t.src && u.shown?.isSome) then return s
   return s.modifyCad t.src fun p =>
-    let p := { p with manualFrame := false, fitted := false }
+    if p.manualFrame then p else
+    let p := { p with fitted := false }
     if p.picksSketch then
       match p.sketch.data? with
       | some d => { p with camera := p.cameraAt d, fitted := true }

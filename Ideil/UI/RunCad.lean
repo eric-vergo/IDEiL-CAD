@@ -515,8 +515,8 @@ def picked (p : Cad.Pane) : Cad.Pane :=
     byLine <|> upTo? <|>
       (p.pick.filter fun d => p.solids.any (·.decl == d)) <|>
         (((p.solids.find? (!·.sketch)) <|> p.solids[0]?).map (·.decl))
-  ({ p with pick, noneAt, fitted := p.fitted && pick == p.pick
-            manualFrame := p.manualFrame && pick == p.pick } : Cad.Pane).refreshOverlay
+  -- A new list can rename a step of the same part. Keep the user's framing.
+  ({ p with pick, noneAt, fitted := p.fitted && pick == p.pick } : Cad.Pane).refreshOverlay
 
 end RunCad
 
@@ -526,7 +526,7 @@ def Cad.Pane.withoutWorker (p : Cad.Pane) : Cad.Pane :=
   { p with
     solids := #[], listed := none, pick := none, noneAt := none, failed := #[], asking := none,
     scene := none, kept := #[], picture := none, overlay := {}, gpu := none, pictureAfter := 0,
-    fitted := false, manualFrame := false, sel := {}, links := none, owner := none,
+    fitted := false, sel := {}, links := none, owner := none,
     ownerButton := .none, sketch := {}, parts := {} }
 
 namespace RunSketch
@@ -604,7 +604,9 @@ def openCadView (s : State) (side : Bool) : State × Array Cmd :=
   let pickLine := if Cad.lineHasCad (d.buf.lines.getD line "") then some line else none
   let newDoc := newCadView d pickLine
   -- a view that exists shows the solid of the line it is opened from
-  let repick (s : State) : State := s.modifyCad src fun p => RunCad.picked { p with pickLine }
+  let repick (s : State) : State := s.modifyCad src fun p =>
+    let q := RunCad.picked { p with pickLine }
+    if pickLine.isSome && q.pick != p.pick then { q with manualFrame := false } else q
   if side && (s.isSplit || s.splitRefused?.isNone) then
     let (s, c) := s.openInOtherGroup ((s.allDocs.find? (·.kind == .cad src)).getD newDoc)
     (repick s, c)

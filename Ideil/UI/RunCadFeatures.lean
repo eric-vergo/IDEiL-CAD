@@ -120,8 +120,8 @@ def cadPickedMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl
 
 /-- Shows `decl?` in the view `src`: the part up to that feature, or with `none` the solid of a
 `#cad` command. When the view showed that part before, its picture is there at once, dimmed when
-the text changed since (`Cad.Pane.arriving`). A solid keeps its direction. A sketch is seen square,
-and after it the part is seen as before it, or from a corner. -/
+the text changed since (`Cad.Pane.arriving`). The user's framing stays across steps.
+With automatic framing a solid keeps its direction and a sketch is seen square. -/
 def cadShowPart (s : State) (src : System.FilePath) (decl? : Option Lean.Name) : State :=
   s.modifyCad src fun p =>
     let p := p.leaving
@@ -130,6 +130,7 @@ def cadShowPart (s : State) (src : System.FilePath) (decl? : Option Lean.Name) :
     let q := RunCad.picked { p with
       parts, pick := none, pickLine := none, noneAt := none, scene := none, picture := none
       links := none, loft := none, sketch := {}, sel := {} }
+    if p.manualFrame then q.arriving else
     if !q.picksSketch then
       if !p.picksSketch then q.arriving else
       match p.sketch.before? with

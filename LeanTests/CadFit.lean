@@ -84,7 +84,14 @@ def casesFor (layout : Bool) : Array (String × Bool) := Id.run do
   let trial := preview small 2 patternBox
   let manually := command trial .cadZoomIn
   let closed := ({ manually with trial? := none } : State).afterPreview manually
-  let draft := preview zoom 3 cap 4
+  let autoClosed := ({ trial with trial? := none } : State).afterPreview trial
+  let draft := preview first 3 cap 4
+  let part := zoom.cadShowPart src (some `step)
+  let back := part.cadShowPart src none
+  let ask := zoom.modifyCad src fun p => { p with asking := some 4 }
+  let edited := (ask.cadListedMsg src 4 4 1 #[{ decl := `newStep }]).1
+  let multi := zoom.modifyCad src fun p => { p with solids := p.solids.push { decl := `other } }
+  let other := (multi.cadPick 1).1
   let mid := preview draft 4 middle 2
   let stopped := command more .cadStop
   let partialZoom := command more .cadZoomIn
@@ -107,10 +114,17 @@ def casesFor (layout : Bool) : Array (String × Bool) := Id.run do
     ("manual frame before the first fit wins", stable early (scene early 3 cube)),
     ("the preview is drawn", (trial.cadDrawn trial.cur.cad).scene.any (·.decl == `pattern)),
     ("a larger preview fits", covers trial patternBox),
-    ("the preview resets an earlier zoom", !draft.cur.cad.manualFrame && covers draft cap),
+    ("same part keeps zoom across steps", part.cur.cad.pick == some `step &&
+      part.cur.cad.manualFrame && back.cur.cad.manualFrame && stable zoom part && stable zoom back),
+    ("a new list keeps zoom after editing", edited.cur.cad.pick == some `newStep &&
+      edited.cur.cad.manualFrame && stable zoom edited),
+    ("another solid starts a new fit", other.cur.cad.pick == some `other &&
+      !other.cur.cad.manualFrame && !other.cur.cad.fitted),
+    ("opening a preview keeps the zoom", stable zoom (preview zoom 3 patternBox)),
     ("the preview holds, then fits", stable draft mid && covers (preview mid 5 cube) cube),
     ("a document answer behind a preview keeps its camera", stable trial (scene trial 3 cap)),
-    ("closing the preview frames the document", stable small closed && !closed.cur.cad.manualFrame),
+    ("closing a preview keeps the zoom", stable manually closed && closed.cur.cad.manualFrame),
+    ("closing an automatic preview fits the document", stable small autoClosed),
     ("a user zoom during preview stands", !stable manually trial &&
       stable manually (preview manually 3 cube))]
   for (c, v) in #[(Command.cadFit, Cad.StdView.front), (.cadIso, .iso),
