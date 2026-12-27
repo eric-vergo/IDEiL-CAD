@@ -1,7 +1,7 @@
 # Sketch mode of the CAD view (tests/gui/app-flows.sh flow cad-sketch): samples/SketchTriangle.lean in a trusted
 # folder, its CAD view to the side, the sketch from above in its colours; a drag of the corner C writes its place
-# into the source, one undo takes it back, and Esc during a drag puts the text back. A unit of the
-# sketch is 98.5 points; the places are offsets from the origin of the sketch.
+# into the source, one undo takes it back, and Esc during a drag puts the text back. A comment typed
+# before a drag stays. A unit of the sketch is 98.5 points; the places are offsets from the origin of the sketch.
 resize 1300 800 pt
 wait 800
 expect tab = SketchTriangle.lean
@@ -59,6 +59,91 @@ mouse release @sketch.origin by 148 -246
 mouse click @tab:2:SketchTriangle.lean
 expect tab = SketchTriangle.lean
 expect line ~ place c 1 3
+# an unsaved comment of the user stays when the corner B is dragged away and back to its place, and the button is
+# let go there
+key C-g
+type 29:1
+key Enter
+type -- important
+expect line = -- important
+expect dirty = true
+mouse press @tile:editor2 by 0 0
+mouse release @tile:editor2 by 0 0
+expect kind = cad
+expect 60000 cad ~ stale=false
+wait 200
+mouse press @sketch.at:B
+wait 100
+mouse drag @sketch.origin by 320 0
+expect 20000 cadtext ~ Approximate while a point is dragged
+wait 1200
+mouse drag @sketch.origin by 394 0
+wait 1200
+mouse release @sketch.origin by 394 0
+expect 60000 cadtext !~ while a point is dragged
+expect 60000 cad ~ stale=false
+mouse click @tab:2:SketchTriangle.lean
+expect tab = SketchTriangle.lean
+expect line = -- important
+expect dirty = true
+# the same with Esc before the button is let go
+mouse press @tile:editor2 by 0 0
+mouse release @tile:editor2 by 0 0
+expect kind = cad
+expect 60000 cad ~ stale=false
+wait 200
+mouse press @sketch.at:B
+wait 100
+mouse drag @sketch.origin by 320 0
+expect 20000 cadtext ~ Approximate while a point is dragged
+wait 1200
+mouse drag @sketch.origin by 394 0
+wait 1200
+key Esc
+mouse release @sketch.origin by 394 0
+expect 60000 cadtext !~ while a point is dragged
+expect 60000 cad ~ stale=false
+mouse click @tab:2:SketchTriangle.lean
+expect tab = SketchTriangle.lean
+expect line = -- important
+expect dirty = true
+# without the way back the drag is a change of its own, and undo takes back the drag and then the comment
+mouse press @tile:editor2 by 0 0
+mouse release @tile:editor2 by 0 0
+expect kind = cad
+expect 60000 cad ~ stale=false
+wait 200
+mouse press @sketch.at:B
+wait 100
+mouse drag @sketch.origin by 320 0
+expect 20000 cadtext ~ Approximate while a point is dragged
+wait 1200
+mouse release @sketch.origin by 320 0
+expect 60000 cadtext !~ while a point is dragged
+expect 60000 cad ~ stale=false
+mouse click @tab:2:SketchTriangle.lean
+expect tab = SketchTriangle.lean
+expect line = -- important
+expect dirty = true
+key C-g
+type 27:3
+key Enter
+expect line ~ place b 3.2
+key C-z
+expect line = -- important
+expect dirty = true
+key C-g
+type 27:3
+key Enter
+expect line ~ place b 4 0
+key C-z
+expect line !~ important
+expect dirty = false
+key C-g
+type 28:3
+key Enter
+expect line ~ place c 1 3
+expect 60000 cad ~ stale=false
 # the row of tools: the constraints that fit two selected sides, the name of a button, a press on Equal Length
 mouse press @tile:editor2 by 0 0
 mouse release @tile:editor2 by 0 0

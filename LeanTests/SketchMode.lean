@@ -188,6 +188,18 @@ def within (env : Environment) (text : String) (t : T Unit) : IO Unit := do
   discard <| go.run
     { st := LeanTests.CadView.settle st, env, doc, kept := ← SketchAnswer.Kept.new }
 
+/-- `f` on the document's tab, as a command of the user there. -/
+def inText (f : State → State) : T Unit := modify fun w =>
+  let active := w.st.active
+  { w with st := { f { w.st with active := 0 } with active } }
+
+/-- The pointer goes on to a place that has no whole window point, and the worker answers. -/
+def dragTo (x y : Float) : T Unit := do
+  mouse .drag x y
+  modify fun w => { w with st := w.st.modifyCad src fun p =>
+    { p with sketch := { p.sketch with dragAt := (x, y) } } }
+  answer
+
 /-- The number of times that `part` is in `t`. -/
 def count (t part : String) : Nat := (t.splitOn part).length - 1
 
@@ -322,6 +334,11 @@ def dimensionFailures (env : Environment) (check : String → Bool → T Unit) :
     rest
     tap .cadSketchDimension
     check "a line with a number: the field has that number" ((← field?).any (·.2 == "4.5"))
+    let same ← text
+    enter "4.5"
+    check "the same number again changes nothing, and the view goes on" ((← text) == same &&
+      ((← get).st.sketchFresh? src).toOption.isSome && !(← pane).sketch.settling)
+    tap .cadSketchDimension
     enter "4"
     check "which is changed, and none is added"
       (count (← text) "distance a b 4\n" == 1 && count (← text) "distance" == 1)
@@ -805,6 +822,107 @@ def failures (env : Environment) : IO (Array String) := do
     rest
     check "and the sketch as it was" ((← text) == before &&
       (← pane).sketch.data?.any (·.at? 2 == some (1, 3)))
+  -- what the user did before a drag stays, with its undo and its redo
+  let theirs (t : T Unit) : IO Unit := within env (file triangle) do
+    inText fun s => (s.editRanges #[⟨⟨1, 0⟩, ⟨1, 0⟩, "-- one"⟩] none).1
+    inText fun s => (s.editRanges #[⟨⟨1, 6⟩, ⟨1, 6⟩, " -- two"⟩] none).1
+    rest
+    t
+  let one := (file triangle).replace "\n\ndef" "\n-- one\ndef"
+  let two := (file triangle).replace "\n\ndef" "\n-- one -- two\ndef"
+  let steps (what : String) : T Unit := do
+    check s!"{what}: the text of the press, not saved" ((← text) == two &&
+      (← get).st.allDocs.any fun d => d.kind == .text && d.doc.dirty)
+    inText (·.doUndo.1)
+    check s!"{what}: undo takes back the user's last step" ((← text) == one)
+    inText (·.doUndo.1)
+    check s!"{what}: and then the one before it" ((← text) == file triangle)
+    inText (·.doRedo.1)
+    inText (·.doRedo.1)
+    check s!"{what}: redo makes both again" ((← text) == two)
+  let away : T Unit := do
+    mouse .press 1 3
+    dragTo 1.5 3.25
+    check "the move is in the text" (count (← text) "place c 1.5" == 1)
+  let usable (what : String) : T Unit := do
+    rest
+    check s!"{what}: the sketch can be changed after it"
+      ((← get).st.sketchFresh? src).toOption.isSome
+  -- to exactly the start, and to places that have the same digits in the text
+  for (how, x, y) in #[("a return", 1.0, 3.0), ("a near return", 1.0001, 3.0),
+      ("another near return", 1.0, 2.9999)] do
+    theirs do
+      away
+      dragTo x y
+      check s!"{how}: the text is that of the press" ((← text) == two)
+      key .esc
+      mouse .release 1 3
+      usable s!"{how}, then Escape"
+      steps s!"{how}, then Escape"
+    theirs do
+      away
+      dragTo x y
+      mouse .release 1 3
+      usable s!"{how}, then the release"
+      steps s!"{how}, then the release"
+    theirs do
+      away
+      dragTo x y
+      dragTo 2 3.5
+      let moved ← text
+      check s!"{how}, then on: the move is all that changed" (moved != two &&
+        count moved "-- one -- two" == 1 && count moved "place c 2" == 1)
+      mouse .release 2 3.5
+      usable s!"{how}, then on"
+      inText (·.doUndo.1)
+      check s!"{how}, then on: the drag is one undo step" ((← text) == two)
+      inText (·.doRedo.1)
+      check s!"{how}, then on: and one redo step" ((← text) == moved)
+      inText (·.doUndo.1)
+      steps s!"{how}, then on and undone"
+    theirs do
+      away
+      dragTo x y
+      dragTo 2 3.5
+      dragTo x y
+      dragTo x y
+      dragTo 1.5 3.25
+      key .esc
+      mouse .release 1.5 3.25
+      usable s!"{how} twice, then on and Escape"
+      steps s!"{how} twice, then on and Escape"
+    theirs do
+      mouse .press 1 3
+      mouse .drag 1.5 3.25
+      dragTo x y
+      check s!"{how} before the first answer writes nothing" ((← text) == two)
+      mouse .release 1 3
+      usable s!"{how} before the first answer"
+      steps s!"{how} before the first answer"
+  -- what the user took back before a drag can be made again when the drag is given up
+  for back in [false, true] do
+    theirs do
+      inText (·.doUndo.1)
+      rest
+      away
+      if back then dragTo 1 3
+      key .esc
+      mouse .release 1.5 3.25
+      check "a drag given up leaves the text" ((← text) == one)
+      inText (·.doRedo.1)
+      check "and redo makes the user's step again" ((← text) == two)
+  -- the document in two tabs: each has its own steps
+  theirs do
+    modify fun w =>
+      let second := { w.st.docs[0]! with uid := 1000000 }
+      { w with st := { w.st with docs := w.st.docs.push second } }
+    away
+    dragTo 1 3
+    key .esc
+    mouse .release 1 3
+    let texts := (← get).st.allDocs.filter (·.kind == .text)
+    check "both tabs have the text of the press and the user's steps" (texts.size == 2 &&
+      texts.all fun d => "\n".intercalate d.buf.lines.toList == two && d.undo.past.length == 2)
   -- a release that went to another window
   within env (file triangle) do
     mouse .press 1 3

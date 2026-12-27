@@ -443,11 +443,14 @@ text, `RunSketch.lean` decides when it may, and the editor makes the edits, so u
 A gesture needs the sketch of the text that the tab holds now: after an edit, a gesture is refused in
 words until the worker has read the new text. All tabs of the document change alike.
 
-A drag asks the worker for one move at a time (`Req.cadDrag`), and a move that waits is replaced by the
-next. The answer's numbers go into the `place` lines at once. Each such change first takes back the one
-before it, down to the text of the press, so the ranges of the press stay right and the whole drag is
-one undo step. The view keeps its version of the document during the drag and takes the new text when
-the pointer rests or lets go. Another edit of the text (`EditorDoc.editGen`) ends the drag and stays.
+A drag asks the worker for one move at a time (`Req.cadDrag`), and a move that waits is replaced by
+the next. The answer's numbers go into the `place` lines at once. Each such change first takes back
+the one before it, down to the text of the press, so the ranges of the press stay right and the
+whole drag is one undo step. Only a tab whose newest undo step is the drag's is taken back
+(`SketchHold.wrote`): a move to where the press was changes no line and has no step, and the newest
+step is then the user's. A drag that is given up leaves the undo and redo steps of the press. The
+view keeps its version of the document during the drag and takes the new text when the pointer rests
+or lets go. Another edit of the text (`EditorDoc.editGen`) ends the drag and stays.
 
 The view draws the sketch through its camera and finds the place under the pointer where the line of
 sight meets the plane `z = 0`, so the gestures also work from the side, though not from the edge.

@@ -2,6 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 -/
+import Ideil.Core.Undo
 import Ideil.UI.CadCamera
 import Ideil.UI.CadColor
 import Ideil.UI.CadSketchKind
@@ -181,8 +182,11 @@ structure SketchHold where
   that the drag made, or at the press. Another generation means that something else changed the
   text. -/
   tabs : Array (Nat × Nat) := #[]
-  /-- True once the drag changed the text. -/
-  wrote : Bool := false
+  /-- The undo history of each of those tabs at the press. -/
+  undos : Array (Nat × Ideil.Core.Undo) := #[]
+  /-- The tabs (`EditorDoc.uid`) whose newest undo step is the drag's. A tab that has the text of
+  the press is not one of them, also after moves away and back: its newest step is the user's. -/
+  wrote : Array Nat := #[]
   /-- True once the button is up: the drag ends with the answer to its last move. -/
   released : Bool := false
   deriving Inhabited
