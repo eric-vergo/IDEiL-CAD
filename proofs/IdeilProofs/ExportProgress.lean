@@ -21,109 +21,12 @@ namespace IdeilProofs.ExportProgress
 open Ideil.Core Ideil.UI Ideil.UI.App.Cad Ideil.Project.CadWorker
 open IdeilProofs.ExportCurrent
 
-/-- At the next free slot the shell selects the exact export and records the actual request number. -/
-def Sends (s : State) (src : System.FilePath) (x : Cad.Export) (a : Cad.Ask) : Prop :=
+/-- At the next free slot the shell selects the export and records the actual request number. -/
+private def Sends (s : State) (src : System.FilePath) (x : Cad.Export) (a : Cad.Ask) : Prop :=
   ∃ p, s.printPane? src = some p ∧ p.next? = some a ∧
     dispatchPrint? s src x.sid = some (x, a) ∧
     ∀ n now, (p.asked n a now).asking = some n ∧
       (p.asked n a now).printing = some { of := x, ask := a, request? := some n }
-
-/-- Any queued current export can run at the next free slot. Neither the current preview
-nor the shared allocator's counter is constrained. -/
-def Runnable : Prop :=
-  ∀ (s : State) (src : System.FilePath) (p : Cad.Pane) (x : Cad.Export) (a : Cad.Ask),
-    Current s src x p → 0 < x.version → p.lastExport = x.serial →
-    (a = .print x.version x.job ∨ ∃ gs, a = .printSave x.version x.serial gs) →
-    p.printing = some { of := x, ask := a } → Sends s src x a
-
-/-- A restarted worker can resume a request exactly once, preserving every choice.
-An unknown or changed scene, a changed body order or missing import evidence blocks it. -/
-def Resumes : Prop :=
-  ∀ (x : Cad.Export) (worker run : Nat) (hash : String) (names : Array String) (same : Bool),
-    x.retry? worker run hash names same =
-      if x.retried = false ∧ same = true ∧ hash ≠ "" ∧
-          hash = x.sceneHash ∧ names = x.names then
-        some { x with worker, run, retried := true }
-      else none
-
-/-- Both confirmed actions schedule work. The view at Write may have a new preview or
-be in the other editor group. The output uses the body order of the responding worker,
-one guard per destination and exactly the bytes that it returned. -/
-def Arrives : Prop :=
-  ∀ (s t : State) (a : Form.Answer) (original x : Cad.Export) (p : Cad.Pane)
-    (reply : Array (Ideil.Engine.Protocol.CadPrintFile × ByteArray))
-    (shown : Array Cad.PrintFile) (doc : DocVersion),
-    let paths := CadPrint.pathsOf x.job (reply.map (·.1.body))
-    let guards := (shown.map (·.found)).map Recorded.ofFound
-    let files := paths.zip (reply.map (·.2))
-    s.preparePrint a = .ok original → Follows original x → 0 < x.version →
-    Current t a.src x p → p.lastExport = x.serial → p.printing = none →
-    paths.size = reply.size → shown.size = reply.size →
-    (if x.job.joined || x.job.selected.isEmpty then reply.size = 1
-     else reply.map (·.1.body) = x.job.selected) →
-    doc.version = x.version → doc.text = x.text →
-    (∃ u, s.startPrint a = .ok (u, x.serial) ∧
-      Sends u a.src original (.print original.version original.job)) ∧
-    keepPrint x x.version x.worker paths reply = .ok (x, files) ∧
-    ((CadPrint.madeDialog (x.job.format == .step) a.src x shown).buttons[0]?).map Prod.snd =
-      some (.printSave a.src x (shown.map (·.found))) ∧
-    Sends (t.savePrint a.src x guards).1 a.src x (.printSave x.version x.serial guards) ∧
-    takePrint x x.version x.serial guards (some (guards, x, files)) = (some files, none) ∧
-    printWrites x files guards x.sid x.worker false false none doc = .ok (files.zip guards)
-
-/-- The actual answer of an issued, current print opens the write question when no other
-dialog is in front. A matching successful save releases the busy state. -/
-def Delivered : Prop :=
-  ∀ (s : State) (src : System.FilePath) (x : Cad.Export) (p : Cad.Pane) (n : Nat)
-    (shown : Array Cad.PrintFile) (guards : Array Recorded) (saved : Array System.FilePath),
-    Current s src x p → p.asking = some n → s.overlay = none → p.lastExport = x.serial →
-    (p.printing = some { of := x, ask := .print x.version x.job, request? := some n } →
-      let t := (s.cadPrintedMsg src x.sid n x.serial (.made shown)).1
-      t.dialog? = some (CadPrint.madeDialog (x.job.format == .step) src x shown) ∧
-      ∃ q, Current t src x q ∧ q.asking = none ∧ q.printing = none ∧ q.lastExport = x.serial) ∧
-    (p.printing = some { of := x, ask := .printSave x.version x.serial guards,
-                         request? := some n } →
-      ∃ q, (s.cadPrintedMsg src x.sid n x.serial (.saved saved)).1.printPane? src = some q ∧
-        q.asking = none ∧ q.printing = none)
-
-/-- The matching redraw response really does schedule the new worker, preserving the
-serial, names, selection and destination of the original OK. -/
-def Redrawn : Prop :=
-  ∀ (s : State) (src : System.FilePath) (x : Cad.Export) (p : Cad.Pane) (n worker run : Nat),
-    Current s src x p → 0 < x.version → p.lastExport = x.serial → p.asking = some n →
-    p.printing = some { of := x, ask := .print x.version x.job, request? := some n } →
-    x.retried = false → x.sceneHash.isEmpty = false →
-    let t := (s.cadPrintedMsg src x.sid n x.serial
-      (.redrawn worker run x.sceneHash x.names true)).1
-    (∃ q, t.printPane? src = some q ∧ q.asking = none) ∧
-    Sends t src { x with worker, run, retried := true } (.print x.version x.job)
-
-/-- Without any freshness or counter assumptions, a queued save at an idle pane
-is either dispatched or removed with a refusal. -/
-def Resolves : Prop :=
-  ∀ (s : State) (src : System.FilePath) (p : Cad.Pane) (x : Cad.Export)
-    (v serial : Nat) (gs : Array Recorded) (request? : Option Nat) (stop : Bool),
-    s.printPane? src = some p → p.asking = none → p.restricted = none →
-    0 < p.version → p.sid = x.sid →
-    p.printing = some { of := x, ask := .printSave v serial gs, request?, stop } →
-    p.next? = some (.printSave v serial gs) ∧
-      (dispatchPrint? s src p.sid = some (x, .printSave v serial gs) ∨
-        (dispatchPrint? s src p.sid = none ∧
-          ∃ q, (declinePrint s src x).printPane? src = some q ∧ q.printing = none))
-
-/-- The first button of the offered dialog actually takes a current, answered export
-through the dialog reducer to a runnable checked write. -/
-def Click : Prop :=
-  ∀ (s : State) (src : System.FilePath) (p : Cad.Pane) (x : Cad.Export) (n : Nat)
-    (shown : Array Cad.PrintFile) (run : Command → State → State × Array Cmd),
-    Current s src x p → p.asking = some n → s.overlay = none → p.lastExport = x.serial →
-    0 < x.version →
-    p.printing = some { of := x, ask := .print x.version x.job, request? := some n } →
-    let t := (s.cadPrintedMsg src x.sid n x.serial (.made shown)).1
-    let d := CadPrint.madeDialog (x.job.format == .step) src x shown
-    let guards := (shown.map (·.found)).map Recorded.ofFound
-    t.dialog? = some d ∧ ∃ a, (d.buttons[0]?).map Prod.snd = some a ∧
-      Sends (State.dialogRun run t a).1 src x (.printSave x.version x.serial guards)
 
 /-- Changing the CAD payload does not change a tab's identity or text generation. -/
 private def tag (d : EditorDoc) := (d.kind, d.doc.path, d.uid, d.editGen)
@@ -231,9 +134,24 @@ private theorem fresh {s : State} {src : System.FilePath} {p : Cad.Pane} {x : Ca
   simp only [State.exportStale?, hp, hu, hd, hg, ht, hv, hs, ha]
   simp
 
-/-- The preview and all background tasks wait for this request. -/
-theorem runnable : Runnable := by
-  intro s src p x a h pos count isExport waiting
+/-- Any queued current export can run at the next free slot. Neither the current preview
+nor the shared allocator's counter is constrained. -/
+theorem runnable :
+  let isCurrent (s : State) (src : System.FilePath) (x : Cad.Export) (p : Cad.Pane) : Prop :=
+    s.printPane? src = some p ∧ p.restricted = none ∧ p.dueAt = none ∧
+    p.srcGen = x.gen ∧ p.text = x.text ∧ p.version = x.version ∧ p.sid = x.sid ∧
+    ∀ d ∈ s.allDocs, (d.kind == .text) = true → d.doc.path = src →
+      some (d.uid, d.editGen) = x.gen
+  let sends (s : State) (src : System.FilePath) (x : Cad.Export) (a : Cad.Ask) : Prop :=
+    ∃ p, s.printPane? src = some p ∧ p.next? = some a ∧
+      dispatchPrint? s src x.sid = some (x, a) ∧
+      ∀ n now, (p.asked n a now).asking = some n ∧
+        (p.asked n a now).printing = some { of := x, ask := a, request? := some n }
+  ∀ (s : State) (src : System.FilePath) (p : Cad.Pane) (x : Cad.Export) (a : Cad.Ask),
+    isCurrent s src x p → 0 < x.version → p.lastExport = x.serial →
+    (a = .print x.version x.job ∨ ∃ gs, a = .printSave x.version x.serial gs) →
+    p.printing = some { of := x, ask := a } → sends s src x a := by
+  intro _ _ s src p x a h pos count isExport waiting
   have hs := fresh h
   obtain ⟨hp, hu, _, _, _, hv, sid, _⟩ := h
   have ha : Cad.Pane.sameExport a a = true := by
@@ -245,8 +163,15 @@ theorem runnable : Runnable := by
   · intro n now
     exact ⟨rfl, by simp [Cad.Pane.asked, waiting, ha]⟩
 
-/-- A redraw supports exactly one automatic continuation with unchanged choices. -/
-theorem resumes : Resumes := by
+/-- A restarted worker can resume a request exactly once, preserving every choice.
+An unknown or changed scene, a changed body order or missing import evidence blocks it. -/
+theorem resumes :
+  ∀ (x : Cad.Export) (worker run : Nat) (hash : String) (names : Array String) (same : Bool),
+    x.retry? worker run hash names same =
+      if x.retried = false ∧ same = true ∧ hash ≠ "" ∧
+          hash = x.sceneHash ∧ names = x.names then
+        some { x with worker, run, retried := true }
+      else none := by
   intro x worker run hash names same
   unfold Cad.Export.retry?
   split
@@ -261,9 +186,18 @@ theorem resumes : Resumes := by
     obtain ⟨⟨⟨⟨a, b⟩, c⟩, d⟩, e⟩ := h
     exact ⟨a, b, c, d, e⟩
 
-/-- Even when the serial or freshness test fails, an idle pane cannot keep a queued
-write forever at the dispatch check. -/
-theorem resolves : Resolves := by
+/-- Without any freshness or counter assumptions, a queued save at an idle pane
+is either dispatched or removed with a refusal. -/
+theorem resolves :
+  ∀ (s : State) (src : System.FilePath) (p : Cad.Pane) (x : Cad.Export)
+    (v serial : Nat) (gs : Array Recorded) (request? : Option Nat) (stop : Bool),
+    s.printPane? src = some p → p.asking = none → p.restricted = none →
+    0 < p.version → p.sid = x.sid →
+    p.printing = some { of := x, ask := .printSave v serial gs, request?, stop } →
+    p.next? = some (.printSave v serial gs) ∧
+      (dispatchPrint? s src p.sid = some (x, .printSave v serial gs) ∨
+        (dispatchPrint? s src p.sid = none ∧
+          ∃ q, (declinePrint s src x).printPane? src = some q ∧ q.printing = none)) := by
   intro s src p x v serial gs _ _ hp _ hu pos sid wait
   constructor
   · simp [Cad.Pane.next?, Cad.Pane.nextShown?, hu, Nat.ne_of_gt pos, wait, sid, Option.filter]
@@ -293,10 +227,44 @@ private theorem write {s : State} {src : System.FilePath} {p : Cad.Pane} {x : Ca
   simp [State.savePrint, fresh now, now.1, free, count]
   exact hr
 
-/-- The scheduler selects both phases and the checked writer receives every returned file. -/
-theorem arrives : Arrives := by
-  intro s t a original x p reply shown doc paths guards files ok follow pos now count free len n
-    labels hd ht
+/-- Both confirmed actions schedule work. The view at Write may have a new preview or
+be in the other editor group. The output uses the body order of the responding worker,
+one guard per destination and exactly the bytes that it returned. -/
+theorem arrives :
+  let isCurrent (s : State) (src : System.FilePath) (x : Cad.Export) (p : Cad.Pane) : Prop :=
+    s.printPane? src = some p ∧ p.restricted = none ∧ p.dueAt = none ∧
+    p.srcGen = x.gen ∧ p.text = x.text ∧ p.version = x.version ∧ p.sid = x.sid ∧
+    ∀ d ∈ s.allDocs, (d.kind == .text) = true → d.doc.path = src →
+      some (d.uid, d.editGen) = x.gen
+  let afterOK (original x : Cad.Export) : Prop :=
+    x = original ∨ ∃ worker run hash names same, original.retry? worker run hash names same = some x
+  let sends (s : State) (src : System.FilePath) (x : Cad.Export) (a : Cad.Ask) : Prop :=
+    ∃ p, s.printPane? src = some p ∧ p.next? = some a ∧
+      dispatchPrint? s src x.sid = some (x, a) ∧
+      ∀ n now, (p.asked n a now).asking = some n ∧
+        (p.asked n a now).printing = some { of := x, ask := a, request? := some n }
+  ∀ (s t : State) (a : Form.Answer) (original x : Cad.Export) (p : Cad.Pane)
+    (reply : Array (Ideil.Engine.Protocol.CadPrintFile × ByteArray))
+    (shown : Array Cad.PrintFile) (doc : DocVersion),
+    let paths := CadPrint.pathsOf x.job (reply.map (·.1.body))
+    let guards := (shown.map (·.found)).map Recorded.ofFound
+    let files := paths.zip (reply.map (·.2))
+    s.preparePrint a = .ok original → afterOK original x → 0 < x.version →
+    isCurrent t a.src x p → p.lastExport = x.serial → p.printing = none →
+    paths.size = reply.size → shown.size = reply.size →
+    (if x.job.joined || x.job.selected.isEmpty then reply.size = 1
+     else reply.map (·.1.body) = x.job.selected) →
+    doc.version = x.version → doc.text = x.text →
+    (∃ u, s.startPrint a = .ok (u, x.serial) ∧
+      sends u a.src original (.print original.version original.job)) ∧
+    keepPrint x x.version x.worker paths reply = .ok (x, files) ∧
+    ((CadPrint.madeDialog (x.job.format == .step) a.src x shown).buttons[0]?).map Prod.snd =
+      some (.printSave a.src x (shown.map (·.found))) ∧
+    sends (t.savePrint a.src x guards).1 a.src x (.printSave x.version x.serial guards) ∧
+    takePrint x x.version x.serial guards (some (guards, x, files)) = (some files, none) ∧
+    printWrites x files guards x.sid x.worker false false none doc = .ok (files.zip guards) := by
+  intro _ _ _ s t a original x p reply shown doc paths guards files ok follow pos now count free
+    len n labels hd ht
   have same : x.serial = original.serial ∧ x.version = original.version := by
     rcases follows follow with rfl | ⟨_, _, eq⟩
     · exact ⟨rfl, rfl⟩
@@ -396,9 +364,26 @@ private theorem question {s : State} {src : System.FilePath} {p : Cad.Pane} {x :
   · exact ⟨rfl, cur⟩
   · split <;> exact ⟨rfl, cur⟩
 
-/-- An answer opens the actual question or completes the save with the pane free. -/
-theorem delivered : Delivered := by
-  intro s src x p n shown guards saved cur busy empty count
+/-- The actual answer of an issued, current print opens the write question when no other
+dialog is in front. A matching successful save releases the busy state. -/
+theorem delivered :
+  let isCurrent (s : State) (src : System.FilePath) (x : Cad.Export) (p : Cad.Pane) : Prop :=
+    s.printPane? src = some p ∧ p.restricted = none ∧ p.dueAt = none ∧
+    p.srcGen = x.gen ∧ p.text = x.text ∧ p.version = x.version ∧ p.sid = x.sid ∧
+    ∀ d ∈ s.allDocs, (d.kind == .text) = true → d.doc.path = src →
+      some (d.uid, d.editGen) = x.gen
+  ∀ (s : State) (src : System.FilePath) (x : Cad.Export) (p : Cad.Pane) (n : Nat)
+    (shown : Array Cad.PrintFile) (guards : Array Recorded) (saved : Array System.FilePath),
+    isCurrent s src x p → p.asking = some n → s.overlay = none → p.lastExport = x.serial →
+    (p.printing = some { of := x, ask := .print x.version x.job, request? := some n } →
+      let t := (s.cadPrintedMsg src x.sid n x.serial (.made shown)).1
+      t.dialog? = some (CadPrint.madeDialog (x.job.format == .step) src x shown) ∧
+      ∃ q, isCurrent t src x q ∧ q.asking = none ∧ q.printing = none ∧ q.lastExport = x.serial) ∧
+    (p.printing = some { of := x, ask := .printSave x.version x.serial guards,
+                         request? := some n } →
+      ∃ q, (s.cadPrintedMsg src x.sid n x.serial (.saved saved)).1.printPane? src = some q ∧
+        q.asking = none ∧ q.printing = none) := by
+  intro _ s src x p n shown guards saved cur busy empty count
   obtain ⟨freshSlot, after⟩ := release cur busy
   unfold slot at freshSlot
   have ready : (done s src x.sid n).overlay = none := by
@@ -433,9 +418,28 @@ theorem delivered : Delivered := by
       ↓reduceIte, Option.isNone_some, freshSlot, Id.run_pure]
     exact ⟨_, after.1, rfl, rfl⟩
 
-/-- The replacement worker gets the confirmed export before a background task can run. -/
-theorem redrawn : Redrawn := by
-  intro s src x p n worker run cur pos count busy wait prior full
+/-- The matching redraw response really does schedule the new worker, preserving the
+serial, names, selection and destination of the original OK. -/
+theorem redrawn :
+  let isCurrent (s : State) (src : System.FilePath) (x : Cad.Export) (p : Cad.Pane) : Prop :=
+    s.printPane? src = some p ∧ p.restricted = none ∧ p.dueAt = none ∧
+    p.srcGen = x.gen ∧ p.text = x.text ∧ p.version = x.version ∧ p.sid = x.sid ∧
+    ∀ d ∈ s.allDocs, (d.kind == .text) = true → d.doc.path = src →
+      some (d.uid, d.editGen) = x.gen
+  let sends (s : State) (src : System.FilePath) (x : Cad.Export) (a : Cad.Ask) : Prop :=
+    ∃ p, s.printPane? src = some p ∧ p.next? = some a ∧
+      dispatchPrint? s src x.sid = some (x, a) ∧
+      ∀ n now, (p.asked n a now).asking = some n ∧
+        (p.asked n a now).printing = some { of := x, ask := a, request? := some n }
+  ∀ (s : State) (src : System.FilePath) (x : Cad.Export) (p : Cad.Pane) (n worker run : Nat),
+    isCurrent s src x p → 0 < x.version → p.lastExport = x.serial → p.asking = some n →
+    p.printing = some { of := x, ask := .print x.version x.job, request? := some n } →
+    x.retried = false → x.sceneHash.isEmpty = false →
+    let t := (s.cadPrintedMsg src x.sid n x.serial
+      (.redrawn worker run x.sceneHash x.names true)).1
+    (∃ q, t.printPane? src = some q ∧ q.asking = none) ∧
+    sends t src { x with worker, run, retried := true } (.print x.version x.job) := by
+  intro _ _ s src x p n worker run cur pos count busy wait prior full
   obtain ⟨freshSlot, after⟩ := release cur busy
   unfold slot at freshSlot
   let y := { x with worker, run, retried := true }
@@ -459,9 +463,30 @@ theorem redrawn : Redrawn := by
   have resumed := move after resume ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   exact ⟨⟨_, resumed.1, rfl⟩, runnable _ _ _ y _ resumed pos count (.inl rfl) rfl⟩
 
-/-- Immediate confirmation schedules the write with precisely the presented guards. -/
-theorem click : Click := by
-  intro s src p x n shown run cur busy front count pos wait t d guards
+/-- The first button of the offered dialog actually takes a current, answered export
+through the dialog reducer to a runnable checked write. -/
+theorem click :
+  let isCurrent (s : State) (src : System.FilePath) (x : Cad.Export) (p : Cad.Pane) : Prop :=
+    s.printPane? src = some p ∧ p.restricted = none ∧ p.dueAt = none ∧
+    p.srcGen = x.gen ∧ p.text = x.text ∧ p.version = x.version ∧ p.sid = x.sid ∧
+    ∀ d ∈ s.allDocs, (d.kind == .text) = true → d.doc.path = src →
+      some (d.uid, d.editGen) = x.gen
+  let sends (s : State) (src : System.FilePath) (x : Cad.Export) (a : Cad.Ask) : Prop :=
+    ∃ p, s.printPane? src = some p ∧ p.next? = some a ∧
+      dispatchPrint? s src x.sid = some (x, a) ∧
+      ∀ n now, (p.asked n a now).asking = some n ∧
+        (p.asked n a now).printing = some { of := x, ask := a, request? := some n }
+  ∀ (s : State) (src : System.FilePath) (p : Cad.Pane) (x : Cad.Export) (n : Nat)
+    (shown : Array Cad.PrintFile) (run : Command → State → State × Array Cmd),
+    isCurrent s src x p → p.asking = some n → s.overlay = none → p.lastExport = x.serial →
+    0 < x.version →
+    p.printing = some { of := x, ask := .print x.version x.job, request? := some n } →
+    let t := (s.cadPrintedMsg src x.sid n x.serial (.made shown)).1
+    let d := CadPrint.madeDialog (x.job.format == .step) src x shown
+    let guards := (shown.map (·.found)).map Recorded.ofFound
+    t.dialog? = some d ∧ ∃ a, (d.buttons[0]?).map Prod.snd = some a ∧
+      sends (State.dialogRun run t a).1 src x (.printSave x.version x.serial guards) := by
+  intro _ _ s src p x n shown run cur busy front count pos wait t d guards
   obtain ⟨dialog, q, now, _, free, last⟩ :=
     (delivered s src x p n shown #[] #[] cur busy front count).1 wait
   refine ⟨dialog, .printSave src x (shown.map (·.found)), rfl, ?_⟩
