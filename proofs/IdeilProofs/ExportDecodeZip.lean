@@ -155,4 +155,21 @@ theorem zipLaw : ZipLaw := by
   unfold threeMf at h
   exact zip_layout _ _ _ _ h
 
+set_option maxRecDepth 8192 in
+/-- Two distinct names can occur in a successful archive. This witnesses the writer
+and reader interface alone, independently of mesh validation. -/
+theorem archive_example :
+    ∃ b, threeMf "a" "b" #[{ name := "A", shell := {} }, { name := "B", shell := {} }] =
+      .ok b := by
+  unfold threeMf zip
+  dsimp only
+  split
+  · rename_i h
+    exfalso
+    revert h
+    simp only [modelPart, xmlText, String.foldl_eq_foldl_toList,
+      Std.Legacy.Range.forIn_eq_forIn_range', Nat.toString_eq_ofList_toDigits]
+    decide
+  · exact ⟨_, rfl⟩
+
 end IdeilProofs.ExportDecode
