@@ -76,6 +76,15 @@ def splitMixed (check : Check) : IO Unit := do
       (RunCadTree.header toString f built).notes.any (·.contains line)) ""
   check "no old notice while waiting for the new state"
     (!(RunCadTree.header toString f built (awaited := true)).notes.any (·.contains line)) ""
+  let chosen := form.withValues #[("only", .picks #[Form.named .body "block"])]
+  check "a selected split does not get a notice about the default"
+    (RunCadPreview.judge? {} chosen == none &&
+      RunCadPreview.idleText? {} chosen (some built) false == none) ""
+  let few : Ideil.Core.Cad.Built :=
+    .built .approximate #["a"] (.mixed #[1] #[(0, 2)] true)
+  check "a short list of names cannot hide an exclusion or a possible overlap"
+    ((RunCadTree.skipped? few).any (·.contains "some bodies") &&
+      (RunCadTree.overlaps? {} 0 few).any (·.1.contains "seem to overlap")) ""
   let mixed : Ideil.Core.Cad.Built :=
     .built .approximate #["a", "b", "c"] (.mixed #[1] #[(0, 2)] true)
   check "the warning still names two other bodies when the check skips one"

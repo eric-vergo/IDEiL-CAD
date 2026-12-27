@@ -407,9 +407,11 @@ def trialMsg? (s : State) (m : AppMsg) : Option (State × Array Cmd) := do
   | .cadSceneRead _ _ _ v d sc =>
     if v != t.version || t.stage != .shape then (s, #[]) else s.trialScene t p d sc
   | .cadSceneWaits .. => (s.modifyTrial ({ · with limitFrom := s.nowMs }), #[])
-  | .cadStated _ _ _ v _ b =>
+  | .cadStated _ _ _ v decl b =>
     if v != t.version || t.stage != .shape then (s, #[]) else
-    if t.shown?.isSome then s.trialJudged t b else s.trialState t p b
+    if t.shown?.isSome then
+      s.trialJudged t (if t.judge? == some decl then b else .notChecked)
+    else s.trialState t p b
   | .cadFailed _ _ _ a why r =>
     if a.version != t.version then (s, #[]) else s.trialFailed t a why r
   | _ => (s, #[])

@@ -95,7 +95,8 @@ def Session.state (s : Session) (decl : Lean.Name) : IO (Except String (Nat × B
         | .built mark bodies effect =>
           .built mark ((bodies.extract 0 maxFeatures).map shortened) <| match effect with
             | .mixed skipped pairs seems =>
-              .mixed (skipped.extract 0 maxFeatures) (pairs.extract 0 maxFeatures) seems
+              -- Keep an index past the list of names so an omission still gets a warning.
+              .mixed (skipped.extract 0 (maxFeatures + 1)) (pairs.extract 0 maxFeatures) seems
             | .overlap pairs seems => .overlap ((pairs.extract 0 maxFeatures).map fun (a, b) =>
               (shortened a, shortened b)) seems
             | e => e

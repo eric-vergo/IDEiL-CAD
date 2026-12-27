@@ -323,24 +323,29 @@ def idle? (fs : Features) (f : Feature) (b : Built) : Option String := do
 this one, which can make room. -/
 def overlaps? (fs : Features) (i : Nat) (b : Built) : Option (String × Bool) := do
   let .built _ names effect := b | none
-  let (pairs, seems) ← match effect with
-    | .overlap pairs seems => some (pairs, seems)
+  let (pairs, seems, missing) ← match effect with
+    | .overlap pairs seems => some (pairs, seems, false)
     | .mixed _ pairs seems =>
-      some (pairs.filterMap (fun (i, j) => do return (← names[i]?, ← names[j]?)), seems)
+      let known := pairs.filterMap fun (i, j) => do return (← names[i]?, ← names[j]?)
+      some (known, seems, known.size < pairs.size)
     | _ => none
-  guard !pairs.isEmpty
+  let warns := !fs.features.any (·.uses.contains i)
+  guard (missing || !pairs.isEmpty)
   let shown := pairs.extract 0 2
-  let more := if pairs.size ≤ shown.size then "" else " and others"
+  let more := if !missing && pairs.size ≤ shown.size then "" else " and others"
   let told := "; ".intercalate (shown.map fun (a, b) => s!"{a} and {b}").toList
   let word := if seems then "seem to overlap" else "overlap"
-  return (s!"{told}{more} {word}.", !fs.features.any (·.uses.contains i))
+  if pairs.isEmpty then return (s!"Some bodies {word}. The list of names is incomplete.", warns)
+  return (s!"{told}{more} {word}.", warns)
 
 /-- Names omitted from the kernel's overlap check and from an implicit split. -/
 def skipped? (b : Built) : Option String := do
   let .built _ names (.mixed indices ..) := b | none
   let omitted := indices.filterMap fun i => names[i]?
-  guard !omitted.isEmpty
-  return ", ".intercalate (omitted.map (fun n => reprStr n)).toList
+  guard !indices.isEmpty
+  if omitted.isEmpty then return "some bodies beyond the list of names"
+  let more := if omitted.size < indices.size then " and other bodies" else ""
+  return ", ".intercalate (omitted.map (fun n => reprStr n)).toList ++ more
 
 /-- What the pointer says of the word "approximate" in the row of a feature. -/
 def approximateText : String :=
