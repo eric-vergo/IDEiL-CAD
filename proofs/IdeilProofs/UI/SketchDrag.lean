@@ -921,6 +921,119 @@ theorem stale :
     rw [interveningEdit s src h.toDragText none changed] at back
     exact back
 
+/-- The sketch owns the left button and there is no lingering toolbar highlight. The first
+move must clear the click threshold and start on an unfixed point. Later moves can be smaller.
+Both mouse handlers take the projected position and advance the same running count. -/
+def Motion : Prop :=
+  ∀ (s : State) (a : Cad.At) (m : Ideil.Term.Mouse) p d r h e place,
+    s.paneOf? a.src = some p → s.cur.cad = p → p.picksSketch = true →
+    p.owner = some .sketch → p.sketch.barAt = none → p.sketch.data? = some d →
+    p.sketch.hold? = some h → h.released = false → m.kind = .drag → m.button = .left →
+    RunCad.picturePt? (layout s) p = some r →
+    let far := ((a.x - h.from_.1) ^ 2 + (a.y - h.from_.2) ^ 2).sqrt
+    (p.sketch.drag?.isNone && far < RunSketch.dragSlop) = false →
+    Cad.onPlane? d.frame p.camera a.u a.v = some place →
+    h.data.entities[h.point]? = some e → (e.state == .fixed && p.sketch.drag?.isNone) = false →
+      let q := { p with
+        moves := p.moves.next
+        sketch := { p.sketch with drag? := some h.point, dragAt := place } }
+      ∃ t, s.sketchMouse a m = some (t, #[.redraw]) ∧
+        (∀ run, s.sketchLayer run a m = some (t, #[.redraw])) ∧ t.paneOf? a.src = some q
+
+/-- After any earlier moves and answers of the press, an eligible move asks for its own
+serial with the name of that press. The view still accepts this serial and rejects every
+serial from before the press. The settled count may lag the pointer. -/
+def NextMove : Prop :=
+  ∀ (p : Cad.Pane) (start : Cad.MoveCount) (es : List (Option Nat)) h d place,
+    p.moves = es.foldl (fun c e => e.elim c.next c.took) start.begin →
+    p.moves.settled ≤ p.moves.given → p.sketch.hold? = some h → p.sketch.data? = some d →
+    p.restricted = none → p.version ≠ 0 → p.writing? = none → d.version = p.version →
+      let q := { p with
+        moves := p.moves.next
+        sketch := { p.sketch with drag? := some h.point, dragAt := place } }
+      let ask := Cad.Ask.drag p.version d.decl start.given (p.moves.given + 1) h.point
+        place.1.toBits place.2.toBits
+      p.failure? ask = none →
+        q.next? = some ask ∧ q.moves.waits = true ∧ q.moves.takes (p.moves.given + 1) = true ∧
+          start.given < p.moves.given + 1 ∧ ∀ k ≤ start.given, q.moves.takes k = false
+
+/-- Either message can end a wait, including a reply with the wrong number of values.
+Only a serial already issued and still outstanding can change the count. -/
+def WaitEnds : Prop :=
+  ∀ (s : State) src p sid n v decl j, s.paneOf? src = some p →
+    let allowed (t : State) :=
+      let c := ((t.paneOf? src).getD {}).moves
+      c = p.moves ∨ p.moves.takes j = true ∧ p.moves.settled < j ∧ j ≤ p.moves.given ∧
+        c = p.moves.took j
+    (∀ xs note, allowed (s.cadDraggedMsg src sid n v decl j xs note).1) ∧
+    ∀ start point x y why restricted,
+      let ask := Cad.Ask.drag v decl start j point x y
+      allowed (s.cadFailedMsg src sid n ask why restricted).1
+
+/-- Updating a view in either group preserves every source tab in place, including its
+identity, incarnation, generation and both history stacks. -/
+def KeepsTabs : Prop :=
+  ∀ (s : State) src (f : Cad.Pane → Cad.Pane),
+    let u := s.modifyCad src f
+    u.tabsOf src = s.tabsOf src ∧
+    u.allDocs.filter (State.holds src) = s.allDocs.filter (State.holds src) ∧
+    ∀ (i : Nat) tab, s.allDocs[i]? = some tab → State.holds src tab = true →
+      u.allDocs[i]? = some tab
+
+/-- A matching reply with new values reaches every original source tab at its original
+index. The generation and range checks use the hold from before dispatch. Even after
+release each tab has the lines the isolated range writer computed for that tab. -/
+def Delivered : Prop :=
+  ∀ (s : State) src p d h point n serial (xs : Array UInt64) note g,
+    s.paneOf? src = some p → p.asking = some n → p.sketch.data? = some d →
+    p.sketch.hold? = some h → p.sketch.drag? = some point → d.version = p.version →
+    p.moves.takes serial = true → xs.size = d.values.size →
+    d.decl = h.data.decl → d.values.size = h.data.values.size →
+    let values : FloatArray := ⟨xs.map Float.ofBits⟩
+    (values.data == h.data.values.data) = false →
+    h.data.moved h.lines point values (Cad.digitsFor (2 * p.camera.half / 400)) = .ok g →
+    s.tabsOf src = h.tabs → (h.bases.toList.map Cad.DragBase.key).Nodup →
+    (∀ tab ∈ s.allDocs, State.holds src tab = true →
+      (h.bases.find? (·.key == (tab.uid, tab.incarnation))).isSome) →
+    let u := (s.cadDraggedMsg src p.sid n p.version d.decl serial xs note).1
+    let isolated (tab : EditorDoc) (b : Cad.DragBase) :=
+      { u with docs := #[{ tab.dragBack b with undo := {} }], active := 0 }
+    (∀ tab ∈ s.allDocs, State.holds src tab = true →
+      ∀ b, h.bases.find? (·.key == (tab.uid, tab.incarnation)) = some b →
+        ((isolated tab b).tryGesture g).toOption.isSome) →
+    ∀ (i : Nat) tab, s.allDocs[i]? = some tab → State.holds src tab = true →
+      let t := (s.sketchAnswered u src (some xs.size)).1
+      ∃ b, h.bases.find? (·.key == (tab.uid, tab.incarnation)) = some b ∧
+        ∃ v cs, (isolated tab b).tryGesture g = .ok (v, cs) ∧
+          (t.allDocs[i]?).map (·.buf.lines) = some v.buf.lines ∧
+          ((t.sketchLetGo src).1.allDocs[i]?).map (·.buf.lines) = some v.buf.lines
+
+/-- At a free slot, the selected move and the shell's request number agree with delivery
+in either group. If the matching values arrive without an intervening state change, the
+request is settled and the ordinary edit handler takes over. -/
+def Scheduled : Prop :=
+  let seen (s : State) :=
+    (s.docs.size, s.allDocs.map fun d => (d.buf.lines, d.layout.endings, d.undo))
+  ∀ (s : State) src (p : Cad.Pane) point d (asks : Nat),
+    s.paneOf? src = some p → p.asking = none → p.restricted = none → p.version ≠ 0 →
+    p.writing? = none → p.printing = none → p.sketch.drag? = some point →
+    p.sketch.data? = some d → p.moves.waits = true → d.version = p.version →
+    let a := Cad.Ask.drag p.version d.decl p.moves.before p.moves.given point
+      p.sketch.dragAt.1.toBits p.sketch.dragAt.2.toBits
+    let n := asks + 1
+    let sent := s.modifyCad src fun q => { q with asking := some n, askedAt := s.nowMs }
+    p.failure? a = none →
+    p.next? = some a ∧
+    sent.paneOf? src = some { p with asking := some n, askedAt := s.nowMs } ∧
+    sent.tabsOf src = s.tabsOf src ∧
+    seen sent = seen s ∧
+    ∀ (xs : Array UInt64) note, xs.size = d.values.size →
+      let u := (sent.cadDraggedMsg src p.sid n p.version d.decl p.moves.given xs note).1
+      (∃ q, u.paneOf? src = some q ∧ q.asking = none ∧ q.moves.waits = false ∧
+        q.sketch.hold? = p.sketch.hold? ∧ q.sketch.drag? = some point ∧
+        q.sketch.data? = some { d with values := ⟨xs.map Float.ofBits⟩, exact := false }) ∧
+      seen u = seen s ∧ sent.sketchAnswered u src (some xs.size) = u.sketchFollow src
+
 /-- Case checks use the editor, a real text range, and the saved-tab protocol. -/
 private def src : System.FilePath := "/work/Sketch.lean"
 
@@ -1040,6 +1153,11 @@ private def kept (s : State) : Bool :=
       let saved := (file.step (.start r)).step (.finish r.key r.serial true)
       let s := t.modifyDoc (·.installTab saved)
       let h := { hold with tabs := s.tabsOf src }
+      let u := s.doUndo.1
+      let v := u.doRedo.1
+      !s.doc.dirty && u.doc.dirty && !v.doc.dirty &&
+        u.cur.layout.payload.toOption == some "place p 1 3 -- keep\r\n" &&
+        v.cur.layout.payload.toOption == some "place p 2 3 -- keep\r\n" &&
       (s.dragTabs src h none).toOption.any fun (u, _) =>
         u.buf.lines == before.buf.lines && u.doc.dirty &&
           u.cur.savedTab.any (·.file.saved.baseline.text == "place p 2 3 -- keep\r\n")
@@ -1104,5 +1222,17 @@ private def answered (s : State) : State :=
   let s := (waiting.sketchLetGo src).1.swapped
   let t := deliver s 2 #[(1 : Float).toBits, (3 : Float).toBits]
   (t.refreshCadViews.paneOf? src).any fun p => p.dueAt.isNone && p.sketch.hold?.isNone
+
+#guard
+  let s := waiting.modifyCad src fun p =>
+    { p with asking := none, sketch := { p.sketch with dragAt := (2, 3) } }
+  let a := Cad.Ask.drag 1 `sk 1 2 0 (2 : Float).toBits (3 : Float).toBits
+  let sent := s.modifyCad src fun q => { q with asking := some 9, askedAt := s.nowMs }
+  let done := answered (sent.sketchLetGo src).1
+  (s.paneOf? src).any (fun p => p.asking.isNone && p.next? == some a) &&
+    (sent.paneOf? src).any (·.asking == some 9) &&
+    (done.paneOf? src).any (fun p => p.asking.isNone && !p.moves.waits && p.sketch.hold?.isNone) &&
+    #[done.docs[1]!, done.otherCur?.getD default].all fun d =>
+      d.buf.lines == #["place p 2 3 -- keep"] && d.undo.past.length == 2
 
 end IdeilProofs.UI.SketchDrag
