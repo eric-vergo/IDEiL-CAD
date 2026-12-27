@@ -257,6 +257,15 @@ prints nothing.
   each, and prints unittest's lines as the serial run does; `tests/engine/run.sh` runs its sections
   as lanes, then a `post` lane that reads the others' outputs; `scripts/qa.sh` builds first, one
   target after another, then runs its test stages through `par.py`. `--serial` is kept everywhere.
+- **A build runs no checks.** The checks that elaborate the text of a user's file are units of the
+  stub suite too (`LeanTests/Support/Header.lean`). The test program imports the modules that such a
+  file imports and calls the checks as compiled code, so the shards share them out like all others,
+  one of them can be picked by name, and a build only checks types. In a `run_cmd` of the test module
+  the same checks ran in the interpreter, again at each change of a module below it, and before any
+  other work of that build could go on. `scripts/gen-registry.py --check` refuses a `run_cmd` in a
+  test module, a function of such checks without a unit, and such a unit without its line in
+  `LeanTests/StubUnits.lean`: a build that passes says nothing about these checks, and the gate's
+  step `stub-suite` runs them every time.
 - **What stays serial**, and why: the locked tail (activation, accessibility, LaunchServices
   launches, the visible window's idle CPU); golden's two math runs (the second shows the settings the
   first leaves); the engine lanes that build or import Mathlib twice; the Mathlib pty tests (one

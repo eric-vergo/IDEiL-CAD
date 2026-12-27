@@ -9,12 +9,14 @@ import CadView.Cad.Report
 /-!
 # The words of the CAD layout
 
-Run from `LeanTests/StubUnits.lean` (alone: `IDEIL_TEST_UNITS=LeanTests.RowWords.run`). The first
-part runs while this module is elaborated: features are written as a user's file has them, read by
-the CAD worker's reading, and each row must say what its step does. The second part checks in
-compiled code what a header does with a long volume, that an approximate number is no warning and
-gives its reason to the pointer, where the list stands when the layout opens, which names a form
-takes, and that the status bar and the messages of the layout speak plain words.
+Run from `LeanTests/StubUnits.lean` (alone:
+`IDEIL_TEST_UNITS=LeanTests.RowWords.stepWords,LeanTests.RowWords.run`). The first part,
+`stepWords`, elaborates the text of files (`LeanTests.Support.inHeader`): features are written as a
+user's file has them, read by the CAD worker's reading, and each row must say what its step does.
+The second part checks in compiled code what a header does with a long volume, that an approximate
+number is no warning and gives its reason to the pointer, where the list stands when the layout
+opens, which names a form takes, and that the status bar and the messages of the layout speak plain
+words.
 -/
 
 namespace LeanTests.RowWords
@@ -55,8 +57,9 @@ def steps : List (String × String) := [
     "changed by code, on top.inside"),
   ("return (← base) \\ block (vec 0 0 0) (vec 1 2 3)", "cut: block 1 × 2 × 3")]
 
-run_cmd do
-  let known ← FeatureForms.known (← getEnv)
+/-- The failures of the words of `steps`. -/
+def stepFailures (env : Environment) : IO (Array String) := do
+  let known ← FeatureForms.known env
   let mut bad := #[]
   for (code, want) in steps do
     let several := has code "(← top)"
@@ -74,7 +77,12 @@ run_cmd do
     if want == "set back 0.1" then
       let h := RunCadTree.header toString f (.built .exact #["a", "b", "c", "d"])
       if h.detail != "set back 0.1, 4 bodies" then bad := bad.push s!"four bodies: {h.detail}"
-  unless bad.isEmpty do throwError String.intercalate "\n" bad.toList
+  for (code, _) in steps do LeanTests.Support.tried code (!bad.any (has · code))
+  return bad
+
+/-- The words of the rows of steps that a file has. -/
+def stepWords (check : Check) : IO Unit :=
+  LeanTests.Support.inHeader check "row words, steps" stepFailures
 
 /-! ## Numbers and labels -/
 

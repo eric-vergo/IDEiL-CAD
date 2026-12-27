@@ -9,11 +9,13 @@ import LeanTests.SketchFile
 /-!
 # Sketch mode as a user has it: clicks and keys in the view, and the text of the document
 
-Run from `LeanTests/StubUnits.lean` (alone: `IDEIL_TEST_UNITS=LeanTests.SketchMode.run`). The first
-part runs while this module is elaborated. It opens a document and its CAD view in the reducer,
-sends the mouse and the keys at the places of the sketch, elaborates each new text, and gives the
-view the answers of the worker's handler (`Ideil.Engine.SketchAnswer`). What it checks is the text
-of the document, as a user reads it. The second part draws the frame of a sketch in compiled code.
+Run from `LeanTests/StubUnits.lean` (alone:
+`IDEIL_TEST_UNITS=LeanTests.SketchMode.gestures,LeanTests.SketchMode.run`). The first part,
+`gestures`, elaborates the text of files (`LeanTests.Support.inHeader`). It opens a document and its
+CAD view in the reducer, sends the mouse and the keys at the places of the sketch, elaborates each
+new text, and gives the view the answers of the worker's handler (`Ideil.Engine.SketchAnswer`). What
+it checks is the text of the document, as a user reads it. The second part draws the frame of a
+sketch in compiled code.
 -/
 
 namespace LeanTests.SketchMode
@@ -408,6 +410,7 @@ def failures (env : Environment) : IO (Array String) := do
   let out ← IO.mkRef #[]
   let check (name : String) (ok : Bool) : T Unit := do
     let seen := s!"{(← pane).sketch.note}; {(← pane).sketchText?.getD "no sketch"}\n{← text}"
+    LeanTests.Support.tried name ok
     unless ok do out.modify (·.push s!"{name}: {seen}")
   -- a triangle by three clicks and a close, in a sketch of one point
   within env (file ["  let o ← point \"O\"", "  fix o 0 0", "  place o 0 0"]) do
@@ -466,8 +469,10 @@ def failures (env : Environment) : IO (Array String) := do
     { kind := .point, name := "e1.start", taken := true, range? := statement },
     { kind := .point, name := "e1.stop", taken := true, range? := statement },
     { kind := .segment, name := "e1", taken := true, range? := statement }] }
-  unless (Cad.namesOf edge #["  let _ ← edgeOf \"e1\" pick"] #[1, 2]).toOption.any fun (vs, g, _) =>
-      vs == #["e2.stop", "e2.line"] && g.map (·.newText) == #["e2"] do
+  let named := (Cad.namesOf edge #["  let _ ← edgeOf \"e1\" pick"] #[1, 2]).toOption.any
+    fun (vs, g, _) => vs == #["e2.stop", "e2.line"] && g.map (·.newText) == #["e2"]
+  LeanTests.Support.tried "the end and the line of an edge taken get one name" named
+  unless named do
     out.modify (·.push "the end and the line of an edge taken have one name")
   -- a length leaves two positions for a corner: its place says which one is meant
   within env (file (triangle.map fun l =>
@@ -946,9 +951,9 @@ def f (k : Bool) : Sketch := sketch do
       (← pane).sketch.note != "")
   out.get
 
-run_cmd do
-  let bad ← failures (← getEnv)
-  unless bad.isEmpty do throwError String.intercalate "\n" bad.toList
+/-- The gestures in a document that Lean elaborates, with the answers of the worker. -/
+def gestures (check : Check) : IO Unit :=
+  LeanTests.Support.inHeader check "sketch mode, gestures" failures
 
 /-! ## The frame -/
 

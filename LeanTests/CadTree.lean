@@ -9,11 +9,12 @@ import LeanTests.LoftMode
 /-!
 # The rows of the CAD layout and its picture, as a user meets them
 
-Run from `LeanTests/StubUnits.lean` (alone: `IDEIL_TEST_UNITS=LeanTests.CadTree.run`). The first
-part runs while this module is elaborated, in the window of `LeanTests.LoftMode`: it opens a part in
-the CAD layout, presses rows and the picture, edits, and gives the view the answers of the worker's
-handlers. What it checks is what the rows say and which feature is selected. The second part checks
-the words of a header in compiled code.
+Run from `LeanTests/StubUnits.lean` (alone:
+`IDEIL_TEST_UNITS=LeanTests.CadTree.gestures,LeanTests.CadTree.run`). The first part, `gestures`,
+elaborates the text of files (`LeanTests.Support.inHeader`), in the window of `LeanTests.LoftMode`:
+it opens a part in the CAD layout, presses rows and the picture, edits, and gives the view the
+answers of the worker's handlers. What it checks is what the rows say and which feature is selected.
+The second part checks the words of a header in compiled code.
 -/
 
 namespace LeanTests.CadTree
@@ -105,6 +106,7 @@ def failures (env : Environment) : IO (Array String) := do
   let out ← IO.mkRef #[]
   let check (name : String) (ok : Bool) : T Unit := do
     let p ← pane
+    LeanTests.Support.tried name ok
     unless ok do out.modify (·.push s!"{name}: {(← get).st.message}; row {← selected}; \
       {(← rows).map fun v => (v.header.name, v.header.detail, v.header.state)}; \
       selected {repr p.sel.picked} of {← lit}; {p.failed.map (·.2.take 60)}")
@@ -213,9 +215,9 @@ def failures (env : Environment) : IO (Array String) := do
     check "without the layout the text is plain, as before" ((← rows).isEmpty)
   out.get
 
-run_cmd do
-  let bad ← failures (← getEnv)
-  unless bad.isEmpty do throwError String.intercalate "\n" bad.toList
+/-- The gestures in a document that Lean elaborates, with the answers of the worker. -/
+def gestures (check : Check) : IO Unit :=
+  LeanTests.Support.inHeader check "cad tree, gestures" failures
 
 /-- The checks of the words. -/
 def run (check : Check) : IO Unit := do

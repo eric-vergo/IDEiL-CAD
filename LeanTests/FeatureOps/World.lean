@@ -10,11 +10,10 @@ import SketchView
 /-!
 # A part made by clicks alone: the checks with Lean's environment
 
-The checks run while the modules `LeanTests.FeatureOps.*` beside this one are elaborated, each on
-its own, in the window of `LeanTests.LoftMode` with the CAD layout on. A check begins with a part
-without a solid, presses buttons and rows, answers forms by the keys, and gives the view the answers
-of the worker's handlers. What it checks is the text of the document, the row that is selected and
-the picture.
+The units of the modules `LeanTests.FeatureOps.*` beside this one run the checks, in the window of
+`LeanTests.LoftMode` with the CAD layout on. A check begins with a part without a solid, presses
+buttons and rows, answers forms by the keys, and gives the view the answers of the worker's
+handlers. What it checks is the text of the document, the row that is selected and the picture.
 -/
 
 namespace LeanTests.FeatureOps
@@ -143,10 +142,13 @@ def idleFailures (env : Environment) : IO (Array String) := do
     let states := (← rows).map fun v => (v.header.name, v.header.state)
     for (name, want) in [("missed", "removes nothing"), ("inside", "adds nothing"),
         ("larger", "takes nothing away"), ("after", "removes nothing")] do
+      LeanTests.Support.tried s!"the row of {name} says {want}" (states.contains (name, want))
       unless states.contains (name, want) do
         out.modify (·.push s!"the row of {name} does not say {want}: {states}")
     for name in ["shallow", "drilled", "crossed"] do
-      unless states.any (fun (n, w) => n == name && !w.isEmpty && !has w "nothing") do
+      let ok := states.any fun (n, w) => n == name && !w.isEmpty && !has w "nothing"
+      LeanTests.Support.tried s!"the row of {name} does not say that it does nothing" ok
+      unless ok do
         out.modify (·.push s!"the row of {name} says that it does nothing: {states}")
   out.get
 
@@ -154,6 +156,7 @@ def idleFailures (env : Environment) : IO (Array String) := do
 def failures (env : Environment) : IO (Array String) := do
   let out ← IO.mkRef #[]
   let check (name : String) (ok : Bool) : T Unit := do
+    LeanTests.Support.tried name ok
     unless ok do out.modify (·.push s!"{name}: {← tale}; {(← get).st.message}; row {← selected}; \
       form {(← get).st.form?.map fun f => (f.spec.title, f.note, f.values.map (·.1))}\n{← text}")
   let steps : IO Unit := within (draws := true) (links := true) (tries := true) env empty do
@@ -444,6 +447,7 @@ def seen (x y z : Float) : T (Nat × Nat) := do
 def sketchFailures (env : Environment) : IO (Array String) := do
   let out ← IO.mkRef #[]
   let check (name : String) (ok : Bool) : T Unit := do
+    LeanTests.Support.tried name ok
     unless ok do out.modify (·.push s!"{name}: {(← get).st.message}; row {← selected}; form \
       {(← get).st.form?.map fun f => (f.spec.title, f.note, reprStr f.values)}\n{← text}")
   let change (row : String) (vs : Array (String × Form.Value)) : T Unit := do
@@ -712,6 +716,7 @@ refusals. -/
 def dressFailures (env : Environment) : IO (Array String) := do
   let out ← IO.mkRef #[]
   let check (name : String) (ok : Bool) : T Unit := do
+    LeanTests.Support.tried name ok
     unless ok do out.modify (·.push s!"{name}: {(← get).st.message}; row {← selected}; form \
       {repr ((← get).st.form?.map fun f => (f.spec.title, f.note, f.status.say, f.values))}\n\
       {(← pane).failed.map (·.2.take 200)} {(← pane).facts?.isSome} {(← pane).outOfDate}\n\
@@ -1037,6 +1042,7 @@ tip. -/
 def tipFailures (env : Environment) : IO (Array String) := do
   let out ← IO.mkRef #[]
   let check (name : String) (ok : Bool) : T Unit := do
+    LeanTests.Support.tried name ok
     unless ok do out.modify (·.push s!"{name}: {(← get).st.message}; row {← selected}; form \
       {repr ((← get).st.form?.map fun f => (f.spec.title, f.note, f.status.say, f.values))}\n\
       {(← pane).failed.map (·.2.take 200)} {(← pane).facts?.isSome}\n{← text}")
@@ -1189,6 +1195,7 @@ def hole : Res Solid := feature do
 def copyFailures (env : Environment) : IO (Array String) := do
   let out ← IO.mkRef #[]
   let check (name : String) (ok : Bool) : T Unit := do
+    LeanTests.Support.tried name ok
     unless ok do out.modify (·.push s!"{name}: {(← get).st.message}; row {← selected}; form \
       {(← get).st.form?.map fun f =>
         (f.spec.title, f.note, f.troubles.map (·.say), f.status.say)}\n{← text}")
