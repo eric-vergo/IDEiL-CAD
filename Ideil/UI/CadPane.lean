@@ -603,7 +603,8 @@ or the project before it changed), or of the view's version while the document w
 the view waits to take its new text (`dueAt`). -/
 def outOfDate (p : Pane) : Bool :=
   -- (the part behind a sketch is of the text above it, which a change of the sketch leaves)
-  if p.picksSketch then p.dueAt.isSome || p.sketch.data?.any (·.version != p.version) else
+  if p.picksSketch then
+    p.dueAt.isSome || p.sketch.leftover || p.sketch.data?.any (·.version != p.version) else
   p.dueAt.isSome || (p.shownPicture?.any (·.version != p.version)) ||
     (p.shownScene?.any (·.version != p.version))
 
@@ -783,7 +784,9 @@ def nextShown? (p : Pane) : Option Ask := do
     if !open_ a then none
     return a
   let d ← p.pick
-  if p.picksSketch && !(p.sketch.data?.any fun s => s.version == p.version && s.decl == d) then
+  -- (a text that waits to be taken is read once, when the view has it)
+  let read := p.sketch.data?.any fun s => s.version == p.version && s.decl == d
+  if p.picksSketch && !(read && !(p.sketch.leftover && p.dueAt.isNone)) then
     let a := Ask.sketch p.version d
     if open_ a then return a else none
   if p.picksSketch then

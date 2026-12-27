@@ -923,6 +923,52 @@ def failures (env : Environment) : IO (Array String) := do
     let texts := (← get).st.allDocs.filter (·.kind == .text)
     check "both tabs have the text of the press and the user's steps" (texts.size == 2 &&
       texts.all fun d => "\n".intercalate d.buf.lines.toList == two && d.undo.past.length == 2)
+  -- the view shows the numbers of the text after a drag that ended without writing its own
+  let older : T Unit := do
+    mouse .press 4 0
+    mouse .drag 4.5 0
+    inText fun s => (s.editRanges #[⟨⟨1, 0⟩, ⟨1, 0⟩, "-- two"⟩] none).1
+    mouse .release 4.5 0
+  let near : T Unit := do
+    mouse .press 4 0
+    mouse .drag 4.5 0
+    dragTo 3.9998 0
+    mouse .release 4 0
+  for (how, place, ended) in #[
+      ("an edit before the answer to a move", "place b (8/2) 0", older),
+      ("a first move that has the digits of the press", "place b 4 0", near)] do
+    let file := (file triangle).replace "place b 4 0" place
+    let shown : T Unit := do
+      check s!"{how}: the text keeps its place" (count (← text) place == 1)
+      check s!"{how}: the view shows the place of the text"
+        ((← pane).sketch.data?.any (·.at? 1 == some (4, 0)))
+      check s!"{how}: the sketch can be changed after it"
+        ((← get).st.sketchFresh? src).toOption.isSome
+    within env file do
+      ended
+      -- until the sketch is read again, no command takes the numbers of the move
+      for _ in [0:40] do
+        let place? := (← pane).sketch.data?.bind (·.at? 1)
+        check s!"{how}: no gesture from a place that is not in the text"
+          (place? == some (4, 0) || ((← get).st.sketchFresh? src).toOption.isNone)
+        send (.tick ((← get).st.nowMs + 400))
+        discard serveOne
+      shown
+      click 2 0
+      tap .cadSketchDimension
+      check s!"{how}: Dimension offers the length of the text" ((← field?).any (·.2 == "4"))
+      enter ""
+      check s!"{how}: and writes it" (count (← text) "distance a b 4\n" == 1)
+    within env file do
+      ended
+      rest
+      mouse .press 1 3
+      mouse .drag 1.5 3.25
+      answer
+      mouse .release 1.5 3.25
+      rest
+      check s!"{how}: a drag of another corner writes that corner alone"
+        (count (← text) place == 1 && count (← text) "place c 1.5" == 1)
   -- a release that went to another window
   within env (file triangle) do
     mouse .press 1 3

@@ -450,7 +450,9 @@ whole drag is one undo step. Only a tab whose newest undo step is the drag's is 
 (`SketchHold.wrote`): a move to where the press was changes no line and has no step, and the newest
 step is then the user's. A drag that is given up leaves the undo and redo steps of the press. The
 view keeps its version of the document during the drag and takes the new text when the pointer rests
-or lets go. Another edit of the text (`EditorDoc.editGen`) ends the drag and stays.
+or lets go. Another edit of the text (`EditorDoc.editGen`) ends the drag and stays. When a drag ends
+with the numbers of a move in the view, the sketch is read again, and no gesture starts from those
+numbers (`SketchPane.leftover`).
 
 The view draws the sketch through its camera and finds the place under the pointer where the line of
 sight meets the plane `z = 0`, so the gestures also work from the side, though not from the edge.

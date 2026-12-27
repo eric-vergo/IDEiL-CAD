@@ -53,6 +53,8 @@ tag := "api-Ideil.UI.CadSketch-defs"
 
 {apiDecl Ideil.UI.Cad.Frame.under}
 
+{apiDecl Ideil.UI.Cad.SketchPane.leftover}
+
 {apiDecl Ideil.UI.Cad.SketchData.sameRule}
 
 {apiDecl Ideil.UI.Cad.SketchData.sameEntity}

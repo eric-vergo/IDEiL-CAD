@@ -124,7 +124,7 @@ def sketchFresh? (s : State) (src : System.FilePath) :
     if let some (_, why) := p.failed.find? fun (a, _) => a matches .list .. | .sketch .. then
       throw s!"The sketch of this text cannot be read: {RunCad.shownWords why}"
   let some d := p.sketch.data? | throw readingText
-  unless p.dueAt.isNone && d.version == p.version && p.sketch.hold?.isNone &&
+  unless p.dueAt.isNone && d.version == p.version && p.sketch.hold?.isNone && !p.sketch.moved &&
       p.srcGen == some (tab.uid, tab.editGen) do throw readingText
   unless tabs.all fun t => sameLines t.buf.lines tab.buf.lines do
     throw "The document is open twice with different texts"
@@ -201,9 +201,9 @@ def sketchDragBack (s : State) (src : System.FilePath) : State × Array Cmd :=
     let (s, c) := s.takeBack src h
     let back (p : Cad.Pane) : Cad.Pane :=
       let p := dropped p
-      let data? := if p.sketch.data?.any (·.version == h.data.version) then some h.data
-        else p.sketch.data?
-      { p with sketch := { p.sketch with data?, note := "" } }
+      let q := { p.sketch with note := "" }
+      let same := q.data?.any (·.version == h.data.version)
+      { p with sketch := if same then { q with data? := some h.data, moved := false } else q }
     ((s.modifyCad src back).takeTextNow src, c.push .redraw)
 
 /-- An update of the view of `src` after the answer to a constraint that was written in it: where
