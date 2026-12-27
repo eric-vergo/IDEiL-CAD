@@ -254,7 +254,7 @@ private def hexDigits (n : Nat) (what : String) : P Char := do
   return Char.ofNat v
 
 /-- `\u{H…}`, after the `{`. -/
-private partial def hexBraced : P Char := do
+private def hexBraced : P Char := do
   let mut v := 0
   let mut n := 0
   repeat
@@ -293,7 +293,7 @@ private def escape (inClass : Bool) : P (Sum Char ClassItem) := do
     return .inl c
 
 /-- `[…]`, after the `[`. -/
-private partial def parseClass : P Node := do
+private def parseClass : P Node := do
   let neg ← if (← peek?) == some '^' then (do bump; pure true) else pure false
   let mut items : Array ClassItem := #[]
   let atom : P (Sum Char ClassItem) := do
@@ -356,30 +356,20 @@ private def quant? : P (Option (Nat × Option Nat × Nat)) := do
   | some '{' => braces?
   | _ => return none
 
-mutual
+/-- The quantifier after atom `a`, if any. -/
+private def parseQuant (a : Node) : P Node := do
+  let some (lo, hi, len) ← quant? | return a
+  if let .assert _ := a then throw "nothing to repeat"
+  if lo > maxRepeat || hi.any (· > maxRepeat) then throw s!"repeat count over {maxRepeat}"
+  if let some h := hi then
+    if lo > h then throw s!"bad repeat {lo},{h}"
+  for _ in [0:len] do bump
+  let greedy ← if (← peek?) == some '?' then (do bump; pure false) else pure true
+  if (← quant?).isSome then throw "nothing to repeat"
+  return .rep a lo hi greedy
 
-/-- `a|b|…` -/
-private partial def parseAlt : P Node := do
-  let first ← parseCat
-  let mut alts := #[first]
-  while (← peek?) == some '|' do
-    bump
-    alts := alts.push (← parseCat)
-  return if alts.size == 1 then first else .alt alts
-
-/-- A sequence of quantified atoms, up to `|`, `)` or the end. -/
-private partial def parseCat : P Node := do
-  let mut items : Array Node := #[]
-  repeat
-    match ← peek? with
-    | none | some '|' | some ')' => break
-    | _ =>
-      let a ← parseAtom
-      items := items.push (← parseQuant a)
-  return if items.size == 1 then items[0]! else if items.isEmpty then .empty else .cat items
-
-/-- One atom. -/
-private partial def parseAtom : P Node := do
+/-- One atom. `inner` parses what a group holds. -/
+private def parseAtom (inner : P Node) : P Node := do
   let some c ← peek? | throw "internal: end"
   match c with
   | '(' =>
@@ -394,7 +384,7 @@ private partial def parseAtom : P Node := do
       else
         modify fun s => { s with ngroups := s.ngroups + 1 }
         pure (some (← get).ngroups)
-    let n ← parseAlt
+    let n ← inner
     if (← peek?) != some ')' then throw "missing )"
     bump
     return .group idx n
@@ -415,23 +405,33 @@ private partial def parseAtom : P Node := do
     bump; return .char '{'
   | c => bump; return .char c
 
-/-- The quantifier after atom `a`, if any. -/
-private partial def parseQuant (a : Node) : P Node := do
-  let some (lo, hi, len) ← quant? | return a
-  if let .assert _ := a then throw "nothing to repeat"
-  if lo > maxRepeat || hi.any (· > maxRepeat) then throw s!"repeat count over {maxRepeat}"
-  if let some h := hi then
-    if lo > h then throw s!"bad repeat {lo},{h}"
-  for _ in [0:len] do bump
-  let greedy ← if (← peek?) == some '?' then (do bump; pure false) else pure true
-  if (← quant?).isSome then throw "nothing to repeat"
-  return .rep a lo hi greedy
+/-- A sequence of quantified atoms, up to `|`, `)` or the end. `inner` parses what a group
+holds. -/
+private def parseCat (inner : P Node) : P Node := do
+  let mut items : Array Node := #[]
+  repeat
+    match ← peek? with
+    | none | some '|' | some ')' => break
+    | _ =>
+      let a ← parseAtom inner
+      items := items.push (← parseQuant a)
+  return if items.size == 1 then items[0]! else if items.isEmpty then .empty else .cat items
 
-end
+/-- `a|b|…`, with the groups in it nested less than `depth` deep. Each group takes a character for
+its `(`, so a `depth` over the number of characters is never used up. -/
+private def parseAlt : Nat → P Node
+  | 0 => throw "internal: depth"
+  | depth + 1 => do
+    let first ← parseCat (parseAlt depth)
+    let mut alts := #[first]
+    while (← peek?) == some '|' do
+      bump
+      alts := alts.push (← parseCat (parseAlt depth))
+    return if alts.size == 1 then first else .alt alts
 
 /-! ## Compiler -/
 
-private partial def emit (cs : Bool) (n : Node) (p : Array Inst) : Except String (Array Inst) := do
+private def emit (cs : Bool) (n : Node) (p : Array Inst) : Except String (Array Inst) := do
   if p.size > maxProg then throw "pattern too large"
   match n with
   | .empty => return p
@@ -514,7 +514,8 @@ matches with identifier edges (`wordEdgeL`, `wordEdgeR`). The error is a short m
 area of the find bar. -/
 def compile (src : String) (caseSensitive : Bool) (wholeWord : Bool := false) :
     Except String Regex := do
-  let (n, st) ← parseAlt.run { cs := src.toList.toArray }
+  let cs := src.toList.toArray
+  let (n, st) ← (parseAlt (cs.size + 1)).run { cs }
   if st.i < st.cs.size then throw "unmatched )"
   let pre : Array Inst := #[.save 0] ++ (if wholeWord then #[.assert .edgeL] else #[])
   let p ← emit caseSensitive n pre

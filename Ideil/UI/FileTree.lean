@@ -138,11 +138,20 @@ def ofRoot (root cwd : System.FilePath) : FileTree :=
   { root, cwd, rootNode := { name, path := root, isDir := true, expanded := true } }
 
 /-- The pre-order flatten of the expanded nodes. The root is row 0 at depth 0. -/
-partial def rowsOf (n : TreeNode) (d : Nat) (acc : Array TreeRow) : Array TreeRow :=
+def rowsOf (n : TreeNode) (d : Nat) (acc : Array TreeRow) : Array TreeRow :=
   let acc := acc.push ⟨d, n⟩
   if n.isDir && n.expanded then
-    (n.children.getD #[]).foldl (fun acc c => rowsOf c (d + 1) acc) acc
+    match h : n.children with
+    | some cs => cs.foldl (fun acc c => rowsOf c (d + 1) acc) acc
+    | none => acc
   else acc
+termination_by n
+decreasing_by
+  have := Array.sizeOf_lt_of_mem ‹_ ∈ cs›
+  cases n
+  cases h
+  simp only [TreeNode.mk.sizeOf_spec, Option.some.sizeOf_spec]
+  omega
 
 /-- The visible rows (`rowsOf` from the root). There are none without a root. -/
 def rows (t : FileTree) : Array TreeRow :=

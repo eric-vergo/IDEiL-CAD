@@ -188,7 +188,7 @@ def rawOpen? (s : String) (i : Nat) : Option Nat := Id.run do
 /-- Skips plain code from `i` (identifiers, numbers, symbols, blanks). It stops at the next byte
 that can change the lexer mode. That byte is `"`, a comment opener, a `'` outside an identifier, or
 a raw-string opener. Non-ASCII bytes count as identifier characters. -/
-partial def skipPlain (s : String) (n i : Nat) (inId : Bool) : Nat :=
+def skipPlain (s : String) (n i : Nat) (inId : Bool) : Nat :=
   if i ≥ n then n else
   let b := byteAt s i
   if b ≥ 0x80 then skipPlain s n (i + 1) true
@@ -197,26 +197,33 @@ partial def skipPlain (s : String) (n i : Nat) (inId : Bool) : Nat :=
     else skipPlain s n (i + 1) true
   else if b == 34 || ((b == 45 || b == 47) && byteAt s (i + 1) == 45) then i
   else skipPlain s n (i + 1) false
+termination_by n - i
 
 /-- Block comment text from `i` at nesting depth `d`: the end, and the depth that is left (0 means
 closed). -/
-partial def scanBlock (s : String) (n i d : Nat) : Nat × Nat :=
+def scanBlock (s : String) (n i d : Nat) : Nat × Nat :=
   if i ≥ n || d == 0 then (min i n, d) else
   let b := byteAt s i
   if b == 47 && byteAt s (i + 1) == 45 then scanBlock s n (i + 2) (d + 1)
   else if b == 45 && byteAt s (i + 1) == 47 then scanBlock s n (i + 2) (d - 1)
   else scanBlock s n (i + 1) d
+termination_by n - i
+decreasing_by
+  all_goals
+    simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at *
+    omega
 
 /-- String text from `i`: the end, and `true` if the scanner found the closing `"`. -/
-partial def scanStr (s : String) (n i : Nat) : Nat × Bool :=
+def scanStr (s : String) (n i : Nat) : Nat × Bool :=
   if i ≥ n then (n, false) else
   let b := byteAt s i
   if b == 92 then scanStr s n (i + 2)
   else if b == 34 then (i + 1, true)
   else scanStr s n (i + 1)
+termination_by n - i
 
 /-- Raw string text from `i`: the end, and `true` if `"` and `h` hashes closed it. -/
-partial def scanRaw (s : String) (n i h : Nat) : Nat × Bool :=
+def scanRaw (s : String) (n i h : Nat) : Nat × Bool :=
   if i ≥ n then (n, false) else
   if byteAt s i == 34 then
     let k := Id.run do
@@ -225,45 +232,106 @@ partial def scanRaw (s : String) (n i h : Nat) : Nat × Bool :=
       return k
     if k == h then (i + 1 + h, true) else scanRaw s n (i + 1) h
   else scanRaw s n (i + 1) h
+termination_by n - i
+
+/-- The first byte index from `j` on that holds a `'`, or `stop` if there is none before it (`j` if
+it is not before `stop`). -/
+def quoteFrom (s : String) (j stop : Nat) : Nat :=
+  if j < stop && byteAt s j != 39 then quoteFrom s (j + 1) stop else j
+termination_by stop - j
+decreasing_by
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at *
+  omega
 
 /-- The rest of a line from `i` in mode `m`. The value is the mode at its end, and the end of its
 last code token (`0` if there is none). This is one tail-recursive pass, which allocates no state
 for each byte. -/
-partial def scanRest (s : String) (n i : Nat) (m : Mode) (sig : Nat) : Mode × Nat :=
+def scanRest (s : String) (n i : Nat) (m : Mode) (sig : Nat) : Mode × Nat :=
   if i ≥ n then (m, sig) else
   match m with
   | .block d =>
-    let (j, d') := scanBlock s n i d
-    scanRest s n j (if d' == 0 then .normal else .block d') sig
+    match _to : scanBlock s n i d with
+    | (j, d') => scanRest s n j (if d' == 0 then .normal else .block d') sig
   | .str =>
-    let (j, closed) := scanStr s n i
-    scanRest s n j (if closed then .normal else .str) j
+    match _to : scanStr s n i with
+    | (j, closed) => scanRest s n j (if closed then .normal else .str) j
   | .raw h =>
-    let (j, closed) := scanRaw s n i h
-    scanRest s n j (if closed then .normal else .raw h) j
+    match _to : scanRaw s n i h with
+    | (j, closed) => scanRest s n j (if closed then .normal else .raw h) j
   | .normal =>
     let b := byteAt s i
     let b1 := byteAt s (i + 1)
-    if isWsB b then scanRest s n (i + 1) m sig
+    if isWsB b then scanRest s n (i + 1) .normal sig
     else if b == 45 && b1 == 45 then (m, sig)
     else if b == 47 && b1 == 45 then scanRest s n (i + 2) (.block 1) sig
     else if b == 34 then scanRest s n (i + 1) .str (i + 1)
     else if b == 39 then
       -- a character literal (`'a'`, `'\n'`, `'"'`); else a lone `'`
-      let j := if b1 == 92 then Id.run do
-          let mut j := i + 3
-          while j < n && j < i + 14 && byteAt s j != 39 do j := j + 1
-          return j + 1
+      let j := if b1 == 92 then quoteFrom s (i + 3) (min n (i + 14)) + 1
         else
           let k := (charAt s (i + 1)).2
           if byteAt s (i + 1 + k) == 39 then i + 2 + k else i + 1
-      scanRest s n j m (min j n)
+      scanRest s n j .normal (min j n)
     else match rawOpen? s i with
       | some h => scanRest s n (i + 2 + h) (.raw h) (i + 2 + h)
       | none =>
         let j := skipPlain s n i false
         let j := if j == i then i + 1 else j
-        scanRest s n j m j
+        scanRest s n j .normal j
+termination_by (n - i, match m with | .block _ => 1 | _ => 0)
+decreasing_by
+  -- each scanner goes on past `i`; a comment that is closed already changes the mode alone
+  · have scanned : ∀ i d, min i n ≤ (scanBlock s n i d).1 ∧
+        (i < n → d ≠ 0 → i < (scanBlock s n i d).1) ∧ (d = 0 → (scanBlock s n i d).2 = 0) := by
+      intro i d
+      induction i, d using scanBlock.induct s n <;> rw [scanBlock] <;> grind
+    have := scanned i d
+    rw [_to] at this
+    by_cases hd : d = 0
+    · have hj : i ≤ j := by have := this.1; dsimp only at this; omega
+      have hd' : d' = 0 := this.2.2 hd
+      subst hd'
+      rcases Nat.lt_or_eq_of_le hj with hj | hj
+      · exact .left _ _ (by omega)
+      · subst hj
+        exact .right _ (by decide)
+    · have hj : i < j := this.2.1 (by omega) hd
+      exact .left _ _ (by omega)
+  · have scanned : ∀ i, min i n ≤ (scanStr s n i).1 ∧ (i < n → i < (scanStr s n i).1) := by
+      intro i
+      induction i using scanStr.induct s n <;> rw [scanStr] <;> grind
+    have hj := (scanned i).2 (by omega)
+    rw [_to] at hj
+    exact .left _ _ (by dsimp only at hj; omega)
+  · have scanned : ∀ i, min i n ≤ (scanRaw s n i h).1 ∧
+        (i < n → i < (scanRaw s n i h).1) := by
+      intro i
+      induction i using scanRaw.induct s n h <;> rw [scanRaw] <;> grind
+    have hj := (scanned i).2 (by omega)
+    rw [_to] at hj
+    exact .left _ _ (by dsimp only at hj; omega)
+  · exact .left _ _ (by omega)
+  · exact .left _ _ (by omega)
+  · exact .left _ _ (by omega)
+  · have found : ∀ j stop, j ≤ quoteFrom s j stop := by
+      intro j stop
+      induction j using quoteFrom.induct s stop <;> rw [quoteFrom] <;> grind
+    have := found (i + 3) (min n (i + 14))
+    refine .left _ _ ?_
+    split
+    · omega
+    · split <;> omega
+  · exact .left _ _ (by omega)
+  · have skipped : ∀ i inId, min i n ≤ skipPlain s n i inId := by
+      intro i inId
+      induction i, inId using skipPlain.induct s n <;> rw [skipPlain] <;> grind
+    have := skipped i false
+    refine .left _ _ ?_
+    split
+    · omega
+    · next ne =>
+      have : skipPlain s n i false ≠ i := fun e => ne (by simp [e])
+      omega
 
 /-- `b` moved back over the blanks at the end. -/
 def trimBack (s : String) (b : Nat) : Nat := Id.run do

@@ -142,6 +142,13 @@ def run (check : Check) : IO Unit := do
     let got := showE (Regex.compile pat true)
     if got != want then badE := badE.push s!"{pat}: {got} (want {want})"
   check s!"regex: {errors.size} invalid patterns give their message" (badE.isEmpty) s!"{badE}"
+  -- groups as deep as the pattern is long: the parser's depth covers every pattern
+  let deep (n k : Nat) := "".pushn '(' n ++ "".pushn ')' k
+  check "regex: nested groups are parsed however deep, and one that is open is missing its )"
+    ([1, 2, 7, 100].all fun n => showE (Regex.compile (deep n n) true) == "ok" &&
+      showE (Regex.compile (deep n 0) true) == "missing )" &&
+      showE (Regex.compile (deep n (n - 1)) true) == "missing )" &&
+      showE (Regex.compile (deep n (n + 1)) true) == "unmatched )") ""
   -- captures and expansion
   let some r := (Regex.compile "(\\w+)=(\\d+)?" true).toOption | check "regex compile" false ""
   let ms := r.allMatches "a=1 b="
