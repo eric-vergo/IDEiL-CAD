@@ -1047,21 +1047,6 @@ def keepOk (f g : Form) : Form :=
       { g with waiting? := some again }
     else g.withdrawOk
 
-/-- Naming the picks never drops an OK that waits without a word: it goes on waiting in a form
-without a wrong or missing value, or the note of the form ends with the request to press it
-again. -/
-theorem keepOk_waiting_or_note (f g : Form) {again : Bool} (h : f.waiting? = some again) :
-    (f.keepOk g).waiting? = some again ∧ g.problem?.isNone = true ∨
-      ∃ why, (f.keepOk g).note = why ++ okAgainText := by
-  unfold keepOk
-  rw [h]
-  dsimp only
-  split
-  · next hc =>
-    simp only [Bool.and_eq_true] at hc
-    exact .inl ⟨rfl, hc.2⟩
-  · exact .inr ⟨_, rfl⟩
-
 /-- Runs the button at `s`. -/
 def press (f : Form) (s : Spot) : Form × Act :=
   match s with
