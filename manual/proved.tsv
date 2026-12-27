@@ -202,6 +202,9 @@ Ideil.Term.Screen	IdeilProofs.Term.Screen	Terminal cells and moved chrome	transl
 Ideil.UI.App.Files	IdeilProofs.UI.QuitRule	The quit rule	composingEntries_current
 Ideil.UI.App.Files	IdeilProofs.UI.QuitRule	The quit rule	composingEntries_mustName
 Ideil.UI.BackupText	IdeilProofs.UI.BackupText	Reading recovery copies back	decode_valid
+Ideil.UI.CadSketch	IdeilProofs.UI.CadSketch	The answers to the moves of a dragged point	before_lt
+Ideil.UI.CadSketch	IdeilProofs.UI.CadSketch	The answers to the moves of a dragged point	not_takes_took
+Ideil.UI.CadSketch	IdeilProofs.UI.CadSketch	The answers to the moves of a dragged point	takes_of_drag
 Ideil.UI.Chrome	IdeilProofs.UI.Chrome	The double tick beside a declaration	declMark_proved
 Ideil.UI.Composition	IdeilProofs.UI.Composition	What the native view receives for the input method	push?_none_due
 Ideil.UI.Composition	IdeilProofs.UI.Composition	What the native view receives for the input method	push?_unchanged

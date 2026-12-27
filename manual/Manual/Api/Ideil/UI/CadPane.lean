@@ -38,7 +38,11 @@ tag := "api-Ideil.UI.CadPane-types"
 
 {apiDecl Ideil.UI.Cad.PrintEnd}
 
+{apiDecl Ideil.UI.Cad.Export}
+
 {apiDecl Ideil.UI.Cad.Ask}
+
+{apiDecl Ideil.UI.Cad.Exporting}
 
 {apiDecl Ideil.UI.Cad.PartNames}
 
@@ -176,6 +180,8 @@ tag := "api-Ideil.UI.CadPane-defs"
 {apiDecl Ideil.UI.Cad.Pane.arriving}
 
 {apiDecl Ideil.UI.Cad.Pane.halt}
+
+{apiDecl Ideil.UI.Cad.Pane.asked}
 
 {apiDecl Ideil.UI.Cad.Pane.again}
 

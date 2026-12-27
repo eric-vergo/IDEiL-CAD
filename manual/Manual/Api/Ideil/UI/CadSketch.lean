@@ -21,6 +21,10 @@ shortTitle := "UI.CadSketch"
 
 *Layer:* {ref "api-layer-ui"}[UI] · *Architecture:* {ref "arch-cad"}[CAD Inside IDEiL]
 
+*Proved properties:*
+{ref "proved-IdeilProofs.UI.CadSketch"}[The answers to the moves of a dragged point]: `before_lt`,
+`not_takes_took`, `takes_of_drag`
+
 {apiModule Ideil.UI.CadSketch}
 
 # Types

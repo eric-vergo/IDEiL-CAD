@@ -52,6 +52,18 @@ tag := "api-Ideil.UI.CadPrint-defs"
 
 {apiDecl Ideil.UI.CadPrint.spec}
 
+{apiDecl Ideil.UI.CadPrint.boxed}
+
+{apiDecl Ideil.UI.CadPrint.sameNames}
+
+{apiDecl Ideil.UI.CadPrint.choosable}
+
+{apiDecl Ideil.UI.CadPrint.reviewText}
+
+{apiDecl Ideil.UI.CadPrint.shownText}
+
+{apiDecl Ideil.UI.CadPrint.review?}
+
 {apiDecl Ideil.UI.CadPrint.folderOf}
 
 {apiDecl Ideil.UI.CadPrint.jobOf}
@@ -72,7 +84,21 @@ tag := "api-Ideil.UI.CadPrint-defs"
 
 {apiDecl Ideil.UI.CadPrint.savedText}
 
+{apiDecl Ideil.UI.CadPrint.stoppedText}
+
+{apiDecl Ideil.UI.CadPrint.droppedText}
+
+{apiDecl Ideil.UI.CadPrint.beforeText}
+
 {apiDecl Ideil.UI.CadPrint.refusedDialog}
+
+{apiDecl Ideil.UI.State.exportStale?}
+
+{apiDecl Ideil.UI.State.exportStopped}
+
+{apiDecl Ideil.UI.State.exportsFollow}
+
+{apiDecl Ideil.UI.State.exportReview?}
 
 {apiDecl Ideil.UI.State.startPrint}
 

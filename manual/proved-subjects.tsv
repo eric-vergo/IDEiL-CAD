@@ -227,6 +227,9 @@ IdeilProofs.Term.Screen.safeChar_blank	Ideil.Term.Screen.safeChar
 IdeilProofs.Term.Screen.safeChar_safe	Ideil.Core.Invisible.isFlagged Ideil.Term.Screen.safeChar
 IdeilProofs.Term.Screen.translate_zero	Ideil.Term.ChromeOp.outside Ideil.Term.ChromeOp.translate
 IdeilProofs.UI.BackupText.decode_valid	Ideil.UI.Backup.decode Ideil.UI.Backup.valid
+IdeilProofs.UI.CadSketch.before_lt	Ideil.UI.Cad.MoveCount.begin Ideil.UI.Cad.MoveCount.next Ideil.UI.Cad.MoveCount.took
+IdeilProofs.UI.CadSketch.not_takes_took	Ideil.UI.Cad.MoveCount.takes Ideil.UI.Cad.MoveCount.took
+IdeilProofs.UI.CadSketch.takes_of_drag	Ideil.UI.Cad.MoveCount.begin Ideil.UI.Cad.MoveCount.next Ideil.UI.Cad.MoveCount.takes Ideil.UI.Cad.MoveCount.took
 IdeilProofs.UI.Chrome.Separate.recoveryVerified_requires_acceptance	Ideil.Engine.recoveryVerified Ideil.Kernel.Verify.declinedForSorry
 IdeilProofs.UI.Chrome.declMark_proved	Ideil.UI.Chrome.declMark Ideil.UI.Chrome.declShown Ideil.UI.DocVerdict.confirmsStatuses Ideil.UI.EditorDoc.declCurrent Ideil.UI.EditorDoc.judgedAccepted Ideil.UI.State.cur Ideil.UI.State.follows Ideil.UI.State.verdictOf
 IdeilProofs.UI.Composition.push?_none_due	Ideil.UI.Composition.push?
