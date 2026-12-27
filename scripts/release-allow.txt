@@ -40,6 +40,8 @@ role manual/Manual/Meta/Excerpt.lean owner\?
 role manual/Manual/ProvedProperties.lean created for the owner only
 role manual/proved-chapter.json created for the owner only
 role proofs/IdeilProofs/Project/Recovery.lean created for the owner only
+# The part of the CAD view that has the pointer.
+role proofs/IdeilProofs/UI/SketchDrag.lean owner
 # Icon names of the Codicons font.
 role Ideil/UI/Codicon.lean agent
 role docs/design/theme-designer.md [Oo]wner
