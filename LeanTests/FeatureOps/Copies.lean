@@ -7,12 +7,15 @@ import LeanTests.FeatureOps.World
 /-!
 # Copies and the order of a part, by clicks
 
-Checks of `LeanTests.FeatureOps.World`, which run while this module is elaborated. A failure is an
-error of the build.
+Units of `LeanTests/StubUnits.lean` with the checks of `LeanTests.FeatureOps.World`.
 -/
 
-open Lean LeanTests.FeatureOps
+namespace LeanTests.FeatureOps
 
-run_cmd do
-  let bad ← copyFailures (← getEnv)
-  unless bad.isEmpty do throwError String.intercalate "\n" bad.toList
+open LeanTests.Support (Check)
+
+/-- Copies, the order of the rows, and rows that are dragged. -/
+def copies (check : Check) : IO Unit :=
+  LeanTests.Support.inHeader check "feature ops, copies" copyFailures
+
+end LeanTests.FeatureOps

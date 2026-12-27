@@ -1170,9 +1170,12 @@ lean_exe «ideil-gui-product» where
     ideil_gui_extra_a, ideil_gui_nohooks_o, ideil_native_a, ideil_r_metal_a]
   moreLinkArgs := guiLinkArgs
 
-/-- The GUI's renderer, key map, loop and features over the stub backend (no window). -/
+/-- The GUI's renderer, key map, loop and features over the stub backend (no window). Some units
+elaborate the text of a user's file (`LeanTests/Support/Header.lean`), so the program has Lean's
+interpreter. -/
 lean_exe «ideil-gui-test» where
   root := `LeanTests.Gui
+  supportInterpreter := true
 
 /-- The link arguments of `ideil-native-test`: the GUI's, and Carbon (the keyboard layout's
 name). -/

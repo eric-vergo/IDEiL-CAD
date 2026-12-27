@@ -7,12 +7,19 @@ import LeanTests.FeatureOps.World
 /-!
 # A part made by clicks
 
-Checks of `LeanTests.FeatureOps.World`, which run while this module is elaborated. A failure is an
-error of the build.
+Units of `LeanTests/StubUnits.lean` with the checks of `LeanTests.FeatureOps.World`.
 -/
 
-open Lean LeanTests.FeatureOps
+namespace LeanTests.FeatureOps
 
-run_cmd do
-  let bad := (← failures (← getEnv)) ++ (← idleFailures (← getEnv))
-  unless bad.isEmpty do throwError String.intercalate "\n" bad.toList
+open LeanTests.Support (Check)
+
+/-- A part from its first solid to its last undo. -/
+def parts (check : Check) : IO Unit :=
+  LeanTests.Support.inHeader check "feature ops" failures
+
+/-- The words of steps that do nothing. -/
+def idle (check : Check) : IO Unit :=
+  LeanTests.Support.inHeader check "feature ops, idle steps" idleFailures
+
+end LeanTests.FeatureOps

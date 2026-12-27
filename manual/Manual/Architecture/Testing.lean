@@ -846,6 +846,11 @@ that claims it first (a folder entry for each unit). The costliest units go firs
 of the previous run. Thus the shards end at about the same time, whatever a module costs. Together,
 the shards run each unit one time, and the gate checks that the claims cover each unit.
 
+Some units elaborate the text of a user's file, as the CAD worker does, and look at what the view
+makes of it. The test program imports the modules of such a file one time, and the units of the
+process share them ({file}`LeanTests/Support/Header.lean`). No test module runs checks while it is
+built. The stage `registry` refuses a `run_cmd` there, and such a unit without its line.
+
 Each shard runs under a throwaway home directory that must stay empty. Thus the home-leak guard
 covers each check while the suite runs one time.
 

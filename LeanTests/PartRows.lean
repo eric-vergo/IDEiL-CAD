@@ -7,11 +7,12 @@ import LeanTests.LoftMode
 /-!
 # The states of a part, the part up to a feature, and the linked selection
 
-Run from `LeanTests/StubUnits.lean` (alone: `IDEIL_TEST_UNITS=LeanTests.PartRows.run`). The first
-part runs while this module is elaborated, in the window of `LeanTests.LoftMode`: it opens a
-document with its CAD view, runs the commands of the palette, and gives the view the answers of the
-worker's handlers. What it checks is the solid shown, the words and the selection. The second part
-checks in compiled code that a state never outlives its text.
+Run from `LeanTests/StubUnits.lean` (alone:
+`IDEIL_TEST_UNITS=LeanTests.PartRows.gestures,LeanTests.PartRows.run`). The first part, `gestures`,
+elaborates the text of files (`LeanTests.Support.inHeader`), in the window of `LeanTests.LoftMode`:
+it opens a document with its CAD view, runs the commands of the palette, and gives the view the
+answers of the worker's handlers. What it checks is the solid shown, the words and the selection.
+The second part checks in compiled code that a state never outlives its text.
 -/
 
 namespace LeanTests.PartRows
@@ -67,6 +68,7 @@ def failures (env : Environment) : IO (Array String) := do
   let out ← IO.mkRef #[]
   let check (name : String) (ok : Bool) : T Unit := do
     let p ← pane
+    LeanTests.Support.tried name ok
     unless ok do out.modify (·.push s!"{name}: {(← get).st.message}; up to {p.parts.upTo?}, pick \
       {p.pick}, {← faces} faces, box {← box}, selected {repr p.sel.picked}; \
       {p.failed.map (·.2.take 60)}; \
@@ -155,9 +157,9 @@ def failures (env : Environment) : IO (Array String) := do
     check "a feature without a #cad command" ((← pane).shownScene?.isSome)
   out.get
 
-run_cmd do
-  let bad ← failures (← getEnv)
-  unless bad.isEmpty do throwError String.intercalate "\n" bad.toList
+/-- The gestures in a document that Lean elaborates, with the answers of the worker. -/
+def gestures (check : Check) : IO Unit :=
+  LeanTests.Support.inHeader check "part rows, gestures" failures
 
 /-! ## The states -/
 

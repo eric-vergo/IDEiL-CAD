@@ -209,10 +209,11 @@ private def contains (hay needle : ByteArray) : Bool := Id.run do
 
 /-- This executable does not name the toolchains' folder of the builder's elan,
 `$ELAN_HOME/toolchains/` (else `$HOME/.elan/toolchains/`), which `lean/lean.h`'s assertions put
-into every C object compiled without a prefix map. -/
+into every C object compiled without a prefix map. The program is read whole, up to 1 GiB: the
+limit of a user's file is not about it. -/
 def buildPaths (check : Check) : IO Unit := do
   let exe ← IO.appPath
-  let bytes ← Ideil.Rt.IO.readBytes exe
+  let bytes ← Ideil.Rt.IO.readBytes exe (cap := 1 <<< 30)
   let elan ← match ← IO.getEnv "ELAN_HOME" with
     | some e => pure e
     | none => pure s!"{(← IO.getEnv "HOME").getD ""}/.elan"
