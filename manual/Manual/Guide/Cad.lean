@@ -1104,7 +1104,14 @@ prepares a print (the slicer). It opens a form:
 * *Folder* and *Name*: where the files go.
 
 *OK* makes the triangles and checks them. This can take a while. You can continue to look at the
-text, and *Cancel* stops the work. An edit of the document stops it too.
+text, and *Cancel* stops the work. An edit of the document stops it too: the form then says so and
+keeps what you typed. This is also true for the question that comes next. IDEiL does not write files
+of a text that you changed. If the edit comes while IDEiL writes the files, it writes all of them,
+and the message says that they show the part before the edit.
+
+The form can be open while the bodies of the part change. Then *OK* does not export. The form tells
+which bodies are gone or new, and a new body is not ticked. Look at the form, then press *OK* again.
+{cmd}[File: Export STEP…] works in the same way.
 
 IDEiL then tells you what it found, before it writes anything. The first lines have the most
 important facts of each file:

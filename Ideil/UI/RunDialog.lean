@@ -105,7 +105,7 @@ def dialogRun (run : Command → State → State × Array Cmd) (s : State) (a : 
   | .deletePath p toTrash =>
     (s0.withMessage s!"Deleting {p.fileName.getD p.toString}…", #[.io (.deletePath p toTrash)])
   | .exportTheme p => (s0.withMessage "Exporting theme…", #[.io (.exportTheme s0.themeSpec p true)])
-  | .printSave src serial found => s0.savePrint src serial (found.map .ofFound)
+  | .printSave src x found => s0.savePrint src x (found.map .ofFound)
   | .createBlueprint r f =>
     (s0.withMessage "Creating a blueprint from the project's code…", #[.io (.scaffold r (some f))])
   | .migrateComparator r =>

@@ -171,6 +171,20 @@ inductive PrintEnd where
   | refused (why : String) (saved : Array System.FilePath := #[])
   deriving Repr, BEq, Inhabited
 
+/-- What an export belongs to, from OK to the written files: one text of the document, one session
+of the CAD worker and one request. The files are of no use once one of them is another
+(`State.exportStale?`). -/
+structure Export where
+  /-- The number of the change of the view that asked (`Pane.writings`). -/
+  serial : Nat
+  /-- The document tab's identity and edit generation of the text. -/
+  gen : Option (Nat × Nat)
+  /-- The version of the view with that text. -/
+  version : Nat
+  /-- The session (`Pane.sid`). -/
+  sid : Nat
+  deriving Repr, BEq, Inhabited
+
 /-- A request of a CAD view to the CAD worker. -/
 inductive Ask where
   /-- The solids and sketches of the document at `version`. -/
@@ -202,6 +216,19 @@ inductive Ask where
   /-- The files of the export that was made last, as the change `serial`, are written: each when
   what is at its path is the one of `found`. -/
   | printSave (version serial : Nat) (found : Array Ideil.Core.Recorded)
+  deriving Repr, BEq, Inhabited
+
+/-- Files of an export that the CAD worker makes, or that are being written. -/
+structure Exporting where
+  /-- What the export belongs to. -/
+  of : Export
+  /-- The request: `Ask.print` or `Ask.printSave`. -/
+  ask : Ask
+  /-- The number under which the shell sent it, once it did. -/
+  request? : Option Nat := none
+  /-- True when it must not begin to write any more: the text changed after the request to write was
+  sent. Files whose writing had begun are written to the last one. -/
+  stop : Bool := false
   deriving Repr, BEq, Inhabited
 
 /-- The picks of a solid, as the CAD worker gave them. -/
@@ -519,9 +546,8 @@ structure Pane where
   parts : Parts := {}
   /-- Ask for the features. -/
   wantFeatures : Bool := Ready.features
-  /-- The files of an export that are to be made or written (`Ask.print`, `Ask.printSave`), with
-  the number of the change of the view that asked. -/
-  printing : Option (Nat × Ask) := none
+  /-- The files of an export that are to be made or written. -/
+  printing : Option Exporting := none
   /-- The scenes to ask for. -/
   load : Load := {}
   /-- The layer that took a press and gets every event until the release. -/
@@ -777,7 +803,8 @@ def nextShown? (p : Pane) : Option Ask := do
       let a := Ask.drag p.version data.decl n point p.sketch.dragAt.1.toBits
         p.sketch.dragAt.2.toBits
       if open_ a then return a
-  if let some (_, a) := p.printing then return a
+  -- (an export of a session that is gone is asked of no other)
+  if let some x := p.printing.filter (·.of.sid == p.sid) then return x.ask
   if p.listed != some p.version then
     let a := Ask.list p.version
     if !open_ a then none
@@ -866,6 +893,12 @@ def halt (p : Pane) (why : String) : Pane :=
     { p with failed := p.failed.push (a, why), waitFrom? := none, waitSecs := 0
              parts := { p.parts with stamp := p.parts.stamp + 1 } }
   | _ => p
+
+/-- `p` when the shell has sent the request `a` as its request `n`, at `now`. -/
+def asked (p : Pane) (n : Nat) (a : Ask) (now : Nat) : Pane :=
+  { p with
+    asking := some n, askedAt := now
+    printing := p.printing.map fun x => if x.ask == a then { x with request? := some n } else x }
 
 /-- `p` asking for everything again about its text, under its next version. What it shows until the
 answers come is out of date (`outOfDate`). -/

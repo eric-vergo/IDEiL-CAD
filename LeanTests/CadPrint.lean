@@ -16,7 +16,8 @@ Run from `LeanTests/StubUnits.lean` (alone: `IDEIL_TEST_UNITS=LeanTests.CadPrint
 * `surfaces`: a surface with a gap, a triangle the wrong way round, two bodies that touch along an
   edge, and two that pass through each other are refused, each with its place; the volume, the
   pieces, the hollows and the thinnest wall of closed ones are those of the closed form.
-* `overlapping`: of two bodies that overlap, a file holds each in full.
+* `overlapping`: of two bodies that overlap, a file holds each in full: the name, the box and the
+  volume of each are read back from the bytes of the 3MF file and from the text of the STEP file.
 * `parts`: ordinary solids with holes, rounds and splits become closed surfaces with the volume of
   leancad within what the accuracy allows, and the words state no accuracy that is not known.
 * `finer`: a refused accuracy is followed by finer ones only, as the time allows; the words say
@@ -89,6 +90,138 @@ def surfaces (check : Check) : IO Unit := do
   check "print: the thinnest wall of a plate is its thickness"
     (wall?.any fun w => (w.thickness - 1.5).abs < 1e-6) s!"{(wall?.map (·.thickness))}"
 
+/-! ## Files read back -/
+
+/-- The number of `n` bytes at `i`, the least one first. -/
+def number (b : ByteArray) (i n : Nat) : Nat :=
+  (List.range n).foldl (fun x k => x + b[i + k]!.toNat * 256 ^ k) 0
+
+/-- The files of a zip archive without compression, read from its directory. -/
+def entries (b : ByteArray) : Option (Array (String × ByteArray)) := do
+  let last := b.size - 22
+  if number b last 4 != 0x06054b50 then none
+  let mut at_ := number b (last + 16) 4
+  let mut out := #[]
+  for _ in [0:number b (last + 10) 2] do
+    if number b at_ 4 != 0x02014b50 || number b (at_ + 10) 2 != 0 then none
+    let (size, n) := (number b (at_ + 24) 4, number b (at_ + 28) 2)
+    let start := number b (at_ + 42) 4
+    let name ← String.fromUTF8? (b.extract (at_ + 46) (at_ + 46 + n))
+    let data := start + 30 + number b (start + 26) 2 + number b (start + 28) 2
+    let bytes := b.extract data (data + size)
+    if (LeanKernel.Draw.crc bytes).toNat != number b (at_ + 16) 4 then none
+    if number b start 4 != 0x04034b50 || number b (start + 18) 4 != size then none
+    out := out.push (name, bytes)
+    at_ := at_ + 46 + n + number b (at_ + 30) 2 + number b (at_ + 32) 2
+  return out
+
+/-- A body as a file has it: its name, the corners of its box and its volume. -/
+structure Read where
+  /-- The name. -/
+  name : String
+  /-- The least coordinates. -/
+  low : Array Float
+  /-- The greatest ones. -/
+  high : Array Float
+  /-- The volume. -/
+  volume : Float
+  deriving Repr
+
+/-- The decimal number `t`. -/
+def decimal? (t : String) : Option Float :=
+  (Form.number? t).map fun x => Float.ofInt x.num / Float.ofNat x.den
+
+/-- The box of `points`, each with three coordinates. -/
+def boxOf (points : Array (Array Float)) : Array Float × Array Float :=
+  let of (f : Float → Float → Float) := (Array.range 3).map fun k =>
+    points.foldl (fun x p => f x p[k]!) (points[0]?.getD #[0, 0, 0])[k]!
+  (of min, of max)
+
+/-- Six times the volume of the tetrahedron with the corners `a`, `b`, `c` and 0. -/
+def sixfold (a b c : Array Float) : Float :=
+  a[0]! * (b[1]! * c[2]! - b[2]! * c[1]!) + a[1]! * (b[2]! * c[0]! - b[0]! * c[2]!) +
+    a[2]! * (b[0]! * c[1]! - b[1]! * c[0]!)
+
+/-- What stands between the first `a` in `t` and the next `b`. -/
+def between? (t a b : String) : Option String := do
+  let rest ← (t.splitOn a)[1]?
+  (rest.splitOn b).head?
+
+/-- The objects of the model of a 3MF file, from its text alone. -/
+def readModel (model : String) : Option (Array Read) :=
+  ((model.splitOn "<object ").drop 1).toArray.mapM fun t => do
+    let t := (t.splitOn "</object>").headD ""
+    let rows (tag : String) (keys : Array String) : Option (Array (Array Float)) :=
+      ((t.splitOn s!"<{tag} ").drop 1).toArray.mapM fun row =>
+        keys.mapM fun k => between? row (k ++ "=\"") "\"" >>= decimal?
+    let points ← rows "vertex" #["x", "y", "z"]
+    let tris ← rows "triangle" #["v1", "v2", "v3"]
+    let six ← tris.foldlM (init := 0.0) fun v c => do
+      return v + sixfold (← points[c[0]!.toUInt64.toNat]?) (← points[c[1]!.toUInt64.toNat]?)
+        (← points[c[2]!.toUInt64.toNat]?)
+    let (low, high) := boxOf points
+    return { name := ← between? t "name=\"" "\"", low, high, volume := six / 6 }
+
+/-- The solids of a STEP file, from its text alone, when each is a convex one with flat faces and
+straight edges, or a whole sphere. -/
+def readStep (text : String) : Option (Array Read) := do
+  let lines := (text.splitOn "\n").toArray.filterMap fun l =>
+    if l.startsWith "#" then
+      match l.splitOn "=" with
+      | n :: rest => (n.drop 1).toNat?.map (·, "=".intercalate rest)
+      | _ => none
+    else none
+  let all : Std.HashMap Nat String := .ofList lines.toList
+  -- the entities that `l` names, and its numbers
+  let refs (l : String) : Array Nat := ((l.splitOn "#").drop 1).toArray.filterMap fun t =>
+    (t.takeWhile Char.isDigit).toNat?
+  let to (l kind : String) : Array String := (refs l).filterMap fun n =>
+    (all[n]?).filter (·.startsWith (kind ++ "("))
+  let triple (l : String) : Option (Array Float) := do
+    ((← between? l "('',(" ")").splitOn ",").toArray.mapM decimal?
+  let mut out := #[]
+  for (_, l) in lines do
+    unless l.startsWith "MANIFOLD_SOLID_BREP('" do continue
+    let name ← between? l "('" "'"
+    let faces := (to l "CLOSED_SHELL").flatMap (to · "ADVANCED_FACE")
+    if faces.isEmpty then none
+    if let some ball := (faces.flatMap (to · "SPHERICAL_SURFACE"))[0]? then
+      if faces.size != 1 then none
+      let r ← ((ball.splitOn ",")[2]?).bind fun t => decimal? (t.takeWhile (· != ')')).toString
+      let c ← ((to ball "AXIS2_PLACEMENT_3D").flatMap (to · "CARTESIAN_POINT"))[0]? >>= triple
+      out := out.push { name, low := c.map (· - r), high := c.map (· + r)
+                        volume := 4 / 3 * 3.141592653589793 * r * r * r }
+    else
+      let corners ← faces.mapM fun f => do
+        if (to f "PLANE").size != 1 then none
+        let edges := ((to f "FACE_OUTER_BOUND").flatMap (to · "EDGE_LOOP")).flatMap
+          (to · "ORIENTED_EDGE")
+        edges.mapM fun e => do
+          let curve ← (to e "EDGE_CURVE")[0]?
+          if (to curve "LINE").size != 1 then none
+          let ends := to curve "VERTEX_POINT"
+          let v ← if (e.splitOn ".T.").length > 1 then ends[0]? else ends[1]?
+          (to v "CARTESIAN_POINT")[0]? >>= triple
+      let (low, high) := boxOf corners.flatten
+      -- from the middle of the box each face is seen from inside, so its part of the volume counts
+      -- in full
+      let six := corners.foldl (init := 0.0) fun v face =>
+        let at_ (i : Nat) := (Array.range 3).map fun k => face[i]![k]! - (low[k]! + high[k]!) / 2
+        v + ((Array.range (face.size - 2)).foldl (init := 0.0) fun w i =>
+          w + sixfold (at_ 0) (at_ (i + 1)) (at_ (i + 2))).abs
+      out := out.push { name, low, high, volume := six / 6 }
+  return out
+
+/-- True when `l` are the cube from 0 to 4 and the ball with radius 1 at its corner, each once under
+its name, in any order, with boxes within `near` and volumes within `room`. -/
+def isPair (l : Array Read) (near room : Float) : Bool :=
+  let one (name : String) (low high volume : Float) : Bool :=
+    match l.filter (·.name == name) with
+    | #[x] => x.low.all (fun c => (c - low).abs ≤ near) &&
+        x.high.all (fun c => (c - high).abs ≤ near) && (x.volume - volume).abs ≤ room
+    | _ => false
+  l.size == 2 && one "ball.base" 0 4 64 && one "ball" 3 5 4.18879
+
 /-! ## Ordinary parts -/
 
 open LeanKernel in
@@ -159,6 +292,17 @@ def overlapping (check : Check) : IO Unit := do
   let triangles := (items.filterMap (·.printed.toOption)).foldl (· + ·.shell.tris.size) 0
   check "print: one 3MF file holds all triangles of both"
     (whole.any fun f => f.body.isEmpty && f.triangles == triangles) ""
+  -- the bytes, and the same file without one body, or with one name twice
+  let model := ((whole.bind (entries ·.bytes)).bind fun l =>
+    (l.find? (·.1.endsWith ".model")).bind fun (_, x) => String.fromUTF8? x).getD ""
+  let found (t : String) : Array Read := (readModel t).getD #[]
+  let cut := "<object id=\"2\"".intercalate ((model.splitOn "<object id=\"2\"").take 1)
+  check "print: read back, the 3MF file has the cube and the ball by name, box and volume"
+    (isPair (found model) 0.02 0.3) s!"{repr (found model)}"
+  check "print: a 3MF file that lacks a body or has a name twice is not taken for that"
+    ((found cut).size == 1 && !isPair (found cut) 0.02 0.3 &&
+      !isPair (found (model.replace "\"ball.base\"" "\"ball\"")) 0.02 0.3)
+    s!"{repr (found cut)}"
   check "print: and there is one file for each body"
     (((make .stl "p" items 0.02 false).toOption.map (·.map (·.body))) ==
       some #["ball.base", "ball"])
@@ -173,6 +317,14 @@ def overlapping (check : Check) : IO Unit := do
       check "step: the file holds two solids, each with its name, and the check finds the bodies"
         (solids == 2 && v.left.isEmpty && (text.splitOn "'ball.base'").length > 1)
         s!"{solids} {v.left}"
+      let found (t : String) : Array Read := (readStep t).getD #[]
+      let cut := "\n".intercalate ((text.splitOn "\n").filter fun l =>
+        (l.splitOn "MANIFOLD_SOLID_BREP('ball'").length == 1)
+      check "step: read back, the file has the cube and the ball by name, box and volume"
+        (isPair (found text) 1e-6 1e-4) s!"{repr (found text)}"
+      check "step: a file that lacks a body or has a name twice is not taken for that"
+        ((found cut).size == 1 && !isPair (found cut) 1e-6 1e-4 &&
+          !isPair (found (text.replace "('ball.base'" "('ball'")) 1e-6 1e-4) s!"{repr (found cut)}"
 
 /-! ## Finer accuracies -/
 
@@ -221,29 +373,6 @@ def finer (check : Check) : IO Unit := do
     ((why t).startsWith "two faces come so close" || (why t).startsWith "the body touches") (why t)
 
 /-! ## The bytes -/
-
-/-- The number of `n` bytes at `i`, the least one first. -/
-def number (b : ByteArray) (i n : Nat) : Nat :=
-  (List.range n).foldl (fun x k => x + b[i + k]!.toNat * 256 ^ k) 0
-
-/-- The files of a zip archive without compression, read from its directory. -/
-def entries (b : ByteArray) : Option (Array (String × ByteArray)) := do
-  let last := b.size - 22
-  if number b last 4 != 0x06054b50 then none
-  let mut at_ := number b (last + 16) 4
-  let mut out := #[]
-  for _ in [0:number b (last + 10) 2] do
-    if number b at_ 4 != 0x02014b50 || number b (at_ + 10) 2 != 0 then none
-    let (size, n) := (number b (at_ + 24) 4, number b (at_ + 28) 2)
-    let start := number b (at_ + 42) 4
-    let name ← String.fromUTF8? (b.extract (at_ + 46) (at_ + 46 + n))
-    let data := start + 30 + number b (start + 26) 2 + number b (start + 28) 2
-    let bytes := b.extract data (data + size)
-    if (LeanKernel.Draw.crc bytes).toNat != number b (at_ + 16) 4 then none
-    if number b start 4 != 0x04034b50 || number b (start + 18) 4 != size then none
-    out := out.push (name, bytes)
-    at_ := at_ + 46 + n + number b (at_ + 30) 2 + number b (at_ + 32) 2
-  return out
 
 /-- The two formats read back. -/
 def bytes (check : Check) : IO Unit := do
@@ -298,11 +427,13 @@ def job? (s : State) : Option Cad.PrintJob :=
   | some (.print _ j) => some j
   | _ => none
 
-/-- The answer `r` of the worker to what the view waits for. -/
+/-- The answer `r` of the worker to what the view waits for, which the shell sent as request 7. -/
 def answer (s : State) (r : Cad.PrintEnd) : State :=
-  let n := (((Ribbon.picture? s).bind (·.printing)).map (·.1)).getD 0
-  let sid := ((Ribbon.picture? s).map (·.sid)).getD 0
-  (update s (.app (.cadPrinted "/w/a.lean" sid 0 n r))).1
+  let s := s.modifyCad "/w/a.lean" fun p => match p.next? with
+    | some a => p.asked 7 a 0
+    | none => p
+  let p := (Ribbon.picture? s).getD {}
+  (update s (.app (.cadPrinted "/w/a.lean" p.sid 7 p.writings r))).1
 
 /-- The form and the question as a user meets them. -/
 def form (check : Check) : IO Unit := do

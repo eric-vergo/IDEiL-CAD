@@ -1,0 +1,41 @@
+# An edit while the files of an export are made: the form stays and says why nothing is written, no question comes
+# for the old text, and OK exports the new one. Then a body gets another name while the form is open: OK stops, and
+# the name of the files stays.
+resize 1500 900 pt
+wait 800
+expect tab = SlowPrint.lean
+menu View CAD: Open CAD View to the Side
+expect kind = cad
+expect 240000 cadtext ~ drawn by the GPU's 3D pass
+menu File Export for Printing…
+expect targets ~ form.ok
+mouse click @form.choice:accuracy
+expect targets ~ form.option:accuracy.own
+mouse click @form.option:accuracy.own
+expect targets ~ form.field:own
+mouse click @form.field:own
+key C-a
+type 0.005
+mouse click @form.ok
+wait 4000
+expect message !~ nothing is written yet
+mouse click @tab:2:SlowPrint.lean
+expect kind = text
+key C-End
+key Enter
+type -- a note
+expect 5000 screen ~ The export was
+expect targets ~ form.ok
+expect message !~ nothing is written yet
+shot cad_print_edited.png
+expect 240000 screen !~ The part before the change
+mouse click @form.choice:accuracy
+expect targets ~ form.option:accuracy.coarse
+mouse click @form.option:accuracy.coarse
+expect targets !~ form.field:own
+wait 500
+mouse click @form.ok
+expect 240000 message ~ nothing is written yet
+key Enter
+expect 60000 message ~ SlowPrint.3mf: written
+quit

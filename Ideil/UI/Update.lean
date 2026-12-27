@@ -858,6 +858,8 @@ def update (s : State) (e : Event) : State × Array Cmd :=
   let (s', cmds) := let (s'', c) := s'.infoOnText; (s'', cmds ++ c)
   -- CAD views take their document's text (300 ms after an edit) under their next version
   let s' := s'.refreshCadViews
+  -- an export ends when its text, its session or its view is another one
+  let s' := s'.exportsFollow
   -- the selection of a CAD view follows its scene, its links and the cursor in its source
   let s' := s'.cadFollow
   -- the rows of the CAD layout follow the features, and the row and the picture one another

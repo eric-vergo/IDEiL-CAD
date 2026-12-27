@@ -292,12 +292,23 @@ def makePrint (live : CadLive) (serial v : Nat) (job : Cad.PrintJob) : IO Cad.Pr
       return .made out
   catch e => return .refused (toString e)
 
-/-- Writes the files that `makePrint` made as the change `serial` of the view, each with the checked
-write of a user file (`writeChecked`). It stops at the first one that cannot be written. -/
-def savePrint (live : CadLive) (serial : Nat) (found : Array Ideil.Core.Recorded) :
+/-- Writes the files that `makePrint` made as the change `serial` of the view from the text of the
+version `v`, each with the checked write of a user file (`writeChecked`). It stops at the first one
+that cannot be written. Files of another change stay for the user's word on them. Right before the
+first one is written it looks once more whether the text or the session is another one by now; from
+then on the set is written to its end, so that it is all of one text. -/
+def savePrint (live : CadLive) (serial v : Nat) (found : Array Ideil.Core.Recorded) :
     IO Cad.PrintEnd := do
-  let some (n, files) ← live.prints.swap none | return .refused CadPrint.goneText
-  if n != serial || files.size != found.size then return .refused CadPrint.goneText
+  let files? ← live.prints.modifyGet fun
+    | some (n, files) => if n == serial then (some files, none) else (none, some (n, files))
+    | none => (none, none)
+  let some files := files? | return .refused CadPrint.goneText
+  if files.size != found.size then return .refused CadPrint.goneText
+  if ← live.session.closed.get then
+    return .refused (CadPrint.droppedText "the CAD worker was started again")
+  if let some why ← live.session.settingsWarning? then return .refused why
+  if (← live.stopped.get) || (← live.session.doc.get).version != v then
+    return .refused (CadPrint.droppedText "the text was changed")
   let mut saved := #[]
   for ((path, bytes), r) in files.zip found do
     let name := path.fileName.getD path.toString
@@ -327,8 +338,8 @@ def answer (live : CadLive) (a : Cad.Ask) (n : Nat) (serial : Nat := 0) : IO Eve
   match a with
   | .print v job =>
     return .app (.cadPrinted src sid n serial (← makePrint live serial v job))
-  | .printSave _ _ found =>
-    return .app (.cadPrinted src sid n serial (← savePrint live serial found))
+  | .printSave v _ found =>
+    return .app (.cadPrinted src sid n serial (← savePrint live serial v found))
   | .list v =>
     match ← s.solids with
     | .ok (v', ss) =>
@@ -507,7 +518,8 @@ def sync (sh : Shell) : IO Shell := do
         let st := sh.st.modifyCad src fun q =>
           let q := if q.sid == 0 then q else q.withoutWorker
           { q with sid := session.id, asking := none }
-        sh := { sh with st, needFrame := true }
+        -- (an export of the session before ends here)
+        sh := { sh with st := st.exportsFollow, needFrame := true }
         pure l
     let p := ((sh.st.allDocs.find? (·.kind == .cad src)).map (·.cad)).getD p
     if p.sid != l.session.id then continue
@@ -535,12 +547,13 @@ def sync (sh : Shell) : IO Shell := do
     -- a drawing that the user stopped
     if p.halted?.isSome && (← l.session.drawing.get).isSome then
       l.session.endWorker "the drawing was stopped"
-    -- files of an export that nobody waits for any more
-    if p.printing.isNone then
-      if p.asking.isSome && l.printAsk == p.asking then
-        l.stopped.set true
-        l.session.interrupt
-      else if (← l.prints.get).isSome && !(sh.st.dialog?.any fun d =>
+    -- files of an export that nobody waits for any more, also when the view waits for others now
+    if p.asking.isSome && l.printAsk == p.asking && p.printing.all (·.request? != p.asking) then
+      l.stopped.set true
+      l.session.interrupt
+    else if p.printing.any (·.stop) then l.stopped.set true
+    else if p.printing.isNone then
+      if (← l.prints.get).isSome && !(sh.st.dialog?.any fun d =>
           d.buttons.any fun (_, a) => a matches .printSave ..) then l.prints.set none
     if p.asking.isSome then continue
     if (← l.handed.get) != p.version then continue
@@ -554,12 +567,12 @@ def sync (sh : Shell) : IO Shell := do
       if sh.st.nowMs < p.pictureAfter then continue
     let n := l.asks + 1
     let prints := a matches .print ..
-    if prints then l.stopped.set false
+    if prints || a matches .printSave .. then l.stopped.set false
     lives := lives.map fun x => if x.src == src then
       { x with asks := n, printAsk := if prints then some n else none } else x
-    let st := sh.st.modifyCad src fun q => { q with asking := some n, askedAt := sh.st.nowMs }
+    let st := sh.st.modifyCad src (·.asked n a sh.st.nowMs)
     sh := { sh with st, needFrame := true }
-    let t ← IO.asTask (prio := .dedicated) (answer l a n ((p.printing.map (·.1)).getD 0))
+    let t ← IO.asTask (prio := .dedicated) (answer l a n ((p.printing.map (·.of.serial)).getD 0))
     sh := { sh with jobs := sh.jobs.push t }
   return { sh with cadLive := lives }
 
