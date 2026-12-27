@@ -439,21 +439,20 @@ private theorem padding_safe (n : Nat) : '<' ∉ ("".pushn '0' n).toList := by
     change '<' ∉ ((n.repeat (fun s : String => s.push '0') "").push '0').toList
     simp [ih]
 
-/-- A decimal assembled from a sign and a padded integer cannot start a tag. -/
-private theorem number_safe (x : Float) (p : Nat) (n : UInt64) :
-    let a := toString n
-    let ds := "".pushn '0' (p + 1 - a.length) ++ a
-    let whole := (ds.dropEnd p).toString
-    let tail := ((ds.takeEnd p).dropEndWhile (· == '0')).toString
-    let sign := if x < 0 then "-" else ""
-    '<' ∉ (if tail.isEmpty then sign ++ whole else s!"{sign}{whole}.{tail}").toList := by
-  intro a ds whole tail sign
-  have ha : '<' ∉ a.toList := (digit_safe n.toNat).1
+/-- A decimal assembled from a sign and a padded whole number cannot start a tag. -/
+private theorem number_safe (d : Decimal) : '<' ∉ d.text.toList := by
+  let p := d.places
+  let a := toString d.coeff.natAbs
+  let ds := "".pushn '0' (p + 1 - a.length) ++ a
+  let front := (ds.dropEnd p).toString
+  let tail := ((ds.takeEnd p).dropEndWhile (· == '0')).toString
+  let sign := if d.coeff < 0 then "-" else ""
+  have ha : '<' ∉ a.toList := (digit_safe _).1
   have hd : '<' ∉ ds.toList := by
     unfold ds
     rw [String.toList_append]
     exact fun h => (List.mem_append.mp h).elim (padding_safe _) ha
-  have hw : '<' ∉ whole.toList := by
+  have hw : '<' ∉ front.toList := by
     change '<' ∉ (ds.dropEnd p).copy.toList
     rw [String.toList_copy_dropEnd]
     exact fun h => hd (List.mem_of_mem_take h)
@@ -469,29 +468,15 @@ private theorem number_safe (x : Float) (p : Nat) (n : UInt64) :
   have hs : '<' ∉ sign.toList := by
     unfold sign
     split <;> decide
+  change '<' ∉ (if tail.isEmpty then sign ++ front else s!"{sign}{front}.{tail}").toList
   split
   · simp [hw, hs]
-  · change '<' ∉ (sign ++ whole ++ "." ++ tail).toList
+  · change '<' ∉ (sign ++ front ++ "." ++ tail).toList
     simp [hs, hw, ht]
 
-/-- The coordinate formatter cannot create an XML element for any loop result. -/
-private theorem decimal_safe (x : Float) : '<' ∉ (decimalText x).toList := by
-  have nonzero (a : Id (Nat × Float)) :
-      '<' ∉ (Id.run do
-        let z ← a
-        let n := (x.abs * z.2).round.toUInt64
-        let ds := "".pushn '0' (z.1 + 1 - (toString n).length) ++ toString n
-        let whole := (ds.dropEnd z.1).toString
-        let tail := ((ds.takeEnd z.1).dropEndWhile (· == '0')).toString
-        let sign := if x < 0 then "-" else ""
-        return if tail.isEmpty then sign ++ whole else s!"{sign}{whole}.{tail}").toList :=
-    number_safe x a.1 (x.abs * a.2).round.toUInt64
-  unfold decimalText
-  by_cases h : (x.abs == 0) = true
-  · simp only [ite_eq_left h]
-    decide
-  · simp only [ite_eq_right h]
-    exact nonzero _
+/-- The coordinate formatter cannot create an XML element. -/
+private theorem decimal_safe (x : Float) : '<' ∉ (decimalText x).toList :=
+  number_safe (exactDecimal x)
 
 /-- Upper-case hexadecimal digits are not tag openers. -/
 private theorem upper_safe (n : Nat) : '<' ≠ n.digitChar.toUpper := by
@@ -685,6 +670,13 @@ private theorem run_bind {α β : Type} (a : Id α) (f : α → Id β) :
 /-- The characters in a natural number introduce no tags. -/
 private theorem decimal_name (n : Nat) : Names (toString n) [] := plain (digit_safe n).1
 
+/-- The line of a vertex declares no object. -/
+private theorem vertex_names (v : LeanKernel.F3) : Names (vertexLine v) [] := by
+  unfold vertexLine
+  refine plain7 ?_ (plain (decimal_safe _)) ?_ (plain (decimal_safe _)) ?_
+    (plain (decimal_safe _)) ?_
+  all_goals intro; exact ⟨rfl, rfl⟩
+
 set_option maxRecDepth 4096 in
 /-- The XML bytes written in all passes through the actual model writer. -/
 private theorem model_segment (title note : String) (l : Array Named) :
@@ -718,10 +710,7 @@ private theorem model_segment (title note : String) (l : Array Named) :
         · intro; exact ⟨rfl, rfl⟩
         apply empty_array
         · intro v buf
-          refine ⟨_, rfl, write_line _ ?_⟩
-          refine plain7 ?_ (plain (decimal_safe v.x)) ?_ (plain (decimal_safe v.y)) ?_
-            (plain (decimal_safe v.z)) ?_
-          all_goals intro; exact ⟨rfl, rfl⟩
+          exact ⟨_, rfl, write_line _ (vertex_names v)⟩
         apply add_line
         · intro; exact ⟨rfl, rfl⟩
         apply write_line
