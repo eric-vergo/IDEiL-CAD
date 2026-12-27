@@ -296,7 +296,7 @@ def counts (update : Bool) : IO UInt32 := do
   let c := Theorems.classify (← Theorems.readRows) theoremsNotRun
   let text ← IO.FS.readFile Theorems.countsFile
   let said := s!"{c.all} theorems: {c.product} about what a shipped program runs, {c.notRun} \
-    not run, {c.lean} about Lean's own operations or types"
+    not run, {c.lean} with no counted definition"
   match Theorems.withBlock text (Theorems.countsBlock c) with
   | none =>
     IO.println s!"ideil-reach: counts FAIL ({Theorems.countsFile} does not have the two marker \
@@ -412,9 +412,8 @@ def selftest : IO UInt32 := do
         says "A.unused is listed" && !says "T.kept" && o.problems.size == 4 do
       IO.println s!"  selftest: the theorems' comparison said {o.problems}"
       ok := false
-    -- the counts: a theorem about no IDEiL definition is Lean's, one listed as not run is not
-    -- run, the rest are about what runs; the comparison counts the same when it passes; a
-    -- theorem about no IDEiL definition that is listed is reported
+    -- Count empty subject lists separately. Listing such a theorem as not run is an error.
+    -- For the other rows the inventory and the successful comparison give the same counts.
     let rows2 : Array Theorems.Row := #[{ thm := "T.runs", subjects := #["A.run", "A.spec"] },
       { thm := "T.kept", subjects := #["A.dead"] }, { thm := "T.lean", subjects := #[] }]
     let c := Theorems.classify rows2 #[("T.kept", "k")]

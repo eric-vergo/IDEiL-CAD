@@ -7,18 +7,20 @@ import LeanTests.Reach.Graph
 /-!
 # What the theorems are about, against what the shipped programs run
 
-The README says each theorem in `proofs/` is about functions the product calls. This check keeps
-that sentence true. `bash scripts/proofs-check.sh` writes, for every theorem of the chapter
-*Proved Properties*, the IDEiL definitions its statement mentions (`manual/proved-subjects.tsv`,
-`ProofsCheck.subjectsOf`). Here each shipped program's root (`productRoots`) is imported in a
+The README groups theorems by the definitions their statements mention.
+`bash scripts/proofs-check.sh` writes the definitions counted by `ProofsCheck.subjectsOf` for
+each theorem of *Proved Properties* to `manual/proved-subjects.tsv`. An empty row of subjects
+can arise from a statement about Lean's own operations or types, or about definitions outside
+the scan, such as those in `CadView`. These rows are counted separately.
+Here each shipped program's root (`productRoots`) is imported in a
 process of its own and the constants its code can run are computed: everything `main` and the
 module initializers refer to, followed through `World.uses` (values, `@[implemented_by]`
 targets, unsafe twins) and `@[csimp]` replacements. A theorem is about *functions the product
 runs* when its statement mentions a definition among them and every other IDEiL definition it
 mentions is one written only to state the property (a reference matcher, a well-formedness
 predicate, an inverse: `specificationDefs` in `LeanTests/Reach/Allow.lean`, each with its
-reason); one that is not must be named, with its reason, in `theoremsNotRun` there, and an entry
-of either list that nothing needs fails as stale.
+reason). Any other theorem with a nonempty row of subjects must be named, with its reason, in
+`theoremsNotRun` there. An entry of either list that nothing needs fails as stale.
 
 ## Main definitions
 
@@ -112,14 +114,13 @@ structure Counts where
   product : Nat
   /-- About an IDEiL definition that no shipped program runs. -/
   notRun : Nat
-  /-- About no IDEiL definition: lemmas about Lean's own operations or types. -/
+  /-- Statements with no definition counted by `ProofsCheck.subjectsOf`. -/
   lean : Nat
   deriving BEq, Repr
 
-/-- The counts as the inventory and the list of theorems not run give them: a theorem whose row
-names no IDEiL definition is about Lean's own operations or types, one named in `allowed` is not
-run, and every other is about what runs. When `compare` finds no problem, it counts the same from
-the shipped programs (`check` compares the two). -/
+/-- Count rows with no subjects separately. Among the rest, theorems named in `allowed`
+count as not run and the others as about what runs. When `compare` finds no problem, it counts
+the same from the shipped programs (`check` compares the two). -/
 def classify (rows : Array Row) (allowed : Array (String × String)) : Counts :=
   let lean := (rows.filter (·.subjects.isEmpty)).size
   let notRun := (rows.filter fun r => !r.subjects.isEmpty && allowed.any (·.1 == r.thm)).size
@@ -149,10 +150,10 @@ def compare (rows : Array Row) (run : Std.HashSet String)
   for r in rows do
     if r.subjects.isEmpty then
       none_ := none_ + 1
-      o := { o with table := o.table.push s!"about no IDEiL definition: {r.thm}" }
+      o := { o with table := o.table.push s!"no counted definition: {r.thm}" }
       if allowed.any (·.1 == r.thm) then
         let p := s!"theorems: {r.thm} is listed in LeanTests/Reach/Allow.lean (theoremsNotRun), \
-          but it is about no IDEiL definition (stale)"
+          but its statement mentions no counted definition (stale)"
         o := { o with problems := o.problems.push p }
       continue
     let notRun := r.subjects.filter (!run.contains ·)
@@ -185,8 +186,7 @@ def compare (rows : Array Row) (run : Std.HashSet String)
         no theorem needs it there: a shipped program runs it, or no statement mentions it (stale)"
       o := { o with problems := o.problems.push p }
   let line := s!"theorems: {rows.size} in all; {product} about definitions a shipped program \
-    runs, {rows.size - product - none_} not, {none_} about no IDEiL definition (lemmas about \
-    Lean's own operations or types)"
+    runs, {rows.size - product - none_} not, {none_} with no counted definition"
   let counts : Counts :=
     { all := rows.size, product := product, notRun := rows.size - product - none_, lean := none_ }
   return { o with table := o.table.push line, counts := counts }
@@ -223,8 +223,9 @@ def countsBlock (c : Counts) : String :=
     written in `proofs/`, a stated invariant of the GUI's drawing (`balanced`, `Valid`) that no
     program computes, or a Lean decoder of the GUI's frame bytes that only the tests run.
     `theoremsNotRun` in the same file names each of them with the reason it is kept.
-  - {c.lean} mention no IDEiL definition: they are lemmas about Lean's own operations on strings,
-    lists, arrays and characters that IDEiL's code uses.
+  - {c.lean} mention no definition counted by `ProofsCheck.subjectsOf`. These statements can use
+    Lean's own operations or types, or definitions from modules such as `CadView` that the
+    scan omits.
 "
 
 /-- `text` with the block of counts replaced by `block`, or `none` when the two marker lines are
