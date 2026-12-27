@@ -24,7 +24,7 @@ features made the bodies. The numbers of the single bodies stay.
 
 * `CadView.Cad.BodyRow`: what is known of one body.
 * `CadView.Cad.Meets`: what is known of whether bodies overlap.
-* `CadView.Cad.total`: the bodies added up.
+* `CadView.Cad.total`: the bodies added up (`totalWith` with `totalValue`).
 * `CadView.Cad.nameText`: the name of a body in a message, on one line.
 * `CadView.Cad.bodiesText`: the message.
 
@@ -167,26 +167,32 @@ def totalValue (rows : Array BodyRow) : Option (Scene.Label × Enclosed) := do
     if v.form.length ≤ longestForm then return (.exact, v)
   return (.approximate, { val := 0, iv, decimal := iv.decimal? places, form := "" })
 
-/-- The bodies added up, as a row without a name. It has a number only when every body has, and all
-of them are shown to be apart. It is no more exact than what shows that. -/
-def total (rows : Array BodyRow) (meets : Meets) : BodyRow :=
+/-- The bodies added up, as a row without a name, where `value` adds up their volumes. It has a
+number only when all of the bodies are shown to be apart, and it is no more exact than what shows
+that. -/
+def totalWith (value : Array BodyRow → Option (Scene.Label × Enclosed)) (rows : Array BodyRow)
+    (meets : Meets) : BodyRow :=
   let waiting := rows.any (·.waiting)
   match meets with
   | .apart mark =>
     let running := rows.any (·.bounds matches .running)
     { name := ""
-      value? := (totalValue rows).map fun (l, v) => (if mark == .exact then l else .approximate, v)
+      value? := (value rows).map fun (l, v) => (if mark == .exact then l else .approximate, v)
       bounds := match totalBounds rows with
         | some (a, c) => .found { a with mark := a.mark.min mark } c
         | none => if running then .running else .off
       waiting, added := rows.size > 1 }
   | _ => { name := "", waiting }
 
+/-- The bodies added up (`totalWith`), with the sum of their volumes (`totalValue`), so it has a
+number only when every body has. -/
+def total (rows : Array BodyRow) (meets : Meets) : BodyRow := totalWith totalValue rows meets
+
 /-- A total with bounds on several bodies always carries the flag for a sum. -/
 theorem total_added {rows : Array BodyRow} {meets : Meets} {a : VolumeBounds} {c : Bool}
     (h : 1 < rows.size) (hb : (total rows meets).bounds = .found a c) :
     (total rows meets).added = true := by
-  cases meets <;> simp [total, h] at hb ⊢
+  cases meets <;> simp [total, totalWith, h] at hb ⊢
 
 /-- The pairs `l` of bodies as they stand in a sentence: `a and b`, or how many they are. -/
 private def pairsText (l : Array Overlap) : String :=
@@ -209,11 +215,12 @@ def Meets.why : Meets → String
   | .running => ": whether bodies overlap is being looked at"
   | .late => ": whether bodies overlap was not told in time"
 
-/-- The first line of the message: how many bodies there are, and their volumes added up, or why
-they are not. -/
-def totalText (rows : Array BodyRow) (meets : Meets) : String :=
+/-- The first line of the message, where `value` adds up the volumes: how many bodies there are, and
+their volumes added up, or why they are not. -/
+def totalTextWith (value : Array BodyRow → Option (Scene.Label × Enclosed)) (rows : Array BodyRow)
+    (meets : Meets) : String :=
   let n := count rows.size "body" "bodies"
-  let t := (total rows meets).told
+  let t := (totalWith value rows meets).told
   if t.hasNumber then s!"{n}, volume {t.volume}" else
   let waiting := (rows.filter fun r => r.waiting && !r.hasNumber).size
   let without := (rows.filter fun r => !r.waiting && !r.hasNumber && !r.inFloats).size
@@ -223,6 +230,9 @@ def totalText (rows : Array BodyRow) (meets : Meets) : String :=
     (if floats == 0 then [] else [s!"{floats} in floating point, so the volumes are not added up"])
   if told.isEmpty then s!"{n}, no volume for all of them together{meets.why}"
   else s!"{n}, {", ".intercalate told}"
+
+/-- The first line of the message (`totalTextWith`), with the sum of the volumes (`totalValue`). -/
+def totalText (rows : Array BodyRow) (meets : Meets) : String := totalTextWith totalValue rows meets
 
 /-- Collect each name once even when the quick check leaves many pairs unexamined. -/
 private def addUndecided (limited : Bool) (names : Std.HashSet String) (o : Overlap) :
