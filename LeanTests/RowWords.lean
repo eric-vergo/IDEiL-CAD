@@ -100,7 +100,7 @@ def volumes (check : Check) : IO Unit := do
       (RowView.shortValue value)
   let s := LeanTests.CadView.start ""
   let h := RowView.withResult { icon := "eye", name := "#cad part" }
-    (some "volume 65280 - 512·π ≈ 63671.504614, exact, not proved\narea 3")
+    (some "volume 65280 - 512·π, exact, not proved (≈ 63671.504614)\narea 3")
   let v : RowView := { idx := 0, row := default, from_ := 0, to := 1, cut := 0, goesOn := false,
                        selected := false, header := h, notes := #[], errors := 0, warnings := 0,
                        hasSorry := false }

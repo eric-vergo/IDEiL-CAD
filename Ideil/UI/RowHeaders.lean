@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), Codex (OpenAI)
 -/
 import Ideil.UI.Chrome
 import Ideil.UI.State.Fold
@@ -116,8 +116,11 @@ def resultParts? (t : String) : Option (String × String) :=
     | none => some x
   found.map fun (value, label) =>
     match label.splitOn " (" with
-    | [l, bounds] => if bounds.contains '±' && bounds.endsWith ")" then
-        (s!"{value} ({bounds}", l) else (value, label)
+    | [l, suffix] =>
+      if l == "exact, not proved" && suffix.startsWith "≈ " && suffix.endsWith ")" then
+        (s!"{value} {suffix.dropEnd 1}", l)
+      else if suffix.contains '±' && suffix.endsWith ")" then (s!"{value} ({suffix}", l)
+      else (value, label)
     | _ => (value, label)
 
 /-- The digits `t` of a decimal with at most `places` digits after the point, rounded to the nearest
