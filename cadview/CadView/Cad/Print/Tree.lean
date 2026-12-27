@@ -431,10 +431,12 @@ def Shell.inspected (s : Shell) : Except String (Facts × Tree) :=
           (inward.contains roots[i]! || inward.contains roots[j]!) then
         s!"an inward surface crosses or touches another along a line or area near {placeText p}"
       else if !shareSegment a b then
-        let place := match commonVertex? a b with
-          | some q => s!"at {placeText q}"
-          | none => s!"near {placeText p}"
-        s!"the body touches itself in a point {place}"
+        match commonVertex? a b with
+        | some q => s!"the body touches itself in a point at {placeText q}"
+        | none =>
+          -- A crossing can start with a single point on this pair of triangles.
+          s!"two faces come so close near {placeText p} that they touch at a point, \
+            pass through each other or share a line or area"
       else
         s!"two faces come so close at {placeText p} that their triangles pass through each \
           other or share a line or area"
