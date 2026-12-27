@@ -21,6 +21,11 @@ shortTitle := "UI.CadPrint"
 
 *Layer:* {ref "api-layer-ui"}[UI] · *Architecture:* {ref "arch-cad"}[CAD Inside IDEiL]
 
+*Proved properties:* {ref "proved-IdeilProofs.ExportCurrent"}[The part confirmed for export]:
+`authorized`, `confirmed`, `late`, `queued`, `refused`, `whole`;
+{ref "proved-IdeilProofs.ExportProgress"}[Progress of a current export]: `arrives`, `click`,
+`delivered`, `redrawn`, `resolves`, `runnable`, `state_refusal`
+
 {apiModule Ideil.UI.CadPrint}
 
 # Definitions
@@ -66,6 +71,8 @@ tag := "api-Ideil.UI.CadPrint-defs"
 
 {apiDecl Ideil.UI.CadPrint.folderOf}
 
+{apiDecl Ideil.UI.CadPrint.onlyOf}
+
 {apiDecl Ideil.UI.CadPrint.jobOf}
 
 {apiDecl Ideil.UI.CadPrint.fileWord}
@@ -92,13 +99,19 @@ tag := "api-Ideil.UI.CadPrint-defs"
 
 {apiDecl Ideil.UI.CadPrint.refusedDialog}
 
+{apiDecl Ideil.UI.State.printPane?}
+
 {apiDecl Ideil.UI.State.exportStale?}
 
 {apiDecl Ideil.UI.State.exportStopped}
 
 {apiDecl Ideil.UI.State.exportsFollow}
 
+{apiDecl Ideil.UI.State.sceneNow?}
+
 {apiDecl Ideil.UI.State.exportReview?}
+
+{apiDecl Ideil.UI.State.preparePrint}
 
 {apiDecl Ideil.UI.State.startPrint}
 

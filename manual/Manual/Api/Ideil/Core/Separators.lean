@@ -24,7 +24,9 @@ shortTitle := "Core.Separators"
 *Proved properties:*
 {ref "proved-IdeilProofs.Core.Document"}[Exact layouts and uniform document projections]: `reload`,
 `repair`, `roundTrip`; {ref "proved-IdeilProofs.Core.Separators"}[Changes to physical line ends]:
-`append_values`, `length_values`, `slice_values`, `splice_inverse`, `splice_values`, `transaction`
+`append_values`, `length_values`, `slice_values`, `splice_inverse`, `splice_values`, `transaction`;
+{ref "proved-IdeilProofs.UI.EditHistory"}[Editing a tab, undoing the edit and redoing it]:
+`editInvalidates`, `editUndoRedo`, `pairedRedo`
 
 {apiModule Ideil.Core.Separators}
 

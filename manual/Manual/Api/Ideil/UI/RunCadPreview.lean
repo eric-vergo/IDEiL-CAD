@@ -21,6 +21,10 @@ shortTitle := "UI.RunCadPreview"
 
 *Layer:* {ref "api-layer-ui"}[UI] · *Architecture:* {ref "arch-cad"}[CAD Inside IDEiL]
 
+*Proved properties:*
+{ref "proved-IdeilProofs.UI.FormPreview"}[A delayed preview at the boundary between forms]:
+`closedTrial`, `earlierFailure`
+
 {apiModule Ideil.UI.RunCadPreview}
 
 # Definitions
@@ -53,5 +57,7 @@ tag := "api-Ideil.UI.RunCadPreview-defs"
 {apiDecl Ideil.UI.State.trialAsk?}
 
 {apiDecl Ideil.UI.State.trialFollow}
+
+{apiDecl Ideil.UI.State.afterPreview}
 
 {apiDecl Ideil.UI.State.trialMsg?}

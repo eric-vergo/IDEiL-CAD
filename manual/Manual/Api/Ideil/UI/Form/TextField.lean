@@ -21,6 +21,10 @@ shortTitle := "UI.Form.TextField"
 
 *Layer:* {ref "api-layer-ui"}[UI] · *Architecture:* {ref "arch-cad"}[CAD Inside IDEiL]
 
+*Proved properties:*
+{ref "proved-IdeilProofs.EditorProperties"}[Tab state, text fields and semantic tokens]:
+`fieldDelete`, `fieldReplacement`
+
 {apiModule Ideil.UI.Form.TextField}
 
 # Types

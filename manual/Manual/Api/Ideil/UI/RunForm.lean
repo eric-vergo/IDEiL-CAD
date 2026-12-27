@@ -21,6 +21,10 @@ shortTitle := "UI.RunForm"
 
 *Layer:* {ref "api-layer-ui"}[UI] · *Architecture:* {ref "arch-cad"}[CAD Inside IDEiL]
 
+*Proved properties:*
+{ref "proved-IdeilProofs.UI.FormPreview"}[A delayed preview at the boundary between forms]:
+`closedTrial`
+
 {apiModule Ideil.UI.RunForm}
 
 # Definitions

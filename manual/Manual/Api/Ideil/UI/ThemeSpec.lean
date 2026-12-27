@@ -21,6 +21,9 @@ shortTitle := "UI.ThemeSpec"
 
 *Layer:* {ref "api-layer-ui"}[UI] · *Architecture:* {ref "arch-ui-themes"}[Themes]
 
+*Proved properties:* {ref "proved-IdeilProofs.Term.Screen"}[Terminal cells and moved chrome]:
+`fillDefaults_eq`
+
 {apiModule Ideil.UI.ThemeSpec}
 
 # Types

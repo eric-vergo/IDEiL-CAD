@@ -22,6 +22,9 @@ shortTitle := "UI.RunDialog"
 *Layer:* {ref "api-layer-ui"}[UI] · *Architecture:*
 {ref "arch-ui-reducer"}[The Reducer and Commands]
 
+*Proved properties:* {ref "proved-IdeilProofs.ExportProgress"}[Progress of a current export]:
+`click`
+
 {apiModule Ideil.UI.RunDialog}
 
 # Definitions

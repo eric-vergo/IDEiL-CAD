@@ -22,6 +22,11 @@ shortTitle := "UI.App.Cad"
 *Layer:* {ref "api-layer-shell"}[Shell] · *Architecture:* {ref "arch-cad"}[CAD Inside IDEiL],
 {ref "arch-ui-shell"}[The Shell Loop and the Engine Bridge]
 
+*Proved properties:* {ref "proved-IdeilProofs.ExportCurrent"}[The part confirmed for export]:
+`authorized`, `once`, `retained`, `whole`;
+{ref "proved-IdeilProofs.ExportProgress"}[Progress of a current export]: `arrives`, `click`,
+`redrawn`, `resolves`, `runnable`, `state_refusal`
+
 {apiModule Ideil.UI.App.Cad}
 
 # Definitions
@@ -65,7 +70,19 @@ tag := "api-Ideil.UI.App.Cad-defs"
 
 {apiDecl Ideil.UI.App.Cad.pictureKey}
 
+{apiDecl Ideil.UI.App.Cad.dispatchPrint?}
+
+{apiDecl Ideil.UI.App.Cad.declinePrint}
+
+{apiDecl Ideil.UI.App.Cad.PrintFiles}
+
+{apiDecl Ideil.UI.App.Cad.keepPrint}
+
 {apiDecl Ideil.UI.App.Cad.makePrint}
+
+{apiDecl Ideil.UI.App.Cad.takePrint}
+
+{apiDecl Ideil.UI.App.Cad.printWrites}
 
 {apiDecl Ideil.UI.App.Cad.savePrint}
 
@@ -76,6 +93,8 @@ tag := "api-Ideil.UI.App.Cad-defs"
 {apiDecl Ideil.UI.App.Cad.outdated}
 
 {apiDecl Ideil.UI.App.Cad.loadingNow}
+
+{apiDecl Ideil.UI.App.Cad.hasView}
 
 {apiDecl Ideil.UI.App.Cad.sync}
 

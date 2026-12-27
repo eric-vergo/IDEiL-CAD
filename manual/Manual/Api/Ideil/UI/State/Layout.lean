@@ -22,8 +22,10 @@ shortTitle := "UI.State.Layout"
 *Layer:* {ref "api-layer-ui"}[UI] · *Architecture:*
 {ref "arch-ui-chrome"}[Pixel Chrome and Hit Testing], {ref "arch-ui-views"}[Layout and Cell Views]
 
-*Proved properties:* {ref "proved-IdeilProofs.UI.State.Layout"}[The scroll position of the editor]:
-`scrollByPt_normal`
+*Proved properties:*
+{ref "proved-IdeilProofs.UI.SketchDrag"}[Which undo step belongs to a sketch drag]: `begins`,
+`motion`;
+{ref "proved-IdeilProofs.UI.State.Layout"}[The scroll position of the editor and the rows of the side bar]: `rowsWithin_eq`, `scrollByPt_normal`
 
 {apiModule Ideil.UI.State.Layout}
 

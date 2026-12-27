@@ -24,8 +24,13 @@ shortTitle := "UI.State.Doc"
 *Proved properties:*
 {ref "proved-IdeilProofs.Core.SaveCheck"}[A save never writes over a file it has not seen]:
 `disk_keep_file`; {ref "proved-IdeilProofs.UI.Chrome"}[The double tick beside a declaration]:
-`declMark_proved`; {ref "proved-IdeilProofs.UI.State.TabCheck"}[The double tick of a tab]:
-`tabCheck?_passed`;
+`declMark_proved`;
+{ref "proved-IdeilProofs.UI.EditHistory"}[Editing a tab, undoing the edit and redoing it]:
+`editInvalidates`, `editUndoRedo`, `pairedRedo`;
+{ref "proved-IdeilProofs.UI.SketchDrag"}[Which undo step belongs to a sketch drag]: `arrives`,
+`busy`, `escape`, `follow`, `late`, `noValues`, `ownership`, `press`, `release`, `restore`, `retry`,
+`return_release`, `returned`, `scheduled`, `stale`, `taken`, `wait_settled`;
+{ref "proved-IdeilProofs.UI.State.TabCheck"}[The double tick of a tab]: `tabCheck?_passed`;
 {ref "proved-IdeilProofs.UI.View.StatusBar"}[The tick of the status bar's check item]:
 `checkForm_asIs_partlyJudged`, `checkForm_asIs_tick`
 

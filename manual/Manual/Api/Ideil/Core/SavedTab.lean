@@ -23,7 +23,8 @@ shortTitle := "Core.SavedTab"
 
 *Proved properties:*
 {ref "proved-IdeilProofs.Core.SavedTab"}[The tab's modification state and the last publication]:
-`absent`, `savedText`
+`absent`, `savedText`;
+{ref "proved-IdeilProofs.EditorProperties"}[Tab state, text fields and semantic tokens]: `tickInput`
 
 {apiModule Ideil.Core.SavedTab}
 

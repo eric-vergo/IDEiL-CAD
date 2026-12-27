@@ -32,7 +32,12 @@ shortTitle := "Core.Document"
 {ref "proved-IdeilProofs.Core.SaveCheck"}[A save never writes over a file it has not seen]:
 `disk_keep_file`;
 {ref "proved-IdeilProofs.Core.SavedTab"}[The tab's modification state and the last publication]:
-`savedText`
+`savedText`;
+{ref "proved-IdeilProofs.UI.EditHistory"}[Editing a tab, undoing the edit and redoing it]:
+`editInvalidates`, `pairedRedo`;
+{ref "proved-IdeilProofs.UI.SketchDrag"}[Which undo step belongs to a sketch drag]: `arrives`,
+`busy`, `escape`, `follow`, `late`, `noValues`, `ownership`, `press`, `release`, `restore`, `retry`,
+`return_release`, `returned`, `scheduled`, `stale`, `taken`, `wait_settled`
 
 {apiModule Ideil.Core.Document}
 

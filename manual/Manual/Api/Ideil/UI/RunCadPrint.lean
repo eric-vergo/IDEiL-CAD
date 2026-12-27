@@ -21,12 +21,19 @@ shortTitle := "UI.RunCadPrint"
 
 *Layer:* {ref "api-layer-ui"}[UI] · *Architecture:* {ref "arch-cad"}[CAD Inside IDEiL]
 
+*Proved properties:* {ref "proved-IdeilProofs.ExportCurrent"}[The part confirmed for export]:
+`follows`, `late`, `queued`, `whole`;
+{ref "proved-IdeilProofs.ExportProgress"}[Progress of a current export]: `arrives`, `click`,
+`delivered`, `redrawn`, `resumes`
+
 {apiModule Ideil.UI.RunCadPrint}
 
 # Definitions
 %%%
 tag := "api-Ideil.UI.RunCadPrint-defs"
 %%%
+
+{apiDecl Ideil.UI.Cad.Export.retry?}
 
 {apiDecl Ideil.UI.State.cadPrintedMsg}
 

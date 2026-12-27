@@ -21,6 +21,9 @@ shortTitle := "UI.CadColor"
 
 *Layer:* {ref "api-layer-ui"}[UI] · *Architecture:* {ref "arch-cad"}[CAD Inside IDEiL]
 
+*Proved properties:*
+{ref "proved-IdeilProofs.UI.SketchDrag"}[Which undo step belongs to a sketch drag]: `motion`
+
 {apiModule Ideil.UI.CadColor}
 
 # Types

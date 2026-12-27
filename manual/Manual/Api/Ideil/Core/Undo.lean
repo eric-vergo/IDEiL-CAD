@@ -26,7 +26,12 @@ shortTitle := "Core.Undo"
 `apply_back`, `apply_congr`, `apply_eq`, `apply_inverse`, `bounded_record`, `bounded_recordGrouped`,
 `bounded_redo`, `bounded_undo`, `keepWithin_cons`, `keepWithin_go_length_le`,
 `keepWithin_length_le`, `keepWithin_lines`, `keepWithin_prefix`, `keepWithin_share`, `redo_record`,
-`redo_undo`, `restore_reverse`, `undo_eq_none_iff`, `undo_record`, `undo_recordGrouped`, `undo_redo`
+`redo_undo`, `restore_reverse`, `undo_eq_none_iff`, `undo_record`, `undo_recordGrouped`,
+`undo_redo`;
+{ref "proved-IdeilProofs.UI.EditHistory"}[Editing a tab, undoing the edit and redoing it]:
+`editUndoRedo`, `pairedRedo`;
+{ref "proved-IdeilProofs.UI.SketchDrag"}[Which undo step belongs to a sketch drag]: `ownership`,
+`return_release`
 
 {apiModule Ideil.Core.Undo}
 

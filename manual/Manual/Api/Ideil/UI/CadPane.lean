@@ -21,6 +21,15 @@ shortTitle := "UI.CadPane"
 
 *Layer:* {ref "api-layer-ui"}[UI] · *Architecture:* {ref "arch-cad"}[CAD Inside IDEiL]
 
+*Proved properties:* {ref "proved-IdeilProofs.ExportCurrent"}[The part confirmed for export]:
+`confirmed`, `whole`; {ref "proved-IdeilProofs.ExportProgress"}[Progress of a current export]:
+`arrives`, `click`, `delivered`, `redrawn`, `resolves`, `runnable`, `state_refusal`;
+{ref "proved-IdeilProofs.UI.FormPreview"}[A delayed preview at the boundary between forms]:
+`earlierFailure`;
+{ref "proved-IdeilProofs.UI.SketchDrag"}[Which undo step belongs to a sketch drag]: `asked_drag`,
+`begins`, `busy`, `motion`, `next_move`, `requested`, `scheduled`;
+{ref "proved-IdeilProofs.UI.SketchFresh"}[Starting a drag on the picked sketch]: `available`
+
 {apiModule Ideil.UI.CadPane}
 
 # Types
@@ -65,6 +74,8 @@ tag := "api-Ideil.UI.CadPane-types"
 {apiDecl Ideil.UI.Cad.Overlay}
 
 {apiDecl Ideil.UI.Cad.GpuNote}
+
+{apiDecl Ideil.UI.Cad.FaceSource}
 
 {apiDecl Ideil.UI.Cad.Pane}
 
@@ -139,6 +150,10 @@ tag := "api-Ideil.UI.CadPane-defs"
 
 {apiDecl Ideil.UI.Cad.Pane.refreshOverlay}
 
+{apiDecl Ideil.UI.Cad.Pane.fitVisible}
+
+{apiDecl Ideil.UI.Cad.Pane.fitScene}
+
 {apiDecl Ideil.UI.Cad.Pane.withHidden}
 
 {apiDecl Ideil.UI.Cad.Pane.shownLinks?}
@@ -181,7 +196,13 @@ tag := "api-Ideil.UI.CadPane-defs"
 
 {apiDecl Ideil.UI.Cad.Pane.halt}
 
+{apiDecl Ideil.UI.Cad.Pane.sameExport}
+
 {apiDecl Ideil.UI.Cad.Pane.asked}
+
+{apiDecl Ideil.UI.Cad.Pane.unpicked}
+
+{apiDecl Ideil.UI.Cad.Pane.detached}
 
 {apiDecl Ideil.UI.Cad.Pane.again}
 

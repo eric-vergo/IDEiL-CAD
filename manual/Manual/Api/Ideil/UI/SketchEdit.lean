@@ -21,6 +21,12 @@ shortTitle := "UI.SketchEdit"
 
 *Layer:* {ref "api-layer-ui"}[UI] · *Architecture:* {ref "arch-cad"}[CAD Inside IDEiL]
 
+*Proved properties:*
+{ref "proved-IdeilProofs.UI.SketchDrag"}[Which undo step belongs to a sketch drag]: `arrives`,
+`available`, `bothGroups`, `delivered`, `duplicate`, `escape`, `follow`, `interveningEdit`,
+`ownership`, `restore`, `returned`;
+{ref "proved-IdeilProofs.UI.SketchFresh"}[Starting a drag on the picked sketch]: `available`
+
 {apiModule Ideil.UI.SketchEdit}
 
 # Types

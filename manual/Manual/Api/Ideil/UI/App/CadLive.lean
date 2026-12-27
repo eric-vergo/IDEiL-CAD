@@ -31,6 +31,10 @@ tag := "api-Ideil.UI.App.CadLive-types"
 
 {apiDecl Ideil.UI.App.CadLook}
 
+{apiDecl Ideil.UI.App.CadImports}
+
+{apiDecl Ideil.UI.App.CadObservation}
+
 {apiDecl Ideil.UI.App.CadLive}
 
 # Definitions
@@ -41,3 +45,7 @@ tag := "api-Ideil.UI.App.CadLive-defs"
 {apiDecl Ideil.UI.App.CadOpener}
 
 {apiDecl Ideil.UI.App.CadLive.keptKeys}
+
+{apiDecl Ideil.UI.App.CadLive.observeScene}
+
+{apiDecl Ideil.UI.App.CadLive.sameImports}

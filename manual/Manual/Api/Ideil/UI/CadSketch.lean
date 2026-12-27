@@ -23,7 +23,11 @@ shortTitle := "UI.CadSketch"
 
 *Proved properties:*
 {ref "proved-IdeilProofs.UI.CadSketch"}[The answers to the moves of a dragged point]: `before_lt`,
-`not_takes_took`, `takes_of_drag`
+`last_move`, `last_unanswered`, `not_takes_took`, `settled_le_given`, `takes_of_drag`;
+{ref "proved-IdeilProofs.UI.SketchDrag"}[Which undo step belongs to a sketch drag]: `begins`,
+`delivered`, `late`, `motion`, `next_move`, `requested`, `scheduled`, `taken`, `wait_ends`,
+`wait_settled`; {ref "proved-IdeilProofs.UI.SketchWorker"}[When the worker continues a sketch drag]:
+`other_press`, `same_press`
 
 {apiModule Ideil.UI.CadSketch}
 
@@ -43,6 +47,10 @@ tag := "api-Ideil.UI.CadSketch-types"
 {apiDecl Ideil.UI.Cad.SketchData}
 
 {apiDecl Ideil.UI.Cad.MoveCount}
+
+{apiDecl Ideil.UI.Cad.DragBase}
+
+{apiDecl Ideil.UI.Cad.DragText}
 
 {apiDecl Ideil.UI.Cad.SketchHold}
 

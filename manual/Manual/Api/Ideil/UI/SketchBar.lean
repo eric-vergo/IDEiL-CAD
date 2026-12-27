@@ -21,6 +21,9 @@ shortTitle := "UI.SketchBar"
 
 *Layer:* {ref "api-layer-ui"}[UI] · *Architecture:* {ref "arch-cad"}[CAD Inside IDEiL]
 
+*Proved properties:*
+{ref "proved-IdeilProofs.UI.SketchDrag"}[Which undo step belongs to a sketch drag]: `begins`
+
 {apiModule Ideil.UI.SketchBar}
 
 # Types

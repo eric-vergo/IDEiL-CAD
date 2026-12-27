@@ -21,6 +21,15 @@ shortTitle := "UI.RunSketch"
 
 *Layer:* {ref "api-layer-ui"}[UI] · *Architecture:* {ref "arch-cad"}[CAD Inside IDEiL]
 
+*Proved properties:*
+{ref "proved-IdeilProofs.UI.SketchDrag"}[Which undo step belongs to a sketch drag]: `arrives`,
+`available`, `begins`, `bothGroups`, `busy`, `cancelled`, `delivered`, `duplicate`, `escape`,
+`follow`, `interveningEdit`, `late`, `motion`, `noValues`, `oldAnswer`, `ownership`, `press`,
+`queue_preserved`, `release`, `restore`, `retry`, `return_release`, `returned`, `routed`,
+`scheduled`, `stale`, `taken`, `wait_ends`, `wait_settled`;
+{ref "proved-IdeilProofs.UI.SketchFresh"}[Starting a drag on the picked sketch]: `available`,
+`wrongDeclaration`
+
 {apiModule Ideil.UI.RunSketch}
 
 # Definitions
@@ -32,19 +41,31 @@ tag := "api-Ideil.UI.RunSketch-defs"
 
 {apiDecl Ideil.UI.RunSketch.readingText}
 
-{apiDecl Ideil.UI.RunSketch.elsewhereText}
-
-{apiDecl Ideil.UI.RunSketch.dropped}
-
-{apiDecl Ideil.UI.State.holds}
+{apiDecl Ideil.UI.State.tryGesture}
 
 {apiDecl Ideil.UI.State.paneOf?}
+
+{apiDecl Ideil.UI.State.sketchDocs}
 
 {apiDecl Ideil.UI.State.sketchFresh?}
 
 {apiDecl Ideil.UI.State.tryWriteSource}
 
 {apiDecl Ideil.UI.State.writeSource}
+
+{apiDecl Ideil.UI.EditorDoc.dragBase}
+
+{apiDecl Ideil.UI.State.dragText}
+
+{apiDecl Ideil.UI.State.holdOf}
+
+{apiDecl Ideil.UI.EditorDoc.dragBack}
+
+{apiDecl Ideil.UI.EditorDoc.dragResult}
+
+{apiDecl Ideil.UI.State.dragTab}
+
+{apiDecl Ideil.UI.State.dragTabs}
 
 {apiDecl Ideil.UI.State.sketchDragBack}
 
@@ -55,6 +76,10 @@ tag := "api-Ideil.UI.RunSketch-defs"
 {apiDecl Ideil.UI.State.sketchCentred}
 
 {apiDecl Ideil.UI.State.sketchTake}
+
+{apiDecl Ideil.UI.State.sketchLetGo}
+
+{apiDecl Ideil.UI.State.sketchAnswered}
 
 {apiDecl Ideil.UI.State.sketchConstrain}
 

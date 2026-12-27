@@ -21,6 +21,11 @@ shortTitle := "UI.Form.Basic"
 
 *Layer:* {ref "api-layer-ui"}[UI] · *Architecture:* {ref "arch-cad"}[CAD Inside IDEiL]
 
+*Proved properties:* {ref "proved-IdeilProofs.ExportCurrent"}[The part confirmed for export]:
+`confirmed`, `whole`;
+{ref "proved-IdeilProofs.UI.Form.Basic"}[An OK that waits while a form names its picks]:
+`keepOk_waiting_or_note`
+
 {apiModule Ideil.UI.Form.Basic}
 
 # Types
@@ -193,7 +198,17 @@ tag := "api-Ideil.UI.Form.Basic-defs"
 
 {apiDecl Ideil.UI.Form.accept}
 
+{apiDecl Ideil.UI.Form.okAgainText}
+
 {apiDecl Ideil.UI.Form.previewed}
+
+{apiDecl Ideil.UI.Form.withdrawOk}
+
+{apiDecl Ideil.UI.Form.Picked.namedAs}
+
+{apiDecl Ideil.UI.Form.onlyNames}
+
+{apiDecl Ideil.UI.Form.keepOk}
 
 {apiDecl Ideil.UI.Form.press}
 

@@ -22,6 +22,10 @@ shortTitle := "Engine.Protocol"
 *Layer:* {ref "api-layer-engine"}[Engine] · *Architecture:* {ref "arch-cad"}[CAD Inside IDEiL],
 {ref "arch-engine"}[The Engines]
 
+*Proved properties:*
+{ref "proved-IdeilProofs.EditorProperties"}[Tab state, text fields and semantic tokens]:
+`tokenRoundTrip`, `tokenWidth`
+
 {apiModule Ideil.Engine.Protocol}
 
 # Types

@@ -21,6 +21,10 @@ shortTitle := "UI.RunTrust"
 
 *Layer:* {ref "api-layer-ui"}[UI] · *Architecture:* {ref "arch-project"}[Project Services]
 
+*Proved properties:*
+{ref "proved-IdeilProofs.EditorProperties"}[Tab state, text fields and semantic tokens]:
+`trustReply`
+
 {apiModule Ideil.UI.RunTrust}
 
 # Definitions

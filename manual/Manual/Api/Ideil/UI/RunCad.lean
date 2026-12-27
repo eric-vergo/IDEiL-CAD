@@ -21,6 +21,16 @@ shortTitle := "UI.RunCad"
 
 *Layer:* {ref "api-layer-ui"}[UI] · *Architecture:* {ref "arch-cad"}[CAD Inside IDEiL]
 
+*Proved properties:* {ref "proved-IdeilProofs.ExportCurrent"}[The part confirmed for export]:
+`confirmed`; {ref "proved-IdeilProofs.ExportProgress"}[Progress of a current export]:
+`state_refusal`;
+{ref "proved-IdeilProofs.UI.FormPreview"}[A delayed preview at the boundary between forms]:
+`closedTrial`; {ref "proved-IdeilProofs.UI.SketchDrag"}[Which undo step belongs to a sketch drag]:
+`arrives`, `available`, `begins`, `bothGroups`, `delivered`, `interveningEdit`, `keeps_tabs`,
+`late`, `motion`, `ownership`, `press`, `queue_preserved`, `restore`, `retry`, `return_release`,
+`scheduled`, `stale`, `taken`, `wait_ends`, `wait_settled`;
+{ref "proved-IdeilProofs.UI.SketchFresh"}[Starting a drag on the picked sketch]: `available`
+
 {apiModule Ideil.UI.RunCad}
 
 # Types
@@ -137,11 +147,23 @@ tag := "api-Ideil.UI.RunCad-defs"
 
 {apiDecl Ideil.UI.RunCad.solidOfLine}
 
+{apiDecl Ideil.UI.RunCad.beforeSketch?}
+
 {apiDecl Ideil.UI.RunCad.picked}
 
 {apiDecl Ideil.UI.Cad.Pane.withoutWorker}
 
+{apiDecl Ideil.UI.RunSketch.elsewhereText}
+
+{apiDecl Ideil.UI.RunSketch.dropped}
+
+{apiDecl Ideil.UI.Cad.Pane.changeDropped}
+
 {apiDecl Ideil.UI.State.modifyCad}
+
+{apiDecl Ideil.UI.State.trialShown?}
+
+{apiDecl Ideil.UI.State.cadFitBox?}
 
 {apiDecl Ideil.UI.State.cadViewOpen}
 
@@ -151,11 +173,17 @@ tag := "api-Ideil.UI.RunCad-defs"
 
 {apiDecl Ideil.UI.State.openCadView}
 
+{apiDecl Ideil.UI.State.holds}
+
+{apiDecl Ideil.UI.State.tabsOf}
+
 {apiDecl Ideil.UI.State.refreshCadGroup}
 
 {apiDecl Ideil.UI.State.refreshCadViews}
 
 {apiDecl Ideil.UI.State.cadAnswer}
+
+{apiDecl Ideil.UI.State.cadReadAnswer}
 
 {apiDecl Ideil.UI.State.cadListedMsg}
 

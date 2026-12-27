@@ -40,6 +40,12 @@ tag := "api-Ideil.UI.CadWords-defs"
 
 {apiDecl Ideil.UI.Cad.Pane.facts?}
 
+{apiDecl Ideil.UI.Cad.Pane.seekAfter?}
+
+{apiDecl Ideil.UI.Cad.Pane.afterSourceEdit}
+
+{apiDecl Ideil.UI.Cad.Pane.findSource?}
+
 {apiDecl Ideil.UI.Cad.Pane.placeOf}
 
 {apiDecl Ideil.UI.Cad.Pane.sourceText}

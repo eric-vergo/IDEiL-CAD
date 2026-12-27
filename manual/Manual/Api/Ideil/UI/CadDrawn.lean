@@ -21,6 +21,10 @@ shortTitle := "UI.CadDrawn"
 
 *Layer:* {ref "api-layer-ui"}[UI] · *Architecture:* {ref "arch-cad"}[CAD Inside IDEiL]
 
+*Proved properties:*
+{ref "proved-IdeilProofs.UI.FormPreview"}[A delayed preview at the boundary between forms]:
+`closedTrial`
+
 {apiModule Ideil.UI.CadDrawn}
 
 # Definitions
@@ -39,7 +43,5 @@ tag := "api-Ideil.UI.CadDrawn-defs"
 {apiDecl Ideil.UI.RunCadPreview.drawn}
 
 {apiDecl Ideil.UI.RunCadPreview.infoLines}
-
-{apiDecl Ideil.UI.State.trialShown?}
 
 {apiDecl Ideil.UI.State.cadDrawn}

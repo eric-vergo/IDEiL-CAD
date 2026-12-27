@@ -46,6 +46,8 @@ tag := "api-Ideil.UI.RunCadSelect-defs"
 
 {apiDecl Ideil.UI.State.cadUnselect}
 
+{apiDecl Ideil.UI.State.cadClearSelection}
+
 {apiDecl Ideil.UI.State.cadHits}
 
 {apiDecl Ideil.UI.State.cadSelectMouse}

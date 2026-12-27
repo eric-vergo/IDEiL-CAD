@@ -21,6 +21,10 @@ shortTitle := "Core.TextOrigin"
 
 *Layer:* {ref "api-layer-core"}[Core] · *Architecture:* {ref "arch-project"}[Project Services]
 
+*Proved properties:*
+{ref "proved-IdeilProofs.EditorProperties"}[Tab state, text fields and semantic tokens]:
+`trustReply`
+
 {apiModule Ideil.Core.TextOrigin}
 
 # Types

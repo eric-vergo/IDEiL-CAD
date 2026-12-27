@@ -22,9 +22,13 @@ shortTitle := "UI.Reduce"
 *Layer:* {ref "api-layer-ui"}[UI] · *Architecture:*
 {ref "arch-ui-reducer"}[The Reducer and Commands]
 
-*Proved properties:* {ref "proved-IdeilProofs.UI.QuitRule"}[The quit rule]:
-`composingEntries_mustName`, `quitCommand_record_dialog`, `quitDialog_inputOnly`,
-`quitDialog_of_tab`, `quitNamedNow_has`
+*Proved properties:*
+{ref "proved-IdeilProofs.EditorProperties"}[Tab state, text fields and semantic tokens]:
+`dirtyClose`;
+{ref "proved-IdeilProofs.UI.EditHistory"}[Editing a tab, undoing the edit and redoing it]:
+`editInvalidates`, `editUndoRedo`, `pairedRedo`;
+{ref "proved-IdeilProofs.UI.QuitRule"}[The quit rule]: `composingEntries_mustName`,
+`quitCommand_record_dialog`, `quitDialog_inputOnly`, `quitDialog_of_tab`, `quitNamedNow_has`
 
 {apiModule Ideil.UI.Reduce}
 
@@ -83,11 +87,17 @@ tag := "api-Ideil.UI.Reduce-defs"
 
 {apiDecl Ideil.UI.State.dirtyAfter}
 
+{apiDecl Ideil.UI.State.changedLayout}
+
+{apiDecl Ideil.UI.State.recordLayout}
+
 {apiDecl Ideil.UI.State.changeEnds}
 
 {apiDecl Ideil.UI.State.withFinalNewline}
 
 {apiDecl Ideil.UI.State.replaceEnds}
+
+{apiDecl Ideil.UI.State.editCuts}
 
 {apiDecl Ideil.UI.State.tryEdit}
 
@@ -156,6 +166,12 @@ tag := "api-Ideil.UI.Reduce-defs"
 {apiDecl Ideil.UI.State.normalizePaste}
 
 {apiDecl Ideil.UI.State.freshAfter}
+
+{apiDecl Ideil.UI.State.showRestored}
+
+{apiDecl Ideil.UI.State.restored}
+
+{apiDecl Ideil.UI.State.restoreGroup}
 
 {apiDecl Ideil.UI.State.undoQuiet}
 

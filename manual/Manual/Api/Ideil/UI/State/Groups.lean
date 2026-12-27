@@ -21,8 +21,17 @@ shortTitle := "UI.State.Groups"
 
 *Layer:* {ref "api-layer-ui"}[UI] · *Architecture:* {ref "arch-ui-state"}[State and Events]
 
-*Proved properties:* {ref "proved-IdeilProofs.UI.Chrome"}[The double tick beside a declaration]:
-`declMark_proved`; {ref "proved-IdeilProofs.UI.State.TabCheck"}[The double tick of a tab]:
+*Proved properties:*
+{ref "proved-IdeilProofs.EditorProperties"}[Tab state, text fields and semantic tokens]:
+`dirtyClose`; {ref "proved-IdeilProofs.ExportCurrent"}[The part confirmed for export]: `authorized`,
+`confirmed`, `queued`, `refused`, `whole`;
+{ref "proved-IdeilProofs.ExportProgress"}[Progress of a current export]: `arrives`, `click`,
+`delivered`, `redrawn`, `runnable`, `state_refusal`;
+{ref "proved-IdeilProofs.UI.Chrome"}[The double tick beside a declaration]: `declMark_proved`;
+{ref "proved-IdeilProofs.UI.SketchDrag"}[Which undo step belongs to a sketch drag]: `arrives`,
+`available`, `bothGroups`, `busy`, `delivered`, `escape`, `follow`, `keeps_tabs`, `late`,
+`noValues`, `press`, `release`, `retry`, `return_release`, `returned`, `scheduled`, `stale`,
+`taken`, `wait_settled`; {ref "proved-IdeilProofs.UI.State.TabCheck"}[The double tick of a tab]:
 `follows_of_ready`, `tabCheck?_passed`;
 {ref "proved-IdeilProofs.UI.View.StatusBar"}[The tick of the status bar's check item]:
 `checkForm_asIs_partlyJudged`, `checkForm_asIs_tick`

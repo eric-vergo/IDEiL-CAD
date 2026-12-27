@@ -23,7 +23,10 @@ shortTitle := "UI.Diff"
 
 *Proved properties:*
 {ref "proved-IdeilProofs.Core.SaveCheck"}[A save never writes over a file it has not seen]:
-`disk_keep_file`
+`disk_keep_file`; {ref "proved-IdeilProofs.ExportCurrent"}[The part confirmed for export]:
+`authorized`, `confirmed`, `refused`, `whole`;
+{ref "proved-IdeilProofs.ExportProgress"}[Progress of a current export]: `arrives`, `click`,
+`delivered`, `redrawn`, `runnable`, `state_refusal`
 
 {apiModule Ideil.UI.Diff}
 

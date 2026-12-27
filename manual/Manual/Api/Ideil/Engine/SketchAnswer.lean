@@ -21,6 +21,10 @@ shortTitle := "Engine.SketchAnswer"
 
 *Layer:* {ref "api-layer-engine"}[Engine] · *Architecture:* {ref "arch-cad"}[CAD Inside IDEiL]
 
+*Proved properties:*
+{ref "proved-IdeilProofs.UI.SketchWorker"}[When the worker continues a sketch drag]:
+`after_attempt`, `goesOn_iff`, `other_press`, `reuse_iff`, `same_press`
+
 {apiModule Ideil.Engine.SketchAnswer}
 
 # Types

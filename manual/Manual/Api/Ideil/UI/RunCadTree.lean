@@ -64,6 +64,8 @@ tag := "api-Ideil.UI.RunCadTree-defs"
 
 {apiDecl Ideil.UI.RunCadTree.overlaps?}
 
+{apiDecl Ideil.UI.RunCadTree.skipped?}
+
 {apiDecl Ideil.UI.RunCadTree.approximateText}
 
 {apiDecl Ideil.UI.RunCadTree.stateOf}
@@ -77,5 +79,7 @@ tag := "api-Ideil.UI.RunCadTree-defs"
 {apiDecl Ideil.UI.RunCadTree.facts}
 
 {apiDecl Ideil.UI.State.onTree}
+
+{apiDecl Ideil.UI.State.beforeCadFrame}
 
 {apiDecl Ideil.UI.State.treeFollow}

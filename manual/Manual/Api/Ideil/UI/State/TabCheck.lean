@@ -22,8 +22,12 @@ shortTitle := "UI.State.TabCheck"
 *Layer:* {ref "api-layer-ui"}[UI] · *Architecture:*
 {ref "arch-ui-chrome"}[Pixel Chrome and Hit Testing]
 
-*Proved properties:* {ref "proved-IdeilProofs.UI.State.TabCheck"}[The double tick of a tab]:
-`tabCheck?_passed`
+*Proved properties:*
+{ref "proved-IdeilProofs.EditorProperties"}[Tab state, text fields and semantic tokens]:
+`tickInput`;
+{ref "proved-IdeilProofs.UI.EditHistory"}[Editing a tab, undoing the edit and redoing it]:
+`editInvalidates`, `editUndoRedo`;
+{ref "proved-IdeilProofs.UI.State.TabCheck"}[The double tick of a tab]: `tabCheck?_passed`
 
 {apiModule Ideil.UI.State.TabCheck}
 

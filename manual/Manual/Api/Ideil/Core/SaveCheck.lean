@@ -24,7 +24,9 @@ shortTitle := "Core.SaveCheck"
 *Proved properties:*
 {ref "proved-IdeilProofs.Core.SaveCheck"}[A save never writes over a file it has not seen]:
 `decide_absent_file`, `decide_create_iff`, `decide_ofFound`, `decide_other`, `decide_replace`,
-`decide_writes_iff`, `disk_keep_file`
+`decide_writes_iff`, `disk_keep_file`;
+{ref "proved-IdeilProofs.ExportCurrent"}[The part confirmed for export]: `whole`;
+{ref "proved-IdeilProofs.ExportProgress"}[Progress of a current export]: `arrives`, `click`
 
 {apiModule Ideil.Core.SaveCheck}
 

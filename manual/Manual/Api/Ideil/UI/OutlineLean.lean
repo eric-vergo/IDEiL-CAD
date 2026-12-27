@@ -74,6 +74,8 @@ tag := "api-Ideil.UI.OutlineLean-defs"
 
 {apiDecl Ideil.UI.Outline.LeanScan.scanRaw}
 
+{apiDecl Ideil.UI.Outline.LeanScan.quoteFrom}
+
 {apiDecl Ideil.UI.Outline.LeanScan.scanRest}
 
 {apiDecl Ideil.UI.Outline.LeanScan.trimBack}
