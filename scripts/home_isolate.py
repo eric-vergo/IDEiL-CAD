@@ -175,14 +175,21 @@ def drop_elan_bins(path, elan_home):
     return [p for p in path if p and p != own and not os.access(os.path.join(p, "elan"), os.X_OK)]
 
 
+# The settings of Lake's artifact cache, which scripts/env.sh drops too (its header says why).
+LAKE_CACHE_SETTINGS = ("LAKE_CACHE_DIR", "LAKE_ARTIFACT_CACHE", "LAKE_RESTORE_ARTIFACTS")
+
+
 def pin_toolchain():
     """On macOS, put the bin of the checkout's toolchain first on PATH (elan's proxies after it) and
     export IDEIL_SUITE_TOOLCHAIN and IDEIL_SUITE_TOOLCHAIN_DIR, as scripts/env.sh does; elan is never
     asked, so neither its default nor a folder's lean-toolchain picks a suite's `lean` or `lake`.
     ELAN_HOME defaults to the real home's .elan (IDEIL_REAL_HOME, else the home). Returns the
     toolchain's folder. When it is not installed it fails closed, as env.sh does: elan's proxies are
-    taken off PATH (so nothing is downloaded) and RuntimeError says so."""
+    taken off PATH (so nothing is downloaded) and RuntimeError says so. The caller's settings of Lake's
+    artifact cache are dropped, as env.sh does."""
     env = os.environ
+    for k in LAKE_CACHE_SETTINGS:
+        env.pop(k, None)
     if sys.platform != "darwin":
         return env.get("IDEIL_TOOLCHAIN")
     env.setdefault("ELAN_HOME", os.path.join(env.get("IDEIL_REAL_HOME") or os.path.expanduser("~"), ".elan"))
@@ -477,6 +484,8 @@ def selftest():
         # a path with a blank in the real home is a path, and an IDEIL_* setting naming the real home goes
         base["SPACED_FOLDER"] = os.path.join(realhome, "My Folder")
         base["IDEIL_HOME"] = os.path.join(realhome, ".config", "ideil")
+        # Lake's cache in a folder outside the real home, which only its own rule takes away
+        base.update(LAKE_CACHE_DIR=os.path.join(root, "lake"), LAKE_ARTIFACT_CACHE="true", LAKE_RESTORE_ARTIFACTS="true")
         planted = {"BASH_ENV": os.path.join(realhome, ".bashrc"), "ENV": os.path.join(realhome, ".profile")}
         if shutil.which("zsh"):
             # (BASH_ENV and ENV are set inside the shell that sources the script, so that only the shells it
@@ -493,11 +502,14 @@ def selftest():
                     not ln.startswith("IDEIL_REAL_HOME=")]
             if p.returncode != 0 or left:
                 bad.append("the sourced script left variables naming the real home: %r %r" % (left, p.stderr[-300:]))
+            if any(ln.split("=", 1)[0] in LAKE_CACHE_SETTINGS for ln in p.stdout.splitlines()):
+                bad.append("the sourced script left a setting of Lake's artifact cache")
             if "SUITE_SETTING=X=1" not in p.stdout:
                 bad.append("the sourced script dropped a setting that names a path in the real home")
             code = ("import sys, subprocess, os; sys.path.insert(0, %r); import home_isolate as h; h.isolate(); "
                     "subprocess.run(['zsh', '-i', '-c', 'true']); subprocess.run(['bash', '-c', 'true']); "
-                    "print(sorted(k for k, v in os.environ.items() if h.names_home(v, %r)))" % (here, realhome))
+                    "print(sorted(k for k, v in os.environ.items() if h.names_home(v, %r) or "
+                    "k in h.LAKE_CACHE_SETTINGS))" % (here, realhome))
             q = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True,
                                env=dict(base, **planted), check=False)
             if os.path.exists(mark):
@@ -506,8 +518,8 @@ def selftest():
                 os.remove(mark)
             left = q.stdout.strip()
             if q.returncode != 0 or any(k in left for k in ("ZDOTDIR", "XDG_CONFIG_HOME", "BASH_ENV", "'ENV'",
-                                                            "SPACED_FOLDER", "IDEIL_HOME")):
-                bad.append("isolate() left a variable naming the real home: %r %r" % (left, q.stderr[-300:]))
+                                                            "SPACED_FOLDER", "IDEIL_HOME", "LAKE_")):
+                bad.append("isolate() left a variable naming the real home, or a setting of Lake's cache: %r %r" % (left, q.stderr[-300:]))
         # a copy of the script whose folder lacks env.sh: refused before HOME changes
         lone = os.path.join(root, "lone")
         os.mkdir(lone)
