@@ -442,7 +442,8 @@ private def formClick (s : State) (a : Cad.At) (what : Form.PickKind) : State :=
         s.modifyForm fun f =>
           let hits := hits.map fun q => (q, sc.refOf q)
           let click : Form.HeldClick :=
-            { scene := sc.id, version := sc.version, field := f.live.getD 0, hits, bodies := sc.shape.bodies.size }
+            { scene := sc.id, version := sc.version, field := f.live.getD 0, hits
+              bodies := sc.shape.bodies.size }
           { f with held := f.held.push click, note := "", missed := "" }
     else
     let part? := match what with
@@ -986,11 +987,11 @@ private def namesFailed? (p : Cad.Pane) : Option (String × String) :=
     if unfit then some ("the names do not fit the picture", refresh) else none
 
 /-- The form `f` with the clicks that waited, now that `x` has the names: each is taken in its order
-by the field that took clicks when it came, or `Form.missed` says why not. A click of
-another text is not taken. In a finer scene each part under the pointer must be found again by its
-reference. The next click for the
-same field goes where the one before it led, as it does without a wait. A click that would only
-take out what one before it picked is that click made twice, and changes nothing. -/
+by the field that took clicks when it came, or `Form.missed` says why not. A click on another text
+is not taken. In a finer scene each part under the pointer must be found again by its reference.
+The next click for the same field goes where the one before it led, as it does without a wait. A
+click that would only take out what one before it picked is that click made twice, and changes
+nothing. -/
 private def takeHeld (x : Named) (nowMs : Nat) (f : Form) : Form := Id.run do
   let covered (g : Form) : Array Cad.Part :=
     (Array.range g.spec.fields.size).flatMap fun i => (g.picksAt i).flatMap x.covers

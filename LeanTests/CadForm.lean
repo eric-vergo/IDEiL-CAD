@@ -232,7 +232,7 @@ private def waiting (check : Check) (s0 : State) : IO Unit := do
   for u in [changed, two.modifyCad samplePath (·.again),
       two.modifyCad samplePath (·.withoutWorker)] do
     let dropped := settle (evs u [.tick u.nowMs]).1
-    check "cad form: an edit or a restart drops the clicks that wait for names, and the form says so"
+    check "cad form: an edit or a restart drops the clicks that wait, and the form says so"
       (two.form?.any (·.held.size == 2) && dropped.form?.any (·.held.isEmpty) &&
         (texts (named dropped) "edges").isEmpty &&
         says dropped "The picture has changed. Click there again.") (line dropped)
