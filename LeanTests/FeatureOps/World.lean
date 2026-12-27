@@ -870,23 +870,28 @@ def dressFailures (env : Environment) : IO (Array String) := do
       | some sc => (Array.range sc.shape.faces.size).filterMap fun i =>
         if (sc.shape.faces.getD i {}).names.contains "base.right" then
           some (Cad.Part.face 1000, sc.refOf (.face i)) else none
-    let waits (hits : Array (Cad.Part × Option Cad.PartRef)) : T Unit := do
+    let waits (hits : Array (Cad.Part × Option Cad.PartRef)) (back : Nat) : T Unit := do
       let some field := (← form).spec.fields.findIdx? (·.id == "faces")
         | throw (IO.userError "no field for faces")
-      let held : Array Form.HeldClick := #[{ scene := 0, field, hits }]
+      let version := (← pane).version - back
+      let held : Array Form.HeldClick := #[{ scene := 0, version, field, hits }]
       modify fun w => { w with st := w.st.modifyForm ({ · with held }) }
       rest
-    waits hits
+    waits hits 1
+    check "a click on an earlier text is not taken, though its face is there"
+      ((← pane).version > 0 && hits.size == 1 && (← picks "faces").isEmpty &&
+        has (← form).missed "The picture has changed. Click there again.")
+    waits hits 0
     check "a click that waited is taken in the scene that came" ((← picks "faces").size == 1)
     press "form.drop:faces.0"
-    waits #[(.face 1000, none)]
+    waits #[(.face 1000, none)] 0
     check "one that fits nothing any more says so" ((← picks "faces").isEmpty &&
       has (← form).missed "Click there again")
     -- the face in front is gone, and the one behind it is found
     let gone := hits.map fun (q, ref?) => (q, ref?.map fun
       | .face r => .face { r with tags := #["base.gone"], home := "" }
       | r => r)
-    waits (gone ++ hits)
+    waits (gone ++ hits) 0
     check "a face behind the one that was clicked is not taken in its place"
       (gone.size == 1 && (← picks "faces").isEmpty &&
         has (← form).missed "The picture has changed. Click there again.")
@@ -910,7 +915,7 @@ def dressFailures (env : Environment) : IO (Array String) := do
     fill "t" (.text "5")
     ok
     check "with another amount" (has (← text) ".setbackOn [.face \"base.right\"] 5\n")
-  -- the text changes while a click waits for the names: the form is built anew and keeps the click
+  -- the text changes while a click waits for the names: the form is built anew without the click
   -- (a hole is offered where the file knows sketches)
   within ("import SketchView\n" ++ bracket) do
     modify fun w => { w with st := (w.st.switchTab 0).1 }
@@ -948,8 +953,13 @@ def dressFailures (env : Environment) : IO (Array String) := do
     let name ← field "name"
     swap "/-- The upright. -/" ("/-- Another block. -/\ndef " ++ name ++ " : Res Solid := " ++
       "feature do\n  return block (vec 80 0 0) (vec 90 9 9)\n\n/-- The upright. -/")
-    check "a new form keeps the click that waited when the text changes"
-      ((← field "name") != name && (← picks "edges").size == 1 && (← form).held.isEmpty)
+    let again : T Bool := return (← form).held.isEmpty &&
+      has (← told) "The picture has changed. Click there again."
+    check "a click that waited is not taken after a change of the text, and the form says so"
+      ((← field "name") != name && (← picks "edges").isEmpty && (← again))
+    early 60 0 5
+    rest
+    check "the same click made again is taken" ((← picks "edges").size == 1 && !(← again))
     fill "r" (.text "4")
     fill "name" (.text "soft")
     ok
@@ -959,8 +969,10 @@ def dressFailures (env : Environment) : IO (Array String) := do
     check "a click waits in the form of a feature that is there" ((← picks "edges").size == 1 &&
       (← form).held.size == 1)
     swap "The plate." "The plate below."
-    check "and is taken after the text changed" ((← picks "edges").size == 2 &&
-      (← form).held.isEmpty)
+    check "and is given up in the same way" ((← picks "edges").size == 1 && (← again))
+    early 60 40 5
+    rest
+    check "made again it is taken there too" ((← picks "edges").size == 2 && !(← again))
     -- what the form says of a click that gave nothing stays too
     modify fun w => { w with st := w.st.modifyForm ({ · with missed := "Not taken." }) }
     swap "The plate below." "The plate."

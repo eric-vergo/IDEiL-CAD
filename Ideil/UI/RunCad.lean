@@ -713,9 +713,8 @@ def refreshCadGroup (s : State) : State := Id.run do
     s := { s with docs := s.docs.set! i { d with cad := p } }
   return s
 
-/-- The form keeps the user's entries. Offers from the previous picture no longer describe this
-one. A click that waits for names is kept when the part in front has a reference, which alone tells
-it in the next scene. -/
+/-- The form keeps the user's entries. Clicks waiting for names and offers from the previous
+picture no longer describe this one. -/
 private def forgetOldClicks (s : State) : State := Id.run do
   let some f := s.form? | return s
   let some d := s.allDocs.find? (·.kind == .cad f.src) | return s
@@ -734,13 +733,9 @@ private def forgetOldClicks (s : State) : State := Id.run do
     | .picks ps => Form.Entry.picks (ps.map fun q =>
       if q.kind == .faces || q.kind == .edges then { q with ref? := none, more := #[] } else q)
     | _ => e
-  let kept := f.held.filter fun c => (c.hits[0]?.bind (·.2)).isSome
-  -- (no scene has the number 0, so the places in the old one are not read again)
-  let held := kept.map ({ · with scene := 0 })
-  let missed := if kept.size == f.held.size then f.missed else
-    "The picture has changed. Click there again."
+  let missed := if f.held.isEmpty then f.missed else "The picture has changed. Click there again."
   let form := { f with
-    spec := { f.spec with fields }, held, late? := none, named? := none, marked := none,
+    spec := { f.spec with fields }, held := #[], late? := none, named? := none, marked := none,
     entries, fromTip? := none, missed }
   return { s with form? := some form }
 

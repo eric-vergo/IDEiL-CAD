@@ -48,8 +48,10 @@ before the answer wait for it (`Form.held`), and OK waits for them. They are tak
 each by the field that took clicks when it was made; one that gives nothing leaves its reason in the
 state line until the next click (`Form.missed`). A second click on the same part while waiting changes
 nothing. When the names do not come, the clicks are given up with the reason, and the next click asks
-for the names once more. A form that is built anew after a change of the text keeps the clicks that
-wait and the reason. While a form takes edges or faces, the worker is asked for the names before the
+for the names once more. A change of the text or a restart of the worker gives up the clicks that
+wait, and the state line says so: after an edit a name or a place in the source can belong to another
+face. The finer picture of the same text keeps them, when each part under the pointer is found again
+exactly once. A form that is built anew keeps the reason. While a form takes edges or faces, the worker is asked for the names before the
 states of the rows. The picks of the document are read back by
 `Ideil.Core.Cad.pickTermsOf?`, said in words, and found in the scene (`FormPick.resolved`). A pick that
 is not found says so and stays in the list until the user takes it out.
