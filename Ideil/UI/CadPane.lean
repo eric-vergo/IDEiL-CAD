@@ -942,7 +942,8 @@ def sameExport (a b : Ask) : Bool :=
 def asked (p : Pane) (n : Nat) (a : Ask) (now : Nat) : Pane :=
   { p with
     asking := some n, askedAt := now
-    printing := p.printing.map fun x => if sameExport x.ask a then { x with request? := some n } else x }
+    printing := p.printing.map fun x =>
+      if sameExport x.ask a then { x with request? := some n } else x }
 
 /-- `p` asking for everything again about its text, under its next version. What it shows until the
 answers come is out of date (`outOfDate`). -/

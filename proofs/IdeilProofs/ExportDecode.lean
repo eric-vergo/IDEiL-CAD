@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Codex (OpenAI), GPT-6.3 Astra
+Authors: Eric Vergo (Two-Circle Solutions), GPT-6.3 Astra (OpenAI)
 -/
 import IdeilProofs.ExportDecodeZip
 
@@ -571,10 +571,9 @@ private theorem tag_names (n : Nat) (name suffix : String) (h : Names suffix [])
     Names (s!"<object id=\"{n}\" type=\"model\" name=\"{xmlText name}\"{suffix}>")
       [(toString n, normalized name)] := by
   have non : Names ("object id=\"" ++ toString n ++ "\" type=\"model\" name=\"" ++
-      xmlText name ++ "\"" ++ suffix ++ ">") [] :=
-    by
-      refine plain7 ?_ (plain (digit_safe n).1) ?_ (plain (xml_safe name).1) ?_ h ?_
-      all_goals intro; exact ⟨rfl, rfl⟩
+      xmlText name ++ "\"" ++ suffix ++ ">") [] := by
+    refine plain7 ?_ (plain (digit_safe n).1) ?_ (plain (xml_safe name).1) ?_ h ?_
+    all_goals intro; exact ⟨rfl, rfl⟩
   let body := "object id=\"" ++ toString n ++ "\" type=\"model\" name=\"" ++
     xmlText name ++ "\"" ++ suffix ++ ">"
   intro cs

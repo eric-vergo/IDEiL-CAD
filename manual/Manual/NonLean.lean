@@ -1947,6 +1947,15 @@ file := "Build-bundle-and-gate-scripts"
   `lean_instances_and_native`, `lean_clocks_outside_support`, `selftest_timing_stages`,
   `selftest_pty`, `main`, `lean_qualified`.
 
+: `scripts/reach-targets.sh` (config)
+
+  The targets of Lake whose programs, native binaries and test modules the reach and clock checks
+  inspect: one list for the gate and for the full test run.
+
+  Why not Lean: Shell, not Lean: the two shell scripts that call Lake read it.
+
+  License: Apache-2.0.
+
 : `scripts/release-allow.txt` (data)
 
   The allow-list of the release check. Each accepted hit has a rule, a path glob and an expression.

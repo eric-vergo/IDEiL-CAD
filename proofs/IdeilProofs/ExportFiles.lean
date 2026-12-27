@@ -121,7 +121,8 @@ theorem files (k : Kind) (title : String) (items : Array Item) (δ : Float) (joi
       match kind with
       | .stl => f.bytes = stl (ps.map (·.2.shell))
       | .threeMf => ∃ note, threeMf label note (ps.map fun (i, x) =>
-          { name := if i.name.isEmpty then label else i.name, color := i.color, shell := x.shell }) =
+          { name := if i.name.isEmpty then label else i.name, color := i.color,
+            shell := x.shell }) =
             .ok f.bytes
     ∃ pairs : Array (Item × Printed),
       pairs.map Prod.fst = items ∧ pairs.size > 0 ∧

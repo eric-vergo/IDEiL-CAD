@@ -388,11 +388,13 @@ def printWrites (x : Cad.Export) (files : PrintFiles) (found : Array Ideil.Core.
 one text even if the user edits it while the files are written. -/
 def savePrint (live : CadLive) (x : Cad.Export) (v serial : Nat)
     (found : Array Ideil.Core.Recorded) : IO Cad.PrintEnd := do
-  let some files ← live.prints.modifyGet (takePrint x v serial found) | return .refused CadPrint.goneText
+  let some files ← live.prints.modifyGet (takePrint x v serial found)
+    | return .refused CadPrint.goneText
   let s := live.session
   if ← s.closed.get then
     return .refused (CadPrint.droppedText "the CAD worker was started again")
-  let gone := Cad.PrintEnd.refused "The CAD worker stopped before the files could be checked. Export again."
+  let gone := Cad.PrintEnd.refused
+    "The CAD worker stopped before the files could be checked. Export again."
   unless ← sameWorker live x do return gone
   let warning ← s.settingsWarning?
   unless ← sameWorker live x do return gone

@@ -455,8 +455,9 @@ def preparePrint (s : State) (a : Form.Answer) : Except String Cad.Export := do
   let job ← CadPrint.jobOf s (a.op == CadPrint.stepOp) decl names
     p.hidden vs
   let x : Cad.Export := { serial := p.writings + 1, gen := p.srcGen, version := p.version,
-                          sid := p.sid, worker := shape.worker, run := shape.run, text := p.text, job
-                          sceneHash := shape.scene.sceneHash, divisions := shape.divisions, names }
+                          sid := p.sid, worker := shape.worker, run := shape.run, text := p.text,
+                          job, sceneHash := shape.scene.sceneHash
+                          divisions := shape.divisions, names }
   if let some why := s.exportStale? a.src x then throw (CadPrint.stoppedText why)
   return x
 
