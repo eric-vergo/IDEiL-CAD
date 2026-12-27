@@ -271,12 +271,12 @@ private theorem volumeDisclaimer (rows : Array BodyRow) (m : Meets) (a : VolumeB
   have str (s : String) : toString s = s := rfl
   cases hv : r.value? with
   | none =>
-    simp [BodyRow.volume, hb, ha, hv, hw, str]
+    simp [BodyRow.volume, BodyRow.forDisplay, hb, ha, hv, hw, str]
     exact ⟨boundsNumbers a ++ ", ", suffix ++ (if r.why = "" then "" else " (" ++ r.why ++ ")"),
       by simp only [String.append_assoc]⟩
   | some p =>
     obtain ⟨l, v⟩ := p
-    simp [BodyRow.volume, hb, ha, hv, hw, str]
+    simp [BodyRow.volume, BodyRow.forDisplay, hb, ha, hv, hw, str]
     split
     · exact ⟨boundsNumbers a ++ ", ", suffix, String.append_assoc.symm⟩
     · exact ⟨valueText l v ++ " (" ++ boundsNumbers a ++ ", ", suffix ++ ")",
