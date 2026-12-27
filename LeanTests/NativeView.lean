@@ -9,6 +9,7 @@ import IdeilGui.Mouse
 import IdeilGui.NativeView
 import LeanTests.Support.Args
 import LeanTests.Support.Check
+import LeanTests.FontFiles
 import LeanTests.LinkPace
 
 /-!
@@ -87,7 +88,9 @@ posts real `NSEvent`s to it (`inject`), lets AppKit dispatch them to the view
    `tests/gui/native_view.sh` fails the run when the system log shows a front request of its pid.
 8. the display link's refreshes, driven without a link (`LeanTests/LinkPace.lean`): the pause,
    a frame's wait between a tick's decision to stop and its stop flag, the phase, the cap of a wait,
-   the close.
+   the close;
+9. the font files that stay open for the next glyph (`LeanTests/FontFiles.lean`): a font whose
+   file changes is drawn from the new file.
 
 It prints `FAIL: …` lines and a count, and exits with 1 on a failure. Run it from the checkout:
 `.lake/build/bin/ideil-native-test --all`.
@@ -1108,6 +1111,7 @@ def main (args : List String) : IO UInt32 := do
   ck "focus: the test program stayed behind for the whole run" ((← activations) == 0) ""
   IO.println s!"front requests of AppKit's own dropped before the window server: {← frontAsks}"
   LinkPaceTest.run ck
+  FontFilesTest.run ck
   IdeilGui.NativeView.close
   let res ← r.get
   IO.println s!"native view: {res.passed} passed, {res.failed} failed{← notComparableNote}"

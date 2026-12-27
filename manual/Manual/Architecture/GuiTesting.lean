@@ -352,6 +352,9 @@ these items:
   ({file}`c/ideil_gui_bg.m`), and the program prints their count. After the program stops, the
   script reads the system log ({file}`tests/gui/front_requests.py`). A line of the window server
   about a front request of the pid of the program fails the run, also a refused request.
+* the font files that stay open ({file}`LeanTests/FontFiles.lean`): when a font gets another file,
+  the next glyph comes from that file; sizes and weights in turn give the same glyphs, also after
+  more sizes than the code keeps open; a font without a file gives no glyph.
 * the refreshes of the display link ({file}`c/ideil_gui_refresh.c`), without a link and with the
   rules of {name}`IdeilGui.Pace.Rules` ({file}`LeanTests/LinkPace.lean`). The program gives ticks
   and the waits of frames through a test object ({file}`c/ideil_gui_refreshtest.c`). These items

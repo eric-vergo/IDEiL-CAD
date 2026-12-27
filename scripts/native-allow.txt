@@ -3,6 +3,7 @@
 # docs/design/testing.md "The clock rule"). Such code can reach any value past its type, an opaque time's too, so
 # no constant of a module named here may refer to a constant whose type names a measured time (Span, Stamp,
 # SpanText, Note). Columns: file, reason (tab-separated). A row whose module holds no such code fails the rule.
+LeanTests/FontFiles.lean	the test of the open font files calls the GUI's font setter and glyph rasterizer, c/ideil_gui_icons.c and c/ideil_gui_raster.c (extern)
 LeanTests/Initializers.lean	the one call that lets the initializers of imported modules run (enableInitializersExecution is unsafe), for the documentation check, the engine suite and the units that elaborate a file
 LeanTests/Interp.lean	the interpreter test evaluates a declaration of an environment it built (evalConst is unsafe)
 LeanTests/LinkPace.lean	the display link's refresh test calls the tick, wait and stop functions of the test object c/ideil_gui_refreshtest.c (extern)

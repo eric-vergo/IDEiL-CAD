@@ -5,28 +5,34 @@
  * font, 2 the Codicons), or the font CoreText's cascade picks for a character the font lacks; drawn black on white
  * with font smoothing in an RGB bitmap at `k` device pixels per point, coverage = 255 - green (Skia's way of
  * keeping CoreText's smoothing on any background); the advance from a one-character line; the editor font's
- * design numbers. CoreText is thread-safe; called from the main thread. Objective-C: no Lean binding. */
+ * design numbers. An opened file stays open (g_open): main thread only, inside ideil_gui_on_main. Objective-C: no Lean binding. */
 #import <Cocoa/Cocoa.h>
 #import <CoreText/CoreText.h>
-#include <stdlib.h>
-#include <stdio.h>
-#include <string.h>
 typedef struct { float adv, asc, desc; int w, h, ox, oy; unsigned char *mask; } IdeilCtGlyph;
-static char g_file[32][1024];
-/* Font `fid`'s file (a .ttc: its first face): 1 the editor font, 2 the Codicons, 3-31 glyph faces; 0 is the system font. */
-void ideil_ct_set_font(int fid, const char *path) { if (fid > 0 && fid < 32) snprintf(g_file[fid], 1024, "%s", path ? path : ""); }
-static NSFont *base(float pt, int weight, int fid) {  /* font fid at pt points and weight; nil if none */
-  NSFontWeight w = weight >= 650 ? NSFontWeightBold : weight >= 500 ? NSFontWeightSemibold : NSFontWeightRegular;
-  if (fid == 0) return [NSFont systemFontOfSize:pt weight:w];
-  CTFontRef f = NULL;
-  const char *p = g_file[fid < 32 ? fid : 1];
+enum { OPEN = 64 };  /* the most fonts kept open; past it the one opened first is let go */
+typedef struct { float pt; int weight, fid; NSFont *font; } OpenFont;
+static char g_file[32][1024]; static OpenFont g_open[OPEN]; static int g_next;
+/* Font `fid`'s file (a .ttc: its first face), its open fonts let go: 1 the editor font, 2 the Codicons, 3-31 glyph faces; 0 is the system font. */
+void ideil_ct_set_font(int fid, const char *path) {
+  if (fid > 0 && fid < 32) snprintf(g_file[fid], 1024, "%s", path ? path : "");
+  for (int i = 0; i < OPEN; i++) if (g_open[i].fid == fid) g_open[i].font = nil;
+}
+static NSFont *opened(float pt, int weight, int fid) {  /* font fid's file opened at pt points and weight; nil if none */
+  CTFontRef f = NULL; const char *p = g_file[fid];
   CFArrayRef ds = p[0] ? CTFontManagerCreateFontDescriptorsFromURL((__bridge CFURLRef)[NSURL fileURLWithPath:@(p)]) : NULL;
   if (ds && CFArrayGetCount(ds) > 0) f = CTFontCreateWithFontDescriptor(CFArrayGetValueAtIndex(ds, 0), pt, NULL);
   if (ds) CFRelease(ds);
   if (!f && fid == 1) f = CTFontCreateWithName(CFSTR("Menlo-Regular"), pt, NULL);
-  if (!f) return nil;
   if (f && weight >= 600) { CTFontRef b = CTFontCreateCopyWithSymbolicTraits(f, pt, NULL, kCTFontBoldTrait, kCTFontBoldTrait); if (b) { CFRelease(f); f = b; } }
   return (__bridge_transfer NSFont *)f;
+}
+static NSFont *base(float pt, int weight, int fid) {  /* font fid (past 31: font 1) at pt points and weight; nil if none */
+  if (fid == 0) return [NSFont systemFontOfSize:pt weight:weight >= 650 ? NSFontWeightBold : weight >= 500 ? NSFontWeightSemibold : NSFontWeightRegular];
+  if (fid > 31) fid = 1;
+  for (OpenFont *o = g_open; o < g_open + OPEN; o++) if (o->font && o->pt == pt && o->weight == weight && o->fid == fid) return o->font;
+  NSFont *f = opened(pt, weight, fid);
+  if (f) { g_open[g_next] = (OpenFont){pt, weight, fid, f}; g_next = (g_next + 1) % OPEN; }
+  return f;
 }
 /* 1 and the glyph, or 0 (no font has it). `mask` (w x h bytes, malloc'd, may be NULL for a blank
  * glyph) belongs to the caller. ox / oy: the bitmap's left edge from the pen and its top edge above
@@ -48,8 +54,7 @@ int ideil_ct_glyph(int cp, float pt, float k, int weight, int fid, IdeilCtGlyph 
       NSDictionary *at = @{(id)kCTFontAttributeName: (__bridge id)use};
       NSAttributedString *as = [[NSAttributedString alloc] initWithString:(__bridge NSString *)str attributes:at];
       CTLineRef line = CTLineCreateWithAttributedString((__bridge CFAttributedStringRef)as);
-      g->adv = (float)CTLineGetTypographicBounds(line, NULL, NULL, NULL);
-      CFRelease(line);
+      g->adv = (float)CTLineGetTypographicBounds(line, NULL, NULL, NULL); CFRelease(line);
       CGRect bb = CTFontGetBoundingRectsForGlyphs(use, kCTFontOrientationHorizontal, gl, NULL, 1);
       if (bb.size.width > 0 && bb.size.height > 0) {
         int x0 = (int)floor(bb.origin.x * k) - 2, y0 = (int)floor(bb.origin.y * k) - 2;
@@ -69,14 +74,12 @@ int ideil_ct_glyph(int cp, float pt, float k, int weight, int fid, IdeilCtGlyph 
           g->mask = malloc((size_t)w * h);
           if (g->mask) /* the bitmap's first row is its top */
             for (int i = 0; i < w * h; i++) g->mask[i] = (unsigned char)(255 - px[i * 4 + 1]);
-          g->w = w; g->h = h; g->ox = x0; g->oy = y1;
-          CGContextRelease(c);
+          g->w = w; g->h = h; g->ox = x0; g->oy = y1; CGContextRelease(c);
         }
       }
     }
     if (use) CFRelease(use);
-    CFRelease(str);
-    return ok;
+    CFRelease(str); return ok;
   }
 }
 /* Font `fid`'s design numbers for the editor cell (Lean's `IdeilGui.cellAdvance`): units per em, the `hhea`
@@ -90,9 +93,7 @@ int ideil_ct_units(int fid, int *upm, int *height, int *adv) { @autoreleasepool 
     *adv = (int)lround(a.width); if (hh) CFRelease(hh); CFRelease(u); return *upm > 0 && *height > 0 && *adv > 0;
 } }
 /* The line box of font `fid` at `pt` (ascent + descent, points) and its ascent. */
-void ideil_ct_metrics(float pt, int weight, int fid, float *box, float *asc) {
-  @autoreleasepool {
+void ideil_ct_metrics(float pt, int weight, int fid, float *box, float *asc) { @autoreleasepool {
     CTFontRef f = (__bridge CTFontRef)base(pt, weight, fid);
     *asc = f ? CTFontGetAscent(f) : pt; *box = f ? CTFontGetAscent(f) + CTFontGetDescent(f) : pt * 1.2f;
-  }
-}
+} }

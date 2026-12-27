@@ -352,12 +352,12 @@ file := "Test-only-native-code-C"
 
   What ideil-native-test links in place of the GUI's parts that draw (the cell-run queue, the live
   frame's poll flag) and of the start of a stopped display link, which it counts for
-  `LeanTests/LinkPace.lean`.
+  `LeanTests/LinkPace.lean`. The pixels per point of the screen are 1 there.
 
   Why not Lean: C: the stand-ins replace C entry points at the link.
 
-  License: Apache-2.0. The file defines `ideil_gui_runq_drain`, `ideil_gui_link_resume`,
-  `ideil_linktest_resumes`.
+  License: Apache-2.0. The file defines `ideil_gui_runq_drain`, `ideil_r_dpi`,
+  `ideil_gui_link_resume`, `ideil_linktest_resumes`.
 
 
 # GUI drawing interface (C, Metal)
@@ -2519,11 +2519,12 @@ file := "GUI-shims-Objective-C-AppKit-and-WebKit"
   One glyph at a time through CoreText. The file serves the text atlas of Lean
   (`c/ideil_gui_raster.c`). It also serves the glyph faces of the sub-point glyph op (font files 3
   to 31), and the design numbers of the editor font for the cell width (units per em, the `hhea`
-  ascent minus descent, the advance of `M`).
+  ascent minus descent, the advance of `M`). An opened font file stays open for the next glyph: at
+  most 64 fonts, each at its size and weight, and a new file for a font lets its open ones go.
 
   Why not Lean: Objective-C: CoreText and NSFont have no Lean binding.
 
-  License: Apache-2.0. The file defines `ideil_ct_set_font`, `base`, `ideil_ct_glyph`,
+  License: Apache-2.0. The file defines `ideil_ct_set_font`, `opened`, `base`, `ideil_ct_glyph`,
   `ideil_ct_units`, `ideil_ct_metrics`.
 
 : `c/ideil_gui_idle.m` (code)

@@ -261,6 +261,8 @@ ideil_gui_ct.o	U	_objc_msgSend$initWithString:attributes:
 ideil_gui_ct.o	U	_objc_msgSend$stringWithUTF8String:
 ideil_gui_ct.o	U	_objc_msgSend$systemFontOfSize:weight:
 ideil_gui_ct.o	U	_objc_release
+ideil_gui_ct.o	U	_objc_retain
+ideil_gui_ct.o	U	_objc_storeStrong
 ideil_gui_ct.o	U	_snprintf
 ideil_gui_ct.o	D	_ideil_ct_glyph
 ideil_gui_ct.o	D	_ideil_ct_metrics
@@ -2208,6 +2210,7 @@ ideil_native_alone.o	D	_ideil_gui_in_poll
 ideil_native_alone.o	D	_ideil_gui_link_resume
 ideil_native_alone.o	D	_ideil_gui_runq_drain
 ideil_native_alone.o	D	_ideil_linktest_resumes
+ideil_native_alone.o	D	_ideil_r_dpi
 ideil_native_answers.o	U	_NSIntersectionRange
 ideil_native_answers.o	U	_NSPointInRect
 ideil_native_answers.o	U	_NSZeroRect
