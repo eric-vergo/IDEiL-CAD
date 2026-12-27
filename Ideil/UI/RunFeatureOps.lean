@@ -776,8 +776,8 @@ def partStopped (s : State) : State := Id.run do
     ({ p.forget pick with scene := none, picture := none } : Cad.Pane).refreshOverlay
 
 /-- `g`, which is the form `f` built anew after a change of the text, with the clicks that wait in
-`f` and what `f` says of those that gave nothing. A click stays with its field, which can have
-another place now; when the field is gone, the form says so. -/
+`f` and what `f` says of those that gave nothing and of an OK that was withdrawn. A click stays with
+its field, which can have another place now; when the field is gone, the form says so. -/
 private def keepClicks (g f : Form) : Form := Id.run do
   let mut held := #[]
   let mut missed := f.missed
@@ -786,7 +786,8 @@ private def keepClicks (g f : Form) : Form := Id.run do
     match i? with
     | some i => held := held.push { c with field := i }
     | none => missed := "What you clicked is not taken: the text changed, and its field is gone."
-  return { g with held, missed }
+  let note := if f.note.endsWith Form.okAgainText then f.note else g.note
+  return { g with held, missed, note }
 
 /-- The form `f` of a new feature after a change of the text to the features `fs`: when its name is
 in use now (as after Apply), it gets a free one, and the features that it has not picked are those
@@ -809,8 +810,11 @@ private def formRenewed (s : State) (f : Form) (fs : Features) (gen? : Option (N
     | _ => (id, v)
   let g := Form.start (FormPick.beforeScene spec values) f.src values gen? none taken
   let g := keepClicks g f
-  return { g with focused := f.focused, focus := f.focus, live := f.live, scroll := f.scroll,
-                  gen := f.gen + 1, reveal := false, base := if f.touched then f.base else g.base }
+  let g := { g with
+    focused := f.focused, focus := f.focus, live := f.live, scroll := f.scroll
+    gen := f.gen + 1, reveal := false, base := if f.touched then f.base else g.base }
+  -- (an OK that waited was for the part before the change)
+  return if f.waiting?.isSome then g.withdrawOk else g
 
 /-- The open form after a change of its document that it did not make: it takes the new values of
 the feature that it edits, and keeps those that the user has changed. When the feature is gone, or
@@ -838,9 +842,11 @@ private def formRefresh (s : State) : State × Array Cmd := Id.run do
     let g := Form.start (FormPick.beforeScene spec values) f.src values gen? f.target? f.taken
     let g := keepClicks g f
     let fresh := Form.start spec f.src new gen? f.target? f.taken
-    return ({ s with form? := some <|
-      { g with base := fresh.values, focused := f.focused, focus := f.focus, live := f.live,
-               scroll := f.scroll, gen := f.gen + 1, reveal := false } }, #[.redraw])
+    let g := { g with
+      base := fresh.values, focused := f.focused, focus := f.focus, live := f.live
+      scroll := f.scroll, gen := f.gen + 1, reveal := false }
+    let g := if f.waiting?.isSome then g.withdrawOk else g
+    return ({ s with form? := some g }, #[.redraw])
 
 /-- `s` with the bodies, the splits and the holes offered in the open form that are those of the
 feature chosen in it: of the part that a split parts, not of what the split makes of it. No bodies

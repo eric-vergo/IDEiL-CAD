@@ -968,8 +968,11 @@ def dressFailures (env : Environment) : IO (Array String) := do
     early 60 40 5
     check "a click waits in the form of a feature that is there" ((← picks "edges").size == 1 &&
       (← form).held.size == 1)
+    modify fun w => { w with st := w.st.modifyForm ({ · with waiting? := some false }) }
     swap "The plate." "The plate below."
     check "and is given up in the same way" ((← picks "edges").size == 1 && (← again))
+    check "and so is an OK that waited, which the form says too"
+      ((← form).waiting?.isNone && has (← told) "Press OK once more.")
     early 60 40 5
     rest
     check "made again it is taken there too" ((← picks "edges").size == 2 && !(← again))

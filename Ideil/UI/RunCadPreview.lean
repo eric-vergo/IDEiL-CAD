@@ -260,6 +260,8 @@ def trialFollow (s : State) : State × Array Cmd := Id.run do
     if let some r := t.shown? then
       if let some n := p.gpu.filter fun n => n.scene == r.scene.id && !n.why.isEmpty then
         return s.trialEnd (.unfinished (noPassText n.why))
+    -- (a value was wrong when the trial began, and is right now without a change of the values)
+    if open_ then return ({ s with trial? := some { t with stage := .due s.nowMs } }, #[.redraw])
     return (s, #[])
   | .due at_ =>
     if s.nowMs < at_ || p.dueAt.isSome || p.srcGen != some aim.doc ||
