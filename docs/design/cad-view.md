@@ -104,7 +104,8 @@ changed since. When one body has no file, nothing is written, and the reason nam
 Nothing is written before a dialog has said where the files go and what each holds
 (`CadPrint.madeDialog`). First stands a line for each file, then the files that would be replaced,
 then the other words, those that are true of each file once. An existing file is replaced only after
-that question, and only if it is still the one that the question was about.
+that question, and only if it is still the one that the question was about. An edit at any time
+before the files are written ends the export ([one text](cad-print.md#the-app)).
 
 ## Versions
 

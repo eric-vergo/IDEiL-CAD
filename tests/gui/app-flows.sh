@@ -1232,14 +1232,21 @@ PY
       if run cad_ring "$w/part" "IDEIL_ENGINE=off IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" samples/PlateWithHoles.lean; then
         rm -rf "$w"
       fi ;;
-    cad-print)  # the files for a 3D printer of a part with two bodies: one body as STL, both as 3MF, again onto them, a STEP file each
+    cad-print)  # the files for a 3D printer of a part with two bodies: one body as STL, both as 3MF, again onto them, a STEP file each; stopped, an edit meanwhile, a body with another name
       w="$(mktemp -d /tmp/ideil-app-cad-print.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part" "$w/out"
       printf '%s\n' "$w/part" > "$w/trust"
       if run cad_print "$w/part" "IDEIL_ENGINE=off IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" tests/fixtures/cadview/TwoBodies.lean; then
         python3 -I tests/gui/print_files.py "$w/part" || fail=1
         mkdir -p "$w/slow"; printf '%s\n' "$w/slow" >> "$w/trust"
         run cad_print_stop "$w/slow" "IDEIL_ENGINE=off IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" tests/fixtures/cadview/SlowPrint.lean \
-          && [ -s "$w/slow/SlowPrint.3mf" ] && rm -rf "$w" || fail=1
+          && [ -s "$w/slow/SlowPrint.3mf" ] || fail=1
+        # an edit during an export, and a body with another name: the folder has the files of the new text alone
+        mkdir -p "$w/edit" "$w/renamed"; printf '%s\n' "$w/edit" "$w/renamed" >> "$w/trust"
+        run cad_print_edit "$w/edit" "IDEIL_ENGINE=off IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" tests/fixtures/cadview/SlowPrint.lean \
+          && [ "$(cd "$w/edit" && echo *.3mf)" = SlowPrint.3mf ] || { echo "cad-print: FAIL (the files after an edit)"; fail=1; }
+        run cad_print_renamed "$w/renamed" "IDEIL_ENGINE=off IDEIL_TRUST=$w/trust IDEIL_HOME=$w/home" tests/fixtures/cadview/TwoBodies.lean \
+          && [ "$(cd "$w/renamed" && echo *.step)" = kept-cube.told2.outside.step ] && rm -rf "$w" \
+          || { echo "cad-print: FAIL (the files after a new name)"; fail=1; }
       else fail=1; fi ;;
     cad-bodies)  # a cube cut into 27 bodies: their colors, one hidden, one alone, all again, turned
       w="$(mktemp -d /tmp/ideil-app-cad-bodies.XXXXXX)"; w="$(cd "$w" && pwd -P)"; mkdir -p "$w/part"

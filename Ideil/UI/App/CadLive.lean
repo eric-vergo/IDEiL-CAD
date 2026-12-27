@@ -59,7 +59,8 @@ structure CadLive where
   /-- The files of an export that wait for the user's word, with the number of the change of the
   view that asked for them (`Cad.Ask.printSave`). -/
   prints : IO.Ref (Option (Nat × Array (System.FilePath × ByteArray)))
-  /-- True when the user stopped the files of an export that are being made. -/
+  /-- True when the files of an export that are being made are not wanted any more, or when those to
+  write must not be begun: the user stopped them, or changed the text. -/
   stopped : IO.Ref Bool
 
 /-- How many picture keys a view keeps in the picture store: the picture shown and the one

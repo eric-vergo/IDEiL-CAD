@@ -3,6 +3,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.Core.SaveCheck
+import Ideil.UI.CadPane
 import Ideil.UI.Commands
 import Ideil.UI.QuitRule
 import Ideil.UI.Layout.Cells
@@ -85,9 +86,9 @@ inductive DialogAction where
   /-- Exports the theme in use for VS Code to `p`, and replaces the color theme there
   (`AppJob.exportTheme` with `replace`). -/
   | exportTheme (p : System.FilePath)
-  /-- Export STEP and Export for Printing: writes the files that the CAD view of `src`
-  made as its change `serial`, and replaces those of `found`, which the question named. -/
-  | printSave (src : System.FilePath) (serial : Nat) (found : Array Ideil.Core.Found)
+  /-- Export STEP and Export for Printing: writes the files that the CAD view of `src` made for the
+  export `x`, and replaces those of `found`, which the question named. -/
+  | printSave (src : System.FilePath) (x : Cad.Export) (found : Array Ideil.Core.Found)
   /-- Writes the blueprint of the project at `root` into the new folder `folder`
   (`AppJob.scaffold`, Blueprint: Create from Code when its usual folder is in use). -/
   | createBlueprint (root : System.FilePath) (folder : String)

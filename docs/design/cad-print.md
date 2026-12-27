@@ -75,8 +75,22 @@ is in this repository.
 The form is that of the operations ([the form](form.md)) with fields of its own. OK checks the
 values, and the view asks its worker (`Cad.Ask.print`). The form stays open with a sentence, the
 editor stays usable, and Cancel ends the worker (`Session.interrupt`): leancad's computation cannot
-be stopped in another way. An edit of the document ends it too, as its answer would be about an older
-text. While files are made the view gets no new picture.
+be stopped in another way. While files are made the view gets no new picture.
+
+**An export is of one text.** From OK to the written files it belongs to one text of the document,
+one session of the CAD worker and one request (`Cad.Export`). Each event looks whether one of them is
+another by now (`State.exportsFollow`). Then the export ends with a sentence: in the form, which
+keeps its values; in place of the question, when that was open; and in the message line after
+**Write**. An answer that still comes changes nothing of a newer export (`State.cadPrintedMsg`).
+`App.Cad.savePrint` looks again right before it writes the first file. A set whose writing has begun
+is written to its end, so that all its files are of one text, and the message says that the text has
+changed since.
+
+**The choice of bodies is about the bodies that the user saw.** OK compares the check boxes of the
+form with the bodies of the picture (`CadPrint.review?`). When a body is gone, new or renamed, or
+“those in the picture” are others, nothing is made: the form says which, shows the bodies of now
+with a new one not ticked, and keeps everything else. Without a picture of the present text there is
+no export, since the bodies are not known.
 
 Nothing is written before a dialog has told of each file. First stands a line with its size, whether
 it is closed, its measures and the thinnest wall (`Printed.brief`), then the other words

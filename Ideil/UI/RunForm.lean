@@ -118,7 +118,7 @@ private def dropWriting (s : State) (f : Form) : State :=
   match f.writing? with
   | none => s
   | some (n, _) => s.modifyCad f.src fun p =>
-    let p := if p.printing.any (·.1 == n) then { p with printing := none } else p
+    let p := if p.printing.any (·.of.serial == n) then { p with printing := none } else p
     if p.writing?.any (·.serial == n) then { p with writing? := none } else p
 
 /-- `s` after an answer of its form that is done with: the form closes, or with `again` (Apply)
@@ -144,8 +144,9 @@ private def formCancel (s : State) (f : Form) : State × Array Cmd :=
 
 /-- What `act` asks of the app, `f` being the form after it. A cancelled form closes. So does one
 that nothing is written for; the form of an operation of the part stays until its change is made
-(`State.formFollow`), and when that is refused, it says why. After Apply the form stays with its
-values, without the things picked. -/
+(`State.formFollow`), and when that is refused, it says why. The form of an export whose bodies are
+others by now stays for the user to look (`State.exportReview?`). After Apply the form stays with
+its values, without the things picked. -/
 def formAct (s : State) (f : Form) (act : Form.Act) : State × Array Cmd :=
   let s := { s with form? := some f }
   match act with
@@ -158,6 +159,7 @@ def formAct (s : State) (f : Form) (act : Form.Act) : State × Array Cmd :=
     if f.writing?.isSome then
       let f := { f with note := waitText f.spec.op }
       ({ s with form? := some f }, #[]) else
+    if let some f := s.exportReview? f then ({ s with form? := some f }, #[.redraw]) else
     match s.formAnswered a with
     | .error why => ({ s with form? := some { f with note := why } }, #[.redraw])
     | .ok (s, c, none) => (s.formDone a.again, c)
@@ -737,7 +739,8 @@ private def formWritten (s : State) : State := Id.run do
   let some f := s.form? | return s
   let some (n, again) := f.writing? | return s
   let p? := s.formPane? f.src
-  if p?.any fun p => p.writing?.any (·.serial == n) || p.printing.any (·.1 == n) then return s
+  if p?.any fun p => p.writing?.any (·.serial == n) || p.printing.any (·.of.serial == n) then
+    return s
   let stay (why : String) : State :=
     { s with form? := some { f with writing? := none, note := why } }
   match p?.bind (·.written?) with

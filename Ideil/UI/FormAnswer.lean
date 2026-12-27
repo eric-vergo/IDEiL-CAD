@@ -23,7 +23,7 @@ namespace Ideil.UI.State
 
 /-- Takes the answer `a` of a form, which is kept in `State.formAnswer?`. The number is that of the
 change of the document that was asked for (`Cad.Writing.serial`), or that of the files of an export
-(`Cad.Pane.printing`), and `none` when there is none to wait for. An error is a sentence for the
+(`Cad.Export.serial`), and `none` when there is none to wait for. An error is a sentence for the
 form, and then nothing was asked for. -/
 def formAnswered (s : State) (a : Form.Answer) :
     Except String (State × Array Cmd × Option Nat) := do

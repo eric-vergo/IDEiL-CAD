@@ -1,0 +1,41 @@
+# A body gets another name in the text while the form of an export is open, for STEP: OK stops for a look with the
+# choice and the name of the files kept, and OK once more writes the body that is ticked.
+resize 1500 900 pt
+wait 800
+expect tab = TwoBodies.lean
+menu View CAD: Open CAD View to the Side
+expect kind = cad
+expect 240000 cadtext ~ drawn by the GPU's 3D pass
+expect 60000 cadtext !~ drawing the bodies
+menu File Export STEP…
+expect targets ~ form.ok
+mouse click @form.choice:bodies
+expect targets ~ form.option:bodies.chosen
+mouse click @form.option:bodies.chosen
+expect targets ~ form.check:body:cube.told.inside
+mouse click @form.check:body:cube.told.inside
+mouse click @form.field:name
+key C-a
+type kept
+mouse click @tab:2:TwoBodies.lean
+expect kind = text
+key C-g
+type 10:77
+key Enter
+type 2
+wait 1500
+expect 240000 screen !~ The part before the change
+mouse click @form.ok
+expect targets ~ form.check:body:cube.told2.inside
+expect targets ~ form.ok
+expect screen ~ Nothing is exported
+expect message !~ nothing is written yet
+shot cad_print_renamed.png
+mouse click @form.check:body:cube.told2.outside
+expect screen !~ Tick one body
+wait 500
+mouse click @form.ok
+expect 240000 message ~ nothing is written yet
+key Enter
+expect 60000 message ~ kept-cube.told2.outside.step: written
+quit

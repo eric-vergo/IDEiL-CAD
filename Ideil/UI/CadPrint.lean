@@ -18,6 +18,9 @@ back and compares it with the solid. The words say "checked" only when that comp
 open (`CadPrint.stepWords`). Nothing is written before the user has seen what was found
 (`CadPrint.madeDialog`), and a file that is there is replaced only when that question names it.
 
+An export belongs to one text, one session of the CAD worker and one request (`Cad.Export`), from OK
+to the written files. An edit ends it with a sentence, and an answer that comes later is not used.
+
 ## Main definitions
 
 * `Ideil.UI.CadPrint.spec`: the form.
@@ -25,6 +28,9 @@ open (`CadPrint.stepWords`). Nothing is written before the user has seen what wa
 * `Ideil.UI.CadPrint.pathsOf`: where the files go.
 * `Ideil.UI.CadPrint.madeDialog`: the question before they are written.
 * `Ideil.UI.State.startPrint`, `Ideil.UI.State.savePrint`: the requests to the CAD worker.
+* `Ideil.UI.State.exportsFollow`: an export ends when the text or the session is another one.
+* `Ideil.UI.CadPrint.review?`: the form when the part has other bodies than those it was filled in
+  for.
 
 ## References
 
@@ -126,6 +132,60 @@ def spec (step : Bool) (names hidden : Array String) (folder name : String) : Fo
           else "" }]
   { op := if step then stepOp else formOp, title := formTitle step
     icon := if step then "part-export" else "part-print", fields := which ++ printer ++ place }
+
+/-- The bodies that the form with the values `vs` has a check box for, in its order: none for a part
+of one body. -/
+def boxed (vs : Form.Values) : Array String :=
+  vs.filterMap fun (id, _) => if id.startsWith "body:" then some (id.drop 5).toString else none
+
+/-- True when `a` and `b` have the same names, in any order. -/
+def sameNames (a b : Array String) : Bool :=
+  a.qsort (· < ·) == b.qsort (· < ·)
+
+/-- The bodies among `names` that a form has check boxes for. -/
+def choosable (names : Array String) : Array String := if names.size > 1 then names else #[]
+
+/-- What the form says when it has check boxes for `old` and the part has the bodies `names`. -/
+def reviewText (old names : Array String) : String :=
+  let l (ns : Array String) : String := ", ".intercalate <| ns.toList.map fun n =>
+    s!"“{Cad.shownName (Ideil.Term.Screen.safeText n)}”"
+  let gone := old.filter (!names.contains ·)
+  let new := names.filter (!old.contains ·)
+  "The part has other bodies than when you chose." ++
+    (if gone.isEmpty then "" else s!" No longer there: {l gone}.") ++
+    (if new.isEmpty then "" else s!" New: {l new}.") ++
+    " Nothing is exported yet. Look at the form, then press OK again."
+
+/-- What the form says when “those in the picture” are other bodies than when it opened. -/
+def shownText : String :=
+  "The picture shows other bodies than when you chose. Nothing is exported yet. Look at the form, \
+    then press OK again."
+
+/-- The export form `f` for the part as it is now, with the bodies `names` of which the view hides
+`hidden`, when its choice of bodies was made about others. It keeps what the user typed and chose. A
+body that is new is not ticked. `none` when the choice still holds. -/
+def review? (f : Form) (names hidden : Array String) : Option Form := Id.run do
+  let vs := f.values
+  let old := boxed vs
+  let now := choosable names
+  let chosen := vs.choice "bodies"
+  let sameList := sameNames old now
+  let wasShown := old.filter fun n => f.base.flag (bodyId n)
+  if sameList && (chosen != "shown" || sameNames wasShown (now.filter (!hidden.contains ·))) then
+    return none
+  let new := spec (f.spec.op == stepOp) names hidden (f.base.text "folder") (f.base.text "name")
+  let kept := vs.filter fun (id, v) => match new.fields.find? (·.id == id) with
+    | none => false
+    -- (“those in the picture” is no choice any more when none or all are hidden)
+    | some d => match d.kind, v with
+      | .choice os, .choice c => os.any (·.1 == c)
+      | _, _ => true
+  let unticked := if chosen != "chosen" then #[] else
+    (now.filter (!old.contains ·)).map fun n => (bodyId n, Form.Value.flag false)
+  let g := Form.start new f.src (kept ++ unticked) f.srcGen f.target? f.taken
+  return some { g with
+    base := (Form.start new f.src).values, gen := f.gen + 1
+    note := if sameList then shownText else reviewText old names }
 
 /-- The folder that `t` names: `~` is the home folder, and relative ones are under the workspace
 root. -/
@@ -235,12 +295,12 @@ def stepWords (job : Cad.PrintJob) (places : Int) (left : Array String) (fitted 
           " leancad read the file back and found nothing that contradicts the solid, but it could \
           not decide:")] ++ left.map ("- " ++ ·)) ++ names)
 
-/-- The question before the files `files` of the view of `src`, made as its change `serial`, are
+/-- The question before the files `files` of the view of `src`, made for the export `x`, are
 written, for STEP files when `step` holds. First stands what a user looks for: where they go, what
 each holds in a line, and which files they replace. The other words follow, those that are true of
 each file once. -/
-def madeDialog (step : Bool) (src : System.FilePath) (serial : Nat) (files : Array Cad.PrintFile) :
-    Dialog :=
+def madeDialog (step : Bool) (src : System.FilePath) (x : Cad.Export)
+    (files : Array Cad.PrintFile) : Dialog :=
   let old := files.filter (·.found != .absent)
   let folder := ((files[0]?.bind (·.path.parent)).map (·.toString)).getD "."
   let name (f : Cad.PrintFile) : String := f.path.fileName.getD f.path.toString
@@ -270,7 +330,7 @@ def madeDialog (step : Bool) (src : System.FilePath) (serial : Nat) (files : Arr
     body := #[s!"Ready to write {filesText files.size} to {folder}. Nothing is written yet.", ""] ++
       first ++ ask ++ common ++ own
     buttons := #[(if old.isEmpty then "Write" else "Replace",
-      .printSave src serial (files.map (·.found))), ("Cancel", .cancel)]
+      .printSave src x (files.map (·.found))), ("Cancel", .cancel)]
     sel := if old.isEmpty then 0 else 1 }
 
 /-- What the message line says when the files `paths` are written. -/
@@ -280,6 +340,17 @@ def savedText (paths : Array System.FilePath) : String :=
   | _ =>
     let folder := ((paths[0]?.bind (·.parent)).map (·.toString)).getD "."
     s!"{filesText paths.size} written to {folder}"
+
+/-- What is said when an export ended for the reason `why` while its files were being made. -/
+def stoppedText (why : String) : String :=
+  s!"The export was stopped: {why}. Nothing was written. Press OK to export the part as it is now."
+
+/-- What is said when an export ended for the reason `why` before its files were written. -/
+def droppedText (why : String) : String :=
+  s!"Nothing was written: {why} after the files were made. Export them again."
+
+/-- What is added to `savedText` when the text changed while the files were written. -/
+def beforeText : String := ". This is the part as it was before the last change of the text"
 
 /-- The dialog for files of which only `saved` were written, for the reason `why`. -/
 def refusedDialog (why : String) (saved : Array System.FilePath) : Dialog :=
@@ -296,8 +367,72 @@ namespace State
 private def printPane? (s : State) (src : System.FilePath) : Option Cad.Pane :=
   (s.allDocs.find? (·.kind == .cad src)).map (·.cad)
 
+/-- Why the export `x` of the view of `src` has ended, as a clause: the text is another one, or what
+it imports, or the session of the CAD worker, or the view is closed. `none` while its files are
+those of the part as it is. -/
+def exportStale? (s : State) (src : System.FilePath) (x : Cad.Export) : Option String :=
+  match s.printPane? src with
+  | none => some "the CAD view was closed"
+  | some p =>
+    let tabs := s.allDocs.filter fun d => d.kind == .text && d.doc.path == src
+    if p.restricted.isSome then some "the folder is not trusted"
+    else if p.srcGen != x.gen || p.dueAt.isSome ||
+        !(tabs.isEmpty || tabs.any fun d => some (d.uid, d.editGen) == x.gen) then
+      some "the text was changed"
+    else if p.version != x.version then some "the file, or what it imports, was changed"
+    else if p.sid != x.sid then some "the CAD worker was started again"
+    else none
+
+/-- The export `x` of the view of `src` ended for the reason `why` before anything was written: the
+form that waits for it says so and keeps its values, else the message line does. -/
+def exportStopped (s : State) (src : System.FilePath) (x : Cad.Export) (why : String) : State :=
+  let s := s.modifyCad src fun p =>
+    if p.printing.any (·.of == x) then { p with printing := none } else p
+  let note := CadPrint.stoppedText why
+  if s.form?.any fun f => f.src == src && f.writing?.any (·.1 == x.serial) then
+    { s with form? := s.form?.map ({ · with writing? := none, note }) }
+  else s.withMessage note
+
+/-- Ends each export that is not of the part as it is any more (`exportStale?`), with a sentence.
+Files that are being written are not begun any more, and their answer tells what was written. The
+question before the files are written gives way to a dialog that says why. -/
+def exportsFollow (s : State) : State := Id.run do
+  let mut s := s
+  for d in s.allDocs do
+    let some src := d.kind.cadSrc? | continue
+    let some x := d.cad.printing | continue
+    let some why := s.exportStale? src x.of | continue
+    if x.ask matches .printSave .. && x.request?.isSome then
+      s := s.modifyCad src ({ · with printing := some { x with stop := true } })
+    else s := s.exportStopped src x.of why
+  if let some d := s.dialog? then
+    if let some (src, x) := d.buttons.findSome? fun
+        | (_, .printSave src x _) => some (src, x)
+        | _ => none then
+      if let some why := s.exportStale? src x then
+        let why := CadPrint.droppedText why
+        let d := CadPrint.refusedDialog why #[]
+        s := ({ s with overlay := none }.withMessage why).openDialog d
+  return s
+
+/-- The scene of the solid `decl` that the view `p` shows, when it is of the text as it is. -/
+private def sceneNow? (p : Cad.Pane) (decl : Lean.Name) : Option Cad.Shape :=
+  if p.outOfDate then none else
+  (p.scene.filter fun o => o.decl == decl && o.version == p.version).map (·.scene)
+
+/-- The export form `f` with the bodies that the part has now, for the user to look at, when OK was
+pressed on a choice about others (`CadPrint.review?`). -/
+def exportReview? (s : State) (f : Form) : Option Form := do
+  guard (f.spec.op == CadPrint.formOp || f.spec.op == CadPrint.stepOp)
+  let p ← s.printPane? f.src
+  let decl ← p.pick
+  guard (f.target? == some decl.toString)
+  let shape ← sceneNow? p decl
+  CadPrint.review? f (shape.bodies.map (·.name)) p.hidden
+
 /-- Has the CAD view of the answer `a` of the form make the files that it asks for, with the number
-of the change that waits for them, or says why not. -/
+of the change that waits for them, or says why not. Without a picture of the text as it is there is
+no export: the bodies of the part are not known. -/
 def startPrint (s : State) (a : Form.Answer) : Except String (State × Nat) := do
   let some vs := a.values? | throw "Nothing was exported."
   let some p := s.printPane? a.src | throw "The CAD view is closed."
@@ -306,22 +441,33 @@ def startPrint (s : State) (a : Form.Answer) : Except String (State × Nat) := d
     throw "The picture shows another part now. Open the export again."
   if p.outOfDate then
     throw "The picture is not yet of the text as it is now. Try again when it is."
-  let names := (((p.scene.filter (·.decl == decl)).map (·.scene.bodies)).getD #[]).map (·.name)
+  let some shape := sceneNow? p decl
+    | throw "The solid is not drawn, so its bodies are not known. Try again when it is."
+  let names := shape.bodies.map (·.name)
+  let boxed := CadPrint.boxed vs
+  if !CadPrint.sameNames boxed (CadPrint.choosable names) then
+    throw (CadPrint.reviewText boxed names)
   let job ← CadPrint.jobOf s (a.op == CadPrint.stepOp) decl names
     (names.filter (p.hidden.contains ·)) vs
-  let serial := p.writings + 1
+  let x : Cad.Export := { serial := p.writings + 1, gen := p.srcGen, version := p.version,
+                          sid := p.sid }
+  if let some why := s.exportStale? a.src x then throw (CadPrint.stoppedText why)
   return (s.modifyCad a.src fun p =>
-    { p with writings := serial, printing := some (serial, .print p.version job) }, serial)
+    { p with writings := x.serial, printing := some { of := x, ask := .print x.version job } },
+    x.serial)
 
-/-- Has the CAD view of `src` write the files that it made as its change `serial`, each when what is
-at its path is the one of `found`. -/
-def savePrint (s : State) (src : System.FilePath) (serial : Nat) (found : Array Recorded) :
+/-- Has the CAD view of `src` write the files that it made for the export `x`, each when what is at
+its path is the one of `found`. They are not written when `x` has ended (`exportStale?`), or when
+the view makes others by now. -/
+def savePrint (s : State) (src : System.FilePath) (x : Cad.Export) (found : Array Recorded) :
     State × Array Cmd :=
-  match s.printPane? src with
-  | none => s.say "Not exported: the CAD view is closed"
-  | some p =>
-    ((s.modifyCad src ({ · with printing := some (serial, .printSave p.version serial found) })
-      ).withMessage s!"Writing {CadPrint.filesText found.size}…", #[.redraw])
+  let refuse (why : String) : State × Array Cmd :=
+    ((s.withMessage why).openDialog (CadPrint.refusedDialog why #[]), #[.redraw])
+  if let some why := s.exportStale? src x then refuse (CadPrint.droppedText why) else
+  if (s.printPane? src).any (·.printing.isSome) then refuse CadPrint.goneText else
+  ((s.modifyCad src ({ · with
+      printing := some { of := x, ask := .printSave x.version x.serial found } })
+    ).withMessage s!"Writing {CadPrint.filesText found.size}…", #[.redraw])
 
 end State
 

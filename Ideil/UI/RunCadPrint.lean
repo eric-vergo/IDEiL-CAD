@@ -20,16 +20,22 @@ open Ideil.Core
 namespace State
 
 /-- What became of the files of the export that the change `serial` of the view of `src` asked for
-(`AppMsg.cadPrinted`). An answer that nobody waits for any more changes nothing. -/
+(`AppMsg.cadPrinted`), as the request `n` to the session `sid`. An answer to another request than
+the one that the view waits for changes nothing of the export that it waits for. Files of a text
+that is not the present one are not offered. -/
 def cadPrintedMsg (s : State) (src : System.FilePath) (sid n serial : Nat) (r : Cad.PrintEnd) :
-    State × Array Cmd :=
-  let pane? := (s.allDocs.find? (·.kind == .cad src)).map (·.cad)
-  let waited := pane?.any (·.printing.any (·.1 == serial))
-  let step := pane?.any (·.printing.any (·.2 matches .print _ { format := .step, .. }))
+    State × Array Cmd := Id.run do
   let s := s.modifyCad src fun p =>
-    let p := if waited then { p with printing := none } else p
     if sid != p.sid || p.asking != some n then p else { p with asking := none }
-  if !waited then (s, #[.redraw]) else
+  let some x := (s.allDocs.find? (·.kind == .cad src)).bind (·.cad.printing)
+    | return (s, #[.redraw])
+  if x.of.serial != serial || x.of.sid != sid || x.request? != some n then return (s, #[.redraw])
+  let stale? := s.exportStale? src x.of
+  let writes := x.ask matches .printSave ..
+  if let some why := stale? then
+    if !writes then return (s.exportStopped src x.of why, #[.redraw])
+  let step := x.ask matches .print _ { format := .step, .. }
+  let s := s.modifyCad src ({ · with printing := none })
   let inForm := s.form?.any fun f => f.src == src && f.writing?.any (·.1 == serial)
   let stay (why : String) : State := s.modifyForm ({ · with writing? := none, note := why })
   let show_ (s : State) (d : Dialog) (line : String) : State × Array Cmd :=
@@ -39,15 +45,20 @@ def cadPrintedMsg (s : State) (src : System.FilePath) (sid n serial : Nat) (r : 
   | .made files =>
     if s.overlay.isSome then
       let why := "The files were made, but another window was open. Press OK again."
-      if inForm then (stay why, #[.redraw]) else s.say why
-    else
-      let s := if inForm then s.closeForm else s
-      show_ s (CadPrint.madeDialog step src serial files)
-        s!"{CadPrint.formTitle step}: nothing is written yet"
-  | .saved paths => ((s.withMessage (CadPrint.savedText paths)), #[.redraw])
+      return if inForm then (stay why, #[.redraw]) else s.say why
+    let s := if inForm then s.closeForm else s
+    return show_ s (CadPrint.madeDialog step src x.of files)
+      s!"{CadPrint.formTitle step}: nothing is written yet"
+  | .saved paths =>
+    let more := if stale?.isSome then CadPrint.beforeText else ""
+    return (s.withMessage (CadPrint.savedText paths ++ more), #[.redraw])
   | .refused why saved =>
-    if inForm then (stay why, #[.redraw]) else
-    show_ s (CadPrint.refusedDialog why saved) s!"Not exported: {why}"
+    if inForm then return (stay why, #[.redraw])
+    -- (that the text changed is the reason, whatever the session says of it)
+    let why := match stale? with
+      | some w => if saved.isEmpty then CadPrint.droppedText w else why
+      | none => why
+    return show_ s (CadPrint.refusedDialog why saved) s!"Not exported: {why}"
 
 end State
 
