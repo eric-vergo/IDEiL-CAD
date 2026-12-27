@@ -120,6 +120,50 @@ IdeilProofs.Edit.Indent.opensBlock_def	Ideil.Edit.Indent.identChar Ideil.Edit.In
 IdeilProofs.Edit.Indent.sliceOpensBlock_eq	Ideil.Edit.Indent.identChar Ideil.Edit.Indent.openers Ideil.Edit.Indent.sliceOpensBlock
 IdeilProofs.Edit.Indent.valid_backspace	Ideil.Edit.Indent.backspace IdeilProofs.Core.Buffer.Valid
 IdeilProofs.Edit.Indent.valid_insertNewline	Ideil.Edit.Indent.insertNewline IdeilProofs.Core.Buffer.Valid
+IdeilProofs.Editor.dirtyClose	Ideil.UI.EditorDoc.tabName Ideil.UI.State.closeDialogFor Ideil.UI.State.closeTab Ideil.UI.State.dialog?
+IdeilProofs.Editor.editInvalidates	Ideil.Core.Separators.values Ideil.UI.EditorDoc.layout Ideil.UI.State.buf Ideil.UI.State.cur Ideil.UI.State.editCuts Ideil.UI.State.readOnly Ideil.UI.State.tabCheck? Ideil.UI.State.tryEdit Ideil.Core.Document.Layout.editEnds
+IdeilProofs.Editor.editUndoRedo	Ideil.Core.Buffer.cur Ideil.Core.Separators.values Ideil.Core.Undo.continues Ideil.Core.UndoStep.restore Ideil.UI.EditorDoc.fileKey Ideil.UI.EditorDoc.layout Ideil.UI.State.buf Ideil.UI.State.cur Ideil.UI.State.doRedo Ideil.UI.State.doUndo Ideil.UI.State.tabCheck? Ideil.UI.State.tryEdit Ideil.UI.State.undo
+IdeilProofs.Editor.fieldDelete	Ideil.UI.TextField.deleteTo Ideil.UI.TextField.redo Ideil.UI.TextField.snap Ideil.UI.TextField.undo
+IdeilProofs.Editor.fieldReplacement	Ideil.UI.TextField.limit Ideil.UI.TextField.oneLine Ideil.UI.TextField.redo Ideil.UI.TextField.replace Ideil.UI.TextField.snap Ideil.UI.TextField.span Ideil.UI.TextField.undo
+IdeilProofs.Editor.pairedRedo	Ideil.Core.Separators.values Ideil.Core.UndoStep.restore Ideil.UI.EditorDoc.layout Ideil.UI.State.buf Ideil.UI.State.cur Ideil.UI.State.doRedo Ideil.UI.State.doUndo Ideil.UI.State.undo Ideil.Core.Document.Layout.editEnds
+IdeilProofs.Editor.sumDisclaimer	
+IdeilProofs.Editor.tickInput	Ideil.UI.State.tabCheck? Ideil.Core.Document.SavedTab.byteDirty
+IdeilProofs.Editor.tokenRoundTrip	Ideil.Engine.Protocol.WireTokens.ofTokens Ideil.Engine.Protocol.WireTokens.toTokens
+IdeilProofs.Editor.tokenWidth	Ideil.Engine.Protocol.WireTokens.ofTokens
+IdeilProofs.Editor.trustReply	Ideil.UI.State.trustCheckedMsg
+IdeilProofs.ExportCurrent.authorized	Ideil.UI.State.allDocs Ideil.UI.State.printPane? Ideil.UI.App.Cad.PrintFiles Ideil.UI.App.Cad.dispatchPrint? Ideil.UI.App.Cad.printWrites Ideil.UI.App.Cad.takePrint
+IdeilProofs.ExportCurrent.confirmed	Ideil.UI.Form.Values Ideil.UI.State.allDocs Ideil.UI.State.modifyCad Ideil.UI.State.preparePrint Ideil.UI.State.printPane? Ideil.UI.State.startPrint Ideil.UI.Cad.Pane.outOfDate Ideil.UI.Form.Values.choice Ideil.UI.Form.Values.flag
+IdeilProofs.ExportCurrent.follows	Ideil.UI.Cad.Export.retry?
+IdeilProofs.ExportCurrent.late	Ideil.UI.State.cadPrintedMsg Ideil.UI.State.printPane?
+IdeilProofs.ExportCurrent.once	Ideil.UI.App.Cad.PrintFiles Ideil.UI.App.Cad.takePrint
+IdeilProofs.ExportCurrent.queued	Ideil.UI.State.allDocs Ideil.UI.State.cadPrintedMsg Ideil.UI.State.printPane?
+IdeilProofs.ExportCurrent.refused	Ideil.UI.State.allDocs Ideil.UI.State.printPane? Ideil.UI.State.savePrint
+IdeilProofs.ExportCurrent.retained	Ideil.UI.App.Cad.PrintFiles Ideil.UI.App.Cad.keepPrint
+IdeilProofs.ExportCurrent.whole	Ideil.Core.Recorded.ofFound Ideil.UI.CadPrint.madeDialog Ideil.UI.CadPrint.pathsOf Ideil.UI.Form.Values Ideil.UI.State.allDocs Ideil.UI.State.preparePrint Ideil.UI.State.printPane? Ideil.UI.State.startPrint Ideil.UI.App.Cad.PrintFiles Ideil.UI.App.Cad.dispatchPrint? Ideil.UI.App.Cad.keepPrint Ideil.UI.App.Cad.printWrites Ideil.UI.App.Cad.takePrint Ideil.UI.Cad.Export.retry? Ideil.UI.Form.Values.choice Ideil.UI.Form.Values.flag
+IdeilProofs.ExportDecode.archive_example	
+IdeilProofs.ExportDecode.buildLaw	IdeilProofs.ExportDecode.buildTail IdeilProofs.ExportDecode.modelBytes IdeilProofs.ExportDecode.numbered IdeilProofs.ExportDecode.readDeclarations
+IdeilProofs.ExportDecode.declared	IdeilProofs.ExportDecode.numbered IdeilProofs.ExportDecode.readDeclarations
+IdeilProofs.ExportDecode.little_bytes	
+IdeilProofs.ExportDecode.read_example	IdeilProofs.ExportDecode.readThreeMf
+IdeilProofs.ExportDecode.stlLaw	IdeilProofs.ExportDecode.facets IdeilProofs.ExportDecode.readStl
+IdeilProofs.ExportDecode.stlNameLoss	
+IdeilProofs.ExportDecode.stl_boundary_loss	
+IdeilProofs.ExportDecode.stl_example	IdeilProofs.ExportDecode.face IdeilProofs.ExportDecode.readStl
+IdeilProofs.ExportDecode.threeMfLaw	IdeilProofs.ExportDecode.normalized IdeilProofs.ExportDecode.readThreeMf
+IdeilProofs.ExportDecode.threeMf_names	IdeilProofs.ExportDecode.readThreeMf
+IdeilProofs.ExportDecode.zipLaw	IdeilProofs.ExportDecode.modelBytes
+IdeilProofs.ExportFiles.files	
+IdeilProofs.ExportProgress.arrives	Ideil.Core.Recorded.ofFound Ideil.UI.CadPrint.madeDialog Ideil.UI.CadPrint.pathsOf Ideil.UI.State.allDocs Ideil.UI.State.preparePrint Ideil.UI.State.printPane? Ideil.UI.State.savePrint Ideil.UI.State.startPrint Ideil.UI.App.Cad.PrintFiles Ideil.UI.App.Cad.dispatchPrint? Ideil.UI.App.Cad.keepPrint Ideil.UI.App.Cad.printWrites Ideil.UI.App.Cad.takePrint Ideil.UI.Cad.Export.retry? Ideil.UI.Cad.Pane.asked Ideil.UI.Cad.Pane.next?
+IdeilProofs.ExportProgress.click	Ideil.Core.Recorded.ofFound Ideil.UI.CadPrint.madeDialog Ideil.UI.State.allDocs Ideil.UI.State.cadPrintedMsg Ideil.UI.State.dialog? Ideil.UI.State.dialogRun Ideil.UI.State.printPane? Ideil.UI.App.Cad.dispatchPrint? Ideil.UI.Cad.Pane.asked Ideil.UI.Cad.Pane.next?
+IdeilProofs.ExportProgress.delivered	Ideil.UI.CadPrint.madeDialog Ideil.UI.State.allDocs Ideil.UI.State.cadPrintedMsg Ideil.UI.State.dialog? Ideil.UI.State.printPane?
+IdeilProofs.ExportProgress.redrawn	Ideil.UI.State.allDocs Ideil.UI.State.cadPrintedMsg Ideil.UI.State.printPane? Ideil.UI.App.Cad.dispatchPrint? Ideil.UI.Cad.Pane.asked Ideil.UI.Cad.Pane.next?
+IdeilProofs.ExportProgress.resolves	Ideil.UI.State.printPane? Ideil.UI.App.Cad.declinePrint Ideil.UI.App.Cad.dispatchPrint? Ideil.UI.Cad.Pane.next?
+IdeilProofs.ExportProgress.resumes	Ideil.UI.Cad.Export.retry?
+IdeilProofs.ExportProgress.runnable	Ideil.UI.State.allDocs Ideil.UI.State.printPane? Ideil.UI.App.Cad.dispatchPrint? Ideil.UI.Cad.Pane.asked Ideil.UI.Cad.Pane.next?
+IdeilProofs.ExportProgress.state_refusal	Ideil.UI.State.allDocs Ideil.UI.State.cadFailedMsg Ideil.UI.State.printPane? Ideil.UI.App.Cad.dispatchPrint? Ideil.UI.Cad.Pane.asked Ideil.UI.Cad.Pane.next?
+IdeilProofs.ExportReadBack.readBack	IdeilProofs.ExportReadBack.Reads
+IdeilProofs.FormPreview.closedTrial	Ideil.UI.State.cadDrawn Ideil.UI.State.closeForm Ideil.UI.State.trialMsg? Ideil.UI.State.trialShown?
+IdeilProofs.FormPreview.earlierFailure	Ideil.UI.State.trialMsg? Ideil.UI.Cad.Ask.version
 IdeilProofs.Gui.Atlas.place_inside	IdeilGui.Atlas.Shelf.place IdeilProofs.Gui.Atlas.Inside
 IdeilProofs.Gui.Atlas.place_pairwise	IdeilGui.Atlas.Shelf.place IdeilProofs.Gui.Atlas.Holds IdeilProofs.Gui.Atlas.Overlaps
 IdeilProofs.Gui.Caches.clearAtlas_view	IdeilGui.CacheState.State.clearAtlas
@@ -223,12 +267,19 @@ IdeilProofs.Term.Encode.pasteText_noControl	Ideil.Term.Encode.pasteText IdeilPro
 IdeilProofs.Term.Encode.pasteText_toList	Ideil.Term.Encode.pasteChar? Ideil.Term.Encode.pasteText
 IdeilProofs.Term.Encode.paste_bracketed	Ideil.Term.Encode.paste Ideil.Term.Encode.pasteText
 IdeilProofs.Term.Encode.paste_plain	Ideil.Term.Encode.paste Ideil.Term.Encode.pasteLineEnds Ideil.Term.Encode.pasteText
+IdeilProofs.Term.Screen.fillDefaults_eq	Ideil.Term.Screen.fillDefaults IdeilProofs.Term.Screen.fillDefaultsPlain
+IdeilProofs.Term.Screen.rowDiff_eq	Ideil.Term.Screen.rowDiff IdeilProofs.Term.Screen.rowDiffPlain
 IdeilProofs.Term.Screen.safeChar_blank	Ideil.Term.Screen.safeChar
 IdeilProofs.Term.Screen.safeChar_safe	Ideil.Core.Invisible.isFlagged Ideil.Term.Screen.safeChar
+IdeilProofs.Term.Screen.sameStyle_eq	Ideil.Term.Style.same
+IdeilProofs.Term.Screen.same_eq	Ideil.Term.Cell.same
 IdeilProofs.Term.Screen.translate_zero	Ideil.Term.ChromeOp.outside Ideil.Term.ChromeOp.translate
 IdeilProofs.UI.BackupText.decode_valid	Ideil.UI.Backup.decode Ideil.UI.Backup.valid
 IdeilProofs.UI.CadSketch.before_lt	Ideil.UI.Cad.MoveCount.begin Ideil.UI.Cad.MoveCount.next Ideil.UI.Cad.MoveCount.took
+IdeilProofs.UI.CadSketch.last_move	Ideil.UI.Cad.MoveCount.begin Ideil.UI.Cad.MoveCount.next Ideil.UI.Cad.MoveCount.takes Ideil.UI.Cad.MoveCount.took Ideil.UI.Cad.MoveCount.waits
+IdeilProofs.UI.CadSketch.last_unanswered	Ideil.UI.Cad.MoveCount.begin Ideil.UI.Cad.MoveCount.next Ideil.UI.Cad.MoveCount.takes Ideil.UI.Cad.MoveCount.took Ideil.UI.Cad.MoveCount.waits
 IdeilProofs.UI.CadSketch.not_takes_took	Ideil.UI.Cad.MoveCount.takes Ideil.UI.Cad.MoveCount.took
+IdeilProofs.UI.CadSketch.settled_le_given	Ideil.UI.Cad.MoveCount.begin Ideil.UI.Cad.MoveCount.next Ideil.UI.Cad.MoveCount.takes Ideil.UI.Cad.MoveCount.took
 IdeilProofs.UI.CadSketch.takes_of_drag	Ideil.UI.Cad.MoveCount.begin Ideil.UI.Cad.MoveCount.next Ideil.UI.Cad.MoveCount.takes Ideil.UI.Cad.MoveCount.took
 IdeilProofs.UI.Chrome.Separate.recoveryVerified_requires_acceptance	Ideil.Engine.recoveryVerified Ideil.Kernel.Verify.declinedForSorry
 IdeilProofs.UI.Chrome.declMark_proved	Ideil.UI.Chrome.declMark Ideil.UI.Chrome.declShown Ideil.UI.DocVerdict.confirmsStatuses Ideil.UI.EditorDoc.declCurrent Ideil.UI.EditorDoc.judgedAccepted Ideil.UI.State.cur Ideil.UI.State.follows Ideil.UI.State.verdictOf
@@ -237,6 +288,7 @@ IdeilProofs.UI.Composition.push?_unchanged	Ideil.UI.Composition.push?
 IdeilProofs.UI.EngineBridge.Kernel.recheckStep_check_iff	Ideil.UI.EngineBridge.recheckStep
 IdeilProofs.UI.EngineBridge.Kernel.recheckStep_supersede_iff	Ideil.UI.EngineBridge.recheckStep
 IdeilProofs.UI.EngineBridge.Kernel.recheckStep_unsaved	Ideil.UI.EngineBridge.recheckStep
+IdeilProofs.UI.Form.keepOk_waiting_or_note	Ideil.UI.Form.keepOk Ideil.UI.Form.okAgainText Ideil.UI.Form.problem?
 IdeilProofs.UI.Layout.Cells.place_split_columns	Ideil.UI.Layout.place
 IdeilProofs.UI.Layout.Cells.place_split_gutter	Ideil.UI.Layout.place
 IdeilProofs.UI.Layout.Cells.place_split_text_disjoint	Ideil.UI.Layout.place Ideil.UI.Rect.contains
@@ -275,8 +327,49 @@ IdeilProofs.UI.RowScroll.ofPos_sub_lt	Ideil.UI.RowScroll.ofPos
 IdeilProofs.UI.RowScroll.pos_ofPos	Ideil.UI.RowScroll.ofPos Ideil.UI.RowScroll.pos
 IdeilProofs.UI.RunBlueprintFresh.jsStr_no_break	Ideil.UI.RunBlueprintFresh.jsStr
 IdeilProofs.UI.RunBlueprintFresh.jsStr_reads_back	Ideil.UI.RunBlueprintFresh.jsStr IdeilProofs.UI.RunBlueprintFresh.jsLit
+IdeilProofs.UI.SketchDrag.arrives	Ideil.UI.Cad.Gesture Ideil.UI.Cad.coarseDivisions Ideil.UI.Cad.digitsFor Ideil.UI.Cad.settledDivisions Ideil.UI.EditorDoc.dragBack Ideil.UI.EditorDoc.layout Ideil.UI.State.allDocs Ideil.UI.State.buf Ideil.UI.State.dragTabs Ideil.UI.State.holds Ideil.UI.State.paneOf? Ideil.UI.State.sketchAnswered Ideil.UI.State.sketchLetGo Ideil.UI.State.tabsOf Ideil.UI.State.tryGesture Ideil.Core.Document.Layout.endings Ideil.UI.Cad.Ready.features Ideil.UI.Cad.Ready.links Ideil.UI.Cad.SketchData.moved
+IdeilProofs.UI.SketchDrag.asked_drag	Ideil.UI.Cad.Pane.asked
+IdeilProofs.UI.SketchDrag.available	Ideil.UI.Cad.Gesture Ideil.UI.State.allDocs Ideil.UI.State.dragTabs Ideil.UI.State.dragText Ideil.UI.State.holds Ideil.UI.State.tabsOf
+IdeilProofs.UI.SketchDrag.begins	Ideil.UI.layout Ideil.UI.RunCad.picturePt? Ideil.UI.SketchBar.buttons Ideil.UI.SketchBar.under? Ideil.UI.State.cur Ideil.UI.State.holdOf Ideil.UI.State.paneOf? Ideil.UI.State.sketchFresh? Ideil.UI.State.sketchLayer Ideil.UI.State.sketchMouse Ideil.UI.Cad.MoveCount.begin Ideil.UI.Cad.Pane.geom Ideil.UI.Cad.Pane.picksSketch Ideil.UI.Cad.SketchData.rowUnder? Ideil.UI.Cad.SketchData.under?
+IdeilProofs.UI.SketchDrag.bothGroups	Ideil.UI.Cad.Gesture Ideil.UI.State.allDocs Ideil.UI.State.dragTab Ideil.UI.State.dragTabs Ideil.UI.State.holds
+IdeilProofs.UI.SketchDrag.busy	Ideil.UI.EditorDoc.layout Ideil.UI.State.allDocs Ideil.UI.State.cur Ideil.UI.State.paneOf? Ideil.UI.State.sketchMouse Ideil.Core.Document.Layout.endings Ideil.UI.Cad.Pane.picksSketch
+IdeilProofs.UI.SketchDrag.cancelled	Ideil.UI.State.paneOf? Ideil.UI.State.sketchFollow
+IdeilProofs.UI.SketchDrag.delivered	Ideil.UI.Cad.Gesture Ideil.UI.Cad.digitsFor Ideil.UI.EditorDoc.dragBack Ideil.UI.State.allDocs Ideil.UI.State.buf Ideil.UI.State.cadDraggedMsg Ideil.UI.State.holds Ideil.UI.State.paneOf? Ideil.UI.State.sketchAnswered Ideil.UI.State.sketchLetGo Ideil.UI.State.tabsOf Ideil.UI.State.tryGesture Ideil.UI.Cad.MoveCount.takes Ideil.UI.Cad.SketchData.moved
+IdeilProofs.UI.SketchDrag.duplicate	Ideil.UI.Cad.Gesture Ideil.UI.State.dragTabs
+IdeilProofs.UI.SketchDrag.escape	Ideil.UI.Cad.Gesture Ideil.UI.EditorDoc.layout Ideil.UI.State.allDocs Ideil.UI.State.dragTabs Ideil.UI.State.paneOf? Ideil.UI.State.sketchDragBack Ideil.Core.Document.Layout.endings
+IdeilProofs.UI.SketchDrag.follow	Ideil.UI.Cad.Gesture Ideil.UI.EditorDoc.layout Ideil.UI.State.allDocs Ideil.UI.State.dragTabs Ideil.UI.State.paneOf? Ideil.UI.State.sketchFollow Ideil.Core.Document.Layout.endings
+IdeilProofs.UI.SketchDrag.interveningEdit	Ideil.UI.Cad.Gesture Ideil.UI.RunSketch.elsewhereText Ideil.UI.State.dragTabs Ideil.UI.State.tabsOf
+IdeilProofs.UI.SketchDrag.keeps_tabs	Ideil.UI.State.allDocs Ideil.UI.State.holds Ideil.UI.State.modifyCad Ideil.UI.State.tabsOf
+IdeilProofs.UI.SketchDrag.late	Ideil.UI.EditorDoc.layout Ideil.UI.State.allDocs Ideil.UI.State.cadDraggedMsg Ideil.UI.State.paneOf? Ideil.UI.State.sketchAnswered Ideil.Core.Document.Layout.endings Ideil.UI.Cad.MoveCount.takes
+IdeilProofs.UI.SketchDrag.motion	Ideil.UI.layout Ideil.UI.Cad.onPlane? Ideil.UI.RunCad.picturePt? Ideil.UI.RunSketch.dragSlop Ideil.UI.State.cur Ideil.UI.State.paneOf? Ideil.UI.State.sketchLayer Ideil.UI.State.sketchMouse Ideil.UI.Cad.MoveCount.next Ideil.UI.Cad.Pane.picksSketch
+IdeilProofs.UI.SketchDrag.next_move	Ideil.UI.Cad.MoveCount.begin Ideil.UI.Cad.MoveCount.next Ideil.UI.Cad.MoveCount.takes Ideil.UI.Cad.MoveCount.took Ideil.UI.Cad.MoveCount.waits Ideil.UI.Cad.Pane.failure? Ideil.UI.Cad.Pane.next?
+IdeilProofs.UI.SketchDrag.noValues	Ideil.UI.Cad.coarseDivisions Ideil.UI.Cad.settledDivisions Ideil.UI.EditorDoc.layout Ideil.UI.State.allDocs Ideil.UI.State.paneOf? Ideil.UI.State.sketchAnswered Ideil.Core.Document.Layout.endings Ideil.UI.Cad.Ready.features Ideil.UI.Cad.Ready.links
+IdeilProofs.UI.SketchDrag.oldAnswer	Ideil.UI.Cad.coarseDivisions Ideil.UI.Cad.settledDivisions Ideil.UI.State.paneOf? Ideil.UI.State.sketchAnswered Ideil.UI.Cad.Ready.features Ideil.UI.Cad.Ready.links
+IdeilProofs.UI.SketchDrag.ownership	Ideil.Core.Undo.redo Ideil.Core.Undo.undo Ideil.UI.Cad.Gesture Ideil.UI.EditorDoc.layout Ideil.UI.State.dragTab Ideil.UI.State.holds Ideil.Core.Document.Layout.endings
+IdeilProofs.UI.SketchDrag.press	Ideil.UI.EditorDoc.dragBase Ideil.UI.EditorDoc.layout Ideil.UI.State.allDocs Ideil.UI.State.dragText Ideil.UI.State.holdOf Ideil.UI.State.holds Ideil.Core.Document.Layout.endings
+IdeilProofs.UI.SketchDrag.queue_preserved	Ideil.UI.State.cadFailedMsg Ideil.UI.State.paneOf?
+IdeilProofs.UI.SketchDrag.release	Ideil.UI.EditorDoc.layout Ideil.UI.State.allDocs Ideil.UI.State.sketchLetGo Ideil.Core.Document.Layout.endings
+IdeilProofs.UI.SketchDrag.requested	Ideil.UI.Cad.MoveCount.takes Ideil.UI.Cad.MoveCount.waits Ideil.UI.Cad.Pane.failure? Ideil.UI.Cad.Pane.next?
+IdeilProofs.UI.SketchDrag.restore	Ideil.UI.Cad.Gesture Ideil.UI.EditorDoc.layout Ideil.UI.State.dragTab Ideil.UI.State.holds Ideil.Core.Document.Layout.endings
+IdeilProofs.UI.SketchDrag.retry	Ideil.UI.EditorDoc.layout Ideil.UI.State.allDocs Ideil.UI.State.cadFailedMsg Ideil.UI.State.paneOf? Ideil.UI.State.sketchAnswered Ideil.Core.Document.Layout.endings
+IdeilProofs.UI.SketchDrag.return_release	Ideil.Core.Undo.breakGroup Ideil.UI.EditorDoc.dragBase Ideil.UI.EditorDoc.layout Ideil.UI.State.allDocs Ideil.UI.State.holds Ideil.UI.State.paneOf? Ideil.UI.State.sketchFollow Ideil.UI.State.sketchLetGo Ideil.UI.State.tabsOf Ideil.Core.Document.Layout.endings
+IdeilProofs.UI.SketchDrag.returned	Ideil.UI.Cad.Gesture Ideil.UI.EditorDoc.layout Ideil.UI.State.allDocs Ideil.UI.State.dragTabs Ideil.UI.State.paneOf? Ideil.UI.State.sketchFollow Ideil.Core.Document.Layout.endings
+IdeilProofs.UI.SketchDrag.routed	Ideil.UI.Cad.coarseDivisions Ideil.UI.Cad.settledDivisions Ideil.UI.State.paneOf? Ideil.UI.State.sketchAnswered Ideil.UI.State.sketchFollow Ideil.UI.Cad.Ready.features Ideil.UI.Cad.Ready.links
+IdeilProofs.UI.SketchDrag.scheduled	Ideil.UI.EditorDoc.layout Ideil.UI.State.allDocs Ideil.UI.State.cadDraggedMsg Ideil.UI.State.modifyCad Ideil.UI.State.paneOf? Ideil.UI.State.sketchAnswered Ideil.UI.State.sketchFollow Ideil.UI.State.tabsOf Ideil.Core.Document.Layout.endings Ideil.UI.Cad.MoveCount.waits Ideil.UI.Cad.Pane.asked Ideil.UI.Cad.Pane.failure? Ideil.UI.Cad.Pane.next?
+IdeilProofs.UI.SketchDrag.stale	Ideil.UI.EditorDoc.layout Ideil.UI.State.allDocs Ideil.UI.State.paneOf? Ideil.UI.State.sketchDragBack Ideil.UI.State.sketchFollow Ideil.UI.State.sketchLetGo Ideil.UI.State.tabsOf Ideil.Core.Document.Layout.endings
+IdeilProofs.UI.SketchDrag.taken	Ideil.UI.EditorDoc.layout Ideil.UI.State.allDocs Ideil.UI.State.cadDraggedMsg Ideil.UI.State.paneOf? Ideil.Core.Document.Layout.endings Ideil.UI.Cad.MoveCount.takes Ideil.UI.Cad.MoveCount.took
+IdeilProofs.UI.SketchDrag.wait_ends	Ideil.UI.Cad.coarseDivisions Ideil.UI.Cad.settledDivisions Ideil.UI.State.cadDraggedMsg Ideil.UI.State.cadFailedMsg Ideil.UI.State.paneOf? Ideil.UI.Cad.MoveCount.takes Ideil.UI.Cad.MoveCount.took Ideil.UI.Cad.Ready.features Ideil.UI.Cad.Ready.links
+IdeilProofs.UI.SketchDrag.wait_settled	Ideil.UI.EditorDoc.layout Ideil.UI.State.allDocs Ideil.UI.State.cadDraggedMsg Ideil.UI.State.cadFailedMsg Ideil.UI.State.paneOf? Ideil.UI.State.sketchAnswered Ideil.Core.Document.Layout.endings Ideil.UI.Cad.MoveCount.took Ideil.UI.Cad.MoveCount.waits
+IdeilProofs.UI.SketchFresh.available	Ideil.UI.State.holds Ideil.UI.State.paneOf? Ideil.UI.State.sketchDocs Ideil.UI.State.sketchFresh? Ideil.UI.Cad.Pane.picksSketch Ideil.UI.Cad.SketchData.locked?
+IdeilProofs.UI.SketchFresh.wrongDeclaration	Ideil.UI.State.paneOf? Ideil.UI.State.sketchFresh?
+IdeilProofs.UI.SketchWorker.after_attempt	Ideil.Engine.SketchAnswer.Drag.goesOn
+IdeilProofs.UI.SketchWorker.goesOn_iff	Ideil.Engine.SketchAnswer.Drag.goesOn
+IdeilProofs.UI.SketchWorker.other_press	Ideil.Engine.SketchAnswer.Drag.goesOn Ideil.UI.Cad.MoveCount.begin Ideil.UI.Cad.MoveCount.next Ideil.UI.Cad.MoveCount.took
+IdeilProofs.UI.SketchWorker.reuse_iff	Ideil.Engine.SketchAnswer.Drag.goesOn
+IdeilProofs.UI.SketchWorker.same_press	Ideil.Engine.SketchAnswer.Drag.goesOn Ideil.UI.Cad.MoveCount.next Ideil.UI.Cad.MoveCount.took
 IdeilProofs.UI.SmoothScroll.pos_done	Ideil.UI.SmoothScroll.Ease.over Ideil.UI.SmoothScroll.Ease.pos
 IdeilProofs.UI.SmoothScroll.pos_start	Ideil.UI.SmoothScroll.Ease.pos
+IdeilProofs.UI.State.Layout.rowsWithin_eq	Ideil.UI.rowsWithin IdeilProofs.UI.State.Layout.rowsWithinPlain
 IdeilProofs.UI.State.Layout.scrollByPt_normal	Ideil.Core.Buffer.lineCount Ideil.UI.FoldMap.isEmpty Ideil.UI.State.buf Ideil.UI.State.cur Ideil.UI.State.pixelScroll Ideil.UI.State.rowHund Ideil.UI.State.scrollByPt Ideil.UI.State.scrollLine Ideil.UI.State.scrollPos Ideil.UI.State.scrollSub
 IdeilProofs.UI.State.TabCheck.engine_of_finishedAt	Ideil.UI.DocVerdict.finishedAt
 IdeilProofs.UI.State.TabCheck.follows_of_ready	Ideil.UI.State.follows Ideil.UI.State.verdictOf

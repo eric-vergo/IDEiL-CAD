@@ -33,7 +33,8 @@ Ideil.Core.Buffer	IdeilProofs.Edit.Indent	Enter and Backspace in the editor	inse
 Ideil.Core.Buffer	IdeilProofs.Edit.Indent	Enter and Backspace in the editor	insertNewline_eq
 Ideil.Core.Buffer	IdeilProofs.Edit.Indent	Enter and Backspace in the editor	lineCount_insertNewline
 Ideil.Core.Buffer	IdeilProofs.Edit.Indent	Enter and Backspace in the editor	newlineIndent_def
-Ideil.Core.Buffer	IdeilProofs.UI.State.Layout	The scroll position of the editor	scrollByPt_normal
+Ideil.Core.Buffer	IdeilProofs.UI.EditHistory	Editing a tab, undoing the edit and redoing it	editUndoRedo
+Ideil.Core.Buffer	IdeilProofs.UI.State.Layout	The scroll position of the editor and the rows of the side bar	scrollByPt_normal
 Ideil.Core.Color	IdeilProofs.Core.Color	The contrast solver and hex colors	hex_toList
 Ideil.Core.Color	IdeilProofs.Core.Color	The contrast solver and hex colors	solveL_ok_colour
 Ideil.Core.Color	IdeilProofs.Core.Color	The contrast solver and hex colors	solveL_ok_meets
@@ -57,6 +58,25 @@ Ideil.Core.Document	IdeilProofs.Core.FileState	The saved file and the live compa
 Ideil.Core.Document	IdeilProofs.Core.FileState	The saved file and the live comparison	comparison
 Ideil.Core.Document	IdeilProofs.Core.SaveCheck	A save never writes over a file it has not seen	disk_keep_file
 Ideil.Core.Document	IdeilProofs.Core.SavedTab	The tab's modification state and the last publication	savedText
+Ideil.Core.Document	IdeilProofs.UI.EditHistory	Editing a tab, undoing the edit and redoing it	editInvalidates
+Ideil.Core.Document	IdeilProofs.UI.EditHistory	Editing a tab, undoing the edit and redoing it	pairedRedo
+Ideil.Core.Document	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	arrives
+Ideil.Core.Document	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	busy
+Ideil.Core.Document	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	escape
+Ideil.Core.Document	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	follow
+Ideil.Core.Document	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	late
+Ideil.Core.Document	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	noValues
+Ideil.Core.Document	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	ownership
+Ideil.Core.Document	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	press
+Ideil.Core.Document	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	release
+Ideil.Core.Document	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	restore
+Ideil.Core.Document	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	retry
+Ideil.Core.Document	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	return_release
+Ideil.Core.Document	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	returned
+Ideil.Core.Document	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	scheduled
+Ideil.Core.Document	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	stale
+Ideil.Core.Document	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	taken
+Ideil.Core.Document	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	wait_settled
 Ideil.Core.FileState	IdeilProofs.Core.FileState	The saved file and the live comparison	acknowledged
 Ideil.Core.FileState	IdeilProofs.Core.FileState	The saved file and the live comparison	comparison
 Ideil.Core.FileState	IdeilProofs.Core.FileState	The saved file and the live comparison	line
@@ -82,8 +102,12 @@ Ideil.Core.SaveCheck	IdeilProofs.Core.SaveCheck	A save never writes over a file 
 Ideil.Core.SaveCheck	IdeilProofs.Core.SaveCheck	A save never writes over a file it has not seen	decide_replace
 Ideil.Core.SaveCheck	IdeilProofs.Core.SaveCheck	A save never writes over a file it has not seen	decide_writes_iff
 Ideil.Core.SaveCheck	IdeilProofs.Core.SaveCheck	A save never writes over a file it has not seen	disk_keep_file
+Ideil.Core.SaveCheck	IdeilProofs.ExportCurrent	The part confirmed for export	whole
+Ideil.Core.SaveCheck	IdeilProofs.ExportProgress	Progress of a current export	arrives
+Ideil.Core.SaveCheck	IdeilProofs.ExportProgress	Progress of a current export	click
 Ideil.Core.SavedTab	IdeilProofs.Core.SavedTab	The tab's modification state and the last publication	absent
 Ideil.Core.SavedTab	IdeilProofs.Core.SavedTab	The tab's modification state and the last publication	savedText
+Ideil.Core.SavedTab	IdeilProofs.EditorProperties	Tab state, text fields and semantic tokens	tickInput
 Ideil.Core.Separators	IdeilProofs.Core.Document	Exact layouts and uniform document projections	reload
 Ideil.Core.Separators	IdeilProofs.Core.Document	Exact layouts and uniform document projections	repair
 Ideil.Core.Separators	IdeilProofs.Core.Document	Exact layouts and uniform document projections	roundTrip
@@ -93,6 +117,9 @@ Ideil.Core.Separators	IdeilProofs.Core.Separators	Changes to physical line ends	
 Ideil.Core.Separators	IdeilProofs.Core.Separators	Changes to physical line ends	splice_inverse
 Ideil.Core.Separators	IdeilProofs.Core.Separators	Changes to physical line ends	splice_values
 Ideil.Core.Separators	IdeilProofs.Core.Separators	Changes to physical line ends	transaction
+Ideil.Core.Separators	IdeilProofs.UI.EditHistory	Editing a tab, undoing the edit and redoing it	editInvalidates
+Ideil.Core.Separators	IdeilProofs.UI.EditHistory	Editing a tab, undoing the edit and redoing it	editUndoRedo
+Ideil.Core.Separators	IdeilProofs.UI.EditHistory	Editing a tab, undoing the edit and redoing it	pairedRedo
 Ideil.Core.Text	IdeilProofs.Core.Text	The cut of a line at a column	dropCol_eq
 Ideil.Core.Text	IdeilProofs.Core.Text	The cut of a line at a column	posOfColWith_none_splits
 Ideil.Core.Text	IdeilProofs.Core.Text	The cut of a line at a column	posOfCol_eq
@@ -107,6 +134,7 @@ Ideil.Core.Text	IdeilProofs.Edit.Indent	Enter and Backspace in the editor	insert
 Ideil.Core.Text	IdeilProofs.Edit.Indent	Enter and Backspace in the editor	insertNewline_def
 Ideil.Core.Text	IdeilProofs.Edit.Indent	Enter and Backspace in the editor	insertNewline_eq
 Ideil.Core.Text	IdeilProofs.Edit.Indent	Enter and Backspace in the editor	newlineIndent_def
+Ideil.Core.TextOrigin	IdeilProofs.EditorProperties	Tab state, text fields and semantic tokens	trustReply
 Ideil.Core.Undo	IdeilProofs.Core.Undo	The undo history	applyAll_invertAll
 Ideil.Core.Undo	IdeilProofs.Core.Undo	The undo history	apply_back
 Ideil.Core.Undo	IdeilProofs.Core.Undo	The undo history	apply_congr
@@ -129,6 +157,10 @@ Ideil.Core.Undo	IdeilProofs.Core.Undo	The undo history	undo_eq_none_iff
 Ideil.Core.Undo	IdeilProofs.Core.Undo	The undo history	undo_record
 Ideil.Core.Undo	IdeilProofs.Core.Undo	The undo history	undo_recordGrouped
 Ideil.Core.Undo	IdeilProofs.Core.Undo	The undo history	undo_redo
+Ideil.Core.Undo	IdeilProofs.UI.EditHistory	Editing a tab, undoing the edit and redoing it	editUndoRedo
+Ideil.Core.Undo	IdeilProofs.UI.EditHistory	Editing a tab, undoing the edit and redoing it	pairedRedo
+Ideil.Core.Undo	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	ownership
+Ideil.Core.Undo	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	return_release
 Ideil.Core.Url	IdeilProofs.Project.Serve	The static site server	resolvePath_nul
 Ideil.Core.Url	IdeilProofs.UI.WebPolicy	The gate of the web tabs	of_book
 Ideil.Edit.Indent	IdeilProofs.Edit.Indent	Enter and Backspace in the editor	backspace_def
@@ -143,6 +175,13 @@ Ideil.Edit.Indent	IdeilProofs.Edit.Indent	Enter and Backspace in the editor	open
 Ideil.Edit.Indent	IdeilProofs.Edit.Indent	Enter and Backspace in the editor	sliceOpensBlock_eq
 Ideil.Edit.Indent	IdeilProofs.Edit.Indent	Enter and Backspace in the editor	valid_backspace
 Ideil.Edit.Indent	IdeilProofs.Edit.Indent	Enter and Backspace in the editor	valid_insertNewline
+Ideil.Engine.Protocol	IdeilProofs.EditorProperties	Tab state, text fields and semantic tokens	tokenRoundTrip
+Ideil.Engine.Protocol	IdeilProofs.EditorProperties	Tab state, text fields and semantic tokens	tokenWidth
+Ideil.Engine.SketchAnswer	IdeilProofs.UI.SketchWorker	When the worker continues a sketch drag	after_attempt
+Ideil.Engine.SketchAnswer	IdeilProofs.UI.SketchWorker	When the worker continues a sketch drag	goesOn_iff
+Ideil.Engine.SketchAnswer	IdeilProofs.UI.SketchWorker	When the worker continues a sketch drag	other_press
+Ideil.Engine.SketchAnswer	IdeilProofs.UI.SketchWorker	When the worker continues a sketch drag	reuse_iff
+Ideil.Engine.SketchAnswer	IdeilProofs.UI.SketchWorker	When the worker continues a sketch drag	same_press
 Ideil.Engine.Types	IdeilProofs.UI.Chrome	The double tick beside a declaration	recoveryVerified_requires_acceptance
 Ideil.Kernel.Types	IdeilProofs.UI.Chrome	The double tick beside a declaration	recoveryVerified_requires_acceptance
 Ideil.Project.BlueprintAnchors	IdeilProofs.Project.BlueprintAnchors	Source links of blueprint pages	sourceRelOk_join
@@ -196,20 +235,102 @@ Ideil.Term.Encode	IdeilProofs.Term.Encode	Text pasted into the terminal	pasteTex
 Ideil.Term.Encode	IdeilProofs.Term.Encode	Text pasted into the terminal	pasteText_toList
 Ideil.Term.Encode	IdeilProofs.Term.Encode	Text pasted into the terminal	paste_bracketed
 Ideil.Term.Encode	IdeilProofs.Term.Encode	Text pasted into the terminal	paste_plain
+Ideil.Term.Screen	IdeilProofs.Term.Screen	Terminal cells and moved chrome	rowDiff_eq
 Ideil.Term.Screen	IdeilProofs.Term.Screen	Terminal cells and moved chrome	safeChar_blank
 Ideil.Term.Screen	IdeilProofs.Term.Screen	Terminal cells and moved chrome	safeChar_safe
+Ideil.Term.Screen	IdeilProofs.Term.Screen	Terminal cells and moved chrome	sameStyle_eq
+Ideil.Term.Screen	IdeilProofs.Term.Screen	Terminal cells and moved chrome	same_eq
 Ideil.Term.Screen	IdeilProofs.Term.Screen	Terminal cells and moved chrome	translate_zero
+Ideil.UI.App.Cad	IdeilProofs.ExportCurrent	The part confirmed for export	authorized
+Ideil.UI.App.Cad	IdeilProofs.ExportCurrent	The part confirmed for export	once
+Ideil.UI.App.Cad	IdeilProofs.ExportCurrent	The part confirmed for export	retained
+Ideil.UI.App.Cad	IdeilProofs.ExportCurrent	The part confirmed for export	whole
+Ideil.UI.App.Cad	IdeilProofs.ExportProgress	Progress of a current export	arrives
+Ideil.UI.App.Cad	IdeilProofs.ExportProgress	Progress of a current export	click
+Ideil.UI.App.Cad	IdeilProofs.ExportProgress	Progress of a current export	redrawn
+Ideil.UI.App.Cad	IdeilProofs.ExportProgress	Progress of a current export	resolves
+Ideil.UI.App.Cad	IdeilProofs.ExportProgress	Progress of a current export	runnable
+Ideil.UI.App.Cad	IdeilProofs.ExportProgress	Progress of a current export	state_refusal
 Ideil.UI.App.Files	IdeilProofs.UI.QuitRule	The quit rule	composingEntries_current
 Ideil.UI.App.Files	IdeilProofs.UI.QuitRule	The quit rule	composingEntries_mustName
 Ideil.UI.BackupText	IdeilProofs.UI.BackupText	Reading recovery copies back	decode_valid
+Ideil.UI.CadColor	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	motion
+Ideil.UI.CadDrawn	IdeilProofs.UI.FormPreview	A delayed preview at the boundary between forms	closedTrial
+Ideil.UI.CadLoad	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	arrives
+Ideil.UI.CadLoad	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	noValues
+Ideil.UI.CadLoad	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	oldAnswer
+Ideil.UI.CadLoad	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	routed
+Ideil.UI.CadLoad	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	wait_ends
+Ideil.UI.CadPane	IdeilProofs.ExportCurrent	The part confirmed for export	confirmed
+Ideil.UI.CadPane	IdeilProofs.ExportCurrent	The part confirmed for export	whole
+Ideil.UI.CadPane	IdeilProofs.ExportProgress	Progress of a current export	arrives
+Ideil.UI.CadPane	IdeilProofs.ExportProgress	Progress of a current export	click
+Ideil.UI.CadPane	IdeilProofs.ExportProgress	Progress of a current export	delivered
+Ideil.UI.CadPane	IdeilProofs.ExportProgress	Progress of a current export	redrawn
+Ideil.UI.CadPane	IdeilProofs.ExportProgress	Progress of a current export	resolves
+Ideil.UI.CadPane	IdeilProofs.ExportProgress	Progress of a current export	runnable
+Ideil.UI.CadPane	IdeilProofs.ExportProgress	Progress of a current export	state_refusal
+Ideil.UI.CadPane	IdeilProofs.UI.FormPreview	A delayed preview at the boundary between forms	earlierFailure
+Ideil.UI.CadPane	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	asked_drag
+Ideil.UI.CadPane	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	begins
+Ideil.UI.CadPane	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	busy
+Ideil.UI.CadPane	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	motion
+Ideil.UI.CadPane	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	next_move
+Ideil.UI.CadPane	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	requested
+Ideil.UI.CadPane	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	scheduled
+Ideil.UI.CadPane	IdeilProofs.UI.SketchFresh	Starting a drag on the picked sketch	available
+Ideil.UI.CadPrint	IdeilProofs.ExportCurrent	The part confirmed for export	authorized
+Ideil.UI.CadPrint	IdeilProofs.ExportCurrent	The part confirmed for export	confirmed
+Ideil.UI.CadPrint	IdeilProofs.ExportCurrent	The part confirmed for export	late
+Ideil.UI.CadPrint	IdeilProofs.ExportCurrent	The part confirmed for export	queued
+Ideil.UI.CadPrint	IdeilProofs.ExportCurrent	The part confirmed for export	refused
+Ideil.UI.CadPrint	IdeilProofs.ExportCurrent	The part confirmed for export	whole
+Ideil.UI.CadPrint	IdeilProofs.ExportProgress	Progress of a current export	arrives
+Ideil.UI.CadPrint	IdeilProofs.ExportProgress	Progress of a current export	click
+Ideil.UI.CadPrint	IdeilProofs.ExportProgress	Progress of a current export	delivered
+Ideil.UI.CadPrint	IdeilProofs.ExportProgress	Progress of a current export	redrawn
+Ideil.UI.CadPrint	IdeilProofs.ExportProgress	Progress of a current export	resolves
+Ideil.UI.CadPrint	IdeilProofs.ExportProgress	Progress of a current export	runnable
+Ideil.UI.CadPrint	IdeilProofs.ExportProgress	Progress of a current export	state_refusal
+Ideil.UI.CadReady	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	arrives
+Ideil.UI.CadReady	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	noValues
+Ideil.UI.CadReady	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	oldAnswer
+Ideil.UI.CadReady	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	routed
+Ideil.UI.CadReady	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	wait_ends
 Ideil.UI.CadSketch	IdeilProofs.UI.CadSketch	The answers to the moves of a dragged point	before_lt
+Ideil.UI.CadSketch	IdeilProofs.UI.CadSketch	The answers to the moves of a dragged point	last_move
+Ideil.UI.CadSketch	IdeilProofs.UI.CadSketch	The answers to the moves of a dragged point	last_unanswered
 Ideil.UI.CadSketch	IdeilProofs.UI.CadSketch	The answers to the moves of a dragged point	not_takes_took
+Ideil.UI.CadSketch	IdeilProofs.UI.CadSketch	The answers to the moves of a dragged point	settled_le_given
 Ideil.UI.CadSketch	IdeilProofs.UI.CadSketch	The answers to the moves of a dragged point	takes_of_drag
+Ideil.UI.CadSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	begins
+Ideil.UI.CadSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	delivered
+Ideil.UI.CadSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	late
+Ideil.UI.CadSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	motion
+Ideil.UI.CadSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	next_move
+Ideil.UI.CadSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	requested
+Ideil.UI.CadSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	scheduled
+Ideil.UI.CadSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	taken
+Ideil.UI.CadSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	wait_ends
+Ideil.UI.CadSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	wait_settled
+Ideil.UI.CadSketch	IdeilProofs.UI.SketchWorker	When the worker continues a sketch drag	other_press
+Ideil.UI.CadSketch	IdeilProofs.UI.SketchWorker	When the worker continues a sketch drag	same_press
+Ideil.UI.CadSketchKind	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	begins
 Ideil.UI.Chrome	IdeilProofs.UI.Chrome	The double tick beside a declaration	declMark_proved
 Ideil.UI.Composition	IdeilProofs.UI.Composition	What the native view receives for the input method	push?_none_due
 Ideil.UI.Composition	IdeilProofs.UI.Composition	What the native view receives for the input method	push?_unchanged
 Ideil.UI.Diff	IdeilProofs.Core.SaveCheck	A save never writes over a file it has not seen	disk_keep_file
-Ideil.UI.DisplayMap	IdeilProofs.UI.State.Layout	The scroll position of the editor	scrollByPt_normal
+Ideil.UI.Diff	IdeilProofs.ExportCurrent	The part confirmed for export	authorized
+Ideil.UI.Diff	IdeilProofs.ExportCurrent	The part confirmed for export	confirmed
+Ideil.UI.Diff	IdeilProofs.ExportCurrent	The part confirmed for export	refused
+Ideil.UI.Diff	IdeilProofs.ExportCurrent	The part confirmed for export	whole
+Ideil.UI.Diff	IdeilProofs.ExportProgress	Progress of a current export	arrives
+Ideil.UI.Diff	IdeilProofs.ExportProgress	Progress of a current export	click
+Ideil.UI.Diff	IdeilProofs.ExportProgress	Progress of a current export	delivered
+Ideil.UI.Diff	IdeilProofs.ExportProgress	Progress of a current export	redrawn
+Ideil.UI.Diff	IdeilProofs.ExportProgress	Progress of a current export	runnable
+Ideil.UI.Diff	IdeilProofs.ExportProgress	Progress of a current export	state_refusal
+Ideil.UI.DisplayMap	IdeilProofs.UI.State.Layout	The scroll position of the editor and the rows of the side bar	scrollByPt_normal
 Ideil.UI.Draw.Frame	IdeilProofs.Gui.Lower	Device pixels and the clips of a lowered frame	valid_empty
 Ideil.UI.EngineBridge.Kernel	IdeilProofs.UI.EngineBridge.Kernel	The saved file's re-check: when it starts	recheckStep_check_iff
 Ideil.UI.EngineBridge.Kernel	IdeilProofs.UI.EngineBridge.Kernel	The saved file's re-check: when it starts	recheckStep_supersede_iff
@@ -217,6 +338,11 @@ Ideil.UI.EngineBridge.Kernel	IdeilProofs.UI.EngineBridge.Kernel	The saved file's
 Ideil.UI.EngineReport	IdeilProofs.UI.Chrome	The double tick beside a declaration	declMark_proved
 Ideil.UI.EngineReport	IdeilProofs.UI.State.TabCheck	The double tick of a tab	engine_of_finishedAt
 Ideil.UI.EngineReport	IdeilProofs.UI.State.TabCheck	The double tick of a tab	notFollowed_engine
+Ideil.UI.Form.Basic	IdeilProofs.ExportCurrent	The part confirmed for export	confirmed
+Ideil.UI.Form.Basic	IdeilProofs.ExportCurrent	The part confirmed for export	whole
+Ideil.UI.Form.Basic	IdeilProofs.UI.Form.Basic	An OK that waits while a form names its picks	keepOk_waiting_or_note
+Ideil.UI.Form.TextField	IdeilProofs.EditorProperties	Tab state, text fields and semantic tokens	fieldDelete
+Ideil.UI.Form.TextField	IdeilProofs.EditorProperties	Tab state, text fields and semantic tokens	fieldReplacement
 Ideil.UI.Layout.Cells	IdeilProofs.UI.Layout.Cells	The split of the editor in cells	place_split_columns
 Ideil.UI.Layout.Cells	IdeilProofs.UI.Layout.Cells	The split of the editor in cells	place_split_gutter
 Ideil.UI.Layout.Cells	IdeilProofs.UI.Layout.Cells	The split of the editor in cells	place_split_text_disjoint
@@ -248,6 +374,10 @@ Ideil.UI.QuitRule	IdeilProofs.UI.QuitRule	The quit rule	not_mem_keeps_of_mem_rem
 Ideil.UI.QuitRule	IdeilProofs.UI.QuitRule	The quit rule	quitNamedNow_has
 Ideil.UI.QuitRule	IdeilProofs.UI.QuitRule	The quit rule	rowsApart_spec
 Ideil.UI.QuitRule	IdeilProofs.UI.QuitRule	The quit rule	uncopiedQuit_has
+Ideil.UI.Reduce	IdeilProofs.EditorProperties	Tab state, text fields and semantic tokens	dirtyClose
+Ideil.UI.Reduce	IdeilProofs.UI.EditHistory	Editing a tab, undoing the edit and redoing it	editInvalidates
+Ideil.UI.Reduce	IdeilProofs.UI.EditHistory	Editing a tab, undoing the edit and redoing it	editUndoRedo
+Ideil.UI.Reduce	IdeilProofs.UI.EditHistory	Editing a tab, undoing the edit and redoing it	pairedRedo
 Ideil.UI.Reduce	IdeilProofs.UI.QuitRule	The quit rule	composingEntries_mustName
 Ideil.UI.Reduce	IdeilProofs.UI.QuitRule	The quit rule	quitCommand_record_dialog
 Ideil.UI.Reduce	IdeilProofs.UI.QuitRule	The quit rule	quitDialog_inputOnly
@@ -257,28 +387,180 @@ Ideil.UI.RowScroll	IdeilProofs.UI.RowScroll	Scroll positions over rows	ofPos_sub
 Ideil.UI.RowScroll	IdeilProofs.UI.RowScroll	Scroll positions over rows	pos_ofPos
 Ideil.UI.RunBlueprintFresh	IdeilProofs.UI.RunBlueprintFresh	The script string escaper	jsStr_no_break
 Ideil.UI.RunBlueprintFresh	IdeilProofs.UI.RunBlueprintFresh	The script string escaper	jsStr_reads_back
+Ideil.UI.RunCad	IdeilProofs.ExportCurrent	The part confirmed for export	confirmed
+Ideil.UI.RunCad	IdeilProofs.ExportProgress	Progress of a current export	state_refusal
+Ideil.UI.RunCad	IdeilProofs.UI.FormPreview	A delayed preview at the boundary between forms	closedTrial
+Ideil.UI.RunCad	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	arrives
+Ideil.UI.RunCad	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	available
+Ideil.UI.RunCad	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	begins
+Ideil.UI.RunCad	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	bothGroups
+Ideil.UI.RunCad	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	delivered
+Ideil.UI.RunCad	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	interveningEdit
+Ideil.UI.RunCad	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	keeps_tabs
+Ideil.UI.RunCad	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	late
+Ideil.UI.RunCad	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	motion
+Ideil.UI.RunCad	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	ownership
+Ideil.UI.RunCad	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	press
+Ideil.UI.RunCad	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	queue_preserved
+Ideil.UI.RunCad	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	restore
+Ideil.UI.RunCad	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	retry
+Ideil.UI.RunCad	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	return_release
+Ideil.UI.RunCad	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	scheduled
+Ideil.UI.RunCad	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	stale
+Ideil.UI.RunCad	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	taken
+Ideil.UI.RunCad	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	wait_ends
+Ideil.UI.RunCad	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	wait_settled
+Ideil.UI.RunCad	IdeilProofs.UI.SketchFresh	Starting a drag on the picked sketch	available
+Ideil.UI.RunCadPreview	IdeilProofs.UI.FormPreview	A delayed preview at the boundary between forms	closedTrial
+Ideil.UI.RunCadPreview	IdeilProofs.UI.FormPreview	A delayed preview at the boundary between forms	earlierFailure
+Ideil.UI.RunCadPrint	IdeilProofs.ExportCurrent	The part confirmed for export	follows
+Ideil.UI.RunCadPrint	IdeilProofs.ExportCurrent	The part confirmed for export	late
+Ideil.UI.RunCadPrint	IdeilProofs.ExportCurrent	The part confirmed for export	queued
+Ideil.UI.RunCadPrint	IdeilProofs.ExportCurrent	The part confirmed for export	whole
+Ideil.UI.RunCadPrint	IdeilProofs.ExportProgress	Progress of a current export	arrives
+Ideil.UI.RunCadPrint	IdeilProofs.ExportProgress	Progress of a current export	click
+Ideil.UI.RunCadPrint	IdeilProofs.ExportProgress	Progress of a current export	delivered
+Ideil.UI.RunCadPrint	IdeilProofs.ExportProgress	Progress of a current export	redrawn
+Ideil.UI.RunCadPrint	IdeilProofs.ExportProgress	Progress of a current export	resumes
 Ideil.UI.RunCore	IdeilProofs.UI.QuitRule	The quit rule	quitCommand_record_dialog
 Ideil.UI.RunCore	IdeilProofs.UI.QuitRule	The quit rule	uncopiedQuit_has
+Ideil.UI.RunDialog	IdeilProofs.ExportProgress	Progress of a current export	click
 Ideil.UI.RunDisk	IdeilProofs.Core.SaveCheck	A save never writes over a file it has not seen	disk_keep_file
+Ideil.UI.RunForm	IdeilProofs.UI.FormPreview	A delayed preview at the boundary between forms	closedTrial
+Ideil.UI.RunSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	arrives
+Ideil.UI.RunSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	available
+Ideil.UI.RunSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	begins
+Ideil.UI.RunSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	bothGroups
+Ideil.UI.RunSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	busy
+Ideil.UI.RunSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	cancelled
+Ideil.UI.RunSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	delivered
+Ideil.UI.RunSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	duplicate
+Ideil.UI.RunSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	escape
+Ideil.UI.RunSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	follow
+Ideil.UI.RunSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	interveningEdit
+Ideil.UI.RunSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	late
+Ideil.UI.RunSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	motion
+Ideil.UI.RunSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	noValues
+Ideil.UI.RunSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	oldAnswer
+Ideil.UI.RunSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	ownership
+Ideil.UI.RunSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	press
+Ideil.UI.RunSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	queue_preserved
+Ideil.UI.RunSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	release
+Ideil.UI.RunSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	restore
+Ideil.UI.RunSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	retry
+Ideil.UI.RunSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	return_release
+Ideil.UI.RunSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	returned
+Ideil.UI.RunSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	routed
+Ideil.UI.RunSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	scheduled
+Ideil.UI.RunSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	stale
+Ideil.UI.RunSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	taken
+Ideil.UI.RunSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	wait_ends
+Ideil.UI.RunSketch	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	wait_settled
+Ideil.UI.RunSketch	IdeilProofs.UI.SketchFresh	Starting a drag on the picked sketch	available
+Ideil.UI.RunSketch	IdeilProofs.UI.SketchFresh	Starting a drag on the picked sketch	wrongDeclaration
+Ideil.UI.RunTrust	IdeilProofs.EditorProperties	Tab state, text fields and semantic tokens	trustReply
+Ideil.UI.SketchBar	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	begins
+Ideil.UI.SketchEdit	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	arrives
+Ideil.UI.SketchEdit	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	available
+Ideil.UI.SketchEdit	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	bothGroups
+Ideil.UI.SketchEdit	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	delivered
+Ideil.UI.SketchEdit	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	duplicate
+Ideil.UI.SketchEdit	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	escape
+Ideil.UI.SketchEdit	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	follow
+Ideil.UI.SketchEdit	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	interveningEdit
+Ideil.UI.SketchEdit	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	ownership
+Ideil.UI.SketchEdit	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	restore
+Ideil.UI.SketchEdit	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	returned
+Ideil.UI.SketchEdit	IdeilProofs.UI.SketchFresh	Starting a drag on the picked sketch	available
+Ideil.UI.SketchShape	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	begins
+Ideil.UI.SketchShape	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	motion
 Ideil.UI.SmoothScroll	IdeilProofs.UI.SmoothScroll	The ease of smooth scroll	pos_done
 Ideil.UI.SmoothScroll	IdeilProofs.UI.SmoothScroll	The ease of smooth scroll	pos_start
+Ideil.UI.State.Access	IdeilProofs.EditorProperties	Tab state, text fields and semantic tokens	dirtyClose
+Ideil.UI.State.Access	IdeilProofs.ExportProgress	Progress of a current export	click
+Ideil.UI.State.Access	IdeilProofs.ExportProgress	Progress of a current export	delivered
 Ideil.UI.State.Access	IdeilProofs.UI.Chrome	The double tick beside a declaration	declMark_proved
+Ideil.UI.State.Access	IdeilProofs.UI.EditHistory	Editing a tab, undoing the edit and redoing it	editInvalidates
+Ideil.UI.State.Access	IdeilProofs.UI.EditHistory	Editing a tab, undoing the edit and redoing it	editUndoRedo
+Ideil.UI.State.Access	IdeilProofs.UI.EditHistory	Editing a tab, undoing the edit and redoing it	pairedRedo
 Ideil.UI.State.Access	IdeilProofs.UI.QuitRule	The quit rule	composingEntries_mustName
 Ideil.UI.State.Access	IdeilProofs.UI.QuitRule	The quit rule	quitCommand_record_dialog
-Ideil.UI.State.Access	IdeilProofs.UI.State.Layout	The scroll position of the editor	scrollByPt_normal
+Ideil.UI.State.Access	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	arrives
+Ideil.UI.State.Access	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	begins
+Ideil.UI.State.Access	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	busy
+Ideil.UI.State.Access	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	delivered
+Ideil.UI.State.Access	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	motion
+Ideil.UI.State.Access	IdeilProofs.UI.State.Layout	The scroll position of the editor and the rows of the side bar	scrollByPt_normal
 Ideil.UI.State.Access	IdeilProofs.UI.View.StatusBar	The tick of the status bar's check item	checkForm_asIs_partlyJudged
 Ideil.UI.State.Access	IdeilProofs.UI.View.StatusBar	The tick of the status bar's check item	checkForm_asIs_tick
 Ideil.UI.State.Doc	IdeilProofs.Core.SaveCheck	A save never writes over a file it has not seen	disk_keep_file
 Ideil.UI.State.Doc	IdeilProofs.UI.Chrome	The double tick beside a declaration	declMark_proved
+Ideil.UI.State.Doc	IdeilProofs.UI.EditHistory	Editing a tab, undoing the edit and redoing it	editInvalidates
+Ideil.UI.State.Doc	IdeilProofs.UI.EditHistory	Editing a tab, undoing the edit and redoing it	editUndoRedo
+Ideil.UI.State.Doc	IdeilProofs.UI.EditHistory	Editing a tab, undoing the edit and redoing it	pairedRedo
+Ideil.UI.State.Doc	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	arrives
+Ideil.UI.State.Doc	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	busy
+Ideil.UI.State.Doc	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	escape
+Ideil.UI.State.Doc	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	follow
+Ideil.UI.State.Doc	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	late
+Ideil.UI.State.Doc	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	noValues
+Ideil.UI.State.Doc	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	ownership
+Ideil.UI.State.Doc	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	press
+Ideil.UI.State.Doc	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	release
+Ideil.UI.State.Doc	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	restore
+Ideil.UI.State.Doc	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	retry
+Ideil.UI.State.Doc	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	return_release
+Ideil.UI.State.Doc	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	returned
+Ideil.UI.State.Doc	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	scheduled
+Ideil.UI.State.Doc	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	stale
+Ideil.UI.State.Doc	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	taken
+Ideil.UI.State.Doc	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	wait_settled
 Ideil.UI.State.Doc	IdeilProofs.UI.State.TabCheck	The double tick of a tab	tabCheck?_passed
 Ideil.UI.State.Doc	IdeilProofs.UI.View.StatusBar	The tick of the status bar's check item	checkForm_asIs_partlyJudged
 Ideil.UI.State.Doc	IdeilProofs.UI.View.StatusBar	The tick of the status bar's check item	checkForm_asIs_tick
+Ideil.UI.State.Groups	IdeilProofs.EditorProperties	Tab state, text fields and semantic tokens	dirtyClose
+Ideil.UI.State.Groups	IdeilProofs.ExportCurrent	The part confirmed for export	authorized
+Ideil.UI.State.Groups	IdeilProofs.ExportCurrent	The part confirmed for export	confirmed
+Ideil.UI.State.Groups	IdeilProofs.ExportCurrent	The part confirmed for export	queued
+Ideil.UI.State.Groups	IdeilProofs.ExportCurrent	The part confirmed for export	refused
+Ideil.UI.State.Groups	IdeilProofs.ExportCurrent	The part confirmed for export	whole
+Ideil.UI.State.Groups	IdeilProofs.ExportProgress	Progress of a current export	arrives
+Ideil.UI.State.Groups	IdeilProofs.ExportProgress	Progress of a current export	click
+Ideil.UI.State.Groups	IdeilProofs.ExportProgress	Progress of a current export	delivered
+Ideil.UI.State.Groups	IdeilProofs.ExportProgress	Progress of a current export	redrawn
+Ideil.UI.State.Groups	IdeilProofs.ExportProgress	Progress of a current export	runnable
+Ideil.UI.State.Groups	IdeilProofs.ExportProgress	Progress of a current export	state_refusal
 Ideil.UI.State.Groups	IdeilProofs.UI.Chrome	The double tick beside a declaration	declMark_proved
+Ideil.UI.State.Groups	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	arrives
+Ideil.UI.State.Groups	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	available
+Ideil.UI.State.Groups	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	bothGroups
+Ideil.UI.State.Groups	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	busy
+Ideil.UI.State.Groups	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	delivered
+Ideil.UI.State.Groups	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	escape
+Ideil.UI.State.Groups	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	follow
+Ideil.UI.State.Groups	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	keeps_tabs
+Ideil.UI.State.Groups	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	late
+Ideil.UI.State.Groups	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	noValues
+Ideil.UI.State.Groups	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	press
+Ideil.UI.State.Groups	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	release
+Ideil.UI.State.Groups	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	retry
+Ideil.UI.State.Groups	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	return_release
+Ideil.UI.State.Groups	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	returned
+Ideil.UI.State.Groups	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	scheduled
+Ideil.UI.State.Groups	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	stale
+Ideil.UI.State.Groups	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	taken
+Ideil.UI.State.Groups	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	wait_settled
 Ideil.UI.State.Groups	IdeilProofs.UI.State.TabCheck	The double tick of a tab	follows_of_ready
 Ideil.UI.State.Groups	IdeilProofs.UI.State.TabCheck	The double tick of a tab	tabCheck?_passed
 Ideil.UI.State.Groups	IdeilProofs.UI.View.StatusBar	The tick of the status bar's check item	checkForm_asIs_partlyJudged
 Ideil.UI.State.Groups	IdeilProofs.UI.View.StatusBar	The tick of the status bar's check item	checkForm_asIs_tick
-Ideil.UI.State.Layout	IdeilProofs.UI.State.Layout	The scroll position of the editor	scrollByPt_normal
+Ideil.UI.State.Layout	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	begins
+Ideil.UI.State.Layout	IdeilProofs.UI.SketchDrag	Which undo step belongs to a sketch drag	motion
+Ideil.UI.State.Layout	IdeilProofs.UI.State.Layout	The scroll position of the editor and the rows of the side bar	rowsWithin_eq
+Ideil.UI.State.Layout	IdeilProofs.UI.State.Layout	The scroll position of the editor and the rows of the side bar	scrollByPt_normal
+Ideil.UI.State.TabCheck	IdeilProofs.EditorProperties	Tab state, text fields and semantic tokens	tickInput
+Ideil.UI.State.TabCheck	IdeilProofs.UI.EditHistory	Editing a tab, undoing the edit and redoing it	editInvalidates
+Ideil.UI.State.TabCheck	IdeilProofs.UI.EditHistory	Editing a tab, undoing the edit and redoing it	editUndoRedo
 Ideil.UI.State.TabCheck	IdeilProofs.UI.State.TabCheck	The double tick of a tab	tabCheck?_passed
 Ideil.UI.Theme	IdeilProofs.UI.View.StatusBar	The tick of the status bar's check item	checkForm_asIs_tick
 Ideil.UI.ThemeRecipe	IdeilProofs.UI.ThemeRecipe	The Fix command of the theme designer	fixJointOn_fixed
@@ -295,6 +577,7 @@ Ideil.UI.ThemeRules	IdeilProofs.UI.ThemeRules	Theme modes and mode-dependent rul
 Ideil.UI.ThemeRules	IdeilProofs.UI.ThemeRules	Theme modes and mode-dependent rules	other_other
 Ideil.UI.ThemeSlot	IdeilProofs.UI.ThemeSlot	The theme slot table	surface_of_usesFg
 Ideil.UI.ThemeSlot	IdeilProofs.UI.ThemeSlot	The theme slot table	tab_not_virtual
+Ideil.UI.ThemeSpec	IdeilProofs.Term.Screen	Terminal cells and moved chrome	fillDefaults_eq
 Ideil.UI.TrustPolicy	IdeilProofs.UI.TrustPolicy	Workspace trust	allowed_restricted_iff
 Ideil.UI.TrustPolicy	IdeilProofs.UI.TrustPolicy	Workspace trust	allowed_restricted_serveSite
 Ideil.UI.TrustPolicy	IdeilProofs.UI.TrustPolicy	Workspace trust	coversOne_iff
