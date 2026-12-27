@@ -90,7 +90,8 @@ def drawn (s : State) (names : Array String) : State :=
       scene := some { id := p.version + 1, version := p.version, decl := `base, scene := shape } }
 
 /-- The files that a worker made. -/
-def files : Cad.PrintEnd := .made #[{ path := "/w/old.step", bytes := 684, brief := #[], words := #[] }]
+def files : Cad.PrintEnd :=
+  .made #[{ path := "/w/old.step", bytes := 684, brief := #[], words := #[] }]
 
 /-- An edit, another session and late answers, at each stage of an export. -/
 def edited (check : Check) : IO Unit := do
