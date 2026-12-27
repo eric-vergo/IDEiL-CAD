@@ -1,13 +1,13 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), Codex (OpenAI)
 -/
 import CadView
 
 /-!
 # Closed forms read back
 
-`lean --run ClosedForms.lean FILE…` reads closed forms as one reads a formula, by the signs, the
+`lean --run ClosedForms.lean [--ordinary] FILE…` reads closed forms as one reads a formula, by the signs, the
 dots, the brackets and the usual order of the operations. It knows nothing of the code that wrote
 them. What a text stands for is compared with the value that it was written for:
 
@@ -345,25 +345,42 @@ def readDecimal? (s : String) : Option Rat := do
   let q : Rat := (← (whole ++ digits).toNat?) / 10 ^ digits.length
   return if minus then -q else q
 
-/-- The closed form and the decimal in a line of a message of `#cad`, where it has them. -/
-def exactValue? (line : String) : Option (String × String) := do
-  let [left, _] := line.splitOn ", exact, not proved" | none
+/-- Read a volume, an area or a named body. Preserve which sign was printed. -/
+def exactValue? (line : String) : Option (String × String × Bool) := do
+  let [left, right] := line.splitOn ", exact, not proved" | none
   let left := ((left.splitOn " info: ").getLast?).getD left
-  let form ← (left.dropPrefix? "volume ").orElse fun _ => left.dropPrefix? "area "
+  let form ← (left.dropPrefix? "volume ").orElse fun _ =>
+    (left.dropPrefix? "area ").orElse fun _ => do
+      guard (left.startsWith "  ")
+      let [_, form] := left.splitOn ": " | none
+      return form.toSlice
+  if let some after := right.dropPrefix? " (≈ " then
+    let decimal :: _ :: _ := after.toString.splitOn ")" | none
+    return (form.toString, decimal, false)
   let [form, decimal] := form.toString.splitOn " = " | none
-  return (form, decimal)
+  return (form, decimal, true)
+
+/-- Expected decimal pairs per golden file, including bodies. The ordinary selection of Weaker
+leaves out the cases with replacement code. Each engine's copy must pass independently. -/
+def expectedCount? (ordinary : Bool) (file : String) : Option Nat := do
+  let name ← (System.FilePath.mk file).fileName
+  let fixture := ((name.dropPrefix "cad-").toString.splitOn "-").headD ""
+  let key := (fixture.splitOn ".").headD ""
+  [("Labels", 16), ("Bodies", 3), ("Memo", 4), ("Patterns", 4), ("VolumeBounds", 36),
+   ("ErasedProofs", 1), ("KernelRecheck", 3), ("ProofsAndTypes", 2),
+   ("Weaker", if ordinary then 17 else 22)].lookup key
 
 /-- Check the closed forms in the messages of the file, and return their number and the texts. -/
-def checkMessages (known : IO.Ref (Std.HashMap String Iv)) (file : String)
-    (seen : Std.HashSet (String × String)) : IO (Nat × Std.HashSet (String × String)) := do
+def checkMessages (ordinary : Bool) (known : IO.Ref (Std.HashMap String Iv)) (file : String)
+    (seen : Std.HashSet (String × String × Bool)) : IO (Nat × Std.HashSet (String × String × Bool)) := do
   let mut n := 0
   let mut seen := seen
   for message in (← IO.FS.readFile file).splitOn "\n" do
     for line in message.splitOn "⏎" do
-      let some (form, decimal) := exactValue? line | continue
+      let some (form, decimal, equal) := exactValue? line | continue
       n := n + 1
-      if seen.contains (form, decimal) then continue
-      seen := seen.insert (form, decimal)
+      if seen.contains (form, decimal, equal) then continue
+      seen := seen.insert (form, decimal, equal)
       -- a decimal of zeros can say that the value is not zero; the closed form then has to show it
       let bare := (decimal.dropSuffix? ", not zero").map (·.toString)
       let some q := readDecimal? (bare.getD decimal)
@@ -372,6 +389,8 @@ def checkMessages (known : IO.Ref (Std.HashMap String Iv)) (file : String)
       | .error e => throw (IO.userError s!"{file}: {form}: {e}")
       | .ok (x, r) =>
         known.set r.known
+        if equal && (x.lo != q || x.hi != q) then
+          throw (IO.userError s!"{file}: equality with {decimal} is not established for {form}")
         if r.zero then throw (IO.userError s!"{file}: {form}: a term 0")
         if bare.isSome && !(0 < x.lo || x.hi < 0) then
           throw (IO.userError s!"{file}: {form} is said not to be zero, and it is read as \
@@ -379,17 +398,22 @@ def checkMessages (known : IO.Ref (Std.HashMap String Iv)) (file : String)
         let unit : Rat := 1 / 10 ^ CadView.Cad.places
         unless x.hi - x.lo < unit && x.lo - unit ≤ q && q ≤ x.hi + unit do
           throw (IO.userError s!"{file}: {form} stands for {x.decimal? 9}, not {decimal}")
+  if let some expected := expectedCount? ordinary file then
+    unless n == expected do
+      throw (IO.userError s!"{file}: expected {expected} decimal pairs, read {n}")
   return (n, seen)
 
 /-- Check the wrong texts, the family, the round parts and the messages in the files. -/
 def main (files : List String) : IO UInt32 := do
+  let ordinary := files.head? == some "--ordinary"
+  let files := if ordinary then files.drop 1 else files
   checkWrong
   let known ← IO.mkRef {}
   let made := (← checkFamily known) + (← checkParts known)
   let mut read := 0
   let mut seen := {}
   for file in files do
-    let (n, next) ← checkMessages known file seen
+    let (n, next) ← checkMessages ordinary known file seen
     read := read + n
     seen := next
   if read == 0 then throw (IO.userError "no closed form in the messages")

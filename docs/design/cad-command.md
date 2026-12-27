@@ -61,9 +61,9 @@ error at the term that names its type.
 - **Values.** One information message at the term:
 
   ```
-  volume 4 - 1/16·π = 3.803650, exact, not proved
+  volume 4 - 1/16·π, exact, not proved (≈ 3.803650)
          (guaranteed: 3.80364 ± 0.00002)
-  area 22 + 1/4·π = 22.785398, exact, not proved
+  area 22 + 1/4·π, exact, not proved (≈ 22.785398)
   boundary 6 plane faces, 2 cylinder faces, 16 edges, 8 vertices: exact, not proved
   Exact, not proved: closed forms from leancad's exact arithmetic, each with a decimal rounded to 6 places. No proof checks them.
   Guaranteed: Lean has checked a proof that the volume of the recipe, as it is written down, lies in the printed interval.
@@ -76,8 +76,9 @@ error at the term that names its type.
   touches itself share is counted once for each: two blocks that share only an edge have 24 edges
   and 16 vertices.
 
-  Every value says what was computed and carries its label; no number stands alone. The decimal
-  beside a closed form is rounded, as the last lines say; a whole number has none. When the label is approximate, the closed
+  Every value says what was computed and carries its label; no number stands alone. A rounded decimal
+  follows the label with ≈. Equality requires a point enclosure representable at six places.
+  A whole number has no decimal. When the label is approximate, the closed
   form is left out and only the decimal is shown ("volume about 19.739209, approximate").
 
   `CadView.Cad.closedForm` writes every closed form that has a label. It turns leancad's value into a
@@ -860,7 +861,7 @@ no boundary, so a lost edge or a face that does not close cannot make them wrong
 solid ends inside the box of its recipe, made a sixteenth larger, and gives no bounds where it does not.
 
     volume 12.5664 ± 0.0005, guaranteed
-    volume 4·π = 12.566371, exact, not proved
+    volume 4·π, exact, not proved (≈ 12.566371)
            (guaranteed: 12.5664 ± 0.0005)
 
 - **What is printed** covers the whole interval: the middle is rounded, and the number after ± is rounded

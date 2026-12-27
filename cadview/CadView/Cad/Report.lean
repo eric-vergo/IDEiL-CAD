@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), Codex (OpenAI)
 -/
 import LeanKernel
 import CadView.Scene.Basic
@@ -278,20 +278,25 @@ def aboutText (v : Enclosed) : String :=
     if allZeros d && (0 < v.iv.lo || v.iv.hi < 0) then s!"about {d}, not zero" else s!"about {d}"
   | none => s!"not determined to {places} places"
 
-/-- The closed form of `v` and its decimal to `places` places, `4·π = 12.566371`. A whole number
-stands alone, and so does a value whose decimal is not determined or has only zeros. -/
-def formText (v : Enclosed) : String :=
+/-- The expression with its optional label. Only a point enclosure whose denominator divides
+the decimal scale certifies equality. Keep a rounded decimal separate from the exact label.
+Whole numbers stand alone, as do values whose decimal is undetermined or rounds to zero. -/
+def formText (v : Enclosed) (label : String := "") : String :=
+  let expression := v.form ++ label
   match v.decimal with
-  | some d => if allZeros d || v.form.all (fun c => c.isDigit || c == '-') then v.form
-    else s!"{v.form} = {d}"
-  | none => v.form
+  | none => expression
+  | some d =>
+    if allZeros d || v.form.all (fun c => c.isDigit || c == '-') then expression
+    else if v.iv.lo == v.iv.hi && 10 ^ places % v.iv.lo.den == 0 then
+      s!"{v.form} = {d}{label}"
+    else s!"{expression} (≈ {d})"
 
 /-- The value `v` with the label `l`: the closed form with a decimal when it is exact, and the
 decimal alone when it is approximate. It reads the texts of `v` and computes nothing from the
 value. -/
 def valueText (l : Scene.Label) (v : Enclosed) : String :=
   match l with
-  | .exact => s!"{formText v}, {labelWords l}"
+  | .exact => formText v s!", {labelWords l}"
   | .approximate => s!"{aboutText v}, {labelWords l}"
 
 /-! ### The bounds on the volume that a reader sees -/
