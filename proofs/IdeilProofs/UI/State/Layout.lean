@@ -5,10 +5,10 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
 import Ideil.UI.State.Layout
 
 /-!
-# The scroll position of the editor
+# The scroll position of the editor and the rows of the side bar
 
-These are properties of `Ideil.UI.State.scrollByPt`. This function scrolls the active text tab by
-whole points, as the editor of VS Code scrolls by pixels:
+The first properties are those of `Ideil.UI.State.scrollByPt`. This function scrolls the active text
+tab by whole points, as the editor of VS Code scrolls by pixels:
 
 * The position that it keeps is in normal form. That is the first line shown and the part of a row
   below it, and that part is less than one row high.
@@ -19,10 +19,16 @@ The statements are about the GUI with pixel chrome (`pixelScroll`), when the act
 the open tabs and hides no lines (`State.folded`). This module does not cover the scroll of the
 terminal by whole rows, or that of a tab with folded lines.
 
+The last property is about `Ideil.UI.rowsWithin`, the number of rows of the file tree that fit above
+the OUTLINE section. It is calculated with each layout, and it stops at the first row that does not
+fit.
+
 ## Main statements
 
 * `IdeilProofs.UI.State.Layout.scrollByPt_normal`: after a scroll, the position is in normal form,
   and it is the clamped target.
+* `IdeilProofs.UI.State.Layout.rowsWithin_eq`: the number of rows that fit is the one that a look
+  at every row gives.
 -/
 
 namespace IdeilProofs.UI.State.Layout
@@ -85,5 +91,42 @@ theorem scrollByPt_normal (s : State) (d : Int) (ha : s.active < s.docs.size)
                      pxGeom := some { winW := 800, winH := 600, cellW := 900, cellH := 2200 } }
   let s' := s.scrollByPt 30
   decide (s.active < s.docs.size) && s.pixelScroll && s'.scrollLine == 1 && s'.scrollSub == 800
+
+/-- The rows that fit from `y` to `t`, from row `k` on, with a look at each of `fuel` rows, also
+after the first one that does not fit: their number plus `k`. -/
+def rowsWithinPlain (h : Nat → Nat) (t fuel k y : Nat) : Nat :=
+  ((List.range' k fuel).foldl (fun (s : Nat × Nat × Bool) i =>
+    if s.2.2 then (s.1, s.2.1, true) else
+    if s.2.1 + h i ≤ t then (s.1 + 1, s.2.1 + h i, false) else (s.1, s.2.1, true))
+    (k, y, false)).1
+
+/-- After the first row that does not fit, no row counts. -/
+private theorem foldl_stopped (h : Nat → Nat) (t : Nat) (l : List Nat) (n y : Nat) :
+    (l.foldl (fun (s : Nat × Nat × Bool) i =>
+      if s.2.2 then (s.1, s.2.1, true) else
+      if s.2.1 + h i ≤ t then (s.1 + 1, s.2.1 + h i, false) else (s.1, s.2.1, true))
+      (n, y, true)).1 = n := by
+  induction l with
+  | nil => rfl
+  | cons i l ih => simpa using ih
+
+/-- `rowsWithin`, which stops at the first row that does not fit, gives for any heights the number
+that a look at every row gives. -/
+theorem rowsWithin_eq (h : Nat → Nat) (t fuel k y : Nat) :
+    rowsWithin h t fuel k y = rowsWithinPlain h t fuel k y := by
+  unfold rowsWithinPlain
+  induction fuel generalizing k y with
+  | zero => rfl
+  | succ fuel ih =>
+    rw [rowsWithin, List.range'_succ, List.foldl_cons]
+    by_cases hy : y + h k ≤ t
+    · simp only [hy, ite_true, Bool.false_eq_true, ite_false]
+      exact ih _ _
+    · simp only [hy, ite_false, Bool.false_eq_true]
+      exact (foldl_stopped h t _ k y).symm
+
+-- Not vacuous: three rows of 22 fit in 70, and a tall second row leaves room for the first only.
+#guard rowsWithin (fun _ => 22) 70 400 0 0 == 3
+#guard rowsWithin (fun k => if k == 1 then 60 else 22) 70 400 0 0 == 1
 
 end IdeilProofs.UI.State.Layout

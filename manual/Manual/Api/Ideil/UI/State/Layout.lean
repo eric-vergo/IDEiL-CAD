@@ -72,6 +72,8 @@ tag := "api-Ideil.UI.State.Layout-defs"
 
 {apiDecl Ideil.UI.State.outlineTopPt?}
 
+{apiDecl Ideil.UI.rowsWithin}
+
 {apiDecl Ideil.UI.State.outlineFit?}
 
 {apiDecl Ideil.UI.Layout.withOutlineFit}

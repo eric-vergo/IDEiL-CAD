@@ -40,7 +40,7 @@ inductive Color where
   | idx (n : Nat)
   /-- A 24-bit color. -/
   | rgb (r g b : UInt8)
-deriving Repr, BEq, Inhabited
+deriving Repr, BEq, ReflBEq, LawfulBEq, Inhabited
 
 namespace Color
 /-- ANSI color 0. -/
@@ -77,7 +77,7 @@ structure Style where
   reverse : Bool := false
   /-- Italic. -/
   italic : Bool := false
-deriving Repr, BEq, Inhabited
+deriving Repr, BEq, ReflBEq, LawfulBEq, Inhabited
 
 /-- One cell of the grid: a character and its style. -/
 structure Cell where
@@ -88,7 +88,25 @@ structure Cell where
   /-- Continuation: the right half of the wide glyph in the cell to the left. Renderers emit
   nothing for it (the terminal already advanced two columns). -/
   cont : Bool := false
-deriving Repr, BEq, Inhabited
+deriving Repr, BEq, ReflBEq, LawfulBEq, Inhabited
+
+/-- `a == b`, without a look at the parts of two colors that are the same object. -/
+@[inline] def Color.same (a b : Color) : Bool :=
+  withPtrEq a b (fun _ => a == b) (by rintro rfl; exact BEq.rfl)
+
+/-- `a == b`, without a look at the parts of two styles, or of two colors, that are the same
+object. -/
+@[inline] def Style.same (a b : Style) : Bool :=
+  withPtrEq a b
+    (fun _ => a.fg.same b.fg && a.bg.same b.bg && a.bold == b.bold && a.underline == b.underline &&
+      a.reverse == b.reverse && a.italic == b.italic)
+    (by rintro rfl; simp [Color.same, withPtrEq])
+
+/-- `a == b`, without a look at the parts of two cells, styles or colors that are the same object.
+The cells of a drawn row share objects (`Screen.fillDefaults`), so most comparisons end there. -/
+@[inline] def Cell.same (a b : Cell) : Bool :=
+  withPtrEq a b (fun _ => a.ch == b.ch && a.cont == b.cont && a.style.same b.style)
+    (by rintro rfl; simp [Style.same, Color.same, withPtrEq])
 
 /-- A space with the default style. -/
 def Cell.blank : Cell := {}
@@ -675,27 +693,35 @@ deriving Repr, Inhabited
 
 namespace Screen
 
-/-- Changed runs in one row. Runs separated by fewer than 4 equal cells are merged. -/
-private def rowDiff (r : Nat) (old new : Array Cell) : Array Update := Id.run do
+/-- The changed runs of a row from cell `c` on, after those of `out`. `start` is the first cell of
+the run that is open, if one is, and `last` is the last changed cell. `eq` is true if the two cells
+before `c` are equal: where a row repeats that pair, the result is `eq` again. -/
+def rowRuns (r : Nat) (old new : Array Cell) (c : Nat) (eq : Bool) (out : Array Update)
+    (start : Option Nat) (last : Nat) : Array Update :=
+  if h : c < new.size then
+    let eq := if h' : 0 < c ∧ c < old.size then
+        if new[c].same new[c - 1] && old[c].same old[c - 1] then eq else old[c].same new[c]
+      else (old.getD c Cell.blank).same new[c]
+    if eq && c < old.size then rowRuns r old new (c + 1) eq out start last else
+    match start with
+    | none => rowRuns r old new (c + 1) eq out (some c) c
+    | some s =>
+      if c > last + 4 then
+        rowRuns r old new (c + 1) eq (out.push (.run r s (new.extract s (last + 1)) false))
+          (some c) c
+      else rowRuns r old new (c + 1) eq out start c
+  else match start with
+    | none => out
+    | some s => out.push (.run r s (new.extract s (last + 1)) false)
+termination_by new.size - c
+
+/-- The runs of cells of row `r` that differ between `old` and `new`. Runs separated by fewer than 4
+equal cells are merged. -/
+def rowDiff (r : Nat) (old new : Array Cell) : Array Update :=
   let n := new.size
-  let mut out : Array Update := #[]
-  let mut start : Option Nat := none
-  let mut lastChanged := 0
-  for c in [0:n] do
-    let changed := old.getD c Cell.blank != new.getD c Cell.blank || c ≥ old.size
-    if changed then
-      match start with
-      | none => start := some c
-      | some s =>
-        if c > lastChanged + 4 then
-          out := out.push (.run r s (new.extract s (lastChanged + 1)) false)
-          start := some c
-      lastChanged := c
-  if let some s := start then
-    out := out.push (.run r s (new.extract s (lastChanged + 1)) false)
   -- a run never starts on a continuation cell or ends between a wide glyph and its
   -- continuation: the renderers redraw the whole glyph
-  return out.map fun
+  (rowRuns r old new 0 true #[] none 0).map fun
     | .run r s cells eol =>
       let s' := if s > 0 && (new.getD s Cell.blank).cont then s - 1 else s
       let e := s + cells.size

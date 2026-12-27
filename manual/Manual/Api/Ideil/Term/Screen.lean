@@ -82,6 +82,12 @@ tag := "api-Ideil.Term.Screen-defs"
 
 {apiDecl Ideil.Term.Color.gray}
 
+{apiDecl Ideil.Term.Color.same}
+
+{apiDecl Ideil.Term.Style.same}
+
+{apiDecl Ideil.Term.Cell.same}
+
 {apiDecl Ideil.Term.Cell.blank}
 
 {apiDecl Ideil.Term.ChromeOp.faceUi}
@@ -141,6 +147,10 @@ tag := "api-Ideil.Term.Screen-defs"
 {apiDecl Ideil.Term.Screen.modifyStyle}
 
 {apiDecl Ideil.Term.Screen.rowText}
+
+{apiDecl Ideil.Term.Screen.rowRuns}
+
+{apiDecl Ideil.Term.Screen.rowDiff}
 
 {apiDecl Ideil.Term.Screen.rowFull}
 

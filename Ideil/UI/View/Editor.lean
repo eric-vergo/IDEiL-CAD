@@ -120,7 +120,8 @@ def drawLens (scr : Screen) (s : State) (line y x right : Nat) (bg : Ideil.Term.
 * the selected text, whose other occurrences are highlighted;
 * the word that a hover hangs from;
 * the active indent guide;
-* the source of what is selected in the document's CAD view. -/
+* the source of what is selected in the document's CAD view;
+* if the gutter is the one that has marks in pixels. -/
 structure EditorFrame where
   /-- True if the editor has the focus: the selection in `editor.selection`, else in
   `editor.inactiveSelectionBg`. -/
@@ -137,6 +138,9 @@ structure EditorFrame where
   cadSpans : Array (Pos × Pos) := #[]
   /-- See `cadSpans`. -/
   cadBg : Color := .default
+  /-- True with pixel chrome if the gutter drawn is that of `layout s`: `PxGutter` draws its marks,
+  and the cells under them stay blank. -/
+  pxGutter : Bool := false
 deriving Inhabited
 
 /-- The active indent guide around the cursor line (the `editor.guides.highlightActiveIndentation`
@@ -176,8 +180,8 @@ def occurrences (cs needle : Array Char) : Array Nat := Id.run do
     else i := i + 1
   return out
 
-/-- The frame's shared facts for the text rows `top` to `bot` of the active editor. -/
-def EditorFrame.of (s : State) (top bot : Nat) : EditorFrame :=
+/-- The frame's shared facts for the text rows `top` to `bot` of the active editor, drawn at `l`. -/
+def EditorFrame.of (s : State) (l : Layout) (top bot : Nat) : EditorFrame :=
   let selText? := s.selection?.bind fun (a, b) =>
     if a.line != b.line || b.col ≤ a.col || b.col - a.col > 200 then none else
     let cs := (Text.window (s.buf.getLine a.line) a.col (b.col - a.col) s.buf.hint).toList.toArray
@@ -189,7 +193,8 @@ def EditorFrame.of (s : State) (top bot : Nat) : EditorFrame :=
     if s.prefs.chrome.indentGuides then Ideil.UI.activeGuide? s.buf top bot else none
   let cadSpans := if s.cur.kind == .text then s.cadSpans s.cur.doc.path else #[]
   let cadBg := if cadSpans.isEmpty then .default else Cad.sourceBg s.theme
-  { focused := s.focus == .editor, selText?, hoverWord?, activeGuide?, cadSpans, cadBg }
+  { focused := s.focus == .editor, selText?, hoverWord?, activeGuide?, cadSpans, cadBg,
+    pxGutter := s.pxGeom.isSome && l.gutter == (layout s).gutter }
 
 /-- One editor row `r` (0-based in the text area). It has the line number and marker in the gutter,
 then the visible slice of the line. The slice is styled as a layered pass, and later layers win:
@@ -240,7 +245,7 @@ private def drawEditorLine (scr : Screen) (s : State) (l : Layout) (fr : EditorF
   if let some (g, k) := Chrome.declMark s line then
     let free := numW - min numW (toString (line + 1)).length
     let g := if g.length > free then "✓" else g
-    let pxDecl := s.pxGeom.isSome && l.gutter == (layout s).gutter && s.uiMetrics.icons
+    let pxDecl := fr.pxGutter && s.uiMetrics.icons
     if free ≥ 1 && !pxDecl then scr := scr.putStr y gx g (Chrome.markStyle th k) free
   let diags := s.diagsOnLine line
   -- the code-action mark on the cursor line wins over an info marker (`I`, e.g.
@@ -250,7 +255,7 @@ private def drawEditorLine (scr : Screen) (s : State) (l : Layout) (fr : EditorF
   let strong := marks.any (·.severity != .info)
   -- with pixel chrome the severity and the lightbulb are codicons drawn by
   -- `PxGutter` over the blank cell
-  let pxMarks := s.pxGeom.isSome && l.gutter == (layout s).gutter
+  let pxMarks := fr.pxGutter
   if h : 0 < marks.size ∧ (strong || !bulb) then
     let d := marks[0]
     scr := scr.set y (gx + numW + 1)
@@ -513,7 +518,7 @@ private def drawEditorLine (scr : Screen) (s : State) (l : Layout) (fr : EditorF
 
 /-- One editor row `r` that shows buffer line `scrollLine + r` (the sample of the theme editor). -/
 private def drawEditorRow (scr : Screen) (s : State) (l : Layout) (r : Nat) : Screen :=
-  drawEditorLine scr s l (EditorFrame.of s s.scrollLine (s.scrollLine + l.text.h)) r
+  drawEditorLine scr s l (EditorFrame.of s l s.scrollLine (s.scrollLine + l.text.h)) r
     (s.scrollLine + r)
 
 /-- Math preview: block row `k` (from 1) below buffer line `line` on screen row `r`. It shows the
@@ -908,7 +913,7 @@ def drawEditor (scr : Screen) (s : State) (l : Layout) : Screen := Id.run do
   let mut scr := scr
   -- math preview: rows through `viewRows` (one row per line without display math)
   let rows := s.viewRows l.text.h
-  let fr := EditorFrame.of s s.scrollLine (if s.folded then rows.stopLine + 1
+  let fr := EditorFrame.of s l s.scrollLine (if s.folded then rows.stopLine + 1
     else s.scrollLine + l.text.h + 1)
   for r in [0:l.text.h] do
     scr := match s.cur.kind with  -- a diff tab draws side by side
@@ -925,7 +930,7 @@ def drawEditorAfter (scr : Screen) (s : State) (l : Layout) (n : Nat := 1) : Scr
   if s.cur.kind != .text then return scr
   let h := l.text.h
   let rows := s.viewRows (h + n)
-  let fr := EditorFrame.of s s.scrollLine (if s.folded then rows.stopLine + 1
+  let fr := EditorFrame.of s l s.scrollLine (if s.folded then rows.stopLine + 1
     else s.scrollLine + h + n)
   let mut scr := scr
   for r in [h:h + n] do

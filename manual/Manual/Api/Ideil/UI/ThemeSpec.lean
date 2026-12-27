@@ -127,6 +127,10 @@ tag := "api-Ideil.UI.ThemeSpec-defs"
 
 {apiDecl Ideil.UI.Theme.ofSpec}
 
+{apiDecl Ideil.Term.Cell.fillDefaults}
+
+{apiDecl Ideil.UI.fillRow}
+
 {apiDecl Ideil.Term.Screen.fillDefaults}
 
 {apiDecl Ideil.UI.ThemeSlot.ofToken}
