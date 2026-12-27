@@ -22,6 +22,8 @@ expect 60000 targets ~ form.ok
 mouse click @form.choice:result
 expect targets ~ form.option:result.new
 mouse click @form.option:result.new
+# (a part of its own changes no feature: that field goes, and OK moves up)
+expect targets !~ form.pick:input
 mouse click @form.field:p.0
 key C-a
 type 30
