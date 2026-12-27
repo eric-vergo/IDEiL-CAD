@@ -62,6 +62,10 @@ Which definitions a theorem may be about is constrained in four ways:
   the app called one function and the tests another, the product is changed so that both call the same pure
   function (for example, `Recovery.dir` makes its choice through `Recovery.dirFrom`, which the unit tests check,
   and `root_some` in `proofs/IdeilProofs/Project/Recovery.lean` states the property of `root` itself).
+  A pure function that a command such as `#cad` shares with the app is in a module that imports no part of the
+  command (`cadview/CadView/Cad/BodyFilter.lean`, `cadview/CadView/Cad/Print/File.lean`): the command and the
+  theorems import that module, so the command's build-time code is not among the theorems' imports, which the
+  verdict judges.
 - **The allowed rewrites.** `allowedRewrites` lists the six `csimp` lemmas of leancad's module
   `LeanKernel.Quick`: `intLe`, `ratLe` and `ratEq` (compiled code runs `decide` with Lean's own instance:
   `intLeBig`, `ratLeBig`, `ratEqBig`), `nabs` (`Int.natAbs`), `rmul` (`Rat.mul`) and `radd` (`Rat.add`). Lean's

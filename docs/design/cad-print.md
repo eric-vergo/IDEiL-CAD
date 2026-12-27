@@ -8,6 +8,9 @@ The code:
   wall;
 - `cadview/CadView/Cad/Print/Stl.lean`, `cadview/CadView/Cad/Print/ThreeMf.lean`: the two formats;
 - `cadview/CadView/Cad/Print/Body.lean`: one body, and the words on it (`Printed`);
+- `cadview/CadView/Cad/Print/File.lean`: the files of bodies (`make`), pure;
+- `cadview/CadView/Cad/BodyFilter.lean`: the bodies that an export asks for (`exportBody`), also for
+  STEP;
 - `cadview/CadView/Cad/Print.lean`: the entry point of the CAD worker (`files`) and a function for
   scripts (`save`);
 - `Ideil/Engine/PrintAnswer.lean`: the answer to `Req.cadPrint`; `Session.prints` in

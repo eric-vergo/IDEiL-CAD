@@ -67,8 +67,8 @@ CAD_NAMES = DATA_NAMES + ["CadView", "CadView/Cad", "CadView/Scene", "CadView/Sc
 Link Weaker Recheck Record MeasureBind MeasurePolicy MeasureParent MeasureMemo Source Start Shown Dispatch Command Cast
 View
 Mesh/Chart Mesh/Curve Mesh/Crossing Mesh/Polygon Mesh/Surface Mesh/Face Mesh MeasurePin LoftKind Write
-Allowed Feature Picks Print Print/Body Print/Closed Print/Stl Print/ThreeMf Print/Tree SeveralReport SeveralStep
-SeveralView Step""".split()]
+Allowed BodyFilter Feature Picks Print Print/Body Print/Closed Print/File Print/Stl Print/ThreeMf Print/Tree
+SeveralReport SeveralStep SeveralView Step""".split()]
 # The sketcher with the command `#sketch`. It has no plugin.
 SKETCH_NAMES = """SketchView SketchView/Source SketchView/Record SketchView/Text SketchView/Command SketchView/View
 Sketch Sketch/Model Sketch/Build Sketch/Exact Sketch/Check Sketch/Plan Sketch/Solve Sketch/Place Sketch/Status

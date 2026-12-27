@@ -4,6 +4,7 @@ Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (O
 -/
 import Lean
 import LeanKernel
+import CadView.Cad.BodyFilter
 import CadView.Cad.Cast
 import CadView.Cad.Mesh
 import CadView.Scene.Basic
@@ -67,10 +68,6 @@ CAD, scene, polyline, picture, worker
 namespace CadView.Cad.View
 
 open Lean LeanKernel
-
-/-- The name filter for both printing and STEP. An empty selection requests the whole part. -/
-def exportBody (only : Array String) (name : String) : Bool :=
-  only.isEmpty || only.contains name
 
 /-- The scene at absolute deviation `δ`, with a bound when every part has one. -/
 def sceneOf (b : Brep) (δ : Float) : Scene := Mesh.sceneOf b δ

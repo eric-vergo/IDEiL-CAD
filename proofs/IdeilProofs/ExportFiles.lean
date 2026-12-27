@@ -2,7 +2,7 @@
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Eric Vergo (Two-Circle Solutions), GPT-6.3 Astra (OpenAI)
 -/
-import CadView.Cad.Print
+import CadView.Cad.Print.File
 
 /-!
 # Body names and shells handed to the printing encoders
