@@ -47,15 +47,18 @@ def Confirmed : Prop :=
     ∃ x p sc vs, s.preparePrint a = .ok x ∧ Current s a.src x p ∧
       p.scene = some sc ∧ p.pick = some sc.decl ∧ sc.version = p.version ∧
       p.outOfDate = false ∧ a.target? = some sc.decl.toString ∧ a.values? = some vs ∧
-      x.worker = sc.worker ∧ x.job.decl = sc.decl ∧ x.serial = p.writings + 1 ∧
+      x.worker = sc.worker ∧ x.run = sc.run ∧ x.sceneHash = sc.scene.sceneHash ∧
+      x.divisions = sc.divisions ∧ x.names = sc.scene.bodies.map (·.name) ∧
+      x.retried = false ∧ x.job.decl = sc.decl ∧ x.serial = p.writings + 1 ∧
       Selection x.job (sc.scene.bodies.map (·.name)) p.hidden vs ∧ k = x.serial ∧
       u = s.modifyCad a.src fun q =>
-        { q with writings := k, printing := some { of := x, ask := .print x.version x.job } }
+        { q with writings := k, lastExport := k,
+                 printing := some { of := x, ask := .print x.version x.job } }
 
 /-- A stale, busy or superseded dialog cannot install a write in either editor group. -/
 def Refused : Prop :=
   ∀ (s : State) (src : System.FilePath) (x : Cad.Export) (found : Array Recorded),
-    (¬ ∃ p, Current s src x p ∧ p.writings = x.serial ∧ p.printing = none) →
+    (¬ ∃ p, Current s src x p ∧ p.lastExport = x.serial ∧ p.printing = none) →
     (s.savePrint src x found).1.allDocs = s.allDocs ∧
       (s.savePrint src x found).2 = #[.redraw]
 
@@ -80,7 +83,7 @@ def Authorized : Prop :=
     dispatchPrint? s src sid = some (x, .printSave v serial guards) →
     takePrint x v serial guards held = (some files, rest) →
     printWrites x files guards sid worker closed stopped warning doc = .ok writes →
-    (∃ p e, Current s src x p ∧ p.writings = x.serial ∧ p.printing = some e ∧
+    (∃ p e, Current s src x p ∧ p.lastExport = x.serial ∧ p.printing = some e ∧
       e.of = x ∧ e.ask = .printSave v serial guards ∧ e.request? = none ∧ e.stop = false) ∧
     held = some (guards, x, files) ∧ rest = none ∧ v = x.version ∧ serial = x.serial ∧
     closed = false ∧ stopped = false ∧ warning = none ∧ sid = x.sid ∧ worker = x.worker ∧
@@ -112,29 +115,36 @@ def Queued : Prop :=
     t.1.allDocs.map (·.cad.printing) = s.allDocs.map (·.cad.printing) ∧
       t.1.form? = s.form? ∧ t.1.overlay = s.overlay ∧ t.2 = #[.redraw]
 
+/-- The worker may be replaced only after the new one has drawn the same complete scene
+and its import evidence agrees. -/
+def Follows (original x : Cad.Export) : Prop :=
+  x = original ∨ ∃ worker run hash names same, original.retry? worker run hash names same = some x
+
 /-- From OK through the shell's reply, the dialog and the final checked-write arguments.
 The states at OK and dispatch are arbitrary, so intervening edits need no scheduling assumption.
 The IO observations are the reply, the presentation of files and destination guards, the cache
 entry delivered by the atomic take, and the session readings just before writing. The paths for
 writing are computed from the reply. The IO loop presenting them is outside this theorem. -/
 def Whole : Prop :=
-  ∀ (s t : State) (a : Form.Answer) (x y : Cad.Export)
+  ∀ (s t : State) (a : Form.Answer) (original x y : Cad.Export)
     (rv rw sid worker v serial : Nat)
     (reply : Array (Ideil.Engine.Protocol.CadPrintFile × ByteArray)) (stored)
     (shown : Array Cad.PrintFile) (guards : Array Recorded) (fs : PrintFiles)
     (rest) (closed stopped : Bool) (warning : Option String) (doc : DocVersion) (writes),
     let paths := CadPrint.pathsOf x.job (reply.map (·.1.body))
-    s.preparePrint a = .ok x →
+    s.preparePrint a = .ok original → Follows original x →
     keepPrint x rv rw paths reply = .ok stored →
     dispatchPrint? t a.src sid = some (y, .printSave v serial guards) →
     takePrint y v serial guards (some ((shown.map (·.found)).map Recorded.ofFound, stored)) =
       (some fs, rest) →
     printWrites y fs guards sid worker closed stopped warning doc = .ok writes →
     (∃ u, s.startPrint a = .ok (u, serial)) ∧
-    (∃ p sc vs, Current s a.src x p ∧ p.scene = some sc ∧ sc.worker = worker ∧
+    (∃ p sc vs, Current s a.src original p ∧ p.scene = some sc ∧ sc.worker = original.worker ∧
       a.values? = some vs ∧ Selection x.job (sc.scene.bodies.map (·.name)) p.hidden vs) ∧
-    (∃ q, Current t a.src x q ∧ q.writings = serial) ∧
-    y = x ∧ v = x.version ∧ rv = v ∧ rw = worker ∧ sid = x.sid ∧ serial = x.serial ∧
+    (∃ q, Current t a.src x q ∧ q.lastExport = serial) ∧
+    y = x ∧ x.job = original.job ∧ x.serial = original.serial ∧
+    (worker = original.worker ∨ x.retried = true) ∧ v = x.version ∧ rv = v ∧
+    rw = worker ∧ sid = x.sid ∧ serial = x.serial ∧
     closed = false ∧ stopped = false ∧ warning = none ∧ doc.text = x.text ∧ doc.version = v ∧
     ((CadPrint.madeDialog (x.job.format == .step) a.src x shown).buttons[0]?).map Prod.snd =
       some (.printSave a.src x (shown.map (·.found))) ∧
@@ -190,7 +200,7 @@ theorem refused : Refused := by
     cases hp : s.printPane? src with
     | none => simp [State.exportStale?, hp] at hs
     | some p =>
-      have no : (p.printing.isSome || p.writings != x.serial) = true := by
+      have no : (p.printing.isSome || p.lastExport != x.serial) = true := by
         apply Bool.ne_false_iff.mp
         intro neg
         simp at neg
@@ -231,7 +241,7 @@ theorem retained : Retained := by
 /-- The dispatching pane owns the confirmed request and has no answer pending for it. -/
 private theorem dispatch {s : State} {src : System.FilePath} {sid : Nat} {x : Cad.Export}
     {ask : Cad.Ask} (ok : dispatchPrint? s src sid = some (x, ask)) :
-    ∃ p e, Current s src x p ∧ p.writings = x.serial ∧ p.printing = some e ∧
+    ∃ p e, Current s src x p ∧ p.lastExport = x.serial ∧ p.printing = some e ∧
       e.of = x ∧ e.ask = ask ∧ e.request? = none ∧ e.stop = false := by
   unfold dispatchPrint? at ok
   split at ok
@@ -446,6 +456,8 @@ theorem confirmed : Confirmed := by
     | none => simp [hp, throw, throwThe, MonadExceptOf.throw] at hx
     | some p =>
       simp only [hp] at hx
+      split at hx
+      · contradiction
       cases hd : p.pick with
       | none => simp [hd, throw, throwThe, MonadExceptOf.throw] at hx
       | some d =>
@@ -478,13 +490,35 @@ theorem confirmed : Confirmed := by
                   subst k
                   have hf := Option.eq_none_iff_forall_ne_some.mpr hnow
                   exact ⟨_, p, sc, vs, prepared, current hp hf, hscene, hd, hversion, fresh,
-                    target, rfl, rfl, hdecl, rfl, hsel, rfl, hu.symm⟩
+                    target, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hdecl, rfl, hsel, rfl, hu.symm⟩
+
+/-- Revalidation changes the worker identity and retry flag only. -/
+theorem follows {a x : Cad.Export} (h : Follows a x) :
+    x = a ∨ (a.retried = false ∧ a.sceneHash.isEmpty = false ∧
+      x = { a with worker := x.worker, run := x.run, retried := true }) := by
+  rcases h with rfl | ⟨w, r, hash, names, same, h⟩
+  · exact Or.inl rfl
+  unfold Cad.Export.retry? at h
+  split at h
+  · contradiction
+  next ready =>
+    cases h
+    simp at ready
+    obtain ⟨⟨⟨⟨h₁, _⟩, h₂⟩, h₃⟩, _⟩ := ready
+    exact Or.inr ⟨h₁, by simpa [h₃] using h₂, rfl⟩
 
 /-- A successful export is of the form's selection, text, scene worker, session and request.
 Every issued write uses exactly its retained bytes and the guard from the dialog. -/
 theorem whole : Whole := by
-  intro s t a x y rv rw sid worker v serial reply stored shown guards fs rest closed stopped
-    warning doc writes paths ok keep send take issue
+  intro s t a original x y rv rw sid worker v serial reply stored shown guards fs rest closed stopped
+    warning doc writes paths ok follow keep send take issue
+  have linked : x.job = original.job ∧ x.serial = original.serial ∧
+      (x.worker = original.worker ∨ x.retried = true) := by
+    rcases follows follow with rfl | ⟨_, _, eq⟩
+    · exact ⟨rfl, rfl, Or.inl rfl⟩
+    · rw [eq]
+      exact ⟨rfl, rfl, Or.inr rfl⟩
+  obtain ⟨job, serialEq, origin⟩ := linked
   obtain ⟨hrv, hrw, _, saved, size, labels⟩ := retained x rv rw paths reply stored keep
   obtain ⟨⟨q, _, now, count, _⟩, key, spent, hv, hs, hc, ht, hw, hsid, hworker,
       hdv, hdt, _, out, hsize⟩ :=
@@ -495,15 +529,16 @@ theorem whole : Whole := by
   obtain ⟨rfl, payload⟩ := Prod.mk.inj saved
   have started : ∃ u, s.startPrint a = .ok (u, serial) := by
     unfold State.startPrint
-    rw [ok, hs]
+    rw [ok, hs, serialEq]
     exact ⟨_, rfl⟩
   obtain ⟨u, hu⟩ := started
-  obtain ⟨z, p, sc, vs, hz, before, scene, _, _, _, _, values, drew, _, _, sel, _⟩ :=
+  obtain ⟨z, p, sc, vs, hz, before, scene, _, _, _, _, values, drew, _, _, _, _, _, _, _, sel, _⟩ :=
     confirmed s a u serial hu
   rw [ok] at hz
   cases hz
-  exact ⟨⟨u, hu⟩, ⟨p, sc, vs, before, scene, drew.symm.trans hworker.symm, values, sel⟩,
-    ⟨q, now, count.trans hs.symm⟩, rfl, hv, hrv.trans hv.symm, hrw.trans hworker.symm,
+  exact ⟨⟨u, hu⟩, ⟨p, sc, vs, before, scene, drew.symm, values, job.symm ▸ sel⟩,
+    ⟨q, now, count.trans hs.symm⟩, rfl, job, serialEq, hworker.symm ▸ origin, hv, hrv.trans hv.symm,
+    hrw.trans hworker.symm,
     hsid, hs, hc, ht, hw, hdt, hdv.trans hv.symm, rfl, seen.symm, spent,
     by rw [out, payload], hsize.trans size, labels⟩
 
@@ -523,7 +558,7 @@ private def pane : Cad.Pane :=
 
 /-- A real editor state with a text tab and the CAD view. -/
 private def window (p : Cad.Pane) : State :=
-  { docs := #[{ doc := { path := form.src }, uid := 4, editGen := 1
+  { docs := #[{ doc := { path := form.src }, cad := {}, uid := 4, editGen := 1
                 buf := Buffer.ofString "part" }, { kind := .cad form.src, cad := p }] }
 
 /-- A confirmed request for the two selected bodies. -/
@@ -595,14 +630,17 @@ example : ((window pane).startPrint form).toOption.map Prod.snd = some 1 := by
     exact BEq.rfl
   have step : (form.op == CadPrint.stepOp) = true := by decide +kernel
   have hidden : pane.hidden = #[] := rfl
+  have idle : pane.printing = none := rfl
   obtain ⟨j, hj, _⟩ := example_job
   have current : (window pane).exportStale? form.src
       { serial := pane.writings + 1, gen := pane.srcGen, version := pane.version, sid := pane.sid
-        text := pane.text, worker := sc.worker, job := j } = none := by
+        text := pane.text, worker := sc.worker, run := sc.run, job := j
+        sceneHash := sc.scene.sceneHash, divisions := sc.divisions
+        names := #["core", "arm", "cap"] } = none := by
     have h : (window pane).exportStale? form.src ticket = none := by decide +kernel
     exact h
-  simp only [State.startPrint, State.preparePrint, hp, hv, pick, target, fresh, scene, names,
-    matched, step, hidden, hj, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Bind.bind,
+  simp only [State.startPrint, State.preparePrint, hp, hv, idle, Option.isSome_none, pick, target,
+    fresh, scene, names, matched, step, hidden, hj, Bool.not_true, Bool.false_eq_true, ↓reduceIte, Bind.bind,
     Except.bind, current]
   rfl
 
@@ -626,8 +664,8 @@ example : (keepPrint ticket 2 7 (files.map Prod.fst) (reply "arm")).toOption = n
 example : (keepPrint ticket 2 7 #["/w/core.step"] (reply "cap")).toOption = none := by
   decide +kernel
 
-example : (dispatchPrint? ((window { pane with writings := 1 }).savePrint form.src ticket guards).1
-    form.src 6).bind (fun (x, ask) => match ask with
+example : (dispatchPrint? ((window { pane with writings := 2, lastExport := 1 }).savePrint
+    form.src ticket guards).1 form.src 6).bind (fun (x, ask) => match ask with
       | .printSave v serial rs => some (x, v, serial, rs)
       | _ => none) = some (ticket, 2, 1, guards) := by
   decide +kernel
@@ -646,5 +684,26 @@ example : printWrites ticket files guards 6 7 false false none ⟨2, "part", non
 example : (printWrites ticket files guards 6 8 false false none ⟨2, "part", none⟩).toOption =
     none := by
   rfl
+
+/-- A whole picture, with the unselected middle body also named. -/
+private def complete : Cad.Export :=
+  { ticket with sceneHash := "shape", names := #["core", "arm", "cap"] }
+
+example : complete.retry? 8 1 "shape" #["core", "arm", "cap"] true =
+    some { complete with worker := 8, run := 1, retried := true } := by
+  decide +kernel
+
+example : complete.retry? 8 1 "shape" #["core", "cap", "arm"] true = none := by
+  decide +kernel
+
+example : complete.retry? 8 1 "shape" complete.names false = none := by
+  decide +kernel
+
+example : ticket.retry? 8 1 "" ticket.names true = none := by
+  decide +kernel
+
+example : (complete.retry? 8 1 "shape" complete.names true).bind
+    (·.retry? 9 1 "shape" complete.names true) = none := by
+  decide +kernel
 
 end IdeilProofs.ExportCurrent

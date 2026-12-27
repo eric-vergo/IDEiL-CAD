@@ -125,4 +125,347 @@ def Click : Prop :=
     t.dialog? = some d ∧ ∃ a, (d.buttons[0]?).map Prod.snd = some a ∧
       Sends (State.dialogRun run t a).1 src x (.printSave x.version x.serial guards)
 
+/-- Changing the CAD payload does not change a tab's identity or text generation. -/
+private def tag (d : EditorDoc) := (d.kind, d.doc.path, d.uid, d.editGen)
+
+/-- Updating one tab cannot disturb any identity in that group. -/
+private theorem tags (ds : Array EditorDoc) (i : Nat) (f : Cad.Pane → Cad.Pane) :
+    (ds.modify i fun d => { d with cad := f d.cad }).map tag = ds.map tag := by
+  apply Array.ext
+  · simp
+  · intro j _ _
+    simp only [Array.getElem_map, Array.getElem_modify]
+    split <;> rfl
+
+/-- The first matching tab is still the first after updating its CAD pane. -/
+private theorem found (ds : Array EditorDoc) (src : System.FilePath) (i : Nat)
+    (f : Cad.Pane → Cad.Pane) (hi : ds.findIdx? (·.kind == .cad src) = some i) :
+    ∃ d, ds.find? (·.kind == .cad src) = some d ∧
+      (ds.modify i fun e => { e with cad := f e.cad }).find? (·.kind == .cad src) =
+        some { d with cad := f d.cad } := by
+  obtain ⟨lt, here, before⟩ := Array.findIdx?_eq_some_iff_getElem.mp hi
+  let next := ds.modify i fun e => { e with cad := f e.cad }
+  have size : next.size = ds.size := by simp [next]
+  have idx : next.findIdx? (·.kind == .cad src) = some i := by
+    apply Array.findIdx?_eq_some_iff_getElem.mpr
+    refine ⟨by omega, ?_, ?_⟩
+    · simpa [next, Array.getElem_modify] using here
+    · intro j h
+      simpa [next, Array.getElem_modify, Nat.ne_of_lt h, (Nat.ne_of_lt h).symm] using before j h
+  refine ⟨ds[i], ?_, ?_⟩
+  · rw [Array.find?_eq_bind_findIdx?_getElem?, hi]
+    exact Array.getElem?_eq_some_getElem _ _ lt
+  · change next.find? _ = _
+    rw [Array.find?_eq_bind_findIdx?_getElem?, idx]
+    simp [next, Array.getElem?_modify, lt]
+
+/-- The edit acts on the first matching CAD pane in either group. -/
+private theorem lookup (s : State) (src : System.FilePath) (f : Cad.Pane → Cad.Pane) :
+    (s.modifyCad src f).printPane? src = (s.printPane? src).map f := by
+  unfold State.modifyCad
+  cases hi : s.docs.findIdx? (·.kind == .cad src) with
+  | some i =>
+    obtain ⟨d, old, new⟩ := found _ _ _ f hi
+    simp [State.printPane?, State.allDocs, old, new]
+  | none =>
+    have empty : s.docs.find? (·.kind == .cad src) = none := by
+      rw [Array.find?_eq_bind_findIdx?_getElem?, hi]
+      rfl
+    cases hg : s.other? with
+    | none => simp [State.printPane?, State.allDocs, hg, empty]
+    | some g =>
+      cases hj : g.docs.findIdx? (·.kind == .cad src) with
+      | none =>
+        have no : g.docs.find? (·.kind == .cad src) = none := by
+          rw [Array.find?_eq_bind_findIdx?_getElem?, hj]
+          rfl
+        simp [State.printPane?, State.allDocs, hg, hj, empty, no]
+      | some j =>
+        obtain ⟨d, old, new⟩ := found _ _ _ f hj
+        simp [State.printPane?, State.allDocs, hg, hj, empty, old, new]
+
+/-- A change of CAD task leaves the set of open text tabs alone. -/
+private theorem all_tags (s : State) (src : System.FilePath) (f : Cad.Pane → Cad.Pane) :
+    (s.modifyCad src f).allDocs.map tag = s.allDocs.map tag := by
+  unfold State.modifyCad
+  split
+  · simp [State.allDocs, tags]
+  · split
+    · next g hg =>
+      split
+      · simp [State.allDocs, hg, tags]
+      · rfl
+    · rfl
+
+/-- The part remains current when only the tasks or the scene's worker are updated. -/
+private theorem move {s : State} {src : System.FilePath} {p : Cad.Pane} {x : Cad.Export}
+    (h : Current s src x p) (f : Cad.Pane → Cad.Pane)
+    (preserves : (f p).restricted = p.restricted ∧ (f p).dueAt = p.dueAt ∧
+      (f p).srcGen = p.srcGen ∧ (f p).text = p.text ∧ (f p).version = p.version ∧
+      (f p).sid = p.sid) :
+    Current (s.modifyCad src f) src x (f p) := by
+  obtain ⟨hp, hu, hd, hg, ht, hv, hs, tabs⟩ := h
+  obtain ⟨u, d, g, t, v, sid⟩ := preserves
+  refine ⟨by rw [lookup, hp]; rfl, u.trans hu, d.trans hd, g.trans hg, t.trans ht,
+    v.trans hv, sid.trans hs, ?_⟩
+  intro a ha hk hn
+  have hm := Array.mem_map_of_mem (f := tag) ha
+  rw [all_tags] at hm
+  obtain ⟨b, hb, he⟩ := Array.mem_map.mp hm
+  simp only [tag, Prod.mk.injEq] at he
+  obtain ⟨k, path, id, gen⟩ := he
+  rw [← id, ← gen]
+  exact tabs b hb (by rw [k]; exact hk) (path.trans hn)
+
+/-- No branch of the stale check fires under the independently stated currentness conditions. -/
+private theorem fresh {s : State} {src : System.FilePath} {p : Cad.Pane} {x : Cad.Export}
+    (h : Current s src x p) : s.exportStale? src x = none := by
+  obtain ⟨hp, hu, hd, hg, ht, hv, hs, tabs⟩ := h
+  have ha : (s.allDocs.filter (fun d => d.kind == .text && d.doc.path == src)).all
+      (fun d => some (d.uid, d.editGen) == x.gen) = true := by
+    apply Array.all_eq_true_iff_forall_mem.mpr
+    intro d h
+    obtain ⟨hm, h⟩ := Array.mem_filter.mp h
+    obtain ⟨k, n⟩ := Bool.and_eq_true_iff.mp h
+    exact beq_iff_eq.mpr (tabs d hm k (beq_iff_eq.mp n))
+  simp only [State.exportStale?, hp, hu, hd, hg, ht, hv, hs, ha]
+  simp
+
+/-- The preview and all background tasks wait for this request. -/
+theorem runnable : Runnable := by
+  intro s src p x a h pos count isExport waiting
+  have hs := fresh h
+  obtain ⟨hp, hu, _, _, _, hv, sid, _⟩ := h
+  have ha : Cad.Pane.sameExport a a = true := by
+    rcases isExport with rfl | ⟨gs, rfl⟩ <;> simp [Cad.Pane.sameExport]
+  refine ⟨p, hp, ?_, ?_, ?_⟩
+  · simp [Cad.Pane.next?, Cad.Pane.nextShown?, hu, hv, Nat.ne_of_gt pos, waiting, sid,
+      Option.filter]
+  · simp [dispatchPrint?, hp, waiting, count, hs]
+  · intro n now
+    exact ⟨rfl, by simp [Cad.Pane.asked, waiting, ha]⟩
+
+/-- A redraw supports exactly one automatic continuation with unchanged choices. -/
+theorem resumes : Resumes := by
+  intro x worker run hash names same
+  unfold Cad.Export.retry?
+  split
+  · next h =>
+    rw [ite_eq_right]
+    rintro ⟨a, b, c, d, e⟩
+    subst hash names
+    simp [a, b, c] at h
+  · next h =>
+    rw [ite_eq_left]
+    simp at h
+    obtain ⟨⟨⟨⟨a, b⟩, c⟩, d⟩, e⟩ := h
+    exact ⟨a, b, c, d, e⟩
+
+/-- Even when the serial or freshness test fails, an idle pane cannot keep a queued
+write forever at the dispatch check. -/
+theorem resolves : Resolves := by
+  intro s src p x v serial gs _ _ hp _ hu pos sid wait
+  constructor
+  · simp [Cad.Pane.next?, Cad.Pane.nextShown?, hu, Nat.ne_of_gt pos, wait, sid, Option.filter]
+  have clear : (declinePrint s src x).printPane? src = some { p with printing := none } := by
+    let clear := fun q : Cad.Pane =>
+      if q.printing.any (fun e => decide (e.of = x)) then { q with printing := none } else q
+    have h : (s.modifyCad src clear).printPane? src = some { p with printing := none } := by
+      rw [lookup, hp]
+      simp [clear, wait]
+    unfold declinePrint State.exportStopped
+    dsimp only
+    split <;> exact h
+  simp only [dispatchPrint?, hp, wait]
+  split
+  · exact Or.inr ⟨rfl, _, clear, rfl⟩
+  · exact Or.inl rfl
+
+/-- Starting a write preserves every freshness check at dispatch. -/
+private theorem write {s : State} {src : System.FilePath} {p : Cad.Pane} {x : Cad.Export}
+    (now : Current s src x p) (pos : 0 < x.version) (count : p.lastExport = x.serial)
+    (free : p.printing = none) (guards : Array Recorded) :
+    Sends (s.savePrint src x guards).1 src x (.printSave x.version x.serial guards) := by
+  have h := move now (fun q => { q with
+    printing := some { of := x, ask := .printSave x.version x.serial guards } })
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have hr := runnable _ _ _ _ _ h pos count (.inr ⟨guards, rfl⟩) rfl
+  simp [State.savePrint, fresh now, now.1, free, count]
+  exact hr
+
+/-- The scheduler selects both phases and the checked writer receives every returned file. -/
+theorem arrives : Arrives := by
+  intro s t a original x p reply shown doc paths guards files ok follow pos now count free len n
+    labels hd ht
+  have same : x.serial = original.serial ∧ x.version = original.version := by
+    rcases follows follow with rfl | ⟨_, _, eq⟩
+    · exact ⟨rfl, rfl⟩
+    · rw [eq]
+      exact ⟨rfl, rfl⟩
+  refine ⟨?_, ?_, rfl, ?_, ?_, ?_⟩
+  · have started : ∃ u, s.startPrint a = .ok (u, x.serial) := by
+      unfold State.startPrint
+      rw [ok, same.1]
+      exact ⟨_, rfl⟩
+    obtain ⟨u, hu⟩ := started
+    obtain ⟨z, q, _, _, hz, before, _⟩ := confirmed s a u x.serial hu
+    rw [ok] at hz
+    cases hz
+    refine ⟨u, hu, ?_⟩
+    unfold State.startPrint at hu
+    rw [ok, same.1] at hu
+    cases hu
+    have h := move before (fun q => { q with
+      writings := original.serial, lastExport := original.serial
+      printing := some { of := original, ask := .print original.version original.job } })
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    exact runnable _ _ _ _ _ h (same.2 ▸ pos) rfl (.inl rfl) rfl
+  · split at labels
+    · next h => simp [keepPrint, len, h, labels, files]
+    · next h => simp [keepPrint, len, h, labels, files]
+  · exact write now pos count free guards
+  · simp [takePrint]
+  · have hl : files.size = guards.size := by simp [files, guards, len, n]
+    simp [printWrites, hl, hd, ht]
+
+/-- Moving the work of a pane leaves the current dialog in place. -/
+private theorem overlay (s : State) (src : System.FilePath) (f : Cad.Pane → Cad.Pane) :
+    (s.modifyCad src f).overlay = s.overlay := by
+  unfold State.modifyCad
+  split
+  · rfl
+  · split
+    · split <;> rfl
+    · rfl
+
+/-- The task slot corresponding to the answer is released first. -/
+private def slot (s : State) (src : System.FilePath) (sid n : Nat) :=
+  s.modifyCad src fun p =>
+    if sid != p.sid || p.asking != some n then p else { p with asking := none }
+
+/-- The pane with both the task and the export request released. -/
+private def done (s : State) (src : System.FilePath) (sid n : Nat) :=
+  (slot s src sid n).modifyCad src ({ · with printing := none })
+
+/-- Neither release changes the text identity. -/
+private theorem release {s : State} {src : System.FilePath} {p : Cad.Pane} {x : Cad.Export}
+    {n : Nat} (cur : Current s src x p) (busy : p.asking = some n) :
+    (slot s src x.sid n).exportStale? src x = none ∧
+    Current (done s src x.sid n) src x { p with asking := none, printing := none } := by
+  let free := fun q : Cad.Pane =>
+    if x.sid != q.sid || q.asking != some n then q else { q with asking := none }
+  have rel : free p = { p with asking := none } := by
+    obtain ⟨_, _, _, _, _, _, hs, _⟩ := cur
+    simp [free, hs, busy]
+  have h := move cur free (by rw [rel]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩)
+  rw [rel] at h
+  exact ⟨fresh h, move h ({ · with printing := none }) ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
+
+/-- Closing the matching form only changes the selection and the desire for pick data. -/
+private theorem closing {s : State} {src : System.FilePath} {p : Cad.Pane} {x : Cad.Export}
+    (cur : Current s src x p) (empty : s.overlay = none) :
+    let t := if s.form?.any (fun f => f.src == src && f.writing?.any (·.1 == x.serial))
+      then s.closeForm else s
+    t.overlay = none ∧ ∃ q, Current t src x q ∧ q.asking = p.asking ∧
+      q.printing = p.printing ∧ q.lastExport = p.lastExport := by
+  dsimp only
+  split
+  · next h =>
+    unfold State.closeForm
+    cases hf : s.form? with
+    | none => exact ⟨empty, p, cur, rfl, rfl, rfl⟩
+    | some f =>
+      rw [hf, Option.any_some] at h
+      dsimp only
+      rw [beq_iff_eq.mp (Bool.and_eq_true_iff.mp h).1]
+      have h₀ : Current { s with form? := none } src x p := cur
+      have h₁ := move h₀ (fun p => { p with sel := p.sel.cleared })
+        ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+      have h₂ := move h₁ ({ · with wantPicks := false }) ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨by rw [overlay, State.cadUnselect, overlay]; exact empty, _, h₂, rfl, rfl, rfl⟩
+  · exact ⟨empty, p, cur, rfl, rfl, rfl⟩
+
+/-- Displaying a question keeps the pane that can act on it. -/
+private theorem question {s : State} {src : System.FilePath} {p : Cad.Pane} {x : Cad.Export}
+    (cur : Current s src x p) (d : Dialog) (line : String) :
+    let t := (s.withMessage line).openDialog d
+    t.dialog? = some d ∧ Current t src x p := by
+  unfold State.openDialog
+  dsimp only
+  split
+  · exact ⟨rfl, cur⟩
+  · split <;> exact ⟨rfl, cur⟩
+
+/-- An answer opens the actual question or completes the save with the pane free. -/
+theorem delivered : Delivered := by
+  intro s src x p n shown guards saved cur busy empty count
+  obtain ⟨freshSlot, after⟩ := release cur busy
+  unfold slot at freshSlot
+  have ready : (done s src x.sid n).overlay = none := by
+    rw [done, overlay, slot, overlay, empty]
+  constructor
+  · intro wait
+    let t := done s src x.sid n
+    let u := if t.form?.any (fun f => f.src == src && f.writing?.any (·.1 == x.serial))
+      then t.closeForm else t
+    have view : u.overlay = none ∧ ∃ q, Current u src x q ∧ q.asking = none ∧
+        q.printing = none ∧ q.lastExport = p.lastExport := closing after ready
+    obtain ⟨front, q, now, free, noPrint, last⟩ := view
+    let line := s!"{CadPrint.formTitle (x.job.format == .step)}: nothing is written yet"
+    let d := CadPrint.madeDialog (x.job.format == .step) src x shown
+    have eq : (s.cadPrintedMsg src x.sid n x.serial (.made shown)).1 =
+        (u.withMessage line).openDialog d := by
+      unfold done slot at ready
+      simp only [State.cadPrintedMsg, cur.1, Option.bind_some, wait, Option.any_some,
+        Option.isSome_some, bne_self_eq_false, Bool.or_self, Bool.and_false, Bool.false_eq_true,
+        ↓reduceIte, Option.isNone_some, freshSlot, Id.run_pure, ready, Option.isSome_none]
+      change (if (u.withMessage line).overlay.isSome then u.withMessage line
+        else (u.withMessage line).openDialog d) = _
+      rw [show (u.withMessage line).overlay = none from front]
+      rfl
+    dsimp only
+    rw [eq]
+    obtain ⟨dialog, here⟩ := question now d line
+    exact ⟨dialog, q, here, free, noPrint, last.trans count⟩
+  · intro wait
+    simp only [State.cadPrintedMsg, cur.1, Option.bind_some, wait, Option.any_some,
+      Option.isSome_some, bne_self_eq_false, Bool.or_self, Bool.and_false, Bool.false_eq_true,
+      ↓reduceIte, Option.isNone_some, freshSlot, Id.run_pure]
+    exact ⟨_, after.1, rfl, rfl⟩
+
+/-- The replacement worker gets the confirmed export before a background task can run. -/
+theorem redrawn : Redrawn := by
+  intro s src x p n worker run cur pos count busy wait prior full
+  obtain ⟨freshSlot, after⟩ := release cur busy
+  unfold slot at freshSlot
+  let y := { x with worker, run, retried := true }
+  have retry : x.retry? worker run x.sceneHash x.names true = some y := by
+    simp only [Cad.Export.retry?, prior, full, bne_self_eq_false, Bool.not_true, Bool.or_self,
+      Bool.false_eq_true, ↓reduceIte, y]
+  let resume := fun q : Cad.Pane =>
+    let scene := q.scene.map fun sc =>
+      if sc.version == y.version && sc.decl == y.job.decl &&
+          sc.scene.sceneHash == x.sceneHash then { sc with worker, run } else sc
+    { q with scene, printing := some { of := y, ask := .print y.version y.job } }
+  have eq : (s.cadPrintedMsg src x.sid n x.serial
+      (.redrawn worker run x.sceneHash x.names true)).1 =
+      (done s src x.sid n).modifyCad src resume := by
+    simp only [State.cadPrintedMsg, cur.1, Option.bind_some, wait, Option.any_some,
+      Option.isSome_some, bne_self_eq_false, Bool.or_self, Bool.and_false, Bool.false_eq_true,
+      ↓reduceIte, Option.isNone_some, freshSlot, Id.run_pure, retry, Bool.not_false]
+    rfl
+  dsimp only
+  rw [eq]
+  have resumed := move after resume ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+  exact ⟨⟨_, resumed.1, rfl⟩, runnable _ _ _ y _ resumed pos count (.inl rfl) rfl⟩
+
+/-- Immediate confirmation schedules the write with precisely the presented guards. -/
+theorem click : Click := by
+  intro s src p x n shown run cur busy front count pos wait t d guards
+  obtain ⟨dialog, q, now, _, free, last⟩ :=
+    (delivered s src x p n shown #[] #[] cur busy front count).1 wait
+  refine ⟨dialog, .printSave src x (shown.map (·.found)), rfl, ?_⟩
+  have h : Current t.dialogClose src x q := now
+  exact write h pos last free guards
+
 end IdeilProofs.ExportProgress
