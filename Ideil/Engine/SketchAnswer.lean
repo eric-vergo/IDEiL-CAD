@@ -14,10 +14,11 @@ the entry points of the module `SketchView.View` of the `sketch` package, found 
 is evaluated.
 
 A drag keeps its sketch evaluated from one move to the next (`Kept`): each move starts from the
-numbers of the last one. The moves of a drag have growing numbers. A move whose number is not larger
-than the last one's, or of another sketch or version, begins a drag, from the numbers that
-`Req.cadSketch` gives. Moves are worked out one at a time. A move after which another request came
-before its turn is answered with an error and not worked out.
+numbers of the last one. The request names its drag, and the moves of a drag have growing numbers. A
+move of another drag, sketch or version, or whose number is not larger than the last one's, begins a
+drag, from the numbers that `Req.cadSketch` gives (`Drag.goesOn`). Moves are worked out one at a
+time. A move after which another request came before its turn is answered with an error and not
+worked out.
 
 ## Main definitions
 
@@ -44,12 +45,19 @@ structure Drag where
   version : Nat
   /-- The definition of the `#sketch` command. -/
   decl : Name
+  /-- The name of the drag (`Req.cadDrag`). -/
+  drag : Nat
   /-- The number of the last move. -/
   serial : Nat
   /-- The numbers after the last move. -/
   values : Array Float
   /-- The function of a move, with the evaluated sketch in it. -/
   move : Move
+
+/-- True when the move `serial` of the drag `drag` starts from the numbers of `d`: it is a later
+move of the same drag, of the same sketch in the same version. -/
+def Drag.goesOn (d : Drag) (version : Nat) (decl : Name) (drag serial : Nat) : Bool :=
+  d.version == version && d.decl == decl && d.drag == drag && d.serial < serial
 
 /-- What the worker keeps of the last sketch, for the moves of a drag. -/
 structure Kept where
@@ -234,8 +242,8 @@ def sketchAt (eng : Engine) (doc : Doc) (version : Nat) (decl : Name) : IO Resp 
       sketchOf version decl text.crlfToLf (← f env {} decl)
     return match r with | .ok d => .cadSketch d | .error e => .error e
 
-/-- The drag of the sketch `decl` at `version` before its first move. -/
-def beginDrag (eng : Engine) (doc : Doc) (version : Nat) (decl : Name) :
+/-- The drag `drag` of the sketch `decl` at `version` before its first move. -/
+def beginDrag (eng : Engine) (doc : Doc) (version : Nat) (decl : Name) (drag : Nat) :
     IO (Except String Drag) := do
   match ← envAt eng doc version with
   | .error e => return .error e
@@ -243,20 +251,20 @@ def beginDrag (eng : Engine) (doc : Doc) (version : Nat) (decl : Name) :
     let f ← evalEntry (Environment → Options → Name → Except String (Array Float × Move)) env
       `SketchView.View.drag dragType
     let (values, move) ← f env {} decl
-    return { version, decl, serial := 0, values, move }
+    return { version, decl, drag, serial := 0, values, move }
 
 /-- The answer to a move that a newer one overtook. -/
 def overtaken : String := "a newer move of the point overtook this one"
 
-/-- The answer to `Req.cadDrag version decl serial point x y`. -/
+/-- The answer to `Req.cadDrag version decl name serial point x y`. -/
 def dragAt (kept : Kept) (eng : Engine) (doc : Doc) (version : Nat) (decl : Name)
-    (serial point : Nat) (x y : UInt64) : IO Resp := do
+    (name serial point : Nat) (x y : UInt64) : IO Resp := do
   let mine ← kept.asked.modifyGet fun n => (n + 1, n + 1)
   kept.drag.atomically do
     if (← kept.asked.get) != mine then return .error overtaken
     let mut drag? ← get
-    unless drag?.any fun d => d.version == version && d.decl == decl && d.serial < serial do
-      match ← beginDrag eng doc version decl with
+    unless drag?.any (·.goesOn version decl name serial) do
+      match ← beginDrag eng doc version decl name with
       | .error e => set (none : Option Drag); return .error e
       | .ok d => drag? := some d
     let some drag := drag? | return .error (notReady version)
@@ -269,7 +277,7 @@ def dragAt (kept : Kept) (eng : Engine) (doc : Doc) (version : Nat) (decl : Name
 /-- The handler of `Req.cadSketch` and `Req.cadDrag`, `none` for any other request. -/
 def answer (kept : Kept) (eng : Engine) (doc : Doc) : Req → Option (IO Resp)
   | .cadSketch v decl => some (sketchAt eng doc v decl)
-  | .cadDrag v decl serial point x y => some (dragAt kept eng doc v decl serial point x y)
+  | .cadDrag v decl name serial point x y => some (dragAt kept eng doc v decl name serial point x y)
   | _ => none
 
 end Ideil.Engine.SketchAnswer

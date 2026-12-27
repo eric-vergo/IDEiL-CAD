@@ -38,6 +38,8 @@ tag := "api-Ideil.UI.CadSketch-types"
 
 {apiDecl Ideil.UI.Cad.SketchData}
 
+{apiDecl Ideil.UI.Cad.MoveCount}
+
 {apiDecl Ideil.UI.Cad.SketchHold}
 
 {apiDecl Ideil.UI.Cad.SketchPane}
@@ -52,6 +54,16 @@ tag := "api-Ideil.UI.CadSketch-defs"
 {apiDecl Ideil.UI.Cad.Frame.point}
 
 {apiDecl Ideil.UI.Cad.Frame.under}
+
+{apiDecl Ideil.UI.Cad.MoveCount.begin}
+
+{apiDecl Ideil.UI.Cad.MoveCount.next}
+
+{apiDecl Ideil.UI.Cad.MoveCount.takes}
+
+{apiDecl Ideil.UI.Cad.MoveCount.took}
+
+{apiDecl Ideil.UI.Cad.MoveCount.waits}
 
 {apiDecl Ideil.UI.Cad.SketchPane.leftover}
 

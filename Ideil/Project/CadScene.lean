@@ -217,11 +217,12 @@ def Session.edits (s : Session) (edit : Core.Cad.FeatureEdit) :
     | .cadEdits e => if e.version != v then .error staleText else checkEdits text e
     | _ => .error "the CAD worker gave another answer"
 
-/-- The numbers of the sketch `decl` after the move `serial` of its point `point` to `(x, y)`, two
-binary64 words, with the version of the document they are of and what the solver says. -/
-def Session.drag (s : Session) (decl : Lean.Name) (serial point : Nat) (x y : UInt64) :
+/-- The numbers of the sketch `decl` after the move `serial` of the drag `drag`, which pulls its
+point `point` to `(x, y)`, two binary64 words; with the version of the document they are of and what
+the solver says. -/
+def Session.drag (s : Session) (decl : Lean.Name) (drag serial point : Nat) (x y : UInt64) :
     IO (Except String (Nat × Array UInt64 × String)) :=
-  s.answerOf (.cadDrag · decl serial point x y) s.cfg.lateMs "moved sketch" fun resp v _ =>
+  s.answerOf (.cadDrag · decl drag serial point x y) s.cfg.lateMs "moved sketch" fun resp v _ =>
     match resp with
     | .cadDrag n values note =>
       if n != serial then .error "the CAD worker answered another move of the point"

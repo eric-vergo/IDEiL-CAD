@@ -56,10 +56,11 @@ def text : T String := do
 def send (e : Event) : T Unit :=
   modify fun w => { w with st := LeanTests.CadView.settle (update w.st e).1 }
 
-/-- One answer of the worker, when the view waits for nothing and asks for something. -/
-def serveOne : T Bool := do
+/-- The worker's answer, on its way to the view, when the view waits for nothing and asks for
+something. -/
+def answered? : T (Option AppMsg) := do
   let p ← pane
-  let some a := p.next? | return false
+  let some a := p.next? | return none
   let w ← get
   let n := w.asks + 1
   set { w with asks := n, st := w.st.modifyCad src fun p => { p with sid := 1, asking := some n } }
@@ -87,11 +88,16 @@ def serveOne : T Bool := do
         | .error e => pure (fail e)
       | .error e => pure (fail e)
       | _ => pure (fail "another answer")
-    | .drag _ d serial point x y => match ← ask (.cadDrag v d serial point x y) with
+    | .drag _ d drag serial point x y => match ← ask (.cadDrag v d drag serial point x y) with
       | .cadDrag serial xs note => pure (.cadDragged src 1 n v d serial xs note)
       | .error e => pure (fail e)
       | _ => pure (fail "another answer")
     | _ => pure (fail "not asked in these tests")
+  return some m
+
+/-- One answer of the worker, when the view waits for nothing and asks for something. -/
+def serveOne : T Bool := do
+  let some m ← answered? | return false
   send (.app m)
   return true
 
@@ -969,6 +975,24 @@ def failures (env : Environment) : IO (Array String) := do
       rest
       check s!"{how}: a drag of another corner writes that corner alone"
         (count (← text) place == 1 && count (← text) "place c 1.5" == 1)
+  -- the answer to a move of a drag that was given up comes during the next drag
+  within env (file triangle) do
+    let before ← text
+    mouse .press 1 3
+    mouse .drag 2 3.5
+    let late? ← answered?
+    key .esc
+    mouse .release 2 3.5
+    mouse .press 4 0
+    mouse .drag 4.5 0
+    if let some m := late? then send (.app m)
+    check "the answer to an older drag is not taken for this one"
+      (late?.isSome && (← text) == before)
+    answer
+    mouse .release 4.5 0
+    rest
+    check "and this drag moves its own point"
+      (count (← text) "place b 4.5" == 1 && count (← text) "place c 1 3" == 1)
   -- a release that went to another window
   within env (file triangle) do
     mouse .press 1 3

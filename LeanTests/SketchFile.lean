@@ -240,7 +240,7 @@ def failures (env : Environment) : IO (Array String) := do
     -- a drag: the point follows on its circle, and an overtaken move is not worked out
     let bits := fun (z : Float) => z.toBits
     let drag := fun (n p : Nat) (a b : Float) =>
-      ask kept y (.cadDrag 7 decls[1]! n p (bits a) (bits b))
+      ask kept y (.cadDrag 7 decls[1]! 0 n p (bits a) (bits b))
     for (n, a, b) in [(1, 3, 3), (2, 4, 1), (5, -2, 4)] do
       match ← drag n 1 a b with
       | .cadDrag m values note =>
@@ -267,7 +267,7 @@ def failures (env : Environment) : IO (Array String) := do
       check s!"{ending} a fixed point stays"
         ((Float.ofBits values[0]!).abs < 1e-6 && (Float.ofBits values[1]!).abs < 1e-6) ""
     | _ => check s!"{ending} a fixed point stays" false "no answer"
-    match ← ask kept y (.cadDrag 7 `nothing 1 0 0 0) with
+    match ← ask kept y (.cadDrag 7 `nothing 0 1 0 0 0) with
     | .error _ => pure ()
     | _ => check s!"{ending} a drag of no sketch" false "answered"
   out.get

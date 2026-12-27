@@ -420,8 +420,8 @@ def answer (live : CadLive) (a : Cad.Ask) (n : Nat) (serial : Nat := 0) : IO Eve
     | .error e => fail e
     | .ok sk => if sk.version != v then fail staleText else
       return .app (.cadSketched src sid n (sketchOf sk))
-  | .drag v d serial point x y =>
-    match ← s.drag d serial point x y with
+  | .drag v d drag serial point x y =>
+    match ← s.drag d drag serial point x y with
     | .error e => fail e
     | .ok (v', values, note) =>
       if v' != v then fail staleText else

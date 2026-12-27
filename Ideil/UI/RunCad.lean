@@ -746,20 +746,20 @@ def cadSketchedMsg (s : State) (src : System.FilePath) (sid n : Nat) (d : Cad.Sk
     { p with sketch := p.sketch.reading d, fitted := p.fitted && !moved }
 
 /-- The numbers after a move of the dragged sketch point (`AppMsg.cadDragged`): taken when they are
-of the sketch shown, newer than the last ones, and as many as it has. -/
+of the sketch shown, for a move that waits for them (`Cad.MoveCount.takes`), and as many as it
+has. -/
 def cadDraggedMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl : Lean.Name)
     (serial : Nat) (values : Array UInt64) (note : String) : State × Array Cmd :=
   s.cadAnswer src sid n fun p =>
     match p.sketch.data?, p.sketch.drag? with
-    | some d, some (_, last) =>
+    | some d, some _ =>
       if version != p.version || d.version != version || d.decl != decl ||
-          serial ≤ p.sketch.dragged || serial > last then p
-      else if values.size != d.values.size then
-        -- not the numbers of this sketch: the move counts as answered
-        { p with sketch := { p.sketch with dragged := serial } }
-      else
+          !p.moves.takes serial then p else
+      let p := { p with moves := p.moves.took serial }
+      -- (when these are not the numbers of this sketch, the move still counts as answered)
+      if values.size != d.values.size then p else
         let d := { d with values := ⟨values.map Float.ofBits⟩, exact := false }
-        let q := { p.sketch with data? := some d, moved := true, dragged := serial, note }
+        let q := { p.sketch with data? := some d, moved := true, note }
         { p with sketch := q }
     | _, _ => p
 
@@ -771,9 +771,11 @@ def cadFailedMsg (s : State) (src : System.FilePath) (sid n : Nat) (ask : Cad.As
     if restricted then { p.withoutWorker with restricted := some why } else
     -- a move of the pointer since does not make the refusal of a drag another one
     if p.next? != some ask && !(ask matches .drag ..) then p else
-    if let .drag _ _ serial .. := ask then
-      let dragged := max p.sketch.dragged serial
-      { p with sketch := { p.sketch with dragged, note := RunCad.shownWords why } } else
+    if let .drag _ _ _ serial .. := ask then
+      if p.sketch.drag?.isNone || !p.moves.takes serial then p else
+      { p with
+        moves := p.moves.took serial
+        sketch := { p.sketch with note := RunCad.shownWords why } } else
     -- (the rows of the features say whether a state is still to come)
     let parts := { p.parts with stamp := p.parts.stamp + 1 }
     let p := { p with failed := p.failed.push (ask, why), pictureAfter := 0, parts }

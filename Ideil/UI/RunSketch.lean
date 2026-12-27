@@ -59,7 +59,7 @@ def elsewhereText : String := "The text was changed elsewhere, so the drag ended
 
 /-- The view `p` without a drag. -/
 def dropped (p : Cad.Pane) : Cad.Pane :=
-  { p with sketch := { p.sketch with drag? := none, dragged := 0, hold? := none } }
+  { p with sketch := { p.sketch with drag? := none, hold? := none } }
 
 end RunSketch
 
@@ -224,11 +224,11 @@ into the source, and a drag whose button is up ends with the answer to its last 
 def sketchFollow (s : State) (src : System.FilePath) : State × Array Cmd := Id.run do
   let some p := s.paneOf? src | return (s, #[])
   let some h := p.sketch.hold? | return (s, #[])
-  let some (point, last) := p.sketch.drag? | return (s, #[])
+  let some point := p.sketch.drag? | return (s, #[])
   if s.tabsOf src != h.tabs then
     return (s.modifyCad src dropped).noteCad src elsewhereText
   let some d := p.sketch.data? | return (s, #[])
-  let ends := h.released && p.sketch.dragged ≥ last
+  let ends := h.released && !p.moves.waits
   let done (s : State) : State := if ends then (s.modifyCad src dropped).takeTextNow src else s
   if d.decl != h.data.decl || d.values.size != h.data.values.size then
     return (s.modifyCad src dropped).noteCad src "The sketch is another one now, so the drag ended"
@@ -463,14 +463,15 @@ private def onFirst? (p : Cad.Pane) (g : Cad.Pane.Geom) (at_ : Float × Float) :
 /-- The button is up: the drag of the view of `src` ends with the answer to its last move, which may
 be there already. -/
 private def sketchLetGo (s : State) (src : System.FilePath) : State × Array Cmd :=
-  let q := ((s.paneOf? src).getD {}).sketch
+  let p := (s.paneOf? src).getD {}
+  let q := p.sketch
   match q.hold? with
   | none => (s, #[])
   | some h =>
     if q.drag?.isNone then (s.modifyCad src dropped, #[.redraw]) else
     let s := s.modifyCad src fun p =>
       { p with sketch := { p.sketch with hold? := some { h with released := true } } }
-    if q.drag?.any (·.2 ≤ q.dragged) then s.sketchFollow src else (s, #[.redraw])
+    if !p.moves.waits then s.sketchFollow src else (s, #[.redraw])
 
 /-- Adds the constraint `k` to the entities selected in the view of `src`. -/
 def sketchConstrain (s : State) (src : System.FilePath) (k : Cad.ConstraintKind) :
@@ -607,8 +608,11 @@ def sketchMouse (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cm
         | .ok (data, lines) =>
           some (s.holdOf a.src i at_ data lines)
         | .error _ => none
-      return set s fun k =>
-        { k with picked, rule? := none, hold?, drag? := none, dragged := 0, note := "" }
+      return (s.modifyCad a.src fun p =>
+        { p with
+          moves := p.moves.begin
+          sketch := { p.sketch with picked, rule? := none, hold?, drag? := none, note := "" } },
+        #[.redraw])
   | .drag =>
     if m.button == .none then
       -- the pointer moves with no button held; a press whose release went elsewhere ends here
@@ -632,8 +636,10 @@ def sketchMouse (s : State) (a : Cad.At) (m : Mouse) : Option (State × Array Cm
       if e.state == .fixed && p.sketch.drag?.isNone then
         return set s fun k =>
           { k with hold? := none, note := s!"The point {e.name} is fixed by the constraints" }
-      let n := (p.sketch.drag?.map (·.2)).getD p.sketch.dragged
-      return set s fun k => { k with drag? := some (h.point, n + 1), dragAt := place }
+      return (s.modifyCad a.src fun p =>
+        { p with
+          moves := p.moves.next
+          sketch := { p.sketch with drag? := some h.point, dragAt := place } }, #[.redraw])
     | none => return (s, #[])
   | .release =>
     if m.button != .left || p.owner != some .sketch then none

@@ -320,7 +320,7 @@ def picks : Ideil.Core.Cad.PartPicks where
 def messages (check : Check) : IO Unit := do
   let v : UInt64 := (0.1 : Float).toBits
   let reqs : Array Req := #[.cadScene 1 `a "/tmp/x" 40, .cadLinks 2 `a "ab", .cadSketch 3 `a.b,
-    .cadDrag 4 `a 7 1 v 0xFFFFFFFFFFFFFFFF, .cadFeatures 5, .cadState 6 `a.b,
+    .cadDrag 4 `a 3 7 1 v 0xFFFFFFFFFFFFFFFF, .cadFeatures 5, .cadState 6 `a.b,
     .cadPicks 7 `a.b]
   for (r, i) in reqs.zipIdx do
     check s!"cad input: request {i} to the CAD worker comes back the same" (tripText r)

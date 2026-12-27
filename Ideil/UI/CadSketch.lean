@@ -165,6 +165,38 @@ instance : BEq SketchData where
 instance : Repr SketchData :=
   ⟨fun s _ => s!"<sketch {s.decl} v{s.version} of {s.entities.size} entities>"⟩
 
+/-- The numbers of the moves of dragged points in a view. A number is given once in the life of the
+view, so an answer names the move that asked for it, and with it the drag. -/
+structure MoveCount where
+  /-- The number of the last move. -/
+  given : Nat := 0
+  /-- The number of the last move before this drag. It names the drag for the worker. -/
+  before : Nat := 0
+  /-- The last number that no answer is taken for any more. -/
+  settled : Nat := 0
+  deriving Repr, BEq, Inhabited
+
+namespace MoveCount
+
+/-- A drag begins: no answer to an earlier move is taken from here on. -/
+def begin (m : MoveCount) : MoveCount :=
+  { m with before := m.given, settled := m.given }
+
+/-- The pointer moved: the move has the next number. -/
+def next (m : MoveCount) : MoveCount := { m with given := m.given + 1 }
+
+/-- True when the answer to the move `k` is taken: it is a move of this drag, and neither it nor a
+later one was answered. -/
+def takes (m : MoveCount) (k : Nat) : Bool := m.settled < k && k ≤ m.given
+
+/-- The move `k` was answered. -/
+def took (m : MoveCount) (k : Nat) : MoveCount := { m with settled := max m.settled k }
+
+/-- True while the last move has no answer. -/
+def waits (m : MoveCount) : Bool := m.settled < m.given
+
+end MoveCount
+
 /-- What a drag needs to write the numbers of each move into the source, and to take them out: the
 document and the sketch as they were at the press. Each move takes back the change of the one before
 it and makes its own from the text of the press, so that a drag is one undo step and its ranges are
@@ -210,13 +242,10 @@ structure SketchPane where
   its number in the picture. No entity is selected with it, so what a command deletes or changes is
   the constraint alone. -/
   rule? : Option Nat := none
-  /-- The point being dragged, with the number of the last move made. -/
-  drag? : Option (Nat × Nat) := none
+  /-- The point being dragged, once the pointer moved. -/
+  drag? : Option Nat := none
   /-- Where the pointer last took the dragged point, in the sketch's plane. -/
   dragAt : Float × Float := (0, 0)
-  /-- The number of the last move that was answered. A larger number in `drag?` is still to be
-  asked. -/
-  dragged : Nat := 0
   /-- What the drag began with, from the press to its end. -/
   hold? : Option SketchHold := none
   /-- The entities under the pointer, or those of the constraint whose row or number is. -/
