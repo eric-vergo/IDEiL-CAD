@@ -674,17 +674,34 @@ def ofSpec (sp : ThemeSpec) (caps : Ansi.Caps := {}) : Theme :=
 
 end Theme
 
+/-- `c` with the colors of `base` for those of its two colors that are the default. -/
+@[inline] def _root_.Ideil.Term.Cell.fillDefaults (c : Cell) (base : Style) : Cell :=
+  let st := c.style
+  if st.fg != .default && st.bg != .default then c else
+  { c with style := { st with
+      fg := if st.fg == .default then base.fg else st.fg
+      bg := if st.bg == .default then base.bg else st.bg } }
+
+/-- `row` with `Cell.fillDefaults base` in each cell from `i` on. `o` is what `c` gives, for the
+last cell `c` that was filled: an equal cell gets the object `o` itself, and a cell of equal style
+gets the style object of `o`. Thus the blanks of a row are one object, and so is the style of a run:
+they are made, compared (`Screen.diff`) and freed one time. -/
+def fillRow (base : Style) (row : Array Cell) (i : Nat) (c o : Cell) : Array Cell :=
+  if h : i < row.size then
+    let c' := row[i]
+    if c'.same c then fillRow base (row.set i o) (i + 1) c o else
+    let o' := if c'.style.same c.style then { c' with style := o.style } else c'.fillDefaults base
+    fillRow base (row.set i o') (i + 1) c' o'
+  else row
+termination_by row.size - i
+
 /-- A theme with explicit editor colors (`light`) paints them into each cell left at the terminal
 default. Thus no pane shows the background of the terminal (or the dark background of the GUI). For
 `editor := {}` (the Dark+ presets), this does nothing. -/
 def _root_.Ideil.Term.Screen.fillDefaults (scr : Screen) (base : Style) : Screen :=
   if base.fg == .default && base.bg == .default then scr else
-  { scr with cells := scr.cells.map fun row => row.map fun c =>
-      let st := c.style
-      if st.fg != .default && st.bg != .default then c else
-      { c with style := { st with
-          fg := if st.fg == .default then base.fg else st.fg
-          bg := if st.bg == .default then base.bg else st.bg } } }
+  let o := Cell.blank.fillDefaults base
+  { scr with cells := scr.cells.map fun row => fillRow base row 0 Cell.blank o }
 
 /-- The slot with which a lexer or semantic kind is drawn: the inverse of the `t.token kind` rows of
 `ThemeSpec.themeSlot?`. A unit test checks it against `Theme.token`. It is exhaustive, with no

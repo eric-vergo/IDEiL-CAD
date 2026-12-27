@@ -298,6 +298,13 @@ into an off-screen target the size of the window (`c/ideil_gui_frame.c`), which 
 window each frame; when the window's pixel size changes the texture is recreated and every
 cell is repainted.
 
+A window has some ten thousand cells, most of them blank, so the two passes over all cells of a frame do
+their work once for each run of cells that repeat. `Screen.fillDefaults` gives equal cells one object, and
+`Screen.rowDiff` compares objects before their parts and takes over the result of the cell before where
+both rows repeat it. Both are proved equal to the plain pass over each cell
+(`IdeilProofs.Term.Screen.fillDefaults_eq`, `rowDiff_eq`). A comparison by value stays behind each
+comparison of objects, so no result depends on what is shared.
+
 ### Events and the shared loop
 
 `Event` (`Ideil/UI/Event.lean`) is what the reducer is fed (`State.update : State → Event → State ×

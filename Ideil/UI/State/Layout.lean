@@ -224,6 +224,12 @@ def State.outlineTopPt? (s : State) (l : Layout) : Option Nat := do
   let pt := if s.prefs.outlinePt == 0 then s.outlineAutoPt (bottom - top) else s.prefs.outlinePt
   return bottom - outlineClamp top bottom pt
 
+/-- How many rows, at most `fuel`, fit one below another from `y` to `t`, plus `k`. The rows start
+from row `k`, and `h` gives the height of each. -/
+def rowsWithin (h : Nat → Nat) (t : Nat) : (fuel k y : Nat) → Nat
+  | 0, k, _ => k
+  | fuel + 1, k, y => if y + h k ≤ t then rowsWithin h t fuel (k + 1) (y + h k) else k
+
 /-- With the height of the OUTLINE section in points (`outlineTopPt?`): the whole rows of the tree
 above the section. Also the whole symbol rows of the section under its header. The rows of the tree
 start from its first row shown, and its folder headers are 28 points. The value is `none` without
@@ -232,10 +238,7 @@ def State.outlineFit? (s : State) (l : Layout) : Option (Nat × Nat) := do
   let t ← s.outlineTopPt? l
   let (top, bottom) ← s.sideRowsPt? l
   let rs := s.tree.rows
-  let (n, _) := (List.range 400).foldl (init := (0, top, false)) (fun (n, y, stop) k =>
-    if stop then (n, y, true) else
-    let h := FileTree.rowPt rs (s.tree.scroll + k)
-    if y + h ≤ t then (n + 1, y + h, false) else (n, y, true)) |> fun (n, y, _) => (n, y)
+  let n := rowsWithin (fun k => FileTree.rowPt rs (s.tree.scroll + k)) t 400 0 top
   return (n, (bottom - min bottom (t + FileTree.headerPt)) / VsM.rowH)
 
 /-- `l` with the side bar rows that the points of the OUTLINE section give, when its height is set
