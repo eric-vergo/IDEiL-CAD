@@ -12,7 +12,7 @@ import CadView.Cad.Print.Tree
 why there are none:
 
 * the triangles are one or more closed surfaces (`Shell.facts`), and no two of them pass through
-  each other (`Tree.crossing?`);
+  each other (`Tree.conflict?`);
 * the volume that they enclose is that of the solid, as leancad gives it, within what the accuracy
   allows: the area of the triangles times the accuracy.
 
@@ -161,6 +161,30 @@ private def ofMeshError (why : String) : Refusal :=
     { why := why ++ ". Choose a coarser accuracy", finer := false }
   else { why }
 
+/-- A repeated boundary edge belongs to four faces, even after subdivision.
+`Brep.assemble` places one copy per pair of faces next to the other copies. -/
+private def repeatedEdge (b : Brep) : Bool :=
+  (b.edges.zip b.edges.tail).any fun (e, f) =>
+    e.uses.length == 2 && f.uses.length == 2 && e.curve == f.curve &&
+      e.ends == f.ends && e.tips == f.tips
+
+/-- A line between planes has zero bend and zero chart error. If all edges have this
+form, only whole curved faces can change with deviation. On rejection, look for a
+conflict among the fixed faces alone. A curved face might enclose them, so never infer
+that an inward surface is outside from this partial shell. -/
+private def fixedFailure (b : Brep) (m : Mesh.Mesh) : Bool := Id.run do
+  if repeatedEdge b then return true
+  let surfs := b.surfs.toArray
+  let plane (i : Nat) := surfs[i]?.any (· matches .plane ..)
+  if !b.edges.all (fun e => (e.curve matches .line ..) && e.uses.all (plane ·.surf)) ||
+      !m.edges.all (·.chord.isOk) then return false
+  let faces := m.faces.filter (plane ·.surf)
+  if faces.size == m.faces.size then return true
+  if faces.isEmpty then return false
+  let .ok flat := Shell.ofMesh { m with faces } (fun _ => "a flat face") | return false
+  let .ok (_, roots, inward) := flat.components | return false
+  return ((Tree.of flat).conflict? roots inward).isSome
+
 /-- The triangles of the solid `s`, whose boundary is `b`, within `δ` of its surface where the mesh
 has a bound, or why there are none. -/
 def Printed.ofSolid (s : Solid) (b : Brep) (δ : Float) : Except Refusal Printed := do
@@ -179,11 +203,14 @@ def Printed.ofSolid (s : Solid) (b : Brep) (δ : Float) : Except Refusal Printed
     if e == Mesh.budgetError then
       { why := "the body needs too many triangles. Choose a coarser accuracy", finer := false }
     else { why := e }
-  let shell ← (Shell.ofMesh m (faceText b (b.faceTags s) m)).mapError ofMeshError
+  let shell ← (Shell.ofMesh m (faceText b (b.faceTags s) m)).mapError fun e =>
+    let refusal := ofMeshError e
+    { refusal with finer := refusal.finer && !fixedFailure b m }
   let accuracy := match m.bound? with
     | some d => Accuracy.within (d + slack)
     | none => .notStated (noBoundText b m) ((measuredGap m).map (· + slack))
-  (checked shell accuracy (kernelWord b).exact (volumeOf b) δ).mapError ({ why := · })
+  (checked shell accuracy (kernelWord b).exact (volumeOf b) δ).mapError fun e =>
+    { why := e, finer := !fixedFailure b m }
 
 /-- The triangles of the loft with solids `b`, whose sides leancad steps so finely that they stay
 about within `δ`, or why there are none. Nothing states how far they are from the surface. -/
@@ -227,8 +254,11 @@ def finest (make : Float → Except Refusal Printed) (δ : Float) (limit : Nat :
   let mut last := (δ, (← IO.monoMsNow) - start)
   let mut tried : Array Float := #[]
   let mut skipped := false
+  let mut floor := 0.0
   for share in shares do
     let x := δ * share
+    -- The list is out of order. A coarser choice may still work after reaching the limit.
+    if x ≤ floor then continue
     let now ← IO.monoMsNow
     -- The number of triangles, and the time with it, grows at least as the accuracy gets finer.
     if (now - start).toFloat + last.2.toFloat * last.1 / x ≥ limit.toFloat then
@@ -238,7 +268,7 @@ def finest (make : Float → Except Refusal Printed) (δ : Float) (limit : Nat :
     | .ok p => return .ok { p with first := some first }
     | .error e =>
       last := (x, (← IO.monoMsNow) - now)
-      if e.finer then tried := tried.push x
+      if e.finer then tried := tried.push x else floor := x
   let best := tried.foldl min δ
   return .error <| first ++ (if tried.isEmpty then "" else
       s!". The finer accuracies that were tried, down to {shortDecimal best 6} mm, did not help") ++

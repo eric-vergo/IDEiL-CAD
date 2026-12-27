@@ -16,6 +16,7 @@ import LeanTests.BufferSplit
 import LeanTests.BuildVerify
 import LeanTests.BundledLibs
 import LeanTests.CadBodies
+import LeanTests.CadCavities
 import LeanTests.CadForm
 import LeanTests.CadFrame
 import LeanTests.CadHoles
@@ -663,6 +664,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.CadSave.run ck  -- a part is saved while its picture, a row or a form has the keyboard
   LeanTests.CadLayoutUI.run ck  -- the CAD layout: on and off, its ribbon, New Part
   LeanTests.CadPrint.run ck  -- the exports: closed surfaces, STL, 3MF and STEP, the form
+  LeanTests.CadCavities.run ck  -- printing cavities, point contacts and refinement
   LeanTests.CadLabels.run ck  -- labels and the bodies to which they apply
   LeanTests.SketchFeatures.run ck  -- sketches as features: planes, turns, holes, cuts
   LeanTests.SketchOutlines.run ck  -- picks on a sketch with several outlines after a change

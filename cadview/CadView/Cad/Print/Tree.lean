@@ -14,7 +14,8 @@ are found without a look at all of them. Two questions are answered with it:
   or a curved face comes close to another, the triangles of the two can pass through each other
   although the solid does not. The answer rests on the sign of a determinant (`orient`), which is
   computed in floating point and, where that does not decide it, in whole numbers. Triangles that
-  only touch do not cross.
+  only touch do not cross. For printing, `Tree.conflict?` also checks for self-contact.
+  At a cavity, a single point of contact is allowed.
 * **How thin is the thinnest wall?** (`Tree.thinnest`) From places all over the surface a ray goes
   straight into the material to the next face. That is an estimate: a thinner place between the
   places looked at is not seen.
@@ -44,12 +45,15 @@ def whole (x : Float) : Int :=
   let n : Int := (m <<< (max e 1 - 1) : Nat)
   if b / 2 ^ 63 == 1 then -n else n
 
-/-- The sign of the determinant of `a - d`, `b - d` and `c - d` in whole numbers. -/
-def orientExact (a b c d : F3) : Int :=
+/-- The determinant in whole units, retaining the magnitude for plane cuts. -/
+private def determinant (a b c d : F3) : Int :=
   let v (p : F3) : Int × Int × Int :=
     (whole p.x - whole d.x, whole p.y - whole d.y, whole p.z - whole d.z)
   let ((ax, ay, az), (bx, by_, bz), (cx, cy, cz)) := (v a, v b, v c)
-  (ax * (by_ * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by_ * cx)).sign
+  ax * (by_ * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by_ * cx)
+
+/-- The sign of the determinant of `a - d`, `b - d` and `c - d` in whole numbers. -/
+def orientExact (a b c d : F3) : Int := (determinant a b c d).sign
 
 /-- On which side of the plane of `a`, `b` and `c` the point `d` is: above 0 behind the triangle
 (from where its corners run clockwise), below 0 before it, 0 in the plane. The sign is right for all
@@ -206,58 +210,182 @@ private def edgeSide (a b p : F3) : Int :=
 /-- Signed crossings of the positive x ray from a vertex of component `root`, omitting that
 component. On disjoint closed surfaces a point is in material when the sum is one. The signs
 also account for other cavities and for islands inside cavities. -/
-private def Tree.enclosed (t : Tree) (roots : Array Nat) (root : Nat) : Bool :=
-  let p := t.shell.points[t.shell.tris[root]!.1]!
+def Tree.crossings (t : Tree) (roots : Array Nat) (root : Nat) (p : F3) : Int :=
   let ray := (p, { p with x := largest })
-  let count := t.fold (init := (0 : Int)) (fun _ n => t.meetsBox ray n) fun n i =>
+  t.fold (init := (0 : Int)) (fun _ n => t.meetsBox ray n) fun n i =>
     if roots[i]! == root then n else
     let (a, b, c) := t.shell.corners t.shell.tris[i]!
     let sign := projected a b c
     if sign != 0 && orient a b c p == sign && edgeSide a b p == sign &&
         edgeSide b c p == sign && edgeSide c a p == sign then n + sign else n
-  count == 1
+
+/-- Project onto a coordinate plane where the triangle has area. -/
+private def projection (a b c : F3) : F3 → F3 :=
+  let turn (r : F3) : F3 := ⟨r.y, r.z, r.x⟩
+  if projected a b c != 0 then id else
+    if projected (turn a) (turn b) (turn c) != 0 then turn else turn ∘ turn
+
+/-- Whether a vertex lies on the triangle, including its boundary. -/
+private def onTriangle (a b c p : F3) : Bool :=
+  if orient a b c p != 0 then false else
+  let proj := projection a b c
+  let (a, b, c, p) := (proj a, proj b, proj c, proj p)
+  let sign := projected a b c
+  projected a b p != -sign && projected b c p != -sign && projected c a p != -sign
+
+/-- A vertex on the other triangle, when one identifies the place of contact. -/
+private def commonVertex? (s t : F3 × F3 × F3) : Option F3 :=
+  let (a, b, c) := s
+  let (d, e, f) := t
+  (#[a, b, c].find? (onTriangle d e f)).or (#[d, e, f].find? (onTriangle a b c))
+
+/-- Whether another component meets this vertex, even in the middle of a face or edge. -/
+def Tree.contact (t : Tree) (roots : Array Nat) (root : Nat) (p : F3) : Bool :=
+  t.fold (init := false) (fun hit n => !hit && t.meetsBox (p, p) n) fun hit i =>
+    if hit || roots[i]! == root then hit else
+    let (a, b, c) := t.shell.corners t.shell.tris[i]!
+    onTriangle a b c p
+
+/-- Try the representative triangle first. Search the other triangles of this component
+only when all three corners touch other surfaces. -/
+def Tree.origin? (t : Tree) (roots : Array Nat) (root : Nat) : Option F3 :=
+  let free (i : Nat) :=
+    let (a, b, c) := t.shell.corners t.shell.tris[i]!
+    #[a, b, c].find? fun p => !t.contact roots root p
+  match free root with
+  | some p => some p
+  | none => t.order.findSome? fun i => if roots[i]! == root then free i else none
+
+/-- The first inward surface without a free vertex or without exactly one signed crossing. -/
+private def Tree.cavityError? (t : Tree) (roots : Array Nat) (root : Nat) : Option String :=
+  match t.origin? roots root with
+  | none =>
+    let p := t.shell.points[t.shell.tris[root]!.1]!
+    some s!"every vertex of an inward surface near {placeText p} touches another surface"
+  | some p =>
+    if t.crossings roots root p = 1 then none
+    else some s!"an inward surface at {placeText p} is outside the material"
+
+/-- Coplanar triangles share a segment or an area unless an edge separates them.
+On a separating line only a positive length shared by collinear edges counts. -/
+private def coplanarOverlap (a b c d e f : F3) : Bool :=
+  let proj := projection a b c
+  let separates (a b c d e f : F3) : Bool :=
+    let side (p : F3) := projected a b p
+    let sign := side c
+    if side d == sign || side e == sign || side f == sign then false else
+    let axis (p : F3) := if a.y != b.y then p.y else p.z
+    let overlap (p q : F3) :=
+      side p == 0 && side q == 0 &&
+      max (min (axis a) (axis b)) (min (axis p) (axis q)) <
+        min (max (axis a) (axis b)) (max (axis p) (axis q))
+    !(overlap d e || overlap e f || overlap f d)
+  let apart (a b c d e f : F3) :=
+    separates a b c d e f || separates b c a d e f || separates c a b d e f
+  let (a, b, c) := (proj a, proj b, proj c)
+  let (d, e, f) := (proj d, proj e, proj f)
+  !(apart a b c d e f || apart d e f a b c)
+
+/-- Cut the triangle by the plane of the other. The corner on its own side of the plane
+has two incident edges that meet the plane. Interpolate their endpoints in whole units
+of the chosen coordinate, weighted by the opposite endpoint's distance to the plane. -/
+private def slice (a b c d e f : F3) : (F3 → Float) → Rat × Rat :=
+  let (x, y, z) := (determinant d e f a, determinant d e f b, determinant d e f c)
+  let alone (x y z : Int) := x != 0 && x.sign != y.sign && x.sign != z.sign
+  let (p, q, r, u, v, w) :=
+    if alone x y z then (a, b, c, x.natAbs, y.natAbs, z.natAbs)
+    else if alone y z x then (b, c, a, y.natAbs, z.natAbs, x.natAbs)
+    else (c, a, b, z.natAbs, x.natAbs, y.natAbs)
+  fun axis =>
+    let cut (s : F3) (k : Nat) := mkRat (whole (axis p) * k + whole (axis s) * u) (u + k)
+    let (i, j) := (cut q v, cut r w)
+    (min i j, max i j)
+
+/-- Whether two closed rational intervals overlap over positive length. -/
+@[inline] def intervalOverlap (p q : Rat × Rat) : Bool :=
+  max p.1 q.1 < min p.2 q.2
+
+/-- Two distinct ordered points witness exactly the overlaps counted by the test. -/
+theorem intervalOverlap_iff (p q : Rat × Rat) :
+    intervalOverlap p q = true ↔
+      ∃ a b : Rat, a < b ∧ p.1 ≤ a ∧ b ≤ p.2 ∧ q.1 ≤ a ∧ b ≤ q.2 := by
+  simp only [intervalOverlap, decide_eq_true_eq]
+  constructor
+  · intro h
+    refine ⟨max p.1 q.1, min p.2 q.2, h, ?_⟩
+    grind
+  · intro h
+    obtain ⟨a, b, hab, pa, bp, qa, bq⟩ := h
+    grind
+
+/-- A point of contact is harmless. In different planes the two cuts lie on the same line.
+They share more than a point exactly when their intervals overlap strictly on some axis. -/
+private def shareSegment (s t : F3 × F3 × F3) : Bool :=
+  let (a, b, c) := s
+  let (d, e, f) := t
+  let (x, y, z) := (orient d e f a, orient d e f b, orient d e f c)
+  if x == 0 && y == 0 && z == 0 then coplanarOverlap a b c d e f else
+  -- A sum of magnitude two or three leaves at most a single vertex in the other plane.
+  if (x + y + z).natAbs ≥ 2 then false else
+  if (orient a b c d + orient a b c e + orient a b c f).natAbs ≥ 2 then false else
+  let left := slice a b c d e f
+  let right := slice d e f a b c
+  let overlap (axis : F3 → Float) := intervalOverlap (left axis) (right axis)
+  overlap (·.x) || overlap (·.y) || overlap (·.z)
 
 /-- A segment meets a triangle, including contact with a side or a corner. In the coplanar
 case project onto a plane where the triangle has area and check for a separating line along
-any of the four sides. -/
-private def meetsTriangle (p q a b c : F3) : Bool :=
-  let (u, v) := (orient a b c p, orient a b c q)
+any of the four sides. The signs of the endpoints against the triangle are `u` and `v`. -/
+private def meetsTriangle (p q a b c : F3) (u v : Int) : Bool :=
   if u * v > 0 then false else
   if u != 0 || v != 0 then
     let (x, y, z) := (orient p q a b, orient p q b c, orient p q c a)
     (x ≥ 0 && y ≥ 0 && z ≥ 0) || (x ≤ 0 && y ≤ 0 && z ≤ 0)
   else
-    let turn (r : F3) : F3 := ⟨r.y, r.z, r.x⟩
-    let project := if projected a b c != 0 then id else
-      if projected (turn a) (turn b) (turn c) != 0 then turn else turn ∘ turn
+    let project := projection a b c
     let side (x y z : F3) := projected (project x) (project y) (project z)
     let sign := side a b c
     let apart (x y : F3) := side x y p == -sign && side x y q == -sign
     let z := side p q a
     !(apart a b || apart b c || apart c a || (z != 0 && side p q b == z && side p q c == z))
 
-/-- Two triangles on distinct surfaces that must lie strictly apart. -/
+/-- Whether two triangles have even one point in common. -/
 private def meet (s t : F3 × F3 × F3) : Bool :=
   let (a, b, c) := s
   let (d, e, f) := t
-  meetsTriangle a b d e f || meetsTriangle b c d e f || meetsTriangle c a d e f ||
-    meetsTriangle d e a b c || meetsTriangle e f a b c || meetsTriangle f d a b c
+  let (x, y, z) := (orient d e f a, orient d e f b, orient d e f c)
+  if (x + y + z).natAbs == 3 then false else
+  let (u, v, w) := (orient a b c d, orient a b c e, orient a b c f)
+  if (u + v + w).natAbs == 3 then false else
+  meetsTriangle a b d e f x y || meetsTriangle b c d e f y z || meetsTriangle c a d e f z x ||
+    meetsTriangle d e a b c u v || meetsTriangle e f a b c v w || meetsTriangle f d a b c w u
 
-/-- A place where triangles cross. For pairs that must be disjoint, include touches. -/
-private def Tree.meeting? (t : Tree) (disjoint : Nat → Nat → Bool) : Option F3 := Id.run do
+/-- Two coplanar triangles meeting along a side traverse it in opposite directions.
+They fold onto each other exactly when their projected orientations differ. Use
+one projection for both so thin triangles do not depend on a rounded normal. -/
+private def folded (s t : F3 × F3 × F3) : Bool :=
+  let (a, b, c) := s
+  let (d, e, f) := t
+  let proj := projection a b c
+  projected (proj a) (proj b) (proj c) * projected (proj d) (proj e) (proj f) == -1
+
+/-- A place where triangles cross and the indices of the two triangles.
+For triangles without a common side, pass the indices and whether a vertex
+is shared to the check of their intersection. -/
+private def Tree.meeting? (t : Tree)
+    (conflictAway : Nat → Nat → Bool → F3 × F3 × F3 → F3 × F3 × F3 → Bool) :
+    Option (F3 × Nat × Nat) := Id.run do
   let s := t.shell
   for i in [0:s.tris.size] do
     let own := s.tris[i]!
     let me := s.corners own
     let box := boxOf me
-    let found := t.fold (init := false) (fun found n => !found && t.meetsBox box n) fun found j =>
-      if found || j ≤ i then found else
+    let conflict (j : Nat) : Bool :=
       let other := s.tris[j]!
       let it := s.corners other
       let b := boxOf it
       if !(box.1.x ≤ b.2.x && b.1.x ≤ box.2.x && box.1.y ≤ b.2.y && b.1.y ≤ box.2.y &&
           box.1.z ≤ b.2.z && b.1.z ≤ box.2.z) then false else
-      if disjoint i j then meet me it else
       let has (k : Nat) : Bool := other.1 == k || other.2.1 == k || other.2.2 == k
       let shared := [own.1, own.2.1, own.2.2].filter has
       if shared.length == 3 then true
@@ -265,33 +393,88 @@ private def Tree.meeting? (t : Tree) (disjoint : Nat → Nat → Bool) : Option 
         -- Two triangles on one side can only meet elsewhere when one is folded onto the other.
         [other.1, other.2.1, other.2.2].any fun q => !shared.contains q &&
           orient me.1 me.2.1 me.2.2 s.points[q]! == 0 &&
-          V3.dot (doubled me.1 me.2.1 me.2.2) (doubled it.1 it.2.1 it.2.2) < 0
-      else trianglesCross me it
-    if found then return some (V3.smul (1 / 3) (me.1 + me.2.1 + me.2.2))
+          folded me it
+      else conflictAway i j (!shared.isEmpty) me it
+    let found := t.fold (init := (none : Option Nat))
+      (fun found n => found.isNone && t.meetsBox box n) fun found j =>
+        if found.isSome || j ≤ i || !conflict j then found else some j
+    if let some j := found then
+      return some (V3.smul (1 / 3) (me.1 + me.2.1 + me.2.2), i, j)
   return none
 
 /-- A place where two triangles of the shell pass through each other, or lie on each other beside a
 common side; `none` when there is none. -/
-def Tree.crossing? (t : Tree) : Option F3 := t.meeting? fun _ _ => false
+def Tree.crossing? (t : Tree) : Option F3 :=
+  (t.meeting? fun _ _ _ => trianglesCross).map Prod.fst
+
+/-- Neighbours across a side are tested for a fold. A fan on the same surface
+may share its vertex, and an inward surface may meet another in a point.
+Other outward triangles have to stay apart, even at a single point. -/
+def Tree.conflict? (t : Tree) (roots inward : Array Nat) : Option (F3 × Nat × Nat) :=
+  let inside := Std.HashSet.ofArray inward
+  t.meeting? fun i j vertex =>
+    let (x, y) := (roots[i]!, roots[j]!)
+    if (vertex && x == y) || inside.contains x || inside.contains y then shareSegment else meet
 
 /-- Check closure, and before counting any inward piece as a cavity, check its position
 relative to the rest of the shell. Return the tree for the remaining checks. -/
-def Shell.inspected (s : Shell) : Except String (Facts × Tree) := do
-  let (facts, roots, inward) ← s.components
-  let tree := Tree.of s
-  let inside := Std.HashSet.ofArray inward
-  let separate (i j : Nat) := !inward.isEmpty && roots[i]! != roots[j]! &&
-    (inside.contains roots[i]! || inside.contains roots[j]!)
-  if let some p := tree.meeting? separate then
-    if inward.isEmpty then
-      throw s!"two faces come so close at {placeText p} that their triangles pass through each \
-        other"
-    throw s!"two faces cross or touch an inward surface near {placeText p}"
-  for root in inward do
-    if !tree.enclosed roots root then
-      let p := s.points[s.tris[root]!.1]!
-      throw s!"an inward surface at {placeText p} is outside the material"
-  return (facts, tree)
+def Shell.inspected (s : Shell) : Except String (Facts × Tree) :=
+  match s.components with
+  | .error why => .error why
+  | .ok (facts, roots, inward) =>
+    let tree := Tree.of s
+    match tree.conflict? roots inward with
+    | some (p, i, j) =>
+      let a := s.corners s.tris[i]!
+      let b := s.corners s.tris[j]!
+      .error <| if roots[i]! != roots[j]! &&
+          (inward.contains roots[i]! || inward.contains roots[j]!) then
+        s!"an inward surface crosses or touches another along a line or area near {placeText p}"
+      else if !shareSegment a b then
+        let place := match commonVertex? a b with
+          | some q => s!"at {placeText q}"
+          | none => s!"near {placeText p}"
+        s!"the body touches itself in a point {place}"
+      else
+        s!"two faces come so close at {placeText p} that their triangles pass through each \
+          other or share a line or area"
+    | none =>
+      match inward.findSome? (tree.cavityError? roots) with
+      | some why => .error why
+      | none => .ok (facts, tree)
+
+/-- Every accepted inward component has a ray from a vertex away from other components
+with signed count one. This states the checks on the mesh, without identifying the count
+with geometric containment. -/
+theorem Shell.inspected_cavity {s : Shell} {facts : Facts} {tree : Tree}
+    {roots inward : Array Nat} (components : s.components = .ok (facts, roots, inward))
+    (ok : s.inspected = .ok (facts, tree)) {root : Nat} (mem : root ∈ inward) :
+    ∃ p, tree.origin? roots root = some p ∧ tree.contact roots root p = false ∧
+      tree.crossings roots root p = 1 := by
+  have h : inward.findSome? (tree.cavityError? roots) = none := by
+    simp only [Shell.inspected, components] at ok
+    split at ok
+    · contradiction
+    · split at ok
+      · contradiction
+      · cases ok
+        assumption
+  have hp := Array.findSome?_eq_none_iff.mp h root mem
+  unfold Tree.cavityError? at hp
+  split at hp
+  · contradiction
+  · rename_i p origin
+    refine ⟨p, origin, ?_, by simpa using hp⟩
+    unfold Tree.origin? at origin
+    simp only at origin
+    split at origin
+    · rename_i q hq
+      cases origin
+      simpa using Array.find?_some hq
+    · obtain ⟨i, _, hi⟩ := Array.exists_of_findSome?_eq_some origin
+      split at hi
+      · simpa using Array.find?_some hi
+      · contradiction
 
 /-- The volume, area, pieces and enclosed cavities of a closed shell. -/
 def Shell.facts (s : Shell) : Except String Facts := return (← s.inspected).1
