@@ -14,6 +14,17 @@ geometry and material references are separate questions.
 Binary STL records a face count and oriented facets. The reader checks the two zero attribute
 bytes per facet and requires the payload to end at the announced count. It keeps all twelve
 32-bit words of each facet so floating-point comparisons do not lose bit patterns.
+
+## Main statements
+
+* `IdeilProofs.ExportDecode.threeMfLaw` recovers the normalized names in order.
+* `IdeilProofs.ExportDecode.threeMf_names` recovers the original names when their characters
+  survive the writer's substitutions.
+* `IdeilProofs.ExportDecode.stlLaw` recovers every facet when the count fits in 32 bits.
+* `IdeilProofs.ExportDecode.stlNameLoss` and `IdeilProofs.ExportDecode.stl_boundary_loss`
+  show why one binary STL file cannot determine the names or number of bodies.
+* `IdeilProofs.ExportDecode.read_example` and `IdeilProofs.ExportDecode.stl_example` witness
+  a successful two-object archive and a four-facet file.
 -/
 
 namespace IdeilProofs.ExportDecode
@@ -252,5 +263,509 @@ theorem stl_example (a b c d : LeanKernel.F3) :
     readStl (stl #[s]) = some (s.tris.toList.map fun t => (face s t).map UInt32.toNat) := by
   intro s
   exact stlLaw #[s] (show 4 < 2 ^ 32 by decide)
+
+/-! ## XML object names -/
+
+/-- The character substitutions of the model format, before XML escaping. -/
+private def visible (c : Char) : Char :=
+  if c.toNat < 32 ∨ c.toNat = 0xfffe ∨ c.toNat = 0xffff then '?' else c
+
+/-- The XML spelling of one character in the model. -/
+private def spelling (c : Char) : List Char :=
+  if c = '&' then ['&', 'a', 'm', 'p', ';']
+  else if c = '<' then ['&', 'l', 't', ';']
+  else if c = '>' then ['&', 'g', 't', ';']
+  else if c = '"' then ['&', 'q', 'u', 'o', 't', ';']
+  else [visible c]
+
+/-- The actual XML writer concatenates these spellings. -/
+private theorem xml_spelling (s : String) :
+    (xmlText s).toList = s.toList.flatMap spelling := by
+  unfold xmlText
+  rw [String.foldl_eq_foldl_toList]
+  let step := fun (out : String) (c : Char) =>
+    if c == '&' then out ++ "&amp;" else if c == '<' then out ++ "&lt;"
+    else if c == '>' then out ++ "&gt;" else if c == '"' then out ++ "&quot;"
+    else if c.toNat < 32 || c.toNat == 0xFFFE || c.toNat == 0xFFFF then out.push '?'
+    else out.push c
+  have hstep (out : String) (c : Char) :
+      (step out c).toList = out.toList ++ spelling c := by
+    simp only [step, spelling, visible, beq_iff_eq, Bool.or_eq_true, decide_eq_true_eq, or_assoc]
+    repeat' split
+    all_goals simp only [String.toList_append, String.toList_push] <;> rfl
+  have hall (xs : List Char) (init : String) :
+      (xs.foldl step init).toList = init.toList ++ xs.flatMap spelling := by
+    induction xs generalizing init with
+    | nil => simp
+    | cons x xs ih => simp [ih, hstep, List.append_assoc]
+  exact hall s.toList ""
+
+/-- Neither a quotation mark nor a tag opener can escape from an attribute. -/
+private theorem xml_safe (s : String) :
+    '<' ∉ (xmlText s).toList ∧ '"' ∉ (xmlText s).toList := by
+  rw [xml_spelling]
+  constructor
+  all_goals
+    intro h
+    obtain ⟨c, _, hc⟩ := List.mem_flatMap.mp h
+    simp only [spelling, visible] at hc
+    repeat' split at hc
+    all_goals simp_all <;> subst c <;> contradiction
+
+/-- Entity decoding of a non-entity character consumes exactly that character. -/
+private theorem entities_plain (c : Char) (hc : c ≠ '&') (xs : List Char) :
+    entities (c :: xs) = c :: entities xs := by
+  rw [entities]
+  all_goals intro cs h; exact False.elim (hc h)
+
+/-- The decoder inverts the XML escapes, including a literal ampersand before an entity name. -/
+private theorem xml_entities (s : String) :
+    String.ofList (entities (xmlText s).toList) = normalized s := by
+  rw [xml_spelling]
+  unfold normalized
+  change String.ofList (entities (s.toList.flatMap spelling)) =
+    String.ofList (s.toList.map visible)
+  congr 1
+  generalize s.toList = xs
+  induction xs with
+  | nil => rfl
+  | cons c cs ih =>
+    rw [List.flatMap_cons, List.map_cons]
+    by_cases ha : c = '&'
+    · subst c
+      change '&' :: entities (cs.flatMap spelling) = '&' :: cs.map visible
+      rw [ih]
+    by_cases hl : c = '<'
+    · subst c
+      change '<' :: entities (cs.flatMap spelling) = '<' :: cs.map visible
+      rw [ih]
+    by_cases hg : c = '>'
+    · subst c
+      change '>' :: entities (cs.flatMap spelling) = '>' :: cs.map visible
+      rw [ih]
+    by_cases hq : c = '"'
+    · subst c
+      change '"' :: entities (cs.flatMap spelling) = '"' :: cs.map visible
+      rw [ih]
+    have hv : visible c ≠ '&' := by
+      unfold visible
+      split <;> first | exact ha | decide
+    simp only [spelling, ite_eq_right ha, ite_eq_right hl, ite_eq_right hg, ite_eq_right hq,
+      List.cons_append, List.nil_append, entities_plain _ hv, ih]
+
+/-- Digits cannot open a tag or end an attribute. -/
+private theorem digit_safe (n : Nat) :
+    '<' ∉ (toString n).toList ∧ '"' ∉ (toString n).toList := by
+  rw [Nat.toString_eq_repr, Nat.toList_repr]
+  constructor <;> intro h
+  all_goals
+    have h' := Nat.isDigit_of_mem_toDigits (by decide) (by decide) h
+    contradiction
+
+/-- Reading the name field of an object ignores both trailing attributes and following tags. -/
+private theorem read_tag (n : Nat) (name : String) (cs : List Char) :
+    objectName ("object id=\"".toList ++ (toString n).toList ++
+      "\" type=\"model\" name=\"".toList ++ (xmlText name).toList ++ '"' :: cs) =
+      some (normalized name) := by
+  let first := "object id=".toList
+  let second := " type=".toList
+  let third := "model".toList
+  let fourth := " name=".toList
+  have h₁ : '"' ∉ first := by decide
+  have h₂ : '"' ∉ second := by decide
+  have h₃ : '"' ∉ third := by decide
+  have h₄ : '"' ∉ fourth := by decide
+  let tags := first ++ '"' :: ((toString n).toList ++ '"' :: (second ++
+    '"' :: (third ++ '"' :: (fourth ++ '"' :: ((xmlText name).toList ++ '"' :: cs)))))
+  have start : "object ".toList.isPrefixOf tags = true := by rfl
+  simp only [List.append_assoc]
+  change objectName tags = _
+  unfold objectName
+  rw [start]
+  unfold tags
+  rw [List.splitOn_append_cons_self_of_not_mem h₁,
+    List.splitOn_append_cons_self_of_not_mem (digit_safe n).2,
+    List.splitOn_append_cons_self_of_not_mem h₂,
+    List.splitOn_append_cons_self_of_not_mem h₃,
+    List.splitOn_append_cons_self_of_not_mem h₄,
+    List.splitOn_append_cons_self_of_not_mem (xml_safe name).2]
+  change some (String.ofList (entities (xmlText name).toList)) = _
+  rw [xml_entities]
+
+/-! ## Numeric fields -/
+
+/-- Zero padding contains no tag opener. -/
+private theorem padding_safe (n : Nat) : '<' ∉ ("".pushn '0' n).toList := by
+  unfold String.pushn
+  induction n with
+  | zero => decide
+  | succ n ih =>
+    change '<' ∉ ((n.repeat (fun s : String => s.push '0') "").push '0').toList
+    simp [ih]
+
+/-- A decimal assembled from a sign and a padded integer cannot start a tag. -/
+private theorem number_safe (x : Float) (p : Nat) (n : UInt64) :
+    let a := toString n
+    let ds := "".pushn '0' (p + 1 - a.length) ++ a
+    let whole := (ds.dropEnd p).toString
+    let tail := ((ds.takeEnd p).dropEndWhile (· == '0')).toString
+    let sign := if x < 0 then "-" else ""
+    '<' ∉ (if tail.isEmpty then sign ++ whole else s!"{sign}{whole}.{tail}").toList := by
+  intro a ds whole tail sign
+  have ha : '<' ∉ a.toList := (digit_safe n.toNat).1
+  have hd : '<' ∉ ds.toList := by
+    unfold ds
+    rw [String.toList_append]
+    exact fun h => (List.mem_append.mp h).elim (padding_safe _) ha
+  have hw : '<' ∉ whole.toList := by
+    change '<' ∉ (ds.dropEnd p).copy.toList
+    rw [String.toList_copy_dropEnd]
+    exact fun h => hd (List.mem_of_mem_take h)
+  have ht : '<' ∉ tail.toList := by
+    change '<' ∉ ((ds.takeEnd p).dropEndWhile (· == '0')).copy.toList
+    intro h
+    have hh : '<' ∈ (ds.takeEnd p).copy.toList := by
+      rw [← String.Slice.dropEndWhile_append_takeEndWhile (pat := fun c : Char => c == '0'),
+        String.toList_append]
+      exact List.mem_append_left _ h
+    rw [String.toList_copy_takeEnd] at hh
+    exact hd (List.mem_of_mem_drop hh)
+  have hs : '<' ∉ sign.toList := by
+    unfold sign
+    split <;> decide
+  split
+  · simp [hw, hs]
+  · change '<' ∉ (sign ++ whole ++ "." ++ tail).toList
+    simp [hs, hw, ht]
+
+/-- The coordinate formatter cannot create an XML element for any loop result. -/
+private theorem decimal_safe (x : Float) : '<' ∉ (decimalText x).toList := by
+  have nonzero (a : Id (Nat × Float)) :
+      '<' ∉ (Id.run do
+        let z ← a
+        let n := (x.abs * z.2).round.toUInt64
+        let ds := "".pushn '0' (z.1 + 1 - (toString n).length) ++ toString n
+        let whole := (ds.dropEnd z.1).toString
+        let tail := ((ds.takeEnd z.1).dropEndWhile (· == '0')).toString
+        let sign := if x < 0 then "-" else ""
+        return if tail.isEmpty then sign ++ whole else s!"{sign}{whole}.{tail}").toList :=
+    number_safe x a.1 (x.abs * a.2).round.toUInt64
+  unfold decimalText
+  by_cases h : (x.abs == 0) = true
+  · simp only [ite_eq_left h]
+    decide
+  · simp only [ite_eq_right h]
+    exact nonzero _
+
+/-- Upper-case hexadecimal digits are not tag openers. -/
+private theorem upper_safe (n : Nat) : '<' ≠ n.digitChar.toUpper := by
+  by_cases h : n < 16
+  · have all : ∀ m : Fin 16, '<' ≠ m.val.digitChar.toUpper := by decide
+    exact all ⟨n, h⟩
+  · rw [Nat.digitChar_eq_star.mpr (by omega)]
+    decide
+
+/-- The digit conversion never inserts a tag opener. -/
+private theorem hex_safe (n k : Nat) (xs : List Char) (h : '<' ∉ xs.map Char.toUpper) :
+    '<' ∉ (Nat.toDigitsCore 16 k n xs).map Char.toUpper := by
+  induction k generalizing n xs with
+  | zero => exact h
+  | succ k ih =>
+    rw [Nat.toDigitsCore]
+    split
+    · simp [upper_safe, h]
+    · apply ih
+      simp [upper_safe, h]
+
+/-- A color value in a material declaration cannot introduce another element. -/
+private theorem color_safe (c : UInt32) :
+    let ds := (Nat.toDigits 16 (c.toNat % 2 ^ 24)).map Char.toUpper
+    '<' ∉ (String.ofList (List.replicate (6 - ds.length) '0' ++ ds)).toList := by
+  intro ds
+  have h : '<' ∉ ds := hex_safe _ _ [] (by simp)
+  simp [h]
+
+/-! ## Segments of the model -/
+
+/-- A segment of model text contributes these names, regardless of subsequent text. -/
+private def Names (text : String) (ns : List String) : Prop :=
+  ∀ tail, objects (text.toList ++ tail) = ns ++ objects tail
+
+/-- A segment without an opening bracket adds no objects. -/
+private theorem plain {s : String} (h : '<' ∉ s.toList) : Names s [] := by
+  intro tail
+  generalize s.toList = xs at *
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    have hx : x ≠ '<' := fun he => h (he ▸ List.mem_cons_self)
+    rw [List.cons_append, objects, ite_eq_right hx]
+    exact ih (fun ha => h (List.mem_cons_of_mem _ ha))
+
+/-- A concatenation reads in sequence. -/
+private theorem names_append {s t : String} {ns ms : List String} (hs : Names s ns)
+    (ht : Names t ms) : Names (s ++ t) (ns ++ ms) := by
+  intro tail
+  rw [String.toList_append, List.append_assoc, hs, ht, List.append_assoc]
+
+/-- Concatenating two inert segments still gives an inert segment. -/
+private theorem plain_append {s t : String} (hs : Names s []) (ht : Names t []) :
+    Names (s ++ t) [] := names_append hs ht
+
+/-- A field between two constant fragments. -/
+private theorem plain3 {s t u : String} (hs : Names s []) (ht : Names t []) (hu : Names u []) :
+    Names (s ++ t ++ u) [] := plain_append (plain_append hs ht) hu
+
+/-- A pair of fields separated by constant fragments. -/
+private theorem plain5 {a b c d e : String} (ha : Names a []) (hb : Names b [])
+    (hc : Names c []) (hd : Names d []) (he : Names e []) :
+    Names (a ++ b ++ c ++ d ++ e) [] := plain3 (plain3 ha hb hc) hd he
+
+/-- A triple of fields separated by constant fragments. -/
+private theorem plain7 {a b c d e f g : String} (ha : Names a []) (hb : Names b [])
+    (hc : Names c []) (hd : Names d []) (he : Names e []) (hf : Names f []) (hg : Names g []) :
+    Names (a ++ b ++ c ++ d ++ e ++ f ++ g) [] := plain3 (plain5 ha hb hc hd he) hf hg
+
+/-- The opening tag alone contributes the normalized name. -/
+private theorem tag_names (n : Nat) (name suffix : String) (h : Names suffix []) :
+    Names (s!"<object id=\"{n}\" type=\"model\" name=\"{xmlText name}\"{suffix}>")
+      [normalized name] := by
+  have non : Names ("object id=\"" ++ toString n ++ "\" type=\"model\" name=\"" ++
+      xmlText name ++ "\"" ++ suffix ++ ">") [] :=
+    by
+      refine plain7 ?_ (plain (digit_safe n).1) ?_ (plain (xml_safe name).1) ?_ h ?_
+      all_goals intro; rfl
+  let body := "object id=\"" ++ toString n ++ "\" type=\"model\" name=\"" ++
+    xmlText name ++ "\"" ++ suffix ++ ">"
+  intro cs
+  have eq : ("<object id=\"" ++ toString n ++ "\" type=\"model\" name=\"" ++
+      xmlText name ++ "\"" ++ suffix ++ ">").toList = '<' :: body.toList := by
+    unfold body
+    simp only [String.toList_append, List.append_assoc]
+    rfl
+  change objects (("<object id=\"" ++ toString n ++ "\" type=\"model\" name=\"" ++
+    xmlText name ++ "\"" ++ suffix ++ ">").toList ++ cs) = _
+  rw [eq, List.cons_append, objects]
+  have tag : objectName (body.toList ++ cs) = some (normalized name) := by
+    unfold body
+    simp only [String.toList_append, List.append_assoc]
+    have htag := read_tag n name (suffix.toList ++ ">".toList ++ cs)
+    simp only [List.append_assoc] at htag
+    exact htag
+  rw [tag]
+  exact congrArg (normalized name :: ·) (non cs)
+
+/-- An append to a byte buffer and its complete object-name contribution. -/
+private def Segment (b : ByteArray) (ns : List String) (out : ByteArray) : Prop :=
+  ∃ text : String, out = b ++ text.toUTF8 ∧ Names text ns
+
+/-- The empty append contributes no objects. -/
+private theorem unchanged (b : ByteArray) : Segment b [] b :=
+  ⟨"", by simp, by intro; rfl⟩
+
+/-- Subsequent appends concatenate the object lists. -/
+private theorem chain {b c d : ByteArray} {ns ms : List String} (h₁ : Segment b ns c)
+    (h₂ : Segment c ms d) : Segment b (ns ++ ms) d := by
+  obtain ⟨x, rfl, hx⟩ := h₁
+  obtain ⟨y, rfl, hy⟩ := h₂
+  exact ⟨x ++ y, by simp [ByteArray.append_assoc], names_append hx hy⟩
+
+/-- A line feed is a single byte and is ignored by the tag scanner. -/
+private theorem write_line {s : String} {ns : List String} (b : ByteArray) (h : Names s ns) :
+    Segment b ns ((b ++ s.toUTF8).push 10) := by
+  have eq (t : ByteArray) : t.push 10 = t ++ "\n".toUTF8 := by
+    rw [ByteArray.ext_iff, ← Array.toList_inj, ByteArray.toList_data_append]
+    exact Array.toList_push
+  refine ⟨s ++ "\n", ?_, ?_⟩
+  · rw [eq, ByteArray.append_assoc]
+    rfl
+  · have hn : Names "\n" [] := by intro; rfl
+    simpa using names_append h hn
+
+/-- Adding a line with no new objects preserves the accumulated names. -/
+private theorem add_line {b c : ByteArray} {ns : List String} {s : String}
+    (h : Names s []) (h₁ : Segment b ns c) : Segment b ns ((c ++ s.toUTF8).push 10) := by
+  simpa using chain h₁ (write_line c h)
+
+/-- Mapping the body indices in the writer's loop visits exactly the input names. -/
+private theorem index_names (l : Array Named) :
+    (List.range' 0 l.size).map (fun i => normalized l[i]!.name) =
+      l.toList.map (fun x => normalized x.name) := by
+  apply List.ext_getElem (by simp)
+  intro i hi _
+  have h : i < l.size := by simpa using hi
+  simp [getElem!_pos l i h]
+
+/-! ## Reading the complete model -/
+
+/-- A loop that always continues and emits no object declaration. -/
+private theorem empty_loop {α : Type} {xs : List α} {b c : ByteArray} {ns : List String}
+    {f : α → ByteArray → Id (ForInStep ByteArray)}
+    (h : ∀ x b, ∃ d, f x b = .yield d ∧ Segment b [] d)
+    (h₁ : Segment b ns c) : Segment b ns (forIn xs c f) := by
+  induction xs generalizing c with
+  | nil => exact h₁
+  | cons x xs ih =>
+    obtain ⟨d, hd, hs⟩ := h x c
+    rw [List.forIn_cons, hd]
+    exact ih (c := d) (by simpa using chain h₁ hs)
+
+/-- A loop over vertices, triangles or colors cannot add objects when each line is inert. -/
+private theorem empty_array {α : Type} {xs : Array α} {b c : ByteArray} {ns : List String}
+    {f : α → ByteArray → Id (ForInStep ByteArray)}
+    (h : ∀ x b, ∃ d, f x b = .yield d ∧ Segment b [] d)
+    (h₁ : Segment b ns c) : Segment b ns (forIn xs c f) := by
+  rw [← Array.forIn_toList]
+  exact empty_loop h h₁
+
+/-- The object loop carries both bytes and a material counter through all body indices. -/
+private theorem body_loop {l : Array Named} {b c : ByteArray}
+    {f : Nat → ByteArray × Nat → Id (ForInStep (ByteArray × Nat))}
+    (h : ∀ i p, ∃ q, f i p = .yield q ∧ Segment p.1 [normalized l[i]!.name] q.1)
+    (h₁ : Segment b [] c) :
+    Segment b (l.toList.map fun x => normalized x.name)
+      (forIn (List.range' 0 l.size) (c, 0) f).1 := by
+  have aux (xs : List Nat) (p : ByteArray × Nat) :
+      Segment p.1 (xs.map fun i => normalized l[i]!.name) (forIn xs p f).1 := by
+    induction xs generalizing p with
+    | nil => exact unchanged _
+    | cons i xs ih =>
+      obtain ⟨q, heq, hs⟩ := h i p
+      rw [List.forIn_cons, heq]
+      exact chain hs (ih q)
+  rw [← index_names]
+  exact chain h₁ (aux _ (c, 0))
+
+/-- The value of a pure loop can be substituted into the next writer. -/
+private theorem run_bind {α β : Type} (a : Id α) (f : α → Id β) :
+    (a >>= f) = f a := rfl
+
+/-- The characters in a natural number introduce no tags. -/
+private theorem decimal_name (n : Nat) : Names (toString n) [] := plain (digit_safe n).1
+
+set_option maxRecDepth 4096 in
+/-- The XML bytes written in all passes through the actual model writer. -/
+private theorem model_segment (title note : String) (l : Array Named) :
+    Segment ByteArray.empty (l.toList.map fun x => normalized x.name) (modelPart title note l) := by
+  simp only [modelPart, Id.run, run_bind, Std.Legacy.Range.forIn_eq_forIn_range',
+    Std.Legacy.Range.size, Nat.sub_zero, Nat.add_sub_cancel, Nat.div_one]
+  split
+  all_goals
+    apply add_line
+    · intro; rfl
+    apply empty_loop
+    · intro i b
+      refine ⟨_, rfl, write_line _ ?_⟩
+      refine plain3 ?_ (decimal_name (i + 1)) ?_
+      all_goals intro; rfl
+    apply add_line
+    · intro; rfl
+    apply body_loop
+    · intro i p
+      split
+      all_goals
+        refine ⟨_, rfl, ?_⟩
+        apply add_line
+        · intro; rfl
+        apply empty_array
+        · rintro ⟨a, b, c⟩ buf
+          refine ⟨_, rfl, write_line _ ?_⟩
+          refine plain7 ?_ (decimal_name a) ?_ (decimal_name b) ?_ (decimal_name c) ?_
+          all_goals intro; rfl
+        apply add_line
+        · intro; rfl
+        apply empty_array
+        · intro v buf
+          refine ⟨_, rfl, write_line _ ?_⟩
+          refine plain7 ?_ (plain (decimal_safe v.x)) ?_ (plain (decimal_safe v.y)) ?_
+            (plain (decimal_safe v.z)) ?_
+          all_goals intro; rfl
+        apply add_line
+        · intro; rfl
+        apply write_line
+        apply tag_names
+        split
+        · intro; rfl
+        · refine plain5 ?_ (decimal_name (l.size + 1)) ?_ (decimal_name p.2) ?_
+          all_goals intro; rfl
+  · apply add_line
+    · intro; rfl
+    apply empty_array
+    · intro x b
+      refine ⟨_, rfl, write_line _ ?_⟩
+      refine plain5 ?_ (plain (xml_safe x.name).1) ?_ (plain (color_safe (x.color.getD 0))) ?_
+      all_goals intro; rfl
+    apply add_line
+    · refine plain3 ?_ (decimal_name (l.size + 1)) ?_
+      all_goals intro; rfl
+    apply add_line
+    · intro; rfl
+    apply add_line
+    · intro; rfl
+    apply add_line
+    · refine plain3 ?_ (plain (xml_safe note).1) ?_
+      all_goals intro; rfl
+    apply add_line
+    · refine plain3 ?_ (plain (xml_safe title).1) ?_
+      all_goals intro; rfl
+    apply add_line
+    · intro; rfl
+    apply add_line
+    · intro; rfl
+    exact unchanged _
+  · apply add_line
+    · intro; rfl
+    apply add_line
+    · intro; rfl
+    apply add_line
+    · refine plain3 ?_ (plain (xml_safe note).1) ?_
+      all_goals intro; rfl
+    apply add_line
+    · refine plain3 ?_ (plain (xml_safe title).1) ?_
+      all_goals intro; rfl
+    apply add_line
+    · intro; rfl
+    apply add_line
+    · intro; rfl
+    exact unchanged _
+
+/-- The archive reader and XML scanner recover the ordered names, after normalization. -/
+theorem threeMfLaw : ThreeMfLaw := by
+  intro title note l b hb
+  obtain ⟨t, ht, hs⟩ := model_segment title note l
+  have htext : String.fromUTF8? t.toByteArray = some t := by
+    rw [String.fromUTF8?, dite_eq_left t.isValidUTF8]
+    rfl
+  unfold readThreeMf
+  rw [zipLaw title note l b hb, ht, ByteArray.empty_append]
+  have eq := hs []
+  simp only [List.append_nil, objects] at eq
+  simp [htext, eq]
+
+/-- If the writer need not replace any character, even names containing XML syntax
+are read back verbatim in body order. -/
+theorem threeMf_names (title note : String) (l : Array Named) (b : ByteArray)
+    (hb : threeMf title note l = .ok b)
+    (legal : ∀ x ∈ l.toList, ∀ c ∈ x.name.toList,
+      32 ≤ c.toNat ∧ c.toNat ≠ 0xfffe ∧ c.toNat ≠ 0xffff) :
+    readThreeMf b = some (l.toList.map Named.name) := by
+  rw [threeMfLaw title note l b hb]
+  apply congrArg some
+  apply List.map_congr_left
+  intro x hx
+  have same : x.name.toList.map visible = x.name.toList.map id := by
+    apply List.map_congr_left
+    intro c hc
+    obtain ⟨h₁, h₂, h₃⟩ := legal x hx c hc
+    simp [visible, Nat.not_lt.mpr h₁, h₂, h₃]
+  change String.ofList (x.name.toList.map visible) = x.name
+  rw [same, List.map_id, String.ofList_toList]
+
+/-- A successful two-object export and its decoded names witness the complete readback law. -/
+theorem read_example :
+    ∃ b, threeMf "a" "b" #[{ name := "A", shell := {} }, { name := "B", shell := {} }] =
+      .ok b ∧ readThreeMf b = some ["A", "B"] := by
+  obtain ⟨b, hb⟩ := archive_example
+  exact ⟨b, hb, threeMfLaw _ _ _ _ hb⟩
 
 end IdeilProofs.ExportDecode

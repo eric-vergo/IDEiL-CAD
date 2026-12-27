@@ -9,6 +9,12 @@ import CadView.Cad.Print.ThreeMf
 
 This reader uses the lengths in the three local headers, independently of the writer. It reads the
 entry name and payload from the bytes. It does not check the central directory or the checksums.
+
+## Main statements
+
+* `IdeilProofs.ExportDecode.zipLaw` recovers the model bytes of every successful 3MF archive.
+* `IdeilProofs.ExportDecode.little_bytes` recovers unsigned 32-bit words in ZIP and binary STL.
+* `IdeilProofs.ExportDecode.archive_example` exhibits a successful archive with two names.
 -/
 
 namespace IdeilProofs.ExportDecode
