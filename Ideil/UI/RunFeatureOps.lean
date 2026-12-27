@@ -444,9 +444,9 @@ without a solid shows the base planes from a corner. -/
 private def planesInView (s : State) (src : System.FilePath) : State :=
   let s := if (s.cadPane? src).any (·.picksSketch) then (s.sketchFinish src).1 else s
   s.modifyCad src fun p =>
-    if p.manualFrame || p.sceneOf?.isSome || p.shownScene?.isSome then p else
+    if p.sceneOf?.isSome || p.shownScene?.isSome then p else
     { p with camera := { p.camera.standard .iso with target := ⟨0, 0, 0⟩, half := 40 }
-             fitted := false }
+             fitted := false, manualFrame := false }
 
 /-- The sketch that the view `p` shows, by its place among the features `fs`: a feature, or the one
 that the `#sketch` command shown names. -/

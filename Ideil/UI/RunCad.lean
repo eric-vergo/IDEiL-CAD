@@ -502,11 +502,17 @@ def solidOfLine (p : Cad.Pane) (l : Nat) : Option Lean.Name :=
       if ((Cad.commandLines (lines.extract 0 (t + 1))).extract (l + 1)).any id then none
       else some d
 
+/-- A sketch has its own camera. A second sketch keeps the original return view. -/
+def beforeSketch? (p : Cad.Pane) : Option (Cad.Camera × Bool) :=
+  if p.picksSketch then p.sketch.before?
+  else if p.fitted || p.manualFrame then some (p.camera, p.manualFrame) else none
+
 /-- `p` with the solid to show of its list: the one of the `#cad` command it was opened from
 (`solidOfLine`), and none when that command gave none (`Cad.Pane.noneAt`). When the view was opened
 from no command (a comment can speak of `#cad`), or its text no longer has one on that line: the
-one shown, else the first solid, else the first sketch. -/
-def picked (p : Cad.Pane) : Cad.Pane :=
+one shown, else the first solid, else the first sketch. Compare with the view before a new list
+arrived, as a command can become a sketch without changing its name. -/
+def picked (p : Cad.Pane) (previous : Cad.Pane := p) : Cad.Pane :=
   let byLine := p.pickLine.bind (solidOfLine p)
   let noneAt := if byLine.isSome || p.listed.isNone then none else p.pickLine.filter fun l =>
     (Cad.commandLines ((p.text.splitOn "\n").toArray.extract 0 (l + 1))).getD l false
@@ -517,8 +523,12 @@ def picked (p : Cad.Pane) : Cad.Pane :=
     byLine <|> upTo? <|>
       (p.pick.filter fun d => p.solids.any (·.decl == d)) <|>
         (((p.solids.find? (!·.sketch)) <|> p.solids[0]?).map (·.decl))
-  -- A new list can rename a step of the same part. Keep the user's framing.
-  ({ p with pick, noneAt, fitted := p.fitted && pick == p.pick } : Cad.Pane).refreshOverlay
+  -- A new list can rename a solid step. Only entering a sketch needs a new direction.
+  let q := { p with pick, noneAt, fitted := p.fitted && pick == p.pick }
+  if q.picksSketch && (pick != previous.pick || !previous.picksSketch) then
+    { q with fitted := false, manualFrame := false
+             sketch := { q.sketch with before? := beforeSketch? previous } }.refreshOverlay
+  else q.refreshOverlay
 
 end RunCad
 
@@ -753,14 +763,15 @@ def cadListedMsg (s : State) (src : System.FilePath) (sid n version : Nat)
     (solids : Array Cad.Solid) : State × Array Cmd :=
   s.cadReadAnswer src sid n fun p =>
     if version != p.version then p else
+    let previous := p
     let p := { p with solids, listed := some version }
     match p.parts.stopped? with
-    | none => RunCad.picked p
+    | none => RunCad.picked p previous
     | some x =>
       -- the new text is tried as a whole; what was shown stays until then, as out of date
       let scene := p.scene.map ({ · with decl := x.solid })
       RunCad.picked { p with scene, pick := some x.solid
-                             parts := { p.parts with upTo? := none, stopped? := none } }
+                             parts := { p.parts with upTo? := none, stopped? := none } } previous
 
 /-- The scene for the selected part. A preview keeps its camera while the document
 behind it loads. In both layouts the final body completes the automatic fit. -/
@@ -955,6 +966,9 @@ def cadPick (s : State) (i : Nat) : State × Array Cmd :=
         manualFrame := false, scene := none,
         picture := none, sel := {}, links := none, loft := none, sketch := {}
         parts := { d.cad.parts with upTo? := none } }
+      let p := if sd.sketch then
+          { p with sketch := { p.sketch with before? := RunCad.beforeSketch? d.cad } }.ofAbove
+        else p
       { d with cad := p.arriving.refreshOverlay }, #[.redraw])
 
 /-- Shows the solid `k` places after the shown one (`k = -1`: before), round the list. When none is
