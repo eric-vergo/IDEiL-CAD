@@ -943,6 +943,33 @@ def theoremsNotRun : Array (String × String) := #[
     "Same is the stated equality of two sequences of line ends, whatever their representation, \
     which no program needs to compute; the edits of line ends that the theorem is about are \
     what an edit, an undo and a redo run"),
+  ("IdeilProofs.ExportDecode.zipLaw",
+    "The proof reader modelBytes extracts the stored model entry and compares its bytes \
+    with the entire model part produced by the CAD writer."),
+  ("IdeilProofs.ExportDecode.declared",
+    "The proof reader readDeclarations checks the generated model for one-based object \
+    identifiers paired with the normalized names in input order."),
+  ("IdeilProofs.ExportDecode.threeMfLaw",
+    "The proof reader readThreeMf recovers the ordered names after the CAD writer replaces \
+    characters excluded by its XML policy."),
+  ("IdeilProofs.ExportDecode.threeMf_names",
+    "The proof reader readThreeMf recovers names verbatim when no character requires \
+    replacement, including names that need XML escaping."),
+  ("IdeilProofs.ExportDecode.read_example",
+    "The proof reader readThreeMf recovers two distinct names from a successful archive, \
+    witnessing the success premise of the name theorem."),
+  ("IdeilProofs.ExportDecode.buildLaw",
+    "The proof readers readDeclarations and modelBytes tie each declared identifier to \
+    the complete ordered build suffix of the generated model."),
+  ("IdeilProofs.ExportDecode.stlLaw",
+    "The proof reader readStl recovers normal and vertex bits in facet order whenever \
+    the count fits in the 32-bit field."),
+  ("IdeilProofs.ExportDecode.stl_example",
+    "The proof reader readStl checks a nonempty stream of four oriented facets, \
+    witnessing the count premise of the binary STL theorem."),
+  ("IdeilProofs.ExportReadBack.readBack",
+    "Proof readers check the files from the CAD printing command for joined and separate \
+    output, recovering 3MF names and references or STL facets when the count fits."),
   ("IdeilProofs.Project.Serve.respond_reads_inside",
     "Reply.file? names, for the statement, the file whose span an answer's body sends; the server \
     reads the same body field by its own match in sendReply. respond and fileAnswer, which the \
