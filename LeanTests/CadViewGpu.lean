@@ -30,8 +30,8 @@ back from the log and the composed frame (`PxFrame.screen`):
 * an edit: the old mesh is drawn dimmed and the view says it is out of date, until the new scene
   comes; then the old mesh is freed, the new one uploaded, and the view is current again;
 * marks: a face selected and an edge pointed at are the runs of that face and that edge in the two
-  oranges, sent with one draw and no upload; the same marks again send nothing; out of date they
-  are dimmed;
+  oranges, sent with one draw and no upload. An edit clears the marks on the dimmed mesh. The
+  renderer also dims marks supplied directly with a stale mesh.
 * closing the view frees its mesh and its target;
 * the fallbacks: a scene without triangles, the pass not available, and a scene past the cap of one
   mesh each show the picture of the CPU with its edges, and say which one they show and why; no
@@ -268,7 +268,8 @@ def marked (check : Check) (bytes : ByteArray) : IO Unit := do
   let light : UInt32 := 0xDB7428FF
   let fs : Array Span := #[⟨face.firstTri.toUInt32, face.triCount.toUInt32, orange⟩]
   let es : Array Span := #[⟨edge.firstSeg.toUInt32, edge.segCount.toUInt32, light⟩]
-  let s := sel s ({ · with shown := #[.face 2], pointed := some (.edge 3) })
+  let s := s.cadSelect LeanTests.CadView.samplePath (.face 2) false
+  let s := sel s ({ · with pointed := some (.edge 3) })
   let (s, held, c1) ← gpuFrame r held s
   check "cad view marks: a face selected and an edge pointed at cost one draw, no upload"
     (c1.size == 1 && (draws c1).size == 1) s!"{c1.size}"
@@ -278,14 +279,34 @@ def marked (check : Check) (bytes : ByteArray) : IO Unit := do
     s!"{repr ((draws c1).map fun d => (d.faces, d.edges))}"
   let (s, held, c2) ← gpuFrame r held s
   check "cad view marks: a frame whose marks did not change sends nothing" c2.isEmpty s!"{c2.size}"
-  -- the same parts out of date: dimmed as the other faces are
-  let old := s.swapped.modifyDoc (·.withText (Buffer.ofString "-- another text\n")) |>.swapped
-  let old := settle (evs old [.tick 1000, .tick 1400]).1
+  let some marked := PxCad.gpuGroup s (layout s)
+    | check "cad view marks: a marked view" false ""
+  -- The edit clears both the pick and the hover before the worker takes the new text.
+  let edited := s.swapped.modifyDoc (·.withText (Buffer.ofString "-- another text\n")) |>.swapped
+  let waiting := (evs edited [.tick 1000]).1
+  let cleared (p : Cad.Pane) := p.showsBefore && p.sel.picked.isEmpty &&
+    p.sel.shown.isEmpty && p.sel.pointed.isNone && p.sel.marks.isEmpty
+  check "cad view marks: the edit clears the selection and hover immediately"
+    ((pane? s).any (fun p => p.sel.picked.size == 1 && p.sel.pointed == some (.edge 3)) &&
+      (pane? waiting).any (fun p => p.dueAt.isSome && cleared p)) ""
+  let old := settle (evs waiting [.tick 1400]).1
   let clear := ThemePalette.wordIn (Palette.ofTheme s.theme) s.theme.editor.bg
     ThemePalette.defaultBg
-  let (_, _, c3) ← gpuFrame r held old
+  let (old, held, stale) ← gpuFrame r held old
+  check "cad view marks: the old mesh draws once, dimmed and without marks"
+    ((pane? old).any (fun p => cleared p && p.version != sc.version &&
+        p.meshScene?.any (·.id == sc.id)) &&
+      shows (frame old) Cad.Pane.beforeText && stale.size == 1 && (uploads stale).isEmpty &&
+      (draws stale).size == 1 && (draws stale).all fun d =>
+        d.style.face == CadGpu.dim CadGpu.faceColor clear && d.faces.isEmpty && d.edges.isEmpty)
+    s!"{words old} {repr ((draws stale).map fun d => (d.style.face, d.faces, d.edges))}"
+  -- Supply stale marks directly to the renderer, independently of the editor's selection.
+  let n := (← r.log.get).size
+  let (_, held) ← CadGpu.drawView (Stub.backend r) held { marked with stale := true }
+    (Palette.ofTheme s.theme) 200
+  let c3 ← sentFrom r n
   check "cad view marks: out of date, the marks are halfway to the background"
-    ((draws c3).size == 1 && (uploads c3).isEmpty && (draws c3).all fun d =>
+    (c3.size == 1 && (draws c3).size == 1 && (uploads c3).isEmpty && (draws c3).all fun d =>
       d.faces.map (·.color) == #[CadGpu.dim orange clear] &&
       d.edges.map (·.color) == #[CadGpu.dim light clear])
     s!"{repr ((draws c3).map fun d => (d.faces, d.edges))}"
