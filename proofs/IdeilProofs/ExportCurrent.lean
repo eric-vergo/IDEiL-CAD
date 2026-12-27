@@ -382,7 +382,10 @@ private theorem job_ok {s : State} {step : Bool} {d : Lean.Name} {ns hidden : Ar
     subst job
     exact ⟨rfl, rfl, filter_ok ho⟩
 
-/-- A successful OK starts the exact job of the current picture and the confirmed form. -/
+/-- A successful OK starts one export of the current picture: it has the text, version, scene and
+definition of the picture, and its bodies are those that the confirmed form chooses. The form's
+other fields (the name of the files, the folder, the format, the accuracy, and whether the bodies
+are joined or separate) are not part of the statement. -/
 theorem confirmed :
   let isCurrent (s : State) (src : System.FilePath) (x : Cad.Export) (p : Cad.Pane) : Prop :=
     s.printPane? src = some p ∧ p.restricted = none ∧ p.dueAt = none ∧

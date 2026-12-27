@@ -187,7 +187,7 @@ theorem resumes :
     exact ⟨a, b, c, d, e⟩
 
 /-- Without any freshness or counter assumptions, a queued save at an idle pane
-is either dispatched or removed with a refusal. -/
+is either dispatched or removed from the queue. The statement says nothing of a message. -/
 theorem resolves :
   ∀ (s : State) (src : System.FilePath) (p : Cad.Pane) (x : Cad.Export)
     (v serial : Nat) (gs : Array Recorded) (request? : Option Nat) (stop : Bool),
