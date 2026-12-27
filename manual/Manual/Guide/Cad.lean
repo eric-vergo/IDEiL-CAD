@@ -269,8 +269,12 @@ def halves : Res Bodies := feature do (← cube).split (halfSpace (vec 0 0 1) 2)
 ```
 
 The infoview shows the volumes added together, then each body with its name, its volume and the
-words beside its number. The words beside the sum are the weakest of them. In the view, each body
-has its own color. The bodies come one after the other, and the status says how many are there.
+words beside its number. Read the interval of each body by itself. Also when each body says
+`guaranteed`, the sum is a calculation: it says `computed bounds, not proved`, because no proof
+covers that the bodies do not overlap. {ref "cad-numbers"}[The Words Beside a Number] has the words.
+
+In the view, each body has its own color. The bodies come one after the other, and the status says
+how many are there.
 
 Select a face, or move the pointer to it. These commands then operate on its body:
 
