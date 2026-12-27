@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.Core.CadOps
 import Ideil.Core.CadPickTerm
@@ -508,7 +508,7 @@ private def featureOfRow? (fs : Features) (r : FoldRow) : Option Feature :=
   fs.features.find? fun f => r.holds f.span.start.line || r.holds f.span.stop.line
 
 /-- Asks for the states of the features whose rows, or the rows of whose theorems, are on the
-screen, the first one first. -/
+screen. Ask for the selected row first, even when scrolled out of view. -/
 private def treeStates (s : State) : State := Id.run do
   let some d := Ribbon.text? s | return s
   if !d.fold.rowsOn then return s
@@ -518,6 +518,7 @@ private def treeStates (s : State) : State := Id.run do
   for (line, _) in (t.viewRows t.editorRows).rows do
     if let some i := d.fold.rowIdx? line then
       if rows.back? != some i then rows := rows.push i
+  if let some i := t.selectedRow? then rows := #[i] ++ rows.filter (· != i)
   let decls := rows.flatMap fun i => match d.fold.rows[i]? with
     | none => #[]
     | some r => match featureOfRow? fs r with

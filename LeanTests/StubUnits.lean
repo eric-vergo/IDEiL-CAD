@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import LeanTests.Support.Units
 import LeanTests.AccessibleText
@@ -18,6 +18,7 @@ import LeanTests.BundledLibs
 import LeanTests.CadBodies
 import LeanTests.CadForm
 import LeanTests.CadFrame
+import LeanTests.CadFresh
 import LeanTests.CadHoles
 import LeanTests.CadInput
 import LeanTests.CadKernel
@@ -635,6 +636,7 @@ def all (r : IO.Ref Result) (ck : Check) (coreChecks : IO.Ref Result → IO Unit
   LeanTests.LoftMode.run ck  -- the kind of a loft: the ring, the menu, the text, the undo
   LeanTests.PartRows.run ck  -- the part up to a feature, the states, the linked selection
   LeanTests.FeatureJson.run ck  -- the features of a part as JSON, as the CAD worker derives it
+  LeanTests.CadFresh.run ck  -- the marks of bodies and the priority of a selected row
   LeanTests.CadTree.run ck  -- the rows of the CAD layout and its picture: one selection, the states
   LeanTests.RowWords.run ck  -- the words of the rows, a long volume, names, plain words
   LeanTests.FeatureOps.run ck  -- a part made by clicks: forms, rows, keys, the undo
