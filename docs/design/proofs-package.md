@@ -1218,13 +1218,16 @@ Lake builds the module, and the syntax trees are judged, not the text:
   code while modules are built (`Parse.Need.build`: everything but the next case), the walked
   files it imports are pinned too, since that code can call theirs. When the form only gives the
   file compiled code of its own (`Parse.Need.own`: `unsafe`, `implemented_by`), the file alone is
-  pinned. Today 8 files: `Ideil/Kernel/CheckerPins.lean` and `Ideil/Engine/RuntimePins.lean`
-  (two term elaborators that read the toolchain's libraries at build time, each an atom-only
-  `syntax` with its `@[term_elab]`) and `Ideil/Kernel/BuildHash.lean`, which they import;
-  `Ideil/Core/LineDiff.lean` (two `implemented_by`), `Ideil/Project/AutoBlueprintCore.lean`,
-  `Ideil/Engine/Embedded.lean`, `Ideil/Engine/CadAnswer.lean` and `EngineMain.lean` (`unsafe`). No
-  dependency file is pinned: the LeAnTeX, PILean and CAD view modules in the closure hold no form
-  outside the lists.
+  pinned. Pinned for their own forms today: `Ideil/Kernel/CheckerPins.lean`,
+  `Ideil/Engine/RuntimePins.lean` and `Ideil/Engine/CadPins.lean` (term elaborators that read files
+  at build time, each an atom-only `syntax` with its `@[term_elab]`), with
+  `Ideil/Kernel/BuildHash.lean`, which they import; `Ideil/Core/LineDiff.lean`,
+  `Ideil/Project/AutoBlueprintCore.lean`, `Ideil/Engine/Embedded.lean`,
+  `Ideil/Engine/Embedded/CadHost.lean`, `Ideil/Engine/CadAnswer.lean` and `EngineMain.lean` (`unsafe`,
+  `implemented_by`); `CadEntry/Driver.lean` (the module system); and the CAD view library, whose
+  command and startup plugin run while modules are built, with every walked file that they import:
+  files of `cadview/` and of the dependency leancad. No file of LeAnTeX or PILean is pinned: their
+  modules in the closure hold no form outside the lists.
   A source without such a form that imports a file whose code may change the parser's tables is
   refused too, since Lean may parse it in another way than the scan. It passes when a person has
   read its text and the digest is on `Pins.metaFiles`, and each such file that it imports, directly

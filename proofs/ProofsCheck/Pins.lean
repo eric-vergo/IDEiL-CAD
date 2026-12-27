@@ -346,7 +346,23 @@ def metaFiles : Array (String × String) := #[
     "67fd6aa0ad5ae9c5ab1cd4e21c9e86a1f83f589319c21eb8165539e6e19512c1"),
   ("Ideil/Engine/RuntimePins.lean",
     "7c5b435f08426c2838832a7ed1bb069f7a7a238ed0856ad116b33cb4ce187907"),
-  ("EngineMain.lean", "921e17ff10e8418f38732fe13be70243496ee72c3bc68cb92175d352164e5fb6")]
+  ("EngineMain.lean", "921e17ff10e8418f38732fe13be70243496ee72c3bc68cb92175d352164e5fb6"),
+  ("proofs/IdeilProofs/ExportCurrent.lean",
+    "3fc8c3d004ee53b05472d4cba4b5870dfb9095e360468a838323edb9ee699762"),
+  ("proofs/IdeilProofs/ExportDecode.lean",
+    "2c3cd0d4a284fc44e50a24525d249509ed3899625ee66f73a7ff27d5cdaed66c"),
+  ("proofs/IdeilProofs/ExportDecodeBuild.lean",
+    "166fa122c22379ae5c0874851db2669495c076cfa0e94e784c9f90a24bd8f3f7"),
+  ("proofs/IdeilProofs/ExportDecodeZip.lean",
+    "84f44543217bfe3285ac9c6f7a5223dd23b7313dbbd6ed23397d398c82e028c3"),
+  ("proofs/IdeilProofs/ExportFiles.lean",
+    "4198afef1133e633a9ccfbef3ed010cb3c939ff7ede1a4538c20aad3776acd43"),
+  ("proofs/IdeilProofs/ExportProgress.lean",
+    "065e0f8424a149860b45bf7b8f9f1edcb934761d042f57d619afcbf9b8ec1d4a"),
+  ("proofs/IdeilProofs/ExportReadBack.lean",
+    "7d3479b2beb30238b4002fbcb2bb440543caf0216a77a83fd1abae7ee031896c"),
+  ("proofs/IdeilProofs/SumLabel.lean",
+    "c9c4eb484b3e95d33927c654a1588f0b66b0676912cf4ed25427d54df6e4ffc1")]
 
 /-- How often each word of `ProofsCheck.countedWords` occurs in the code of each walked source
 file that is not pinned whole, as (path, word, count); a word not listed for a file must not
