@@ -809,8 +809,9 @@ private def formRenewed (s : State) (f : Form) (fs : Features) (gen? : Option (N
     | _ => (id, v)
   let g := Form.start (FormPick.beforeScene spec values) f.src values gen? none taken
   let g := keepClicks g f
-  let g := { g with focused := f.focused, focus := f.focus, live := f.live, scroll := f.scroll,
-                  gen := f.gen + 1, reveal := false, base := if f.touched then f.base else g.base }
+  let g := { g with
+    focused := f.focused, focus := f.focus, live := f.live, scroll := f.scroll
+    gen := f.gen + 1, reveal := false, base := if f.touched then f.base else g.base }
   -- (an OK that waited was for the part before the change)
   return if f.waiting?.isSome then g.withdrawOk else g
 
