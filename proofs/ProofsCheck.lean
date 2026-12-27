@@ -82,11 +82,11 @@ lake exe ideil-proofs-check --names M…  the constants the modules M… declare
   the reference's compiled symbol.
 * Before anything of IDEiL is built, `--scan` reads the sources of every module the program
   roots and the theorems import with the toolchain's own parser (`ProofsCheck.Parse`): a source
-  with a form outside the closed lists there must be pinned whole by its digest, and the others
-  are held to the initializer form, the C symbols and the counts (`scanFaults`, `Pins.metaFiles`,
-  `Pins.metaSites`). The verdict (`--out`) imports the
-  modules' data only: no extension is loaded and no initializer runs, so no code of the walked
-  modules runs in its process.
+  with a form outside the closed lists there must be pinned whole by its digest, and so must a
+  source that imports one which may change the parser's tables; all but the first kind are held to
+  the initializer form, the C symbols and the counts (`scanFaults`, `Pins.metaFiles`,
+  `Pins.metaSites`). The verdict (`--out`) imports the modules' data only: no extension is loaded
+  and no initializer runs, so no code of the walked modules runs in its process.
 * Not established: compiled code is not compared with a fresh compilation (Lean 4.36 does not
   reproduce it without the compiler's imported caches and order); C code is read only for the
   reference's symbol; that the `_unsafe_rec` copy of a recursive definition is its equations is
@@ -367,7 +367,9 @@ own (`Parse.Need.own`). In the other sources each `initialize` is
 `initialize r : T ← IO.mkRef e` with no action in `e`, each `extern` names a symbol defined under
 `c/`, the `initialize`, `builtin_initialize` and `extern` forms are counted per file
 (`Pins.metaSites`), and a file that imports a pinned file whose build-time code may change the
-parser's tables is refused. -/
+parser's tables is refused, unless its own text and each such file it imports are pinned: then its
+text was read, so it does not matter that Lean may parse it in another way than the scan. The
+other rules still hold for it. -/
 
 /-- The words counted per file in `Pins.metaSites`: the commands `initialize` and
 `builtin_initialize` and the attribute `extern`. -/
@@ -689,6 +691,10 @@ def readAll (pe : Parse.ParseEnv) (mu : Parse.Mutation) (srcs : Array Src)
     reads := reads.insert s.module r
   return (reads, missing.toList.eraseDups.toArray)
 
+/-- The start of the reason in `scanVerdict` for a file that is pinned only because it imports a
+file that may change the parser's tables. -/
+def readWhole : String := "read whole: "
+
 /-- The verdict of the source scan on the walked sources `srcs` with their import graph
 `imports` (`readAll`, mutation `mu`), against the pins `files` (path, SHA-256: the files pinned
 whole) and `sites` (path, word, count: `countedWords` per file) and the C symbols `cs`: the
@@ -721,6 +727,14 @@ def scanVerdict (pe : Parse.ParseEnv) (mu : Parse.Mutation) (srcs : Array Src)
     if !why.contains s.module then
       if let some u := r.uses.find? (·.need == .own) then
         why := why.insert s.module s!"compiled code of its own: line {u.line}: {u.what}"
+  -- the files whose text has the digest that is pinned for their path
+  let mut whole : NameSet := {}
+  for s in srcs do
+    if let some (_, want) := files.find? (·.1 == s.path) then
+      if want == Digest.sha256 s.text.toUTF8 then whole := whole.insert s.module
+  -- the files that import one that may change the parser's tables
+  let mut importers : NameSet := {}
+  let pathOf (m : Name) : String := (byName[m]?.map (·.path)).getD m.toString
   let mut pinned := #[]
   -- a file pinned for what it holds is reported before the files pinned because it imports them
   let mut later := #[]
@@ -740,11 +754,21 @@ def scanVerdict (pe : Parse.ParseEnv) (mu : Parse.Mutation) (srcs : Array Src)
       if let some l := line? then
         if w.startsWith "imported by" then later := later.push l else out := out.push l
       continue
-    for p in walkedClosure imports walked s.module do
-      if (reads.getD p {}).openSyntax then
-        let pp := (byName[p]?.map (·.path)).getD p.toString
-        out := out.push s!"{s.path}: imports {pp}, whose code that runs while modules are built \
-          may change how this file parses, and is not pinned (ProofsCheck.Pins.metaFiles)"
+    let opens := (walkedClosure imports walked s.module).filter (reads.getD · {} |>.openSyntax)
+    unless opens.isEmpty do
+      importers := importers.insert s.module
+      let unread := opens.filter (!whole.contains ·)
+      if whole.contains s.module && unread.isEmpty then
+        pinned := pinned.push (s, s!"{readWhole}imports {pathOf opens[0]!}, whose code that runs \
+          while modules are built may change how this file parses")
+      else
+        let state := if whole.contains s.module then
+            s!"is pinned, but {pathOf unread[0]!} is not pinned whole by its text"
+          else if files.any (·.1 == s.path) then "its text is not the one pinned"
+          else "is not pinned"
+        for p in opens do
+          out := out.push s!"{s.path}: imports {pathOf p}, whose code that runs while modules are \
+            built may change how this file parses, and {state} (ProofsCheck.Pins.metaFiles)"
     for w in countedWords do
       let n := countOf r w
       let want := ((sites.find? fun (p, x, _) => p == s.path && x == w).map (·.2.2)).getD 0
@@ -765,7 +789,7 @@ def scanVerdict (pe : Parse.ParseEnv) (mu : Parse.Mutation) (srcs : Array Src)
     match srcs.find? (·.path == p) with
     | none => out := out.push s!"{p}: pinned (ProofsCheck.Pins.metaFiles) but not scanned (stale)"
     | some s =>
-      unless why.contains s.module do
+      unless why.contains s.module || importers.contains s.module do
         out := out.push s!"{p}: pinned (ProofsCheck.Pins.metaFiles) but holds nothing that \
           needs a pin (stale)"
   return (out ++ later, pinned)
@@ -829,13 +853,15 @@ def scanMain (roots : Array Name) (lakeFiles srcRoots : System.FilePath) (cs : C
     for (s, w) in pinned do
       IO.println s!"  entry ({q s.path}, {q (Digest.sha256 s.text.toUTF8)}),  -- {w}"
     for s in srcs do
-      if pinned.any (·.1.module == s.module) then continue
+      if pinned.any fun (p, w) => p.module == s.module && !w.startsWith readWhole then continue
       for w in countedWords do
         let n := countOf (reads.getD s.module {}) w
         if n > 0 then IO.println s!"  ({q s.path}, {q w}, {n}),"
   for f in faults do IO.println s!"FAIL {f}"
+  let read := pinned.filter (·.2.startsWith readWhole)
   IO.println s!"proofs scan: {files.size} source files of the walked modules, read with the \
-    toolchain's parser; {pinned.size} pinned whole; {faults.size} faults"
+    toolchain's parser; {pinned.size} pinned whole, {read.size} of them only for what they \
+    import; {faults.size} faults"
   return if faults.isEmpty then 0 else 1
 
 /-! ## Reading the environment -/
@@ -3686,6 +3712,42 @@ where
     "@[term_elab zzK] def elabZz : TermElab := fun _ _ => return mkNatLit 0\n" ++
     "def zzX : Nat := zz%"
 
+/-- Planted sources that import a file whose code may change the parser's tables, as (name, modules
+(name under `Plant`, text), the text pinned for each path, words a fault line must contain; none:
+the plant must pass, with `A` pinned only for what it imports). -/
+def importPlants : List (String × List (String × String) × List (String × String) × List String) :=
+  let good := [("Rules", rules), ("A", user)]
+  let more (t : String) := [("Rules", rules), ("A", user ++ t)]
+  let direct := "imports plant/Rules.lean"
+  [("both texts pinned", good, good, []),
+   ("the importer not pinned", good, [("Rules", rules)], [direct, "and is not pinned"]),
+   ("another text of the importer pinned", good, more "\n", [direct, "its text is not the one"]),
+   ("the imported file not pinned", good, [("A", user)],
+     [direct, "plant/Rules.lean is not pinned whole by its text"]),
+   ("another text of the imported file pinned", good, [("Rules", rules ++ "\n"), ("A", user)],
+     [direct, "plant/Rules.lean is not pinned whole by its text"]),
+   ("an imported file not pinned behind one that is", [("Rules", rules), ("Two", rules),
+      ("B", "import Plant.Two"), ("A", "import Plant.B\n" ++ user)],
+     [("Rules", rules), ("A", "import Plant.B\n" ++ user)],
+     ["plant/A.lean: imports plant/Two.lean", "plant/Two.lean is not pinned whole by its text"]),
+   ("a pin on a file with no reason for one", [("A", "example : True := True.intro")],
+     [("A", "example : True := True.intro")], ["holds nothing that needs a pin (stale)"]),
+   ("both texts pinned, an extern more than the list", more ext, more ext,
+     ["plant/A.lean: `extern` 1 times, the closed list says 0", "bound to `lean_st_ref_put`"]),
+   ("both texts pinned, an initializer more than the list", more ini, more ini,
+     ["plant/A.lean: `initialize` 1 times, the closed list says 0"]),
+   ("an unsafe term after the reading", more uns, good,
+     ["plant/A.lean: must be pinned whole (compiled code of its own", "is not the one pinned"]),
+   ("a sorry after the reading", more sor, good,
+     ["plant/A.lean: must be pinned whole", "Lean.Parser.Term.sorry", "is not the one pinned"])]
+where
+  rules := "import Lean\nmacro_rules | `(tactic| trivial) => `(tactic| rfl)"
+  user := "import Plant.Rules\nexample : True := True.intro"
+  ext := "\n@[extern \"lean_st_ref_put\"] opaque zzP (r : @& Nat) (v : Nat) : BaseIO Unit"
+  ini := "\ninitialize zzR : IO.Ref Nat ← IO.mkRef 0"
+  uns := "\ndef zzS : Nat := unsafe (unsafeCast ())"
+  sor := "\nexample : 1 = 2 := sorry"
+
 /-- The mutations of the scan the self-test must catch (`Parse.Mutation`). -/
 def scanMutations : List (String × Parse.Mutation) :=
   [("the command after `in` not read", { noIn := true }),
@@ -3698,20 +3760,24 @@ def scanMutations : List (String × Parse.Mutation) :=
    ("declared names not judged", { noDeclaredNames := true })]
 
 /-- The scan's verdict on one planted set of sources `mods` (name under `Plant`, text), with the
-modules `pins` pinned by their digests, under mutation `mu`: the fault lines. -/
-def plantFaults (pe : Parse.ParseEnv) (mu : Parse.Mutation) (cs : CSyms)
-    (mods : List (String × String)) (pins : List String) : IO (Array String) := do
+texts `pins` pinned for their paths, under mutation `mu`. -/
+def plantVerdict (pe : Parse.ParseEnv) (mu : Parse.Mutation) (cs : CSyms)
+    (mods pins : List (String × String)) : IO (Array String × Array (Src × String)) := do
+  let path (m : String) := s!"plant/{m}.lean"
   let srcs := mods.toArray.map fun (m, t) =>
-    ({ module := `Plant ++ m.toName, path := s!"plant/{m}.lean", text := t } : Src)
+    ({ module := `Plant ++ m.toName, path := path m, text := t } : Src)
   let mut imports : Std.HashMap Name (Array Name) := {}
   for s in srcs do
     match ← (Lean.parseImports' s.text s.path).toBaseIO with
     | .ok h => imports := imports.insert s.module (h.imports.map (·.module))
     | .error _ => imports := imports.insert s.module #[`Init]
-  let files := (srcs.filter fun s => pins.any (s!"plant/{·}.lean" == s.path)).map fun s =>
-    (s.path, Digest.sha256 s.text.toUTF8)
-  let (faults, _) ← scanVerdict pe mu srcs imports files #[] cs
-  return faults
+  let files := pins.toArray.map fun (m, t) => (path m, Digest.sha256 t.toUTF8)
+  scanVerdict pe mu srcs imports files #[] cs
+
+/-- The fault lines of `plantVerdict` with the modules `pins` pinned by their digests. -/
+def plantFaults (pe : Parse.ParseEnv) (mu : Parse.Mutation) (cs : CSyms)
+    (mods : List (String × String)) (pins : List String) : IO (Array String) :=
+  return (← plantVerdict pe mu cs mods (mods.filter (pins.contains ·.1))).1
 
 open Lean.Parser in
 -- Equality of the complete sequence, including each parser's first tokens, implies equality
@@ -3925,6 +3991,14 @@ def scanSelftest (cs : CSyms) (lake : Std.HashMap Name System.FilePath) : IO Boo
       {if faults.isEmpty then "passes" else "; ".intercalate faults.toList}"
     ok := ok && pass
     unless want.isEmpty do refused := refused.push (name, mods, pins)
+  for (name, mods, pins, want) in importPlants do
+    let (faults, whole) ← plantVerdict pe {} cs mods pins
+    let reason := whole.any fun (s, w) => s.path == "plant/A.lean" && w.startsWith readWhole
+    let pass := if want.isEmpty then faults.isEmpty && reason
+      else want.all fun w => faults.any fun f => (f.splitOn w).length > 1
+    IO.println s!"{if pass then "ok  " else "FAIL"} an importer of open syntax, {name}: \
+      {if faults.isEmpty then "passes" else "; ".intercalate faults.toList}"
+    ok := ok && pass
   -- a scoped parser indexed by a token class is tried at every token of that class
   let (order, _) := parserOrder pe {} {} {} {} #[`Init]
   let (env0, _) ← pe.envFor order

@@ -17,8 +17,9 @@ prints the lists as the product has them.
 namespace ProofsCheck.Pins
 
 /-- The source files that hold code which runs while modules are built (a metaprogram, an
-elaborator, a macro or syntax, an `implemented_by`), with the walked files they import, as (path
-from the repository's root, SHA-256 of the text): `ProofsCheck.scanFaults`. -/
+elaborator, a macro or syntax, an `implemented_by`), with the walked files they import, and the
+files that were read whole since they import one that may change the parser's tables, as (path from
+the repository's root, SHA-256 of the text): `ProofsCheck.scanFaults`. -/
 def metaFiles : Array (String × String) := #[
   (".lake/packages/leancad/LeanKernel.lean",
     "ff42121d230645c59ff5d3ec59a4f7bd19a16ac2a6469558e4659fd0cd7677cc"),
