@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Lean
 import LeanKernel
@@ -67,6 +67,10 @@ CAD, scene, polyline, picture, worker
 namespace CadView.Cad.View
 
 open Lean LeanKernel
+
+/-- The name filter for both printing and STEP. An empty selection requests the whole part. -/
+def exportBody (only : Array String) (name : String) : Bool :=
+  only.isEmpty || only.contains name
 
 /-- The scene at absolute deviation `δ`, with a bound when every part has one. -/
 def sceneOf (b : Brep) (δ : Float) : Scene := Mesh.sceneOf b δ

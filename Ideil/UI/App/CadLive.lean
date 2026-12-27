@@ -1,9 +1,10 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import CadView.Scene.Basic
 import Ideil.Project.CadWorker
+import Ideil.UI.CadPane
 
 /-!
 # The shell's side of an open CAD view
@@ -56,9 +57,8 @@ structure CadLive where
   /-- The last scene of a part of several bodies, whole, with its definition: the bodies that did
   not change are taken from it (`CadView.Scene.merge`). -/
   last : IO.Ref (Option (Lean.Name × CadView.Scene))
-  /-- The files of an export that wait for the user's word, with the number of the change of the
-  view that asked for them (`Cad.Ask.printSave`). -/
-  prints : IO.Ref (Option (Nat × Array (System.FilePath × ByteArray)))
+  /-- The files awaiting confirmation, with their text, worker, selection and request. -/
+  prints : IO.Ref (Option (Cad.Export × Array (System.FilePath × ByteArray)))
   /-- True when the files of an export that are being made are not wanted any more, or when those to
   write must not be begun: the user stopped them, or changed the text. -/
   stopped : IO.Ref Bool

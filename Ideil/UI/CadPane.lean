@@ -119,7 +119,7 @@ inductive FileFormat where
   | stl
   /-- STEP, for another CAD program. -/
   | step
-  deriving Repr, BEq, Inhabited
+  deriving Repr, BEq, DecidableEq, Inhabited
 
 /-- The extension of a file of the format `f`. -/
 def FileFormat.extension : FileFormat → String
@@ -141,11 +141,13 @@ structure PrintJob where
   deviation : UInt64 := 0
   /-- The bodies, by name; empty for all of them. -/
   only : Array String := #[]
+  /-- The selected names in scene order, including when `only` denotes all. -/
+  selected : Array String := #[]
   /-- How many bodies the part has, `0` for a single solid. -/
   bodies : Nat := 0
   /-- One file with all bodies, else one for each. -/
   joined : Bool := true
-  deriving Repr, BEq, Inhabited
+  deriving Repr, BEq, DecidableEq, Inhabited
 
 /-- A file of an export that is made and not yet written. -/
 structure PrintFile where
@@ -183,7 +185,13 @@ structure Export where
   version : Nat
   /-- The session (`Pane.sid`). -/
   sid : Nat
-  deriving Repr, BEq, Inhabited
+  /-- The text that the view handed to the session. -/
+  text : String
+  /-- The start number of the worker that drew the scene, within that session. -/
+  worker : Nat
+  /-- The definition, selection and destination confirmed with OK. -/
+  job : PrintJob
+  deriving Repr, BEq, DecidableEq, Inhabited
 
 /-- A request of a CAD view to the CAD worker. -/
 inductive Ask where
@@ -355,6 +363,8 @@ structure SceneData where
   scene : Shape
   /-- The divisions of the longest side of the recipe box that it was asked with. -/
   divisions : Nat := settledDivisions
+  /-- The start number of the worker that drew this scene, within the session. -/
+  worker : Nat := 0
   deriving Inhabited
 
 instance : BEq SceneData := ⟨fun a b => a.id == b.id⟩
@@ -366,6 +376,8 @@ boxes, their counts of edges and their messages are. -/
 structure SceneMsg where
   /-- The scene's geometry. -/
   scene : Shape
+  /-- See `SceneData.worker`. -/
+  worker : Nat := 0
   /-- See `SceneData.divisions`. -/
   divisions : Nat := settledDivisions
   /-- For a preview: what it adds and cuts away (`Diff.of`). -/

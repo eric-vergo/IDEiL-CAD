@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import CadView.Cad.Step
 
@@ -99,7 +99,7 @@ def files (env : Environment) (opts : Options) (decl : Name) (name : String) (on
     let l ← ((do
       let bodies ← part
       bodies.refuseUnknown only.toList
-      let l := bodies.list.filter fun x => only.isEmpty || only.contains x.name
+      let l := bodies.list.filter fun x => View.exportBody only x.name
       if l.isEmpty then refuse .invalid "no body is chosen"
       return l : Res (List Body))).mapError toString
     if joined then return #[("", ← Step.ofChecked (ofChosen name l))]

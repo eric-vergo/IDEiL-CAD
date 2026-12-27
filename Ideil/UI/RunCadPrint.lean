@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.UI.CadPrint
 import Ideil.UI.RunForm
@@ -25,11 +25,15 @@ the one that the view waits for changes nothing of the export that it waits for.
 that is not the present one are not offered. -/
 def cadPrintedMsg (s : State) (src : System.FilePath) (sid n serial : Nat) (r : Cad.PrintEnd) :
     State × Array Cmd := Id.run do
+  let waiting := (s.printPane? src).bind (·.printing)
+  -- A queued export may still be waiting for the preceding task to release its slot.
+  if waiting.any fun x => x.request?.isSome &&
+      (x.of.serial != serial || x.of.sid != sid || x.request? != some n) then
+    return (s, #[.redraw])
   let s := s.modifyCad src fun p =>
     if sid != p.sid || p.asking != some n then p else { p with asking := none }
-  let some x := (s.allDocs.find? (·.kind == .cad src)).bind (·.cad.printing)
-    | return (s, #[.redraw])
-  if x.of.serial != serial || x.of.sid != sid || x.request? != some n then return (s, #[.redraw])
+  let some x := waiting | return (s, #[.redraw])
+  if x.request?.isNone then return (s, #[.redraw])
   let stale? := s.exportStale? src x.of
   let writes := x.ask matches .printSave ..
   if let some why := stale? then

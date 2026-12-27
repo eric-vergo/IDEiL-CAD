@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import LeanTests.CadPrint
 import LeanTests.CadView
@@ -286,6 +286,22 @@ def written (check : Check) : IO Unit := LeanTests.Support.withTempDir fun dir =
       return event sh fun s => write (write s "folder" folder.toString) "name" "plate"
     let ok (sh : Shell) : Shell := event sh (on · "form.ok")
     let enter (sh : Shell) : Shell := event sh fun s => (Support.evs s [.key .enter {}]).1
+    -- The worker that read the imports for the picture ends before OK. The same
+    -- session starts another at the same document version to answer the export.
+    let sh ← begin_
+    let starts ← worker.starts.get
+    let first := ((pane sh.st).scene.map (·.worker)).getD 0
+    for l in sh.cadLive do l.session.endWorker "the imports changed"
+    let sh ← CadView.pump (ok sh)
+    check s!"export {w}: another worker inside the same session cannot export the old picture"
+      ((← worker.starts.get) > starts && !offers sh.st && !(← there) &&
+        (← sh.cadLive.allM fun l => return (← l.prints.get).isNone)) (told sh.st)
+    check s!"export {w}: the form explains the worker change"
+      (has (line sh.st) "started again") (told sh.st)
+    let sh ← CadView.pump (ok sh)
+    check s!"export {w}: after the new picture another OK works"
+      (offers sh.st && (pane sh.st).scene.any (·.worker > first)) (told sh.st)
+    App.Cad.closeAll sh
     -- an edit while the files are made
     free.set false
     let sh ← pass (ok (← begin_))
@@ -311,12 +327,18 @@ def written (check : Check) : IO Unit := LeanTests.Support.withTempDir fun dir =
     let some l := sh.cadLive[0]? | check s!"export {w}, on disk: a session" false ""
     let v := (pane sh.st).version
     let serial := (pane sh.st).writings
-    let other ← App.Cad.answer l (.printSave v (serial + 1) #[.ofFound .absent]) 90 (serial + 1)
+    let some (x, _) ← l.prints.get | check s!"export {w}, on disk: files await Write" false ""
+    let other ← App.Cad.answer l (.printSave v (serial + 1) #[.ofFound .absent]) 90
+      (some { x with serial := serial + 1 })
     check s!"export {w}, on disk: a request of another export writes nothing and takes nothing"
       (!(← there) && (← l.prints.get).isSome &&
         other matches .app (.cadPrinted _ _ _ _ (.refused ..))) ""
+    let wrong ← App.Cad.answer l (.printSave v (serial + 1) #[.ofFound .absent]) 90 (some x)
+    check s!"export {w}, on disk: wrong serial on the save command leaves the files alone"
+      (!(← there) && (← l.prints.get).isSome &&
+        wrong matches .app (.cadPrinted _ _ _ _ (.refused ..))) ""
     l.stopped.set true
-    let r ← App.Cad.answer l (.printSave v serial #[.ofFound .absent]) 91 serial
+    let r ← App.Cad.answer l (.printSave v serial #[.ofFound .absent]) 91 (some x)
     check s!"export {w}, on disk: the edit is seen right before the first file is written"
       (!(← there) && match r with
         | .app (.cadPrinted _ _ _ _ (.refused why _)) => has why "the text was changed"
@@ -331,6 +353,14 @@ def written (check : Check) : IO Unit := LeanTests.Support.withTempDir fun dir =
     check s!"export {w}, on disk: a worker that starts again stops the export"
       (!offers sh.st && (pane sh.st).next?.isNone && has (line sh.st) "started again" &&
         !(← there)) (told sh.st)
+    -- The worker's check of its imports reports a change after the question opens.
+    let imports ← CadView.pump (ok (← begin_))
+    worker.refusal?.set (some "the imported module changed")
+    let imports ← CadView.pump (enter imports)
+    worker.refusal?.set none
+    check s!"export {w}: changed imports stop the write at the last check"
+      (!(← there) && has (told imports.st) "imported module changed") (told imports.st)
+    App.Cad.closeAll imports
     -- Cancel, then the whole way
     let sh ← CadView.pump sh
     free.set false

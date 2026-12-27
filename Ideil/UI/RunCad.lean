@@ -690,7 +690,8 @@ def cadSceneMsg (s : State) (src : System.FilePath) (sid n version : Nat) (decl 
     -- the ranges of links are of one text: another one asks again, also for an equal scene
     let links := if finer then p.links.filter (·.sceneHash == sc.sceneHash) else none
     let p := { p with
-      scene := some { id, version, decl, scene := sc, divisions := msg.divisions }, scenes := id,
+      scene := some { id, version, decl, scene := sc, divisions := msg.divisions,
+                      worker := msg.worker }, scenes := id,
       load, links, sel := p.sel.follow sc links finer }
     -- a part of the CAD layout that a change made too large, while the camera is not the user's
     let outgrown := p.inLayout && !p.manualFrame && sc.coming == 0 && !p.camera.shows sc.box

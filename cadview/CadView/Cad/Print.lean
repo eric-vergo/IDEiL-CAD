@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import CadView.Cad.Print.Body
 import CadView.Cad.Print.ThreeMf
@@ -87,7 +87,7 @@ private def noteOf (l : Array (Item × Printed)) (δ : Float) : String :=
     stated."
 
 /-- One file of the kind `kind` with the bodies `l`, which are in triangles. -/
-private def fileOf (kind : Kind) (title body : String) (l : Array (Item × Printed)) (δ : Float) :
+def fileOf (kind : Kind) (title body : String) (l : Array (Item × Printed)) (δ : Float) :
     Except String File := do
   let bytes ← match kind with
     | .stl => pure (stl (l.map (·.2.shell)))
@@ -148,7 +148,7 @@ def files (env : Environment) (opts : Options) (decl : Name) (name : String) (th
         if let some n := only.find? fun n => !all.any (·.name == n) then
           pure (.error s!"the part has no body “{n}”")
         else
-          let chosen := all.filter fun x => only.isEmpty || only.contains x.name
+          let chosen := all.filter fun x => View.exportBody only x.name
           -- The bodies are independent of each other, so they are made side by side.
           let tasks ← chosen.mapM fun x => BaseIO.asTask do
             let printed ← match x.boundary.get with

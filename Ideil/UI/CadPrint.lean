@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.UI.Form.Basic
 import Ideil.UI.Ribbon
@@ -200,20 +200,21 @@ def folderOf (s : State) (t : String) : System.FilePath :=
 /-- `x` as a binary64 number. -/
 private def ratFloat (x : Rat) : Float := Float.ofInt x.num / Float.ofNat x.den
 
+/-- The names selected by the form in scene order. The whole part uses the empty filter. -/
+def onlyOf (names hidden : Array String) (vs : Form.Values) : Except String (Array String) :=
+  let chosen := vs.choice "bodies"
+  let check (l : Array String) (why : String) : Except String (Array String) :=
+    if l.isEmpty then .error why else .ok (if l.size == names.size then #[] else l)
+  if chosen == "chosen" then check (ticked names vs) "Tick one body or more."
+  else if chosen == "shown" then
+    check (names.filter (!hidden.contains ·)) "All bodies are hidden in the picture."
+  else .ok #[]
+
 /-- What the values `vs` of the form, for STEP files when `step` holds, ask for the definition
 `decl` with the bodies `names`, of which the view hides `hidden`. -/
 def jobOf (s : State) (step : Bool) (decl : Lean.Name) (names hidden : Array String)
     (vs : Form.Values) : Except String Cad.PrintJob := do
-  let only ← match vs.choice "bodies" with
-    | "shown" =>
-      let l := names.filter (!hidden.contains ·)
-      if l.isEmpty then throw "All bodies are hidden in the picture."
-      pure (if l.size == names.size then #[] else l)
-    | "chosen" =>
-      let l := ticked names vs
-      if l.isEmpty then throw "Tick one body or more."
-      pure (if l.size == names.size then #[] else l)
-    | _ => pure #[]
+  let only ← onlyOf names hidden vs
   let deviation ← if step then pure 0 else match vs.choice "accuracy" with
     | "own" => match ownProblem? vs, Form.number? (vs.text "own") with
       | none, some x => pure x
@@ -232,6 +233,7 @@ def jobOf (s : State) (step : Bool) (decl : Lean.Name) (names hidden : Array Str
     | none => name
   if name.isEmpty then throw "Write a name for the file."
   return { decl, name, folder := folderOf s (vs.text "folder"), format, only
+           selected := if only.isEmpty then names else only
            bodies := names.size, deviation := (ratFloat deviation).toBits
            joined := vs.choice "files" == "joined" }
 
@@ -364,7 +366,7 @@ end CadPrint
 namespace State
 
 /-- The CAD view of `src`. -/
-private def printPane? (s : State) (src : System.FilePath) : Option Cad.Pane :=
+def printPane? (s : State) (src : System.FilePath) : Option Cad.Pane :=
   (s.allDocs.find? (·.kind == .cad src)).map (·.cad)
 
 /-- Why the export `x` of the view of `src` has ended, as a clause: the text is another one, or what
@@ -376,8 +378,8 @@ def exportStale? (s : State) (src : System.FilePath) (x : Cad.Export) : Option S
   | some p =>
     let tabs := s.allDocs.filter fun d => d.kind == .text && d.doc.path == src
     if p.restricted.isSome then some "the folder is not trusted"
-    else if p.srcGen != x.gen || p.dueAt.isSome ||
-        !(tabs.isEmpty || tabs.any fun d => some (d.uid, d.editGen) == x.gen) then
+    else if p.srcGen != x.gen || p.dueAt.isSome || p.text != x.text ||
+        !(tabs.all fun d => some (d.uid, d.editGen) == x.gen) then
       some "the text was changed"
     else if p.version != x.version then some "the file, or what it imports, was changed"
     else if p.sid != x.sid then some "the CAD worker was started again"
@@ -416,9 +418,9 @@ def exportsFollow (s : State) : State := Id.run do
   return s
 
 /-- The scene of the solid `decl` that the view `p` shows, when it is of the text as it is. -/
-private def sceneNow? (p : Cad.Pane) (decl : Lean.Name) : Option Cad.Shape :=
+def sceneNow? (p : Cad.Pane) (decl : Lean.Name) : Option Cad.SceneData :=
   if p.outOfDate then none else
-  (p.scene.filter fun o => o.decl == decl && o.version == p.version).map (·.scene)
+  p.scene.filter fun o => o.decl == decl && o.version == p.version
 
 /-- The export form `f` with the bodies that the part has now, for the user to look at, when OK was
 pressed on a choice about others (`CadPrint.review?`). -/
@@ -428,12 +430,10 @@ def exportReview? (s : State) (f : Form) : Option Form := do
   let decl ← p.pick
   guard (f.target? == some decl.toString)
   let shape ← sceneNow? p decl
-  CadPrint.review? f (shape.bodies.map (·.name)) p.hidden
+  CadPrint.review? f (shape.scene.bodies.map (·.name)) p.hidden
 
-/-- Has the CAD view of the answer `a` of the form make the files that it asks for, with the number
-of the change that waits for them, or says why not. Without a picture of the text as it is there is
-no export: the bodies of the part are not known. -/
-def startPrint (s : State) (a : Form.Answer) : Except String (State × Nat) := do
+/-- The export confirmed with OK. Its bodies and worker come from the current scene. -/
+def preparePrint (s : State) (a : Form.Answer) : Except String Cad.Export := do
   let some vs := a.values? | throw "Nothing was exported."
   let some p := s.printPane? a.src | throw "The CAD view is closed."
   let some decl := p.pick | throw "The picture shows no solid."
@@ -443,17 +443,22 @@ def startPrint (s : State) (a : Form.Answer) : Except String (State × Nat) := d
     throw "The picture is not yet of the text as it is now. Try again when it is."
   let some shape := sceneNow? p decl
     | throw "The solid is not drawn, so its bodies are not known. Try again when it is."
-  let names := shape.bodies.map (·.name)
+  let names := shape.scene.bodies.map (·.name)
   let boxed := CadPrint.boxed vs
   if !CadPrint.sameNames boxed (CadPrint.choosable names) then
     throw (CadPrint.reviewText boxed names)
   let job ← CadPrint.jobOf s (a.op == CadPrint.stepOp) decl names
-    (names.filter (p.hidden.contains ·)) vs
+    p.hidden vs
   let x : Cad.Export := { serial := p.writings + 1, gen := p.srcGen, version := p.version,
-                          sid := p.sid }
+                          sid := p.sid, worker := shape.worker, text := p.text, job }
   if let some why := s.exportStale? a.src x then throw (CadPrint.stoppedText why)
+  return x
+
+/-- Requests the files of the export confirmed with OK and returns its serial number. -/
+def startPrint (s : State) (a : Form.Answer) : Except String (State × Nat) := do
+  let x ← s.preparePrint a
   return (s.modifyCad a.src fun p =>
-    { p with writings := x.serial, printing := some { of := x, ask := .print x.version job } },
+    { p with writings := x.serial, printing := some { of := x, ask := .print x.version x.job } },
     x.serial)
 
 /-- Has the CAD view of `src` write the files that it made for the export `x`, each when what is at
@@ -464,7 +469,8 @@ def savePrint (s : State) (src : System.FilePath) (x : Cad.Export) (found : Arra
   let refuse (why : String) : State × Array Cmd :=
     ((s.withMessage why).openDialog (CadPrint.refusedDialog why #[]), #[.redraw])
   if let some why := s.exportStale? src x then refuse (CadPrint.droppedText why) else
-  if (s.printPane? src).any (·.printing.isSome) then refuse CadPrint.goneText else
+  if (s.printPane? src).any (fun p => p.printing.isSome || p.writings != x.serial) then
+    refuse CadPrint.goneText else
   ((s.modifyCad src ({ · with
       printing := some { of := x, ask := .printSave x.version x.serial found } })
     ).withMessage s!"Writing {CadPrint.filesText found.size}…", #[.redraw])
