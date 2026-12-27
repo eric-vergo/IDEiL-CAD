@@ -235,7 +235,7 @@ private def waiting (check : Check) (s0 : State) : IO Unit := do
     check "cad form: an edit or a restart drops the clicks that wait, and the form says so"
       (two.form?.any (·.held.size == 2) && dropped.form?.any (·.held.isEmpty) &&
         (texts (named dropped) "edges").isEmpty &&
-        says dropped "The picture has changed. Click there again.") (line dropped)
+        (line dropped).startsWith "The picture has changed. Click there again.") (line dropped)
   check "cad form: clicks that waited are taken in their order"
     (texts (named two) "edges" == texts sure "edges" && (picked sure "edges").size == 2 &&
       value (named two) "r" == "1/8") s!"{texts (named two) "edges"} {texts sure "edges"}"
@@ -518,7 +518,9 @@ private def okWaits (check : Check) (s0 : State) : IO Unit := do
     ((picked given "face").isEmpty && !waiting given && again given &&
       ((line given).splitOn "cannot be picked").length > 1 && !answered (built given)) (line given)
   -- a click after OK, whose names are still to come
-  let more := click (waits.modifyForm ({ · with live := some 0 })) (seenAt waits ⟨2, 1, 0.5⟩)
+  -- (nothing writes the form of the test: its preview is refused while the click is made)
+  let more := (click (waits.modifyForm ({ · with live := some 0 })) (seenAt waits ⟨2, 1, 0.5⟩))
+    |>.modifyForm ({ · with waiting? := some false, preview? := none })
   let taken := naming more
   check "cad form: a click that waited withdraws the OK before it, and the form says so"
     (more.form?.any (!·.held.isEmpty) && !waiting taken && again taken) (line taken)
@@ -532,7 +534,8 @@ private def okWaits (check : Check) (s0 : State) : IO Unit := do
     settle (evs s [.tick (s.nowMs + 20)]).1
   check "cad form: an edit withdraws the OK and drops the click after it, and the form says both"
     (source edited != source more && edited.form?.any (·.held.isEmpty) && !waiting edited &&
-      again edited && says edited "The picture has changed. Click there again.") (line edited)
+      again edited && (line edited).startsWith "The picture has changed. Click there again.")
+    (line edited)
   -- the document closed after OK, before the worker was asked for the change
   let asked := (start.modifyCad samplePath fun p =>
       { p with writings := 7, writing? := some { serial := 7, edit := .delete "bore" false

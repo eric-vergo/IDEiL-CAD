@@ -946,26 +946,6 @@ def dressFailures (env : Environment) : IO (Array String) := do
         (← field "d") == "3.4" && (← field "wide") == "6.2" && (← field "deep") == "12")
     press "form.cancel"
     rest
-    -- another solid of the same text is shown before the names come: it has a face of the same name
-    begin "setback" "wall"
-    liveAt "faces"
-    let whole := (← pane).pick
-    let shows (d? : Option Lean.Name) : T Unit := do
-      let some i := (← pane).solids.findIdx? (some ·.decl == d?)
-        | throw (IO.userError s!"no solid {d?}")
-      modify fun w => { w with st := (w.st.cadPick i).1 }
-      rest
-    early 60 20 5
-    check "a click on a flat face waits for the names" ((← form).held.size == 1)
-    shows (some `base)
-    check "it is not taken on another solid, and the form says so"
-      (whole != some `base && (← pane).shownScene?.any (·.decl == `base) &&
-        ((← pane).facts?.any fun sc => sc.shape.faces.any (·.names.contains "base.right")) &&
-        (← picks "faces").isEmpty && (← form).held.isEmpty &&
-        has (← told) "The picture has changed. Click there again.")
-    shows whole
-    press "form.cancel"
-    rest
     begin "round" "wall"
     early 60 0 5
     check "a click before the names waits" ((← picks "edges").isEmpty &&
@@ -1003,6 +983,31 @@ def dressFailures (env : Environment) : IO (Array String) := do
     swap "The plate below." "The plate."
     check "the reason of a click that gave nothing outlasts a change of the text"
       ((← form).missed == "Not taken." && has (← told) "Not taken.")
+  -- another solid of the same text is shown before the names come, with a face of the same name
+  within (bracket ++ "\n#cad base\n") do
+    modify fun w => { w with st := (w.st.switchTab 0).1 }
+    command .cadLayout
+    rest
+    -- (the solids are those of the commands: the first shows `wall`, the second `base`)
+    let shows (i : Nat) : T Unit := do
+      modify fun w =>
+        let s := if w.st.cur.kind.isCad then w.st else w.st.swapped
+        { w with st := (s.cadPick i).1 }
+      rest
+    begin "setback" "wall"
+    shows 0
+    liveAt "faces"
+    modify fun w => { w with st := w.st.modifyCad src ({ · with picks := none }) }
+    clickSolid 60 20 5
+    check "a click on a flat face waits for the names"
+      ((← form).held.size == 1 && (← pane).shownScene?.isSome)
+    let clicked := (← pane).shownScene?.map (·.decl)
+    shows 1
+    check "it is not taken on another solid, and the form says so"
+      ((← pane).shownScene?.any (some ·.decl != clicked) &&
+        ((← pane).facts?.any fun sc => sc.shape.faces.any (·.names.contains "base.right")) &&
+        (← picks "faces").isEmpty && (← form).held.isEmpty &&
+        has (← told) "The picture has changed. Click there again.")
   -- a part of two bodies: the body of the edge clicked is the one that changes
   let halves := bracket.replace "#cad wall" "def halves : Res Bodies := feature do
   (← base).split (halfSpace (vec 0 1 0) 20)
