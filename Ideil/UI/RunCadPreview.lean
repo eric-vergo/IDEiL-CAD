@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.UI.CadDrawn
 import Ideil.UI.FormEdit
@@ -377,7 +377,8 @@ private def trialState (s : State) (t : Cad.Trial) (p : Cad.Pane) (b : Cad.Built
   | _ => s.trialEnd (.unfinished (t.why?.getD noSolidText))
 
 /-- The message `m` when it is an answer of the worker of the trial; `none` for every other message.
-An answer about an older text only ends the wait for it. -/
+An answer about an older text only ends the wait for it. While the next edits are pending,
+the text version can still match a scene or state failure from an earlier trial. -/
 def trialMsg? (s : State) (m : AppMsg) : Option (State × Array Cmd) := do
   let t ← s.trial?
   let (sid, n) ← match m with
@@ -405,7 +406,12 @@ def trialMsg? (s : State) (m : AppMsg) : Option (State × Array Cmd) := do
     if v != t.version || t.stage != .shape then (s, #[]) else
     if t.shown?.isSome then s.trialJudged t b else s.trialState t p b
   | .cadFailed _ _ _ a why r =>
-    if a.version != t.version then (s, #[]) else s.trialFailed t a why r
+    -- The list can be requested before a shape starts. A refusal to run the worker
+    -- applies to the whole session for the current text.
+    if a.version != t.version ||
+        (!r && (a matches .scene .. | .state ..) && t.stage != .shape) then
+      (s, #[])
+    else s.trialFailed t a why r
   | _ => (s, #[])
 
 end State

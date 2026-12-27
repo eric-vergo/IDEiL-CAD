@@ -1,6 +1,6 @@
 /-
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic)
+Authors: Eric Vergo (Two-Circle Solutions), Claude (Anthropic), GPT-6.3 Astra (OpenAI)
 -/
 import Ideil.UI.FormAnswer
 import Ideil.UI.FormFix
@@ -106,12 +106,15 @@ private def formPane? (s : State) (src : System.FilePath) : Option Cad.Pane :=
 private def genOf (s : State) (src : System.FilePath) : Option (Nat × Nat) :=
   (s.allDocs.find? fun d => d.kind == .text && d.doc.path == src).map fun d => (d.uid, d.editGen)
 
-/-- `s` without its form. What was selected for it in the picture is selected no more. -/
+/-- `s` without its form, preview or selection for the form. A successful write can close
+the form after `trialFollow` has already run. Drop its trial here so the next form cannot
+inherit a pending scene for the same document and generation. -/
 def closeForm (s : State) : State :=
-  match s.form? with
-  | none => s
-  | some f => ({ s with form? := none }.cadUnselect f.src).modifyCad f.src
-      ({ · with wantPicks := false })
+  let t := match s.form? with
+    | none => s
+    | some f => ({ s with form? := none }.cadUnselect f.src).modifyCad f.src
+        ({ · with wantPicks := false })
+  { t with trial? := none }
 
 /-- `s` without the change that the form `f` waits for, when it is not made yet. -/
 private def dropWriting (s : State) (f : Form) : State :=
