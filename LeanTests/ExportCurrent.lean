@@ -343,7 +343,7 @@ def written (check : Check) : IO Unit := LeanTests.Support.withTempDir fun dir =
     for l in sh.cadLive do l.session.endWorker "the imports changed"
     let sh ← CadView.pump (ok sh)
     check s!"export {w}: changed imports refuse even a matching drawing"
-      (!offers sh.st && !(← there) && has (line sh.st) "imports changed" &&
+      (!offers sh.st && !(← there) && has (line sh.st) "picture and imports" &&
         (pane sh.st).scene.any fun sc => some sc.scene.sceneHash == same) (told sh.st)
     let sh ← CadView.pump (ok sh)
     check s!"export {w}: OK works with the new imports" (offers sh.st) (told sh.st)
